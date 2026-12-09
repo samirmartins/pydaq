@@ -1,5 +1,5 @@
 """Automatic PRBS collection, NCbT estimation and real-time control."""
-import ast, os, time, threading, traceback
+import ast, os, time, threading
 from pathlib import Path
 import numpy as np
 import serial
@@ -180,7 +180,7 @@ class ExperimentWorker(QObject):
             self._set_state('CONNECTING');self.status.emit('Opening the experiment...');self._open();self._collect();rho,controller=self._design();self._control(controller);result={'ok':True,'rho':rho,'data':self.data()};self._set_state('FINISHED');self.status.emit('Complete cycle finished.')
         except Exception as exc:
             if self.stop_event.is_set():self._set_state('STOPPED');self.status.emit('Experiment stopped safely.')
-            else:self._set_state('ERROR');traceback.print_exc();self.error.emit(f'{type(exc).__name__}: {exc}')
+            else:self._set_state('ERROR');self.error.emit(f'{type(exc).__name__}: {exc}')
             result={'ok':False,'data':self.data()}
         finally:
             try:

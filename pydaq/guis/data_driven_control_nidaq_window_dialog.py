@@ -1,4 +1,4 @@
-import ast,time,threading,traceback
+import ast,time,threading
 from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
@@ -50,7 +50,7 @@ class Worker(QObject):
     else:ao.write(u);y=float(ai.read())
     raw=ctrl.update(c['sp']-y);u=float(np.clip(raw,c['umin'],c['umax']));t=time.perf_counter()-start;self.data['tt'].append(t);self.data['rr'].append(c['sp']);self.data['yt'].append(y);self.data['ut'].append(u);self.ctl.emit((k+1,n,t,c['sp'],y,u,self.over));self.progress.emit(int(100*(k+1)/n));self.wait(start+(k+1)*c['Ts'])
    self.state.emit('FINISHED');self.finished.emit({'rho':rho,'data':self.data})
-  except Exception as e:traceback.print_exc();self.error.emit(f'{type(e).__name__}: {e}');self.finished.emit({'rho':rho,'data':self.data})
+  except Exception as e:self.error.emit(f'{type(e).__name__}: {e}');self.finished.emit({'rho':rho,'data':self.data})
   finally:
    try:
     if ao:ao.write(SAFE);ao.close()

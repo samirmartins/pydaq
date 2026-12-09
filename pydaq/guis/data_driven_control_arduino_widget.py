@@ -99,7 +99,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.setupUi(self)
         install_matrix_inputs(self, [('lineEdit_numerator','vector'),('lineEdit_denominator','vector'),('plainTextEdit_beta','beta'),('lineEdit_num_M','vector'),('lineEdit_den_M','vector')])
 
-        # Hide old equation/image preview for now.
+        # Hide the legacy equation/image preview.
         if hasattr(self, "frame_equation"):
             self.frame_equation.hide()
 
@@ -127,7 +127,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.path_folder_browse.released.connect(self.locate_path)
 
         # Optional NCbT data browse buttons.
-        # These widgets must be created in the new .ui file.
         if hasattr(self, "pushButton_load_u"):
             self.pushButton_load_u.clicked.connect(self.locate_u_file)
 
@@ -389,8 +388,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                 rho_display += f"rho[{i}] = {val:.10g}\n"
             self.plainTextEdit_rho.setPlainText(rho_display)
 
-            # Opcional: mostrar mensagem de sucesso (pode ser via status bar)
-            print("[PYDAQ] Controller estimated successfully.")
 
         except Exception as e:
             err_msg = f"[PYDAQ] Error estimating data-driven controller:\n{str(e)}"
@@ -481,17 +478,11 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.save = self.yes_save_radio.isChecked()
         self.simulate = self.yes_simulate_radio.isChecked()
 
-        # 3. Lê os parâmetros NCbT diretamente da UI (NOVO)
+        # 3. Lê os parâmetros NCbT diretamente da interface.
         self.beta = self.read_beta_from_ui()
         self.num_M = self.read_num_M_from_ui()
         self.den_M = self.read_den_M_from_ui()
         self.l = self.read_l_from_ui()
-
-        # (Opcional: prints para depuração)
-        print(f"[DEBUG] beta = {self.beta}")
-        print(f"[DEBUG] num_M = {self.num_M}")
-        print(f"[DEBUG] den_M = {self.den_M}")
-        print(f"[DEBUG] l = {self.l}")
 
         # 4. Configuração do hardware (Arduino)
         if self.simulate:
