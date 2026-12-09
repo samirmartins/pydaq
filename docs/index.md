@@ -22,6 +22,7 @@ PYDAQ supports the following experimental workflows:
 | Digital filtering | Apply FIR and IIR filters directly to acquired data in real time |
 | PID control | Run real-time or simulated P, PI, PD, and PID control with Ziegler-Nichols tuning |
 | LQR control | Simulate or implement Linear Quadratic Regulator control for state-space systems |
+| Data-Driven Control | Estimate fixed-structure controllers from experimental data using NCbT |
 | Multi-channel workflows | Work with multiple Arduino or NI-DAQ channels |
 | Benchmarking | Estimate the maximum reliable sampling frequency supported by the local system |
 
@@ -101,6 +102,13 @@ Simulate or implement Linear Quadratic Regulator control for state-space systems
 
 - [NI-DAQ](lqr_control_nidaq.md)
 - [Arduino](lqr_control_arduino.md)
+
+### Data-Driven Control
+
+Estimate fixed-structure data-driven controllers using Non-iterative Correlation-based Tuning (NCbT):
+
+- [NI-DAQ](data_driven_control_nidaq.md)
+- [Arduino](data_driven_control_arduino.md)
 
 ### Digital filtering
 
