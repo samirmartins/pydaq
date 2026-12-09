@@ -614,7 +614,6 @@ class Ui_Arduino_Data_Driven_Control(object):
 
         self.lineEdit_r_data_path = QLineEdit(self.widget_data_files)
         self.lineEdit_r_data_path.setObjectName(u"lineEdit_r_data_path")
-        # <-- adicionar as duas linhas abaixo -->
         self.lineEdit_r_data_path.setPlaceholderText(
             QCoreApplication.translate(
                 "Arduino_Data_Driven_Control",
