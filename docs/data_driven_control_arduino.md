@@ -26,6 +26,8 @@ PydaqGui()
 
 After running the code, the GUI will appear. Navigate to the "Data-Driven Control" screen, where the experiment and control-session parameters can be configured.
 
+![](img/data_driven_control_arduino_gui.png)
+
 ## Parameters
 
 - **Simulate**: When this option is enabled, the user can enter a mathematical model of the plant and simulate the complete experiment, from data collection to real-time control.
@@ -36,16 +38,9 @@ After running the code, the GUI will appear. Navigate to the "Data-Driven Contro
 
 - **Unit** *(optional)*: Define the unit of measurement used for the setpoint and measured output, such as °C, rpm, volts, or amperes.
 
-- **β**: Define the controller structure using a matrix of discrete-time basis functions. Each \(\beta_i\) represents one basis function of the controller:
+- **β**: Define the controller structure using a matrix of discrete-time basis functions. Each β represents a basis function of the controller. In the example below, the matrix contains three β functions, corresponding to the proportional, integral, and derivative terms of a PID controller in the discrete-time domain:
 
-\[
-\beta_i(q^{-1}) =
-\frac{
-b_{i,0} + b_{i,1}q^{-1} + \cdots + b_{i,n_b}q^{-n_b}
-}{
-a_{i,0} + a_{i,1}q^{-1} + \cdots + a_{i,n_a}q^{-n_a}
-}.
-\]
+![](img/data_driven_control_beta_function.png)
 
 - **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
 
@@ -82,6 +77,8 @@ The PRBS signal applied to the simulated or physical plant can be configured in 
 
 During the experiment, the graph on the right displays the applied excitation signal and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
 
+![](img/data_driven_control_PRBS.png)
+
 ### NCbT
 
 The "NCbT" tab allows the user to review the controller-estimation parameters configured in the initial Data-Driven Control screen.
@@ -90,12 +87,139 @@ This tab displays the controller basis, reference model, instrument length, and 
 
 After the PRBS collection is complete, PYDAQ uses the collected open-loop input and output data to estimate the controller parameters. The resulting \(\rho\) vector is displayed in this tab.
 
+![](img/data_driven_control_NCbT_arduino.png)
+
 ### Real-Time Control
 
 After the controller parameters have been estimated, PYDAQ automatically constructs the controller and starts the closed-loop control phase.
 
 The setpoint can be changed while the experiment is running. The graph in the upper-right area compares the controlled-system output with the selected setpoint. The graph in the lower-right area displays the control action applied.
 
+![](img/data_driven_control_real-time.png)
+
 ## Example GIF
 
 ![](img/data_driven_control_arduino_gif.gif)
+
+## Data-Driven Control with Arduino (GUI via code)
+
+It is possible to open the Data-Driven Control execution window directly from Python. The following example connects to an Arduino board, configures the NCbT, PRBS, and real-time control parameters, and launches the control interface without opening the main PYDAQ GUI.
+
+### Example
+
+```python
+import sys
+
+from PySide6.QtWidgets import QApplication
+from pydaq.guis.data_driven_control_window_dialog import (
+    Data_Driven_Control_Window_Dialog,
+)
+
+
+app = QApplication(sys.argv)
+plot_window = Data_Driven_Control_Window_Dialog()
+
+
+# 1. Hardware configuration
+plot_window.check_board(
+    board="arduino",
+    hardware_id="COM7",
+    ai=["A0"],
+    ao=["D3"],
+    terminal=None,
+    simulate=False,
+)
+
+
+# 2. Controller and experiment parameters
+plot_window.set_parameters(
+    rho=None,
+    beta=[
+        ([1], [1, -1]),
+        ([0, 1], [1, -1]),
+        ([0, 0, 1], [1, -1]),
+    ],
+    numerator="[1.0]",
+    denominator="[1.0, 1.0]",
+    setpoint=3.0,
+    unit="Voltage (V)",
+    equationvu="1*x",
+    equationuv="1*x",
+    period=0.05,
+    path=None,
+    save=False,
+    u_data_path=None,
+    y_data_path=None,
+    r_data_path=None,
+    t_data_path=None,
+    num_M=[0, 0.0327838995],
+    den_M=[1, -0.9672161005],
+    l=20,
+)
+
+
+# 3. PRBS parameters
+plot_window.spin_prbs_bits.setValue(6)
+plot_window.spin_prbs_seed.setValue(101)
+plot_window.spin_var_tb.setValue(8)
+plot_window.spin_collection_time.setValue(20.0)
+plot_window.spin_vmin.setValue(0.0)
+plot_window.spin_vmax.setValue(4.0)
+
+
+# 4. Real-time control parameters
+plot_window.spin_umin.setValue(0.0)
+plot_window.spin_umax.setValue(4.0)
+plot_window.spin_control_time.setValue(30.0)
+
+
+# 5. Launch the application
+plot_window.exec()
+```
+
+#### Understanding the Methods
+
+##### `check_board()`
+
+This method configures the hardware used by the experiment.
+
+- **`board`**: Hardware type. Use `"arduino"` for this workflow.
+- **`hardware_id`**: Arduino serial port, such as `"COM7"` on Windows.
+- **`ai` / `ao`**: Single-element lists defining the analog input and PWM output channels.
+- **`simulate`**: Set to `False` to use the physical Arduino and connected plant.
+
+##### `set_parameters()`
+
+This method configures the NCbT and control parameters.
+
+- **`rho`**: Initial controller parameters. Use `None` to estimate them from a new PRBS experiment.
+- **`beta`**: Discrete-time controller basis.
+- **`numerator` / `denominator`**: Simulated-plant fields required by the current interface, but ignored when `simulate=False`.
+- **`setpoint` / `period`**: Desired output and sampling period.
+- **`num_M` / `den_M`**: Discrete-time reference model.
+- **`l`**: NCbT instrument length.
+- **`path` / `save`**: Output directory and data-saving option.
+- **Data paths**: Leave as `None` to perform a new PRBS collection.
+
+##### PRBS and control parameters
+
+The example uses a 20-second PRBS experiment from `0 V` to `4 V`, followed by a 30-second control experiment with the control action limited to the same range.
+
+##### `exec()`
+
+Opens the Data-Driven Control execution window. Select **Start Complete Cycle** to run:
+
+```text
+PRBS collection
+→ NCbT estimation
+→ Controller construction
+→ Real-time control
+```
+
+#### Summary of Execution
+
+- **`check_board()`**: Selects Arduino and configures the serial port and channels.
+- **`set_parameters()`**: Sets the controller structure, reference model, setpoint, sampling period, and saving options.
+- **PRBS configuration**: Defines the excitation signal and collection duration.
+- **Control configuration**: Defines the action limits and control duration.
+- **`exec()`**: Opens the Data-Driven Control execution window.
