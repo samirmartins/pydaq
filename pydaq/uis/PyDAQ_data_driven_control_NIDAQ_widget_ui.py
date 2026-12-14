@@ -767,7 +767,7 @@ class Ui_NIDAQ_Data_Driven_Control(object):
             Qt.AlignmentFlag.AlignHCenter
         )
 
-        self.gridLayout.addWidget(self.widget_top, 1, 0, 1, 1)
+        self.gridLayout.addWidget(self.widget_top, 0, 0, 1, 1)
 
         # ============================================================
         # Controller preview / equation frame
@@ -791,7 +791,7 @@ class Ui_NIDAQ_Data_Driven_Control(object):
 
         self.gridLayout_5.addWidget(self.widget_image, 0, 0, 1, 1)
 
-        self.gridLayout.addWidget(self.frame_equation, 2, 0, 1, 1)
+        self.gridLayout.addWidget(self.frame_equation, 1, 0, 1, 1)
 
         # Separator
         self.line_3 = QFrame(NIDAQ_Data_Driven_Control)
@@ -889,7 +889,7 @@ class Ui_NIDAQ_Data_Driven_Control(object):
         self.lineEdit_numerator.setText(
             QCoreApplication.translate(
                 "NIDAQ_Data_Driven_Control",
-                u"1",
+                u"[1]",
                 None
             )
         )
@@ -903,7 +903,7 @@ class Ui_NIDAQ_Data_Driven_Control(object):
         self.lineEdit_denominator.setText(
             QCoreApplication.translate(
                 "NIDAQ_Data_Driven_Control",
-                u"1*s+0.2",
+                u"[1, 0.2]",
                 None
             )
         )

@@ -4,25 +4,32 @@ from PySide6.QtCore import QCoreApplication, QMetaObject, QSize, Qt
 from PySide6.QtWidgets import (
     QCheckBox,QComboBox,QDialog,QDoubleSpinBox,QFormLayout,QGridLayout,
     QGroupBox,QHBoxLayout,QLabel,QLineEdit,QPlainTextEdit,QProgressBar,
-    QPushButton,QScrollArea,QSpinBox,QTabWidget,QVBoxLayout,QWidget
+    QPushButton,QScrollArea,QSpinBox,QTabWidget,QVBoxLayout,QWidget,QStyleFactory,QAbstractSpinBox
 )
 
 STYLE="""
 QDialog,QWidget{background-color:#404040;color:white;font:11pt Helvetica;}
 QGroupBox{border:1px solid #a6a6a6;margin-top:12px;padding-top:8px;}
 QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 4px;}
-QComboBox,QLineEdit,QPlainTextEdit,QSpinBox,QDoubleSpinBox{background:#4d4d4d;color:white;border-top:1.5px solid #2e2e2e;border-left:1.5px solid #2e2e2e;border-bottom:1.5px solid #a6a6a6;border-right:1.5px solid #a6a6a6;min-height:25px;}
+QComboBox,QLineEdit,QPlainTextEdit{background:#4d4d4d;color:white;border-top:1.5px solid #2e2e2e;border-left:1.5px solid #2e2e2e;border-bottom:1.5px solid #a6a6a6;border-right:1.5px solid #a6a6a6;min-height:25px;}
+QSpinBox,QDoubleSpinBox{background:#4d4d4d;color:white;border:1px solid #a6a6a6;min-height:25px;}
 QPushButton{background:#004f00;border-top:1.5px solid #7fa77f;border-left:1.5px solid #7fa77f;border-bottom:1.5px solid black;border-right:1.5px solid black;min-height:30px;}
 QPushButton:hover{background:#003200;} QPushButton:pressed{border:2px solid white;}
 QTabWidget::pane{border:1px solid #a6a6a6;} QTabBar::tab{background:#4d4d4d;padding:7px 14px;} QTabBar::tab:selected{background:#8c8c8c;}
 QProgressBar{border:1px solid #a6a6a6;text-align:center;background:#4d4d4d;} QProgressBar::chunk{background:#004f00;}
 """
 
+def _native_arrows(w):
+    w.setStyle(QStyleFactory.create('Fusion'))
+    w.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.UpDownArrows)
+    w.setMinimumHeight(30)
+    return w
+
 def ds(parent,minimum,maximum,value,dec=6,suffix=""):
-    w=QDoubleSpinBox(parent);w.setDecimals(dec);w.setRange(minimum,maximum);w.setValue(value);w.setSuffix(suffix);return w
+    w=QDoubleSpinBox(parent);w.setDecimals(dec);w.setRange(minimum,maximum);w.setValue(value);w.setSuffix(suffix);return _native_arrows(w)
 
 def spin(parent,minimum,maximum,value):
-    w=QSpinBox(parent);w.setRange(minimum,maximum);w.setValue(value);return w
+    w=QSpinBox(parent);w.setRange(minimum,maximum);w.setValue(value);return _native_arrows(w)
 
 class Ui_Dialog_Plot_Data_Driven_NIDAQ_Window(object):
     def setupUi(self,dialog):
