@@ -99,7 +99,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.setupUi(self)
         install_matrix_inputs(self, [('lineEdit_numerator','vector'),('lineEdit_denominator','vector'),('plainTextEdit_beta','beta'),('lineEdit_num_M','vector'),('lineEdit_den_M','vector')])
 
-        # Hide the legacy equation/image preview.
+        # Hide old equation/image preview for now.
         if hasattr(self, "frame_equation"):
             self.frame_equation.hide()
 
@@ -115,8 +115,19 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
         self.reload_devices.clicked.connect(self.update_com_ports)
 
-        self.on_unit_change()
-        self.comboBox_setpoint.currentIndexChanged.connect(self.on_unit_change)
+        # Keep the setpoint unit selector, but remove the optional calibration
+        # editor from the DDC interface to match the NI-DAQ workflow.
+        # DDC therefore uses identity scaling (engineering value == voltage).
+        for name in (
+            "label_unit", "widget_unit", "label_equation",
+            "widget_equation", "label_i_equation"
+        ):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.hide()
+
+        self.equationvu = "1*x"
+        self.equationuv = "1*x"
 
         self.simulate_radio_group.buttonClicked.connect(self.on_simulate_change)
         self.on_simulate_change()
@@ -127,6 +138,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.path_folder_browse.released.connect(self.locate_path)
 
         # Optional NCbT data browse buttons.
+        # These widgets must be created in the new .ui file.
         if hasattr(self, "pushButton_load_u"):
             self.pushButton_load_u.clicked.connect(self.locate_u_file)
 
@@ -221,34 +233,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
         self.comboBox_arduino.blockSignals(False)
 
-    def on_unit_change(self):
-        """
-        Show or hide calibration/unit widgets depending on selected unit.
-        """
-
-        selected_unit = self.comboBox_setpoint.currentText()
-
-        if selected_unit == 'Other':
-            self.widget_unit.show()
-            self.label_unit.show()
-            self.label_equation.show()
-            self.widget_equation.show()
-            self.label_i_equation.show()
-
-        elif selected_unit == 'Voltage (V)':
-            self.widget_unit.hide()
-            self.label_unit.hide()
-            self.label_equation.hide()
-            self.widget_equation.hide()
-            self.label_i_equation.hide()
-
-        else:
-            self.widget_unit.hide()
-            self.label_unit.hide()
-            self.label_equation.show()
-            self.widget_equation.show()
-            self.label_i_equation.show()
-
     def on_simulate_change(self):
         """
         Switch interface between simulation mode and Arduino hardware mode.
@@ -301,8 +285,8 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             self.denominator = self.lineEdit_denominator.text().strip()
             self.setpoint = self.doubleSpinBox_setpoint.value()
             self.period = self.doubleSpinBox_period.value()
-            self.equationvu = self.lineEdit_equationvu.text().strip()
-            self.equationuv = self.lineEdit_equationuv.text().strip()
+            self.equationvu = "1*x"
+            self.equationuv = "1*x"
             self.getunit()
 
             # Caminhos dos arquivos
@@ -388,6 +372,8 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                 rho_display += f"rho[{i}] = {val:.10g}\n"
             self.plainTextEdit_rho.setPlainText(rho_display)
 
+            # Opcional: mostrar mensagem de sucesso (pode ser via status bar)
+            print("[PYDAQ] Controller estimated successfully.")
 
         except Exception as e:
             err_msg = f"[PYDAQ] Error estimating data-driven controller:\n{str(e)}"
@@ -470,19 +456,25 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         # 2. Lê parâmetros gerais da UI
         self.setpoint = self.doubleSpinBox_setpoint.value()
         self.getunit()
-        self.equationvu = self.lineEdit_equationvu.text()
-        self.equationuv = self.lineEdit_equationuv.text()
+        self.equationvu = "1*x"
+        self.equationuv = "1*x"
         self.period = self.doubleSpinBox_period.value()
         self.numerator = self.lineEdit_numerator.text()
         self.denominator = self.lineEdit_denominator.text()
         self.save = self.yes_save_radio.isChecked()
         self.simulate = self.yes_simulate_radio.isChecked()
 
-        # 3. Lê os parâmetros NCbT diretamente da interface.
+        # 3. Lê os parâmetros NCbT diretamente da UI (NOVO)
         self.beta = self.read_beta_from_ui()
         self.num_M = self.read_num_M_from_ui()
         self.den_M = self.read_den_M_from_ui()
         self.l = self.read_l_from_ui()
+
+        # (Opcional: prints para depuração)
+        print(f"[DEBUG] beta = {self.beta}")
+        print(f"[DEBUG] num_M = {self.num_M}")
+        print(f"[DEBUG] den_M = {self.den_M}")
+        print(f"[DEBUG] l = {self.l}")
 
         # 4. Configuração do hardware (Arduino)
         if self.simulate:
@@ -623,14 +615,10 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.doubleSpinBox_setpoint.setValue(setpoint)
 
     def getunit(self):
-        """
-        Get selected measurement/control unit.
-        """
-
-        if self.comboBox_setpoint.currentIndex() != 2:
-            self.unit = self.comboBox_setpoint.currentText()
-        else:
-            self.unit = self.lineEdit_unit.text()
+        """Return the selected setpoint label; calibration is identity-scaled."""
+        self.unit = self.comboBox_setpoint.currentText()
+        self.equationvu = "1*x"
+        self.equationuv = "1*x"
 
     def read_beta_from_ui(self):
         """

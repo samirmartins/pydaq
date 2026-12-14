@@ -13,6 +13,9 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
+        # Match the Arduino DDC layout: the equation preview is not used here.
+        if hasattr(self, 'frame_equation'):
+            self.frame_equation.hide()
         install_matrix_inputs(self, [('lineEdit_numerator','vector'),('lineEdit_denominator','vector'),('plainTextEdit_beta','beta'),('lineEdit_num_M','vector'),('lineEdit_den_M','vector')])
         self.path_line_edit.setText(os.path.join(os.path.expanduser('~'), 'Desktop'))
         self.terminal_config_combo.clear(); self.terminal_config_combo.addItems(['Diff','RSE','NRSE'])
@@ -26,7 +29,27 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
                 getattr(self, button_name).clicked.connect(lambda checked=False, target=field_name: self.locate_data_file(target))
         self.no_save_radio.setChecked(True)
         self.no_simulate_radio.setChecked(True)
+        self.yes_simulate_radio.toggled.connect(self.on_simulate_change)
+        self.no_simulate_radio.toggled.connect(self.on_simulate_change)
+        # These calibration fields belong to the Arduino workflow and are not
+        # consumed by the NI-DAQ DDC implementation.
+        for name in ('label_unit','widget_unit','label_equation','label_i_equation','widget_equation'):
+            widget=getattr(self,name,None)
+            if widget is not None: widget.hide()
+        self.on_simulate_change()
         self.reload_devices_handler()
+
+    def on_simulate_change(self):
+        simulate=self.yes_simulate_radio.isChecked()
+        # Plant polynomial is only meaningful for the software simulator.
+        for name in ('label_system_equation','label_i_polinomial','widget_polynomial'):
+            widget=getattr(self,name,None)
+            if widget is not None: widget.setVisible(simulate)
+        # Hardware selection is only needed when running a physical NI device.
+        for name in ('label_nidaq','widget_nidaq','label_ai_channel','widget_ai_channel',
+                     'label_ao_channel','widget_ao_channel','label_terminal','widget_terminal_config'):
+            widget=getattr(self,name,None)
+            if widget is not None: widget.setVisible(not simulate)
 
     def _nidaq_info(self):
         self.devices=[]
