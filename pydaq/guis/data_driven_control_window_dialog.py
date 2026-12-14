@@ -1,5 +1,5 @@
 """Automatic PRBS collection, NCbT estimation and real-time control."""
-import ast, os, time, threading
+import ast, os, time, threading, traceback
 from pathlib import Path
 import numpy as np
 import serial
@@ -26,8 +26,14 @@ class ExperimentWorker(QObject):
     state=Signal(str);status=Signal(str);progress=Signal(int);collection_sample=Signal(object);control_sample=Signal(object);designed=Signal(object);error=Signal(str);finished=Signal(object)
     def __init__(self,cfg):
         super().__init__();self.cfg=cfg;self.stop_event=threading.Event();self.ser=None;self.overruns=0
-        self.t_col=[];self.u_col=[];self.y_col=[];self.requested=[];self.t_ctl=[];self.r_ctl=[];self.y_ctl=[];self.u_ctl=[];self.raw_ctl=[];self.pwm_ctl=[];self.valid_frames=0;self.invalid_frames=0;self.timeouts=0;self.last_raw_adc=None;self.last_frame=b''
+        self.t_col=[];self.u_col=[];self.y_col=[];self.requested=[];self.t_ctl=[];self.r_ctl=[];self.y_ctl=[];self.u_ctl=[];self.raw_ctl=[];self.pwm_ctl=[];self.valid_frames=0;self.invalid_frames=0;self.timeouts=0;self.last_raw_adc=None;self.last_frame=b'';self._setpoint=float(cfg['setpoint']);self._setpoint_lock=threading.Lock()
     def request_stop(self):self.stop_event.set()
+    def update_setpoint(self, value):
+        with self._setpoint_lock:
+            self._setpoint = float(value)
+    def current_setpoint(self):
+        with self._setpoint_lock:
+            return self._setpoint
     def _set_state(self,s):self.state.emit(s)
     def _open(self):
         if self.cfg['simulate']:
@@ -106,18 +112,32 @@ class ExperimentWorker(QObject):
         if delay>0:time.sleep(delay)
         else:self.overruns+=1
     def _make_simulator(self):
-        num=self.cfg['plant_num'];den=self.cfg['plant_den'];Ts=self.cfg['Ts']
-        bz,az,_=scipy_signal.cont2discrete((num,den),Ts,method='zoh');return np.asarray(bz).reshape(-1),np.asarray(az).reshape(-1),np.zeros(np.asarray(bz).size),np.zeros(max(np.asarray(az).size-1,0))
+        # Plant coefficients are already discrete-time q^-1 coefficients.
+        # Do not pass them through cont2discrete: that would reinterpret the
+        # q^-1 polynomial as a continuous-time s polynomial and can create
+        # a completely different (including unstable) simulated plant.
+        b=np.asarray(self.cfg['plant_num'],dtype=float).reshape(-1)
+        a=np.asarray(self.cfg['plant_den'],dtype=float).reshape(-1)
+        if not np.all(np.isfinite(b)) or not np.all(np.isfinite(a)):
+            raise ValueError('Simulated plant coefficients must be finite numbers.')
+        b=np.trim_zeros(b,'f'); a=np.trim_zeros(a,'f')
+        if b.size==0 or a.size==0 or a[0]==0:
+            raise ValueError('Invalid simulated plant: numerator and denominator must be non-zero q^-1 coefficient vectors.')
+        a=a/a[0]; b=b/a[0]
+        poles=np.roots(a) if len(a)>1 else np.array([])
+        if poles.size and np.any(np.abs(poles)>=1.0):
+            raise ValueError('The selected discrete-time simulated plant is unstable (a pole is on or outside the unit circle). Check the denominator coefficients.')
+        zi=np.zeros(max(len(a),len(b))-1,dtype=float)
+        return b,a,zi
     @staticmethod
     def _sim_step(u,state):
-        b,a,xh,yh=state
-        if xh.size>1:xh[1:]=xh[:-1]
-        xh[0]=u;y=float(np.dot(b,xh))
-        if yh.size:y-=float(np.dot(a[1:],yh))
-        y/=a[0]
-        if yh.size>1:yh[1:]=yh[:-1]
-        if yh.size:yh[0]=y
-        return y
+        b,a,zi=state
+        y,zf=scipy_signal.lfilter(b,a,[float(u)],zi=zi)
+        state[2][:]=zf
+        value=float(y[0])
+        if not np.isfinite(value):
+            raise FloatingPointError('The simulated plant produced a non-finite output.')
+        return value
     def _collect(self):
         self._set_state('COLLECTING');self.status.emit('Applying PRBS and collecting open-loop data...')
         g=PydaqSignal(self.cfg['prbs_bits'],self.cfg['prbs_seed'],self.cfg['var_tb']);span=self.cfg['v_max']-self.cfg['v_min']
@@ -150,7 +170,7 @@ class ExperimentWorker(QObject):
             )
         if self.cfg['simulate']:ua,ya,ta=u,y,t
         else:ua,ya,ta=u[:-1],y[1:],t[:-1]
-        ddc=DataDrivenControl(rho=None,beta=self.cfg['beta'],setpoint=self.cfg['setpoint'],period=self.cfg['Ts'])
+        ddc=DataDrivenControl(rho=None,beta=self.cfg['beta'],setpoint=self.current_setpoint(),period=self.cfg['Ts'])
         rho=ddc.tune_ncbt_open_loop(ua,ya,self.cfg['num_M'],self.cfg['den_M'],self.cfg['Ts'],ta,self.cfg['l'],self.cfg['beta'])
         rho=np.asarray(rho,dtype=float).reshape(-1)
         if rho.size!=len(self.cfg['beta']) or not np.all(np.isfinite(rho)):raise ValueError('NCbT returned an invalid rho vector.')
@@ -167,11 +187,12 @@ class ExperimentWorker(QObject):
                 measured=self._sim_step(applied,sim)
             else:
                 applied,measured,_,_=self._exchange(next_control)
-            error=self.cfg['setpoint']-measured
+            setpoint=self.current_setpoint()
+            error=setpoint-measured
             raw=float(controller.update(error));next_control=float(np.clip(raw,self.cfg['u_min'],self.cfg['u_max']));elapsed=time.perf_counter()-start
             pwm_level=int(np.clip(round(255.0*applied/5.0),0,255))
-            self.t_ctl.append(elapsed);self.r_ctl.append(self.cfg['setpoint']);self.y_ctl.append(measured);self.u_ctl.append(applied);self.raw_ctl.append(raw);self.pwm_ctl.append(pwm_level)
-            sat=not np.isclose(raw,applied);self.control_sample.emit((k+1,cycles,elapsed,self.cfg['setpoint'],measured,applied,raw,sat,self.overruns,pwm_level));self.progress.emit(int(100*(k+1)/cycles));self._wait(start+(k+1)*self.cfg['Ts'])
+            self.t_ctl.append(elapsed);self.r_ctl.append(setpoint);self.y_ctl.append(measured);self.u_ctl.append(applied);self.raw_ctl.append(raw);self.pwm_ctl.append(pwm_level)
+            sat=not np.isclose(raw,applied);self.control_sample.emit((k+1,cycles,elapsed,setpoint,measured,applied,raw,sat,self.overruns,pwm_level));self.progress.emit(int(100*(k+1)/cycles));self._wait(start+(k+1)*self.cfg['Ts'])
         self._send_only(self.cfg['safe'])
     @Slot()
     def run(self):
@@ -203,8 +224,17 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     def _style_axes(axes):
         for ax in axes:ax.set_facecolor('#404040');ax.tick_params(colors='white');[s.set_color('white') for s in ax.spines.values()];ax.xaxis.label.set_color('white');ax.yaxis.label.set_color('white');ax.title.set_color('white')
     def _connect(self):
-        self.button_refresh.clicked.connect(self.refresh_ports);self.button_start.clicked.connect(self.start_complete_cycle);self.button_stop.clicked.connect(self.stop_cycle);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse)
+        self.button_refresh.clicked.connect(self.refresh_ports);self.button_start.clicked.connect(self.start_complete_cycle);self.button_stop.clicked.connect(self.stop_cycle);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.button_apply_setpoint.clicked.connect(self.apply_setpoint)
         for w in [self.spin_ts,self.spin_collection_time,self.spin_vmin,self.spin_vmax]:w.valueChanged.connect(self._recalculate)
+    @Slot()
+    def apply_setpoint(self):
+        if self.worker is None or self.thread is None or not self.thread.isRunning():
+            self.label_status.setText('Setpoint will be used in the next run.')
+            return
+        value=float(self.spin_setpoint.value())
+        self.worker.update_setpoint(value)
+        self.label_status.setText(f'Setpoint updated to {value:.4f} V.')
+
     @Slot()
     def refresh_ports(self):
         current=self.combo_serial.currentData();self.combo_serial.clear()
