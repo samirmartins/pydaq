@@ -3,16 +3,14 @@ import warnings
 import serial
 import serial.tools.list_ports
 
-from PySide6.QtWidgets import QWidget, QMenu
-from PySide6.QtGui import QAction
-from pydaq.utils.base import ClickableLineEdit
+from PySide6.QtWidgets import QWidget
 from pydaq.utils.signals import GuiSignals
 
 from ..uis.ui_PyDAQ_step_response_Arduino_widget import Ui_Arduino_StepResponse_W
 from .error_window_gui import Error_window
 
 from ..step_response import StepResponse
-from .gui_helpers import locate_directory, update_com_ports_combo
+from .gui_helpers import locate_directory, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
 
 
 class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
@@ -161,94 +159,38 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             self.sintony_type = None # None if disabled
 
     def _setup_ai_selector(self):
-        self.ai_channel_combo.setEditable(True)
-
-        clickable_line = ClickableLineEdit()
-        clickable_line.setReadOnly(True)
-        clickable_line.setPlaceholderText("No channels available")
-        
-        clickable_line.clicked.connect(self._show_ai_menu) 
-        
-        self.ai_channel_combo.setLineEdit(clickable_line)
-        self.ai_menu = QMenu(self)
-        self.ai_actions = []
-
-        for ch in self.available_ai_channels:
-            action = QAction(ch, self)
-            action.setCheckable(True)
-            action.toggled.connect(self._update_ai_text)
-            self.ai_menu.addAction(action)
-            self.ai_actions.append(action)
-
-        self.ai_channel_combo.showPopup = self._show_ai_menu
-
-        if self.ai_actions:
-            self.ai_actions[0].setChecked(True)
-        else:
-            self.ai_channel_combo.lineEdit().clear()
-
-    def _show_ai_menu(self):
-        self.ai_menu.exec(
-            self.ai_channel_combo.mapToGlobal(
-                self.ai_channel_combo.rect().bottomLeft()
-            )
+        setup_channel_selector(
+            self, self.ai_channel_combo, self.available_ai_channels,
+            self._show_ai_menu, self._update_ai_text,
+            'ai_menu', 'ai_actions',
         )
 
+    def _show_ai_menu(self):
+        show_channel_menu(self.ai_menu, self.ai_channel_combo)
+
     def _update_ai_text(self):
-        selected = self.get_selected_ai()
-
-        if not any(a.isChecked() for a in self.ai_actions):
-            self.ai_actions[0].setChecked(True)
-            selected = [self.ai_actions[0].text()]
-
-        self.ai_channel_combo.lineEdit().setText(", ".join(selected))
+        update_channel_selector_text(
+            self.ai_channel_combo, self.ai_actions, self.get_selected_ai()
+        )
 
     def get_selected_ai(self):
         selected = [a.text() for a in self.ai_actions if a.isChecked()]
         return selected if selected else [self.available_ai_channels[0]]
     
     def _setup_ao_selector(self):
-        self.ao_channel_combo.setEditable(True)
-
-        clickable_line = ClickableLineEdit()
-        clickable_line.setReadOnly(True)
-        clickable_line.setPlaceholderText("No channels available")
-        
-        clickable_line.clicked.connect(self._show_ao_menu) 
-        
-        self.ao_channel_combo.setLineEdit(clickable_line)
-        self.ao_menu = QMenu(self)
-        self.ao_actions = []
-        
-        for ch in self.available_ao_channels:
-            action = QAction(ch, self)
-            action.setCheckable(True)
-            action.toggled.connect(self._update_ao_text)
-            self.ao_menu.addAction(action)
-            self.ao_actions.append(action)
-
-        self.ao_channel_combo.showPopup = self._show_ao_menu
-
-        if self.ao_actions:
-            self.ao_actions[0].setChecked(True)
-        else:
-            self.ao_channel_combo.lineEdit().clear()
-
-    def _show_ao_menu(self):
-        self.ao_menu.exec(
-            self.ao_channel_combo.mapToGlobal(
-                self.ao_channel_combo.rect().bottomLeft()
-            )
+        setup_channel_selector(
+            self, self.ao_channel_combo, self.available_ao_channels,
+            self._show_ao_menu, self._update_ao_text,
+            'ao_menu', 'ao_actions',
         )
 
+    def _show_ao_menu(self):
+        show_channel_menu(self.ao_menu, self.ao_channel_combo)
+
     def _update_ao_text(self):
-        selected = self.get_selected_ao()
-
-        if not any(a.isChecked() for a in self.ao_actions):
-            self.ao_actions[0].setChecked(True)
-            selected = [self.ao_actions[0].text()]
-
-        self.ao_channel_combo.lineEdit().setText(", ".join(selected))
+        update_channel_selector_text(
+            self.ao_channel_combo, self.ao_actions, self.get_selected_ao()
+        )
 
     def get_selected_ao(self):
         selected = [a.text() for a in self.ao_actions if a.isChecked()]
