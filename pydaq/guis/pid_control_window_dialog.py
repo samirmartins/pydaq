@@ -97,11 +97,6 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
         if self.simulate == True:
             print('\n[PYDAQ] Closing simulation ...')
-        elif self.board == 'arduino': #stop the event and close the dialog
-            try:
-                self.pid.ser.write(b"0\n") # Turning off all outputs
-            except:
-                pass
         elif self.board == 'arduino': # Stop the event and close the dialog
             if hasattr(self.pid, 'ser') and self.pid.ser.is_open:
                 try:

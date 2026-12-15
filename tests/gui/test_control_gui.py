@@ -100,7 +100,6 @@ def test_dialog_applies_new_parameters_and_pauses(pid, qtbot):
     assert widget.doubleSpinBox_setpoint.value() == 1 and widget.comboBox_type.currentIndex() == 2
 
 
-@pytest.mark.xfail(strict=True, reason="B23: see bugs_para_corrigir.md")
 def test_closing_the_pid_dialog_releases_the_port(pid, arduino):
     widget = pid("arduino")
     widget.pushButton_start.clicked.emit()
