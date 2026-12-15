@@ -185,7 +185,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
             try:
                 l.com_port = serial.tools.list_ports.comports()[
                     self.com_ports.index(self.device_combo.currentText())
-                ].name
+                ].device
             except (ValueError, IndexError):
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
 

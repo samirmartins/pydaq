@@ -143,7 +143,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
 
         # Map description back to device name (e.g. COM3)
         selected_index = self.device_combo.currentIndex()
-        com_port = serial.tools.list_ports.comports()[selected_index].name
+        com_port = serial.tools.list_ports.comports()[selected_index].device
 
         # --- NEW FEATURE: Retrieve selected FQBN ---
         selected_fqbn = "arduino:avr:uno" # Fallback default

@@ -283,6 +283,23 @@ def test_lqr_nidaq_without_driver(lqr, monkeypatch, qtbot, errors):
     assert not raised and "NI-DAQmx" in errors[0]
 
 
+def test_pid_and_lqr_arduino_use_port_device(pid, lqr, monkeypatch, arduino, clock):
+    """PID and LQR Arduino widgets must pass port.device, not port.name (B43)."""
+    from types import SimpleNamespace
+    import serial.tools.list_ports
+
+    posix_port = SimpleNamespace(name="ttyACM0", device="/dev/ttyACM0", description="Arduino Uno")
+    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: [posix_port])
+
+    pid_widget = pid("arduino")
+    pid_widget.pushButton_start.clicked.emit()
+    assert pid_widget.com_port == "/dev/ttyACM0"
+
+    lqr_widget = lqr("arduino")
+    start(lqr_widget)
+    assert arduino.port == "/dev/ttyACM0"
+
+
 @pytest.mark.parametrize("board", LQR)
 def test_matrices_window_round_trip(lqr, board):
     widget = lqr(board, matrices=None, reference=None)
