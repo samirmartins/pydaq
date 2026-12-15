@@ -1,8 +1,63 @@
+import ast
+import math
+import operator
 import os
 import matplotlib.pyplot as plt
 import serial
 import serial.tools.list_ports
 import warnings
+
+_CALIBRATION_BIN_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Pow: operator.pow,
+}
+
+_CALIBRATION_UNARY_OPS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+
+_CALIBRATION_FUNCS = {
+    "abs": abs,
+    "sin": math.sin,
+    "cos": math.cos,
+    "tan": math.tan,
+    "exp": math.exp,
+    "log": math.log,
+    "log10": math.log10,
+    "sqrt": math.sqrt,
+}
+
+
+def _eval_calibration_node(node, x):
+    """Recursively evaluate a restricted arithmetic/math AST node for variable x."""
+    if isinstance(node, ast.Constant):
+        if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return node.value
+        raise ValueError(f"Unsupported constant: {node.value!r}")
+    if isinstance(node, ast.Name):
+        if node.id == "x":
+            return x
+        raise ValueError(f"Unsupported variable: {node.id}")
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _CALIBRATION_UNARY_OPS:
+        return _CALIBRATION_UNARY_OPS[type(node.op)](_eval_calibration_node(node.operand, x))
+    if isinstance(node, ast.BinOp) and type(node.op) in _CALIBRATION_BIN_OPS:
+        return _CALIBRATION_BIN_OPS[type(node.op)](
+            _eval_calibration_node(node.left, x),
+            _eval_calibration_node(node.right, x),
+        )
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in _CALIBRATION_FUNCS
+        and not node.keywords
+        and len(node.args) == 1
+    ):
+        return _CALIBRATION_FUNCS[node.func.id](_eval_calibration_node(node.args[0], x))
+    raise ValueError(f"Unsupported expression element: {type(node).__name__}")
 
 try:
     import nidaqmx
@@ -262,6 +317,19 @@ class Base:
             self.device_names.append(device.name)
             self.device_categories.append(device.product_category)
             self.device_type.append(device.product_type)
+
+    @staticmethod
+    def _eval_calibration_equation(output, equation, equation_name):
+        """Safely evaluate a user calibration equation in x, returning output on empty/error."""
+        if not equation or not equation.strip():
+            return output
+
+        try:
+            tree = ast.parse(equation, mode="eval")
+            return float(_eval_calibration_node(tree.body, output))
+        except Exception as e:
+            print(f"\n[PYDAQ] Error evaluating {equation_name}: {e}")
+            return output
 
     @staticmethod
     def adjust_string(label_string):

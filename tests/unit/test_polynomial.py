@@ -38,10 +38,13 @@ def test_parse_invalid_degree(controller):
     "equation, expected",
     [
         ("2*x+1", 7.0),
+        ("sqrt(x + 1)", 2.0),
         (None, 3),
         ("   ", 3),
         ("x+", 3),
         ("__import__('os').system('exit 1')", 3),
+        ("100 if ().__class__.__base__.__subclasses__() else 0", 3),
+        ("x.real + 10", 3),
     ],
 )
 def test_calibration(controller, which, equation, expected):
