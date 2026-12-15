@@ -45,6 +45,7 @@ class PIDControl(Base):
         # PID internal states
         self.integral = 0.0
         self.previous_error = 0.0
+        self.previous_feedback = None
         self.previous_output = 0.0
         self.error = 0.0
         self.output = 0.0
@@ -53,11 +54,25 @@ class PIDControl(Base):
     def update(self, feedback_value):
         self.error = self.setpoint - feedback_value
         self.integral = self.integral + self.error * self.period
-        derivative = (self.error - self.previous_error) / self.period
+        if self.previous_feedback is None:
+            derivative = 0.0
+        else:
+            derivative = -(feedback_value - self.previous_feedback) / self.period
         self.output = self.Kp * self.error + self.Ki * self.integral + self.Kd * derivative
         self.previous_error = self.error
+        self.previous_feedback = feedback_value
         self.previous_output = self.output
         return self.output, self.error
+
+    def _clamp_control_with_anti_windup(self, min_val, max_val):
+        if self.control <= min_val:
+            if self.error < 0:
+                self.integral -= self.error * self.period
+            self.control = min_val
+        elif self.control >= max_val:
+            if self.error > 0:
+                self.integral -= self.error * self.period
+            self.control = max_val
 
     def pid_control_arduino(self):
         self.feedback_value = 0.0
@@ -69,6 +84,7 @@ class PIDControl(Base):
 
         self.integral = 0.0
         self.previous_error = 0.0
+        self.previous_feedback = None
         self.previous_output = 0.0
         self.output = 0.0
 
@@ -120,11 +136,8 @@ class PIDControl(Base):
         self.control_voltage = self.calibrationvu(self.control_unit)
         self.control = self.control_voltage
         
-        # Control Saturation (0 to 5V)
-        if self.control <= self.ard_ao_min:
-            self.control = self.ard_ao_min
-        elif self.control >= self.ard_ao_max:
-            self.control = self.ard_ao_max
+        # Control Saturation (0 to 5V) with conditional anti-windup
+        self._clamp_control_with_anti_windup(self.ard_ao_min, self.ard_ao_max)
 
         # Duty cycle calculation (0 - 255)
         duty = int((self.control / self.ard_ao_max) * 255)
@@ -167,6 +180,7 @@ class PIDControl(Base):
         self.error = 0.0
         self.integral = 0.0
         self.previous_error = 0.0
+        self.previous_feedback = None
         self.previous_output = 0.0
         self.output = 0.0
 
@@ -189,10 +203,7 @@ class PIDControl(Base):
         self.control_voltage = self.calibrationvu(self.control_unit)
         self.control = self.control_voltage
 
-        if(self.control <= 0):
-            self.control = 0
-        elif (self.control >= 5):
-            self.control = 5
+        self._clamp_control_with_anti_windup(0.0, 5.0)
 
         self.task_ao.write(self.control)
 
@@ -215,6 +226,7 @@ class PIDControl(Base):
 
         self.integral = 0.0
         self.previous_error = 0.0
+        self.previous_feedback = None
         self.previous_output = 0.0
         self.error = 0.0
         self.output = 0.0
