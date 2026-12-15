@@ -3,7 +3,6 @@ import warnings
 import numpy as np
 
 from PySide6.QtWidgets import QWidget
-from PySide6.QtGui import QAction
 from pydaq.utils.signals import GuiSignals
 from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
 
@@ -12,7 +11,7 @@ from ..guis.lqr_reference_widget import Select_LQR_Reference_Widget
 from .error_window_gui import Error_window
 from ..guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
 from ..lqr_control import LQRControl
-from .gui_helpers import locate_directory, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_lqr_plot_options
 
 
 class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
@@ -101,13 +100,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
             
     # --- NEW: Auto calculate session duration based on file ---
     def auto_update_duration(self):
-        if self.is_trajectory and self.yes_reference_radio.isChecked():
-            new_duration = self.trajectory_steps * self.Ts_in.value()
-            if hasattr(self, 'sesh_dur_in'):
-                # Block signals momentarily to avoid recursive loops if connected
-                self.sesh_dur_in.blockSignals(True)
-                self.sesh_dur_in.setValue(new_duration)
-                self.sesh_dur_in.blockSignals(False)
+        auto_update_lqr_duration(self)
 
     def start_func_LQR_Control(self):
         
@@ -258,58 +251,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
         populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
-
-        try:
-            dev_name = self.device_names[
-                self.device_type.index(self.device_combo.currentText())
-            ]
-            if NIDAQ_AVAILABLE:
-                new_ao = nidaqmx.system.device.Device(dev_name).ao_physical_chans.channel_names
-            else:
-                new_ao = []
-
-            if NIDAQ_AVAILABLE:
-                new_ai = nidaqmx.system.device.Device(dev_name).ai_physical_chans.channel_names
-            else:
-                new_ai = []
-        except BaseException:
-            new_ao = []
-            new_ai = []
-
-        self.available_ao_channels = new_ao
-        self.available_ai_channels = new_ai
-
-        # Recreate AO menu
-        self.ao_menu.clear()
-        self.ao_actions = []
-
-        for ch in self.available_ao_channels:
-            action = QAction(ch, self)
-            action.setCheckable(True)
-            action.toggled.connect(self._update_ao_text)
-            self.ao_menu.addAction(action)
-            self.ao_actions.append(action)
-
-        if self.ao_actions:
-            self.ao_actions[0].setChecked(True)
-        else:
-            self.ao_channel_combo.lineEdit().clear()
-
-        # Recreate AI menu
-        self.ai_menu.clear()
-        self.ai_actions = []
-
-        for ch in self.available_ai_channels:
-            action = QAction(ch, self)
-            action.setCheckable(True)
-            action.toggled.connect(self._update_ai_text)
-            self.ai_menu.addAction(action)
-            self.ai_actions.append(action)
-
-        if self.ai_actions:
-            self.ai_actions[0].setChecked(True)
-        else:
-            self.ai_channel_combo.lineEdit().clear()
+        refresh_nidaq_dual_channels(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def reload_devices_handler(self):
         reload_nidaq_devices(self)
@@ -358,45 +300,10 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
         return selected if selected else (self.available_ai_channels[:1] if self.available_ai_channels else [])
     
     def update_values(self, data):
-
-        self.A = data["A"]
-        self.B = data["B"]
-        self.C = data.get("C", None)   
-        self.D = data.get("D", None)   
-        self.Q = data["Q"]
-        self.R = data["R"]
-
-        self.n_states = data["n"]
-        self.n_inputs = data["m"]
-
-        print("\n[PYDAQ] LQR matrices updated")
+        apply_lqr_matrices(self, data)
     
     def openMatricesWindow(self):
-        simulate = self.yes_simulate_radio.isChecked()
-        self.Matrices = Select_LQR_Matrices_Widget(simulate=simulate)
-
-        if self.A is not None:
-            # We set the spin boxes first to trigger table resizing
-            self.Matrices.spin_states.setValue(self.n_states)
-            self.Matrices.spin_inputs.setValue(self.n_inputs)
-            
-            # Create a dictionary with current data to update the table defaults
-            current_data = {
-                'A': self.A,
-                'B': self.B,
-                'C': self.C,
-                'D': self.D,
-                'Q': self.Q,
-                'R': self.R
-            }
-            # Update the defaults in the matrix widget before showing it
-            for key, value in current_data.items():
-                if value is not None:
-                    self.Matrices.default_matrices[key] = value
-            self.Matrices.update_sizes() # Refresh tables with "cached" values
-
-        self.Matrices.dataEntered.connect(self.update_values)
-        self.Matrices.show()
+        open_lqr_matrices_window(self, Select_LQR_Matrices_Widget, self.yes_simulate_radio.isChecked())
 
     def on_simulate_change(self):
         self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
@@ -468,24 +375,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
         self.RefWindow.show()
 
     def update_reference_values(self, data):
-        self.X_ref = data["X"]
-        self.U_eq = data["U"]
-        
-        # --- NEW: Capturing trajectory parameters ---
-        self.is_trajectory = data.get("is_trajectory", False)
-        self.trajectory_steps = data.get("steps", 1)
-        
-        if self.is_trajectory:
-            self.auto_update_duration()
-            
-        print(f"\n[PYDAQ] LQR Reference states updated. Trajectory mode: {self.is_trajectory}")
+        apply_lqr_reference_values(self, data)
 
     def _update_plot_options(self):
-        simulate = True if self.simulate_radio_group.checkedId() == -2 else False
-        # Show axes selection only if real-time or at-the-end plotting is selected
-        if simulate or self.yes_rt_plot_radio.isChecked() or self.yes_ate_plot_radio.isChecked():
-            self.widget_axes.show()
-            self.label_axes.show()
-        else:
-            self.widget_axes.hide()
-            self.label_axes.hide()
+        update_lqr_plot_options(self)

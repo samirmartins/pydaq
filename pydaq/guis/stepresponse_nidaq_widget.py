@@ -2,7 +2,6 @@ import os
 import warnings
 
 from PySide6.QtWidgets import QWidget
-from PySide6.QtGui import QAction
 from pydaq.utils.signals import GuiSignals
 from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
 
@@ -10,7 +9,7 @@ from ..uis.ui_PyDAQ_step_response_NIDAQ_widget import Ui_NIDAQ_StepResponse_W
 from .error_window_gui import Error_window
 
 from ..step_response import StepResponse
-from .gui_helpers import locate_directory, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import locate_directory, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
 
 
 class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
@@ -163,58 +162,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
         populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
-        
-        try:
-            dev_name = self.device_names[
-                self.device_type.index(self.device_combo.currentText())
-            ]
-            if NIDAQ_AVAILABLE:
-                new_ao = nidaqmx.system.device.Device(dev_name).ao_physical_chans.channel_names
-            else:
-                new_ao = []
-
-            if NIDAQ_AVAILABLE:
-                new_ai = nidaqmx.system.device.Device(dev_name).ai_physical_chans.channel_names
-            else:
-                new_ai = []
-        except BaseException:
-            new_ao = []
-            new_ai = []
-
-        self.available_ao_channels = new_ao
-        self.available_ai_channels = new_ai
-
-        # Recreate AO menu
-        self.ao_menu.clear()
-        self.ao_actions = []
-
-        for ch in self.available_ao_channels:
-            action = QAction(ch, self)
-            action.setCheckable(True)
-            action.toggled.connect(self._update_ao_text)
-            self.ao_menu.addAction(action)
-            self.ao_actions.append(action)
-
-        if self.ao_actions:
-            self.ao_actions[0].setChecked(True)
-        else:
-            self.ao_channel_combo.lineEdit().clear()
-
-        # Recreate AI menu
-        self.ai_menu.clear()
-        self.ai_actions = []
-
-        for ch in self.available_ai_channels:
-            action = QAction(ch, self)
-            action.setCheckable(True)
-            action.toggled.connect(self._update_ai_text)
-            self.ai_menu.addAction(action)
-            self.ai_actions.append(action)
-
-        if self.ai_actions:
-            self.ai_actions[0].setChecked(True)
-        else:
-            self.ai_channel_combo.lineEdit().clear()
+        refresh_nidaq_dual_channels(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def reload_devices_handler(self):
         reload_nidaq_devices(self)

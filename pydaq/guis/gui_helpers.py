@@ -218,3 +218,225 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True):
         plt.tight_layout()
 
     plt.show()
+
+
+def open_prbs_config_dialog(widget, dialog_cls):
+    """Open the PRBS configuration dialog and store updated settings on widget."""
+    if widget.inp_signal_combo.currentText() == "PRBS":
+        config = dialog_cls()
+
+        config.ui.prbs_bits_in.setValue(widget.signal_bits)
+        config.ui.prbs_seed_in.setText(str(widget.signal_seed))
+        config.ui.prbs_tb_var_in.setValue(widget.signal_var_tb)
+        config.ui.prbs_seed_in.setCursorPosition(len(str(widget.signal_seed)))
+
+        config.exec()
+
+        widget.signal_bits = config.ui.prbs_bits_in.value()
+        widget.signal_seed = int(config.ui.prbs_seed_in.text())
+        widget.signal_var_tb = config.ui.prbs_tb_var_in.value()
+
+
+def open_sysident_config_dialog(widget, dialog_cls):
+    """Open the SysIdentPy configuration dialog and store updated settings on widget."""
+    config = dialog_cls()
+
+    config.ui.degree_sysid_in.setValue(widget.degree)
+    config.ui.out_lag_sysid_in.setValue(widget.out_lag)
+    config.ui.inp_lag_sysid_in.setValue(widget.inp_lag)
+    config.ui.num_inf_value_sysid_in.setValue(widget.num_info_val)
+    config.ui.esti_sysid_in.addItems(list(widget.estimators_handle_dict.keys()))
+
+    if widget.ext_lsq:
+        config.ui.true_ext_lsq.setChecked(True)
+    else:
+        config.ui.false_ext_lsq.setChecked(True)
+
+    config.ui.perc_data_val_in.setValue(widget.perc_value)
+
+    for key_d, value_d in widget.estimators_handle_dict.items():
+        if value_d == widget.estimator:
+            config.ui.esti_sysid_in.setCurrentText(key_d)
+
+    config.exec()
+
+    widget.degree = config.ui.degree_sysid_in.value()
+    widget.out_lag = config.ui.out_lag_sysid_in.value()
+    widget.inp_lag = config.ui.inp_lag_sysid_in.value()
+    widget.num_info_val = config.ui.num_inf_value_sysid_in.value()
+    widget.estimator = widget.estimators_handle_dict[config.ui.esti_sysid_in.currentText()]
+    widget.ext_lsq = True if config.ui.extended_lsq_radio_group.checkedId() == -2 else False
+    widget.perc_value = config.ui.perc_data_val_in.value()
+
+
+def _repopulate_channel_menu(parent, menu, combo, channels, update_text_cb, actions_attr):
+    menu.clear()
+    actions = []
+    for channel in channels:
+        action = QAction(channel, parent)
+        action.setCheckable(True)
+        action.toggled.connect(update_text_cb)
+        menu.addAction(action)
+        actions.append(action)
+
+    setattr(parent, actions_attr, actions)
+    if actions:
+        actions[0].setChecked(True)
+    else:
+        combo.lineEdit().clear()
+
+
+def refresh_nidaq_dual_channels(widget, nidaq_available, nidaqmx_module):
+    """Refresh both AO and AI physical channel menus for the selected NI-DAQ device."""
+    try:
+        dev_name = widget.device_names[
+            widget.device_type.index(widget.device_combo.currentText())
+        ]
+        if nidaq_available:
+            new_ao = nidaqmx_module.system.device.Device(dev_name).ao_physical_chans.channel_names
+            new_ai = nidaqmx_module.system.device.Device(dev_name).ai_physical_chans.channel_names
+        else:
+            new_ao = []
+            new_ai = []
+    except BaseException:
+        new_ao = []
+        new_ai = []
+
+    widget.available_ao_channels = new_ao
+    widget.available_ai_channels = new_ai
+
+    _repopulate_channel_menu(
+        widget, widget.ao_menu, widget.ao_channel_combo,
+        widget.available_ao_channels, widget._update_ao_text, "ao_actions",
+    )
+    _repopulate_channel_menu(
+        widget, widget.ai_menu, widget.ai_channel_combo,
+        widget.available_ai_channels, widget._update_ai_text, "ai_actions",
+    )
+
+
+def open_lqr_matrices_window(widget, dialog_cls, simulate):
+    """Open the LQR matrices dialog pre-populated with any cached matrices."""
+    widget.Matrices = dialog_cls(simulate=simulate)
+
+    if widget.A is not None:
+        widget.Matrices.spin_states.setValue(widget.n_states)
+        widget.Matrices.spin_inputs.setValue(widget.n_inputs)
+
+        current_data = {
+            "A": widget.A,
+            "B": widget.B,
+            "C": widget.C,
+            "D": widget.D,
+            "Q": widget.Q,
+            "R": widget.R,
+        }
+        for key, value in current_data.items():
+            if value is not None:
+                widget.Matrices.default_matrices[key] = value
+        widget.Matrices.update_sizes()
+
+    widget.Matrices.dataEntered.connect(widget.update_values)
+    widget.Matrices.show()
+
+
+def apply_lqr_matrices(widget, data):
+    """Store LQR state-space and weighting matrices on widget."""
+    widget.A = data["A"]
+    widget.B = data["B"]
+    widget.C = data.get("C", None)
+    widget.D = data.get("D", None)
+    widget.Q = data["Q"]
+    widget.R = data["R"]
+    widget.n_states = data["n"]
+    widget.n_inputs = data["m"]
+    print("\n[PYDAQ] LQR matrices updated")
+
+
+def apply_lqr_reference_values(widget, data):
+    """Store LQR reference states and trajectory metadata on widget."""
+    widget.X_ref = data["X"]
+    widget.U_eq = data["U"]
+    widget.is_trajectory = data.get("is_trajectory", False)
+    widget.trajectory_steps = data.get("steps", 1)
+
+    if widget.is_trajectory:
+        widget.auto_update_duration()
+
+    print(f"\n[PYDAQ] LQR Reference states updated. Trajectory mode: {widget.is_trajectory}")
+
+
+def update_lqr_plot_options(widget):
+    """Show or hide LQR plot axis selectors based on simulation and plotting mode."""
+    simulate = True if widget.simulate_radio_group.checkedId() == -2 else False
+    if simulate or widget.yes_rt_plot_radio.isChecked() or widget.yes_ate_plot_radio.isChecked():
+        widget.widget_axes.show()
+        widget.label_axes.show()
+    else:
+        widget.widget_axes.hide()
+        widget.label_axes.hide()
+
+
+def auto_update_lqr_duration(widget):
+    """Automatically update LQR session duration when trajectory mode is active."""
+    if widget.is_trajectory and widget.yes_reference_radio.isChecked():
+        new_duration = widget.trajectory_steps * widget.Ts_in.value()
+        if hasattr(widget, "sesh_dur_in"):
+            widget.sesh_dur_in.blockSignals(True)
+            widget.sesh_dur_in.setValue(new_duration)
+            widget.sesh_dur_in.blockSignals(False)
+
+
+def update_pid_unit_visibility(widget):
+    """Toggle PID unit and equation input widgets based on selected setpoint unit."""
+    selected_unit = widget.comboBox_setpoint.currentText()
+    if selected_unit == "Other":
+        widget.widget_unit.show()
+        widget.label_unit.show()
+        widget.label_equation.show()
+        widget.widget_equation.show()
+        widget.label_i_equation.show()
+    elif selected_unit == "Voltage (V)":
+        widget.widget_unit.hide()
+        widget.label_unit.hide()
+        widget.label_equation.hide()
+        widget.widget_equation.hide()
+        widget.label_i_equation.hide()
+    else:
+        widget.widget_unit.hide()
+        widget.label_unit.hide()
+        widget.label_equation.show()
+        widget.widget_equation.show()
+        widget.label_i_equation.show()
+
+
+def update_pid_type_fields(widget, index):
+    """Enable the Kp/Ki/Kd fields corresponding to the chosen PID controller type."""
+    flags = {
+        0: (True, False, False),
+        1: (True, True, False),
+        2: (True, False, True),
+        3: (True, True, True),
+    }.get(index)
+    if flags is not None:
+        widget.enable_pid_parameters(*flags)
+
+
+def set_pid_parameter_fields_enabled(widget, kp_enabled, ki_enabled, kd_enabled):
+    """Enable or disable Kp/Ki/Kd spin boxes and reset disabled Ki/Kd gains to 0."""
+    widget.doubleSpinBox_kp.setEnabled(kp_enabled)
+    widget.doubleSpinBox_ki.setEnabled(ki_enabled)
+    widget.doubleSpinBox_kd.setEnabled(kd_enabled)
+    if ki_enabled == False:
+        widget.doubleSpinBox_ki.setValue(0)
+    if kd_enabled == False:
+        widget.doubleSpinBox_kd.setValue(0)
+
+
+def apply_pid_values(widget, value1, value2, value3, value4, value5):
+    """Update PID gain spin boxes, controller type combo box, and setpoint."""
+    widget.doubleSpinBox_kp.setValue(value1)
+    widget.doubleSpinBox_ki.setValue(value2)
+    widget.doubleSpinBox_kd.setValue(value3)
+    widget.comboBox_type.setCurrentIndex(value4)
+    widget.doubleSpinBox_setpoint.setValue(value5)

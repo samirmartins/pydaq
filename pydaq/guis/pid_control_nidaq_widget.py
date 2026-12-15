@@ -9,7 +9,7 @@ from ..uis.ui_PyDAQ_pid_control_NIDAQ_widget import Ui_NIDAQ_PID_Control
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
-from .gui_helpers import locate_directory, populate_nidaq_info, reload_nidaq_devices, show_error
+from .gui_helpers import apply_pid_values, locate_directory, populate_nidaq_info, reload_nidaq_devices, set_pid_parameter_fields_enabled, show_error, update_pid_type_fields, update_pid_unit_visibility
 
 class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
     def __init__(self, *args):
@@ -66,26 +66,8 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
         
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
 
-    def on_unit_change(self): # Condiction to show the line edit equation and unit
-        selected_unit = self.comboBox_setpoint.currentText()
-        if selected_unit == 'Other':
-            self.widget_unit.show()
-            self.label_unit.show()
-            self.label_equation.show()
-            self.widget_equation.show()
-            self.label_i_equation.show()
-        elif selected_unit == 'Voltage (V)':
-            self.widget_unit.hide()
-            self.label_unit.hide()
-            self.label_equation.hide()
-            self.widget_equation.hide()
-            self.label_i_equation.hide()
-        else:
-            self.widget_unit.hide()
-            self.label_unit.hide()
-            self.label_equation.show()
-            self.widget_equation.show()
-            self.label_i_equation.show()
+    def on_unit_change(self):
+        update_pid_unit_visibility(self)
             
     def on_simulate_change(self):
         self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
@@ -114,24 +96,11 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             self.label_system_equation.show()
             self.label_i_polinomial.show()
 
-    def on_type_combo_changed(self, index): # Enable the pid parameters inputs 
-        if index == 0:  
-            self.enable_pid_parameters(True, False, False)
-        elif index == 1:  
-            self.enable_pid_parameters(True, True, False)
-        elif index == 2: 
-            self.enable_pid_parameters(True, False, True)
-        elif index == 3:  
-            self.enable_pid_parameters(True, True, True)
+    def on_type_combo_changed(self, index):
+        update_pid_type_fields(self, index)
 
     def enable_pid_parameters(self, kp_enabled, ki_enabled, kd_enabled):
-        self.doubleSpinBox_kp.setEnabled(kp_enabled)
-        self.doubleSpinBox_ki.setEnabled(ki_enabled)
-        self.doubleSpinBox_kd.setEnabled(kd_enabled)
-        if ki_enabled == False:
-            self.doubleSpinBox_ki.setValue(0)
-        if kd_enabled == False:
-            self.doubleSpinBox_kd.setValue(0)
+        set_pid_parameter_fields_enabled(self, kp_enabled, ki_enabled, kd_enabled)
 
     def show_pid_equation(self): # Method to create a image and show the pid equation using latex
         if self.doubleSpinBox_kp.isEnabled(): # Condiction to read only the inputs enable and set 'None' on desable inputs
@@ -237,11 +206,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
         locate_directory(self, self.path_line_edit)
             
     def update_values(self, value1, value2, value3, value4, value5):
-        self.doubleSpinBox_kp.setValue(value1)
-        self.doubleSpinBox_ki.setValue(value2)
-        self.doubleSpinBox_kd.setValue(value3)
-        self.comboBox_type.setCurrentIndex(value4)
-        self.doubleSpinBox_setpoint.setValue(value5)
+        apply_pid_values(self, value1, value2, value3, value4, value5)
 
     def getunit(self):
         if self.comboBox_setpoint.currentIndex() != 2:
