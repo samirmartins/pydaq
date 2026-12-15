@@ -9,7 +9,7 @@ from pydaq.guis.getdata_arduino_widget import GetData_Arduino_Widget
 from pydaq.guis.getdata_nidaq_widget import GetData_NIDAQ_Widget
 
 TS = 0.1
-FS = 2.5 / TS  # B35: the widgets design with this rate; the correct value is 1 / TS
+FS = 1 / TS
 NYQUIST = FS / 2
 TABS = {"arduino": GetData_Arduino_Widget, "nidaq": GetData_NIDAQ_Widget}
 FILTER_WINDOWS = [
@@ -155,7 +155,6 @@ def test_iir_spectrum_names_the_channel(tab):
     assert "ai0" in figures[0].axes[0].get_title()
 
 
-@pytest.mark.xfail(strict=True, reason="B35: see bugs_para_corrigir.md")
 @pytest.mark.parametrize("board", TABS)
 def test_cutoff_is_in_hertz(tab, load, board):
     start(tab(board, order_fir="11", cutoff_fir="1"))

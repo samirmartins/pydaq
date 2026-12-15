@@ -158,7 +158,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                 g.get_data_nidaq()
                 self.signals.returned.emit(g)
             else:
-                fs = (1/float(self.Ts_in.value()))*2.5
+                fs = 1 / float(self.Ts_in.value())
                 if self.filter == 'FIR':
                     
                     fc_fir = self.cutofffir

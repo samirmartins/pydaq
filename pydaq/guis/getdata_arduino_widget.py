@@ -130,7 +130,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
 
         if not g.error_path:
             filter_coefs = None
-            fs = (1 / float(self.Ts_in.value())) * 2.5 # Sample rate estimate
+            fs = 1 / float(self.Ts_in.value())
 
             # 1. Check if we need to prepare filters before acquiring
             if not self.no_radio.isChecked():
