@@ -1,3 +1,5 @@
+import os
+
 import matplotlib.pyplot as plt
 import numpy as np
 import serial.tools.list_ports
@@ -38,7 +40,7 @@ def locate_directory(parent, line_edit, caption="Choose a folder to save the dat
     """Open a folder browser and populate line_edit with the chosen path."""
     output_folder_path = QFileDialog.getExistingDirectory(parent, caption=caption)
     if output_folder_path:
-        line_edit.setText(output_folder_path.replace("/", "\\"))
+        line_edit.setText(os.path.normpath(output_folder_path))
 
 
 def locate_dat_file(parent, line_edit, caption="Search for the data file"):
@@ -49,7 +51,7 @@ def locate_dat_file(parent, line_edit, caption="Search for the data file"):
         filter="DAT Files (*.dat);;All Files (*)",
     )[0]
     if data_path:
-        line_edit.setText(data_path.replace("/", "\\"))
+        line_edit.setText(os.path.normpath(data_path))
 
 
 def update_com_ports_combo(combo):
@@ -169,9 +171,10 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True):
         return
 
     is_fir = widget.filter == "FIR"
-    x = np.loadtxt(widget.path_line_edit.text() + "\\" + "time.dat")
-    y = np.loadtxt(widget.path_line_edit.text() + "\\" + "data_filtered.dat")
-    y2 = np.loadtxt(widget.path_line_edit.text() + "\\" + "data.dat")
+    base_path = widget.path_line_edit.text()
+    x = np.loadtxt(os.path.join(base_path, "time.dat"))
+    y = np.loadtxt(os.path.join(base_path, "data_filtered.dat"))
+    y2 = np.loadtxt(os.path.join(base_path, "data.dat"))
 
     if is_fir and x.size < 2:
         print("⚠️ Insufficient data to plot frequency response.")
