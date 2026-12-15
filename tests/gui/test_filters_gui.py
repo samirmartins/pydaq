@@ -171,7 +171,6 @@ def test_fractional_ripple(tab, qtbot, board):
     assert not raised and widget.received
 
 
-@pytest.mark.xfail(strict=True, reason="B25: see bugs_para_corrigir.md")
 @pytest.mark.parametrize("board", TABS)
 def test_filter_window_closed_without_saving(tab, qtbot, board):
     widget = tab(board, save_filter=False)

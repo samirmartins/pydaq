@@ -57,6 +57,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
         self.device_combo.currentIndexChanged.connect(self.update_channels)
         self.reload_devices.released.connect(self.reload_devices_handler)
         self.yes_radio.clicked.connect(self.openFilterWindow)
+        self.filter = None
         self.signals = GuiSignals()
         self.label_warning.hide()
         self.plot_radio_group.buttonToggled.connect(self._update_warning_label)
@@ -154,6 +155,9 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
 
         # this conditional checks if will have filter or not
         if not g.error_path:
+            if not self.No_radio.isChecked() and self.filter is None:
+                self.No_radio.setChecked(True)
+
             if self.No_radio.isChecked():
                 g.get_data_nidaq()
                 self.signals.returned.emit(g)

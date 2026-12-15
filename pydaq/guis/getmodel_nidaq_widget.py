@@ -1,5 +1,6 @@
 import os
 import warnings
+from sysidentpy.parameter_estimation import estimators
 
 
 from PySide6.QtWidgets import QWidget
@@ -60,6 +61,11 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.estimator = "least_squares"
         self.ext_lsq = False
         self.perc_value = 30
+
+        estimators_list = [i for i in estimators.__dict__.keys() if i[:1] != "_"]
+        self.estimators_handle_dict = {
+            " ".join(i.split("_")).capitalize(): i for i in estimators_list
+        }
 
         # Connecting signals
         self.path_folder_browse.released.connect(self.locate_path)

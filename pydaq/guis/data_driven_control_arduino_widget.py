@@ -344,87 +344,92 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         Abre a janela de execução.
         Se rho ainda não foi estimado, a janela fará a coleta automática.
         """
-        # 1. Validação do caminho
-        if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
-            raise ValueError("Missing configuration: Empty save path.")
-        self.path = self.path_line_edit.text()
+        try:
+            # 1. Validação do caminho
+            if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
+                raise ValueError("Missing configuration: Empty save path.")
+            self.path = self.path_line_edit.text()
 
-        # 2. Lê parâmetros gerais da UI
-        self.setpoint = self.doubleSpinBox_setpoint.value()
-        self.getunit()
-        self.equationvu = "1*x"
-        self.equationuv = "1*x"
-        self.period = self.doubleSpinBox_period.value()
-        self.numerator = self.lineEdit_numerator.text()
-        self.denominator = self.lineEdit_denominator.text()
-        self.save = self.yes_save_radio.isChecked()
-        self.simulate = self.yes_simulate_radio.isChecked()
+            # 2. Lê parâmetros gerais da UI
+            self.setpoint = self.doubleSpinBox_setpoint.value()
+            self.getunit()
+            self.equationvu = "1*x"
+            self.equationuv = "1*x"
+            self.period = self.doubleSpinBox_period.value()
+            self.numerator = self.lineEdit_numerator.text()
+            self.denominator = self.lineEdit_denominator.text()
+            self.save = self.yes_save_radio.isChecked()
+            self.simulate = self.yes_simulate_radio.isChecked()
 
-        # 3. Lê os parâmetros NCbT diretamente da UI (NOVO)
-        self.beta = self.read_beta_from_ui()
-        self.num_M = self.read_num_M_from_ui()
-        self.den_M = self.read_den_M_from_ui()
-        self.l = self.read_l_from_ui()
+            # 3. Lê os parâmetros NCbT diretamente da UI (NOVO)
+            self.beta = self.read_beta_from_ui()
+            self.num_M = self.read_num_M_from_ui()
+            self.den_M = self.read_den_M_from_ui()
+            self.l = self.read_l_from_ui()
 
-        # (Opcional: prints para depuração)
-        print(f"[DEBUG] beta = {self.beta}")
-        print(f"[DEBUG] num_M = {self.num_M}")
-        print(f"[DEBUG] den_M = {self.den_M}")
-        print(f"[DEBUG] l = {self.l}")
+            # (Opcional: prints para depuração)
+            print(f"[DEBUG] beta = {self.beta}")
+            print(f"[DEBUG] num_M = {self.num_M}")
+            print(f"[DEBUG] den_M = {self.den_M}")
+            print(f"[DEBUG] l = {self.l}")
 
-        # 4. Configuração do hardware (Arduino)
-        if self.simulate:
-            self.channels = [" "]
-            self.ao_channels = [" "]
-            self.com_port = None
-        else:
-            self.channels = [self.ai_channel_combo.currentText()]
-            self.ao_channels = [self.ao_channel_combo.currentText()]
-            if not self.channels[0] or not self.ao_channels[0]:
-                raise ValueError("Invalid channels.")
-            self.com_port = self.comboBox_arduino.currentData()
-            if not self.com_port:
-                raise ValueError(
-                    "No valid serial port is selected. Connect the Arduino "
-                    "and click the reload button."
-                )
+            # 4. Configuração do hardware (Arduino)
+            if self.simulate:
+                self.channels = [" "]
+                self.ao_channels = [" "]
+                self.com_port = None
+            else:
+                self.channels = [self.ai_channel_combo.currentText()]
+                self.ao_channels = [self.ao_channel_combo.currentText()]
+                if not self.channels[0] or not self.ao_channels[0]:
+                    raise ValueError("Invalid channels.")
+                self.com_port = self.comboBox_arduino.currentData()
+                if not self.com_port:
+                    raise ValueError(
+                        "No valid serial port is selected. Connect the Arduino "
+                        "and click the reload button."
+                    )
 
-        self.board = 'arduino'
+            self.board = 'arduino'
 
-        # 5. Cria a janela de controle
-        plot_window = Data_Driven_Control_Window_Dialog(self)
-        plot_window.check_board(
-            self.board,
-            self.com_port,
-            self.ao_channels,
-            self.channels,
-            None,
-            self.simulate
-        )
+            # 5. Cria a janela de controle
+            plot_window = Data_Driven_Control_Window_Dialog(self)
+            plot_window.check_board(
+                self.board,
+                self.com_port,
+                self.ao_channels,
+                self.channels,
+                None,
+                self.simulate
+            )
 
-        # 6. Passa todos os parâmetros (incluindo os NCbT lidos)
-        plot_window.set_parameters(
-            rho=None,                      # ativa coleta automática
-            beta=self.beta,
-            numerator=self.numerator,
-            denominator=self.denominator,
-            setpoint=self.setpoint,
-            unit=self.unit,
-            equationvu=self.equationvu,
-            equationuv=self.equationuv,
-            period=self.period,
-            path=self.path,
-            save=self.save,
-            u_data_path=None,
-            y_data_path=None,
-            r_data_path=None,
-            t_data_path=None,
-            num_M=self.num_M,
-            den_M=self.den_M,
-            l=self.l
-        )
-        plot_window.send_values.connect(self.update_values)
-        plot_window.exec()
+            # 6. Passa todos os parâmetros (incluindo os NCbT lidos)
+            plot_window.set_parameters(
+                rho=None,                      # ativa coleta automática
+                beta=self.beta,
+                numerator=self.numerator,
+                denominator=self.denominator,
+                setpoint=self.setpoint,
+                unit=self.unit,
+                equationvu=self.equationvu,
+                equationuv=self.equationuv,
+                period=self.period,
+                path=self.path,
+                save=self.save,
+                u_data_path=None,
+                y_data_path=None,
+                r_data_path=None,
+                t_data_path=None,
+                num_M=self.num_M,
+                den_M=self.den_M,
+                l=self.l
+            )
+            plot_window.send_values.connect(self.update_values)
+            plot_window.exec()
+        except Exception as e:
+            err_msg = f"[PYDAQ] Error starting data-driven control:\n{str(e)}"
+            warnings.warn(err_msg)
+            show_error(err_msg)
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)

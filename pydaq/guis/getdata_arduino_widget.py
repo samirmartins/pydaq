@@ -33,6 +33,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             os.path.join(os.path.join(os.path.expanduser("~")), "Desktop")
         )
         self.yes_radio.clicked.connect(self.openFilterWindow)
+        self.filter = None
 
         # Channel selection
         self.available_channels = [f"A{i}" for i in range(6)]
@@ -133,6 +134,9 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             fs = 1 / float(self.Ts_in.value())
 
             # 1. Check if we need to prepare filters before acquiring
+            if not self.no_radio.isChecked() and self.filter is None:
+                self.no_radio.setChecked(True)
+
             if not self.no_radio.isChecked():
                 if self.filter == 'FIR':
                     # FIR filter configuration

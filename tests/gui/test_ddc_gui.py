@@ -189,7 +189,6 @@ def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate):
     assert dialog.combo_pwm.currentText() == ("D3" if simulate else "D9")
 
 
-@pytest.mark.xfail(strict=True, reason="B28: see bugs_para_corrigir.md")
 def test_start_without_port_shows_a_message(tab, qtbot, errors):
     tab.comboBox_arduino.clear()
     with qtbot.capture_exceptions() as raised:
