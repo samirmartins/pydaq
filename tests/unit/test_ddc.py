@@ -174,7 +174,6 @@ def test_tune_open_loop_passes_arguments(monkeypatch):
     assert fake.args["Ts"] == 0.5 and fake.args["beta"] == BETA
 
 
-@pytest.mark.xfail(strict=True, reason="B11: see bugs_para_corrigir.md")
 def test_tune_closed_loop_passes_arguments(monkeypatch):
     fake = FakeNCbT(pyncbt.NCbT_closed)
     monkeypatch.setattr(ddc, "NCbT_closed", fake)
@@ -269,7 +268,6 @@ def test_open_loop_tuning_with_real_pyncbt():
     assert np.sqrt(np.mean(error**2)) < 0.02
 
 
-@pytest.mark.xfail(strict=True, reason="B11: see bugs_para_corrigir.md")
 def test_closed_loop_tuning_with_real_pyncbt():
     u, y = plant_data()
     num, den = ddc.create_default_reference_model(TS)

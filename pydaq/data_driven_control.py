@@ -308,7 +308,6 @@ class NCbTClosedLoopEstimator:
             self.num_M,
             self.den_M,
             self.Ts,
-            self.t,
             self.l,
             self.beta
         )
@@ -474,7 +473,7 @@ class DataDrivenControl(Base):
         Tune controller using closed-loop NCbT.
 
         Required by pyncbt:
-            NCbT_closed(u, y, r, num_M, den_M, Ts, t, l, beta)
+            NCbT_closed(u, y, r, num_M, den_M, Ts, l, beta)
         """
 
         if NCbT_closed is None:
@@ -516,7 +515,6 @@ class DataDrivenControl(Base):
             num_M,
             den_M,
             Ts,
-            t,
             int(l),
             beta,
         )
