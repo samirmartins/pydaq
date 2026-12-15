@@ -1055,8 +1055,8 @@ def trim_small_coefficients(poly, tolerance=1e-12):
 
     poly[np.abs(poly) < tolerance] = 0.0
 
-    while len(poly) > 1 and np.isclose(poly[0], 0.0):
-        poly = poly[1:]
+    while len(poly) > 1 and np.isclose(poly[-1], 0.0):
+        poly = poly[:-1]
 
     return poly
 

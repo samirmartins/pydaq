@@ -63,7 +63,6 @@ def test_polynomials_in_q():
     np.testing.assert_allclose(den, [1, -0.5])
 
 
-@pytest.mark.xfail(strict=True, reason="B2: see bugs_para_corrigir.md")
 def test_product_keeps_delays():
     np.testing.assert_allclose(ddc.qpolymul([0, 1], [1, -1]), [0, 1, -1])
 
@@ -113,7 +112,6 @@ def test_transfer_function_without_delay():
     np.testing.assert_allclose(lfilter(*controller.get_transfer_function(), NOISE), expected)
 
 
-@pytest.mark.xfail(strict=True, reason="B2: see bugs_para_corrigir.md")
 def test_transfer_function_with_delayed_basis():
     controller, expected = _controller_and_expected([([0, 1], [1, -1])], [1.0])
     np.testing.assert_allclose(lfilter(*controller.get_transfer_function(), NOISE), expected)
