@@ -119,8 +119,8 @@ class ExperimentWorker(QObject):
         a=np.asarray(self.cfg['plant_den'],dtype=float).reshape(-1)
         if not np.all(np.isfinite(b)) or not np.all(np.isfinite(a)):
             raise ValueError('Simulated plant coefficients must be finite numbers.')
-        b=np.trim_zeros(b,'f'); a=np.trim_zeros(a,'f')
-        if b.size==0 or a.size==0 or a[0]==0:
+        b=np.trim_zeros(b,'b'); a=np.trim_zeros(a,'b')
+        if b.size==0 or np.all(b==0) or a.size==0 or a[0]==0:
             raise ValueError('Invalid simulated plant: numerator and denominator must be non-zero q^-1 coefficient vectors.')
         a=a/a[0]; b=b/a[0]
         poles=np.roots(a) if len(a)>1 else np.array([])

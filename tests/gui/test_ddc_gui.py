@@ -94,7 +94,6 @@ def fill_paths(widget, folder, **names):
         getattr(widget, f"lineEdit_{signal}_data_path").setText(str(folder / name))
 
 
-@pytest.mark.xfail(strict=True, reason="B26: see bugs_para_corrigir.md")
 def test_default_reference_model_has_unit_gain(qtbot):
     widget = arduino_tab.Data_Driven_Control_Arduino_Widget()
     qtbot.addWidget(widget)
@@ -325,7 +324,6 @@ def test_stopped_before_starting(dialog):
     assert states[-1] == "STOPPED" and not errors_seen
 
 
-@pytest.mark.xfail(strict=True, reason="B27: see bugs_para_corrigir.md")
 def test_arduino_simulator_keeps_the_delay(dialog):
     worker = ExperimentWorker(config(dialog, simulate=True, plant_num=np.array([0, 0, 0.2])))
     state = worker._make_simulator()
@@ -519,7 +517,6 @@ def test_nidaq_bad_settings(ni_dialog, changes, message):
     assert message in messages[0]
 
 
-@pytest.mark.xfail(strict=True, reason="B27: see bugs_para_corrigir.md")
 def test_nidaq_simulator_keeps_the_delay(ni_dialog):
     worker = Worker(nidaq_config(ni_dialog(True), pn=np.array([0, 0, 0.2])))
     state = worker.sim()
