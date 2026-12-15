@@ -4,7 +4,6 @@ import serial.tools.list_ports
 import numpy as np
 
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.signals import GuiSignals
 
 from ..uis.ui_PyDAQ_lqr_control_Arduino_widget import Ui_Arduino_LQR_Control
 from ..guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
@@ -12,7 +11,7 @@ from ..guis.lqr_reference_widget import Select_LQR_Reference_Widget
 from .error_window_gui import Error_window
 
 from ..lqr_control import LQRControl
-from .gui_helpers import apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo, update_lqr_plot_options
+from .gui_helpers import GuiSignals, apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo, update_lqr_plot_options
 
 class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
     def __init__(self, *args):

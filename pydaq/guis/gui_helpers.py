@@ -1,12 +1,30 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import serial.tools.list_ports
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QFileDialog, QMenu
+from PySide6.QtWidgets import QFileDialog, QLineEdit, QMenu
 from scipy import signal
 
-from ..utils.base import ClickableLineEdit
 from .error_window_gui import Error_window
+
+
+class GuiSignals(QObject):
+    returned = Signal(object)
+
+
+class ClickableLineEdit(QLineEdit):
+    """
+    Custom QLineEdit that emits a signal when clicked,
+    used to trigger ComboBox menus in PYDAQ.
+    """
+
+    clicked = Signal()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(event)
 
 
 def show_error(message):

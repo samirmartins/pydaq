@@ -1,10 +1,4 @@
-from PySide6.QtCore import QObject, Signal
-from bitarray import bitarray
 from random import randint
-
-
-class GuiSignals(QObject):
-    returned = Signal(object)
 
 
 class Signal:
@@ -46,16 +40,16 @@ class Signal:
         start_value = randint(0, size - 1) if self.prbs_seed is None else self.prbs_seed
         start_value = int(min(max(start_value, 0), size - 1))
 
-        bit_sequence = bitarray([start_value & 0x1])
+        bit_sequence = [start_value & 0x1]
         new_value = start_value
         for _ in range(size - 1):
             new_bit = ~((new_value >> bit_1) ^ (new_value >> bit_2)) & 0x1
             new_value = ((new_value << 1) + new_bit) & size
-            bit_sequence.append(bool(new_bit))
+            bit_sequence.append(new_bit)
 
         # Repeating the signal to the correct size
         bit_sequence = [
-            elem for elem in bit_sequence.tolist() for _ in range(self.prbs_var_tb)
+            elem for elem in bit_sequence for _ in range(self.prbs_var_tb)
         ]
 
         return bit_sequence

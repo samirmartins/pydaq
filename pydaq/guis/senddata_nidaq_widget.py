@@ -4,14 +4,13 @@ import numpy as np
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QAction
-from pydaq.utils.signals import GuiSignals
 from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
 
 from ..uis.ui_PyDAQ_send_data_NIDAQ_widget import Ui_NIDAQ_SendData_W
 from .error_window_gui import Error_window
 
 from ..send_data import SendData
-from .gui_helpers import locate_dat_file, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import GuiSignals, locate_dat_file, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
 
 
 class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):

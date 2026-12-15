@@ -4,7 +4,6 @@ import serial
 import serial.tools.list_ports
 
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.signals import GuiSignals
 
 from ..uis.ui_PyDAQ_get_data_Arduino_widget import Ui_Arduino_GetData_W
 from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
@@ -13,7 +12,7 @@ from ..get_data import GetData
 
 from scipy.signal import butter, firwin, cheby1, cheby2, ellip
 
-from .gui_helpers import apply_filter_config, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import GuiSignals, apply_filter_config, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
 
 class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W): 
     def __init__(self, *args):

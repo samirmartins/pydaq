@@ -3,13 +3,12 @@ import warnings
 from PySide6.QtWidgets import *
 from PySide6.QtGui import *
 from PySide6.QtCore import *
-from pydaq.utils.signals import GuiSignals
 from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
 from ..uis.ui_PyDAQ_pid_control_NIDAQ_widget import Ui_NIDAQ_PID_Control
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
-from .gui_helpers import apply_pid_values, locate_directory, populate_nidaq_info, reload_nidaq_devices, set_pid_parameter_fields_enabled, show_error, update_pid_type_fields, update_pid_unit_visibility
+from .gui_helpers import GuiSignals, apply_pid_values, locate_directory, populate_nidaq_info, reload_nidaq_devices, set_pid_parameter_fields_enabled, show_error, update_pid_type_fields, update_pid_unit_visibility
 
 class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
     def __init__(self, *args):

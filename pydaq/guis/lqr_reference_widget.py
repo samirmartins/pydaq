@@ -6,7 +6,7 @@ from PySide6.QtGui import QIcon
 # Ensure this matches your generated UI file name
 from ..uis.ui_PYDAQ_lqr_reference_state_widget import Ui_Select_LQR_References
 from .error_window_gui import Error_window
-from pydaq.utils.signals import GuiSignals
+from .gui_helpers import GuiSignals
 
 class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
 

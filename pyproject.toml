@@ -35,10 +35,16 @@ classifiers = [
     "Operating System :: OS Independent",
 
 ]
-dependencies = ["numpy", "nidaqmx", "matplotlib",
-    "pyserial", "packaging", "PySide6",
-    "PySide6_Addons", "PySide6_Essentials", "shiboken6", "sysidentpy>=0.4.1", "bitarray", "scipy",
-    "pyncbt>=0.1.1"]
+dependencies = [
+    "numpy",
+    "nidaqmx",
+    "matplotlib",
+    "pyserial",
+    "PySide6-Essentials",
+    "sysidentpy>=0.4.1",
+    "scipy",
+    "pyncbt>=0.1.1",
+]
 
 [project.optional-dependencies]
 test = ["pytest>=8", "pytest-cov", "pytest-qt", "pytest-timeout"]
