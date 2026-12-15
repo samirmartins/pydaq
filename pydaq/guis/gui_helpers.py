@@ -1,6 +1,9 @@
+import matplotlib.pyplot as plt
+import numpy as np
 import serial.tools.list_ports
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QFileDialog, QMenu
+from scipy import signal
 
 from ..utils.base import ClickableLineEdit
 from .error_window_gui import Error_window
@@ -113,3 +116,105 @@ def update_channel_selector_text(combo, actions, selected):
         selected = [actions[0].text()]
 
     combo.lineEdit().setText(", ".join(selected))
+
+
+def apply_filter_config(widget, data):
+    """Store digital filter parameters emitted by the filter configuration dialog."""
+    widget.filter = data["filter"]
+
+    # FIR parameters
+    widget.orderfir = int(data["numtaps_fir"])
+    widget.cutofffir = float(data["Cutoff"])
+    widget.fc1 = float(data["Fc1"])
+    widget.fc2 = float(data["Fc2"])
+    widget.design = data["design"]
+    widget.type = data["type"]
+    widget.fr = data["fr"]
+
+    # IIR parameters
+    widget.orderiir = int(data["numtaps_iir"])
+    widget.cutoffiir = float(data["Cutoff_iir"])
+    widget.design_iir = data["design_iir"]
+    widget.type_irr = data["type_iir"]
+    widget.rp = int(data["rp"])
+    widget.rs = int(data["rs"])
+
+
+def plot_frequency_response(widget, use_selected_channels_for_iir=True):
+    """Plot original and filtered frequency spectra for each acquired channel."""
+    if widget.fr != True:
+        return
+
+    is_fir = widget.filter == "FIR"
+    x = np.loadtxt(widget.path_line_edit.text() + "\\" + "time.dat")
+    y = np.loadtxt(widget.path_line_edit.text() + "\\" + "data_filtered.dat")
+    y2 = np.loadtxt(widget.path_line_edit.text() + "\\" + "data.dat")
+
+    if is_fir and x.size < 2:
+        print("⚠️ Insufficient data to plot frequency response.")
+        return
+
+    if x.ndim == 1:
+        x = x.reshape(-1, 1)
+    if y.ndim == 1:
+        y = y.reshape(-1, 1)
+    if y2.ndim == 1:
+        y2 = y2.reshape(-1, 1)
+
+    num_channels = y2.shape[1]
+    ts = x[1, 0] - x[0, 0]
+    fs = 1 / ts
+
+    if is_fir:
+        signal.freqz(widget.fir_coeff, 1.0, worN=None, fs=fs)
+    else:
+        signal.freqz(widget.b, widget.a, worN=None, fs=fs)
+
+    dt = 1 / (fs * 2.5)
+    channels_selected = widget.get_selected_channels() if (is_fir or use_selected_channels_for_iir) else None
+
+    for i in range(num_channels):
+        if channels_selected is not None:
+            ch_name = channels_selected[i] if i < len(channels_selected) else f"CH {i}"
+        else:
+            ch_name = widget.channels[i] if hasattr(widget, "channels") and i < len(widget.channels) else f"CH {i}"
+
+        orig_col = y2[:, i]
+        filt_col = y[:, i]
+
+        fft_data = np.fft.fft(orig_col)
+        freqs = np.fft.fftfreq(len(orig_col), dt)
+        fft_data_filtered = np.fft.fft(filt_col)
+
+        positive_freqs = freqs[: len(freqs) // 2]
+        fft_data_magnitude = np.abs(fft_data[: len(freqs) // 2])
+        fft_data_filtered_magnitude = np.abs(fft_data_filtered[: len(freqs) // 2])
+
+        if is_fir:
+            orig_plot = (fft_data_magnitude / np.max(fft_data_magnitude)) * 100
+            filt_plot = (fft_data_filtered_magnitude / np.max(fft_data_filtered_magnitude)) * 100
+        else:
+            orig_plot = fft_data_magnitude
+            filt_plot = fft_data_filtered_magnitude
+
+        plt.figure(figsize=(7, 5))
+
+        plt.subplot(2, 1, 1)
+        plt.plot(positive_freqs, orig_plot, label=f"FFT Original ({ch_name})", color="r")
+        plt.title(f"Original Signal in Frequency - {ch_name}")
+        plt.xlabel("Frequency (Hz)")
+        plt.ylabel("Magnitude")
+        plt.legend()
+        plt.grid()
+
+        plt.subplot(2, 1, 2)
+        plt.plot(positive_freqs, filt_plot, label=f"FFT Filtered ({ch_name})", color="r")
+        plt.title(f"Filtered Signal in Frequency - {ch_name}")
+        plt.xlabel("Frequency (Hz)")
+        plt.ylabel("Magnitude")
+        plt.legend()
+        plt.grid()
+
+        plt.tight_layout()
+
+    plt.show()

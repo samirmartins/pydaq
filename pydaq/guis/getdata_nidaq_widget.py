@@ -1,8 +1,6 @@
 import os
 import warnings
 
-import numpy as np
-import matplotlib.pyplot as plt
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QAction
@@ -10,7 +8,6 @@ from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, Sy
 
 from pydaq.utils.signals import GuiSignals
 from scipy.signal import firwin
-import scipy.signal as signal
 
 from ..uis.ui_PyDAQ_get_data_NIDAQ_widget import Ui_NIDAQ_GetData_W
 from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
@@ -18,7 +15,7 @@ from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 from ..get_data import GetData
 
 from scipy.signal import butter, firwin, cheby1, cheby2, ellip
-from .gui_helpers import locate_directory, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import apply_filter_config, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
 
 class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def __init__(self, *args):
@@ -97,41 +94,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
         self.filterWindow.show()
             
     def update_values(self, data):
-        # type of filter
-        self.filter = data['filter']
-        
-        # FIR values
-        self.orderfir = data['numtaps_fir']
-        self.orderfir = int(self.orderfir)
-        
-        self.cutofffir = data['Cutoff']
-        self.cutofffir = float(self.cutofffir)
-        
-        self.fc1 = data['Fc1']
-        self.fc1 = float(self.fc1)
-        
-        self.fc2 = data['Fc2']
-        self.fc2 = float(self.fc2)
-        
-        self.design = data['design']
-        self.type = data['type']
-        self.fr = data['fr']
-        
-        # IIR values
-        self.orderiir = data['numtaps_iir']
-        self.orderiir = int(self.orderiir)
-        
-        self.cutoffiir = data['Cutoff_iir']
-        self.cutoffiir = float(self.cutoffiir)
-        
-        self.design_iir = data['design_iir']
-        self.type_irr = data['type_iir']
-        
-        self.rp = data['rp']
-        self.rp = int(self.rp)
-        
-        self.rs = data['rs']
-        self.rs = int(self.rs)
+        apply_filter_config(self, data)
      
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
@@ -302,141 +265,6 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
         reload_nidaq_devices(self)
 
     def frequency_response(self):
-        if self.fr == True:
-            if self.filter == 'FIR':
-                x = np.loadtxt(self.path_line_edit.text() + "\\" + "time.dat")
-                y = np.loadtxt(self.path_line_edit.text() + "\\" + "data_filtered.dat")
-                y2 = np.loadtxt(self.path_line_edit.text() + "\\" + "data.dat")
-                
-                if x.size < 2:
-                    print("⚠️ Insufficient data to plot frequency response.")
-                    return
-
-                # --- Force 2D array for multi-channel support ---
-                if x.ndim == 1: x = x.reshape(-1, 1)
-                if y.ndim == 1: y = y.reshape(-1, 1)
-                if y2.ndim == 1: y2 = y2.reshape(-1, 1)
-                
-                num_channels = y2.shape[1]
-                
-                ts = x[1, 0] - x[0, 0]
-                fs = 1/ts
-                
-                w, h = signal.freqz(self.fir_coeff, 1.0, worN=None, fs=fs)
-                mag = 20*np.log10(np.abs(h))
-                phase = np.angle(h)
-                
-                dt = 1/(fs*2.5)  
-                channels_selected = self.get_selected_channels()
-
-                # Loop to calculate and create a figure for each channel
-                for i in range(num_channels):
-                    # Get channel name from self.channels securely
-
-                    ch_name = channels_selected[i] if i < len(channels_selected) else f"CH {i}"
-                    
-                    orig_col = y2[:, i]
-                    filt_col = y[:, i]
-
-                    fft_data = np.fft.fft(orig_col)
-                    freqs = np.fft.fftfreq(len(orig_col), dt)
-
-                    fft_data_filtered = np.fft.fft(filt_col)
-
-                    positive_freqs = freqs[:len(freqs) // 2]
-                    fft_data_magnitude = np.abs(fft_data[:len(freqs) // 2])
-                    fft_data_filtered_magnitude = np.abs(fft_data_filtered[:len(freqs) // 2])
-                    
-                    fft_data_magnitude_norm = (fft_data_magnitude/np.max(fft_data_magnitude))*100
-                    fft_data_filtered_magnitude_norm = (fft_data_filtered_magnitude/np.max(fft_data_filtered_magnitude))*100
-                    
-                    # Create a new figure for this specific channel
-                    plt.figure(figsize=(7,5))
-                    
-                    plt.subplot(2,1,1)
-                    plt.plot(positive_freqs, fft_data_magnitude_norm, label=f'FFT Original ({ch_name})', color='r')
-                    plt.title(f'Original Signal in Frequency - {ch_name}')
-                    plt.xlabel('Frequency (Hz)')
-                    plt.ylabel('Magnitude')
-                    plt.legend()
-                    plt.grid()
-                    
-                    plt.subplot(2,1,2)
-                    plt.plot(positive_freqs, fft_data_filtered_magnitude_norm, label=f'FFT Filtered ({ch_name})', color='r')
-                    plt.title(f'Filtered Signal in Frequency - {ch_name}')
-                    plt.xlabel('Frequency (Hz)')
-                    plt.ylabel('Magnitude')
-                    plt.legend()
-                    plt.grid()
-                    
-                    plt.tight_layout()
-                
-                # Show all created figures at once
-                plt.show()
-                
-            else:
-                x = np.loadtxt(self.path_line_edit.text() + "\\" + "time.dat")
-                y = np.loadtxt(self.path_line_edit.text() + "\\" + "data_filtered.dat")
-                y2 = np.loadtxt(self.path_line_edit.text() + "\\" + "data.dat")
-                
-                # --- Force 2D array for multi-channel support ---
-                if x.ndim == 1: x = x.reshape(-1, 1)
-                if y.ndim == 1: y = y.reshape(-1, 1)
-                if y2.ndim == 1: y2 = y2.reshape(-1, 1)
-                
-                num_channels = y2.shape[1]
-                
-                ts = x[1, 0] - x[0, 0]
-                fs = 1/ts
-                
-                w, h = signal.freqz(self.b, self.a, worN=None, fs=fs)
-                mag = 20*np.log10(np.abs(h))
-                phase = np.angle(h)
-                
-                dt = 1/(fs*2.5)  # 1/(fs*2)
-                
-                # Loop to calculate and create a figure for each channel
-                for i in range(num_channels):
-                    # Get channel name from self.channels securely
-                    ch_name = self.channels[i] if hasattr(self, 'channels') and i < len(self.channels) else f"CH {i}"
-                    
-                    orig_col = y2[:, i]
-                    filt_col = y[:, i]
-                    
-                    fft_data = np.fft.fft(orig_col)
-                    freqs = np.fft.fftfreq(len(orig_col), dt)
-
-                    fft_data_filtered = np.fft.fft(filt_col)
-
-                    positive_freqs = freqs[:len(freqs) // 2]
-                    fft_data_magnitude = np.abs(fft_data[:len(freqs) // 2])
-                    fft_data_filtered_magnitude = np.abs(fft_data_filtered[:len(freqs) // 2])
-                    
-                    # Create a new figure for this specific channel
-                    plt.figure(figsize=(7,5))
-                    
-                    plt.subplot(2,1,1)
-                    plt.plot(positive_freqs, fft_data_magnitude, label=f'FFT Original ({ch_name})', color='r')
-                    plt.title(f'Original Signal in Frequency - {ch_name}')
-                    plt.xlabel('Frequency (Hz)')
-                    plt.ylabel('Magnitude')
-                    plt.legend()
-                    plt.grid()
-                    
-                    plt.subplot(2,1,2)
-                    # Note: I corrected the label here from 'FFT Original' to 'FFT Filtered' based on your original code's typo
-                    plt.plot(positive_freqs, fft_data_filtered_magnitude, label=f'FFT Filtered ({ch_name})', color='r')
-                    plt.title(f'Filtered Signal in Frequency - {ch_name}')
-                    plt.xlabel('Frequency (Hz)')
-                    plt.ylabel('Magnitude')
-                    plt.legend()
-                    plt.grid()
-                    
-                    plt.tight_layout()
-                
-                # Show all created figures at once
-                plt.show()
-        else:
-            pass
+        plot_frequency_response(self, use_selected_channels_for_iir=False)
     
     
