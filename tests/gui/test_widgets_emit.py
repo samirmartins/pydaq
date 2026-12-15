@@ -240,7 +240,6 @@ def test_system_settings_dialog_arduino(make, monkeypatch):
     assert open_sysident(make(GETMODEL, "arduino"), monkeypatch) == (1, 2, 4, True)
 
 
-@pytest.mark.xfail(strict=True, reason="B20: see bugs_para_corrigir.md")
 def test_system_settings_dialog_nidaq(make, monkeypatch):
     assert open_sysident(make(GETMODEL, "nidaq"), monkeypatch) == (1, 2, 4, True)
 
