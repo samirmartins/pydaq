@@ -32,6 +32,9 @@ nav:
   - LQR Control:
       - NIDAQ: lqr_control_nidaq.md
       - Arduino: lqr_control_arduino.md
+  - Data-Driven Control:
+      - Arduino: data_driven_control_arduino.md
+      - NI-DAQ: data_driven_control_nidaq.md
   - Arduino Firmware: arduino_firmware.md
   - Benchmarking: benchmarking.md
   - Examples:
