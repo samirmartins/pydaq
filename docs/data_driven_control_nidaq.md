@@ -1,4 +1,12 @@
+---
+title: Data-driven control with NI-DAQ
+description: Configure NI-DAQ channels and use non-iterative correlation-based tuning
+  for data-driven control experiments.
+---
+
 # Data-Driven Control with NI-DAQ
+
+**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
 
 **NOTE 1**: Before using PYDAQ with an NI-DAQ device, make sure that the NI-DAQmx driver is installed and working correctly. Confirm that the device is recognized in NI Measurement & Automation Explorer (NI MAX) and appears in the PYDAQ device selector.
 
@@ -18,7 +26,7 @@ PydaqGui()
 
 After running the code, the GUI will appear. Navigate to the "Data-Driven Control" screen, where the experiment and control-session parameters can be configured.
 
-![](img/data_driven_control_nidaq_gui.png)
+![Data driven control nidaq gui](img/data_driven_control_nidaq_gui.png)
 
 ## Parameters
 
@@ -34,7 +42,7 @@ After running the code, the GUI will appear. Navigate to the "Data-Driven Contro
 
 - **β**: Define the controller structure using a matrix of discrete-time basis functions. Each β represents a basis function of the controller. In the example below, the matrix contains three β functions, corresponding to the proportional, integral, and derivative terms of a PID controller in the discrete-time domain:
 
-![](img/data_driven_control_beta_function.png)
+![Data driven control beta function](img/data_driven_control_beta_function.png)
 
 - **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
 
@@ -71,7 +79,7 @@ The PRBS signal applied to the simulated or physical plant can be configured in 
 
 During the experiment, the graph on the right displays the applied excitation signal and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
 
-![](img/data_driven_control_PRBS.png)
+![Data driven control prbs](img/data_driven_control_PRBS.png)
 
 ### NCbT
 
@@ -81,7 +89,7 @@ This tab displays the controller basis, reference model, instrument length, and 
 
 After the PRBS collection is complete, PYDAQ uses the collected open-loop input and output data to estimate the controller parameters. The resulting \(\rho\) vector is displayed in this tab.
 
-![](img/data_driven_control_NCbT_nidaq.png)
+![Data driven control ncbt nidaq](img/data_driven_control_NCbT_nidaq.png)
 
 ### Real-Time Control
 
@@ -89,11 +97,11 @@ After the controller parameters have been estimated, PYDAQ automatically constru
 
 The setpoint can be changed while the experiment is running. The graph in the upper-right area compares the controlled-system output with the selected setpoint. The graph in the lower-right area displays the control action applied.
 
-![](img/data_driven_control_real-time.png)
+![Data driven control real-time](img/data_driven_control_real-time.png)
 
 ## Example GIF
 
-![](img/data_driven_control_nidaq_gif.gif)
+<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-driven control with NI-DAQ — recorded demonstration"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data-driven control with NI-DAQ — recorded demonstration. <a href="/img/data_driven_control_nidaq_gif.gif">Legacy animated preview</a> · <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
 
 ## Data-Driven Control with NI-DAQ (GUI via code)
 
@@ -225,3 +233,13 @@ PRBS collection
 - **PRBS configuration**: Defines the excitation signal and collection duration.
 - **Control configuration**: Defines the analog-output limits and control duration.
 - **`exec()`**: Opens the Data-Driven Control execution window.
+
+## Expected results
+
+Inspect the excitation data, tuned coefficients and tracking response. Confirm the controller basis, reference model, and simulation or device configuration before relying on the result.
+
+## Next steps
+
+- [Browse experiment examples](jupyter_notebooks.md)
+- [Troubleshoot errors](error_dictionary.md)
+- [View core API reference](reference/index.md)

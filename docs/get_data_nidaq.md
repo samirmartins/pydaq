@@ -1,4 +1,12 @@
+---
+title: Data acquisition with NI-DAQ
+description: Select NI-DAQ input channels and terminal configuration to acquire, visualize
+  and save experimental data.
+---
+
 # Data Acquisition with NI-DAQ Boards
+
+**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
 
 **NOTE**: before working with PYDAQ, device driver should be installed and working correctly as a DAQ (Data Acquisition)
 device
@@ -6,7 +14,7 @@ device
 ## Data Acquisition using Graphical User Interface (GUI)
 
 Using GUI to acquire data is really straightforward and requires only
-two LOC (lines of code):
+two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
@@ -19,11 +27,11 @@ After this command, the graphical user interface screen will show up, where the
 user should select the NI-DAQ option and go to the Get Data tab,
 to define parameters and start acquiring data.
 
-![](img/get_data_nidaq.png)
+![Get data nidaq](img/get_data_nidaq.png)
 
 The user is now able to select the desired device, channel, terminal configuration
 (Differential, RSE and NRSE), sample period and session duration. Also,
-the user will define if the data will be plotted and saved or not, as well as the path to
+the user will determine whether the data will be plotted and saved or not, as well as the path to
 save data.
 
 ## Data Acquisition using command line
@@ -73,14 +81,24 @@ print(f"First 10 values of time (Channel Ai0): \n {g.time_var['ai0'][0:10]}")
 print(f"\nFirst 10 values of data (Channel Ai0): \n {g.data['ai0'][0:10]}")
 ```
 
-If you choose to plot, you can see acquired data on screen, i.e:
+If you choose to plot, you can see acquired data on screen, as shown below:
 
-![](img/acquired_data_nidaq.png)
+![Acquired data nidaq](img/acquired_data_nidaq.png)
 
 Data will also be saved as depicted as shown below:
 
-![](img/data.png)
+![Data](img/data.png)
 
-You can see more detailed below:
+The following recording shows the experiment:
 
-![](img/getdata_nidaq.gif)
+<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_nidaq.png" aria-label="Data acquisition with NI-DAQ — recorded demonstration"><source src="/img/getdata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with NI-DAQ — recorded demonstration. <a href="/img/getdata_nidaq.gif">Legacy animated preview</a> · <a href="/img/getdata_nidaq.mp4">Download video</a></figcaption></figure>
+
+## Expected results
+
+The selected input channels contain time-stamped measurements. Check the voltage units, sampling period and recorded file when saving is enabled.
+
+## Next steps
+
+- [Browse experiment examples](jupyter_notebooks.md)
+- [Troubleshoot errors](error_dictionary.md)
+- [View core API reference](reference/index.md)

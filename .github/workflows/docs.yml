@@ -1,0 +1,93 @@
+name: Documentation
+
+on:
+  pull_request:
+    paths: ['docs/**', 'examples/**', 'overrides/**', 'mkdocs.yml', 'requirements-docs.txt', 'tests_site/**', 'DOCUMENTATION.md', '.github/workflows/docs.yml']
+  push:
+    branches: [main]
+    paths: ['docs/**', 'examples/**', 'overrides/**', 'mkdocs.yml', 'requirements-docs.txt', 'tests_site/**', 'DOCUMENTATION.md', '.github/workflows/docs.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the validated artifact to GitHub Pages
+        type: boolean
+        default: false
+      reviewed:
+        description: Confirm visual acceptance and full media privacy review
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements-docs.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r requirements-docs.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: npm install --prefix "$RUNNER_TEMP/pydaq-docs" --no-save axe-core@4.10.3 lighthouse@12.8.2
+      - run: python -m pytest tests_site/test_source.py -q
+      - run: python -m pytest tests_site/test_authoring.py -q
+      - run: zensical build --clean --strict
+      - run: python -m pytest tests_site/test_artifact.py -q
+      - run: python -m pytest tests_site/test_browser.py -q
+        env:
+          PYDAQ_AXE_JS: ${{ runner.temp }}/pydaq-docs/node_modules/axe-core/axe.min.js
+          PYDAQ_SCREENSHOTS: ${{ runner.temp }}/pydaq-screenshots
+      - name: Mobile performance budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pydaq-lighthouse"
+          python -m http.server 8765 --bind 127.0.0.1 --directory site &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for n in {1..20}; do curl --silent --fail http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          for n in 1 2 3; do
+            "$RUNNER_TEMP/pydaq-docs/node_modules/.bin/lighthouse" http://127.0.0.1:8765/ --quiet --chrome-flags="--headless" --output=json --output-path="$RUNNER_TEMP/pydaq-lighthouse/run-$n.json"
+          done
+          python tests_site/lighthouse_gate.py "$RUNNER_TEMP/pydaq-lighthouse"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: documentation-performance
+          path: ${{ runner.temp }}/pydaq-lighthouse
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: documentation-screenshots
+          path: ${{ runner.temp }}/pydaq-screenshots
+          if-no-files-found: ignore
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.reviewed && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy validated artifact
+        id: deployment
+        uses: actions/deploy-pages@v4

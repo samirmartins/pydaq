@@ -1,0 +1,119 @@
+"""Validate the exact Zensical build, not an alternative Markdown renderer."""
+import json
+import os
+import re
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree as ET
+
+from bs4 import BeautifulSoup
+
+from test_source import ROOT, DOCS
+
+SITE = Path(os.environ.get('PYDAQ_SITE_DIR', ROOT / 'site')).resolve()
+DOMAIN = 'https://pydaq.org'
+
+
+def route(markdown_path):
+    path = Path(markdown_path)
+    return SITE / path.parent / ('' if path.stem == 'index' else path.stem) / 'index.html'
+
+
+def read_html(path):
+    assert path.is_file(), f'Missing built page: {path}'
+    return BeautifulSoup(path.read_text(encoding='utf-8'), 'html.parser')
+
+
+def test_routes_and_metadata():
+    legacy = json.loads((ROOT / 'tests_site/legacy_routes.json').read_text())
+    titles, descriptions = set(), set()
+    for source in DOCS.rglob('*.md'):
+        relative = source.relative_to(DOCS)
+        built = route(relative)
+        soup = read_html(built)
+        assert soup.html.get('lang', '').startswith('en'), relative
+        assert len(soup.select('main h1')) == 1, relative
+        title = soup.title.get_text(strip=True)
+        description = soup.select_one('meta[name="description"]')['content']
+        canonical = soup.select_one('link[rel="canonical"]')['href']
+        parent = built.parent.relative_to(SITE).as_posix()
+        expected = DOMAIN + ('/' if parent == '.' else f'/{parent}/')
+        assert title and title not in titles, relative
+        assert description and description not in descriptions, relative
+        assert canonical == expected, relative
+        titles.add(title)
+        descriptions.add(description)
+        assert set(legacy.get(relative.as_posix(), [])) <= {x['id'] for x in soup.select('[id]')}, relative
+
+
+def test_internal_links_and_media():
+    pages = {p: read_html(p) for p in SITE.rglob('*.html')}
+    errors = []
+    for file, soup in pages.items():
+        for tag in soup.select('main [href], main [src], main [poster], header [href], footer [href]'):
+            for attr in ('href', 'src', 'poster'):
+                value = tag.get(attr)
+                if not value:
+                    continue
+                url = urlsplit(value)
+                if url.scheme and url.scheme not in {'http', 'https'}:
+                    continue
+                if url.netloc and url.netloc not in {'pydaq.org', 'www.pydaq.org'}:
+                    continue
+                rel = unquote(url.path)
+                target = (SITE / rel.lstrip('/')) if rel.startswith('/') else file.parent / rel if rel else file
+                target = target.resolve()
+                if target.is_dir():
+                    target /= 'index.html'
+                if not target.is_file():
+                    errors.append((file.relative_to(SITE), value, 'missing file'))
+                elif url.fragment and target in pages and not pages[target].find(id=unquote(url.fragment)):
+                    errors.append((file.relative_to(SITE), value, 'missing fragment'))
+    assert not errors, errors
+
+
+def test_sitemap_and_sharing():
+    root = ET.parse(SITE / 'sitemap.xml').getroot()
+    urls = {tag.text for tag in root.iter() if tag.tag.endswith('}loc')}
+    expected = {DOMAIN + ('/' if route(p.relative_to(DOCS)).parent == SITE else '/' + route(p.relative_to(DOCS)).parent.relative_to(SITE).as_posix() + '/') for p in DOCS.rglob('*.md')}
+    assert expected <= urls
+    assert (SITE / 'CNAME').read_text().strip() == 'pydaq.org'
+    assert f'Sitemap: {DOMAIN}/sitemap.xml' in (SITE / 'robots.txt').read_text()
+    assert (SITE / '404.html').is_file()
+    home = read_html(SITE / 'index.html')
+    assert home.select_one('meta[property="og:title"]')
+    image = home.select_one('meta[property="og:image"]')['content']
+    assert image.startswith(DOMAIN + '/') and (SITE / urlsplit(image).path.lstrip('/')).is_file()
+
+
+def test_public_artifact_allowlist():
+    allowed = {'.html', '.css', '.js', '.json', '.map', '.xml', '.gz', '.png', '.svg', '.ico', '.jpg', '.jpeg', '.gif', '.webp', '.mp4', '.woff', '.woff2', '.ttf', '.txt', '.wasm', '.webmanifest', '.mjs', '.bin'}
+    forbidden = re.compile(r'(?i)(?:[A-Z]:\\Users\\[^\\\s]+|/home/[^/\s]+/|/Users/[^/\s]+/|-----BEGIN (?:RSA |OPENSSH )?PRIVATE KEY-----)')
+    assert (SITE / 'index.html').exists()
+    for item in SITE.rglob('*'):
+        if not item.is_file():
+            continue
+        rel = item.relative_to(SITE)
+        assert not any(part.startswith('.') or part in {'private', 'drafts'} for part in rel.parts), rel
+        assert item.name in {'CNAME', 'LICENSE'} or item.suffix.lower() in allowed, rel
+        if item.suffix in {'.html', '.css', '.js'}:
+            assert not forbidden.search(item.read_text(encoding='utf-8', errors='replace')), rel
+
+
+def test_home_grid_structure_survives_zensical():
+    soup = read_html(SITE / 'index.html')
+    home = soup.select_one('main .pydaq-home')
+    assert home is not None
+    assert len(home.select(':scope > .pydaq-hero')) == 1
+    assert len(home.select(':scope > .home-section')) == 7
+    hero = home.select_one(':scope > .pydaq-hero')
+    assert len(hero.select(':scope > .hero-copy')) == 1
+    assert len(hero.select(':scope > .hero-visual')) == 1
+    assert len(home.select('.process-grid > a')) == 4
+    assert len(home.select('.capability-grid > .capability-card')) == 6
+    assert len(home.select('.hardware-grid > .workflow-card')) == 3
+    assert len(home.select('.workflow-grid > .workflow-card')) == 6
+    assert len(soup.select('.capability-card')) == 6
+    assert len(soup.select('.workflow-card')) == 6
+    for card in home.select('.capability-card, .workflow-card'):
+        assert card.select_one('h3') and card.select_one('a[href]'), card

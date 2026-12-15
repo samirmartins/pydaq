@@ -151,3 +151,5 @@ dmypy.json
 
 features.txt
 run.py
+# Documentation environment
+.venv-docs/

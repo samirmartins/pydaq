@@ -1,55 +1,76 @@
 site_name: PYDAQ
-site_description: Data Acquisition and Experimental Analysis with Python
+site_description: Data acquisition, system identification and experimental control with Python
 site_author: Samir Angelo Milani Martins
-site_url: https://www.pydaq.org
-
+site_url: https://pydaq.org/
 repo_name: samirmartins/pydaq
 repo_url: https://github.com/samirmartins/pydaq
-
-copyright: Copyright &copy; 2025 - Samir Martins
+copyright: Copyright &copy; Samir Martins · <a href="/getting_started/quickstart/">Documentation</a> · <a href="https://pypi.org/project/pydaq/">PyPI</a> · <a href="/research/publications/">Citation</a> · <a href="https://github.com/samirmartins/pydaq/blob/main/LICENSE">License</a> · <a href="https://github.com/samirmartins/pydaq/issues">Report an issue</a>
 
 nav:
   - Home: index.md
-  - Data Acquisition:
-      - NIDAQ:
-          - Get Data: get_data_nidaq.md
-          - Digital Filters: digital_filters_nidaq.md
-      - Arduino:
-          - Get Data: get_data_arduino.md
-          - Digital Filters: digital_filters_arduino.md
-  - Signal Generation:
-      - NIDAQ: send_data_nidaq.md
-      - Arduino: send_data_arduino.md
-  - Step Response:
-      - NIDAQ: step_response_nidaq.md
-      - Arduino: step_response_arduino.md
-  - System Identification:
-      - NIDAQ: get_model_nidaq.md
-      - Arduino: get_model_arduino.md
-  - PID Control:
-      - NIDAQ: pid_control_nidaq.md
-      - Arduino: pid_control_arduino.md
-  - LQR Control:
-      - NIDAQ: lqr_control_nidaq.md
-      - Arduino: lqr_control_arduino.md
-  - Data-Driven Control:
-      - Arduino: data_driven_control_arduino.md
-      - NI-DAQ: data_driven_control_nidaq.md
-  - Arduino Firmware: arduino_firmware.md
-  - Benchmarking: benchmarking.md
+  - Documentation:
+      - Getting started:
+          - Installation: getting_started/installation.md
+          - Quickstart: getting_started/quickstart.md
+          - Arduino setup: getting_started/arduino.md
+          - NI-DAQ setup: getting_started/nidaq.md
+          - Simulation: getting_started/simulation.md
+      - User guide:
+          - Data acquisition:
+              - Arduino: get_data_arduino.md
+              - NI-DAQ: get_data_nidaq.md
+          - Signal generation:
+              - Arduino: send_data_arduino.md
+              - NI-DAQ: send_data_nidaq.md
+          - Step response:
+              - Arduino: step_response_arduino.md
+              - NI-DAQ: step_response_nidaq.md
+          - Digital filtering:
+              - Arduino: digital_filters_arduino.md
+              - NI-DAQ: digital_filters_nidaq.md
+          - System identification:
+              - Arduino: get_model_arduino.md
+              - NI-DAQ: get_model_nidaq.md
+          - Control:
+              - PID:
+                  - Arduino: pid_control_arduino.md
+                  - NI-DAQ: pid_control_nidaq.md
+              - LQR:
+                  - Arduino: lqr_control_arduino.md
+                  - NI-DAQ: lqr_control_nidaq.md
+              - Data-driven (NCbT):
+                  - Arduino: data_driven_control_arduino.md
+                  - NI-DAQ: data_driven_control_nidaq.md
+      - Reference:
+          - Core Python API: reference/index.md
+          - Sampling and benchmarking: benchmarking.md
+          - Arduino firmware: arduino_firmware.md
+          - Troubleshooting: error_dictionary.md
   - Examples:
-      - Jupyter Notebooks: jupyter_notebooks.md
-  - Troubleshooting:
-      - Error Dictionary: error_dictionary.md
-
+      - Jupyter notebooks: jupyter_notebooks.md
+  - Research:
+      - Publications and citation: research/publications.md
+  - Project:
+      - Releases: project/releases.md
+      - Contribute and support: project/contributing.md
 
 theme:
-  favicon: img/favicon.ico
   name: material
+  variant: classic
+  custom_dir: overrides
+  favicon: img/favicon.ico
   logo: img/logo.png
-  features:
-    - content.code.copy
+  font: false
   language: en
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.path
+    - navigation.footer
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+    - search.suggest
   palette:
     - scheme: default
       primary: white
@@ -66,15 +87,28 @@ theme:
 
 plugins:
   - search
-  - meta-descriptions:
-      export_csv: false
-      quiet: false
-      enable_checks: false
-      min_length: 50
-      max_length: 160
-      trim: false
+
+extra_css:
+  - stylesheets/extra.css
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/samirmartins/pydaq
+      name: PYDAQ on GitHub
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/pydaq/
+      name: PYDAQ on PyPI
+
+exclude_docs: |
+  /drafts/
+  /private/
 
 markdown_extensions:
+  - attr_list
+  - md_in_html
+  - tables
+  - admonition
   - pymdownx.superfences
   - pymdownx.highlight:
       anchor_linenums: true

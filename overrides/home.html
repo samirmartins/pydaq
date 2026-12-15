@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block extrahead %}
+  {{ super() }}
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="PYDAQ — Data acquisition and control with Python">
+    <meta property="og:description" content="Acquire experimental signals, identify dynamic systems and design controllers with Python, Arduino and NI-DAQ.">
+    <meta property="og:url" content="https://pydaq.org/">
+    <meta property="og:image" content="https://pydaq.org/img/acquired_data_arduino.png">
+    <meta property="og:image:alt" content="Actual voltage acquisition plotted by PYDAQ">
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"PYDAQ","description":"Data acquisition and experimental analysis with Python","codeRepository":"https://github.com/samirmartins/pydaq","programmingLanguage":"Python","license":"https://opensource.org/license/bsd-3-clause","url":"https://pydaq.org/","author":{"@type":"Person","name":"Samir Angelo Milani Martins"}}</script>
+{% endblock %}

@@ -1,0 +1,7 @@
+zensical==0.1.6
+beautifulsoup4==4.13.5
+Markdown==3.10.2
+PyYAML==6.0.3
+pymdown-extensions==11.0
+pytest==8.4.2
+playwright==1.56.0

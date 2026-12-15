@@ -1,11 +1,19 @@
+---
+title: PID control with Arduino
+description: Configure P, PI, PD and PID control in simulation or with an Arduino
+  single-input single-output experiment.
+---
+
 # PID Control with Arduino
+
+**Before you start:** [Configure Arduino](getting_started/arduino.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
 
 **NOTE 1**: before using PYDAQ with an Arduino board, make sure the board is recognized by your operating system as a USB/serial device. If the COM port does not appear in PYDAQ, install the required USB driver for your board, such as the Arduino IDE drivers or the CH340/CH341 driver for compatible boards, and reconnect the device.
 
 **NOTE 2**: to acquire/send data with an Arduino board, the unified firmware provided here (located
-at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. This firmware handles communication via serial CSV. To maintain theoretical rigor in classical control theory, the PID Control module operates strictly as a Single-Input Single-Output (SISO) system. Therefore, you must select exactly one analog input channel (e.g., A0) and one digital PWM output channel (e.g., D0).
+at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. This firmware handles communication via serial CSV. To maintain theoretical rigor in classical control theory, the PID Control module operates strictly as a Single-Input Single-Output (SISO) system. Therefore, you must select exactly one analog input channel (e.g., A0) and one digital PWM output channel (e.g., D3).
 
-**NOTE 3**: PYDAQ is programmed to use 10 bits as ADC resolution and 0V to 5V as the input range.
+**NOTE 3**: PYDAQ is programmed to use 10 bits as ADC resolution and 0 V to 5 V as the input range.
 To change this, the user can alter the following variables:
 
 ```python
@@ -26,7 +34,7 @@ PydaqGui()
 
 After running the command, the GUI will appear. Navigate to the "PID Control" screen, where you can define the parameters and start the control session.
 
-![](img/pid_control_arduino_gui.png)
+![Pid control arduino gui](img/pid_control_arduino_gui.png)
 
 ## Parameters
 
@@ -62,9 +70,9 @@ A disturbance input can also be simulated during real-time control. It acts as a
 
 ## Example GIF
 
-![](img/pidcontrol_arduino_gif.gif)
+<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_arduino_gui.png" aria-label="PID control with Arduino — recorded demonstration"><source src="/img/pidcontrol_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with Arduino — recorded demonstration. <a href="/img/pidcontrol_arduino_gif.gif">Legacy animated preview</a> · <a href="/img/pidcontrol_arduino_gif.mp4">Download video</a></figcaption></figure>
 
-# PID Control with Arduino (GUI via code)
+## PID Control with Arduino (GUI via code)
 
 It is possible to access the PID Control GUI directly with a few lines of code. This allows you to hardcode your hardware and controller settings for faster testing and deployment, bypassing the initial setup screens.
 
@@ -84,7 +92,7 @@ plot_window = PID_Control_Window_Dialog()
 plot_window.check_board(
     board="arduino",
     hardware_id="COM7",
-    ao=['D0'], # Single-Input Single-Output (SISO) configuration
+    ao=['D3'], # Single-Input Single-Output (SISO) configuration
     ai=['A0'],
     terminal=None,
     simulate=False
@@ -109,7 +117,7 @@ plot_window.exec()
 This method injects the hardware configuration into the PyDAQ window.
 * **`board`**: Type of board (`'arduino'` or `'nidaq'`).
 * **`hardware_id`**: The communication port (e.g., `'COM7'` on Windows, `'/dev/ttyUSB0'` on Linux).
-* **`ai` / `ao`**: Lists containing exactly one element defining the Analog Input (Sensor) and Digital/PWM Output (Actuator). Example: `ai=['A0']` and `ao=['D0']`.
+* **`ai` / `ao`**: Lists containing exactly one element defining the Analog Input (Sensor) and Digital/PWM Output (Actuator). Example: `ai=['A0']` and `ao=['D3']`.
 * **`simulate`**: Set to `True` to run a mathematical simulation without hardware.
 
 #### `set_parameters()`
@@ -128,3 +136,13 @@ Opens the control interface and starts the Qt event loop. This blocks the script
 * **`check_board`**: Selects Arduino as the control device and configures channels.
 * **`set_parameters`**: Sets gains, setpoint, sampling period, and save path.
 * **`exec()`**: Opens the control interface.
+
+## Expected results
+
+Observe the reference, measured output, tracking error and control action. Verify stability and saturation in simulation before operating a physical system.
+
+## Next steps
+
+- [Browse experiment examples](jupyter_notebooks.md)
+- [Troubleshoot errors](error_dictionary.md)
+- [View core API reference](reference/index.md)

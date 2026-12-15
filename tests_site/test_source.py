@@ -1,0 +1,141 @@
+from pathlib import Path
+import re
+from urllib.parse import unquote, urlsplit
+
+import markdown
+import yaml
+from bs4 import BeautifulSoup
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / 'docs'
+LEGACY = '''index arduino_firmware benchmarking data_driven_control_arduino data_driven_control_nidaq digital_filters_arduino digital_filters_nidaq error_dictionary get_data_arduino get_data_nidaq get_model_arduino get_model_nidaq jupyter_notebooks lqr_control_arduino lqr_control_nidaq pid_control_arduino pid_control_nidaq send_data_arduino send_data_nidaq step_response_arduino step_response_nidaq'''.split()
+
+
+def page(path):
+    source = path.read_text(encoding='utf-8')
+    meta = {}
+    if source.startswith('---\n'):
+        _, front, source = source.split('---', 2)
+        meta = yaml.safe_load(front)
+    html = markdown.markdown(source, extensions=['extra', 'toc', 'admonition'])
+    return meta, BeautifulSoup(html, 'html.parser')
+
+
+def nav_paths(nav):
+    for item in nav:
+        for value in item.values():
+            if isinstance(value, list):
+                yield from nav_paths(value)
+            else:
+                yield value
+
+
+def test_legacy_pages_and_navigation():
+    config = yaml.safe_load((ROOT / 'mkdocs.yml').read_text())
+    nav = set(nav_paths(config['nav']))
+    assert {f'{name}.md' for name in LEGACY} <= nav
+    assert nav == {p.relative_to(DOCS).as_posix() for p in DOCS.rglob('*.md')}
+
+
+def test_home_has_a_product_hero_and_workflows():
+    _, home = page(DOCS / 'index.md')
+    assert len(home.select('h1')) == 1
+    assert home.select_one('.pydaq-hero h1')
+    assert home.select_one('.pydaq-hero a[href="getting_started/installation/"]')
+    assert home.select_one('.pydaq-hero a[href="getting_started/quickstart/"]')
+    assert 'pip install pydaq' in home.get_text()
+    assert len(home.select('.capability-card')) == 6
+    assert len(home.select('.hardware-grid .workflow-card')) == 3
+    assert not home.select('.pydaq-hero img[src$=".gif"]')
+
+
+def test_metadata_and_headings():
+    titles, descriptions = set(), set()
+    for path in DOCS.rglob('*.md'):
+        meta, soup = page(path)
+        assert len(soup.select('h1')) == 1, path
+        assert meta.get('title') and meta['title'] not in titles, path
+        assert 55 <= len(meta.get('description', '')) <= 165, path
+        assert meta['description'] not in descriptions, path
+        titles.add(meta['title'])
+        descriptions.add(meta['description'])
+
+
+def test_media_budget_and_alt_text():
+    assert sum(p.stat().st_size for p in (DOCS / 'img').rglob('*') if p.is_file()) <= 50 * 1024**2
+    for path in DOCS.rglob('*.md'):
+        _, soup = page(path)
+        for img in soup.select('img'):
+            assert img.get('alt', '').strip(), (path, img)
+
+
+def test_local_markdown_links():
+    errors = []
+    for path in DOCS.rglob('*.md'):
+        _, soup = page(path)
+        for tag in soup.select('[href], [src], [poster]'):
+            for attr in ('href', 'src', 'poster'):
+                value = tag.get(attr)
+                if not value:
+                    continue
+                url = urlsplit(value)
+                if url.scheme or url.netloc or not url.path:
+                    continue
+                rel = unquote(url.path)
+                dest = (DOCS / rel.lstrip('/')) if rel.startswith('/') else path.parent / rel
+                if dest.is_dir():
+                    dest = dest / 'index.md'
+                if not dest.exists() and not Path(str(dest).rstrip('/') + '.md').exists():
+                    errors.append((path.name, value))
+    assert not errors, errors
+
+
+def test_python_snippets_parse():
+    for path in DOCS.rglob('*.md'):
+        for code in re.findall(r'^```python\s*\n(.*?)^```', path.read_text(), re.M | re.S):
+            compile(code, str(path), 'exec')
+
+
+def test_legacy_heading_fragments():
+    import json
+    legacy = json.loads((ROOT / 'tests_site/legacy_routes.json').read_text())
+    for filename, anchors in legacy.items():
+        _, soup = page(DOCS / filename)
+        assert set(anchors) <= {tag['id'] for tag in soup.select('[id]')}, filename
+
+
+def test_safe_public_source():
+    forbidden = re.compile(r'(?i)(?:[A-Z]:\\Users\\[^\\\s]+|/home/[^/\s]+/|/Users/[^/\s]+/|-----BEGIN (?:RSA |OPENSSH )?PRIVATE KEY-----)')
+    for path in DOCS.rglob('*'):
+        if not path.is_file():
+            continue
+        assert not any(part.startswith('.') or part in {'private', 'drafts'} for part in path.relative_to(DOCS).parts), path
+        if path.suffix in {'.md', '.css', '.js', '.html', '.txt'}:
+            assert not forbidden.search(path.read_text()), path
+
+
+def test_notebook_gallery_matches_repository():
+    _, gallery = page(DOCS / 'jupyter_notebooks.md')
+    links = {a.get('href') for a in gallery.select('a[href]')}
+    for path in (ROOT / 'examples').rglob('*.ipynb'):
+        assert 'https://github.com/samirmartins/pydaq/blob/main/' + path.relative_to(ROOT).as_posix() in links
+
+
+def test_source_fragment_links():
+    for path in DOCS.rglob('*.md'):
+        _, soup = page(path)
+        for link in soup.select('a[href]'):
+            url = urlsplit(link['href'])
+            if url.scheme or url.netloc or not url.fragment:
+                continue
+            target = path.parent / unquote(url.path) if url.path else path
+            if target.suffix != '.md':
+                continue
+            _, destination = page(target)
+            assert destination.find(id=unquote(url.fragment)), (path, link['href'])
+
+
+def test_all_legacy_media_paths_preserved():
+    paths = (ROOT / 'tests_site/legacy_media.txt').read_text().splitlines()
+    assert paths
+    assert all((DOCS / path).is_file() for path in paths)

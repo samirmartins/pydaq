@@ -1,4 +1,12 @@
+---
+title: PID control with NI-DAQ
+description: Set up a simulated or physical PID control experiment with NI-DAQ, including
+  reference and controller gains.
+---
+
 # PID Control with NI-DAQ
+
+**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
 
 **NOTE**: Before working with PYDAQ, the device driver should be installed and working correctly as a DAQ (Data Acquisition) device.
 
@@ -14,7 +22,7 @@ PydaqGui()
 
 After running the command, the GUI will appear. Navigate to the "PID Control" screen, where you can define the parameters and start the control session.
 
-![](img/pid_control_nidaq_gui.png)
+![Pid control nidaq gui](img/pid_control_nidaq_gui.png)
 
 ## Parameters
 
@@ -54,9 +62,9 @@ A disturbance input can also be simulated during real-time control. It acts as a
 
 ## Example GIF
 
-![](img/pidcontrol_nidaq.gif)
+<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_nidaq_gui.png" aria-label="PID control with NI-DAQ — recorded demonstration"><source src="/img/pidcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with NI-DAQ — recorded demonstration. <a href="/img/pidcontrol_nidaq.gif">Legacy animated preview</a> · <a href="/img/pidcontrol_nidaq.mp4">Download video</a></figcaption></figure>
 
-# PID Control with NI-DAQ (GUI via code)
+## PID Control with NI-DAQ (GUI via code)
 
 It is possible to access the PID Control GUI directly with a few lines of code. This allows you to hardcode your hardware and controller settings for faster testing and deployment, bypassing the initial setup screens.
 
@@ -121,3 +129,13 @@ Opens the control interface and starts the Qt event loop. This blocks the script
 * **`check_board`**: Selects NI-DAQ as the control device and configures the device name, channels, and terminal settings.
 * **`set_parameters`**: Sets gains, setpoint, sampling period, and save path.
 * **`exec()`**: Opens the real-time control interface.
+
+## Expected results
+
+Observe the reference, measured output, tracking error and control action. Verify stability and saturation in simulation before operating a physical system.
+
+## Next steps
+
+- [Browse experiment examples](jupyter_notebooks.md)
+- [Troubleshoot errors](error_dictionary.md)
+- [View core API reference](reference/index.md)

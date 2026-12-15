@@ -1,3 +1,9 @@
+---
+title: Error dictionary and troubleshooting
+description: Find the meaning of PYDAQ configuration, hardware, matrix and file errors,
+  with practical troubleshooting steps.
+---
+
 # ERROR DICTIONARY
 
 Quick reference for common PYDAQ errors and how to fix them.
@@ -61,3 +67,9 @@ If you are using PYDAQ via the Command Line Interface (CLI) or as an API in your
 If an error occurs without a clear `[PYDAQ]` warning tag, or if you encounter unexpected behavior during pure code execution, it is highly likely a code-level implementation issue or an edge case not covered by our current checks.
 
 Do not hesitate to reach out! We encourage users and developers to report these issues, open pull requests, or contact the core development team through our GitHub repository. Your feedback is essential to making PYDAQ more robust.
+
+## Related setup guides
+
+- [Arduino](getting_started/arduino.md)
+- [NI-DAQ](getting_started/nidaq.md)
+- [Report an issue](https://github.com/samirmartins/pydaq/issues) with a minimal reproducible example and no private data.

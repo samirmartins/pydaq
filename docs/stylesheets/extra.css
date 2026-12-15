@@ -1,0 +1,114 @@
+:root {
+  --pydaq-accent: #964d40;
+  --pydaq-ink: #222c31;
+  --pydaq-muted: #536369;
+  --pydaq-border: #dce1df;
+  --pydaq-surface: #f4f6f3;
+  --pydaq-card: #fff;
+  --pydaq-radius: 16px;
+  --md-primary-fg-color: #fff;
+  --md-primary-bg-color: #263238;
+  --md-accent-fg-color: #964d40;
+  --md-typeset-a-color: #954536;
+}
+[data-md-color-scheme="slate"] {
+  --pydaq-accent: #efaf9e;
+  --pydaq-ink: #edf2f3;
+  --pydaq-muted: #b8c7ca;
+  --pydaq-border: #3c4b51;
+  --pydaq-surface: #20292e;
+  --pydaq-card: #273238;
+  --md-primary-fg-color: #1b2429;
+  --md-primary-bg-color: #edf2f3;
+  --md-typeset-a-color: #efaf9e;
+  --md-accent-fg-color: #efaf9e;
+}
+.md-header, .md-tabs { box-shadow: none; border-bottom: 1px solid var(--pydaq-border); }
+.md-header__button.md-logo img { width: auto; height: 2rem; }
+/* Top navigation as buttons, in the "Get started" color. */
+.md-tabs__item { display: flex; align-items: center; padding: 0 .25rem; }
+.md-tabs__item .md-tabs__link { margin: 0; padding: .3rem .75rem; border-radius: 8px; background: var(--pydaq-accent); color: #fff; font-weight: 700; opacity: 1; }
+[data-md-color-scheme="slate"] .md-tabs__item .md-tabs__link { color: #20292e; }
+.md-tabs__item .md-tabs__link:hover, .md-tabs__item--active .md-tabs__link { text-decoration: underline; text-underline-offset: 3px; }
+.md-typeset { line-height: 1.7; }
+.md-typeset h1, .md-typeset h2, .md-typeset h3 { color: var(--pydaq-ink); }
+.md-typeset img { max-width: 100%; height: auto; }
+.md-typeset video { max-width: 100%; width: 100%; border: 1px solid var(--pydaq-border); border-radius: 8px; }
+.md-typeset a:focus-visible, .md-header a:focus-visible, button:focus-visible { outline: 3px solid var(--pydaq-accent); outline-offset: 4px; }
+.md-content:has(.pydaq-home) { max-width: 100%; min-width: 0; }
+.md-content:has(.pydaq-home) .md-content__inner { margin: 0; padding: 0; }
+.pydaq-home { max-width: 1260px; margin: auto; padding: 0 clamp(18px, 4vw, 56px) 36px; color: var(--pydaq-ink); }
+.pydaq-home h1, .pydaq-home h2, .pydaq-home h3 { letter-spacing: -.035em; font-weight: 700; line-height: 1.15; margin-top: 0; }
+.pydaq-home .eyebrow { color: var(--pydaq-accent); font-size: .62rem; font-weight: 800; letter-spacing: .12em; margin: 0 0 12px; }
+.pydaq-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(24px, 4vw, 64px); align-items: center; padding: clamp(32px, 4.5vw, 64px) 0 40px; }
+.pydaq-hero h1 { font-size: clamp(1.8rem, 3.5vw, 2.65rem); margin: 0 0 20px; max-width: 19ch; overflow-wrap: anywhere; }
+.hero-copy, .hero-visual { min-width: 0; }
+.hero-copy > p:not(.eyebrow):not(.hero-note) { color: var(--pydaq-muted); font-size: .88rem; max-width: 50ch; }
+.hero-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.hero-tags span { border: 1px solid var(--pydaq-border); border-radius: 999px; padding: 4px 11px; font-size: .65rem; font-weight: 600; }
+.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 20px 0 12px; }
+.md-typeset .pydaq-button { display: inline-flex; align-items: center; gap: 10px; justify-content: center; min-height: 46px; padding: 9px 17px; border: 1px solid var(--pydaq-accent); border-radius: 8px; font-weight: 700; line-height: 1.4; text-decoration: none; font-size: .78rem; }
+.md-typeset .pydaq-button.primary { background: #964d40; color: #fff; border-color: #964d40; }
+[data-md-color-scheme="slate"] .pydaq-button.primary { background: #efaf9e; color: #20292e; border-color: #efaf9e; }
+.md-typeset .pydaq-button.secondary { color: var(--pydaq-accent); background: var(--pydaq-card); }
+.md-typeset .pydaq-button:hover { text-decoration: underline; }
+.install-command { max-width: 350px; }
+.install-command pre { margin: 0; }
+.hero-note { font-size: .65rem; color: var(--pydaq-muted); }
+.pydaq-home .experiment-preview { margin: 0; padding: 0; background: var(--pydaq-card); border-radius: var(--pydaq-radius); border: 1px solid var(--pydaq-border); overflow: hidden; box-shadow: 0 16px 40px #182b3614; }
+.experiment-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 16px; font-size: .65rem; font-weight: 700; background: var(--pydaq-surface); border-bottom: 1px solid var(--pydaq-border); }
+.experiment-top span:last-child { margin-left: auto; font-weight: 400; color: var(--pydaq-muted); }
+.status-dot { width: 9px; height: 9px; border-radius: 50%; background: #43897a; }
+.experiment-preview img { width: 100%; display: block; }
+.pydaq-home figcaption { max-width: none; text-align: left; color: var(--pydaq-muted); font-size: .69rem; margin: 0; padding: 14px 17px; border-top: 1px solid var(--pydaq-border); }
+.experiment-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 9px; color: var(--pydaq-muted); font-size: .64rem; padding: 14px 4px; letter-spacing: .05em; }
+.home-section { padding: 42px 0; border-top: 1px solid var(--pydaq-border); }
+.home-section h2 { font-size: clamp(1.5rem, 2.8vw, 2.1rem); margin: 0 0 16px; }
+.home-section > p:not(.eyebrow) { color: var(--pydaq-muted); }
+.process-grid, .capability-grid, .workflow-grid { display: grid; gap: 14px; margin-top: 22px; }
+.process-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.process-grid a { display: flex; flex-direction: column; padding: 19px; border: 1px solid var(--pydaq-border); background: var(--pydaq-surface); border-radius: 10px; color: var(--pydaq-ink); }
+.process-grid small { color: var(--pydaq-accent); font-weight: 700; letter-spacing: .12em; }
+.process-grid strong { font-size: 1rem; }
+.process-grid span { font-size: .7rem; color: var(--pydaq-muted); }
+.capability-grid, .workflow-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.capability-card, .workflow-card { display: flex; flex-direction: column; min-width: 0; padding: 22px; border: 1px solid var(--pydaq-border); border-radius: 12px; background: var(--pydaq-card); }
+.capability-card h3, .workflow-card h3 { font-size: 1rem; margin: 10px 0 6px; }
+.capability-card p, .workflow-card p { font-size: .76rem; color: var(--pydaq-muted); margin: 0 0 16px; }
+.capability-card > p:first-child { margin: 0; line-height: 1; }
+.capability-card .card-links { margin-top: auto; }
+.capability-card .card-links p { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+.capability-card a, .workflow-card a { font-weight: 650; font-size: .73rem; text-decoration: underline; text-underline-offset: 3px; }
+.card-symbol { font-size: 1.15rem; color: var(--pydaq-accent); font-weight: 700; line-height: 1; }
+.workflow-card { background: var(--pydaq-surface); }
+.workflow-card > a, .workflow-card > p:last-child { margin-top: auto; margin-bottom: 0; }
+.workflow-label { font-weight: 700; font-size: .57rem; letter-spacing: .1em; color: var(--pydaq-accent); }
+.small-links { font-size: .73rem; }
+.demo-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: center; }
+.demo-section figure { margin: 0; border: 1px solid var(--pydaq-border); border-radius: 12px; overflow: hidden; background: var(--pydaq-card); }
+.demo-section img { display: block; width: 100%; }
+.research-panel { border-left: 4px solid var(--pydaq-accent); background: var(--pydaq-surface); padding: 28px; border-radius: 10px; }
+.final-cta { margin-top: 40px; text-align: center; }
+@media (max-width: 800px) {
+  .pydaq-hero, .demo-section { grid-template-columns: 1fr; }
+  .pydaq-hero h1 { max-width: 19ch; }
+  .process-grid, .capability-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workflow-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .pydaq-home { padding: 0 16px 24px; }
+  .pydaq-hero { padding-top: 26px; gap: 20px; }
+  .pydaq-hero h1 { font-size: 1.8rem; }
+  .hero-actions { margin: 14px 0 10px; }
+  .capability-grid { grid-template-columns: 1fr; }
+  .process-grid a { padding: 12px; }
+  .home-section { padding: 28px 0; }
+  .research-panel { padding: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+:root {
+  --md-text-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --md-code-font: ui-monospace, SFMono-Regular, Consolas, monospace;
+}

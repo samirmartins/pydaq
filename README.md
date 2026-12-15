@@ -18,7 +18,7 @@
 
 PYDAQ is a Python package for data acquisition, signal generation, system identification, digital filtering, and real-time control using Arduino and NI-DAQ devices.
 
-It provides a unified graphical interface, command-line tools, and Jupyter notebook examples for laboratory experiments, rapid prototyping, teaching, and research workflows.
+It provides a unified graphical interface, a Python API, and Jupyter notebook examples for laboratory experiments, rapid prototyping, teaching, and research workflows.
 
 ---
 
@@ -36,6 +36,7 @@ PYDAQ supports the following experimental workflows:
 | Digital filtering | Apply FIR and IIR filters directly to acquired data in real time |
 | PID control | Run real-time or simulated P, PI, PD, and PID control with Ziegler-Nichols tuning |
 | LQR control | Simulate or implement Linear Quadratic Regulator control for state-space systems |
+| Data-driven control | Estimate fixed-structure controllers from experimental data using NCbT |
 | Multi-channel workflows | Work with multiple Arduino or NI-DAQ channels |
 | Benchmarking | Estimate the maximum reliable sampling frequency supported by the local system |
 
@@ -58,7 +59,7 @@ Main dependencies include `numpy`, `scipy`, `matplotlib`, `pyserial`, `nidaqmx`,
 - Arduino workflows do not require NI-DAQmx drivers.
 - NI-DAQ workflows require the [NI-DAQmx drivers](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html#494676).
 
-PYDAQ is tested up to Python 3.14. It may run on newer versions, but without guarantees.
+The published [0.0.7.1 release](https://pypi.org/project/pydaq/0.0.7.1/) declares Python 3.8 or newer; the development configuration targets Python 3.9 or newer. See the [installation guide](https://pydaq.org/getting_started/installation/) for compatibility and hardware requirements.
 
 ---
 

@@ -1,0 +1,24 @@
+---
+title: Arduino setup
+description: Connect a supported Arduino, upload the unified PYDAQ firmware, select appropriate pins and run a first acquisition safely.
+---
+# Arduino setup
+
+## Requirements
+
+- A compatible Arduino board and USB data cable.
+- A recognized serial device and the [PYDAQ unified firmware](../arduino_firmware.md).
+- A signal inside the board's specified electrical limits and a common reference where appropriate.
+
+## Prepare the device
+
+1. Verify that the operating system detects the board. If necessary, obtain the correct USB/serial driver from the board vendor.
+2. Upload the unified firmware. On Windows, use the PYDAQ uploader; on Linux, follow the manual Arduino IDE procedure in the [firmware guide](../arduino_firmware.md).
+3. Launch the PYDAQ interface and select Arduino. Select the serial port matching your board.
+4. Choose an analog input and a sampling period. For outputs, use pins supported by your board; avoid the serial RX/TX pins and choose PWM-capable pins for PWM. Do not assume all digital pins produce analog voltages.
+
+## First experiment
+
+Open [Get Data](../get_data_arduino.md). Select a known safe input and acquire a short session. Confirm the voltage and time axes. PYDAQ defaults to a 10-bit, 0–5 V ADC range; verify that this matches your board and configuration.
+
+Next: [signal generation](../send_data_arduino.md), [step response](../step_response_arduino.md), [system identification](../get_model_arduino.md), [benchmarking](../benchmarking.md).
