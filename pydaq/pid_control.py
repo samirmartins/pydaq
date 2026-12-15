@@ -1,3 +1,4 @@
+import re
 import time
 import numpy as np
 import scipy.signal as signal
@@ -226,12 +227,11 @@ class PIDControl(Base):
         self.sim_state = None
 
     def update_simulated_system(self):
-        
+        self.feedback_calibrated = self.calibrationuv(self.feedback_value)
         self.control_unit, self.error = self.update(self.feedback_calibrated)
         self.control_unit = self.control_unit - self.disturbe
         self.control_voltage = self.calibrationvu(self.control_unit)
         self.control = self.control_voltage
-        self.feedback_calibrated = self.calibrationuv(self.feedback_value)
         
         self.controls_voltages.append(self.control_voltage)
         self.feedback_voltages.append(self.feedback_value)
@@ -257,7 +257,7 @@ class PIDControl(Base):
         """
         Parses a polynomial string (e.g., '2*s**2 + 3*s - 1') into a list of coefficients.
         """
-        poly_str = poly_str.replace(' ', '').replace('-', '+-')
+        poly_str = re.sub(r'(?<![eE])-', '+-', poly_str.replace(' ', ''))
         if poly_str.startswith('+-'):
             poly_str = poly_str[1:] # Correct for leading negative si   gn
         

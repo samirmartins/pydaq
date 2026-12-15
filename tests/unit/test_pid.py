@@ -50,6 +50,14 @@ def test_open_loop_simulation_second_order_plant():
     np.testing.assert_allclose(pid.feedback_voltages, expected, rtol=1e-5, atol=1e-6)
 
 
+def test_simulated_system_uses_current_feedback():
+    """Error at step k must use calibrated feedback from step k, not step k-1 (B56)."""
+    pid = PIDControl(1, 0, 0, setpoint=2.0, numerator="1", denominator="s+1", period=0.5)
+    steps = _simulate(pid, 5)
+    for fb_cal, err, sp, _ in steps:
+        assert err == pytest.approx(sp - fb_cal)
+
+
 def test_closed_loop_reaches_setpoint():
     pid = PIDControl(0.5, 0.1, 0, setpoint=1, period=1)
     feedback, error, setpoint, control = _simulate(pid, 200)[-1]
