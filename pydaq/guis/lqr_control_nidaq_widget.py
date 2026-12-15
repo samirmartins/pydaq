@@ -223,7 +223,6 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
 
         except BaseException as e:
             # Standardized GUI Error Window
-            import warnings
             err_msg = str(e)
             if err_msg: 
                 warnings.warn(err_msg)

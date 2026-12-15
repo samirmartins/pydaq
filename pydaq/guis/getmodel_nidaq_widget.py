@@ -148,7 +148,6 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
 
         except BaseException as e:
             # Standardized GUI Error Window
-            import warnings
             err_msg = str(e)
             if err_msg: 
                 warnings.warn(err_msg)
