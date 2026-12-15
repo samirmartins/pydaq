@@ -223,6 +223,7 @@ class PIDControl(Base):
         denominator_cont = self.parse_polynomial(self.denominator)
 
         self.system_cont = signal.TransferFunction(numerator_cont, denominator_cont)
+        self.sim_state = None
 
     def update_simulated_system(self):
         
@@ -235,7 +236,9 @@ class PIDControl(Base):
         self.controls_voltages.append(self.control_voltage)
         self.feedback_voltages.append(self.feedback_value)
         
-        _, val = self.get_value_simulate_system(self.system_cont,self.period,self.control,self.feedback_value,)
+        _, val = self.get_value_simulate_system(
+            self.system_cont, self.period, self.control, self.sim_state
+        )
         self.feedback_value = val
 
         return (self.feedback_calibrated, self.error, self.setpoint, self.control)
@@ -315,7 +318,10 @@ class PIDControl(Base):
 
         time_control = np.linspace(0, period, 100)  
         input_control_signal = np.full_like(time_control, control)
-        time_array_output, system_output, _ = signal.lsim(system, input_control_signal, time_control,x0)
+        time_array_output, system_output, state_output = signal.lsim(
+            system, input_control_signal, time_control, x0
+        )
+        self.sim_state = state_output[-1]
         last_time = time_array_output[-1]
         last_output = system_output[-1]
         return last_time, last_output

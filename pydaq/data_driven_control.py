@@ -919,13 +919,14 @@ class DataDrivenControl(Base):
         time_control = np.linspace(0, period, 100)
         input_control_signal = np.full_like(time_control, control)
 
-        time_array_output, system_output, _ = signal.lsim(
+        time_array_output, system_output, state_output = signal.lsim(
             system,
             input_control_signal,
             time_control,
             X0=x0
         )
 
+        self.sim_state = state_output[-1]
         last_time = time_array_output[-1]
         last_output = system_output[-1]
 
