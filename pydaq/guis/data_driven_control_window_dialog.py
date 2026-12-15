@@ -285,7 +285,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         k,n,t,r,y,u,raw,sat,over,pwm_level=item;self.label_control_sample.setText(f'{k} / {n}');self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_raw_u.setText(f'{raw:.4f} V');self.label_saturation.setText('Yes' if sat else 'No');self.label_overruns.setText(str(over));self.plot_data['tt'].append(t);self.plot_data['rr'].append(r);self.plot_data['yt'].append(y);self.plot_data['ut'].append(u);self.plot_data['pwm'].append(pwm_level)
     @Slot(object)
     def _designed(self,item):
-        rho,n,elapsed=item;self.edit_rho.setPlainText(np.array2string(rho,precision=10,separator=', '));self.label_samples_used.setText(str(n));self.label_estimation_time.setText(f'{elapsed:.5f} s');self.label_design_status.setText('Valid');self.rho=rho
+        rho,n,elapsed=item;self.edit_rho.setText(np.array2string(rho,precision=10,separator=', '));self.label_samples_used.setText(str(n));self.label_estimation_time.setText(f'{elapsed:.5f} s');self.label_design_status.setText('Valid');self.rho=rho
     @Slot(str)
     def _worker_error(self,message):
         self.label_status.setText(message)

@@ -131,7 +131,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
         # Available channels - Arduino logic
         self.available_ai_channels = [f"A{i}" for i in range(6)]
-        self.available_ao_channels = [f"D{i}" for i in range(0, 14)]
+        self.available_ao_channels = ["D3", "D5", "D6", "D9", "D10", "D11"]
 
         # Updating combo boxes for single channel selection
         self.ai_channel_combo.clear()

@@ -196,7 +196,6 @@ def test_start_without_port_shows_a_message(tab, qtbot, errors):
     assert not raised and errors
 
 
-@pytest.mark.xfail(strict=True, reason="B29: see bugs_para_corrigir.md")
 def test_every_offered_output_pin_is_usable(tab, qtbot):
     dialog = ArduinoDialog()
     qtbot.addWidget(dialog)
@@ -242,7 +241,6 @@ def finish(window, qtbot):
     return window.last_result
 
 
-@pytest.mark.xfail(strict=True, reason="B30: see bugs_para_corrigir.md")
 def test_estimated_rho_is_shown(dialog, qtbot):
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
     with qtbot.capture_exceptions() as raised:
@@ -486,7 +484,6 @@ def test_nidaq_hardware_cycle(ni_dialog, qtbot, errors, nidaq):
     assert not errors and result["rho"] is not None and nidaq.written[-1] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="B31: see bugs_para_corrigir.md")
 def test_nidaq_live_readouts(ni_dialog, qtbot):
     window = ni_dialog(True)
     with qtbot.capture_exceptions() as raised:
