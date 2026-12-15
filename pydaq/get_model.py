@@ -367,12 +367,14 @@ class GetModel(Base):
         """Worker to send signal and acquire data with NI-DAQ."""
         self.plot_ready_event.wait()
 
-        task_ao = nidaqmx.Task()
-        task_ai = nidaqmx.Task()
+        task_ao = None
+        task_ai = None
         st_worker = None
+        num_cycles_performed = 0
 
         try:
-            num_cycles_performed = 0
+            task_ao = nidaqmx.Task()
+            task_ai = nidaqmx.Task()
             
             ao_str = f"{self.device}/{self.ao_channels[0]}"
             ai_str = f"{self.device}/{self.channels[0]}"
@@ -407,11 +409,24 @@ class GetModel(Base):
                     time.sleep(wait_time)
                 else:
                     warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+        except Exception as err:
+            warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             # Ensure tasks are safely closed
-            task_ao.write(self.ao_min)
-            task_ao.close()
-            task_ai.close()
+            if task_ao is not None:
+                try:
+                    task_ao.write(self.ao_min)
+                except Exception:
+                    pass
+                try:
+                    task_ao.close()
+                except Exception:
+                    pass
+            if task_ai is not None:
+                try:
+                    task_ai.close()
+                except Exception:
+                    pass
 
             data_queue.put(None) # Signal the end of acquisition
             # PROTECTION: Only calculates the time if the acquisition has actually started.

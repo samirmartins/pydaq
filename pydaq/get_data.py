@@ -105,9 +105,11 @@ class GetData(Base):
         
         self.plot_ready_event.wait() 
         st_worker = None 
-        task = nidaqmx.Task()
+        num_cycles_performed = 0
+        task = None
         
         try:
+            task = nidaqmx.Task()
             # --- MULTICHANNEL SUPPORT ---
             channel_str = ",".join([f"{self.device}/{ch}" for ch in self.channels])
 
@@ -141,8 +143,14 @@ class GetData(Base):
                     time.sleep(wait_time)
                 else:
                     warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+        except Exception as err:
+            warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
-            task.close()
+            if task is not None:
+                try:
+                    task.close()
+                except Exception:
+                    pass
             data_queue.put(None) # Signal end of data acquisition
 
             # PROTECTION: Only calculates the time if the acquisition has actually started.

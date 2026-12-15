@@ -445,12 +445,14 @@ class StepResponse(Base):
         # Wait for plot to be ready to synchronize start time
         self.plot_ready_event.wait()
         st_worker = None
-        
-        task_ao = nidaqmx.Task()
-        task_ai = nidaqmx.Task()
+        num_cycles_performed = 0
+        n_ao = len(self.ao_channels)
+        task_ao = None
+        task_ai = None
     
         try:
-            num_cycles_performed = 0
+            task_ao = nidaqmx.Task()
+            task_ai = nidaqmx.Task()
             
             # === NEW: Multi-channel string construction ===
             ao_channel_str = ",".join([f"{self.device}/{ch}" for ch in self.ao_channels])
@@ -511,19 +513,28 @@ class StepResponse(Base):
                     time.sleep(wait_time)
                 else:
                     warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
-        
+        except Exception as err:
+            warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
-            # Turn off outputs
-            try:
-                if n_ao == 1:
-                    task_ao.write(0)
-                else:
-                    task_ao.write([0] * n_ao)
-            except:
-                pass
+            if task_ao is not None:
+                try:
+                    safe_val = float(np.clip(0.0, float(self.step_min), float(self.step_max)))
+                    if n_ao == 1:
+                        task_ao.write(safe_val)
+                    else:
+                        task_ao.write([safe_val] * n_ao)
+                except Exception:
+                    pass
+                try:
+                    task_ao.close()
+                except Exception:
+                    pass
 
-            task_ao.close()
-            task_ai.close()
+            if task_ai is not None:
+                try:
+                    task_ai.close()
+                except Exception:
+                    pass
             data_queue.put(None)
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
