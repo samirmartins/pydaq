@@ -37,7 +37,6 @@ def test_save_error_only_warns(base, tmp_path):
         base._save_data([1], "d.dat")
 
 
-@pytest.mark.xfail(strict=True, reason="B9: see bugs_para_corrigir.md")
 def test_save_when_folder_cannot_be_created(base, tmp_path):
     (tmp_path / "file").write_text("")
     base.path = str(tmp_path / "file")
