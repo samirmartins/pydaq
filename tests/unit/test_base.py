@@ -170,6 +170,26 @@ def test_clickable_line_edit(qtbot):
         qtbot.mouseClick(widget, Qt.LeftButton)
 
 
+def test_locate_helpers_use_platform_separators(qtbot, monkeypatch, tmp_path):
+    """Browse helpers must normalize paths for the current OS instead of forcing backslashes (B18)."""
+    import os
+    from PySide6.QtWidgets import QFileDialog, QLineEdit
+    from pydaq.guis.gui_helpers import locate_dat_file, locate_directory
+
+    line_edit = QLineEdit()
+    qtbot.addWidget(line_edit)
+    chosen_dir = tmp_path.as_posix()
+    chosen_file = (tmp_path / "data.dat").as_posix()
+
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: chosen_dir)
+    locate_directory(None, line_edit)
+    assert line_edit.text() == os.path.normpath(chosen_dir)
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (chosen_file, ""))
+    locate_dat_file(None, line_edit)
+    assert line_edit.text() == os.path.normpath(chosen_file)
+
+
 def test_import_without_the_driver(monkeypatch):
     """A second copy of the module, imported as if nidaqmx were not installed."""
     monkeypatch.setitem(sys.modules, "nidaqmx", None)

@@ -1,6 +1,3 @@
-import os
-import sys
-
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -115,21 +112,11 @@ def test_iir(tab, board, design):
 
 @pytest.mark.parametrize("kind", ["FIR", "IIR"])
 @pytest.mark.parametrize("board", TABS)
-@pytest.mark.xfail(sys.platform != "win32", strict=True, reason="B18: see bugs_para_corrigir.md")
 def test_frequency_response(tab, qtbot, board, kind):
     widget = tab(board, type_filter=kind, yes_fr=True, order_iir="2", cutoff_iir="3", **FIR)
     with qtbot.capture_exceptions() as raised:
         start(widget)
     assert not raised and plt.get_fignums()
-
-
-@pytest.fixture
-def portable_paths(monkeypatch):
-    """Work around B18 so that the spectra are checked on every system."""
-    real = np.loadtxt
-    monkeypatch.setattr(
-        np, "loadtxt", lambda path, *a, **k: real(str(path).replace("\\", os.sep), *a, **k)
-    )
 
 
 def spectra(tab, board, kind):
@@ -143,7 +130,7 @@ def spectra(tab, board, kind):
 
 @pytest.mark.parametrize("kind", ["FIR", "IIR"])
 @pytest.mark.parametrize("board", TABS)
-def test_spectrum_magnitudes(tab, portable_paths, board, kind):
+def test_spectrum_magnitudes(tab, board, kind):
     raw, filtered, figures = spectra(tab, board, kind)
     assert len(figures) == 1
     for axis, signal in zip(figures[0].axes, (raw, filtered)):
@@ -156,14 +143,14 @@ def test_spectrum_magnitudes(tab, portable_paths, board, kind):
 @pytest.mark.xfail(strict=True, reason="B36: see bugs_para_corrigir.md")
 @pytest.mark.parametrize("kind", ["FIR", "IIR"])
 @pytest.mark.parametrize("board", TABS)
-def test_spectrum_frequencies(tab, portable_paths, board, kind):
+def test_spectrum_frequencies(tab, board, kind):
     raw, _, figures = spectra(tab, board, kind)
     frequencies = np.fft.fftfreq(len(raw), TS)[: len(raw) // 2]
     np.testing.assert_allclose(figures[0].axes[0].lines[0].get_xdata(), frequencies, rtol=1e-4)
 
 
 @pytest.mark.xfail(strict=True, reason="B38: see bugs_para_corrigir.md")
-def test_iir_spectrum_names_the_channel(tab, portable_paths):
+def test_iir_spectrum_names_the_channel(tab):
     _, _, figures = spectra(tab, "nidaq", "IIR")
     assert "ai0" in figures[0].axes[0].get_title()
 
