@@ -1,0 +1,78 @@
+"""Ziegler-Nichols reaction-curve tuning on a synthetic first-order-plus-dead-time response."""
+
+import numpy as np
+import pytest
+
+from pydaq.step_response import StepResponse
+
+K, TAU, THETA, STEP = 1.0, 2.0, 0.5, 1.0
+TIME = np.arange(0, 20, 0.01)
+
+
+def fopdt(amplitude):
+    delayed = np.clip(TIME - STEP - THETA, 0, None)
+    return K * amplitude * (1 - np.exp(-delayed / TAU))
+
+
+def ziegler_nichols(kind):
+    base = TAU / (K * THETA)
+    kp = base * (1.0, 0.9, 1.2)[kind]
+    ki = (0, kp / (THETA / 0.3), kp / (2 * THETA))[kind]
+    kd = (0, 0, kp * 0.5 * THETA)[kind]
+    return kp, ki, kd
+
+
+def tune_with_limits(low, high):
+    return StepResponse().get_parameters(TIME, fopdt(1), STEP, 2, low, high, "a0")[:3]
+
+
+def tune(kind, amplitude):
+    return StepResponse().get_parameters(TIME, fopdt(amplitude), STEP, kind, 0, amplitude, "a0")
+
+
+@pytest.mark.parametrize("kind", [0, 1, 2])
+def test_gains_unit_step(kind):
+    *gains, tangent = tune(kind, 1)
+    np.testing.assert_allclose(gains, ziegler_nichols(kind), rtol=0.1)
+    assert TIME[np.argmin(np.abs(tangent))] == pytest.approx(STEP + THETA, abs=0.1)
+
+
+@pytest.mark.xfail(strict=True, reason="B12: see bugs_para_corrigir.md")
+def test_gains_do_not_depend_on_step_amplitude():
+    np.testing.assert_allclose(tune(2, 5)[:3], ziegler_nichols(2), rtol=0.1)
+
+
+@pytest.mark.parametrize(
+    "time, values",
+    [([0, 1], [0, 1]), (TIME, fopdt(1)[::-1])],
+    ids=["two-samples", "decreasing"],
+)
+def test_invalid_response_gives_zero_gains(time, values):
+    assert StepResponse().get_parameters(time, values, 0, 2, 0, 1, "a0")[:3] == (0, 0, 0)
+
+
+def test_flat_response_gives_zero_gains():
+    gains = StepResponse().get_parameters(TIME, np.ones_like(TIME), STEP, 2, 0, 1, "a0")[:3]
+    assert gains == (0, 0, 0)
+
+
+@pytest.mark.xfail(strict=True, reason="B14: see bugs_para_corrigir.md")
+def test_zero_amplitude_step_gives_zero_gains():
+    assert tune_with_limits(0, 0) == (0, 0, 0)
+
+
+@pytest.mark.parametrize("step_time", [0, 10])
+def test_short_record_uses_plain_derivative(step_time):
+    result = StepResponse().get_parameters([0, 1, 2, 3], [0, 0, 1, 1.2], step_time, 0, 0, 1, "a0")
+    assert len(result) == 4 and len(result[3]) == 4
+
+
+@pytest.mark.parametrize("window", [2, 7, 8])
+def test_max_derivative_index(window):
+    time = np.linspace(-5, 5, 101)
+    idx, derivative = StepResponse().get_max_derivative_idx(time, np.tanh(time), -5, window)
+    assert time[idx] == pytest.approx(0, abs=0.11) and len(derivative) == 101
+
+
+def test_max_derivative_after_the_record():
+    assert StepResponse().get_max_derivative_idx(TIME, fopdt(1), 100)[0] == 0

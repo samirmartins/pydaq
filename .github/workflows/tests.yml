@@ -1,0 +1,41 @@
+name: tests
+
+on:
+  push:
+    paths-ignore: ["docs/**", "papers/**", "logo/**", "**.md", "CHANGELOG", "mkdocs.yml"]
+  pull_request:
+    paths-ignore: ["docs/**", "papers/**", "logo/**", "**.md", "CHANGELOG", "mkdocs.yml"]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.9", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+      MPLBACKEND: Agg
+    steps:
+      # Only the package, the tests and the root files: docs, papers and logos are large.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pydaq
+            tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Qt system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+      - run: pip install -e ".[test]"
+      - run: pytest --cov --cov-report=term --cov-report=xml
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        with:
+          name: coverage
+          path: coverage.xml

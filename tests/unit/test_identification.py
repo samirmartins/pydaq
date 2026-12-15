@@ -1,0 +1,67 @@
+from types import SimpleNamespace
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
+from scipy.signal import lfilter
+
+from pydaq.get_model import GetModel, display_formated_results, plot_combined_results_with_metrics
+from pydaq.utils.signals import Signal
+
+
+@pytest.mark.xfail(strict=True, reason="M1: see bugs_para_corrigir.md")
+def test_identify_recovers_known_arx(tmp_path):
+    u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
+    y = lfilter([0, 0.3], [1, -0.5], u)
+    model = GetModel(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+    model._identify(list(u), list(y))
+    theta = dict(zip((int(c[0]) for c in model.final_model), model.theta.ravel()))
+    assert theta[1001] == pytest.approx(0.5, rel=0.01) and theta[2001] == pytest.approx(0.3, rel=0.01)
+
+
+def test_display_aligns_decimal_points(capsys):
+    display_formated_results([["a", "1.5", "7"], ["b", "10.25", "100"]])
+    first, second = capsys.readouterr().out.splitlines()
+    assert first.index(".") == second.index(".") and len(first) == len(second)
+
+
+@pytest.mark.parametrize("empty, message", [("y", "at least 1"), ("residuals", "Residuals")])
+def test_results_plot_rejects_empty_arrays(empty, message):
+    data = dict(y=[1], yhat=[1], residuals=[1], cross_corr=[1])
+    data[empty] = []
+    with pytest.raises(ValueError, match=message):
+        plot_combined_results_with_metrics(**data, metrics_namelist=[], metrics_vallist=[])
+
+
+def shown_texts(regressors, params, degree=1):
+    model = GetModel()
+    model.acquired_model = SimpleNamespace(
+        basis_function=SimpleNamespace(degree=degree),
+        final_model=np.array([code for code, _ in regressors]),
+        theta=np.array(params).reshape(-1, 1),
+        n_terms=len(params),
+    )
+    rows = [[name, f"{value}", "0"] for (_, name), value in zip(regressors, params)]
+    model.show_results([["Regressors", "Parameters", "ERR"], *rows])
+    return [t.get_text() for t in plt.gcf().axes[0].texts]
+
+
+def test_model_equation_and_transfer_function():
+    regressors = [([1001], "y(k-1)"), ([2001], "x1(k-1)"), ([2002], "x1(k-2)")]
+    texts = shown_texts(regressors, [0.5, 0.3, 0.1])
+    # Two terms per line; the trailing "+" continues on the next one.
+    assert "$y_k = 0.5000 y_{k-1}+0.3000 x_{k-1}+$" in texts
+    assert "$0.1000 x_{k-2}$" in texts
+    latex = texts[-1]
+    assert r"0.3000\,z^{-1}\,+\,0.1000\,z^{-2}" in latex and r"1\,-\,0.5000\,z^{-1}" in latex
+
+
+def test_model_without_input_terms_and_negative_parameter():
+    latex = shown_texts([([1001], "y(k-1)")], [-0.5])[-1]
+    assert r"\frac{1}{1\,+\,0.5000\,z^{-1}}" in latex
+
+
+def test_nonlinear_model_shows_only_the_equation():
+    texts = shown_texts([([0], "1"), ([1001], "y(k-1)")], [2.0, 0.5], degree=2)
+    assert any(t.startswith("$y_k = 2.0000+0.5000 y_{k-1}") for t in texts)
+    assert not any("H[z]" in t for t in texts)

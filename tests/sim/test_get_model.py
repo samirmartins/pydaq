@@ -1,0 +1,142 @@
+import numpy as np
+import pytest
+
+from fakes import Plant, constant
+from pydaq import get_model
+from pydaq.get_model import GetModel
+from pydaq.utils.signals import Signal
+
+A, B = 0.5, 0.3
+
+
+@pytest.fixture
+def model(tmp_path, arduino, nidaq, clock):
+    def make(board, **kwargs):
+        # Arduino readings carry one extra sample of delay, which the alignment removes (Q1).
+        if board == "arduino":
+            arduino.plant = Plant(A, B, inputs=(9,), delay=2)
+            names = dict(ai_channels=["A0"], ao_channels=["D9"])
+        else:
+            nidaq.plant = Plant(A, B, inputs=(0,))
+            names = dict(ai_channels=["ai0"], ao_channels=["ao0"])
+        options = dict(
+            ts=0.1, session_duration=20, degree=1, out_lag=2, inp_lag=2,
+            num_info_values=4, start_save_time=0, ext_lsq=False,
+        )
+        obj = GetModel(**{**names, **options, **kwargs})
+        obj.path = str(tmp_path)
+        return obj
+
+    return make
+
+
+def run(obj, board):
+    getattr(obj, f"get_model_{board}")()
+
+
+def parameters(obj):
+    return dict(zip((int(c[0]) for c in obj.final_model), obj.theta.ravel()))
+
+
+@pytest.mark.parametrize("mode", ["no", "realtime", "end"])
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_identifies_the_plant(model, load, board, mode):
+    obj = model(board, plot_mode=mode)
+    run(obj, board)
+    theta = parameters(obj)
+    assert theta[1001] == pytest.approx(A, abs=0.02) and theta[2001] == pytest.approx(B, abs=0.02)
+    assert obj.n_terms >= 2 and obj.acquired_model is not None
+    length = 200 if board == "arduino" else 201
+    assert len(load("input.dat")) == len(load("output.dat")) == len(load("time.dat")) == length
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_excitation_is_the_prbs(model, arduino, nidaq, board):
+    obj = model(board, save=False, ao_max=4)
+    run(obj, board)
+    prbs = Signal(obj.prbs_bits, obj.prbs_seed, obj.var_tb).prbs_final(201, 4)
+    if board == "arduino":
+        sent = [m for m in arduino.sent if ":" in m]
+        assert sent == [f"9:{int(v / 5 * 255)}" for v in prbs] + ["9:0"]
+    else:
+        assert nidaq.written == [0, *prbs, 0]
+
+
+@pytest.mark.parametrize("ext_lsq, estimator, unbiased", [(True, None, True), (False, "x", False)])
+def test_estimator_choice(model, ext_lsq, estimator, unbiased):
+    obj = model("nidaq", ext_lsq=ext_lsq, estimator=estimator)
+    run(obj, "nidaq")
+    assert obj.estimator.unbiased is unbiased
+
+
+def test_validation_split(model, monkeypatch):
+    seen = {}
+    real = get_model.FROLS.fit
+
+    def fit(self, *, X, y):
+        seen["train"] = len(X)
+        return real(self, X=X, y=y)
+
+    monkeypatch.setattr(get_model.FROLS, "fit", fit)
+    obj = model("nidaq", perc_value=50, start_save_time=2)
+    run(obj, "nidaq")
+    assert seen["train"] == 100 - 20  # half of 201 samples, minus 2 s of warm-up
+
+
+@pytest.mark.xfail(strict=True, reason="B4: see bugs_para_corrigir.md")
+def test_output_and_input_lags(model, monkeypatch):
+    seen = {}
+    real = get_model.FROLS
+
+    def frols(**kwargs):
+        seen.update(kwargs)
+        return real(**kwargs)
+
+    monkeypatch.setattr(get_model, "FROLS", frols)
+    run(model("nidaq", out_lag=1, inp_lag=3), "nidaq")
+    assert seen["ylag"] == [1] and seen["xlag"] == [1, 2, 3]
+
+
+def test_gui_channel_lists_take_precedence(model, arduino):
+    obj = model("arduino", session_duration=20)
+    obj.input_channels, obj.output_channels = ["A0"], ["D9"]
+    obj.channels, obj.ao_channels = ["A5"], ["D3"]
+    run(obj, "arduino")
+    assert arduino.sent[2].startswith("9:")
+
+
+@pytest.mark.parametrize("frame, message", [(b"1,2\r\n", "Incomplete"), (b"a\r\n", "Invalid")])
+def test_bad_frame_is_skipped(model, arduino, frame, message):
+    obj = model("arduino")
+    arduino.bad = {20: frame}
+    with pytest.warns(UserWarning, match=message):
+        run(obj, "arduino")
+    assert len(obj.time_var) == 200
+
+
+@pytest.mark.xfail(strict=True, reason="B15: see bugs_para_corrigir.md")
+@pytest.mark.parametrize("failure", ["wrong firmware", "busy port"])
+def test_failed_acquisition_does_not_raise(model, arduino, failure):
+    obj = model("arduino")
+    arduino.frame = b"hello\n" if failure == "wrong firmware" else None
+    arduino.fail_open = failure == "busy port"
+    with pytest.warns(UserWarning):
+        run(obj, "arduino")
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_closing_the_plot_stops_acquisition(model, monkeypatch, board):
+    obj = model(board, session_duration=1000, plot_mode="realtime", save=False)
+    monkeypatch.setattr(obj, "_update_plot", lambda *a, **k: obj._on_plot_close(None))
+    run(obj, board)
+    assert obj.plot_closed_by_user and len(obj.time_var) < 10001
+
+
+def test_nidaq_without_driver(model, no_nidaq, errors, nidaq):
+    run(model("nidaq"), "nidaq")
+    assert errors and not nidaq.tasks
+
+
+def test_default_channels():
+    assert GetModel(device="Arduino").channels == ["A0"]
+    assert GetModel().ao_channels == ["ao0"]

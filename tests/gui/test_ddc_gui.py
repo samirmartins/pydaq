@@ -1,0 +1,567 @@
+"""Data-driven control: table inputs, tabs and experiment dialogs, with the real pyncbt."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import shiboken6
+from PySide6.QtWidgets import QFileDialog
+from scipy.signal import lfilter
+
+from fakes import Plant, constant
+from pydaq.guis import data_driven_control_arduino_widget as arduino_tab
+from pydaq.guis import data_driven_control_nidaq_widget as nidaq_tab
+from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+    Data_Driven_Control_NIDAQ_Window_Dialog as NidaqDialog,
+)
+from pydaq.guis.data_driven_control_nidaq_window_dialog import Worker
+from pydaq.guis.data_driven_control_window_dialog import (
+    Data_Driven_Control_Window_Dialog as ArduinoDialog,
+)
+from pydaq.guis.data_driven_control_window_dialog import ExperimentWorker
+from pydaq.guis.ddc_matrix_inputs import BetaTableInput, VectorTableInput
+from pydaq.utils.signals import Signal
+
+NUM_M, DEN_M = [0, 0, 0, 0.2], [1, -1.2, 0.4]  # unit DC gain
+BETA = [([0] * i + [1], [1, -1]) for i in range(6)]
+
+
+# --- Table inputs ------------------------------------------------------------
+
+
+def test_vector_table(qtbot):
+    table = VectorTableInput()
+    qtbot.addWidget(table)
+    table.setText("[[0, 1.5], [2]]")
+    assert table.values() == [0, 1.5, 2]
+    table.size_spin.setValue(5)
+    assert table.values(allow_empty=True) == [0, 1.5, 2, 0, 0]
+    with pytest.raises(ValueError, match="Coefficient 3"):
+        table.values()
+    table.size_spin.setValue(2)
+    assert table.text() == "[0, 1.5]"
+    table.set_values(np.array([3.0]))
+    assert table.text() == "[3]"
+    table.set_values((4, 5))
+    table.clear()
+    assert table.values() == [0]
+
+
+def test_beta_table(qtbot):
+    table = BetaTableInput()
+    qtbot.addWidget(table)
+    assert table.beta() == [([1], [1, -1]), ([0, 1], [1, -1])]
+    table.rows_spin.setValue(1)
+    table.num_cols_spin.setValue(3)
+    table.den_cols_spin.setValue(1)
+    assert table.beta() == [([1], [1])]  # empty trailing cells are dropped
+    table.setText(repr(BETA))
+    assert table.beta() == BETA and table.text() == repr(BETA)
+    table.num_table.clearContents()
+    with pytest.raises(ValueError, match="beta row 1"):
+        table.toPlainText()
+
+
+# --- Arduino tab -------------------------------------------------------------
+
+
+@pytest.fixture
+def tab(qtbot, tmp_path):
+    widget = arduino_tab.Data_Driven_Control_Arduino_Widget()
+    qtbot.addWidget(widget)
+    widget.lineEdit_num_M.setText(repr(NUM_M))
+    widget.lineEdit_den_M.setText(repr(DEN_M))
+    widget.lineEdit_numerator.setText("[0, 0.2]")
+    widget.lineEdit_denominator.setText("[1, -0.8]")
+    widget.path_line_edit.setText(str(tmp_path))
+    return widget
+
+
+@pytest.fixture
+def experiment_data(tmp_path):
+    u = np.array(Signal(6, 101).prbs_final(cycles=600, ao_max=4), float)
+    y = lfilter([0, 0.2], [1, -0.8], u)
+    # pyncbt models r - u, so the reference must differ from the input
+    files = {"u": u, "y": y, "r": u + y, "t": np.arange(600) * 0.05}
+    for name, values in files.items():
+        np.savetxt(tmp_path / f"{name}.dat", values)
+    np.savetxt(tmp_path / "short.dat", u[:10])
+    return tmp_path
+
+
+def fill_paths(widget, folder, **names):
+    for signal, name in names.items():
+        getattr(widget, f"lineEdit_{signal}_data_path").setText(str(folder / name))
+
+
+@pytest.mark.xfail(strict=True, reason="B26: see bugs_para_corrigir.md")
+def test_default_reference_model_has_unit_gain(qtbot):
+    widget = arduino_tab.Data_Driven_Control_Arduino_Widget()
+    qtbot.addWidget(widget)
+    gain = sum(widget.read_num_M_from_ui()) / sum(widget.read_den_M_from_ui())
+    assert gain == pytest.approx(1)
+
+
+@pytest.mark.parametrize("files", [dict(u="u.dat", y="y.dat"), dict(u="u.dat", y="y.dat", t="t.dat")])
+def test_estimate_open_loop(tab, errors, experiment_data, files):
+    fill_paths(tab, experiment_data, **files)
+    tab.pushButton_confirm.released.emit()
+    assert not errors and len(tab.rho) == 6 and np.all(np.isfinite(tab.rho))
+    assert "Open-loop" in tab.plainTextEdit_rho.toPlainText()
+
+
+@pytest.mark.xfail(strict=True, reason="B11: see bugs_para_corrigir.md")
+def test_estimate_closed_loop(tab, errors, experiment_data):
+    fill_paths(tab, experiment_data, u="u.dat", y="y.dat", r="r.dat")
+    tab.pushButton_confirm.released.emit()
+    assert not errors and "Closed-loop" in tab.plainTextEdit_rho.toPlainText()
+
+
+@pytest.mark.parametrize(
+    "files, message",
+    [
+        (dict(u="u.dat"), "Missing u or y"),
+        (dict(u="no.dat", y="y.dat"), "Failed to load u"),
+        (dict(u="u.dat", y="y.txt"), "Failed to load y"),
+        (dict(u="u.dat", y="y.dat", t="no.dat"), "Failed to load t"),
+        (dict(u="u.dat", y="y.dat", r="no.dat"), "Failed to load r"),
+        (dict(u="u.dat", y="y.dat", r="short.dat"), "same length"),
+        (dict(u="u.dat", y="y.dat", t="short.dat"), "same length"),
+    ],
+)
+def test_estimation_problems_are_reported(tab, errors, experiment_data, files, message):
+    fill_paths(tab, experiment_data, **files)
+    with pytest.warns(UserWarning):
+        tab.pushButton_confirm.released.emit()
+    assert message in errors[0] and tab.rho is None
+
+
+@pytest.mark.parametrize("content, message", [("", "empty"), ("nan\n", "invalid values")])
+def test_bad_data_file(tmp_path, content, message):
+    (tmp_path / "v.dat").write_text(content)
+    with pytest.raises(ValueError, match=message):
+        arduino_tab.load_vector_file(str(tmp_path / "v.dat"), "u")
+
+
+def test_comma_separated_data_file(tmp_path):
+    (tmp_path / "v.dat").write_text("1,2,3\n")
+    np.testing.assert_array_equal(arduino_tab.load_vector_file(str(tmp_path / "v.dat"), "u"), [1, 2, 3])
+
+
+@pytest.mark.parametrize("text", ["", "[]", "[1,"])
+def test_bad_vector_text(text):
+    with pytest.raises(ValueError, match="num"):
+        arduino_tab.parse_vector_text(text, "num")
+
+
+def test_vector_text():
+    np.testing.assert_array_equal(arduino_tab.parse_vector_text(" [[0, 1]] ", "num"), [0, 1])
+
+
+@pytest.mark.parametrize(
+    "beta", [None, "x", [], [1], [([], [1])], [([1], [])], [([1], [0, 1])]]
+)
+def test_invalid_beta(tab, beta):
+    with pytest.raises(ValueError, match="beta"):
+        tab.validate_beta(beta)
+
+
+@pytest.mark.parametrize("field, text", [("num_M", ""), ("den_M", ""), ("den_M", "[0, 1]")])
+def test_invalid_reference_model(tab, monkeypatch, field, text):
+    class Text:
+        def text(self):
+            return text
+
+    monkeypatch.setattr(tab, f"lineEdit_{field}", Text())
+    with pytest.raises(ValueError, match=field):
+        getattr(tab, f"read_{field}_from_ui")()
+
+
+def test_structure_and_file_buttons(tab, errors, monkeypatch, tmp_path):
+    tab.show_controller_structure()
+    tab.show_controller_structure()
+    assert tab.image_layout.count() == 1
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("chosen.dat", ""))
+    for signal in "uyrt":
+        getattr(tab, f"locate_{signal}_file")()
+        assert getattr(tab, f"lineEdit_{signal}_data_path").text() == "chosen.dat"
+    tab.locate_path()
+    tab.update_values("rho text", 3)
+    assert tab.doubleSpinBox_setpoint.value() == 3 and tab.read_line_if_exists("nothing") == ""
+    monkeypatch.setattr(tab, "read_beta_from_ui", lambda: 1 / 0)
+    with pytest.warns(UserWarning):
+        tab.show_controller_structure()
+    assert "beta" in errors[0]
+
+
+@pytest.mark.parametrize("simulate", [True, False])
+def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate):
+    opened = []
+    monkeypatch.setattr(ArduinoDialog, "exec", lambda self: opened.append(self))
+    if simulate:
+        tab.yes_simulate_radio.click()
+    tab.ao_channel_combo.setCurrentText("D9")
+    tab.pushButton_start.clicked.emit()
+    dialog = opened[0]
+    assert dialog._incoming["simulate"] is simulate and dialog.spin_ts.value() == 0.05
+    assert dialog.edit_beta.beta() == tab.beta
+    assert dialog.combo_pwm.currentText() == ("D3" if simulate else "D9")
+
+
+@pytest.mark.xfail(strict=True, reason="B28: see bugs_para_corrigir.md")
+def test_start_without_port_shows_a_message(tab, qtbot, errors):
+    tab.comboBox_arduino.clear()
+    with qtbot.capture_exceptions() as raised:
+        tab.pushButton_start.clicked.emit()
+    assert not raised and errors
+
+
+@pytest.mark.xfail(strict=True, reason="B29: see bugs_para_corrigir.md")
+def test_every_offered_output_pin_is_usable(tab, qtbot):
+    dialog = ArduinoDialog()
+    qtbot.addWidget(dialog)
+    offered = {tab.ao_channel_combo.itemText(i) for i in range(tab.ao_channel_combo.count())}
+    assert offered <= {dialog.combo_pwm.itemText(i) for i in range(dialog.combo_pwm.count())}
+
+
+# --- Arduino experiment ------------------------------------------------------
+
+
+# The tests below hold `keep = dialog.worker`: the dialog drops its last reference while the
+# worker thread is still emitting, which crashes the interpreter (B33, no xfail can catch that).
+
+
+def wait_thread(qtbot, thread):
+    """Destroying a dialog while its thread still runs crashes Qt (see B32)."""
+    qtbot.waitUntil(lambda: not shiboken6.isValid(thread) or thread.isFinished(), timeout=20000)
+
+
+@pytest.fixture
+def dialog(qtbot, arduino, clock, tmp_path):
+    arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=2)
+    window = ArduinoDialog()
+    qtbot.addWidget(window)
+    window.set_parameters(
+        None, BETA, "[0, 0.2]", "[1, -0.8]", 2, "Voltage (V)", "", "", 0.01, str(tmp_path), False,
+        num_M=NUM_M, den_M=DEN_M,
+    )
+    window.spin_collection_time.setValue(6)
+    window.spin_control_time.setValue(1)
+    window.combo_pwm.setCurrentText("D9")
+    yield window
+    window.timer.stop()
+
+
+def finish(window, qtbot):
+    with qtbot.capture_exceptions():  # showing rho fails (B30), the cycle goes on
+        window.button_start.click()
+        thread = window.thread
+        keep = window.worker
+        qtbot.waitUntil(lambda: window.last_result is not None, timeout=20000)
+        wait_thread(qtbot, thread)
+    return window.last_result
+
+
+@pytest.mark.xfail(strict=True, reason="B30: see bugs_para_corrigir.md")
+def test_estimated_rho_is_shown(dialog, qtbot):
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+    with qtbot.capture_exceptions() as raised:
+        dialog.button_start.click()
+        thread = dialog.thread
+        keep = dialog.worker
+        qtbot.waitUntil(lambda: dialog.last_result is not None, timeout=20000)
+        wait_thread(qtbot, thread)
+    assert not raised and dialog.edit_rho.text()
+
+
+@pytest.mark.parametrize("simulate", [True, False], ids=["simulated", "hardware"])
+def test_complete_cycle(dialog, qtbot, errors, arduino, tmp_path, simulate):
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, simulate)
+    dialog.check_save.setChecked(True)
+    result = finish(dialog, qtbot)
+    assert not errors and result["ok"] and len(result["rho"]) == 6
+    assert result["data"]["measurement"][-1] == pytest.approx(2, abs=0.1)
+    qtbot.waitUntil(lambda: (tmp_path / "beta.txt").is_file())
+    assert len(np.loadtxt(tmp_path / "rho.dat")) == 6
+    assert len(np.loadtxt(tmp_path / "control_action.dat")) == 101
+    assert bool(arduino.sent) is not simulate
+    if not simulate:
+        assert arduino.sent[-1] == "9:0" and not arduino.is_open
+    dialog._draw()
+
+
+def config(window, simulate=False, **changes):
+    window.check_board("arduino", "COM1", ["D9"], ["A0"], None, simulate)
+    return {**window._cfg(), **changes}
+
+
+def run_worker(cfg):
+    worker, messages, results = ExperimentWorker(cfg), [], []
+    worker.error.connect(messages.append)
+    worker.finished.connect(results.append)
+    worker.run()
+    assert results[0]["ok"] is False
+    return messages
+
+
+@pytest.mark.parametrize(
+    "frame, message",
+    [(b"", "did not return"), (b"1,2\r\n", "Incomplete"), (b"a,1,1,1,1,1\r\n", "Invalid Arduino")],
+)
+def test_bad_frames_abort_the_experiment(dialog, arduino, frame, message):
+    cfg = config(dialog)
+    arduino.frame = frame
+    assert message in run_worker(cfg)[0]
+    assert not arduino.is_open
+
+
+def test_constant_output_is_not_identified(dialog, arduino):
+    arduino.plant = constant(ch0=2.0)
+    assert "constant or invalid" in run_worker(config(dialog))[0]
+
+
+@pytest.mark.parametrize(
+    "changes, message",
+    [
+        (dict(plant_den=np.array([1.0, -2.0])), "unstable"),
+        (dict(plant_num=np.array([0.0])), "non-zero"),
+        (dict(plant_num=np.array([np.nan])), "finite"),
+        (dict(cycles=10), "Insufficient samples"),
+    ],
+)
+def test_bad_experiment_settings(dialog, changes, message):
+    assert message in run_worker(config(dialog, simulate=True, **changes))[0]
+
+
+def test_stopped_before_starting(dialog):
+    worker = ExperimentWorker(config(dialog, simulate=True))
+    states, errors_seen = [], []
+    worker.state.connect(states.append)
+    worker.error.connect(errors_seen.append)
+    worker.request_stop()
+    worker.run()
+    assert states[-1] == "STOPPED" and not errors_seen
+
+
+@pytest.mark.xfail(strict=True, reason="B27: see bugs_para_corrigir.md")
+def test_arduino_simulator_keeps_the_delay(dialog):
+    worker = ExperimentWorker(config(dialog, simulate=True, plant_num=np.array([0, 0, 0.2])))
+    state = worker._make_simulator()
+    assert [worker._sim_step(1, state) for _ in range(3)] == pytest.approx([0, 0, 0.2])
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        (lambda d: d.spin_vmin.setValue(4), "PRBS voltage"),
+        (lambda d: d.spin_umin.setValue(4), "control output"),
+        (lambda d: d.spin_umin.setValue(1), "safe output"),
+        (lambda d: d.combo_serial.clear(), "serial port"),
+    ],
+)
+def test_invalid_dialog_settings(dialog, errors, change, message):
+    change(dialog)
+    dialog.button_start.click()
+    assert message in errors[0] and dialog.worker is None
+
+
+def test_dialog_buttons(dialog, qtbot, errors):
+    dialog.apply_setpoint()
+    assert "next run" in dialog.label_status.text()
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+    dialog.spin_control_time.setValue(3600)
+    with qtbot.capture_exceptions():  # B30
+        dialog.button_start.click()
+        thread = dialog.thread
+        keep = dialog.worker
+        dialog.start_complete_cycle()  # ignored while running
+        dialog.spin_setpoint.setValue(3)
+        dialog.apply_setpoint()
+        assert "updated to 3" in dialog.label_status.text()
+        qtbot.waitUntil(lambda: dialog.plot_data["tt"] != [], timeout=20000)
+    dialog.refresh_ports()
+    dialog.browse()
+    dialog.stop_cycle()
+    qtbot.waitUntil(lambda: dialog.last_result is not None)
+    wait_thread(qtbot, thread)
+
+
+@pytest.mark.xfail(strict=True, reason="B32: see bugs_para_corrigir.md")
+def test_closing_the_dialog_stops_the_experiment(dialog, qtbot):
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+    dialog.spin_control_time.setValue(3600)
+    with qtbot.capture_exceptions():  # B30
+        dialog.button_start.click()
+        qtbot.waitUntil(lambda: dialog.plot_data["tt"] != [], timeout=20000)
+    thread, keep = dialog.thread, dialog.worker
+    dialog.show()
+    try:
+        dialog.close()  # the question is answered with Yes
+        # It may wait for the thread before closing, but must not close and leave it running.
+        assert dialog.isVisible() or not thread.isRunning()
+        qtbot.waitUntil(lambda: not dialog.isVisible(), timeout=10000)
+    finally:
+        qtbot.waitUntil(lambda: dialog.last_result is not None)
+        wait_thread(qtbot, thread)
+
+
+def test_failed_cycle_shows_the_error(dialog, qtbot, errors, arduino):
+    arduino.frame = b""
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
+    assert finish(dialog, qtbot)["ok"] is False
+    assert "did not return" in errors[0] and dialog.button_start.isEnabled()
+
+
+# --- NI-DAQ tab and experiment -----------------------------------------------
+
+
+@pytest.fixture
+def ni_tab(qtbot, nidaq, tmp_path):
+    widget = nidaq_tab.Data_Driven_Control_NIDAQ_Widget()
+    qtbot.addWidget(widget)
+    widget.lineEdit_num_M.setText(repr(NUM_M))
+    widget.lineEdit_den_M.setText(repr(DEN_M))
+    widget.plainTextEdit_beta.setPlainText(repr(BETA))
+    widget.lineEdit_numerator.setText("[0, 0.2]")
+    widget.lineEdit_denominator.setText("[1, -0.8]")
+    widget.doubleSpinBox_period.setValue(0.001)
+    widget.path_line_edit.setText(str(tmp_path))
+    return widget
+
+
+def test_nidaq_confirm_shows_the_structure(ni_tab, errors):
+    ni_tab.pushButton_confirm.click()
+    assert not errors and "beta entries: 6" in ni_tab.plainTextEdit_rho.toPlainText()
+
+
+@pytest.mark.parametrize("name, message", [("u.txt", "Only PyDAQ"), ("no.dat", "File not found")])
+def test_nidaq_confirm_checks_the_files(ni_tab, errors, tmp_path, name, message):
+    ni_tab.lineEdit_u_data_path.setText(str(tmp_path / name))
+    ni_tab.pushButton_confirm.click()
+    assert message in errors[0]
+
+
+def test_nidaq_tab_buttons(ni_tab, monkeypatch, errors):
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("chosen.dat", ""))
+    for signal in "uyrt":
+        getattr(ni_tab, f"pushButton_load_{signal}").click()
+        assert getattr(ni_tab, f"lineEdit_{signal}_data_path").text() == "chosen.dat"
+    ni_tab.path_folder_browse.click()
+    ni_tab.reload_devices.click()
+    assert ni_tab.ai_channel_combo.currentText() == "Dev1/ai0"
+    ni_tab.lineEdit_num_M.size_spin.setValue(8)
+    ni_tab.pushButton_confirm.click()
+    ni_tab.pushButton_start.click()
+    assert "Invalid num_M" in errors[-1]
+
+
+def test_nidaq_start_without_device(ni_tab, errors):
+    ni_tab.device_combo.clear()
+    ni_tab.pushButton_start.click()
+    assert "No NI-DAQ device" in errors[0]
+
+
+@pytest.fixture
+def ni_dialog(ni_tab, monkeypatch, nidaq):
+    """Open the dialog from the tab, then configure a short real-time experiment."""
+    windows = []
+
+    def make(simulate):
+        nidaq.plant = Plant(0.8, 0.2, inputs=(0,), delay=2)
+        opened = []
+        monkeypatch.setattr(NidaqDialog, "exec", lambda self: opened.append(self))
+        if simulate:
+            ni_tab.yes_simulate_radio.click()
+        ni_tab.pushButton_start.click()
+        window = opened[0]
+        windows.append(window)
+        window.spin_collection_time.setValue(0.6)
+        window.spin_control_time.setValue(0.1)
+        return window
+
+    yield make
+    for window in windows:
+        window.timer.stop()  # otherwise every window keeps redrawing during later tests
+
+
+def wait_nidaq(window, qtbot):
+    qtbot.waitUntil(lambda: window.result is not None and window.thread is None, timeout=20000)
+
+
+def finish_nidaq(window, qtbot):
+    with qtbot.capture_exceptions():  # the live readouts fail (B31), the cycle goes on
+        window.button_start.click()
+        qtbot.waitUntil(lambda: window.result is not None and window.thread is None, timeout=20000)
+    window.draw()
+    return window.result
+
+
+def test_nidaq_simulated_cycle(ni_dialog, qtbot, errors, nidaq):
+    result = finish_nidaq(ni_dialog(True), qtbot)
+    assert not errors and len(result["rho"]) == 6 and len(result["data"]["yt"]) == 101
+    assert not nidaq.tasks
+
+
+@pytest.mark.xfail(strict=True, reason="B8: see bugs_para_corrigir.md")
+def test_nidaq_hardware_cycle(ni_dialog, qtbot, errors, nidaq):
+    result = finish_nidaq(ni_dialog(False), qtbot)
+    assert not errors and result["rho"] is not None and nidaq.written[-1] == 0
+
+
+@pytest.mark.xfail(strict=True, reason="B31: see bugs_para_corrigir.md")
+def test_nidaq_live_readouts(ni_dialog, qtbot):
+    window = ni_dialog(True)
+    with qtbot.capture_exceptions() as raised:
+        window.button_start.click()
+        qtbot.waitUntil(lambda: window.result is not None and window.thread is None, timeout=20000)
+    assert not raised and window.label_current_y.text().endswith(" V")
+
+
+def nidaq_config(window, **changes):
+    return {**window.cfg(), **changes}
+
+
+@pytest.mark.parametrize(
+    "changes, message",
+    [
+        (dict(pd=np.array([1.0, -2.0])), "unstable"),
+        (dict(pn=np.array([0.0])), "non-zero"),
+        (dict(pn=np.array([np.inf])), "finite"),
+        (dict(vmax=0.0), "constant"),
+    ],
+)
+def test_nidaq_bad_settings(ni_dialog, changes, message):
+    worker, messages = Worker(nidaq_config(ni_dialog(True), **changes)), []
+    worker.error.connect(messages.append)
+    worker.run()
+    assert message in messages[0]
+
+
+@pytest.mark.xfail(strict=True, reason="B27: see bugs_para_corrigir.md")
+def test_nidaq_simulator_keeps_the_delay(ni_dialog):
+    worker = Worker(nidaq_config(ni_dialog(True), pn=np.array([0, 0, 0.2])))
+    state = worker.sim()
+    assert [worker.simstep(1, state) for _ in range(3)] == pytest.approx([0, 0, 0.2])
+
+
+def test_nidaq_invalid_form(ni_dialog, errors):
+    window = ni_dialog(True)
+    window.edit_num_M.size_spin.setValue(9)
+    window.button_start.click()
+    assert errors and window.worker is None
+
+
+def test_nidaq_close_stops_the_experiment_first(ni_dialog, qtbot):
+    window = ni_dialog(True)
+    window.spin_control_time.setValue(3600)
+    window.show()
+    with qtbot.capture_exceptions():  # B31: queued samples keep failing until the thread ends
+        window.button_start.click()
+        window.button_start.click()
+        window.spin_setpoint.setValue(3)
+        qtbot.waitUntil(lambda: window.dp["tt"] != [], timeout=20000)
+        window.close()
+        assert window.isVisible() and "Stopping" in window.label_status.text()
+        window.close()
+        qtbot.waitUntil(lambda: not window.isVisible(), timeout=10000)
+    window.browse()
