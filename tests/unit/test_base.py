@@ -89,6 +89,7 @@ def test_open_serial_uses_pydaq_settings(base, arduino):
     base.com_port = "COM7"
     base._open_serial()
     assert arduino.is_open and (arduino.port, arduino.baudrate, arduino.dtr) == ("COM7", 115200, True)
+    assert arduino.timeout == 1.0 and arduino.write_timeout == 1.0
 
 
 def _labels(ax):

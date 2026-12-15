@@ -71,6 +71,8 @@ class Base:
         self.ser.dtr = True
         self.ser.baudrate = 115200
         self.ser.port = self.com_port  # Defining port
+        self.ser.timeout = 1.0
+        self.ser.write_timeout = 1.0
 
         if not self.ser.isOpen():  # Open port if not openned
             self.ser.open()  # Opening port
