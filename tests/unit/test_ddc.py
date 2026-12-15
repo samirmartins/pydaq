@@ -307,6 +307,18 @@ def test_discrete_simulation_needs_denominator():
     with pytest.raises(ValueError):
         control.simulate_system()
 
+    empty_den = ddc.DataDrivenControl(numerator=[1], denominator=[])
+    with pytest.raises(ValueError):
+        empty_den.simulate_system()
+
+
+def test_default_constructor_can_simulate_system():
+    """Default DataDrivenControl numerator/denominator must be valid discrete-time lists (B69)."""
+    control = ddc.DataDrivenControl(rho=[1.0], beta=BETA, setpoint=1.0)
+    control.simulate_system()
+    feedback, _, _, _ = control.update_simulated_system()
+    assert np.isfinite(feedback)
+
 
 def test_continuous_plant_step():
     control = ddc.DataDrivenControl()

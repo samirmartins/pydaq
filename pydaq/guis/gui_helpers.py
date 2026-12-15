@@ -159,6 +159,8 @@ def apply_filter_config(widget, data):
     # IIR parameters
     widget.orderiir = int(data["numtaps_iir"])
     widget.cutoffiir = float(data["Cutoff_iir"])
+    widget.fc1_iir = float(data["Fc1_iir"])
+    widget.fc2_iir = float(data["Fc2_iir"])
     widget.design_iir = data["design_iir"]
     widget.type_irr = data["type_iir"]
     widget.rp = int(data["rp"])

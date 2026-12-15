@@ -212,3 +212,36 @@ def test_unused_ripple_is_disabled(qtbot, design, disabled):
     for kind, two in (("bandpass", True), ("highpass", False)):
         window.typebox_iir.setCurrentText(kind)
         assert window.fc_widget_2.isVisibleTo(window.fc_widget_2.parentWidget()) is two
+
+
+@pytest.mark.parametrize("kind", ["bandpass", "bandstop"])
+@pytest.mark.parametrize("board", TABS)
+def test_iir_bandpass_and_bandstop_use_two_cutoffs(tab, qtbot, board, kind):
+    """IIR bandpass/bandstop must emit Fc1_iir/Fc2_iir and pass [Wn1, Wn2] (B71)."""
+    widget = tab(
+        board,
+        type_filter="IIR",
+        designbox_iir="Butterworth",
+        typebox_iir=kind,
+        order_iir="2",
+        fc1_line_iir="1",
+        fc2_line_iir="3",
+    )
+    with qtbot.capture_exceptions() as raised:
+        start(widget)
+    assert not raised and widget.received
+    b, a = butter(2, [1 / NYQUIST, 3 / NYQUIST], btype=kind)
+    data = widget.received[0]
+    ch = data.channels[0]
+    np.testing.assert_allclose(data.data_filtered[ch], lfilter(b, a, data.data[ch]))
+
+
+@pytest.mark.parametrize("kind", ["highpass", "bandstop"])
+@pytest.mark.parametrize("board", TABS)
+def test_fir_even_order_is_adjusted_for_highpass_and_bandstop(tab, qtbot, load, board, kind):
+    """Even FIR order (e.g. default 10) must be incremented to odd for highpass/bandstop (B72)."""
+    widget = tab(board, type_box=kind, order_fir="10", cutoff_fir="3", fc1_line="2", fc2_line="4")
+    with qtbot.capture_exceptions() as raised, pytest.warns(UserWarning, match="odd"):
+        start(widget)
+    assert not raised and widget.received
+    assert len(load("filter_coeffs.dat")) == 11

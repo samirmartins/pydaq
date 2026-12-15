@@ -48,6 +48,8 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
             'rs': self.rs.text(),
             'Fc1': self.fc1_line.text(),
             'Fc2': self.fc2_line.text(),
+            'Fc1_iir': self.fc1_line_iir.text(),
+            'Fc2_iir': self.fc2_line_iir.text(),
         }
         
         self.dataEntered.emit(data)
