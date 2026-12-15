@@ -159,7 +159,6 @@ def test_cutoff_is_in_hertz(tab, load, board):
     np.testing.assert_allclose(load("filter_coeffs.dat"), firwin(11, 1, fs=1 / TS), atol=1e-6)
 
 
-@pytest.mark.xfail(strict=True, reason="B37: see bugs_para_corrigir.md")
 @pytest.mark.parametrize("board", TABS)
 def test_fractional_ripple(tab, qtbot, board):
     with qtbot.capture_exceptions() as raised:

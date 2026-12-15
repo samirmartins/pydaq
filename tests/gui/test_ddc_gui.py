@@ -363,7 +363,6 @@ def test_dialog_buttons(dialog, qtbot, errors):
     wait_thread(qtbot, thread)
 
 
-@pytest.mark.xfail(strict=True, reason="B32: see bugs_para_corrigir.md")
 def test_closing_the_dialog_stops_the_experiment(dialog, qtbot):
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
     dialog.spin_control_time.setValue(3600)
@@ -387,6 +386,25 @@ def test_failed_cycle_shows_the_error(dialog, qtbot, errors, arduino):
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
     assert finish(dialog, qtbot)["ok"] is False
     assert "did not return" in errors[0] and dialog.button_start.isEnabled()
+
+
+def test_worker_and_thread_cleared_only_after_thread_finished(dialog, qtbot):
+    """Worker and thread references must stay alive until QThread.finished (B33)."""
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+    seen_in_finished = {}
+    orig_finished = dialog._finished
+
+    def spy_finished(result):
+        orig_finished(result)
+        seen_in_finished["worker"] = dialog.worker
+        seen_in_finished["thread"] = dialog.thread
+
+    dialog._finished = spy_finished
+    dialog.button_start.click()
+    qtbot.waitUntil(lambda: dialog.last_result is not None and dialog.thread is None, timeout=20000)
+    assert seen_in_finished["worker"] is not None
+    assert seen_in_finished["thread"] is not None
+    assert dialog.worker is None and dialog.thread is None
 
 
 # --- NI-DAQ tab and experiment -----------------------------------------------
