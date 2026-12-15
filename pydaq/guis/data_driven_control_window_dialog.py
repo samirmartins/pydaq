@@ -122,7 +122,7 @@ class ExperimentWorker(QObject):
         b=np.trim_zeros(b,'b'); a=np.trim_zeros(a,'b')
         if b.size==0 or np.all(b==0) or a.size==0 or a[0]==0:
             raise ValueError('Invalid simulated plant: numerator and denominator must be non-zero q^-1 coefficient vectors.')
-        a=a/a[0]; b=b/a[0]
+        a0=a[0]; a=a/a0; b=b/a0
         poles=np.roots(a) if len(a)>1 else np.array([])
         if poles.size and np.any(np.abs(poles)>=1.0):
             raise ValueError('The selected discrete-time simulated plant is unstable (a pole is on or outside the unit circle). Check the denominator coefficients.')

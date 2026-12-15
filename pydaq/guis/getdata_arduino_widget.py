@@ -145,7 +145,8 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
                     window_map = {
                         'Blackman': 'blackman', 'Hamming': 'hamming',
                         'Hann': 'hann', 'Bartlett-Hann': 'barthann',
-                        'Kaiser': 'kaiser', 'Gauss': 'gauss'
+                        'Kaiser': ('kaiser', 5.0),
+                        'Gauss': ('gaussian', max(1.0, numtaps_fir / 6.0)),
                     }
                     window_fir = window_map.get(window_fir, window_fir)
 

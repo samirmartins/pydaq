@@ -179,10 +179,10 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                         window_fir = 'barthann'
                         
                     elif window_fir == 'Kaiser':
-                        window_fir = 'kaiser'
+                        window_fir = ('kaiser', 5.0)
                         
                     elif window_fir == 'Gauss':
-                        window_fir == 'gauss'
+                        window_fir = ('gaussian', max(1.0, numtaps_fir / 6.0))
                         
                     if type_fir in ['highpass', 'bandstop'] and numtaps_fir % 2 == 0:
                         warnings.warn(

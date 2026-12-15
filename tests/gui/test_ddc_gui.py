@@ -482,7 +482,6 @@ def test_nidaq_simulated_cycle(ni_dialog, qtbot, errors, nidaq):
     assert not nidaq.tasks
 
 
-@pytest.mark.xfail(strict=True, reason="B8: see bugs_para_corrigir.md")
 def test_nidaq_hardware_cycle(ni_dialog, qtbot, errors, nidaq):
     result = finish_nidaq(ni_dialog(False), qtbot)
     assert not errors and result["rho"] is not None and nidaq.written[-1] == 0
@@ -521,6 +520,23 @@ def test_nidaq_simulator_keeps_the_delay(ni_dialog):
     worker = Worker(nidaq_config(ni_dialog(True), pn=np.array([0, 0, 0.2])))
     state = worker.sim()
     assert [worker.simstep(1, state) for _ in range(3)] == pytest.approx([0, 0, 0.2])
+
+
+def test_simulators_normalize_b_by_original_a0(dialog, ni_dialog):
+    """Simulated plant must divide b by original a[0], not 1.0 after normalizing a (B74)."""
+    ard_worker = ExperimentWorker(
+        config(dialog, simulate=True, plant_num=np.array([0.0, 0.4]), plant_den=np.array([2.0, -1.6]))
+    )
+    b_ard, a_ard, _ = ard_worker._make_simulator()
+    np.testing.assert_allclose(b_ard, [0.0, 0.2])
+    np.testing.assert_allclose(a_ard, [1.0, -0.8])
+
+    ni_worker = Worker(
+        nidaq_config(ni_dialog(True), pn=np.array([0.0, 0.4]), pd=np.array([2.0, -1.6]))
+    )
+    b_ni, a_ni, _ = ni_worker.sim()
+    np.testing.assert_allclose(b_ni, [0.0, 0.2])
+    np.testing.assert_allclose(a_ni, [1.0, -0.8])
 
 
 def test_nidaq_invalid_form(ni_dialog, errors):

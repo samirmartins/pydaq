@@ -78,7 +78,6 @@ def test_fir_windows(tab, load, window):
     np.testing.assert_allclose(load("filter_coeffs.dat"), expected_taps("lowpass", name), atol=1e-6)
 
 
-@pytest.mark.xfail(strict=True, reason="B19: see bugs_para_corrigir.md")
 @pytest.mark.parametrize("window", ["Gauss", "Kaiser"])
 @pytest.mark.parametrize("board", TABS)
 def test_fir_parametric_windows(tab, qtbot, board, window):
