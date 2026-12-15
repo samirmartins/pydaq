@@ -100,7 +100,7 @@ class PIDControl(Base):
             self.plot_running = False
             self.control_running = False
             
-            return # Return early to prevent further execution if firmware is not detected
+            return False # Return early to prevent further execution if firmware is not detected
         
         self.ser.reset_input_buffer() # Clear any existing data in the serial buffer
         try:
@@ -109,9 +109,12 @@ class PIDControl(Base):
             pass
         
         self.title = f"PYDAQ - Step Response (Arduino), Port: {self.com_port}" # Start updatable plot
+        return True
 
 # Updating the Datas to plot
     def update_plot_arduino(self):
+        if not hasattr(self, "ser") or not self.ser.is_open:
+            return (0.0, 0.0, self.setpoint, 0.0)
         
         try:
             self.ser.reset_input_buffer()

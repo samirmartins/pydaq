@@ -610,7 +610,7 @@ class DataDrivenControl(Base):
             )
             self.plot_running = False
             self.control_running = False
-            return
+            return False
 
         self.ser.reset_input_buffer()
 
@@ -620,12 +620,15 @@ class DataDrivenControl(Base):
             pass
 
         self.title = f"PYDAQ - Data-Driven Control (Arduino), Port: {self.com_port}"
+        return True
 
     def update_plot_arduino(self):
         """
         Read Arduino data, compute one data-driven control sample, send PWM,
         and return values for plotting.
         """
+        if not hasattr(self, "ser") or not self.ser.is_open:
+            return (0.0, 0.0, self.setpoint, 0.0)
 
         try:
             self.ser.reset_input_buffer()
