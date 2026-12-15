@@ -159,7 +159,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
                 try:
                     self.com_port = serial.tools.list_ports.comports()[
                         self.com_ports.index(self.comboBox_arduino.currentText())
-                    ].name
+                    ].device
                 except (ValueError, IndexError):
                     raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
                 

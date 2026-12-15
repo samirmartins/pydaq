@@ -326,3 +326,19 @@ def test_channel_selection_never_becomes_empty(make):
     widget.channel_actions[0].setChecked(False)
     assert widget.get_selected_channels() == ["A0"]
     assert widget.channel_combo.lineEdit().text() == "A0"
+
+
+@pytest.mark.parametrize("table", ARDUINO_TABS, ids=FOUR_IDS)
+def test_arduino_widgets_use_port_device(make, monkeypatch, arduino, clock, tmp_path, table):
+    """Arduino widgets must pass port.device (e.g. /dev/ttyACM0), not port.name (B43)."""
+    from types import SimpleNamespace
+    import serial.tools.list_ports
+
+    posix_port = SimpleNamespace(name="ttyACM0", device="/dev/ttyACM0", description="Arduino Uno")
+    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: [posix_port])
+    np.savetxt(tmp_path / "data.dat", [0, 5, 0])
+    if table is GETMODEL:
+        monkeypatch.setattr(get_model.GetModel, "get_model_arduino", lambda self: None)
+    widget = make(table, "arduino")
+    click(widget)
+    assert arduino.port == "/dev/ttyACM0"

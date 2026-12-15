@@ -81,7 +81,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             try:
                 s.com_port = serial.tools.list_ports.comports()[
                     self.com_ports.index(self.device_combo.currentText())
-                ].name
+                ].device
                 #s.com_port = serial.tools.list_ports.comports()[999].name # Test Error
             except (ValueError, IndexError):
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")

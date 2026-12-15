@@ -71,7 +71,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             try:
                 s.com_port = serial.tools.list_ports.comports()[
                     self.com_ports.index(self.device_combo.currentText())
-                ].name
+                ].device
             except (ValueError, IndexError):
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
             
