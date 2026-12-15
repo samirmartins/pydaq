@@ -110,7 +110,6 @@ def test_estimate_open_loop(tab, errors, experiment_data, files):
     assert "Open-loop" in tab.plainTextEdit_rho.toPlainText()
 
 
-@pytest.mark.xfail(strict=True, reason="B11: see bugs_para_corrigir.md")
 def test_estimate_closed_loop(tab, errors, experiment_data):
     fill_paths(tab, experiment_data, u="u.dat", y="y.dat", r="r.dat")
     tab.pushButton_confirm.released.emit()
