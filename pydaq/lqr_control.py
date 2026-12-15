@@ -128,7 +128,28 @@ class LQRControl(Base):
             print(f"\n[PYDAQ] LQR Gain K calculated: {self.K}")
         except Exception as e:
             warnings.warn(f"[PYDAQ] Failed to calculate LQR gain: {e}")
-            self.K = np.zeros((len(self.ao_channels), len(self.channels)))
+            try:
+                A_arr = np.asarray(self.A)
+                B_arr = np.asarray(self.B)
+                if A_arr.ndim == 2 and B_arr.ndim == 2:
+                    self.K = np.zeros((B_arr.shape[1], A_arr.shape[0]))
+                else:
+                    self.K = np.zeros((len(self.ao_channels), len(self.channels)))
+            except Exception:
+                self.K = np.zeros((len(self.ao_channels), len(self.channels)))
+
+    @staticmethod
+    def _prepare_reference(values, dim):
+        """Normalize a fixed vector or trajectory for dim states/inputs."""
+        if values is None:
+            return np.zeros((1, dim)), False
+        arr = np.asarray(values, dtype=float)
+        if arr.ndim == 1 and dim == 1 and arr.size > 1:
+            mat = arr.reshape(-1, 1)
+        else:
+            mat = np.array(arr, ndmin=2)
+        is_traj = mat.shape[1] == dim and mat.shape[0] > 1
+        return mat, is_traj
 
     # Handler for plot window closure
     def _on_plot_close(self, event):
@@ -157,13 +178,9 @@ class LQRControl(Base):
                 return 
 
             # Prepare Reference Logic (Fixed or Trajectory)
-            if self.use_reference and self.x_ref is not None and self.u_eq is not None:
-                x_ref_mat = np.array(self.x_ref, ndmin=2)
-                u_eq_mat = np.array(self.u_eq, ndmin=2)
-
-                # Identify if it's a trajectory based on matrix shape
-                traj_x = (x_ref_mat.shape[1] == n_ai and x_ref_mat.shape[0] > 1)
-                traj_u = (u_eq_mat.shape[1] == n_ao and u_eq_mat.shape[0] > 1)
+            if self.use_reference:
+                x_ref_mat, traj_x = self._prepare_reference(self.x_ref, n_ai)
+                u_eq_mat, traj_u = self._prepare_reference(self.u_eq, n_ao)
             else:
                 x_ref_mat = np.zeros((1, n_ai))
                 u_eq_mat = np.zeros((1, n_ao))
@@ -223,8 +240,9 @@ class LQRControl(Base):
                     # LQR Control Law
                     e = x - x_ref_vec                    # State Error
                     u = -self.K @ e + u_eq_vec           # Control Effort
+                    u = np.clip(u, 0, 5)
 
-                    # Output equation y = Cx + Du
+                    # Output equation y = Cx + Du (using saturated u)
                     y = C_mat @ x + D_mat @ u
 
                     # Saturation & Universal Write
@@ -438,12 +456,9 @@ class LQRControl(Base):
             n_outputs = C_mat.shape[0]
             D_mat = np.array(self.D) if self.D is not None else np.zeros((n_outputs, n_ao))
 
-            if self.use_reference and self.x_ref is not None and self.u_eq is not None:
-                x_ref_mat = np.array(self.x_ref, ndmin=2)
-                u_eq_mat = np.array(self.u_eq, ndmin=2)
-
-                traj_x = (x_ref_mat.shape[1] == n_ai and x_ref_mat.shape[0] > 1)
-                traj_u = (u_eq_mat.shape[1] == n_ao and u_eq_mat.shape[0] > 1)
+            if self.use_reference:
+                x_ref_mat, traj_x = self._prepare_reference(self.x_ref, n_ai)
+                u_eq_mat, traj_u = self._prepare_reference(self.u_eq, n_ao)
             else:
                 x_ref_mat = np.zeros((1, n_ai))
                 u_eq_mat = np.zeros((1, n_ao))
@@ -475,6 +490,7 @@ class LQRControl(Base):
                 # LQR Control Law
                 e = x - x_ref_vec                    # State Error
                 u = -self.K @ e + u_eq_vec           # Control Effort
+                u = np.clip(u, 0, 5)
                 
                 y = C_mat @ x + D_mat @ u
 
@@ -554,11 +570,9 @@ class LQRControl(Base):
         n_outputs = C_mat.shape[0]
         D_mat = np.array(self.D) if self.D is not None else np.zeros((n_outputs, n_inputs))
 
-        if self.use_reference and self.x_ref is not None and self.u_eq is not None:
-            x_ref_mat = np.array(self.x_ref, ndmin=2)
-            u_eq_mat = np.array(self.u_eq, ndmin=2)
-            traj_x = (x_ref_mat.shape[1] == n_states and x_ref_mat.shape[0] > 1)
-            traj_u = (u_eq_mat.shape[1] == n_inputs and u_eq_mat.shape[0] > 1)
+        if self.use_reference:
+            x_ref_mat, traj_x = self._prepare_reference(self.x_ref, n_states)
+            u_eq_mat, traj_u = self._prepare_reference(self.u_eq, n_inputs)
         else:
             x_ref_mat = np.zeros((1, n_states))
             u_eq_mat = np.zeros((1, n_inputs))
