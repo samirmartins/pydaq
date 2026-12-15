@@ -49,7 +49,6 @@ def test_arduino_saves_error(lqr, load):
     assert load("error.dat")[0] == -2
 
 
-@pytest.mark.xfail(strict=True, reason="B17: see bugs_para_corrigir.md")
 def test_nidaq_saves_error(lqr, tmp_path):
     run(lqr("nidaq"), "nidaq")
     assert all((tmp_path / f"{name}.dat").is_file() for name in FILES)
@@ -100,7 +99,6 @@ def test_bad_frame_is_skipped(lqr, arduino):
     assert len(control.time_var) == 50
 
 
-@pytest.mark.xfail(strict=True, reason="B16: see bugs_para_corrigir.md")
 @pytest.mark.parametrize("failure", ["wrong firmware", "busy port"])
 def test_failed_connection_leaves_no_thread_error(lqr, arduino, monkeypatch, failure):
     crashes = []

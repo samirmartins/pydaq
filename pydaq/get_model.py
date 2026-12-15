@@ -536,6 +536,14 @@ class GetModel(Base):
         self.title = f"PYDAQ - Data Collection for Model (Arduino)"
         self._orchestrate_acquisition(self._acquisition_worker_arduino, (signal_finale, sent_data_bytes))
 
+        self.acquired_model = None
+        self.final_model = None
+        self.theta = None
+        self.n_terms = None
+
+        if len(self.time_var) < 2 or not self.inp_read or not self.out_read:
+            return
+
         # Plot at the end if requested
         if self.plot_mode == 'end' and len(self.time_var) > 0:
             self._start_updatable_plot(title_str=self.title)
@@ -697,6 +705,14 @@ class GetModel(Base):
         
         self.title = f"PYDAQ - Data Collection for Model (NIDAQ)"
         self._orchestrate_acquisition(self._acquisition_worker_nidaq, (signal_finale,))
+
+        self.acquired_model = None
+        self.final_model = None
+        self.theta = None
+        self.n_terms = None
+
+        if len(self.time_var) < 2 or not self.inp_read or not self.out_read:
+            return
         
         # Plot at the end if requested
         if self.plot_mode == 'end' and len(self.time_var) > 0:
