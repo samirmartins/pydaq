@@ -404,3 +404,19 @@ def test_pydaq_global_connects_lqr_returned_signals(qtbot, arduino, nidaq):
     assert window.fetched_object is sentinel_ard
     window.lqr_nidaq_placeholder.signals.returned.emit(sentinel_ni)
     assert window.fetched_object is sentinel_ni
+
+
+def test_pid_dialog_apply_parameters_guards_none_pid_and_joins_threads(qtbot):
+    """apply_parameters must guard self.pid is None and go_back must join worker threads (B75)."""
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    dialog.pid = None
+    dialog.apply_parameters()
+
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+    dialog.set_parameters(1.0, 0.5, 0.0, 1, "1", "s+1", 2.0, "Voltage (V)", "1*x", "1*x", 0.05, "", False)
+    threads = (dialog.control_thread, dialog.plot_thread, dialog.save_thread)
+    dialog.go_back()
+    assert all(not t.is_alive() for t in threads)

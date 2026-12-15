@@ -178,3 +178,18 @@ def test_realtime_plot_with_all_prefs_false_does_not_crash_or_deadlock(lqr):
     )
     run(control, "nidaq")
     assert len(control.time_var) == 3
+
+
+def test_end_plot_preserves_arduino_pwm_axis(lqr, monkeypatch):
+    """plot_mode='end' on Arduino LQR must pass show_pwm_axis=True to _start_updatable_plot_lqr (B68)."""
+    seen = {}
+    control = lqr("arduino", session_duration=0.2, plot_mode="end", save=False)
+    orig = control._start_updatable_plot_lqr
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(control, "_start_updatable_plot_lqr", spy)
+    run(control, "arduino")
+    assert seen.get("show_pwm_axis") is True

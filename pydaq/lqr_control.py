@@ -400,7 +400,7 @@ class LQRControl(Base):
 
         if self.plot_mode == "end" and self.time_var:
             self.title = final_title
-            self._start_updatable_plot_lqr(title_str=self.title)
+            self._start_updatable_plot_lqr(title_str=self.title, show_pwm_axis=show_pwm_axis)
             self._update_plot_lqr(
                 time_values=self.time_var,
                 y_values=self.output_h,

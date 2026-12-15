@@ -241,3 +241,36 @@ def test_fir_even_order_is_adjusted_for_highpass_and_bandstop(tab, qtbot, load, 
         start(widget)
     assert not raised and widget.received
     assert len(load("filter_coeffs.dat")) == 11
+
+
+@pytest.mark.parametrize("kind", ["FIR", "IIR"])
+@pytest.mark.parametrize("board", TABS)
+def test_frequency_response_works_when_save_is_no(tab, qtbot, monkeypatch, board, kind):
+    """plot_frequency_response must not require saved .dat files on disk when Save=No (B73)."""
+    import matplotlib.pyplot as plt
+
+    figures = []
+    monkeypatch.setattr(plt, "show", lambda *a, **k: figures.extend(map(plt.figure, plt.get_fignums())))
+    extra = (
+        dict(type_filter="FIR", order_fir="11", cutoff_fir="3")
+        if kind == "FIR"
+        else dict(type_filter="IIR", designbox_iir="Butterworth", order_iir="2", cutoff_iir="3")
+    )
+    widget = tab(board, yes_fr=True, **extra)
+    widget.no_save_radio.setChecked(True)
+    with qtbot.capture_exceptions() as raised:
+        start(widget)
+    assert not raised and figures
+    plt.close("all")
+
+
+def test_iir_frequency_response_guards_short_data(tab, monkeypatch, tmp_path):
+    """plot_frequency_response must not crash with IndexError for IIR when x.size < 2 (B73)."""
+    from pydaq.guis.gui_helpers import plot_frequency_response
+
+    widget = tab("arduino", yes_fr=True, type_filter="IIR", designbox_iir="Butterworth", order_iir="2", cutoff_iir="3")
+    widget.b, widget.a = butter(2, 3 / NYQUIST, btype="lowpass")
+    np.savetxt(tmp_path / "time.dat", [0.0])
+    np.savetxt(tmp_path / "data.dat", [1.0])
+    np.savetxt(tmp_path / "data_filtered.dat", [1.0])
+    plot_frequency_response(widget)

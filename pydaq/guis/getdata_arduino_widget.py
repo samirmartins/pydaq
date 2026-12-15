@@ -194,13 +194,13 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             self.signals.returned.emit(g)
             # Only call frequency response if filtering was active and successful
             if not self.no_radio.isChecked():
-                self.frequency_response()
+                self.frequency_response(g)
         else:
             # This will print if the firmware check failed or the user cancelled
             print("Acquisition failed or interrupted. Analysis skipped.")
 
-    def frequency_response(self):
-        plot_frequency_response(self, use_selected_channels_for_iir=True)
+    def frequency_response(self, getdata_obj=None):
+        plot_frequency_response(self, use_selected_channels_for_iir=True, getdata_obj=getdata_obj)
     
     
     def _setup_channel_selector(self):
