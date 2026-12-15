@@ -340,3 +340,15 @@ def test_arduino_widgets_use_port_device(make, monkeypatch, arduino, clock, tmp_
     widget = make(table, "arduino")
     click(widget)
     assert arduino.port == "/dev/ttyACM0"
+
+
+@pytest.mark.parametrize("table", NIDAQ_TABS, ids=FOUR_IDS)
+def test_reload_nidaq_devices_refreshes_channels(make, nidaq, table):
+    """Reloading NI-DAQ devices must refresh channel selectors without requiring a manual index change (B48)."""
+    device_cls = type(nidaq.devices[0])
+    nidaq.devices.clear()
+    widget = make(table, "nidaq")
+    nidaq.devices.append(device_cls("Dev1"))
+    widget.reload_devices.released.emit()
+    combos = [getattr(widget, n) for n in ("channel_combo", "ai_channel_combo") if hasattr(widget, n)]
+    assert combos[0].currentText().startswith("Dev1/")
