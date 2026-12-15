@@ -116,3 +116,22 @@ def test_nidaq_maps_default_string_terminal_config(nidaq):
     dc.channels, dc.ao_channels = ["ai0"], ["ao0"]
     dc.data_driven_control_nidaq()
     assert nidaq.tasks[-2].ai_channels.config["terminal_config"] == TerminalConfiguration.DIFF
+
+
+def test_failed_firmware_returns_false_and_guards_update_plot_arduino(arduino, clock):
+    """Failed firmware check must return False and update_plot_arduino must not write to a closed port (B60)."""
+    arduino.frame = b"wrong\n"
+
+    pid = PIDControl(Kp=1.0, Ki=0.0, Kd=0.0, setpoint=2.0)
+    pid.channels, pid.ao_channels = ["A0"], ["D9"]
+    with pytest.warns(UserWarning, match="Firmware"):
+        ok_pid = pid.pid_control_arduino()
+    assert ok_pid is False
+    assert pid.update_plot_arduino() == (0.0, 0.0, 2.0, 0.0)
+
+    dc = ddc(2.0)
+    dc.channels, dc.ao_channels = ["A0"], ["D9"]
+    with pytest.warns(UserWarning, match="Firmware"):
+        ok_ddc = dc.data_driven_control_arduino()
+    assert ok_ddc is False
+    assert dc.update_plot_arduino() == (0.0, 0.0, 2.0, 0.0)

@@ -154,3 +154,27 @@ def test_hardware_output_y_uses_saturated_u(lqr, arduino, nidaq, board):
     )
     run(control, board)
     assert control.output_h["y1"][0] == pytest.approx(5.0)
+
+
+def test_incomplete_serial_frame_is_skipped_without_thread_crash(lqr, arduino, monkeypatch):
+    """An incomplete serial frame must warn and skip instead of crashing the LQR worker with IndexError (B66)."""
+    crashes = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: crashes.append(args.exc_type))
+    control = lqr("arduino", channels=["A2"], session_duration=0.4, save=False)
+    arduino.bad = {4: b"100,200\r\n"}
+    with pytest.warns(UserWarning, match="Data parsing error"):
+        run(control, "arduino")
+    assert not crashes and len(control.time_var) == 4
+
+
+def test_realtime_plot_with_all_prefs_false_does_not_crash_or_deadlock(lqr):
+    """plot_mode='realtime' with all plot_prefs False must not raise AttributeError or deadlock (B67)."""
+    control = lqr(
+        "nidaq",
+        session_duration=0.2,
+        plot_mode="realtime",
+        plot_prefs={"y": False, "x": False, "e": False, "u": False},
+        save=False,
+    )
+    run(control, "nidaq")
+    assert len(control.time_var) == 3

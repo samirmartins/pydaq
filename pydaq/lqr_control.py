@@ -210,6 +210,9 @@ class LQRControl(Base):
 
                     try:
                         values = list(map(int, raw.decode("utf-8").strip().split(",")))
+                        if len(values) < 6:
+                            warnings.warn(f"[PYDAQ] Data parsing error: Incomplete universal frame from Arduino: {raw}")
+                            continue
                     except (ValueError, UnicodeDecodeError):
                         warnings.warn(f"[PYDAQ] Data parsing error...")
                         continue
@@ -271,7 +274,7 @@ class LQRControl(Base):
                     y_dict = {f"y{i+1}": float(y[i][0]) for i in range(n_outputs)}
                     data_queue.put((time_now, x_dict, e_dict, u_dict, y_dict))
 
-                except (ValueError, UnicodeDecodeError):
+                except (ValueError, UnicodeDecodeError, IndexError):
                     warnings.warn(f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}")
                     continue
                 
@@ -339,8 +342,9 @@ class LQRControl(Base):
         if self.plot_mode == "realtime":
             self.title = realtime_title
             self._start_updatable_plot_lqr(title_str=self.title, show_pwm_axis=show_pwm_axis)
-            self.fig.canvas.mpl_connect("close_event", self._on_plot_close)
-            time.sleep(0.5)
+            if self.fig is not None:
+                self.fig.canvas.mpl_connect("close_event", self._on_plot_close)
+                time.sleep(0.5)
             self.plot_ready_event.set()
         else:
             self.plot_ready_event.set()
@@ -416,7 +420,7 @@ class LQRControl(Base):
             self._save_data(self.output_h, "output.dat")
             print("\n[PYDAQ] Data saved ...")
 
-        if self.plot_mode == "realtime" and not self.plot_closed_by_user:
+        if self.plot_mode == "realtime" and self.fig is not None and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
             plt.show(block=True)
 
