@@ -72,7 +72,6 @@ def test_nidaq_tuning_uses_step_limits(step, monkeypatch):
     assert _tuning_limits(obj, "nidaq", monkeypatch) == (1, 2)
 
 
-@pytest.mark.xfail(strict=True, reason="B13: see bugs_para_corrigir.md")
 def test_arduino_tuning_uses_step_limits(step, monkeypatch):
     obj = step("arduino", step_min=1, step_max=2)
     assert _tuning_limits(obj, "arduino", monkeypatch) == (1, 2)
