@@ -1,5 +1,6 @@
 # pydaq/data_driven_control.py
 
+import re
 import time
 import warnings
 import numpy as np
@@ -855,7 +856,7 @@ class DataDrivenControl(Base):
         '2*s**2 + 3*s - 1' -> [2.0, 3.0, -1.0]
         """
 
-        poly_str = poly_str.replace(' ', '').replace('-', '+-')
+        poly_str = re.sub(r'(?<![eE])-', '+-', poly_str.replace(' ', ''))
 
         if poly_str.startswith('+-'):
             poly_str = poly_str[1:]
