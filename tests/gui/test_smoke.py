@@ -1,0 +1,36 @@
+"""Every window opens, with and without the NI-DAQmx driver."""
+
+import importlib
+import pkgutil
+
+import pytest
+from PySide6.QtWidgets import QWidget
+
+import pydaq.guis
+from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+MODULES = [
+    importlib.import_module(f"pydaq.guis.{m.name}") for m in pkgutil.iter_modules(pydaq.guis.__path__)
+]
+WINDOWS = [
+    value
+    for module in MODULES
+    for value in vars(module).values()
+    if isinstance(value, type) and issubclass(value, QWidget) and value.__module__ == module.__name__
+] + [PYDAQ_Global_GUI]
+
+
+@pytest.mark.parametrize("driver", [True, False], ids=["nidaq", "no-nidaq"])
+@pytest.mark.parametrize("cls", WINDOWS, ids=lambda c: f"{c.__module__.split('.')[-1]}.{c.__name__}")
+def test_window_opens(qtbot, monkeypatch, cls, driver):
+    for module in MODULES:
+        if hasattr(module, "NIDAQ_AVAILABLE"):
+            monkeypatch.setattr(module, "NIDAQ_AVAILABLE", driver)
+    window = cls()
+    qtbot.addWidget(window)
+    window.show()
+    assert window.isVisible()
+    # The PID dialog can only be closed after set_parameters(), which every caller does.
+    window._already_closed = True
+    window.close()
+    qtbot.wait(10)  # run pending canvas redraws while the window exists (matplotlib < 3.10)

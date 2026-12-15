@@ -1,0 +1,143 @@
+"""Hardware that is slow or fails halfway: PyDAQ warns and releases ports and tasks."""
+
+import threading
+import warnings
+
+import numpy as np
+import pytest
+
+import fakes
+from fakes import Plant
+from pydaq.get_data import GetData
+from pydaq.lqr_control import LQRControl
+from pydaq.send_data import SendData
+from pydaq.step_response import StepResponse
+
+KINDS = ["get", "send", "step", "lqr"]
+BOARDS = ["arduino", "nidaq"]
+# The call each worker thread makes on every sample.
+EXCHANGE = {
+    "arduino": dict(get="readline", send="write", step="readline", lqr="readline"),
+    "nidaq": dict(get="read", send="write", step="read", lqr="read"),
+}
+
+
+@pytest.fixture
+def experiment(tmp_path, arduino, nidaq, clock):
+    """Build a short experiment and return it with its runner and a sample counter."""
+
+    def make(kind, board, plot_mode="no"):
+        ai, ao, pin = ("A0", "D9", 9) if board == "arduino" else ("ai0", "ao0", 0)
+        arduino.plant = nidaq.plant = Plant(0.9, 0.5, inputs=(pin,))
+        timing = dict(ts=0.1, session_duration=0.4, plot_mode=plot_mode)
+        if kind == "get":
+            device = "Arduino" if board == "arduino" else "Dev1"
+            obj = GetData(device=device, channels=[ai], **timing)
+            run, count = f"get_data_{board}", lambda: len(obj.data[ai])
+        elif kind == "send":
+            obj = SendData(data=[5, 4, 5, 4, 5], channels=[ao], ts=0.1, plot_mode=plot_mode)
+            run, count = f"send_data_{board}", lambda: len(obj.sent_data_history[ao])
+        elif kind == "step":
+            obj = StepResponse(ai_channels=[ai], ao_channels=[ao], step_time=0, step_min=3, **timing)
+            run, count = f"step_response_{board}", lambda: len(obj.output[ai])
+        else:
+            obj = LQRControl(**timing)
+            obj.channels, obj.ao_channels = [ai], [ao]
+            obj.A, obj.B, obj.Q, obj.R = (np.eye(1) * v for v in (0.9, 0.5, 1, 1))
+            obj.use_reference, obj.x_ref, obj.u_eq = True, [2.0], [0.4]
+            run, count = f"lqr_control_{board}", lambda: len(obj.time_var)
+        obj.path = str(tmp_path)
+        return obj, getattr(obj, run), count
+
+    return make
+
+
+def intercept(monkeypatch, board, kind, arduino, before):
+    """Run `before(*args)` ahead of every sample exchanged by the acquisition thread."""
+    name = EXCHANGE[board][kind]
+    target = arduino if board == "arduino" else fakes.FakeTask
+    real = getattr(target, name)
+
+    def call(*args, **kwargs):
+        if threading.current_thread() is not threading.main_thread():
+            before(*args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(target, name, call)
+
+
+@pytest.mark.parametrize("plot_mode", ["no", "realtime"])
+@pytest.mark.parametrize("board", BOARDS)
+@pytest.mark.parametrize("kind", KINDS)
+def test_slow_hardware_is_reported(experiment, monkeypatch, arduino, clock, kind, board, plot_mode):
+    obj, run, count = experiment(kind, board, plot_mode)
+
+    def stall(*args):
+        clock.now += 1.0  # ten sample periods
+        fakes._real_sleep(0.02)  # leaves the consumer waiting on an empty queue
+
+    intercept(monkeypatch, board, kind, arduino, stall)
+    with pytest.warns(UserWarning, match="CANNOT trust"):
+        run()
+    assert count() == 5
+
+
+@pytest.mark.parametrize("kind", ["send", "step", "lqr"])
+def test_failed_shutdown_releases_the_port(experiment, monkeypatch, arduino, kind):
+    real = arduino.write
+
+    def write(message):
+        if message.decode().strip().endswith(":0"):
+            raise OSError("unplugged")
+        real(message)
+
+    monkeypatch.setattr(arduino, "write", write)
+    obj, run, count = experiment(kind, "arduino")
+    run()
+    assert count() == 5 and not arduino.is_open
+
+
+@pytest.mark.parametrize("kind", ["send", "step", "lqr"])
+def test_failed_shutdown_closes_the_tasks(experiment, monkeypatch, nidaq, kind):
+    real = fakes.FakeTask.write
+
+    def write(task, value, **kwargs):
+        if type(value) is int and value == 0:  # only the shutdown writes the literal 0
+            raise OSError("unplugged")
+        real(task, value, **kwargs)
+
+    monkeypatch.setattr(fakes.FakeTask, "write", write)
+    obj, run, count = experiment(kind, "nidaq")
+    run()
+    assert count() == 5 and nidaq.closed == len(nidaq.tasks)
+
+
+@pytest.fixture
+def unplugged(monkeypatch):
+    """Every NI-DAQ exchange fails; exceptions that escape worker threads are collected."""
+
+    def fail(*args, **kwargs):
+        raise OSError("device unplugged")
+
+    crashes = []
+    monkeypatch.setattr(fakes.FakeTask, "read", fail)
+    monkeypatch.setattr(fakes.FakeTask, "write", fail)
+    monkeypatch.setattr(threading, "excepthook", lambda args: crashes.append(args.exc_type))
+    return crashes
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_driver_error_closes_the_tasks(experiment, unplugged, nidaq, kind):
+    obj, run, count = experiment(kind, "nidaq")
+    run()
+    assert count() == 0 and nidaq.closed == len(nidaq.tasks) > 0
+
+
+@pytest.mark.xfail(strict=True, reason="B34: see bugs_para_corrigir.md")
+@pytest.mark.parametrize("kind", KINDS)
+def test_driver_error_reaches_the_caller(experiment, unplugged, kind):
+    obj, run, count = experiment(kind, "nidaq")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        run()
+    assert any("PYDAQ" in str(w.message) for w in caught), f"only the thread saw {unplugged}"

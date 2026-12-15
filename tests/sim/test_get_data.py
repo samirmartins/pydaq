@@ -1,0 +1,103 @@
+import numpy as np
+import pytest
+from scipy.signal import butter, lfilter
+
+from fakes import constant
+from pydaq.get_data import GetData
+
+
+@pytest.fixture
+def get_arduino(tmp_path, arduino, clock):
+    arduino.plant = constant(ch0=2.5, ch2=1.0)
+    data = GetData(device="Arduino", channels=["A0", "A2"], ts=0.1, session_duration=1)
+    data.path = str(tmp_path)
+    return data
+
+
+@pytest.fixture
+def get_nidaq(tmp_path, nidaq, clock):
+    def make(channels, **kwargs):
+        nidaq.plant = constant(ch0=2.5, ch1=1.0)
+        data = GetData(channels=channels, ts=0.1, session_duration=1, **kwargs)
+        data.path = str(tmp_path)
+        return data
+
+    return make
+
+
+@pytest.mark.parametrize("mode", ["no", "realtime", "end"])
+def test_arduino_acquisition(get_arduino, load, mode):
+    get_arduino.plot_mode = mode
+    get_arduino.get_data_arduino()
+    np.testing.assert_allclose(get_arduino.data["A0"], np.full(11, 2.5), atol=5 / 1023)
+    np.testing.assert_allclose(get_arduino.data["A2"], np.full(11, 1.0), atol=5 / 1023)
+    np.testing.assert_allclose(load("time.dat")[:, 0], np.arange(11) * 0.1, atol=1e-6)
+    assert load("data.dat").shape == (11, 2)
+
+
+@pytest.mark.parametrize("frame, message", [(b"1,2\r\n", "Incomplete"), (b"a,b\r\n", "Invalid")])
+def test_bad_frame_is_skipped(get_arduino, arduino, frame, message):
+    arduino.bad = {4: frame}  # reads: firmware check, warm-up, discard, sample
+    with pytest.warns(UserWarning, match=message):
+        get_arduino.get_data_arduino()
+    assert len(get_arduino.data["A0"]) == 10
+
+
+def test_wrong_firmware(get_arduino, arduino):
+    arduino.frame = b"hello\n"
+    with pytest.warns(UserWarning, match="Firmware not detected"):
+        get_arduino.get_data_arduino()
+    assert get_arduino.data["A0"] == [] and not arduino.is_open
+
+
+def test_busy_port(get_arduino, arduino):
+    arduino.fail_open = True
+    with pytest.warns(UserWarning, match="Failed to open serial port"):
+        get_arduino.get_data_arduino()
+    assert not get_arduino.acquisition_running and get_arduino.data["A0"] == []
+
+
+FILTERS = [[0.25, 0.25, 0.25, 0.25], butter(2, 0.3)]
+
+
+@pytest.mark.parametrize("coeffs", FILTERS, ids=["fir", "iir"])
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_filtered_data(get_arduino, get_nidaq, load, tmp_path, board, coeffs):
+    data = get_arduino if board == "arduino" else get_nidaq(["ai0", "ai1"])
+    data.plot_mode = "realtime"
+    getattr(data, f"get_data_{board}")(filter_coefs=coeffs)
+    b, a = coeffs if isinstance(coeffs, tuple) else (coeffs, 1)
+    for ch in data.channels:
+        np.testing.assert_allclose(data.data_filtered[ch], lfilter(b, a, data.data[ch]))
+    assert load("data_filtered.dat").shape == (11, 2)
+    saved = load("filter_coeffs.dat")
+    np.testing.assert_allclose(saved if saved.ndim == 1 else saved[:, 0], b, atol=1e-6)
+
+
+@pytest.mark.parametrize("mode", ["no", "realtime", "end"])
+@pytest.mark.parametrize("channels", [["ai0"], ["ai0", "ai1"]])
+def test_nidaq_acquisition(get_nidaq, nidaq, load, channels, mode):
+    data = get_nidaq(channels, plot_mode=mode, terminal="RSE")
+    data.get_data_nidaq()
+    for channel, volts in zip(channels, (2.5, 1.0)):
+        np.testing.assert_allclose(data.data[channel], np.full(11, volts))
+    task = nidaq.tasks[-1]
+    assert task.ai_channels.names == [f"Dev1/{c}" for c in channels] and nidaq.closed == 1
+    assert task.ai_channels.config["terminal_config"].name == "RSE"
+    assert len(load("data.dat")) == 11
+
+
+def test_nidaq_without_driver(get_nidaq, no_nidaq, errors, nidaq):
+    get_nidaq(["ai0"]).get_data_nidaq()
+    assert "NI-DAQmx" in errors[0] and not nidaq.tasks
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_closing_the_plot_stops_acquisition(get_arduino, get_nidaq, monkeypatch, load, board):
+    data = get_arduino if board == "arduino" else get_nidaq(["ai0"])
+    data.plot_mode, data.session_duration = "realtime", 1000
+    monkeypatch.setattr(data, "_update_plot", lambda *a, **k: data._on_plot_close(None))
+    getattr(data, f"get_data_{board}")()
+    samples = len(data.data[data.channels[0]])
+    assert data.plot_closed_by_user and 0 < samples < 10001
+    assert len(load("data.dat")) == samples

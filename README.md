@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/pypi/l/pydaq?color=a26969)](https://opensource.org/licenses/BSD-3-Clause)
 [![python](https://img.shields.io/pypi/pyversions/pydaq?color=a26969)](https://pypi.org/project/pydaq/)
 [![status](https://img.shields.io/pypi/status/pydaq?color=a26969)](https://pypi.org/project/pydaq/)
+[![tests](https://github.com/samirmartins/pydaq/actions/workflows/tests.yml/badge.svg)](https://github.com/samirmartins/pydaq/actions/workflows/tests.yml)
 [![contributors](https://img.shields.io/github/contributors/samirmartins/pydaq?color=a26969)](https://github.com/samirmartins/pydaq/graphs/contributors)
 [![downloads](https://static.pepy.tech/badge/pydaq/month)](https://pepy.tech/projects/pydaq)
 [![openissues](https://img.shields.io/github/issues/samirmartins/pydaq?color=a26969)](https://github.com/samirmartins/pydaq/issues)

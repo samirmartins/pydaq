@@ -1,0 +1,379 @@
+"""PID and LQR tabs, with their dialogs, against the simulated hardware."""
+
+import numpy as np
+import pytest
+
+from fakes import Plant, first_order
+from pydaq.guis import (
+    lqr_control_nidaq_widget,
+    lrq_control_arduino_widget,
+    pid_control_arduino_widget,
+    pid_control_nidaq_widget,
+)
+
+PID = {
+    "arduino": (pid_control_arduino_widget, "PID_Control_Arduino_Widget"),
+    "nidaq": (pid_control_nidaq_widget, "PID_Control_NIDAQ_Widget"),
+}
+LQR = {
+    "arduino": (lrq_control_arduino_widget, "LQRControl_Arduino_Widget"),
+    "nidaq": (lqr_control_nidaq_widget, "LQRControl_NIDAQ_Widget"),
+}
+
+
+def build(table, board, qtbot):
+    module, name = table[board]
+    widget = getattr(module, name)()
+    qtbot.addWidget(widget)
+    return widget
+
+
+def press(widget, group, button_id=-2):
+    getattr(widget, group).button(button_id).click()
+
+
+# --- PID ---------------------------------------------------------------------
+
+
+@pytest.fixture
+def pid(qtbot, monkeypatch, arduino, nidaq, tmp_path):
+    """Tab plus a list with the dialogs it opened. Loops run in real time, 10 ms per sample."""
+
+    def make(board, during=None):
+        arduino.plant = first_order(a=0.5, pin=0, ch=0)
+        nidaq.plant = first_order(a=0.5, pin=0, ch=0)
+        widget = build(PID, board, qtbot)
+        widget.path_line_edit.setText(str(tmp_path))
+        widget.doubleSpinBox_period.setValue(0.01)
+        widget.doubleSpinBox_setpoint.setValue(2)
+        widget.opened = []
+
+        def run_dialog(dialog):
+            qtbot.waitUntil(lambda: len(dialog.time_var) > 5, timeout=5000)
+            widget.opened.append(dialog)
+            if during:
+                during(dialog)
+            dialog.go_back()
+
+        monkeypatch.setattr(PID[board][0].PID_Control_Window_Dialog, "exec", run_dialog)
+        return widget
+
+    return make
+
+
+@pytest.mark.parametrize("simulate", [False, True], ids=["hardware", "simulated"])
+@pytest.mark.parametrize("board", PID)
+def test_pid_session(pid, errors, load, board, simulate):
+    widget = pid(board)
+    if simulate:
+        press(widget, "simulate_radio_group")
+    widget.comboBox_type.setCurrentIndex(3)
+    widget.doubleSpinBox_kp.setValue(0.4)
+    widget.doubleSpinBox_ki.setValue(0.2)
+    widget.pushButton_confirm.released.emit()
+    widget.pushButton_start.clicked.emit()
+    dialog = widget.opened[0]
+    assert not errors and (dialog.kp, dialog.ki, dialog.index) == (0.4, 0.2, 3)
+    assert len(load("output.dat")) == len(load("controls.dat")) >= 6
+    assert widget.doubleSpinBox_setpoint.value() == 2
+
+
+def test_dialog_applies_new_parameters_and_pauses(pid, qtbot):
+    def tune(dialog):
+        dialog.comboBox_TypeDialog.setCurrentIndex(3)
+        dialog.doubleSpinBox_KpDialog.setValue(0.7)
+        dialog.doubleSpinBox_SetpointDialog.setValue(1)
+        dialog.doubleSpinBox_DisturbeDialog.setValue(0.1)
+        dialog.apply_parameters()
+        assert (dialog.pid.Kp, dialog.pid.setpoint, dialog.pid.disturbe) == (0.7, 1, 0.1)
+        dialog.stopstart()
+        assert dialog.pushButton_startstop.text() == "START"
+        dialog.stopstart()
+        samples = len(dialog.time_var)
+        qtbot.waitUntil(lambda: len(dialog.time_var) > samples)
+        for kind in (0, 1, 2):
+            dialog.comboBox_TypeDialog.setCurrentIndex(kind)
+            dialog.apply_parameters()
+
+    widget = pid("arduino", during=tune)
+    widget.pushButton_start.clicked.emit()
+    assert widget.doubleSpinBox_setpoint.value() == 1 and widget.comboBox_type.currentIndex() == 2
+
+
+@pytest.mark.xfail(strict=True, reason="B23: see bugs_para_corrigir.md")
+def test_closing_the_pid_dialog_releases_the_port(pid, arduino):
+    widget = pid("arduino")
+    widget.pushButton_start.clicked.emit()
+    stop = arduino.sent[-1]  # "0" or "9:0": outputs off
+    assert stop.rsplit(":", 1)[-1] == "0" and not arduino.is_open
+
+
+def test_closing_the_pid_dialog_turns_off_nidaq(pid, nidaq):
+    widget = pid("nidaq")
+    widget.pushButton_start.clicked.emit()
+    assert nidaq.written[-1] == 0 and nidaq.closed == 2
+
+
+@pytest.mark.xfail(strict=True, reason="B24: see bugs_para_corrigir.md")
+def test_zero_proportional_gain_is_kept(pid):
+    widget = pid("arduino")
+    widget.comboBox_type.setCurrentIndex(1)
+    widget.doubleSpinBox_kp.setValue(0)
+    widget.doubleSpinBox_ki.setValue(0.5)
+    widget.pushButton_confirm.released.emit()
+    widget.pushButton_start.clicked.emit()
+    assert widget.opened[0].kp == 0
+
+
+@pytest.mark.parametrize("problem", ["no port", "wrong firmware", "empty path"])
+def test_pid_problems_are_reported(pid, arduino, errors, problem):
+    widget = pid("arduino")
+    if problem == "no port":
+        widget.comboBox_arduino.clear()
+    if problem == "empty path":
+        widget.path_line_edit.setText("")
+    arduino.frame = b"hello\n" if problem == "wrong firmware" else None
+    with pytest.warns(UserWarning):
+        widget.pushButton_start.clicked.emit()
+    assert errors and not widget.opened
+
+
+@pytest.mark.xfail(strict=True, reason="B21: see bugs_para_corrigir.md")
+def test_pid_nidaq_without_driver(pid, monkeypatch, qtbot, errors):
+    widget = pid("nidaq")
+    monkeypatch.setattr(pid_control_nidaq_widget, "NIDAQ_AVAILABLE", False)
+    with qtbot.capture_exceptions() as raised:
+        widget.pushButton_start.clicked.emit()
+    assert not raised and "NI-DAQmx" in errors[0]
+
+
+@pytest.mark.parametrize("board", PID)
+def test_pid_form_follows_the_options(qtbot, tmp_path, board):
+    widget = build(PID, board, qtbot)
+    enabled = [(True, False, False), (True, True, False), (True, False, True), (True, True, True)]
+    for index, expected in enumerate(enabled):
+        widget.comboBox_type.setCurrentIndex(index)
+        boxes = (widget.doubleSpinBox_kp, widget.doubleSpinBox_ki, widget.doubleSpinBox_kd)
+        assert tuple(b.isEnabled() for b in boxes) == expected
+        widget.pushButton_confirm.released.emit()
+    assert widget.image_layout.count() == 1  # the equation is replaced, not stacked
+    for index, custom_unit in ((0, False), (1, False), (2, True)):
+        widget.comboBox_setpoint.setCurrentIndex(index)
+        assert widget.widget_unit.isVisibleTo(widget) is custom_unit
+        widget.getunit()
+    assert widget.unit == widget.lineEdit_unit.text()
+    widget.path_folder_browse.released.emit()
+    assert widget.path_line_edit.text() != ""
+
+
+# --- LQR ---------------------------------------------------------------------
+
+SCALAR = {
+    "A": np.array([[0.9]]), "B": np.array([[0.5]]), "C": np.array([[1.0]]), "D": np.array([[0.0]]),
+    "Q": np.eye(1), "R": np.eye(1), "n": 1, "m": 1,
+}
+REFERENCE = {"X": np.array([[2.0]]), "U": np.array([[0.4]])}
+
+
+@pytest.fixture
+def lqr(qtbot, arduino, nidaq, clock, tmp_path):
+    def make(board, matrices=SCALAR, reference=REFERENCE, duration=3):
+        arduino.plant = Plant(0.9, 0.5, inputs=(0,))
+        nidaq.plant = Plant(0.9, 0.5, inputs=(0,))
+        widget = build(LQR, board, qtbot)
+        widget.path_line_edit.setText(str(tmp_path))
+        widget.Ts_in.setValue(0.1)
+        widget.sesh_dur_in.setValue(duration)
+        if matrices:
+            widget.update_values(matrices)
+        if reference:
+            widget.update_reference_values(reference)
+            widget.yes_reference_radio.blockSignals(True)
+            widget.yes_reference_radio.setChecked(True)
+            widget.yes_reference_radio.blockSignals(False)
+        widget.received = []
+        widget.signals.returned.connect(widget.received.append)
+        return widget
+
+    return make
+
+
+def start(widget):
+    widget.start_lqr_control.released.emit()
+
+
+@pytest.mark.parametrize("plot", [None, "yes_rt_plot_radio", "yes_ate_plot_radio"])
+@pytest.mark.parametrize("board", LQR)
+def test_lqr_on_hardware(lqr, errors, load, board, plot):
+    widget = lqr(board)
+    if plot:
+        getattr(widget, plot).setChecked(True)
+    start(widget)
+    assert not errors and len(widget.received) == 1
+    assert load("states.dat")[-1] == pytest.approx(2, abs=0.1)
+
+
+@pytest.mark.parametrize("reference", [REFERENCE, None], ids=["tracking", "regulation"])
+@pytest.mark.parametrize("board", LQR)
+def test_lqr_simulation(lqr, errors, load, arduino, nidaq, board, reference):
+    widget = lqr(board, reference=reference)
+    press(widget, "simulate_radio_group")
+    start(widget)
+    assert not errors and nothing_sent(arduino, nidaq)
+    assert load("states.dat")[-1] == pytest.approx(2 if reference else 0, abs=0.01)
+
+
+def nothing_sent(arduino, nidaq):
+    return not nidaq.written and not arduino.sent
+
+
+def no_axis(widget):
+    widget.yes_ate_plot_radio.setChecked(True)
+    for box in ("chk_plot_y", "chk_plot_x", "chk_plot_e", "chk_plot_u"):
+        getattr(widget, box).setChecked(False)
+
+
+def short_session(widget):
+    widget.update_reference_values({**REFERENCE, "is_trajectory": True, "steps": 10})
+    widget.sesh_dur_in.setValue(7)
+
+
+def two_states(widget):
+    widget.A, widget.B = np.eye(2), np.ones((2, 1))
+
+
+def wrong_reference(widget):
+    widget.X_ref = np.zeros((1, 3))
+
+
+@pytest.mark.parametrize(
+    "setup, message",
+    [
+        (lambda w: setattr(w, "A", None), "Matrices"),
+        (lambda w: w.path_line_edit.setText(""), "Missing configuration"),
+        (lambda w: setattr(w, "X_ref", None), "Missing configuration"),
+        (no_axis, "Missing configuration"),
+        (short_session, "Trajectory File Mismatch"),
+        (two_states, "Dimension mismatch"),
+        (wrong_reference, "Dimension mismatch"),
+    ],
+    ids=["no-matrices", "no-path", "no-reference", "no-axis", "trajectory", "states", "reference"],
+)
+@pytest.mark.parametrize("board", LQR)
+def test_lqr_problems_are_reported(lqr, arduino, nidaq, errors, board, setup, message):
+    widget = lqr(board)
+    setup(widget)
+    with pytest.warns(UserWarning):
+        start(widget)
+    assert message in errors[0] and nothing_sent(arduino, nidaq)
+
+
+def test_lqr_wrong_firmware(lqr, arduino, errors):
+    widget = lqr("arduino")
+    arduino.frame = b"hello\n"
+    with pytest.warns(UserWarning):
+        start(widget)
+    assert "Firmware not detected" in errors[0]
+
+
+@pytest.mark.xfail(strict=True, reason="B21: see bugs_para_corrigir.md")
+def test_lqr_nidaq_without_driver(lqr, monkeypatch, qtbot, errors):
+    widget = lqr("nidaq")
+    monkeypatch.setattr(lqr_control_nidaq_widget, "NIDAQ_AVAILABLE", False)
+    with qtbot.capture_exceptions() as raised:
+        start(widget)
+    assert not raised and "NI-DAQmx" in errors[0]
+
+
+@pytest.mark.parametrize("board", LQR)
+def test_matrices_window_round_trip(lqr, board):
+    widget = lqr(board, matrices=None, reference=None)
+    widget.insert_matrices.released.emit()
+    window = widget.Matrices
+    window.spin_states.setValue(3)
+    window.spin_inputs.setValue(1)
+    window.tableA.item(0, 0).setText("0,5")  # decimal comma is accepted
+    window.tableB.item(2, 0).setText("abc")  # anything else reads as zero
+    window.select_button.click()
+    assert widget.A.shape == (3, 3) and widget.B.shape == (3, 1) and widget.R.shape == (1, 1)
+    assert widget.A[0, 0] == 0.5 and widget.B[2, 0] == 0 and (widget.n_states, widget.n_inputs) == (3, 1)
+    widget.insert_matrices.released.emit()
+    assert widget.Matrices.tableA.item(0, 0).text() == "0.5"
+
+
+@pytest.mark.parametrize("board", LQR)
+def test_reference_needs_matrices_first(lqr, errors, board):
+    widget = lqr(board, matrices=None, reference=None)
+    widget.yes_reference_radio.setChecked(True)
+    assert "define the LQR Matrices" in errors[0] and widget.no_reference_radio.isChecked()
+
+
+@pytest.mark.parametrize("board", LQR)
+def test_reference_window_from_tables(lqr, board):
+    widget = lqr(board, reference=None)
+    widget.yes_reference_radio.setChecked(True)
+    widget.RefWindow.tableX.item(0, 0).setText("3")
+    widget.RefWindow.select_button.click()
+    np.testing.assert_array_equal(widget.X_ref, [[3]])
+    assert widget.is_trajectory is False
+    widget.openReferenceWindow()
+    assert widget.RefWindow.tableX.item(0, 0).text() == "3.0"
+
+
+@pytest.mark.parametrize("board", LQR)
+def test_reference_window_from_files(lqr, errors, tmp_path, monkeypatch, load, board):
+    np.savetxt(tmp_path / "x.dat", [1, 1, 2, 2])
+    np.savetxt(tmp_path / "u.dat", [0.2, 0.2, 0.4, 0.4])
+    widget = lqr(board, reference=None)
+    widget.yes_reference_radio.setChecked(True)
+    window = widget.RefWindow
+    window.tabWidget_refs.setCurrentIndex(1)
+    window.path_x_ref.setText(str(tmp_path / "x.dat"))
+    window.path_u_eq.setText(str(tmp_path / "u.dat"))
+    window.select_button.click()
+    assert widget.is_trajectory and widget.trajectory_steps == 4
+    assert widget.sesh_dur_in.value() == pytest.approx(0.4)
+    widget.Ts_in.setValue(0.5)
+    assert widget.sesh_dur_in.value() == pytest.approx(2)
+    press(widget, "simulate_radio_group")
+    start(widget)
+    assert not errors and len(load("states.dat")) == 5
+
+
+@pytest.mark.parametrize(
+    "x_path, message", [("", "reference file path"), ("x2.dat", "columns do not match")]
+)
+def test_reference_file_problems(lqr, errors, tmp_path, x_path, message):
+    np.savetxt(tmp_path / "x2.dat", [[1, 2]])
+    widget = lqr("arduino", reference=None)
+    widget.yes_reference_radio.setChecked(True)
+    window = widget.RefWindow
+    window.tabWidget_refs.setCurrentIndex(1)
+    window.path_x_ref.setText(str(tmp_path / x_path) if x_path else "")
+    with pytest.warns(UserWarning, match="Reference Configuration"):
+        window.select_button.click()
+    assert message in errors[0] and widget.X_ref is None
+
+
+@pytest.mark.parametrize("board", LQR)
+def test_lqr_form_follows_the_options(lqr, board, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    widget = lqr(board)
+    widget.show()
+    press(widget, "simulate_radio_group")
+    assert not widget.ai_channel_combo.isVisibleTo(widget) and widget.widget_axes.isVisibleTo(widget)
+    press(widget, "simulate_radio_group", -3)
+    widget.no_reference_radio.setChecked(True)
+    assert widget.ai_channel_combo.isVisibleTo(widget) and not widget.widget_axes.isVisibleTo(widget)
+    widget.yes_rt_plot_radio.setChecked(True)
+    assert widget.label_warning.isVisibleTo(widget) and widget.widget_axes.isVisibleTo(widget)
+    widget.path_folder_browse.released.emit()
+    widget.reload_devices.released.emit()
+    widget.ai_actions[1].setChecked(True)
+    assert len(widget.get_selected_ai()) == 2 and len(widget.get_selected_ao()) == 1
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("some.dat", ""))
+    widget.openReferenceWindow()
+    widget.RefWindow.btn_browse_x.click()
+    widget.RefWindow.btn_browse_u.click()
+    assert widget.RefWindow.path_x_ref.text() == widget.RefWindow.path_u_eq.text() == "some.dat"

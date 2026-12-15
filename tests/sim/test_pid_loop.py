@@ -1,0 +1,103 @@
+"""PID and data-driven controllers share the same hardware loop API: run both."""
+
+import pytest
+
+from fakes import first_order
+from pydaq.data_driven_control import DataDrivenController, DataDrivenControl, create_default_ncbt_basis
+from pydaq.pid_control import PIDControl
+
+RHO = [0.5, -0.35]
+BETA = create_default_ncbt_basis(2)
+
+
+def pid(setpoint):
+    return PIDControl(0.5, 0.3, 0, setpoint=setpoint, period=1)
+
+
+def ddc(setpoint):
+    return DataDrivenControl(rho=RHO, beta=BETA, setpoint=setpoint, period=1)
+
+
+@pytest.fixture(params=["pid", "ddc"])
+def kind(request):
+    return request.param
+
+
+@pytest.fixture
+def loop(kind, arduino, nidaq, clock):
+    """Return (controller, one_step) for a board, already initialised."""
+
+    def make(board, setpoint=2.0):
+        control = (pid if kind == "pid" else ddc)(setpoint)
+        if board == "arduino":
+            arduino.plant = first_order(pin=9, ch=0)
+            control.channels, control.ao_channels = ["A0"], ["D9"]
+        else:
+            nidaq.plant = first_order(pin=0, ch=0)
+            control.channels, control.ao_channels = ["ai0"], ["ao0"]
+        getattr(control, f"{'pid' if kind == 'pid' else 'data_driven'}_control_{board}")()
+        return control, getattr(control, f"update_plot_{board}")
+
+    return make
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_loop_reaches_setpoint(loop, board):
+    control, step = loop(board)
+    for _ in range(100):
+        feedback, error, setpoint, action = step()
+    assert feedback == pytest.approx(2, abs=0.05) and error == pytest.approx(0, abs=0.05)
+    assert setpoint == 2 and 0 <= action <= 5
+
+
+@pytest.mark.parametrize("setpoint, volts, duty", [(100, 5, 255), (-100, 0, 0)])
+def test_arduino_saturation(loop, arduino, setpoint, volts, duty):
+    _, step = loop("arduino", setpoint)
+    assert step()[3] == volts and arduino.sent[-1] == f"9:{duty}"
+
+
+@pytest.mark.parametrize("setpoint, volts", [(100, 5), (-100, 0)])
+def test_nidaq_saturation(loop, nidaq, setpoint, volts):
+    _, step = loop("nidaq", setpoint)
+    assert step()[3] == volts and nidaq.written == [volts]
+
+
+@pytest.mark.parametrize("frame", [b"1,2\r\n", b"garbage\r\n"])
+def test_bad_frame_keeps_last_reading(loop, arduino, frame):
+    control, step = loop("arduino")
+    for _ in range(5):
+        step()
+    last = control.feedback_value
+    arduino.frame = frame
+    assert step()[0] == last
+
+
+def test_wrong_firmware(loop, arduino):
+    arduino.frame = b"hello\n"
+    with pytest.warns(UserWarning, match="Firmware not detected"):
+        control, _ = loop("arduino")
+    assert control.control_running is False and not arduino.is_open
+
+
+def test_nidaq_list_reading_uses_first_channel(loop, monkeypatch):
+    control, step = loop("nidaq")
+    monkeypatch.setattr(control.task_ai, "read", lambda: [1.5, 9.0])
+    assert step()[0] == 1.5
+
+
+def test_nidaq_without_driver(loop, no_nidaq, errors):
+    control, step = loop("nidaq")
+    assert errors and step() == (0.0, 0.0, 2.0, 0.0)
+
+
+def test_ddc_action_matches_the_controller(arduino, clock):
+    arduino.plant = first_order(pin=9, ch=0)
+    control = ddc(2.0)
+    control.channels, control.ao_channels = ["A0"], ["D9"]
+    control.data_driven_control_arduino()
+    reference = DataDrivenController(RHO, BETA)
+    for _ in range(20):
+        feedback, error, _, action = control.update_plot_arduino()
+        assert action == pytest.approx(min(max(reference.update(2 - feedback), 0), 5))
+    control.data_driven_control_arduino()
+    assert control.controller.update(1.0) == pytest.approx(sum(RHO[:1]))

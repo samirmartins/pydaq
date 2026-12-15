@@ -1,0 +1,125 @@
+import os
+import shutil
+import subprocess
+import sys
+import time
+import webbrowser
+from pathlib import Path
+from types import SimpleNamespace
+
+os.environ.setdefault("MPLBACKEND", "Agg")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import matplotlib.pyplot as plt
+import numpy as np
+import numpy.testing  # noqa: F401  (numpy < 2 runs lscpu on first import, before the sandbox)
+import pytest
+import serial
+import serial.tools.list_ports
+
+import fakes
+
+
+def pytest_configure(config):
+    # Before any pydaq import: utils/base.py queries the driver when imported.
+    if config.option.markexpr != "hardware":
+        fakes.install_nidaqmx()
+
+
+@pytest.fixture(autouse=True)
+def sandbox(request, monkeypatch, tmp_path):
+    """Isolate every test from the real machine: home folder, ports, processes and browser."""
+    if request.node.get_closest_marker("hardware"):
+        yield
+        return
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    (tmp_path / "Desktop").mkdir()
+
+    def blocked(*args, **kwargs):
+        raise AssertionError(f"external access blocked in tests: {args[:1]}")
+
+    port = SimpleNamespace(name="COM1", device="COM1", description="Fake Arduino (COM1)")
+    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: [port])
+    monkeypatch.setattr(serial, "Serial", blocked)
+    monkeypatch.setattr(subprocess, "run", blocked)
+    monkeypatch.setattr(webbrowser, "open", blocked)
+    fakes.board.reset()
+    yield
+    plt.close("all")
+
+
+@pytest.fixture(autouse=True)
+def errors(request, monkeypatch, qapp, tmp_path):
+    """No window blocks a test; messages are collected in this list."""
+    messages = []
+    if request.node.get_closest_marker("hardware"):
+        return messages
+
+    from PySide6.QtWidgets import QDialog, QFileDialog, QMenu, QMessageBox
+    from pydaq.guis.error_window_gui import Error_window
+
+    monkeypatch.setattr(Error_window, "exec", lambda self: messages.append(self.ui.confirm.text()))
+    monkeypatch.setattr(QDialog, "exec", lambda self: 0)
+    monkeypatch.setattr(QMenu, "exec", lambda self, *a: None)
+    for level in ("warning", "critical", "information"):
+        monkeypatch.setattr(QMessageBox, level, lambda parent, title, text, *a: messages.append(text))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: str(tmp_path))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("", ""))
+    return messages
+
+
+@pytest.fixture
+def arduino(monkeypatch):
+    fake = fakes.FakeArduino()
+    monkeypatch.setattr(serial, "Serial", fake)
+    return fake
+
+
+@pytest.fixture
+def nidaq():
+    return fakes.board
+
+
+@pytest.fixture
+def no_nidaq(monkeypatch):
+    monkeypatch.setattr("pydaq.utils.base.NIDAQ_AVAILABLE", False)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    virtual = fakes.Clock()
+    monkeypatch.setattr(time, "sleep", virtual.sleep)
+    monkeypatch.setattr(time, "perf_counter", virtual.perf_counter)
+    return virtual
+
+
+@pytest.fixture
+def native_cli(monkeypatch, tmp_path):
+    """An arduino-cli installed on the system, so the firmware tests do not rely on the .exe (M3)."""
+    path = tmp_path / "arduino-cli"
+    path.touch()
+    real = shutil.which
+    monkeypatch.setattr(
+        shutil, "which", lambda name, *a, **k: str(path) if name == "arduino-cli" else real(name, *a, **k)
+    )
+
+
+@pytest.fixture
+def bundled_files(monkeypatch):
+    """Locate the packaged CLI and sketch on Python 3.9, so the firmware tests can run there (B39)."""
+    if sys.version_info >= (3, 10):
+        return
+    import pydaq
+    from pydaq.guis import firmware_arduino_widget as firmware
+
+    root = Path(pydaq.__file__).parent
+    monkeypatch.setattr(firmware, "files", lambda package: root.joinpath(*package.split(".")[1:]))
+
+
+@pytest.fixture
+def load(tmp_path):
+    """Read a .dat file saved by PyDAQ."""
+    return lambda name: np.loadtxt(tmp_path / name)

@@ -1,0 +1,340 @@
+"""Each tab turns its form into a core object and runs it on the simulated hardware."""
+
+import numpy as np
+import pytest
+
+from fakes import Plant, constant, first_order
+from pydaq import get_model
+from pydaq.guis import (
+    getdata_arduino_widget,
+    getdata_nidaq_widget,
+    getmodel_arduino_widget,
+    getmodel_nidaq_widget,
+    senddata_arduino_widget,
+    senddata_nidaq_widget,
+    stepresponse_arduino_widget,
+    stepresponse_nidaq_widget,
+)
+
+GETDATA = {
+    "arduino": getdata_arduino_widget.GetData_Arduino_Widget,
+    "nidaq": getdata_nidaq_widget.GetData_NIDAQ_Widget,
+}
+SENDDATA = {
+    "arduino": senddata_arduino_widget.SendData_Arduino_Widget,
+    "nidaq": senddata_nidaq_widget.SendData_NIDAQ_Widget,
+}
+STEP = {
+    "arduino": stepresponse_arduino_widget.StepResponse_Arduino_Widget,
+    "nidaq": stepresponse_nidaq_widget.StepResponse_NIDAQ_Widget,
+}
+GETMODEL = {
+    "arduino": getmodel_arduino_widget.GetModel_Arduino_Widget,
+    "nidaq": getmodel_nidaq_widget.GetModel_Nidaq_Widget,
+}
+
+
+@pytest.fixture
+def make(qtbot, arduino, nidaq, clock, tmp_path):
+    def build(table, board, ts=0.1, duration=1):
+        widget = table[board]()
+        qtbot.addWidget(widget)
+        widget.path_line_edit.setText(str(tmp_path / ("data.dat" if table is SENDDATA else "")))
+        widget.Ts_in.setValue(ts)
+        if hasattr(widget, "sesh_dur_in"):
+            widget.sesh_dur_in.setValue(duration)
+        widget.received = []
+        if hasattr(widget, "signals"):
+            widget.signals.returned.connect(widget.received.append)
+        return widget
+
+    return build
+
+
+def start_button(widget):
+    for name in ("start_get_data", "start_send_data", "start_step_response", "start_get_model"):
+        if hasattr(widget, name):
+            return getattr(widget, name)
+
+
+def click(widget):
+    start_button(widget).released.emit()
+
+
+def check_only(actions, *indexes):
+    for i in indexes:
+        actions[i].setChecked(True)
+    for i, action in enumerate(actions):
+        if i not in indexes:
+            action.setChecked(False)
+
+
+def nothing_ran(arduino, nidaq):
+    return not nidaq.tasks and not any(":" in m for m in arduino.sent)
+
+
+# --- Get data ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("plot", ["no_radio", "yes_rt_plot_radio", "yes_ate_plot_radio"])
+@pytest.mark.parametrize("board", GETDATA)
+def test_get_data(make, arduino, nidaq, load, errors, board, plot):
+    arduino.plant = nidaq.plant = constant(ch0=2.5, ch1=1.0)
+    widget = make(GETDATA, board)
+    if plot != "no_radio":
+        getattr(widget, plot).setChecked(True)
+    check_only(widget.channel_actions, 0, 1)
+    click(widget)
+    assert not errors
+    data = widget.received[0]
+    assert data.channels == (["A0", "A1"] if board == "arduino" else ["ai0", "ai1"])
+    assert load("data.dat").shape == (11, 2)
+
+
+# --- Send data ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("plot", ["yes_rt_plot_radio", "yes_ate_plot_radio"])
+def test_send_data_arduino(make, arduino, errors, tmp_path, plot):
+    np.savetxt(tmp_path / "data.dat", [0, 5, 0])
+    widget = make(SENDDATA, "arduino")
+    check_only(widget.channel_actions, 9)
+    getattr(widget, plot).setChecked(True)
+    click(widget)
+    assert not errors and widget.received[0].channels == ["D9"]
+    assert [m for m in arduino.sent if ":" in m] == ["9:0", "9:255", "9:0", "9:0"]
+
+
+def test_send_data_nidaq(make, nidaq, errors, tmp_path):
+    np.savetxt(tmp_path / "data.dat", [[1, 2], [3, 4]])
+    widget = make(SENDDATA, "nidaq")
+    check_only(widget.channel_actions, 0, 1)
+    click(widget)
+    assert not errors and nidaq.written == [[1, 2], [3, 4], [0, 0]]
+
+
+@pytest.mark.parametrize("board", SENDDATA)
+def test_send_data_dimension_mismatch(make, arduino, nidaq, errors, tmp_path, board):
+    np.savetxt(tmp_path / "data.dat", [[1, 2], [3, 4]])
+    widget = make(SENDDATA, board)
+    with pytest.warns(UserWarning, match="Dimension mismatch"):
+        click(widget)
+    assert "Dimension mismatch" in errors[0] and nothing_ran(arduino, nidaq)
+
+
+def test_send_data_out_of_range(make, arduino, nidaq, errors, tmp_path):
+    np.savetxt(tmp_path / "data.dat", [99, 0])
+    widget = make(SENDDATA, "nidaq")
+    with pytest.warns(UserWarning, match="out of range"):
+        click(widget)
+    assert errors and nothing_ran(arduino, nidaq)
+
+
+# --- Step response -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("plot", ["yes_rt_plot_radio", "yes_ate_plot_radio"])
+@pytest.mark.parametrize("board", STEP)
+def test_step_response(make, arduino, nidaq, errors, board, plot):
+    widget = make(STEP, board, duration=3)
+    pin = 0  # the first output of each list is selected by default
+    arduino.plant = nidaq.plant = first_order(a=0.7, pin=pin, ch=0)
+    widget.step_on_s_in.setValue(1)
+    getattr(widget, plot).setChecked(True)
+    click(widget)
+    result = widget.received[0]
+    assert not errors and result.calculate_pid is False
+    assert result.output[result.channels[0]][-1] == pytest.approx(5, abs=0.1)
+
+
+@pytest.mark.parametrize("board", STEP)
+def test_step_response_with_tuning(make, arduino, nidaq, errors, board):
+    arduino.plant = nidaq.plant = Plant(A=0.9, B=0.1, inputs=(0,), delay=6)
+    widget = make(STEP, board, ts=0.05, duration=5)
+    widget.step_on_s_in.setValue(1)
+    widget.pid_radio_group.button(-2).click()
+    widget.PID_comboBox.setCurrentIndex(2)
+    click(widget)
+    result = widget.received[0]
+    assert not errors and result.sintony_type == 2
+    assert all(g > 0 for g in result.pid_parameters[result.channels[0]])
+
+
+@pytest.mark.parametrize("board", STEP)
+def test_step_response_tuning_needs_siso(make, arduino, nidaq, errors, board):
+    widget = make(STEP, board)
+    widget.pid_radio_group.button(-2).click()
+    check_only(widget.ai_actions, 0, 1)
+    with pytest.warns(UserWarning, match="SISO"):
+        click(widget)
+    assert "Dimension mismatch" in errors[0] and nothing_ran(arduino, nidaq)
+
+
+# --- Identification ----------------------------------------------------------
+
+
+@pytest.fixture
+def captured_model(monkeypatch):
+    """Replace the experiment by a recorder: the loop itself is tested in tests/sim."""
+    seen = []
+    for name in ("get_model_arduino", "get_model_nidaq"):
+        monkeypatch.setattr(get_model.GetModel, name, lambda self: seen.append(self))
+    return seen
+
+
+@pytest.mark.parametrize("board", GETMODEL)
+def test_identification_form(make, captured_model, errors, board):
+    widget = make(GETMODEL, board, duration=7)
+    widget.save_time_in.setValue(2)
+    widget.signal_bits, widget.signal_seed, widget.degree = 8, 55, 1
+    widget.out_lag, widget.inp_lag, widget.num_info_val, widget.perc_value = 4, 5, 9, 25
+    widget.yes_ate_plot_radio.setChecked(True)
+    click(widget)
+    model = captured_model[0]
+    assert not errors
+    assert (model.ts, model.session_duration, model.start_save_time) == (0.1, 7, 2)
+    assert (model.prbs_bits, model.prbs_seed, model.degree, model.plot_mode) == (8, 55, 1, "end")
+    assert (model.out_lag, model.inp_lag, model.num_info_val, model.perc_value) == (4, 5, 9, 25)
+
+
+@pytest.mark.parametrize("board", GETMODEL)
+def test_signal_settings_dialog(make, monkeypatch, board):
+    widget = make(GETMODEL, board)
+
+    def fill(dialog):
+        dialog.ui.prbs_bits_in.setValue(9)
+        dialog.ui.prbs_seed_in.setText("111")  # the mask only takes 0 and 1
+        dialog.ui.prbs_tb_var_in.setValue(3)
+
+    monkeypatch.setattr(getmodel_arduino_widget.PRBSConfig_W, "exec", fill)
+    widget.config_signal_button.released.emit()
+    assert (widget.signal_bits, widget.signal_seed, widget.signal_var_tb) == (9, 111, 3)
+
+
+@pytest.mark.xfail(strict=True, reason="B22: see bugs_para_corrigir.md")
+@pytest.mark.parametrize("board", GETMODEL)
+def test_emptied_seed_keeps_the_previous_one(make, monkeypatch, qtbot, board):
+    widget = make(GETMODEL, board)
+    monkeypatch.setattr(
+        getmodel_arduino_widget.PRBSConfig_W, "exec", lambda d: d.ui.prbs_seed_in.setText("")
+    )
+    with qtbot.capture_exceptions() as raised:
+        widget.config_signal_button.released.emit()
+    assert not raised and widget.signal_seed == 100
+
+
+def fill_sysident(dialog):
+    dialog.ui.degree_sysid_in.setValue(1)
+    dialog.ui.out_lag_sysid_in.setValue(2)
+    dialog.ui.inp_lag_sysid_in.setValue(4)
+    dialog.ui.true_ext_lsq.setChecked(True)
+
+
+def open_sysident(widget, monkeypatch):
+    monkeypatch.setattr(getmodel_arduino_widget.SysIdentConfig_W, "exec", fill_sysident)
+    widget.open_sysident_config()
+    widget.open_sysident_config()  # reopening keeps the previous choices
+    return widget.degree, widget.out_lag, widget.inp_lag, widget.ext_lsq
+
+
+def test_system_settings_dialog_arduino(make, monkeypatch):
+    assert open_sysident(make(GETMODEL, "arduino"), monkeypatch) == (1, 2, 4, True)
+
+
+@pytest.mark.xfail(strict=True, reason="B20: see bugs_para_corrigir.md")
+def test_system_settings_dialog_nidaq(make, monkeypatch):
+    assert open_sysident(make(GETMODEL, "nidaq"), monkeypatch) == (1, 2, 4, True)
+
+
+# --- Errors and helpers shared by the four tabs ------------------------------
+
+TABS = [(t, b) for t in (GETDATA, SENDDATA, STEP, GETMODEL) for b in ("arduino", "nidaq")]
+TAB_IDS = [t[b].__name__ for t, b in TABS]
+ARDUINO_TABS = [t for t, b in TABS if b == "arduino"]
+NIDAQ_TABS = [t for t, b in TABS if b == "nidaq"]
+FOUR_IDS = ["getdata", "senddata", "step", "getmodel"]
+
+
+@pytest.mark.parametrize("table", ARDUINO_TABS, ids=FOUR_IDS)
+@pytest.mark.parametrize("problem", ["no port", "wrong firmware", "busy port"])
+def test_arduino_problem_is_reported(
+    make, arduino, nidaq, errors, tmp_path, captured_model, table, problem
+):
+    np.savetxt(tmp_path / "data.dat", [1, 0])
+    widget = make(table, "arduino")
+    if problem == "no port":
+        widget.device_combo.clear()
+    arduino.frame = b"hello\n" if problem == "wrong firmware" else None
+    arduino.fail_open = problem == "busy port"
+    with pytest.warns(UserWarning):
+        click(widget)
+    expected = "Missing configuration" if problem == "no port" else "Firmware not detected"
+    assert expected in errors[0] and nothing_ran(arduino, nidaq) and not captured_model
+
+
+@pytest.mark.parametrize("table, board", TABS, ids=TAB_IDS)
+def test_missing_path_is_reported(make, arduino, nidaq, errors, captured_model, table, board):
+    widget = make(table, board)
+    widget.path_line_edit.setText("")
+    with pytest.warns(UserWarning, match="Empty"):
+        click(widget)
+    assert "Missing configuration" in errors[0] and nothing_ran(arduino, nidaq)
+
+
+UNBOUND_WARNINGS = pytest.mark.xfail(strict=True, reason="B21: see bugs_para_corrigir.md")
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        GETDATA,
+        pytest.param(SENDDATA, marks=UNBOUND_WARNINGS),
+        pytest.param(STEP, marks=UNBOUND_WARNINGS),
+        pytest.param(GETMODEL, marks=UNBOUND_WARNINGS),
+    ],
+    ids=FOUR_IDS,
+)
+def test_missing_driver_is_reported(make, monkeypatch, qtbot, arduino, nidaq, errors, table):
+    widget = make(table, "nidaq")
+    module = __import__(table["nidaq"].__module__, fromlist=["x"])
+    monkeypatch.setattr(module, "NIDAQ_AVAILABLE", False)
+    with qtbot.capture_exceptions() as raised:
+        click(widget)
+    assert not raised and "NI-DAQmx" in errors[0] and nothing_ran(arduino, nidaq)
+
+
+@pytest.mark.parametrize("table, board", TABS, ids=TAB_IDS)
+def test_browse_and_realtime_hint(make, tmp_path, monkeypatch, table, board):
+    widget = make(table, board)
+    widget.path_folder_browse.released.emit()  # the dialog is closed or returns tmp_path
+    assert widget.path_line_edit.text() != ""
+    widget.show()
+    widget.yes_rt_plot_radio.setChecked(True)
+    assert widget.label_warning.isVisibleTo(widget)
+    widget.yes_ate_plot_radio.setChecked(True)
+    assert not widget.label_warning.isVisibleTo(widget)
+
+
+@pytest.mark.parametrize("table", ARDUINO_TABS, ids=FOUR_IDS)
+def test_reload_keeps_the_selected_port(make, table):
+    widget = make(table, "arduino")
+    widget.reload_devices.released.emit()
+    assert widget.device_combo.currentText() == "Fake Arduino (COM1)"
+
+
+@pytest.mark.parametrize("table", NIDAQ_TABS, ids=FOUR_IDS)
+def test_device_change_updates_channels(make, nidaq, table):
+    nidaq.devices.append(type(nidaq.devices[0])("Dev2"))
+    nidaq.devices[1].product_type = "USB-OTHER"
+    widget = make(table, "nidaq")
+    widget.reload_devices.released.emit()
+    widget.device_combo.setCurrentIndex(1)
+    combos = [getattr(widget, n) for n in ("channel_combo", "ai_channel_combo") if hasattr(widget, n)]
+    assert combos[0].currentText().startswith("Dev2/")
+
+
+def test_channel_selection_never_becomes_empty(make):
+    widget = make(GETDATA, "arduino")
+    widget.channel_actions[0].setChecked(False)
+    assert widget.get_selected_channels() == ["A0"]
+    assert widget.channel_combo.lineEdit().text() == "A0"

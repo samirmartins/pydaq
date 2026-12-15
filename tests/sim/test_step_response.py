@@ -1,0 +1,151 @@
+import numpy as np
+import pytest
+
+from fakes import Plant, first_order
+from pydaq.step_response import StepResponse
+
+
+@pytest.fixture
+def step(tmp_path, arduino, nidaq, clock):
+    def make(board, plant=None, **kwargs):
+        pins = (9, 0) if board == "arduino" else (0, 0)
+        plant = plant or first_order(K=0.8, a=0.7, pin=pins[0], ch=pins[1])
+        arduino.plant = nidaq.plant = plant
+        names = (["A0"], ["D9"]) if board == "arduino" else (["ai0"], ["ao0"])
+        options = dict(ai_channels=names[0], ao_channels=names[1], ts=0.1, session_duration=5, step_time=1)
+        obj = StepResponse(**{**options, **kwargs})
+        obj.path = str(tmp_path)
+        return obj
+
+    return make
+
+
+def run(obj, board):
+    getattr(obj, f"step_response_{board}")()
+
+
+@pytest.mark.parametrize("mode", ["no", "realtime", "end"])
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_step_response(step, load, board, mode):
+    obj = step(board, plot_mode=mode)
+    run(obj, board)
+    ai, ao = obj.channels[0], obj.ao_channels[0]
+    assert ao and obj.input[ai] == [0] * 10 + [5] * 41
+    output = np.array(obj.output[ai])
+    assert np.all(np.diff(output) >= -0.01) and output[-1] == pytest.approx(4, abs=0.05)
+    # Arduino drops the last input and the first output to align the samples.
+    assert len(load("output.dat")) == (50 if board == "arduino" else 51)
+    assert len(load("input.dat")) == len(load("time.dat")) == len(load("output.dat"))
+
+
+@pytest.mark.parametrize("mode", ["no", "end"])
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_pid_tuning_from_step(step, board, mode):
+    pin, ch = (9, 0) if board == "arduino" else (0, 0)
+    # Reaction-curve tuning needs a transport delay, otherwise L is zero.
+    plant = Plant(A=0.9, B=0.08, inputs=(pin,), outputs=(ch,), delay=6)
+    obj = step(board, plant=plant, ts=0.05, plot_mode=mode)
+    obj.calculate_pid, obj.sintony_type = True, 2
+    run(obj, board)
+    gains = obj.pid_parameters[obj.channels[0]]
+    assert len(gains) == 3 and all(g > 0 for g in gains)
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_tuning_skips_too_short_records(step, board):
+    obj = step(board, session_duration=0.1)
+    obj.calculate_pid = True
+    run(obj, board)
+    assert obj.pid_parameters == {}
+
+
+def _tuning_limits(obj, board, monkeypatch):
+    seen = []
+    obj.calculate_pid = True
+    monkeypatch.setattr(obj, "get_parameters", lambda *a: seen.append(a[4:6]) or (0, 0, 0, a[0]))
+    run(obj, board)
+    return seen[0]
+
+
+def test_nidaq_tuning_uses_step_limits(step, monkeypatch):
+    obj = step("nidaq", step_min=1, step_max=2)
+    assert _tuning_limits(obj, "nidaq", monkeypatch) == (1, 2)
+
+
+@pytest.mark.xfail(strict=True, reason="B13: see bugs_para_corrigir.md")
+def test_arduino_tuning_uses_step_limits(step, monkeypatch):
+    obj = step("arduino", step_min=1, step_max=2)
+    assert _tuning_limits(obj, "arduino", monkeypatch) == (1, 2)
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_tuning_requires_one_input_and_output(step, board):
+    obj = step(board)
+    obj.calculate_pid, obj.channels = True, ["A0", "A1"]
+    with pytest.raises(ValueError, match="SISO"):
+        run(obj, board)
+
+
+@pytest.mark.parametrize("board, ai, ao, pins", [
+    ("arduino", ["A0", "A1"], ["D9", "D10"], (9, 10)),
+    ("nidaq", ["ai0", "ai1"], ["ao0", "ao1"], (0, 1)),
+])
+def test_multichannel(step, arduino, nidaq, load, board, ai, ao, pins):
+    plant = Plant(A=np.diag([0.5, 0.5]), B=np.diag([0.5, 0.2]), inputs=pins, outputs=(0, 1))
+    obj = step(board, plant=plant, ai_channels=ai, ao_channels=ao, plot_mode="realtime")
+    run(obj, board)
+    np.testing.assert_allclose([obj.output[c][-1] for c in ai], [5, 2], atol=0.05)
+    assert load("output.dat").shape[1] == 2
+    assert ("9:255,10:255" in arduino.sent) if board == "arduino" else ([5, 5] in nidaq.written)
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_outputs_are_turned_off(step, arduino, nidaq, board):
+    obj = step(board)
+    if board == "arduino":
+        arduino.bad = {10: b"x\r\n"}
+        with pytest.warns(UserWarning, match="Invalid multichannel read"):
+            run(obj, board)
+        assert arduino.sent[-1] == "9:0" and not arduino.is_open
+    else:
+        run(obj, board)
+        assert nidaq.written[-1] == 0 and nidaq.closed == 2
+
+
+def test_incomplete_frame(step, arduino):
+    arduino.bad = {10: b"1,2\r\n"}
+    with pytest.warns(UserWarning, match="Incomplete"):
+        run(step("arduino"), "arduino")
+
+
+def test_wrong_firmware(step, arduino):
+    arduino.frame = b"hello\n"
+    obj = step("arduino")
+    with pytest.warns(UserWarning, match="Firmware not detected"):
+        run(obj, "arduino")
+    assert obj.output["A0"] == []
+
+
+def test_busy_port(step, arduino):
+    arduino.fail_open = True
+    with pytest.warns(UserWarning, match="Failed to open serial port"):
+        run(step("arduino"), "arduino")
+
+
+def test_nidaq_without_driver(step, no_nidaq, errors, nidaq):
+    run(step("nidaq"), "nidaq")
+    assert errors and not nidaq.tasks
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_closing_the_plot_stops_the_experiment(step, monkeypatch, board):
+    obj = step(board, session_duration=1000, plot_mode="realtime")
+    monkeypatch.setattr(obj, "_update_plot", lambda *a, **k: obj._on_plot_close(None))
+    run(obj, board)
+    assert obj.plot_closed_by_user and len(obj.output[obj.channels[0]]) < 10001
+
+
+def test_default_channels():
+    board, nidaq = StepResponse(device="Arduino"), StepResponse()
+    assert (board.channels, board.ao_channels) == (["A0"], ["D9"])
+    assert (nidaq.channels, nidaq.ao_channels) == (["ai0"], ["ao0"])

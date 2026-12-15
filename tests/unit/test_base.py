@@ -1,0 +1,182 @@
+import importlib.util
+import sys
+
+import numpy as np
+import pytest
+
+from pydaq.utils import base as base_module
+from pydaq.utils.base import Base, ClickableLineEdit
+
+
+@pytest.fixture
+def base(tmp_path):
+    obj = Base()
+    obj.path = str(tmp_path)
+    return obj
+
+
+def test_save_list_one_value_per_line(base, load):
+    base._save_data([1.5, 2, 3], "d.dat")
+    np.testing.assert_allclose(load("d.dat"), [1.5, 2, 3])
+
+
+def test_save_dict_as_columns_padding_short_channels(base, load):
+    base._save_data({"a0": [1, 2, 3], "a1": [4]}, "d.dat")
+    np.testing.assert_allclose(load("d.dat"), [[1, 4], [2, 0], [3, 0]])
+
+
+def test_save_empty_dict(base, tmp_path):
+    base._save_data({}, "d.dat")
+    assert (tmp_path / "d.dat").read_text() == ""
+
+
+def test_save_error_only_warns(base, tmp_path):
+    (tmp_path / "d.dat").mkdir()
+    with pytest.warns(UserWarning, match="Error saving"):
+        base._save_data([1], "d.dat")
+
+
+@pytest.mark.xfail(strict=True, reason="B9: see bugs_para_corrigir.md")
+def test_save_when_folder_cannot_be_created(base, tmp_path):
+    (tmp_path / "file").write_text("")
+    base.path = str(tmp_path / "file")
+    with pytest.warns(UserWarning, match="Error saving"):
+        base._save_data([1], "d.dat")
+
+
+def test_check_path(base, tmp_path):
+    base.path = None
+    base._check_path()
+    assert base.path == str(tmp_path / "Desktop")
+    base.path = str(tmp_path / "missing")
+    with pytest.warns(UserWarning, match="does not exist"):
+        base._check_path()
+
+
+@pytest.mark.parametrize(
+    "name, acronym",
+    [("root_relative_squared_error", "RRSE"), ("r2_score", "R2S"), ("mean_squared_error", "MSE")],
+)
+def test_metric_names(name, acronym):
+    assert Base.get_acronym(Base.adjust_string(name)) == acronym
+
+
+@pytest.mark.xfail(strict=True, reason="B6: see bugs_para_corrigir.md")
+def test_metric_names_from_instance(base):
+    assert base.get_acronym(base.adjust_string("mean_squared_error")) == "MSE"
+
+
+@pytest.mark.parametrize(
+    "lines, expected",
+    [
+        ([b"1,2,3,4,5,6\n"], True),
+        ([b"", b"1,2\n", b"x,2,3,4,5,6\n", b"9,2,3,4,5,6\n"], True),
+        ([b"hello\n"] * 10, False),
+        ([b"1,2,3,4,5\n"] * 10, False),
+    ],
+)
+def test_firmware_check(base, arduino, lines, expected):
+    arduino.bad = dict(enumerate(lines, start=1))
+    base.ser, arduino.timeout = arduino, 7
+    assert base._verify_arduino_firmware() is expected
+    assert arduino.timeout == 7 and arduino.sent == ["0"]
+
+
+def test_firmware_check_without_port(base):
+    assert base._verify_arduino_firmware() is False
+
+
+def test_open_serial_uses_pydaq_settings(base, arduino):
+    base.com_port = "COM7"
+    base._open_serial()
+    assert arduino.is_open and (arduino.port, arduino.baudrate, arduino.dtr) == ("COM7", 115200, True)
+
+
+def _labels(ax):
+    return [t.get_text() for t in ax.get_legend().get_texts()]
+
+
+def test_update_plot_without_figure_warns(base):
+    with pytest.warns(UserWarning, match="not initialized"):
+        base._update_plot([0], [1])
+
+
+@pytest.mark.parametrize("y2, lines", [(None, 1), ([3, 4], 2)])
+def test_update_plot_single_channel(base, y2, lines):
+    base._start_updatable_plot("title")
+    base.title = "My run"
+    base._update_plot([0, 1], [1, 2], y2)
+    assert len(base.ax.lines) == lines and base.ax.get_title() == "My run"
+
+
+def test_update_plot_multichannel_labels(base):
+    base._start_updatable_plot()
+    base.title = None
+    x = {"a": [0, 1], "b": [0, 1], "c": []}
+    base._update_plot(x, x, x, channel_names=["A", "B", "C"])
+    assert _labels(base.ax) == [
+        "Original Data - (A)", "Filtered Data - (A)", "Original Data - (B)", "Filtered Data - (B)",
+    ]
+    base._update_plot(x, x, x, y1_label="Out", y2_label="In", y2_channel_names=["D9"])
+    assert _labels(base.ax)[:2] == ["Out - (a)", "In - (D9)"]
+
+
+@pytest.mark.parametrize("prefs", [None, {"y": True, "x": False, "e": False, "u": True}, {"u": True}])
+def test_lqr_plot_follows_preferences(base, prefs):
+    if prefs:
+        base.plot_prefs = prefs
+    base._start_updatable_plot_lqr(show_pwm_axis=True)
+    data = {"ch": [1.0, 2.0]}
+    base._update_plot_lqr([0, 1], data, data, data, data)
+    assert list(base.ax_map) == [k for k, on in base.plot_prefs.items() if on]
+    assert all(ax.lines for ax in base.ax_map.values())
+    low, high = base.ax_map["u"].get_ylim()
+    np.testing.assert_allclose(base.ax_u_pwm.get_ylim(), (low * 51, high * 51))
+
+
+def test_lqr_plot_with_nothing_selected(base):
+    base.plot_prefs = {k: False for k in "yxeu"}
+    base._start_updatable_plot_lqr()
+    base._update_plot_lqr([], {}, {}, {}, {})
+    assert base.fig is None
+
+
+def test_error_windows_show_message(base, errors):
+    base._range_error()
+    base._dim_error("bad matrix")
+    assert "Out of range" in errors[0] and errors[1] == "bad matrix"
+
+
+def test_nidaq_info(base, nidaq):
+    base._nidaq_info()
+    assert base.device_names == ["Dev1"] and base.device_type == ["USB-FAKE"]
+    assert base.device_categories == ["USBDAQ"]
+
+
+def test_without_nidaq_driver(base, no_nidaq, errors):
+    base._nidaq_info()
+    assert base.device_names == []
+    assert base._check_nidaq_availability() is False and "NI-DAQmx" in errors[0]
+
+
+def test_nidaq_available(base):
+    assert base._check_nidaq_availability() is True
+
+
+def test_clickable_line_edit(qtbot):
+    from PySide6.QtCore import Qt
+
+    widget = ClickableLineEdit()
+    qtbot.addWidget(widget)
+    with qtbot.waitSignal(widget.clicked, timeout=500):
+        qtbot.mouseClick(widget, Qt.LeftButton)
+
+
+def test_import_without_the_driver(monkeypatch):
+    """A second copy of the module, imported as if nidaqmx were not installed."""
+    monkeypatch.setitem(sys.modules, "nidaqmx", None)
+    spec = importlib.util.spec_from_file_location("pydaq.utils._no_driver", base_module.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert not module.NIDAQ_AVAILABLE and module.nidaqmx is None
+    assert module.TerminalConfiguration.RSE == "RSE"

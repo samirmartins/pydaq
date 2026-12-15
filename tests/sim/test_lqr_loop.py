@@ -1,0 +1,126 @@
+import threading
+
+import numpy as np
+import pytest
+
+from fakes import Plant
+from pydaq.lqr_control import LQRControl
+
+PINS = {"arduino": (["A0"], ["D9"], 9), "nidaq": (["ai0"], ["ao0"], 0)}
+FILES = ["time", "states", "error", "control", "output"]
+
+
+@pytest.fixture
+def lqr(tmp_path, arduino, nidaq, clock):
+    def make(board, plant=None, channels=None, ao_channels=None, **attrs):
+        ai, ao, pin = PINS[board]
+        arduino.plant = nidaq.plant = plant or Plant(0.9, 0.5, inputs=(pin,))
+        control = LQRControl(ts=0.1, session_duration=5)
+        control.channels, control.ao_channels = channels or ai, ao_channels or ao
+        n, m = len(control.channels), len(control.ao_channels)
+        control.A, control.B = np.eye(n) * 0.9, np.eye(n, m) * 0.5
+        control.Q, control.R = np.eye(n), np.eye(m)
+        control.use_reference, control.x_ref, control.u_eq = True, [2.0] * n, [0.4] * m
+        control.path = str(tmp_path)
+        for name, value in attrs.items():
+            setattr(control, name, value)
+        return control
+
+    return make
+
+
+def run(control, board):
+    getattr(control, f"lqr_control_{board}")()
+
+
+@pytest.mark.parametrize("mode", ["no", "realtime", "end"])
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_tracks_reference(lqr, load, board, mode):
+    control = lqr(board, plot_mode=mode)
+    run(control, board)
+    assert control.state_h[control.channels[0]][-1] == pytest.approx(2, abs=0.1)
+    assert len(control.time_var) == 51
+    for name in ("time", "states", "control", "output"):
+        assert len(load(f"{name}.dat")) == 51
+
+
+def test_arduino_saves_error(lqr, load):
+    run(lqr("arduino"), "arduino")
+    assert load("error.dat")[0] == -2
+
+
+@pytest.mark.xfail(strict=True, reason="B17: see bugs_para_corrigir.md")
+def test_nidaq_saves_error(lqr, tmp_path):
+    run(lqr("nidaq"), "nidaq")
+    assert all((tmp_path / f"{name}.dat").is_file() for name in FILES)
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_two_states_with_trajectory(lqr, load, nidaq, board):
+    pins = (9, 10) if board == "arduino" else (0, 1)
+    plant = Plant(np.eye(2) * 0.9, np.eye(2) * 0.5, inputs=pins, outputs=(0, 1))
+    names = (["A0", "A1"], ["D9", "D10"]) if board == "arduino" else (["ai0", "ai1"], ["ao0", "ao1"])
+    control = lqr(
+        board, plant, *names,
+        x_ref=[[1.0, 2.0]] * 30 + [[2.0, 1.0]] * 2,
+        u_eq=[[0.2, 0.4]] * 30 + [[0.4, 0.2]] * 2,
+        C=[[1, 0], [0, 1], [1, 1]],
+        D=np.zeros((3, 2)),
+    )
+    run(control, board)
+    np.testing.assert_allclose(load("states.dat")[-1], [2, 1], atol=0.1)
+    np.testing.assert_allclose(load("output.dat")[-1], [2, 1, 3], atol=0.2)
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_regulation_without_reference(lqr, load, nidaq, arduino, board):
+    control = lqr(board, use_reference=False)
+    run(control, board)
+    assert not load("control.dat").any()
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_nothing_runs_with_wrong_dimensions(lqr, arduino, nidaq, errors, board):
+    control = lqr(board, A=np.eye(3))
+    run(control, board)
+    assert errors and not arduino.sent and not nidaq.written
+
+
+@pytest.mark.parametrize("board, last", [("arduino", "9:0"), ("nidaq", 0)])
+def test_outputs_are_turned_off(lqr, arduino, nidaq, board, last):
+    run(lqr(board), board)
+    assert (arduino.sent if board == "arduino" else nidaq.written)[-1] == last
+
+
+def test_bad_frame_is_skipped(lqr, arduino):
+    control = lqr("arduino")
+    arduino.bad = {10: b"x\r\n"}
+    with pytest.warns(UserWarning, match="Data parsing error"):
+        run(control, "arduino")
+    assert len(control.time_var) == 50
+
+
+@pytest.mark.xfail(strict=True, reason="B16: see bugs_para_corrigir.md")
+@pytest.mark.parametrize("failure", ["wrong firmware", "busy port"])
+def test_failed_connection_leaves_no_thread_error(lqr, arduino, monkeypatch, failure):
+    crashes = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: crashes.append(args.exc_type))
+    control = lqr("arduino")
+    arduino.frame = b"hello\n" if failure == "wrong firmware" else None
+    arduino.fail_open = failure == "busy port"
+    with pytest.warns(UserWarning):
+        run(control, "arduino")
+    assert not crashes
+
+
+def test_nidaq_without_driver(lqr, no_nidaq, errors, nidaq):
+    run(lqr("nidaq"), "nidaq")
+    assert errors and not nidaq.tasks
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_closing_the_plot_stops_control(lqr, monkeypatch, board):
+    control = lqr(board, session_duration=1000, plot_mode="realtime", save=False)
+    monkeypatch.setattr(control, "_update_plot_lqr", lambda *a, **k: control._on_plot_close(None))
+    run(control, board)
+    assert control.plot_closed_by_user and len(control.time_var) < 10001

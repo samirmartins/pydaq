@@ -29,12 +29,23 @@ These are some basic steps to help us with coding:
    ```
 6. Create a new branch.
 7. Make changes following the coding style of the project (or suggesting improvements).
-8. Run the tests.
+8. Run the tests (see [Running tests](#running-tests)).
 9. Write and/or adapt existing test if needed.
 10. Add documentation if needed.
 11. Commit.
 12. [Push to your fork](https://help.github.com/articles/pushing-to-a-remote/)
 13. [Open a pull request!](https://help.github.com/articles/creating-a-pull-request/)
+
+Running tests
+-------------
+
+```console
+pip install -e ".[test]"
+pytest --cov
+```
+
+The tests simulate the Arduino and NI-DAQ boards, so no hardware is needed. With a board connected
+and the loopback wiring described in `tests/hardware/test_hardware.py`, run `pytest -m hardware`.
 
 ---
 
