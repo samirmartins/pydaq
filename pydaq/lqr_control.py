@@ -286,25 +286,15 @@ class LQRControl(Base):
             else:
                 print("\n[PYDAQ] Thread finished before acquisition started.")
 
-    def lqr_control_arduino(self):
-
-        """
-        This method performs the LQR control using an Arduino board for given parameters.
-
-        :example:
-            lqr_control_arduino()
-
-        """
-
+    def _run_lqr_control(self, worker, realtime_title, final_title, show_pwm_axis=False, save_error=True):
+        """Shared runner for Arduino and NI-DAQ LQR control sessions."""
         if not self._check_lqr_dimensions():
             return
-        
-        self._check_path()
 
+        self._check_path()
         self._calculate_lqr_gain()
         self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
 
-        # --- NEW: Unified time list and state/input/output dictionaries ---
         n_outputs = np.array(self.C).shape[0] if self.C is not None else len(self.channels)
         self.time_var = []
         self.state_h = {ch: [] for ch in self.channels}
@@ -317,103 +307,115 @@ class LQRControl(Base):
         self.plot_closed_by_user = False
         self.plot_ready_event.clear()
 
-        self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
-
         print("\n[PYDAQ] Running LQR Control ...")
         acquisition_thread = threading.Thread(
-            target=self._lqr_control_worker_arduino,
+            target=worker,
             args=(data_queue,),
-            daemon=True
+            daemon=True,
         )
         acquisition_thread.start()
 
-        if self.plot_mode == 'realtime':
-            self.title = f"PYDAQ - LQR Control (Arduino), Port: {self.com_port}"
-            self._start_updatable_plot_lqr(title_str=self.title, show_pwm_axis=True)
-            self.fig.canvas.mpl_connect('close_event', self._on_plot_close)
-
+        if self.plot_mode == "realtime":
+            self.title = realtime_title
+            self._start_updatable_plot_lqr(title_str=self.title, show_pwm_axis=show_pwm_axis)
+            self.fig.canvas.mpl_connect("close_event", self._on_plot_close)
             time.sleep(0.5)
-
             self.plot_ready_event.set()
         else:
             self.plot_ready_event.set()
 
-        # Plot update throttling logic for performance
-        plot_update_interval = max(self.ts*0.9, 0.05)
-
+        plot_update_interval = max(self.ts * 0.9, 0.05)
         last_plot_update_time = time.perf_counter()
+
+        def append_sample(sample):
+            t, x_dict, e_dict, u_dict, y_dict = sample
+            self.time_var.append(t)
+            for ch_key, val in x_dict.items():
+                self.state_h[ch_key].append(val)
+            for ch_key, val in e_dict.items():
+                self.error_h[ch_key].append(val)
+            for ch_key, val in u_dict.items():
+                self.input_h[ch_key].append(val)
+            for ch_key, val in y_dict.items():
+                self.output_h[ch_key].append(val)
 
         while (self.acquisition_running and not self.plot_closed_by_user) or not data_queue.empty():
             try:
                 item = data_queue.get(timeout=0.01)
-                
+
                 if item is None:
                     self.acquisition_running = False
-                    # Drain the queue to ensure all data is processed
                     while not data_queue.empty():
                         remaining_item = data_queue.get_nowait()
                         if remaining_item is not None:
-                            t, x_dict, e_dict, u_dict, y_dict = remaining_item
-                            self.time_var.append(t)
-                            for ch_key, val in x_dict.items(): self.state_h[ch_key].append(val)
-                            for ch_key, val in e_dict.items(): self.error_h[ch_key].append(val)
-                            for ch_key, val in u_dict.items(): self.input_h[ch_key].append(val)
-                            for ch_key, val in y_dict.items(): self.output_h[ch_key].append(val)
+                            append_sample(remaining_item)
                     break
 
-                t, x_dict, e_dict, u_dict, y_dict = item
-                self.time_var.append(t)
-                for ch_key, val in x_dict.items(): self.state_h[ch_key].append(val)
-                for ch_key, val in e_dict.items(): self.error_h[ch_key].append(val)
-                for ch_key, val in u_dict.items(): self.input_h[ch_key].append(val)
-                for ch_key, val in y_dict.items(): self.output_h[ch_key].append(val)
+                append_sample(item)
 
-                # Throttle plot updates for performance
                 now = time.perf_counter()
-
-                if self.plot_mode == 'realtime' and (now - last_plot_update_time >= plot_update_interval or not self.acquisition_running):
+                if self.plot_mode == "realtime" and (
+                    now - last_plot_update_time >= plot_update_interval
+                    or not self.acquisition_running
+                ):
                     self._update_plot_lqr(
                         time_values=self.time_var,
                         y_values=self.output_h,
                         x_state_values=self.state_h,
                         e_values=self.error_h,
-                        u_values=self.input_h
+                        u_values=self.input_h,
                     )
                     last_plot_update_time = now
 
             except queue.Empty:
-                # This keeps the loop responsive
-                time.sleep(0.01)
-                if not self.acquisition_running and data_queue.empty():
-                    break
+                if self.plot_mode == "realtime" and not self.plot_closed_by_user:
+                    plt.pause(0.01)
 
         acquisition_thread.join()
 
-        if self.plot_mode == 'end' and self.time_var:
-            self.title = f"PYDAQ - Final LQR Control (Arduino)"
+        if self.plot_mode == "end" and self.time_var:
+            self.title = final_title
             self._start_updatable_plot_lqr(title_str=self.title)
             self._update_plot_lqr(
                 time_values=self.time_var,
                 y_values=self.output_h,
                 x_state_values=self.state_h,
-                e_values=self.error_h, 
-                u_values=self.input_h
+                e_values=self.error_h,
+                u_values=self.input_h,
             )
             plt.show(block=True)
 
-        if self.save:
+        if self.save and self.time_var:
             print("\n[PYDAQ] Saving data ...")
             self._save_data(self.time_var, "time.dat")
             self._save_data(self.state_h, "states.dat")
-            self._save_data(self.error_h, "error.dat") 
+            if save_error:
+                self._save_data(self.error_h, "error.dat")
             self._save_data(self.input_h, "control.dat")
             self._save_data(self.output_h, "output.dat")
             print("\n[PYDAQ] Data saved ...")
 
-        if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
+        if self.plot_mode == "realtime" and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
             plt.show(block=True)
+
         return
+
+    def lqr_control_arduino(self):
+        """
+        This method performs the LQR control using an Arduino board for given parameters.
+
+        :example:
+            lqr_control_arduino()
+
+        """
+        return self._run_lqr_control(
+            worker=self._lqr_control_worker_arduino,
+            realtime_title=f"PYDAQ - LQR Control (Arduino), Port: {self.com_port}",
+            final_title="PYDAQ - Final LQR Control (Arduino)",
+            show_pwm_axis=True,
+            save_error=True,
+        )
 
     def _lqr_control_worker_nidaq(self, data_queue):
         self.plot_ready_event.wait()
@@ -525,133 +527,16 @@ class LQRControl(Base):
             lqr_control_nidaq()
 
         """
-
-        # --- NIDAQ SAFETY LOCK ---
         if not self._check_nidaq_availability():
             return
 
-        # --- LQR SAFETY LOCK ---
-        if not self._check_lqr_dimensions():
-            return
-        
-        self._calculate_lqr_gain()
-        self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
-        
-        # --- NEW: Unified time list and state/input/output dictionaries ---
-        n_outputs = np.array(self.C).shape[0] if self.C is not None else len(self.channels)
-        self.time_var = []
-        self.state_h = {ch: [] for ch in self.channels}
-        self.error_h = {ch: [] for ch in self.channels} # <- ADD THIS
-        self.input_h = {ch: [] for ch in self.ao_channels}
-        self.output_h = {f"y{i+1}": [] for i in range(n_outputs)}
-
-        data_queue = queue.Queue()
-        self.acquisition_running = True
-        self.plot_closed_by_user = False
-        self.plot_ready_event.clear()
-
-        self._check_path()
-
-        print ("\n[PYDAQ] Running LQR Control ...")
-        acquisition_thread = threading.Thread(
-            target=self._lqr_control_worker_nidaq,
-            args=(data_queue,),
-            daemon=True
+        return self._run_lqr_control(
+            worker=self._lqr_control_worker_nidaq,
+            realtime_title=f"PYDAQ - LQR Control (NIDAQ). {self.device}, Channels: {self.channels}",
+            final_title="PYDAQ - Final LQR Control (NIDAQ)",
+            show_pwm_axis=False,
+            save_error=False,
         )
-        acquisition_thread.start()
-
-        if self.plot_mode == 'realtime':
-            self.title = f"PYDAQ - LQR Control (NIDAQ). {self.device}, Channels: {self.channels}"
-            self._start_updatable_plot_lqr(title_str=self.title)
-            self.fig.canvas.mpl_connect('close_event', self._on_plot_close)
-
-            time.sleep(0.5)
-
-            self.plot_ready_event.set()
-        else:
-            self.plot_ready_event.set() # Allow acquisition to start immediately
-
-        # Plot update throttling logic for performance
-        plot_update_interval = max(self.ts * 0.9, 0.05)
-
-        last_plot_update_time = time.perf_counter()
-
-        # Main loop for data consumption and plotting
-        while (self.acquisition_running and not self.plot_closed_by_user) or not data_queue.empty():
-            try:
-                item = data_queue.get(timeout=0.01)
-
-                if item is None:
-                    self.acquisition_running = False
-                    while not data_queue.empty():
-                        remaining_item = data_queue.get_nowait()
-                        if remaining_item is not None:
-                            # 5 elements to unpack now
-                            t, x_dict, e_dict, u_dict, y_dict = remaining_item
-                            self.time_var.append(t)
-                            for ch_key, val in x_dict.items(): self.state_h[ch_key].append(val)
-                            for ch_key, val in e_dict.items(): self.error_h[ch_key].append(val)
-                            for ch_key, val in u_dict.items(): self.input_h[ch_key].append(val)
-                            for ch_key, val in y_dict.items(): self.output_h[ch_key].append(val)
-                    break
-
-                # 5 elements to unpack now
-                t, x_dict, e_dict, u_dict, y_dict = item
-                self.time_var.append(t)
-                for ch_key, val in x_dict.items(): self.state_h[ch_key].append(val)
-                for ch_key, val in e_dict.items(): self.error_h[ch_key].append(val)
-                for ch_key, val in u_dict.items(): self.input_h[ch_key].append(val)
-                for ch_key, val in y_dict.items(): self.output_h[ch_key].append(val)
-
-                # Throttle plot updates for performance
-                now = time.perf_counter()
-
-                if self.plot_mode == 'realtime' and (
-                    now - last_plot_update_time >= plot_update_interval
-                    or not self.acquisition_running
-                ):
-                    self._update_plot_lqr(
-                        time_values=self.time_var,
-                        y_values=self.output_h,
-                        x_state_values=self.state_h,
-                        e_values=self.error_h,   
-                        u_values=self.input_h
-                    )
-                    last_plot_update_time = now
-
-            except queue.Empty:
-                # This keeps the loop responsive
-                time.sleep(0.01)
-                if not self.acquisition_running and data_queue.empty():
-                    break
-
-        acquisition_thread.join()
-
-        if self.plot_mode == 'end' and self.time_var:
-            self.title = f"PYDAQ - Final LQR Control (NIDAQ)"
-            self._start_updatable_plot_lqr(title_str=self.title)
-            self._update_plot_lqr(
-                time_values=self.time_var,
-                y_values=self.output_h,
-                x_state_values=self.state_h,
-                e_values=self.error_h,  
-                u_values=self.input_h
-            )
-            plt.show(block=True)
-
-        if self.save:
-            print("\n[PYDAQ] Saving data ...")
-            self._save_data(self.time_var, "time.dat")
-            self._save_data(self.state_h, "states.dat")
-            self._save_data(self.input_h, "control.dat")
-            self._save_data(self.output_h, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
-
-        if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
-            print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
-            plt.show(block=True)
-
-        return
 
     def simulate_lqr(self):
         """Executes a pure mathematical simulation of the discrete LQR."""
