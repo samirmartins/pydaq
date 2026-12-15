@@ -12,7 +12,7 @@ from ..guis.lqr_reference_widget import Select_LQR_Reference_Widget
 from .error_window_gui import Error_window
 
 from ..lqr_control import LQRControl
-from .gui_helpers import locate_directory, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo, update_lqr_plot_options
 
 class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
     def __init__(self, *args):
@@ -70,31 +70,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
             self.Ts_in.valueChanged.connect(self.auto_update_duration)
 
     def openMatricesWindow(self):
-        simulate = True if self.simulate_radio_group.checkedId() == -2 else False
-        self.Matrices = Select_LQR_Matrices_Widget(simulate=simulate)
-
-        if self.A is not None:
-            # We set the spin boxes first to trigger table resizing
-            self.Matrices.spin_states.setValue(self.n_states)
-            self.Matrices.spin_inputs.setValue(self.n_inputs)
-            
-            # Create a dictionary with current data to update the table defaults
-            current_data = {
-                'A': self.A,
-                'B': self.B,
-                'C': self.C,
-                'D': self.D,
-                'Q': self.Q,
-                'R': self.R
-            }
-            # Update the defaults in the matrix widget before showing it
-            for key, value in current_data.items():
-                if value is not None:
-                    self.Matrices.default_matrices[key] = value
-            self.Matrices.update_sizes() # Refresh tables with "cached" values
-
-        self.Matrices.dataEntered.connect(self.update_values)
-        self.Matrices.show()
+        open_lqr_matrices_window(self, Select_LQR_Matrices_Widget, True if self.simulate_radio_group.checkedId() == -2 else False)
 
     def _update_warning_label(self):
         if self.yes_rt_plot_radio.isChecked():
@@ -110,13 +86,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
 
     # --- NEW: Auto calculate session duration based on file ---
     def auto_update_duration(self):
-        if self.is_trajectory and self.yes_reference_radio.isChecked():
-            new_duration = self.trajectory_steps * self.Ts_in.value()
-            if hasattr(self, 'sesh_dur_in'):
-                # Block signals momentarily to avoid recursive loops if connected
-                self.sesh_dur_in.blockSignals(True)
-                self.sesh_dur_in.setValue(new_duration)
-                self.sesh_dur_in.blockSignals(False)
+        auto_update_lqr_duration(self)
 
     def start_func_LQR_Control(self):
         try:
@@ -297,18 +267,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
         return selected if selected else [self.available_ao_channels[0]]
 
     def update_values(self, data):
-
-        self.A = data["A"]
-        self.B = data["B"]
-        self.C = data.get("C", None)   
-        self.D = data.get("D", None)   
-        self.Q = data["Q"]
-        self.R = data["R"]
-
-        self.n_states = data["n"]
-        self.n_inputs = data["m"]
-
-        print("\n[PYDAQ] LQR matrices updated")
+        apply_lqr_matrices(self, data)
 
     def on_simulate_change(self):
         self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
@@ -375,24 +334,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
         self.RefWindow.show()
 
     def update_reference_values(self, data):
-        self.X_ref = data["X"]
-        self.U_eq = data["U"]
-        
-        # --- NEW: Capturing trajectory parameters ---
-        self.is_trajectory = data.get("is_trajectory", False)
-        self.trajectory_steps = data.get("steps", 1)
-        
-        if self.is_trajectory:
-            self.auto_update_duration()
-            
-        print(f"\n[PYDAQ] LQR Reference states updated. Trajectory mode: {self.is_trajectory}")
+        apply_lqr_reference_values(self, data)
     
     def _update_plot_options(self):
-        simulate = True if self.simulate_radio_group.checkedId() == -2 else False
-        # Show axes selection only if real-time or at-the-end plotting is selected
-        if simulate or self.yes_rt_plot_radio.isChecked() or self.yes_ate_plot_radio.isChecked():
-            self.widget_axes.show()
-            self.label_axes.show()
-        else:
-            self.widget_axes.hide()
-            self.label_axes.hide()
+        update_lqr_plot_options(self)

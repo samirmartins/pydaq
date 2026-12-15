@@ -12,7 +12,7 @@ from ..utils import *
 from ..get_model import GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
-from .gui_helpers import locate_directory, populate_nidaq_info, reload_nidaq_devices
+from .gui_helpers import locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, populate_nidaq_info, reload_nidaq_devices
 
 
 class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
@@ -81,63 +81,10 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         locate_directory(self, self.path_line_edit)
 
     def open_sig_config(self):
-        if self.inp_signal_combo.currentText() == "PRBS":
-            # Creating Instance of the config window
-            config = PRBSConfig_W()
-
-            # Setting default values
-            config.ui.prbs_bits_in.setValue(self.signal_bits)
-            config.ui.prbs_seed_in.setText(str(self.signal_seed))
-            config.ui.prbs_tb_var_in.setValue(self.signal_var_tb)
-            config.ui.prbs_seed_in.setCursorPosition(len(str(self.signal_seed)))
-
-            # Executing the config window
-            config.exec()
-
-            # Fetching data
-            self.signal_bits = config.ui.prbs_bits_in.value()
-            self.signal_seed = int(config.ui.prbs_seed_in.text())
-            self.signal_var_tb = config.ui.prbs_tb_var_in.value()
+        open_prbs_config_dialog(self, PRBSConfig_W)
 
     def open_sysident_config(self):
-        # Creating Instance of the config window
-        config = SysIdentConfig_W()
-
-        # Setting default values
-        config.ui.degree_sysid_in.setValue(self.degree)
-        config.ui.out_lag_sysid_in.setValue(self.out_lag)
-        config.ui.inp_lag_sysid_in.setValue(self.inp_lag)
-        config.ui.num_inf_value_sysid_in.setValue(self.num_info_val)
-        config.ui.esti_sysid_in.addItems(list(self.estimators_handle_dict.keys()))
-
-        # Handling the default value for radio button
-        if self.ext_lsq:
-            config.ui.true_ext_lsq.setChecked(True)
-        else:
-            config.ui.false_ext_lsq.setChecked(True)
-
-        config.ui.perc_data_val_in.setValue(self.perc_value)
-
-        # Handling the past estimator value
-        for key_d, value_d in self.estimators_handle_dict.items():
-            if value_d == self.estimator:
-                config.ui.esti_sysid_in.setCurrentText(key_d)
-
-        # Executing the config window
-        config.exec()
-
-        # Fetching the data from the popup to the main widget
-        self.degree = config.ui.degree_sysid_in.value()
-        self.out_lag = config.ui.out_lag_sysid_in.value()
-        self.inp_lag = config.ui.inp_lag_sysid_in.value()
-        self.num_info_val = config.ui.num_inf_value_sysid_in.value()
-        self.estimator = self.estimators_handle_dict[
-            config.ui.esti_sysid_in.currentText()
-        ]
-        self.ext_lsq = (
-            True if config.ui.extended_lsq_radio_group.checkedId() == -2 else False
-        )
-        self.perc_value = config.ui.perc_data_val_in.value()
+        open_sysident_config_dialog(self, SysIdentConfig_W)
 
     def start_func_get_model(self):  # Start getting model
 

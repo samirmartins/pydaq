@@ -13,7 +13,7 @@ from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
-from .gui_helpers import locate_directory, update_com_ports_combo
+from .gui_helpers import apply_pid_values, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
 
 class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     def __init__(self, *args):
@@ -55,25 +55,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
 
 # Condiction to show the line edit equation and unit
     def on_unit_change(self):
-        selected_unit = self.comboBox_setpoint.currentText()
-        if selected_unit == 'Other':
-            self.widget_unit.show()
-            self.label_unit.show()
-            self.label_equation.show()
-            self.widget_equation.show()
-            self.label_i_equation.show()
-        elif selected_unit == 'Voltage (V)':
-            self.widget_unit.hide()
-            self.label_unit.hide()
-            self.label_equation.hide()
-            self.widget_equation.hide()
-            self.label_i_equation.hide()
-        else:
-            self.widget_unit.hide()
-            self.label_unit.hide()
-            self.label_equation.show()
-            self.widget_equation.show()
-            self.label_i_equation.show()
+        update_pid_unit_visibility(self)
 
     def on_simulate_change(self):
         self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
@@ -104,23 +86,10 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
 
 # Enable the pid parameters inputs 
     def on_type_combo_changed(self, index):
-        if index == 0:  
-            self.enable_pid_parameters(True, False, False)
-        elif index == 1:  
-            self.enable_pid_parameters(True, True, False)
-        elif index == 2: 
-            self.enable_pid_parameters(True, False, True)
-        elif index == 3:  
-            self.enable_pid_parameters(True, True, True)
+        update_pid_type_fields(self, index)
 
     def enable_pid_parameters(self, kp_enabled, ki_enabled, kd_enabled):
-        self.doubleSpinBox_kp.setEnabled(kp_enabled)
-        self.doubleSpinBox_ki.setEnabled(ki_enabled)
-        self.doubleSpinBox_kd.setEnabled(kd_enabled)
-        if ki_enabled == False:
-            self.doubleSpinBox_ki.setValue(0)
-        if kd_enabled == False:
-            self.doubleSpinBox_kd.setValue(0)
+        set_pid_parameter_fields_enabled(self, kp_enabled, ki_enabled, kd_enabled)
 
 # Method to create a image and show the pid equation
     def show_pid_equation(self):
@@ -249,12 +218,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         locate_directory(self, self.path_line_edit)
 
     def update_values(self, value1, value2, value3, value4, value5):
-        # Sets the values in the corresponding QDoubleSpinBox
-        self.doubleSpinBox_kp.setValue(value1)
-        self.doubleSpinBox_ki.setValue(value2)
-        self.doubleSpinBox_kd.setValue(value3)
-        self.comboBox_type.setCurrentIndex(value4)
-        self.doubleSpinBox_setpoint.setValue(value5)
+        apply_pid_values(self, value1, value2, value3, value4, value5)
 
     def getunit(self):
         if self.comboBox_setpoint.currentIndex() != 2:
