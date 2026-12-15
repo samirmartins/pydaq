@@ -30,7 +30,6 @@ def test_gain_matches_riccati_solution(tmp_path):
     assert np.all(np.abs(np.linalg.eigvals(A - B @ control.K)) < 1)
 
 
-@pytest.mark.xfail(strict=True, reason="B3: see bugs_para_corrigir.md")
 def test_gain_from_python_lists(tmp_path):
     control = lqr(tmp_path)
     control.A, control.B, control.Q, control.R = A.tolist(), B.tolist(), [[1, 0], [0, 1]], [[1]]

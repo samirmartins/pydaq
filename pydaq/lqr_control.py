@@ -121,8 +121,8 @@ class LQRControl(Base):
             P = solve_discrete_are(A, B, Q, R)
 
             self.K = np.linalg.solve(
-                self.B.T @ P @ self.B + self.R,
-                self.B.T @ P @ self.A
+                B.T @ P @ B + R,
+                B.T @ P @ A
             )
 
             print(f"\n[PYDAQ] LQR Gain K calculated: {self.K}")
