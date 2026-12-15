@@ -214,9 +214,9 @@ class Base:
         Handles multi-channel dicts (saves as matrices) and lists (saves as 1D arrays).
         Outputs a space-separated .dat file containing only numerical values.
         """
+        full_path = os.path.join(self.path, name)
         try:
             os.makedirs(self.path, exist_ok=True)
-            full_path = os.path.join(self.path, name)
             
             with open(full_path, "w") as file:
                 # Handle dictionaries (Matrices: multiple columns separated by space)
