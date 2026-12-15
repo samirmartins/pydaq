@@ -163,8 +163,8 @@ def apply_filter_config(widget, data):
     widget.fc2_iir = float(data["Fc2_iir"])
     widget.design_iir = data["design_iir"]
     widget.type_irr = data["type_iir"]
-    widget.rp = int(data["rp"])
-    widget.rs = int(data["rs"])
+    widget.rp = float(data["rp"])
+    widget.rs = float(data["rs"])
 
 
 def plot_frequency_response(widget, use_selected_channels_for_iir=True):

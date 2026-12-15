@@ -212,7 +212,7 @@ class ExperimentWorker(QObject):
 class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Window,Base):
     send_values=Signal(str,float)
     def __init__(self,*args):
-        super().__init__();self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self.worker=None;self.thread=None;self.last_result=None;self._incoming={};self._make_plots();self._connect();self.refresh_ports();self._recalculate()
+        super().__init__();self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self.worker=None;self.thread=None;self.last_result=None;self._close_requested=False;self._incoming={};self._make_plots();self._connect();self.refresh_ports();self._recalculate()
         self.timer=QTimer(self);self.timer.timeout.connect(self._draw);self.timer.start(100)
     def _make_plots(self):
         self.fig_prbs=Figure(figsize=(7,5),facecolor='#404040');self.canvas_prbs=FigureCanvas(self.fig_prbs);self.prbs_plot_layout.addWidget(self.canvas_prbs);self.ax_prbs=self.fig_prbs.add_subplot(111)
@@ -265,7 +265,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         try:cfg=self._cfg()
         except Exception as exc:QMessageBox.warning(self,'Invalid configuration',str(exc));return
         for k in self.plot_data:self.plot_data[k]=[]
-        self.worker=ExperimentWorker(cfg);self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self._state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.collection_sample.connect(self._col_sample);self.worker.control_sample.connect(self._ctl_sample);self.worker.designed.connect(self._designed);self.worker.error.connect(self._worker_error);self.worker.finished.connect(self._finished);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self.thread.deleteLater)
+        self.worker=ExperimentWorker(cfg);self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self._state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.collection_sample.connect(self._col_sample);self.worker.control_sample.connect(self._ctl_sample);self.worker.designed.connect(self._designed);self.worker.error.connect(self._worker_error);self.worker.finished.connect(self._finished);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater)
         self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.thread.start()
     @Slot()
     def stop_cycle(self):
@@ -293,8 +293,15 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
 
     @Slot(object)
     def _finished(self,result):
-        self.last_result=result;self.button_start.setEnabled(True);self.button_stop.setEnabled(False);self.worker=None;self.thread=None
+        self.last_result=result;self.button_start.setEnabled(True);self.button_stop.setEnabled(False)
         if self.check_save.isChecked() and self.edit_path.text().strip():self.save_data(self.edit_path.text().strip())
+
+    @Slot()
+    def _thread_finished(self):
+        self.worker=None
+        self.thread=None
+        if self._close_requested:
+            QTimer.singleShot(0,self.close)
     def _draw(self):
         self.ax_prbs.clear();self._style_axes([self.ax_prbs]);self.ax_prbs.plot(self.plot_data['tc'],self.plot_data['uc'],label='Input u',color='#33aaff');self.ax_prbs.plot(self.plot_data['tc'],self.plot_data['yc'],label='Output y',color='#ff5555');self.ax_prbs.set_xlabel('Time (s)');self.ax_prbs.set_ylabel('Voltage (V)');self.ax_prbs.legend();self.canvas_prbs.draw_idle()
         self.ax_y.clear();self.ax_u.clear();self.ax_pwm.clear();self._style_axes([self.ax_y,self.ax_u,self.ax_pwm]);self.ax_y.plot(self.plot_data['tt'],self.plot_data['rr'],label='Reference',color='#66ff66');self.ax_y.plot(self.plot_data['tt'],self.plot_data['yt'],label='Measurement',color='#ff5555');self.ax_y.legend();self.ax_y.set_ylabel('Voltage (V)');control_lines=self.ax_u.plot(self.plot_data['tt'],self.plot_data['ut'],label='Control u',color='#33aaff',linewidth=1.5);pwm_lines=self.ax_pwm.step(self.plot_data['tt'],self.plot_data['pwm'],where='post',label='PWM',color='#ffb347',linewidth=0.8,alpha=0.85);legend=self.ax_u.legend(control_lines+pwm_lines,[line.get_label() for line in control_lines+pwm_lines],loc='upper center',bbox_to_anchor=(0.5,1.02),ncol=2,framealpha=0.9);legend.set_zorder(1000);self.ax_u.set_xlabel('Time (s)');self.ax_u.set_ylabel('Control u (V)');self.ax_pwm.yaxis.set_label_position('right');self.ax_pwm.yaxis.tick_right();self.ax_pwm.set_ylabel('PWM',color='#ffb347',labelpad=12);self.ax_pwm.set_ylim(-5,260);self.ax_pwm.set_yticks([0,64,128,192,255]);self.ax_pwm.tick_params(axis='y',colors='#ffb347',pad=4);self.canvas_ctl.draw_idle()
@@ -325,7 +332,14 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         self.spin_l.setValue(int(l));self._recalculate()
     def closeEvent(self,event):
         if self.thread and self.thread.isRunning():
-            ans=QMessageBox.question(self,'Stop experiment','Stop the active experiment and close?',QMessageBox.Yes|QMessageBox.No,QMessageBox.No)
-            if ans==QMessageBox.No:event.ignore();return
-            self.stop_cycle();self.thread.wait(3000)
+            if not self._close_requested:
+                ans=QMessageBox.question(self,'Stop experiment','Stop the active experiment and close?',QMessageBox.Yes|QMessageBox.No,QMessageBox.No)
+                if ans==QMessageBox.No:event.ignore();return
+                self._close_requested=True
+                self.button_close.setEnabled(False)
+                self.button_start.setEnabled(False)
+                self.stop_cycle()
+            event.ignore()
+            return
+        self.timer.stop()
         event.accept()
