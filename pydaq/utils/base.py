@@ -3,7 +3,6 @@ import matplotlib.pyplot as plt
 import serial
 import serial.tools.list_ports
 import warnings
-from ..guis.error_window_gui import Error_window
 
 try:
     import nidaqmx
@@ -20,21 +19,6 @@ except (ImportError, OSError, Exception):
         DIFF = "Diff"
         RSE = "RSE"
         NRSE = "NRSE"
-
-from PySide6.QtWidgets import QLineEdit
-from PySide6.QtCore import Signal, Qt
-
-class ClickableLineEdit(QLineEdit):
-    """
-    Custom QLineEdit that emits a signal when clicked, 
-    used to trigger ComboBox menus in PYDAQ.
-    """
-    clicked = Signal()
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self.clicked.emit()
-        super().mousePressEvent(event)
 
 class Base:
     """
@@ -457,6 +441,7 @@ class Base:
     # NEW: Added method to trigger the dimension error window
     def _dim_error(self, message="Dimension mismatch error!"):
         """Generic dimension error window"""
+        from ..guis.error_window_gui import Error_window
 
         error_w = Error_window()
         error_w.ui.confirm.setText(message)
@@ -465,6 +450,8 @@ class Base:
     def _check_nidaq_availability(self):
         """Checks if NIDAQ drivers are installed and loaded."""
         if not NIDAQ_AVAILABLE:
+            from ..guis.error_window_gui import Error_window
+
             error_w = Error_window()
             error_w.ui.confirm.setText("[PYDAQ] NI-DAQmx drivers not found! Please install NI-MAX.")
             error_w.exec()

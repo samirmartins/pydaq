@@ -46,3 +46,13 @@ def test_prbs_final_fits_the_experiment(cycles):
     out = signal.prbs_final(cycles=cycles, ao_max=3.3)
     assert len(out) == cycles and set(out) <= {0, 3.3}
     assert out == [3.3 * signal.sinal_prbs[i % 15] for i in range(cycles)]
+
+
+def test_prbs_elements_are_ints_with_exact_sequence():
+    seq_3 = Signal(3, prbs_seed=1).sinal_prbs
+    assert all(type(bit) is int for bit in seq_3)
+    assert seq_3 == [1, 1, 0, 1, 0, 0, 0]
+
+    seq_4_even = Signal(4, prbs_seed=0).sinal_prbs
+    assert all(type(bit) is int for bit in seq_4_even)
+    assert seq_4_even == [0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0]

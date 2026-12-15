@@ -6,7 +6,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QIcon
 
 from .error_window_gui import Error_window
-from pydaq.utils.signals import GuiSignals
+from .gui_helpers import GuiSignals
 
 class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
 

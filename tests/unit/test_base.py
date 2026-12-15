@@ -4,8 +4,9 @@ import sys
 import numpy as np
 import pytest
 
+from pydaq.guis.gui_helpers import ClickableLineEdit
 from pydaq.utils import base as base_module
-from pydaq.utils.base import Base, ClickableLineEdit
+from pydaq.utils.base import Base
 
 
 @pytest.fixture
@@ -179,3 +180,21 @@ def test_import_without_the_driver(monkeypatch):
     spec.loader.exec_module(module)
     assert not module.NIDAQ_AVAILABLE and module.nidaqmx is None
     assert module.TerminalConfiguration.RSE == "RSE"
+
+
+def test_utils_import_without_pyside6(monkeypatch):
+    """Core utility modules must not require PySide6 at import time."""
+    from pydaq.utils import signals as signals_module
+
+    for name in list(sys.modules):
+        if name == "PySide6" or name.startswith("PySide6."):
+            monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.setitem(sys.modules, "PySide6", None)
+
+    for label, mod_file in [
+        ("pydaq.utils._no_qt_base", base_module.__file__),
+        ("pydaq.utils._no_qt_signals", signals_module.__file__),
+    ]:
+        spec = importlib.util.spec_from_file_location(label, mod_file)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)

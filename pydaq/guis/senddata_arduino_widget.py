@@ -5,12 +5,11 @@ import serial.tools.list_ports
 import numpy as np
 
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.signals import GuiSignals
 from ..uis.ui_PyDAQ_send_data_Arduino_widget import Ui_Arduino_SendData_W
 from .error_window_gui import Error_window
 
 from ..send_data import SendData
-from .gui_helpers import locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import GuiSignals, locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
 
 
 class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):

@@ -52,7 +52,7 @@ Install PYDAQ with `pip`:
 pip install pydaq
 ```
 
-Main dependencies include `numpy`, `scipy`, `matplotlib`, `pyserial`, `nidaqmx`, `PySide6`, `sysidentpy`, `bitarray`, and `packaging`. Specific dependency versions are defined in the project configuration files.
+Main dependencies include `numpy`, `scipy`, `matplotlib`, `pyserial`, `nidaqmx`, `PySide6-Essentials`, `sysidentpy`, and `pyncbt`. Specific dependency versions are defined in the project configuration files.
 
 **Hardware notes:**
 

@@ -6,7 +6,6 @@ from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QAction
 from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
 
-from pydaq.utils.signals import GuiSignals
 from scipy.signal import firwin
 
 from ..uis.ui_PyDAQ_get_data_NIDAQ_widget import Ui_NIDAQ_GetData_W
@@ -15,7 +14,7 @@ from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 from ..get_data import GetData
 
 from scipy.signal import butter, firwin, cheby1, cheby2, ellip
-from .gui_helpers import apply_filter_config, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import GuiSignals, apply_filter_config, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
 
 class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def __init__(self, *args):

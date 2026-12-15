@@ -6,7 +6,7 @@ from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, Sy
 from PySide6.QtWidgets import QWidget
 
 
-from pydaq.utils.signals import GuiSignals
+from .gui_helpers import GuiSignals
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QIcon
 
