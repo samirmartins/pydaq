@@ -261,7 +261,9 @@ def open_prbs_config_dialog(widget, dialog_cls):
         config.exec()
 
         widget.signal_bits = config.ui.prbs_bits_in.value()
-        widget.signal_seed = int(config.ui.prbs_seed_in.text())
+        seed_text = config.ui.prbs_seed_in.text().strip()
+        if seed_text:
+            widget.signal_seed = int(seed_text)
         widget.signal_var_tb = config.ui.prbs_tb_var_in.value()
 
 

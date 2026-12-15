@@ -211,7 +211,6 @@ def test_signal_settings_dialog(make, monkeypatch, board):
     assert (widget.signal_bits, widget.signal_seed, widget.signal_var_tb) == (9, 111, 3)
 
 
-@pytest.mark.xfail(strict=True, reason="B22: see bugs_para_corrigir.md")
 @pytest.mark.parametrize("board", GETMODEL)
 def test_emptied_seed_keeps_the_previous_one(make, monkeypatch, qtbot, board):
     widget = make(GETMODEL, board)
