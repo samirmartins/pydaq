@@ -26,7 +26,7 @@ class Worker(QObject):
   if not np.all(np.isfinite(b)) or not np.all(np.isfinite(a)):raise ValueError('Simulated plant coefficients must be finite numbers.')
   b=np.trim_zeros(b,'b');a=np.trim_zeros(a,'b')
   if b.size==0 or np.all(b==0) or a.size==0 or a[0]==0:raise ValueError('Invalid simulated plant: numerator and denominator must be non-zero q^-1 coefficient vectors.')
-  a=a/a[0];b=b/a[0];poles=np.roots(a) if len(a)>1 else np.array([])
+  a0=a[0];a=a/a0;b=b/a0;poles=np.roots(a) if len(a)>1 else np.array([])
   if poles.size and np.any(np.abs(poles)>=1.0):raise ValueError('The selected discrete-time simulated plant is unstable (a pole is on or outside the unit circle). Check the denominator coefficients.')
   return [b,a,np.zeros(max(len(a),len(b))-1,dtype=float)]
  def simstep(self,u,s):
@@ -41,7 +41,7 @@ class Worker(QObject):
   try:
    c=self.c;simstate=self.sim() if c['simulate'] else None
    if not c['simulate']:
-    ao=nidaqmx.Task();ai=nidaqmx.Task();ao.ao_channels.add_ao_voltage_chan(c['ao'],min_val=c['umin'],max_val=c['umax']);ai.ai_channels.add_ai_voltage_chan(c['ai'],terminal_config={'Diff':TerminalConfiguration.DIFFERENTIAL,'RSE':TerminalConfiguration.RSE,'NRSE':TerminalConfiguration.NRSE}[c['terminal']]);ao.write(SAFE)
+    ao=nidaqmx.Task();ai=nidaqmx.Task();ao.ao_channels.add_ao_voltage_chan(c['ao'],min_val=c['umin'],max_val=c['umax']);ai.ai_channels.add_ai_voltage_chan(c['ai'],terminal_config={'Diff':TerminalConfiguration.DIFF,'RSE':TerminalConfiguration.RSE,'NRSE':TerminalConfiguration.NRSE}[c['terminal']]);ao.write(SAFE)
    self.state.emit('COLLECTING');g=PydaqSignal(c['bits'],c['seed'],c['tb']);p=np.asarray(g.prbs_final(cycles=c['cycles'],ao_max=c['vmax']-c['vmin'])).ravel();p=np.resize(p,c['cycles'])+c['vmin'];start=time.perf_counter()
    for k,u in enumerate(p):
     if self.stop.is_set():raise RuntimeError('Stopped')
