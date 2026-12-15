@@ -56,3 +56,10 @@ def test_prbs_elements_are_ints_with_exact_sequence():
     seq_4_even = Signal(4, prbs_seed=0).sinal_prbs
     assert all(type(bit) is int for bit in seq_4_even)
     assert seq_4_even == [0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0]
+
+
+def test_prbs_final_respects_ao_min():
+    signal = Signal(4, 7)
+    out = signal.prbs_final(cycles=20, ao_max=4.0, ao_min=1.0)
+    assert len(out) == 20 and set(out) == {1.0, 4.0}
+    assert out == [4.0 if signal.sinal_prbs[i % 15] else 1.0 for i in range(20)]

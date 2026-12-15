@@ -140,7 +140,6 @@ def test_spectrum_magnitudes(tab, board, kind):
         np.testing.assert_allclose(axis.lines[0].get_ydata(), magnitude, rtol=1e-4, atol=1e-4)
 
 
-@pytest.mark.xfail(strict=True, reason="B36: see bugs_para_corrigir.md")
 @pytest.mark.parametrize("kind", ["FIR", "IIR"])
 @pytest.mark.parametrize("board", TABS)
 def test_spectrum_frequencies(tab, board, kind):
