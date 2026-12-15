@@ -33,13 +33,21 @@ def test_open_loop_simulation_matches_analytic_step():
     np.testing.assert_allclose(pid.feedback_voltages, 5 * (1 - np.exp(-0.2 * t)), rtol=1e-6)
 
 
-@pytest.mark.xfail(strict=True, reason="B10: see bugs_para_corrigir.md")
 def test_open_loop_simulation_with_numerator_gain():
     pid = PIDControl(0, 0, 0, numerator="2", denominator="s+1", period=0.5)
     pid.disturbe = -1
     _simulate(pid, 20)
     t = np.arange(20) * 0.5
     np.testing.assert_allclose(pid.feedback_voltages, 2 * (1 - np.exp(-t)), rtol=1e-6)
+
+
+def test_open_loop_simulation_second_order_plant():
+    pid = PIDControl(0, 0, 0, numerator="2", denominator="s**2+3*s+2", period=0.25)
+    pid.disturbe = -1
+    _simulate(pid, 20)
+    t = np.arange(20) * 0.25
+    expected = 1 - 2 * np.exp(-t) + np.exp(-2 * t)
+    np.testing.assert_allclose(pid.feedback_voltages, expected, rtol=1e-5, atol=1e-6)
 
 
 def test_closed_loop_reaches_setpoint():
