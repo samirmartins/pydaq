@@ -109,3 +109,36 @@ def test_dimension_errors(errors, a, b, message):
     control.A, control.B = a, b
     control.channels, control.ao_channels = ["a0", "a1"], ["d9"]
     assert control._check_lqr_dimensions() is False and message in errors[0]
+
+
+def test_single_state_1d_trajectory_and_independent_u_eq(tmp_path, load):
+    """1D trajectory for n=1 state must not crash and u_eq=None must not zero x_ref (B63)."""
+    control = lqr(
+        tmp_path,
+        A=np.array([[0.8]]),
+        B=np.array([[0.2]]),
+        Q=np.array([[1.0]]),
+        R=np.array([[1.0]]),
+        use_reference=True,
+        x_ref=[1.0, 2.0, 3.0],
+        u_eq=None,
+        session_duration=0.2,
+    )
+    control.simulate_lqr()
+    # At step 0, x=0 and x_ref=1.0 -> e = x - x_ref = -1.0 (not 0.0!)
+    assert load("error.dat")[0] == pytest.approx(-1.0)
+    assert len(load("time.dat")) == 3
+
+
+def test_failed_gain_fallback_matches_matrix_shape_in_simulate(tmp_path, load):
+    """Fallback K must have shape (n_inputs, n_states) so multi-state simulate_lqr does not crash (B64)."""
+    control = lqr(
+        tmp_path,
+        A=np.array([[2.0, 0.0], [0.0, 2.0]]),
+        B=np.zeros((2, 1)),
+        session_duration=0.2,
+    )
+    with pytest.warns(UserWarning, match="Failed to calculate LQR gain"):
+        control.simulate_lqr()
+    assert control.K.shape == (1, 2)
+    assert len(load("time.dat")) == 3

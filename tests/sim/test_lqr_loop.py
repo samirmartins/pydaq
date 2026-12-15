@@ -136,3 +136,23 @@ def test_lqr_loop_emits_no_scalar_conversion_deprecation(lqr, board):
         warnings.simplefilter("always", DeprecationWarning)
         run(control, board)
     assert not [w for w in caught if issubclass(w.category, DeprecationWarning)]
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_hardware_output_y_uses_saturated_u(lqr, arduino, nidaq, board):
+    """y = Cx + Du must use saturated u in [0, 5] V when D != 0 (B65)."""
+    from fakes import constant
+
+    arduino.plant = nidaq.plant = constant(ch0=0.0)
+    control = lqr(
+        board,
+        C=np.array([[0.0]]),
+        D=np.array([[1.0]]),
+        use_reference=True,
+        x_ref=np.array([[50.0]]),
+        u_eq=np.array([[0.0]]),
+        session_duration=0.2,
+        save=False,
+    )
+    run(control, board)
+    assert control.output_h["y1"][0] == pytest.approx(5.0)
