@@ -281,19 +281,7 @@ def test_missing_path_is_reported(make, arduino, nidaq, errors, captured_model, 
     assert "Missing configuration" in errors[0] and nothing_ran(arduino, nidaq)
 
 
-UNBOUND_WARNINGS = pytest.mark.xfail(strict=True, reason="B21: see bugs_para_corrigir.md")
-
-
-@pytest.mark.parametrize(
-    "table",
-    [
-        GETDATA,
-        pytest.param(SENDDATA, marks=UNBOUND_WARNINGS),
-        pytest.param(STEP, marks=UNBOUND_WARNINGS),
-        pytest.param(GETMODEL, marks=UNBOUND_WARNINGS),
-    ],
-    ids=FOUR_IDS,
-)
+@pytest.mark.parametrize("table", [GETDATA, SENDDATA, STEP, GETMODEL], ids=FOUR_IDS)
 def test_missing_driver_is_reported(make, monkeypatch, qtbot, arduino, nidaq, errors, table):
     widget = make(table, "nidaq")
     module = __import__(table["nidaq"].__module__, fromlist=["x"])

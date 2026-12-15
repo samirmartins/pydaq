@@ -100,7 +100,6 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             s.error_path = False
 
         except BaseException as e:
-            import warnings
             err_msg = str(e)
             if err_msg: 
                 warnings.warn(err_msg)

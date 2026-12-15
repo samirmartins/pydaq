@@ -194,7 +194,6 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
 
         except BaseException as e:
             # Standardized GUI Error Window
-            import warnings
             err_msg = str(e)
             if err_msg: 
                 warnings.warn(err_msg)
