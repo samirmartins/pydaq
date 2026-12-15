@@ -334,8 +334,8 @@ class DataDrivenControl(Base):
         rho=None,
         beta=None,
         setpoint=0.0,
-        numerator='1',
-        denominator='s+0.2',
+        numerator=None,
+        denominator=None,
         calibration_equation_vu=None,
         calibration_equation_uv=None,
         unit='Voltage (V)',
@@ -347,8 +347,8 @@ class DataDrivenControl(Base):
         self.beta = beta
 
         self.setpoint = float(setpoint)
-        self.numerator = numerator
-        self.denominator = denominator
+        self.numerator = [0.0, 0.2] if numerator is None else numerator
+        self.denominator = [1.0, -0.8] if denominator is None else denominator
         self.calibration_equation_vu = calibration_equation_vu
         self.calibration_equation_uv = calibration_equation_uv
         self.unit = unit
@@ -785,6 +785,8 @@ class DataDrivenControl(Base):
             self.den_discrete = np.asarray(self.denominator, dtype=float).flatten()
 
         # Normaliza para que den[0] = 1
+        if self.num_discrete.size == 0 or self.den_discrete.size == 0:
+            raise ValueError("[PYDAQ] Numerator and denominator cannot be empty.")
         if np.isclose(self.den_discrete[0], 0.0):
             raise ValueError("[PYDAQ] First denominator coefficient cannot be zero.")
         self.num_discrete = self.num_discrete / self.den_discrete[0]

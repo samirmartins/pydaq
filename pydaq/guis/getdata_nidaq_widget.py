@@ -184,6 +184,13 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                     elif window_fir == 'Gauss':
                         window_fir == 'gauss'
                         
+                    if type_fir in ['highpass', 'bandstop'] and numtaps_fir % 2 == 0:
+                        warnings.warn(
+                            f"[PYDAQ] FIR {type_fir} filter requires an odd order; "
+                            f"adjusting order from {numtaps_fir} to {numtaps_fir + 1}."
+                        )
+                        numtaps_fir += 1
+
                     if type_fir == 'bandstop':
                         fc1 = self.fc1
                         fc2 = self.fc2
@@ -208,18 +215,22 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                     type_iir = self.type_irr
                     rp = self.rp 
                     rs = self.rs
+                    if type_iir in ['bandpass', 'bandstop']:
+                        wn_iir = [self.fc1_iir / (0.5 * fs), self.fc2_iir / (0.5 * fs)]
+                    else:
+                        wn_iir = fc_iir / (0.5 * fs)
                     
                     if window_iir == 'Chebyshev Type I':
-                        self.b, self.a = cheby1(numtaps_iir, rp, fc_iir/(0.5*fs), btype=type_iir)
+                        self.b, self.a = cheby1(numtaps_iir, rp, wn_iir, btype=type_iir)
                         
                     elif window_iir == 'Chebyshev Type II':
-                        self.b, self.a = cheby2(numtaps_iir, rs, fc_iir/(0.5*fs), btype=type_iir)
+                        self.b, self.a = cheby2(numtaps_iir, rs, wn_iir, btype=type_iir)
                         
                     elif window_iir == 'Butterworth':
-                        self.b, self.a = butter(numtaps_iir, fc_iir/(0.5*fs), btype=type_iir)
+                        self.b, self.a = butter(numtaps_iir, wn_iir, btype=type_iir)
                         
                     elif window_iir == 'Elliptic':
-                        self.b, self.a = ellip(numtaps_iir, rp, rs, fc_iir/(0.5*fs), btype=type_iir)
+                        self.b, self.a = ellip(numtaps_iir, rp, rs, wn_iir, btype=type_iir)
                     g.get_data_nidaq(filter_coefs=(self.b, self.a))
                     self.signals.returned.emit(g)
                     self.frequency_response()
