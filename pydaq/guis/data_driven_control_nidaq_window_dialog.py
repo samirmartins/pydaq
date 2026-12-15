@@ -178,7 +178,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  def worker_error(self,e):QMessageBox.critical(self,'NI-DAQ',e)
  def state(self,s):self.label_state.setText(s);self.tabs.setCurrentWidget(self.tab_prbs if s=='COLLECTING' else self.tab_ncbt if s=='DESIGNING' else self.tab_control)
  def sample(self,v):k,n,t,u,y=v;self.dp['tc'].append(t);self.dp['uc'].append(u);self.dp['yc'].append(y)
- def control(self,v):k,n,t,r,y,u,o=v;self.dp['tt'].append(t);self.dp['rr'].append(r);self.dp['yt'].append(y);self.dp['ut'].append(u);self.label_current.setText(f'{y:.4f} V');self.label_action.setText(f'{u:.4f} V');self.label_overruns.setText(str(o))
+ def control(self,v):k,n,t,r,y,u,o=v;self.dp['tt'].append(t);self.dp['rr'].append(r);self.dp['yt'].append(y);self.dp['ut'].append(u);self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_overruns.setText(str(o))
  def stop(self):
   if self.worker:self.worker.halt()
  def done(self,r):self.result=r;self.button_start.setEnabled(True);self.button_stop.setEnabled(False)
