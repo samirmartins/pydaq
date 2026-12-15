@@ -124,3 +124,15 @@ def test_closing_the_plot_stops_control(lqr, monkeypatch, board):
     monkeypatch.setattr(control, "_update_plot_lqr", lambda *a, **k: control._on_plot_close(None))
     run(control, board)
     assert control.plot_closed_by_user and len(control.time_var) < 10001
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_lqr_loop_emits_no_scalar_conversion_deprecation(lqr, board):
+    """Extracting scalar control outputs must not trigger NumPy 2.x DeprecationWarning (B62)."""
+    import warnings
+
+    control = lqr(board, session_duration=0.3, save=False)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", DeprecationWarning)
+        run(control, board)
+    assert not [w for w in caught if issubclass(w.category, DeprecationWarning)]

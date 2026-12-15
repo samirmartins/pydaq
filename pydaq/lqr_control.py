@@ -232,7 +232,7 @@ class LQRControl(Base):
                     msg_parts = []
 
                     for i, ch in enumerate(self.ao_channels):
-                        u_val = np.clip(float(u[i]), 0, 5)
+                        u_val = np.clip(float(u.flat[i]), 0, 5)
                         u_to_plot.append(u_val)
 
                         duty = int((u_val / 5.0) * 255)
@@ -478,7 +478,7 @@ class LQRControl(Base):
                 
                 y = C_mat @ x + D_mat @ u
 
-                u_out = [np.clip(float(u[i]), 0, 5) for i in range(n_ao)]
+                u_out = [np.clip(float(u.flat[i]), 0, 5) for i in range(n_ao)]
                 task_ao.write(u_out if n_ao > 1 else u_out[0])
 
                 time_now = time.perf_counter() - st_worker
