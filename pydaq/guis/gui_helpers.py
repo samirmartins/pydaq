@@ -196,7 +196,7 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True):
     else:
         signal.freqz(widget.b, widget.a, worN=None, fs=fs)
 
-    dt = 1 / (fs * 2.5)
+    dt = 1 / fs
     channels_selected = widget.get_selected_channels() if (is_fir or use_selected_channels_for_iir) else None
 
     for i in range(num_channels):

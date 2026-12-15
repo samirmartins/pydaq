@@ -526,7 +526,9 @@ class GetModel(Base):
         self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
 
         signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
-        signal_finale = signal_generator.prbs_final(cycles=self.cycles, ao_max=self.ao_max)
+        signal_finale = signal_generator.prbs_final(
+            cycles=self.cycles, ao_max=self.ao_max, ao_min=self.ao_min
+        )
         
         # Convert Volts (ao_max/ao_min) to PWM Duty Cycle (0-255) for the unified firmware
         sent_data_bytes = [str(int((v / 5.0) * 255)) for v in signal_finale]
@@ -593,10 +595,10 @@ class GetModel(Base):
 
         basis_function = Polynomial(degree=self.degree)
 
-        if self.ext_lsq:
-            self.estimator = LeastSquares(unbiased=True)
-        elif self.estimator is None or isinstance(self.estimator, str):
-            self.estimator = LeastSquares(unbiased=False)
+        if self.estimator is None or isinstance(self.estimator, str):
+            self.estimator = LeastSquares(unbiased=bool(self.ext_lsq))
+        elif isinstance(self.estimator, LeastSquares):
+            self.estimator.unbiased = bool(self.ext_lsq)
 
         model = FROLS(
             order_selection=True,
@@ -689,7 +691,9 @@ class GetModel(Base):
         self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
 
         signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
-        signal_finale = signal_generator.prbs_final(cycles=self.cycles, ao_max=self.ao_max)
+        signal_finale = signal_generator.prbs_final(
+            cycles=self.cycles, ao_max=self.ao_max, ao_min=self.ao_min
+        )
         
         self.title = f"PYDAQ - Data Collection for Model (NIDAQ)"
         self._orchestrate_acquisition(self._acquisition_worker_nidaq, (signal_finale,))
@@ -745,10 +749,10 @@ class GetModel(Base):
 
         basis_function = Polynomial(degree=self.degree)
 
-        if self.ext_lsq:
-            self.estimator = LeastSquares(unbiased=True)
-        elif self.estimator is None or isinstance(self.estimator, str):
-            self.estimator = LeastSquares(unbiased=False)
+        if self.estimator is None or isinstance(self.estimator, str):
+            self.estimator = LeastSquares(unbiased=bool(self.ext_lsq))
+        elif isinstance(self.estimator, LeastSquares):
+            self.estimator.unbiased = bool(self.ext_lsq)
 
         model = FROLS(
             order_selection=True,

@@ -139,3 +139,20 @@ def test_nidaq_without_driver(model, no_nidaq, errors, nidaq):
 def test_default_channels():
     assert GetModel(device="Arduino").channels == ["A0"]
     assert GetModel().ao_channels == ["ao0"]
+
+
+def test_prbs_uses_ao_min(model, nidaq):
+    """PRBS excitation must oscillate between ao_min and ao_max, never 0 when ao_min > 0 (B51)."""
+    obj = model("nidaq", ao_min=1.0, ao_max=4.0)
+    run(obj, "nidaq")
+    assert set(nidaq.written[:-1]) == {1.0, 4.0}
+
+
+def test_custom_estimator_is_not_overwritten_when_ext_lsq_true(model):
+    """Passing a custom estimator with ext_lsq=True must preserve it instead of replacing with LeastSquares (B52)."""
+    from sysidentpy.parameter_estimation import RidgeRegression
+
+    custom = RidgeRegression()
+    obj = model("nidaq", ext_lsq=True, estimator=custom)
+    run(obj, "nidaq")
+    assert obj.estimator is custom

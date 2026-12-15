@@ -54,7 +54,7 @@ class Signal:
 
         return bit_sequence
 
-    def prbs_final(self, cycles, ao_max):
+    def prbs_final(self, cycles, ao_max, ao_min=0):
         """
         Extends or cut the prbs signal according to
         the number of cycles
@@ -64,10 +64,10 @@ class Signal:
         # Checks if Nt is less than the length of self.signal.sinal_prbs
         if cycles < len_prbs_signal:
             signal = self.sinal_prbs[:cycles]
-            return [x * ao_max for x in signal]
+            return [ao_max if x else ao_min for x in signal]
         else:
             num_reps_int = cycles // len_prbs_signal
             num_left = cycles % len_prbs_signal
             signal = self.sinal_prbs * num_reps_int
             signal.extend(self.sinal_prbs[:num_left])
-            return [x * ao_max for x in signal]
+            return [ao_max if x else ao_min for x in signal]
