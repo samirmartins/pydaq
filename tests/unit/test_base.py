@@ -62,7 +62,6 @@ def test_metric_names(name, acronym):
     assert Base.get_acronym(Base.adjust_string(name)) == acronym
 
 
-@pytest.mark.xfail(strict=True, reason="B6: see bugs_para_corrigir.md")
 def test_metric_names_from_instance(base):
     assert base.get_acronym(base.adjust_string("mean_squared_error")) == "MSE"
 
@@ -180,6 +179,31 @@ def test_import_without_the_driver(monkeypatch):
     spec.loader.exec_module(module)
     assert not module.NIDAQ_AVAILABLE and module.nidaqmx is None
     assert module.TerminalConfiguration.RSE == "RSE"
+
+
+def test_import_does_not_probe_nidaq_driver(monkeypatch, errors):
+    """Importing pydaq.utils.base must not call nidaqmx.system.System.local() (B7)."""
+    import nidaqmx
+
+    calls = []
+
+    def failing_local():
+        calls.append(True)
+        raise OSError("broken NI-DAQmx driver")
+
+    monkeypatch.setattr(nidaqmx.system.System, "local", staticmethod(failing_local))
+    spec = importlib.util.spec_from_file_location("pydaq.utils._lazy_driver", base_module.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert calls == []
+
+    obj = module.Base()
+    assert obj._check_nidaq_availability() is False
+    assert len(calls) >= 1
+    assert "NI-DAQmx" in errors[0]
+
+    obj._nidaq_info()
+    assert obj.device_names == []
 
 
 def test_utils_import_without_pyside6(monkeypatch):

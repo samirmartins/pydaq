@@ -6,7 +6,7 @@ from pydaq.guis.benchmarking_widget import BenchmarkingWidget
 from pydaq.guis.firmware_arduino_widget import FirmwareUploadWidget 
 from pydaq.guis.benchmarking_widget import BenchmarkingNIWidget
 import webbrowser
-from pydaq.utils.base import NIDAQ_AVAILABLE
+from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available
 
 
 class PYDAQ_Global_GUI(QtWidgets.QMainWindow, Ui_PydaqGlobal):
@@ -60,7 +60,7 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow, Ui_PydaqGlobal):
 
     def _check_nidaq_on_click(self, checked):
         """The warning is triggered only if the user attempts to access the NIDAQ tab without the drivers."""
-        if checked and not NIDAQ_AVAILABLE and not self.nidaq_warning_shown:
+        if checked and (not NIDAQ_AVAILABLE or not is_nidaq_available()) and not self.nidaq_warning_shown:
             QtWidgets.QMessageBox.warning(
                 self,
                 "Missing NI-DAQmx Drivers",
