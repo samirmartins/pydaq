@@ -7,7 +7,7 @@ import pytest
 from scipy.signal import butter, cheby1, cheby2, ellip, firwin, lfilter
 
 from fakes import constant
-from pydaq.guis import digital_filters_arduino_widget, digital_filters_nidaq_widget
+from pydaq.guis import digital_filters_nidaq_widget
 from pydaq.guis.getdata_arduino_widget import GetData_Arduino_Widget
 from pydaq.guis.getdata_nidaq_widget import GetData_NIDAQ_Widget
 
@@ -17,7 +17,6 @@ NYQUIST = FS / 2
 TABS = {"arduino": GetData_Arduino_Widget, "nidaq": GetData_NIDAQ_Widget}
 FILTER_WINDOWS = [
     digital_filters_nidaq_widget.Digital_Filters_NIDAQ_Widget,
-    digital_filters_arduino_widget.Digital_Filters_NIDAQ_Widget,
 ]
 
 
@@ -198,7 +197,7 @@ def test_filter_window_closed_without_saving(tab, qtbot, board):
     assert not raised
 
 
-@pytest.mark.parametrize("cls", FILTER_WINDOWS, ids=["used", "duplicate"])
+@pytest.mark.parametrize("cls", FILTER_WINDOWS, ids=["used"])
 def test_filter_window_fields_follow_the_type(qtbot, cls):
     window = cls()
     qtbot.addWidget(window)

@@ -1,20 +1,14 @@
-import sys, os
-import serial
-import serial.tools.list_ports
-import numpy as np
+import os
 import warnings
 import time
 import queue
 import threading
 from pydaq.utils.base import Base
-from PySide6 import QtWidgets
-from PySide6.QtWidgets import QDialog, QFileDialog, QApplication, QWidget, QVBoxLayout, QPushButton, QSizePolicy
+from PySide6.QtWidgets import QDialog, QSizePolicy
 from PySide6.QtGui import *
 from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_pid_control_window_dialog import Ui_Dialog_Plot_PID_Window
 from ..pid_control import PIDControl
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 

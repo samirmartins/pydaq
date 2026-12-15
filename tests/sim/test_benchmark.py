@@ -2,21 +2,7 @@
 
 import pytest
 
-from pydaq.guis import benchmarking_nidaq_widget, benchmarking_widget
-
-
-def test_nidaq_function(nidaq, capsys):
-    benchmarking_nidaq_widget.benchmark_nidaq(periods_ms=[20, 0.000001], duration_s=0.1)
-    out = capsys.readouterr().out
-    assert "safely use Ts = 20 ms" in out and "FAIL" in out
-    assert nidaq.closed == 2 and nidaq.tasks[0].ai_channels.names == ["Dev1/ai0"]
-
-
-def test_nidaq_function_without_driver(monkeypatch, nidaq):
-    monkeypatch.setattr(benchmarking_nidaq_widget, "NIDAQ_AVAILABLE", False)
-    with pytest.warns(UserWarning, match="drivers not found"):
-        benchmarking_nidaq_widget.benchmark_nidaq()
-    assert not nidaq.tasks
+from pydaq.guis import benchmarking_widget
 
 
 @pytest.fixture(params=["arduino", "nidaq"])

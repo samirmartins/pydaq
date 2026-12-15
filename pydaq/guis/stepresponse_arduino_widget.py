@@ -5,8 +5,7 @@ import serial.tools.list_ports
 
 from PySide6.QtWidgets import QFileDialog, QWidget, QMenu
 from PySide6.QtGui import QAction
-from PySide6.QtCore import Qt
-from pydaq.utils.base import Base, ClickableLineEdit
+from pydaq.utils.base import ClickableLineEdit
 from pydaq.utils.signals import GuiSignals
 
 from ..uis.ui_PyDAQ_step_response_Arduino_widget import Ui_Arduino_StepResponse_W

@@ -5,8 +5,7 @@ import serial.tools.list_ports
 
 from PySide6.QtWidgets import QFileDialog, QWidget, QMenu
 from PySide6.QtGui import QAction
-from PySide6.QtCore import Qt
-from pydaq.utils.base import Base, ClickableLineEdit
+from pydaq.utils.base import ClickableLineEdit
 from pydaq.utils.signals import GuiSignals
 import scipy.signal as signal
 
@@ -15,7 +14,7 @@ from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 from .error_window_gui import Error_window
 from ..get_data import GetData
 
-from scipy.signal import lfilter, butter, firwin, cheby1, cheby2, ellip, freqz
+from scipy.signal import butter, firwin, cheby1, cheby2, ellip
 
 import numpy as np
 import matplotlib.pyplot as plt

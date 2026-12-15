@@ -1,7 +1,6 @@
 from PySide6.QtCore import QObject, Signal
 from bitarray import bitarray
 from random import randint
-import numpy as np
 
 
 class GuiSignals(QObject):
@@ -52,8 +51,6 @@ class Signal:
         for _ in range(size - 1):
             new_bit = ~((new_value >> bit_1) ^ (new_value >> bit_2)) & 0x1
             new_value = ((new_value << 1) + new_bit) & size
-            if (new_value == start_value) or (new_value == size):
-                return bit_sequence
             bit_sequence.append(bool(new_bit))
 
         # Repeating the signal to the correct size

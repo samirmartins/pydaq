@@ -1,20 +1,14 @@
 
-import os
-import matplotlib.pyplot as plt
-import numpy as np
 
 from ..uis.ui_PYDAQ_Digital_filterss_NIDAQ_widget import Ui_Digitalfilters_NIDAQ_widget
 
-from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
-from PySide6.QtWidgets import QFileDialog, QWidget
+from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
+from PySide6.QtWidgets import QWidget
 
-from ..get_data import GetData
-from .error_window_gui import Error_window
 
 from pydaq.utils.signals import GuiSignals
 from PySide6.QtCore import Signal
-from PySide6 import QtWidgets
-from PySide6.QtGui import QIcon, QPalette, QColor
+from PySide6.QtGui import QIcon
 
 class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
     dataEntered = Signal(dict)
@@ -58,12 +52,7 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
         
         self.dataEntered.emit(data)
         self.close()
-    
-    def s_fr(self):
-        if self.yes_fr.isChecked():
-            self.dataEntered.emit()
-            
-        
+
     def check_filter(self, text):
         if text == 'FIR':
             self.fir_widget.show()

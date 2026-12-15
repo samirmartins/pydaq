@@ -1,8 +1,8 @@
-from PySide6.QtWidgets import QFileDialog, QWidget
+from PySide6.QtWidgets import QWidget
 from pydaq.uis.ui_PyDAQ_Benchmarking import Ui_Form
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QIcon
-from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
 import time
 import serial
 import serial.tools.list_ports

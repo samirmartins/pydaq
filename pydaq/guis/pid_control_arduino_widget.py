@@ -1,16 +1,12 @@
-import sys, os
+import os
 import serial
 import serial.tools.list_ports
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-from PySide6.QtGui import QIcon
 
-from PySide6 import QtWidgets
-from PySide6.QtWidgets import QFileDialog, QApplication, QWidget, QVBoxLayout, QPushButton, QMenu
+from PySide6.QtWidgets import QFileDialog, QWidget
 from PySide6.QtGui import *
 from PySide6.QtCore import *
 
-from pydaq.utils.base import Base, ClickableLineEdit
+from pydaq.utils.base import Base
 from .error_window_gui import Error_window
 
 from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control

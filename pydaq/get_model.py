@@ -7,7 +7,6 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
-from sysidentpy.metrics import __ALL__ as metrics_list
 import sysidentpy.metrics as metrics
 import threading
 import queue
@@ -21,7 +20,6 @@ from sysidentpy.model_structure_selection import FROLS
 from sysidentpy.basis_function import Polynomial
 from sysidentpy.metrics import root_relative_squared_error
 from sysidentpy.utils.display_results import results
-from sysidentpy.utils.plotting import plot_residues_correlation, plot_results
 from sysidentpy.residues.residues_correlation import (
     compute_residues_autocorrelation,
     compute_cross_correlation,

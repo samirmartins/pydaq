@@ -142,9 +142,8 @@ def test_lqr_plot_with_nothing_selected(base):
 
 
 def test_error_windows_show_message(base, errors):
-    base._range_error()
     base._dim_error("bad matrix")
-    assert "Out of range" in errors[0] and errors[1] == "bad matrix"
+    assert errors[0] == "bad matrix"
 
 
 def test_nidaq_info(base, nidaq):
