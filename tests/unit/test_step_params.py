@@ -37,7 +37,6 @@ def test_gains_unit_step(kind):
     assert TIME[np.argmin(np.abs(tangent))] == pytest.approx(STEP + THETA, abs=0.1)
 
 
-@pytest.mark.xfail(strict=True, reason="B12: see bugs_para_corrigir.md")
 def test_gains_do_not_depend_on_step_amplitude():
     np.testing.assert_allclose(tune(2, 5)[:3], ziegler_nichols(2), rtol=0.1)
 
@@ -56,7 +55,6 @@ def test_flat_response_gives_zero_gains():
     assert gains == (0, 0, 0)
 
 
-@pytest.mark.xfail(strict=True, reason="B14: see bugs_para_corrigir.md")
 def test_zero_amplitude_step_gives_zero_gains():
     assert tune_with_limits(0, 0) == (0, 0, 0)
 

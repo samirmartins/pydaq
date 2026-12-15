@@ -727,12 +727,13 @@ class StepResponse(Base):
         system_value_normalized = system_value - baseline
 
         # Calculate the process gain K
+        delta_y = system_value_normalized[-1] - system_value_normalized[0]
         delta_input = max_val - min_val
         if delta_input == 0:
             # Avoid division by zero if step is zero
             k = np.inf
         else:
-            k = (system_value_normalized[-1] - system_value_normalized[0]) / delta_input
+            k = delta_y / delta_input
 
         if n >= 5:
             # escolher janela ímpar permitida
@@ -764,30 +765,30 @@ class StepResponse(Base):
         # Find L (delay) and T (time constant)
         # L is the time until the tangent crosses the y=0 axis
         L = -intercept / slope
-        # T is the time the tangent takes to go from y=0 to y=K
-        T = k / slope
+        # T is the time the tangent takes to go from y=0 to y=delta_y
+        T = delta_y / slope
 
         # L adjusted by the step time
         L_adjusted = L - step_time
         
         type_sintony_code = type_sintony
         if type_sintony_code == 0:  # P
-            Kp = T / L_adjusted
+            Kp = T / (k * L_adjusted)
             Ki = 0
             Kd = 0
         elif type_sintony_code == 1: # PI
-            Kp = 0.9 * (T / L_adjusted)
+            Kp = 0.9 * (T / (k * L_adjusted))
             Ti = L_adjusted / 0.3
             Ki = Kp / Ti
             Kd = 0
         else: # PID
-            Kp = 1.2 * (T / L_adjusted)
+            Kp = 1.2 * (T / (k * L_adjusted))
             Ti = 2 * L_adjusted
             Ki = Kp / Ti
             Td = 0.5 * L_adjusted
             Kd = Kp * Td
 
-        if L_adjusted <= 0 or T <= 0 or Kp <= 0 or Ki < 0 or Kd < 0 or n < 3 or slope <= 0:
+        if L_adjusted <= 0 or T <= 0 or k <= 0 or not np.isfinite(k) or Kp <= 0 or Ki < 0 or Kd < 0 or n < 3 or slope <= 0:
             print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
             return 0, 0, 0, tangent_line_real  # Retorna PID=0
         
