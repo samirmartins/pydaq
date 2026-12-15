@@ -360,8 +360,8 @@ class StepResponse(Base):
                     self.output[ch][1:],         # === MODIFIED ===
                     self.step_time,
                     self.sintony_type,
-                    self.ard_ao_min,
-                    self.ard_ao_max,
+                    self.step_min,
+                    self.step_max,
                     channel_name     # === NEW: pass channel name for better error messages ===
                 )
 
