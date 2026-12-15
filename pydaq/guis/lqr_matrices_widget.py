@@ -1,11 +1,10 @@
 from matplotlib.table import table
 import numpy as np
 from ..uis.ui_PYDAQ_lqr_matrices_widget import Ui_Select_LQR_Matrices_Widget
-from PySide6.QtWidgets import QFileDialog, QWidget, QTableWidgetItem, QHeaderView
+from PySide6.QtWidgets import QWidget, QTableWidgetItem, QHeaderView
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QIcon
 
-from ..get_data import GetData
 from .error_window_gui import Error_window
 from pydaq.utils.signals import GuiSignals
 

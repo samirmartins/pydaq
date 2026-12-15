@@ -1,12 +1,7 @@
-import os
 import time
 import numpy as np
-from scipy.signal import dlti, dlsim
 import scipy.signal as signal
-import serial
-import serial.tools.list_ports
 from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
-import matplotlib.pyplot as plt
 import warnings
 
 

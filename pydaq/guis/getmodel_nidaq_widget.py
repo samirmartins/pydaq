@@ -1,12 +1,9 @@
 import os
 import warnings
 
-from sysidentpy.parameter_estimation import estimators
 
 from PySide6.QtWidgets import QFileDialog, QWidget
-from PySide6.QtCore import Qt
-from pydaq.utils.signals import GuiSignals
-from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
 
 from ..uis.ui_PyDAQ_get_model_NIDAQ_widget import Ui_Arduino_GetModel_W
 from .error_window_gui import Error_window

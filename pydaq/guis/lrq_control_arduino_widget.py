@@ -5,8 +5,7 @@ import numpy as np
 
 from PySide6.QtWidgets import QFileDialog, QWidget, QMenu
 from PySide6.QtGui import QAction
-from PySide6.QtCore import Qt
-from pydaq.utils.base import Base, ClickableLineEdit
+from pydaq.utils.base import ClickableLineEdit
 from pydaq.utils.signals import GuiSignals
 
 from ..uis.ui_PyDAQ_lqr_control_Arduino_widget import Ui_Arduino_LQR_Control

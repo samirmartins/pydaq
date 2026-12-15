@@ -4,7 +4,6 @@ import serial.tools.list_ports
 from sysidentpy.parameter_estimation import estimators
 
 from PySide6.QtWidgets import QFileDialog, QWidget
-from PySide6.QtCore import Qt
 
 from ..uis.ui_PyDAQ_get_model_Arduino_widget import Ui_Arduino_GetModel_W
 from .error_window_gui import Error_window

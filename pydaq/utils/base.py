@@ -1,5 +1,4 @@
 import os
-import matplotlib as mpl
 import matplotlib.pyplot as plt
 import serial
 import serial.tools.list_ports
@@ -56,13 +55,6 @@ class Base:
         self.ax = None
         self.line = None
         self.line2 = None
-        
-    def _range_error(self):
-        """Out of range window"""
-
-        error_w = Error_window()
-        error_w.ui.confirm.setText("Out of range value (check step_max and ao_min)!")
-        error_w.exec()
 
     def _check_path(self):
         """Method to check if path was or not defined by the user"""

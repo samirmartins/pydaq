@@ -9,7 +9,7 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
-from scipy.signal import lfilter, butter, firwin, filtfilt
+from scipy.signal import lfilter
 
 class GetData(Base):
     """

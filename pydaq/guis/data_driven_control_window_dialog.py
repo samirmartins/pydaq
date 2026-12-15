@@ -1,12 +1,11 @@
 """Automatic PRBS collection, NCbT estimation and real-time control."""
-import ast, os, time, threading, traceback
+import ast, time, threading
 from pathlib import Path
 import numpy as np
 import serial
 import serial.tools.list_ports
 from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QDialog,QFileDialog,QMessageBox,QSizePolicy
+from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from scipy import signal as scipy_signal

@@ -148,16 +148,6 @@ def test_comma_separated_data_file(tmp_path):
     np.testing.assert_array_equal(arduino_tab.load_vector_file(str(tmp_path / "v.dat"), "u"), [1, 2, 3])
 
 
-@pytest.mark.parametrize("text", ["", "[]", "[1,"])
-def test_bad_vector_text(text):
-    with pytest.raises(ValueError, match="num"):
-        arduino_tab.parse_vector_text(text, "num")
-
-
-def test_vector_text():
-    np.testing.assert_array_equal(arduino_tab.parse_vector_text(" [[0, 1]] ", "num"), [0, 1])
-
-
 @pytest.mark.parametrize(
     "beta", [None, "x", [], [1], [([], [1])], [([1], [])], [([1], [0, 1])]]
 )
@@ -177,21 +167,14 @@ def test_invalid_reference_model(tab, monkeypatch, field, text):
         getattr(tab, f"read_{field}_from_ui")()
 
 
-def test_structure_and_file_buttons(tab, errors, monkeypatch, tmp_path):
-    tab.show_controller_structure()
-    tab.show_controller_structure()
-    assert tab.image_layout.count() == 1
+def test_structure_and_file_buttons(tab, monkeypatch):
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("chosen.dat", ""))
     for signal in "uyrt":
         getattr(tab, f"locate_{signal}_file")()
         assert getattr(tab, f"lineEdit_{signal}_data_path").text() == "chosen.dat"
     tab.locate_path()
     tab.update_values("rho text", 3)
-    assert tab.doubleSpinBox_setpoint.value() == 3 and tab.read_line_if_exists("nothing") == ""
-    monkeypatch.setattr(tab, "read_beta_from_ui", lambda: 1 / 0)
-    with pytest.warns(UserWarning):
-        tab.show_controller_structure()
-    assert "beta" in errors[0]
+    assert tab.doubleSpinBox_setpoint.value() == 3
 
 
 @pytest.mark.parametrize("simulate", [True, False])

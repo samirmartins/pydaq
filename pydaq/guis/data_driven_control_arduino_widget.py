@@ -1,4 +1,3 @@
-import sys
 import os
 import ast
 import serial
@@ -7,55 +6,15 @@ import warnings
 from pathlib import Path
 import numpy as np
 
-from PySide6 import QtWidgets
-from PySide6.QtWidgets import (
-    QFileDialog,
-    QApplication,
-    QWidget,
-    QVBoxLayout,
-    QPushButton,
-    QMenu,
-    QLabel
-)
+from PySide6.QtWidgets import QFileDialog, QWidget
 from PySide6.QtGui import *
 from PySide6.QtCore import *
 
-from pydaq.utils.base import Base, ClickableLineEdit
 from .error_window_gui import Error_window
 
 from ..uis.ui_PyDAQ_data_driven_control_Arduino_widget import Ui_Arduino_Data_Driven_Control
 from ..guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 from ..data_driven_control import DataDrivenControl
-
-def parse_vector_text(text, field_name):
-    """
-    Parse vector text from UI.
-
-    Example:
-        "[0,0,0,0.1548]" -> np.array([0.0, 0.0, 0.0, 0.1548])
-
-    Coefficients are interpreted in q^-1.
-    """
-
-    text = text.strip()
-
-    if not text:
-        raise ValueError(f"[PYDAQ] {field_name} cannot be empty.")
-
-    try:
-        value = ast.literal_eval(text)
-    except Exception as exc:
-        raise ValueError(
-            f"[PYDAQ] Invalid vector format for {field_name}. "
-            f"Use list format, for example: [1,-1.213,0.3679]."
-        ) from exc
-
-    vector = np.asarray(value, dtype=float).flatten()
-
-    if vector.size == 0:
-        raise ValueError(f"[PYDAQ] {field_name} cannot be empty.")
-
-    return vector
 
 
 def load_vector_file(path, field_name):
@@ -382,67 +341,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             error_w.ui.confirm.setText(err_msg)
             error_w.exec()
 
-    def show_controller_structure(self):
-        """
-        Show the NCbT controller structure.
-
-        Before the NCbT estimation, rho is unknown. Therefore, the displayed
-        expression is symbolic:
-
-            C(q) = rhoq + rhoq + ...
-
-        After running pyncbt, rho will be available in the control dialog.
-        """
-
-        try:
-            beta = self.read_beta_from_ui()
-
-        except Exception as e:
-            warnings.warn(str(e))
-
-            error_w = Error_window()
-            error_w.ui.confirm.setText(
-                "Invalid beta structure. Please check the controller basis."
-            )
-            error_w.exec()
-            return
-
-        text = "C(q) = "
-
-        equation_parts = []
-
-        for i in range(len(beta)):
-            equation_parts.append(f"rhoq")
-
-        text += " + ".join(equation_parts)
-        text += "\n\nUser-defined beta:\n"
-
-        for i, basis in enumerate(beta):
-            num, den = basis
-            text += f"\nbetaq:\n"
-            text += f"  numerator   = {num}\n"
-            text += f"  denominator = {den}\n"
-
-        label = QLabel(text)
-        label.setStyleSheet(
-            "QLabel {"
-            "background-color: #404040;"
-            "color: white;"
-            "font-family: Consolas;"
-            "font-size: 11px;"
-            "padding: 10px;"
-            "}"
-        )
-        label.setWordWrap(True)
-
-        # Remove previous equation/image widgets
-        for i in reversed(range(self.image_layout.count())):
-            widget_to_remove = self.image_layout.itemAt(i).widget()
-            self.image_layout.removeWidget(widget_to_remove)
-            widget_to_remove.setParent(None)
-
-        self.image_layout.addWidget(label)
-
     def show_graph_window(self):
         """
         Abre a janela de execução.
@@ -704,16 +602,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             return int(self.spinBox_l.value())
 
         return 20
-
-    def read_line_if_exists(self, widget_name):
-        """
-        Read text from a QLineEdit if it exists.
-        """
-
-        if hasattr(self, widget_name):
-            return getattr(self, widget_name).text().strip()
-
-        return ""
 
     def validate_beta(self, beta):
         """

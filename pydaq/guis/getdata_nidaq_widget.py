@@ -6,10 +6,10 @@ import matplotlib.pyplot as plt
 
 from PySide6.QtWidgets import QFileDialog, QWidget, QMenu
 from PySide6.QtGui import QAction
-from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System, ClickableLineEdit
+from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System, ClickableLineEdit
 
 from pydaq.utils.signals import GuiSignals
-from scipy.signal import firwin, lfilter, freqz
+from scipy.signal import firwin
 import scipy.signal as signal
 
 from ..uis.ui_PyDAQ_get_data_NIDAQ_widget import Ui_NIDAQ_GetData_W
@@ -18,7 +18,7 @@ from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 from .error_window_gui import Error_window
 from ..get_data import GetData
 
-from scipy.signal import lfilter, butter, firwin, cheby1, cheby2, ellip
+from scipy.signal import butter, firwin, cheby1, cheby2, ellip
 
 class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def __init__(self, *args):
