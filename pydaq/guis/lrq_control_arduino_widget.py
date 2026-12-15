@@ -3,7 +3,7 @@ import serial
 import serial.tools.list_ports
 import numpy as np
 
-from PySide6.QtWidgets import QFileDialog, QWidget, QMenu
+from PySide6.QtWidgets import QWidget, QMenu
 from PySide6.QtGui import QAction
 from pydaq.utils.base import ClickableLineEdit
 from pydaq.utils.signals import GuiSignals
@@ -14,6 +14,7 @@ from ..guis.lqr_reference_widget import Select_LQR_Reference_Widget
 from .error_window_gui import Error_window
 
 from ..lqr_control import LQRControl
+from .gui_helpers import locate_directory, show_error, update_com_ports_combo
 
 class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
     def __init__(self, *args):
@@ -103,27 +104,11 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
         else:
             self.label_warning.hide()
             
-    def update_com_ports(self):  # Updating com ports
-        self.com_ports = [i.description for i in serial.tools.list_ports.comports()]
-        selected = self.device_combo.currentText()
+    def update_com_ports(self):
+        self.com_ports = update_com_ports_combo(self.device_combo)
 
-        self.device_combo.clear()
-        self.device_combo.addItems(self.com_ports)
-        index_current = self.device_combo.findText(selected)
-
-        if index_current == -1:
-            pass
-        else:
-            self.device_combo.setCurrentIndex(index_current)
-
-    def locate_path(self):  # Calling the Folder Browser Widget
-        output_folder_path = QFileDialog.getExistingDirectory(
-            self, caption="Choose a folder to save the data file"
-        )
-        if output_folder_path == "":
-            pass
-        else:
-            self.path_line_edit.setText(output_folder_path.replace("/", "\\"))
+    def locate_path(self):
+        locate_directory(self, self.path_line_edit)
 
     # --- NEW: Auto calculate session duration based on file ---
     def auto_update_duration(self):
@@ -425,9 +410,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
                 self.no_reference_radio.setChecked(True) 
                 self.no_reference_radio.blockSignals(False)
                 
-                error_w = Error_window()
-                error_w.ui.confirm.setText("Please define the LQR Matrices (A, B) first before setting references.")
-                error_w.exec()
+                show_error("Please define the LQR Matrices (A, B) first before setting references.")
                 return
             
             self.openReferenceWindow()

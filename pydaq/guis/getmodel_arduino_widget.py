@@ -3,7 +3,7 @@ import serial
 import serial.tools.list_ports
 from sysidentpy.parameter_estimation import estimators
 
-from PySide6.QtWidgets import QFileDialog, QWidget
+from PySide6.QtWidgets import QWidget
 
 from ..uis.ui_PyDAQ_get_model_Arduino_widget import Ui_Arduino_GetModel_W
 from .error_window_gui import Error_window
@@ -12,6 +12,7 @@ from ..utils import *
 from ..get_model import GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+from .gui_helpers import locate_directory, update_com_ports_combo
 
 
 class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
@@ -70,27 +71,11 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         else:
             self.label_warning.hide()
             
-    def update_com_ports(self):  # Updating com ports
-        self.com_ports = [i.description for i in serial.tools.list_ports.comports()]
-        selected = self.device_combo.currentText()
+    def update_com_ports(self):
+        self.com_ports = update_com_ports_combo(self.device_combo)
 
-        self.device_combo.clear()
-        self.device_combo.addItems(self.com_ports)
-        index_current = self.device_combo.findText(selected)
-
-        if index_current == -1:
-            pass
-        else:
-            self.device_combo.setCurrentIndex(index_current)
-
-    def locate_path(self):  # Calling the Folder Browser Widget
-        output_folder_path = QFileDialog.getExistingDirectory(
-            self, caption="Choose a folder to save the data file"
-        )
-        if output_folder_path == "":
-            pass
-        else:
-            self.path_line_edit.setText(output_folder_path.replace("/", "\\"))
+    def locate_path(self):
+        locate_directory(self, self.path_line_edit)
 
     def open_sig_config(self):
         if self.inp_signal_combo.currentText() == "PRBS":

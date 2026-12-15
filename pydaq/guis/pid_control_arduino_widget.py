@@ -2,7 +2,7 @@ import os
 import serial
 import serial.tools.list_ports
 
-from PySide6.QtWidgets import QFileDialog, QWidget
+from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import *
 from PySide6.QtCore import *
 
@@ -13,6 +13,7 @@ from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
+from .gui_helpers import locate_directory, update_com_ports_combo
 
 class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     def __init__(self, *args):
@@ -49,18 +50,8 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         self.ai_channel_combo.addItems(self.available_ai_channels)
         self.ao_channel_combo.addItems(self.available_ao_channels)
 
-    def update_com_ports(self):  # Updating com ports
-        self.com_ports = [i.description for i in serial.tools.list_ports.comports()]
-        selected = self.comboBox_arduino.currentText()
-
-        self.comboBox_arduino.clear()
-        self.comboBox_arduino.addItems(self.com_ports)
-        index_current = self.comboBox_arduino.findText(selected)
-
-        if index_current == -1:
-            pass
-        else:
-            self.comboBox_arduino.setCurrentIndex(index_current)
+    def update_com_ports(self):
+        self.com_ports = update_com_ports_combo(self.comboBox_arduino)
 
 # Condiction to show the line edit equation and unit
     def on_unit_change(self):
@@ -254,14 +245,8 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
                 error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
             error_w.exec()
 
-    def locate_path(self):  # Calling the Folder Browser Widget
-        output_folder_path = QFileDialog.getExistingDirectory( # To locate the data path to armazenate
-            self, caption="Choose a folder to save the data file"
-        )
-        if output_folder_path == "":
-            pass
-        else:
-            self.path_line_edit.setText(output_folder_path.replace("/", "\\"))
+    def locate_path(self):
+        locate_directory(self, self.path_line_edit)
 
     def update_values(self, value1, value2, value3, value4, value5):
         # Sets the values in the corresponding QDoubleSpinBox
