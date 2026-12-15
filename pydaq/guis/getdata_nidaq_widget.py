@@ -279,6 +279,6 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
         reload_nidaq_devices(self)
 
     def frequency_response(self):
-        plot_frequency_response(self, use_selected_channels_for_iir=False)
+        plot_frequency_response(self, use_selected_channels_for_iir=True)
     
     

@@ -147,7 +147,6 @@ def test_spectrum_frequencies(tab, board, kind):
     np.testing.assert_allclose(figures[0].axes[0].lines[0].get_xdata(), frequencies, rtol=1e-4)
 
 
-@pytest.mark.xfail(strict=True, reason="B38: see bugs_para_corrigir.md")
 def test_iir_spectrum_names_the_channel(tab):
     _, _, figures = spectra(tab, "nidaq", "IIR")
     assert "ai0" in figures[0].axes[0].get_title()

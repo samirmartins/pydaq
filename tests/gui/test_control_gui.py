@@ -390,3 +390,17 @@ def test_lqr_form_follows_the_options(lqr, board, monkeypatch):
     widget.RefWindow.btn_browse_x.click()
     widget.RefWindow.btn_browse_u.click()
     assert widget.RefWindow.path_x_ref.text() == widget.RefWindow.path_u_eq.text() == "some.dat"
+
+
+def test_pydaq_global_connects_lqr_returned_signals(qtbot, arduino, nidaq):
+    """PYDAQ_Global_GUI must forward LQR Arduino and NI-DAQ returned signals to fetched_object (B70)."""
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    sentinel_ard = object()
+    sentinel_ni = object()
+    window.lqr_arduino_placeholder.signals.returned.emit(sentinel_ard)
+    assert window.fetched_object is sentinel_ard
+    window.lqr_nidaq_placeholder.signals.returned.emit(sentinel_ni)
+    assert window.fetched_object is sentinel_ni

@@ -25,6 +25,8 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow, Ui_PydaqGlobal):
         self.send_nidaq_placeholder.signals.returned.connect(self.fetch_object)
         self.step_ino_placeholder.signals.returned.connect(self.fetch_object)
         self.step_nidaq_placeholder.signals.returned.connect(self.fetch_object)
+        self.lqr_arduino_placeholder.signals.returned.connect(self.fetch_object)
+        self.lqr_nidaq_placeholder.signals.returned.connect(self.fetch_object)
         self.actionArduino_3.triggered.connect(self.open_firmware_upload_arduino)
         self.actionArduino_1.triggered.connect(self.open_benchmarking_arduino)
         self.actionNIDAQ_1.triggered.connect(self.open_benchmarking_nidaq)

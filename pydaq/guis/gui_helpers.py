@@ -96,6 +96,7 @@ def reload_nidaq_devices(widget):
     widget.device_combo.clear()
     widget.device_combo.addItems(widget.device_type)
     widget.device_combo.currentIndexChanged.connect(widget.update_channels)
+    widget.update_channels()
 
 
 def setup_channel_selector(
