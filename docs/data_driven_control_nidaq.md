@@ -81,7 +81,7 @@ This tab displays the controller basis, reference model, instrument length, and 
 
 After the PRBS collection is complete, PYDAQ uses the collected open-loop input and output data to estimate the controller parameters. The resulting \(\rho\) vector is displayed in this tab.
 
-![](data_driven_control_NCbT_nidaq.png)
+![](img/data_driven_control_NCbT_nidaq.png)
 
 ### Real-Time Control
 
@@ -89,11 +89,11 @@ After the controller parameters have been estimated, PYDAQ automatically constru
 
 The setpoint can be changed while the experiment is running. The graph in the upper-right area compares the controlled-system output with the selected setpoint. The graph in the lower-right area displays the control action applied.
 
-![](data_driven_control_real-time.png)
+![](img/data_driven_control_real-time.png)
 
 ## Example GIF
 
-![](data_driven_control_nidaq_gif.gif)
+![](img/data_driven_control_nidaq_gif.gif)
 
 ## Data-Driven Control with NI-DAQ (GUI via code)
 
