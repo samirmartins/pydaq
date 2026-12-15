@@ -4,15 +4,13 @@ import serial
 import serial.tools.list_ports
 import numpy as np
 
-from PySide6.QtWidgets import QWidget, QMenu
+from PySide6.QtWidgets import QWidget
 from pydaq.utils.signals import GuiSignals
-from pydaq.utils.base import ClickableLineEdit
-from PySide6.QtGui import QAction
 from ..uis.ui_PyDAQ_send_data_Arduino_widget import Ui_Arduino_SendData_W
 from .error_window_gui import Error_window
 
 from ..send_data import SendData
-from .gui_helpers import locate_dat_file, update_com_ports_combo
+from .gui_helpers import locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
 
 
 class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
@@ -166,48 +164,19 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
 
 
     def _setup_channel_selector(self):
-        self.channel_combo.setEditable(True)
-
-        clickable_line = ClickableLineEdit()
-        clickable_line.setReadOnly(True)
-        clickable_line.setPlaceholderText("No channels available")
-        
-        clickable_line.clicked.connect(self._show_channel_menu) 
-    
-        self.channel_combo.setLineEdit(clickable_line)
-        
-        self.channel_menu = QMenu(self)
-        self.channel_actions = []
-
-        for ch in self.available_channels:
-            action = QAction(ch, self)
-            action.setCheckable(True)
-            action.toggled.connect(self._update_channel_text)
-            self.channel_menu.addAction(action)
-            self.channel_actions.append(action)
-
-        self.channel_combo.showPopup = self._show_channel_menu
-
-        if self.channel_actions:
-            self.channel_actions[0].setChecked(True)
-        else:
-            self.channel_combo.lineEdit().clear()
-    
-    def _show_channel_menu(self):
-        self.channel_menu.exec(
-            self.channel_combo.mapToGlobal(
-                self.channel_combo.rect().bottomLeft()
-            )
+        setup_channel_selector(
+            self, self.channel_combo, self.available_channels,
+            self._show_channel_menu, self._update_channel_text,
+            'channel_menu', 'channel_actions',
         )
     
+    def _show_channel_menu(self):
+        show_channel_menu(self.channel_menu, self.channel_combo)
+    
     def _update_channel_text(self):
-        selected = self.get_selected_channels()
-
-        if not any(a.isChecked() for a in self.channel_actions):
-            self.channel_actions[0].setChecked(True)
-            selected = [self.channel_actions[0].text()]
-
-        self.channel_combo.lineEdit().setText(", ".join(selected))
+        update_channel_selector_text(
+            self.channel_combo, self.channel_actions, self.get_selected_channels()
+        )
 
     def get_selected_channels(self):
         selected = [a.text() for a in self.channel_actions if a.isChecked()]

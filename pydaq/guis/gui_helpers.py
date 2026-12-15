@@ -1,6 +1,8 @@
 import serial.tools.list_ports
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QFileDialog, QMenu
 
+from ..utils.base import ClickableLineEdit
 from .error_window_gui import Error_window
 
 
@@ -66,3 +68,48 @@ def reload_nidaq_devices(widget):
     widget.device_combo.clear()
     widget.device_combo.addItems(widget.device_type)
     widget.device_combo.currentIndexChanged.connect(widget.update_channels)
+
+
+def setup_channel_selector(
+    parent, combo, channels, show_menu_cb, update_text_cb, menu_attr, actions_attr
+):
+    """Configure a combo box with a checkable multi-channel dropdown menu."""
+    combo.setEditable(True)
+
+    clickable_line = ClickableLineEdit()
+    clickable_line.setReadOnly(True)
+    clickable_line.setPlaceholderText("No channels available")
+    clickable_line.clicked.connect(show_menu_cb)
+    combo.setLineEdit(clickable_line)
+
+    menu = QMenu(parent)
+    actions = []
+    for channel in channels:
+        action = QAction(channel, parent)
+        action.setCheckable(True)
+        action.toggled.connect(update_text_cb)
+        menu.addAction(action)
+        actions.append(action)
+
+    setattr(parent, menu_attr, menu)
+    setattr(parent, actions_attr, actions)
+    combo.showPopup = show_menu_cb
+
+    if actions:
+        actions[0].setChecked(True)
+    else:
+        combo.lineEdit().clear()
+
+
+def show_channel_menu(menu, combo):
+    """Show the multi-channel dropdown menu aligned to the bottom-left of combo."""
+    menu.exec(combo.mapToGlobal(combo.rect().bottomLeft()))
+
+
+def update_channel_selector_text(combo, actions, selected):
+    """Update combo text with selected channels, keeping at least one checked when available."""
+    if not any(action.isChecked() for action in actions) and actions:
+        actions[0].setChecked(True)
+        selected = [actions[0].text()]
+
+    combo.lineEdit().setText(", ".join(selected))
