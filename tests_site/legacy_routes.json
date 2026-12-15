@@ -1,0 +1,179 @@
+{
+  "index.md": [
+    "capabilities",
+    "installation",
+    "graphical-user-interface",
+    "documentation-map",
+    "data-acquisition",
+    "signal-generation",
+    "step-response-experiments",
+    "system-identification",
+    "pid-control",
+    "lqr-control",
+    "data-driven-control",
+    "digital-filtering",
+    "benchmarking",
+    "arduino-firmware",
+    "error-dictionary",
+    "jupyter-notebook-examples",
+    "screenshots",
+    "citation"
+  ],
+  "arduino_firmware.md": [
+    "arduino-unified-firmware",
+    "key-features",
+    "how-to-upload-the-firmware",
+    "method-1-automated-upload-via-pydaq-gui-recommended",
+    "uploading-the-firmware-using-graphical-user-interface-gui",
+    "execution-steps",
+    "method-2-manual-upload-via-arduino-ide"
+  ],
+  "benchmarking.md": [
+    "benchmarking-minimum-supported-sampling-period-evaluation"
+  ],
+  "data_driven_control_arduino.md": [
+    "data-driven-control-with-arduino",
+    "controlling-using-the-graphical-user-interface-gui",
+    "parameters",
+    "simulated-system",
+    "data-driven-control",
+    "prbs-experiment",
+    "ncbt",
+    "real-time-control",
+    "example-gif",
+    "data-driven-control-with-arduino-gui-via-code",
+    "example",
+    "understanding-the-methods",
+    "summary-of-execution"
+  ],
+  "data_driven_control_nidaq.md": [
+    "data-driven-control-with-ni-daq",
+    "controlling-using-the-graphical-user-interface-gui",
+    "parameters",
+    "simulated-system",
+    "data-driven-control",
+    "prbs-experiment",
+    "ncbt",
+    "real-time-control",
+    "example-gif",
+    "data-driven-control-with-ni-daq-gui-via-code",
+    "example",
+    "understanding-the-methods",
+    "summary-of-execution"
+  ],
+  "digital_filters_arduino.md": [
+    "digital-filtering-with-arduino",
+    "filtering-using-graphical-user-interface-gui",
+    "parameters",
+    "real-time-filter"
+  ],
+  "digital_filters_nidaq.md": [
+    "digital-filtering-with-ni-daq",
+    "filtering-using-graphical-user-interface-gui",
+    "parameters",
+    "real-time-filter"
+  ],
+  "error_dictionary.md": [
+    "error-dictionary",
+    "general-configuration-errors",
+    "dimension-errors",
+    "lqr-errors",
+    "hardware-errors",
+    "file-errors",
+    "code-level-errors-and-support"
+  ],
+  "get_data_arduino.md": [
+    "data-acquisition-with-arduino",
+    "data-acquisition-using-graphical-user-interface-gui",
+    "data-acquisition-using-command-line",
+    "presenting-acquired-data"
+  ],
+  "get_data_nidaq.md": [
+    "data-acquisition-with-ni-daq-boards",
+    "data-acquisition-using-graphical-user-interface-gui",
+    "data-acquisition-using-command-line",
+    "presenting-the-acquired-data"
+  ],
+  "get_model_arduino.md": [
+    "model-acquisition-with-arduino",
+    "obtaining-the-model-using-graphical-user-interface-gui",
+    "parameters",
+    "input-signal",
+    "prbs",
+    "advanced-settings",
+    "run-get-model-from-the-command-line",
+    "example-gif"
+  ],
+  "get_model_nidaq.md": [
+    "model-acquisition-with-ni-daq-boards",
+    "obtaining-the-model-using-graphical-user-interface-gui",
+    "parameters",
+    "input-signal",
+    "prbs",
+    "advanced-settings",
+    "run-get-model-from-the-command-line"
+  ],
+  "jupyter_notebooks.md": [
+    "jupyter-notebooks"
+  ],
+  "lqr_control_arduino.md": [
+    "lqr-control-with-arduino-boards",
+    "lqr-control-using-graphical-user-interface-gui",
+    "lqr-control-using-command-line"
+  ],
+  "lqr_control_nidaq.md": [
+    "lqr-control-with-ni-daq-boards",
+    "lqr-control-using-graphical-user-interface-gui",
+    "lqr-control-using-command-line"
+  ],
+  "pid_control_arduino.md": [
+    "pid-control-with-arduino",
+    "controlling-using-graphical-user-interface-gui",
+    "parameters",
+    "simulated-system",
+    "real-time-control",
+    "example-gif",
+    "pid-control-with-arduino-gui-via-code",
+    "example",
+    "understanding-the-methods",
+    "check_board",
+    "set_parameters",
+    "exec",
+    "summary-of-execution"
+  ],
+  "pid_control_nidaq.md": [
+    "pid-control-with-ni-daq",
+    "controlling-using-graphical-user-interface-gui",
+    "parameters",
+    "simulated-system",
+    "real-time-control",
+    "example-gif",
+    "pid-control-with-ni-daq-gui-via-code",
+    "example",
+    "understanding-the-methods",
+    "check_board",
+    "set_parameters",
+    "exec",
+    "summary-of-execution"
+  ],
+  "send_data_arduino.md": [
+    "sending-data-with-arduino-boards",
+    "sending-data-using-graphical-user-interface-gui",
+    "sending-data-using-command-line"
+  ],
+  "send_data_nidaq.md": [
+    "sending-data-with-ni-daq-boards",
+    "sending-data-using-graphical-user-interface-gui",
+    "sending-data-using-command-line"
+  ],
+  "step_response_arduino.md": [
+    "step-response-with-arduino-boards",
+    "step-response-using-graphical-user-interface-gui",
+    "step-response-using-command-line"
+  ],
+  "step_response_nidaq.md": [
+    "step-response-with-ni-daq-boards",
+    "step-response-using-graphical-user-interface-gui",
+    "step-response-using-command-line"
+  ]
+}

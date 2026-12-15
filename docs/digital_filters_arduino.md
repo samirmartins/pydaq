@@ -1,4 +1,12 @@
+---
+title: Digital filtering with Arduino
+description: Configure FIR and IIR digital filters for Arduino signal acquisition
+  and inspect the filtering result in real time.
+---
+
 # Digital Filtering with Arduino
+
+**Before you start:** [Configure Arduino](getting_started/arduino.md). Physical acquisition or output requires a connected device.
 
 ## Filtering using Graphical User Interface (GUI)
 
@@ -12,7 +20,7 @@ PydaqGui()
 
 After running the command, the GUI will appear. Navigate to the 'Get Data' screen, where you'll see a radio button to choose whether or not to apply the digital filters. When the 'Yes' option is selected, a new window will appear.
 
-![](img/digital_filter_window.png)
+![Digital filter window](img/digital_filter_window.png)
 
 ## Parameters
 
@@ -32,6 +40,16 @@ After running the command, the GUI will appear. Navigate to the 'Get Data' scree
 
 After configuring the digital filter parameters, they will be applied to the real-time data acquisition, as shown in the image below:
 
-![](img/filters_gif.gif)
+<figure class="demo-media"><video controls preload="none" poster="/img/digital_filter_window.png" aria-label="Digital filtering with Arduino — recorded demonstration"><source src="/img/filters_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Digital filtering with Arduino — recorded demonstration. <a href="/img/filters_gif.gif">Legacy animated preview</a> · <a href="/img/filters_gif.mp4">Download video</a></figcaption></figure>
 
 
+
+## Expected results
+
+The filtered signal should show the intended attenuation relative to the unfiltered measurements. Confirm filter order, cutoff and sample rate before interpreting the result.
+
+## Next steps
+
+- [Browse experiment examples](jupyter_notebooks.md)
+- [Troubleshoot errors](error_dictionary.md)
+- [View core API reference](reference/index.md)

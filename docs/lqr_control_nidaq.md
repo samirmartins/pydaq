@@ -1,4 +1,12 @@
+---
+title: LQR control with NI-DAQ
+description: Configure discrete state-space and cost matrices for simulated or hardware
+  linear quadratic regulator experiments.
+---
+
 # LQR Control with NI-DAQ boards
+
+**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
 
 **NOTE 1**: before working with PYDAQ, device driver should be installed and working correctly as a DAQ (Data Acquisition) device.
 
@@ -18,11 +26,11 @@ Regardless of whether a fixed setpoint or a dynamic trajectory is selected, the 
    Computes the multi-input optimal control action to be sent to the plant via the NI-DAQ analog output channels. It combines the optimal state-feedback gains (K) with the feedforward equilibrium input vector (u_{eq\_vec}) to track trajectories with zero steady-state error:
    u = -K \cdot e + u_{eq\_vec}
 
-*Note: The calculated control effort u is automatically clipped/saturated between the minimum and maximum voltage constraints configured in the interface (typically 0V to 5V) before being written directly to the National Instruments analog output task.*
+*Note: The calculated control effort u is automatically clipped/saturated between the minimum and maximum voltage constraints configured in the interface (typically 0 V to 5 V) before being written directly to the National Instruments analog output task.*
 
 ## LQR Control using Graphical User Interface (GUI)
 
-Using the GUI for LQR control is really straightforward and requires only two LOC (lines of code):
+Using the GUI for LQR control is really straightforward and requires only two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
@@ -33,9 +41,9 @@ PydaqGui()
 
 After this command, the graphical user interface screen will show up, where the user should select the NI-DAQ option and go to the LQR Control tab, to be able to define parameters and start the control loop.
 
-![](img/lqr_control_nidaq_gui.png)
+![Lqr control nidaq gui](img/lqr_control_nidaq_gui.png)
 
-The user is now able to select the desired NI-DAQ device, analog input and analog output channels, as well as the analog input terminal configuration (e.g., Differential, RSE, NRSE). The user can also input the system matrices and tuning weights (Q and R), and adjust the sample period. Also, the user will define if the data will or not be plotted and saved.
+The user is now able to select the desired NI-DAQ device, analog input and analog output channels, as well as the analog input terminal configuration (e.g., Differential, RSE, NRSE). The user can also input the system matrices and tuning weights (Q and R), and adjust the sample period. Also, the user will determine whether the data will be plotted or saved.
 
 ## LQR Control using command line
 
@@ -45,6 +53,7 @@ Firstly, import the library and define the parameters:
 
 ```python
 # Importing PYDAQ
+import numpy as np
 from pydaq.lqr_control import LQRControl
 
 # Defining LQR Matrices (Example for a 2-state, 1-input system)
@@ -75,12 +84,22 @@ l.channels = ['ai0', 'ai1']  # AI channels (Must match the number of states)
 l.ao_channels = ['ao0']      # AO channel (Must match the number of inputs)
 
 # Assign matrices
-l.A, l.B, l.Q, l.R = A_matrix, B_matrix, Q_matrix, R_matrix
+l.A, l.B, l.Q, l.R = map(np.asarray, (A_matrix, B_matrix, Q_matrix, R_matrix))
 
 # Execute control loop
 l.lqr_control_nidaq()
 ```
 
-If you choose to plot, you can see the system states and the control effort sent on screen, i.e:
+If you choose to plot, you can see the system states and the control effort sent on screen, as shown below:
 
-![](img/lqrcontrol_nidaq.gif)
+<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_nidaq_gui.png" aria-label="LQR control with NI-DAQ — recorded demonstration"><source src="/img/lqrcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR control with NI-DAQ — recorded demonstration. <a href="/img/lqrcontrol_nidaq.gif">Legacy animated preview</a> · <a href="/img/lqrcontrol_nidaq.mp4">Download video</a></figcaption></figure>
+
+## Expected results
+
+Inspect the state trajectories and control effort. Validate dimensions, discrete-time matrices, weighting matrices, and any actuator bounds before using hardware.
+
+## Next steps
+
+- [Browse experiment examples](jupyter_notebooks.md)
+- [Troubleshoot errors](error_dictionary.md)
+- [View core API reference](reference/index.md)

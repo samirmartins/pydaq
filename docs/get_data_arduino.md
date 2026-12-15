@@ -1,11 +1,19 @@
+---
+title: Data acquisition with Arduino
+description: Configure Arduino analog channels, sample period and session duration
+  to acquire, plot and save measurements.
+---
+
 # Data Acquisition with Arduino
+
+**Before you start:** [Configure Arduino](getting_started/arduino.md). Physical acquisition or output requires a connected device.
 
 **NOTE 1**: before using PYDAQ with an Arduino board, make sure the board is recognized by your operating system as a USB/serial device. If the COM port does not appear in PYDAQ, install the required USB driver for your board, such as the Arduino IDE drivers or the CH340/CH341 driver for compatible boards, and reconnect the device.
 
 **NOTE 2**: To acquire/send data with an Arduino board, the unified firmware provided here (located
-at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. Starting from v0.0.7, this single firmware supports multi-channel acquisition (A0 to A5) and sending (D0 to D13) simultaneously via serial  communication. There is no need to modify the .ino code to change ports; channel selection is now handled entirely within your Python script or GUI.
+at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. Starting from v0.0.7, this single firmware supports multi-channel acquisition (A0 to A5) and sending (D0 to D13) simultaneously via serial communication. There is no need to modify the .ino code to change ports; channel selection is now handled entirely within your Python script or GUI.
 
-**NOTE 3**: PYDAQ is programmed to use 10 bits as a ADC resolution, and 0V and 5V as the input range.
+**NOTE 3**: PYDAQ is programmed to use 10 bits as an ADC resolution, and 0 V and 5 V as the input range.
 To change this, the user can alter the following variables:
 
 ```python
@@ -17,7 +25,7 @@ self.ard_ai_min = 0
 ## Data Acquisition using Graphical User Interface (GUI)
 
 Using GUI to acquire data is really straightforward and require only
-two LOC (lines of code):
+two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
@@ -30,17 +38,17 @@ After this command, the following screen will show up, where the
 user should select the Arduino option and go to the Get Data tab,
 to be able to define parameters and start to acquire data.
 
-![](img/get_data_arduino.png)
+![Get data arduino](img/get_data_arduino.png)
 
 The user is now able to select desired device, sample period and session duration. Also,
-the user will define if the data will or not be plotted and saved, as well as the path to
+the user will determine whether the data will be plotted or saved, as well as the path to
 save data.
 
 ## Data Acquisition using command line
 
 It will be presented how to use GetData (and get_data_arduino) to acquire signal using an Arduino board.
 
-Firstly, import library and define parameters:
+First, import the library and define the parameters:
 
 ```python
 # Importing PYDAQ
@@ -81,14 +89,24 @@ print(f"First 10 values of time (Channel A0): \n {g.time_var['A0'][0:10]}")
 print(f"\nFirst 10 values of data (Channel A0): \n {g.data['A0'][0:10]}")
 ```
 
-If you choose to plot you can see acquired data on screen, i.e:
+If you choose to plot you can see acquired data on screen, as shown below:
 
-![](img/acquired_data_arduino.png)
+![Acquired data arduino](img/acquired_data_arduino.png)
 
 Data will also be saved as depicted below:
 
-![](img/data.png)
+![Data](img/data.png)
 
-You can see more detailed below:
+The following recording shows the experiment:
 
-![](img/getdata_arduino.gif)
+<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_arduino.png" aria-label="Data acquisition with Arduino — recorded demonstration"><source src="/img/getdata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with Arduino — recorded demonstration. <a href="/img/getdata_arduino.gif">Legacy animated preview</a> · <a href="/img/getdata_arduino.mp4">Download video</a></figcaption></figure>
+
+## Expected results
+
+The selected input channels contain time-stamped measurements. Check the voltage units, sampling period and recorded file when saving is enabled.
+
+## Next steps
+
+- [Browse experiment examples](jupyter_notebooks.md)
+- [Troubleshoot errors](error_dictionary.md)
+- [View core API reference](reference/index.md)
