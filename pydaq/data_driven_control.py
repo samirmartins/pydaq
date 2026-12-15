@@ -832,45 +832,34 @@ class DataDrivenControl(Base):
             self.control
         )
 
+    @staticmethod
+    def _apply_calibration(output, equation, equation_name):
+        """Evaluate a user calibration equation in x, returning output on empty/error."""
+        if not equation or not equation.strip():
+            return output
+
+        try:
+            output_calibrated = eval(equation, {"__builtins__": None}, {"x": output})
+            return float(output_calibrated)
+        except Exception as e:
+            print(f"\n[PYDAQ] Error evaluating {equation_name}: {e}")
+            return output
+
     def calibrationvu(self, output):
         """
         Convert control unit to voltage using user calibration equation.
         """
-
-        if not self.calibration_equation_vu or not self.calibration_equation_vu.strip():
-            return output
-
-        try:
-            output_calibrated = eval(
-                self.calibration_equation_vu,
-                {"__builtins__": None},
-                {"x": output}
-            )
-            return float(output_calibrated)
-
-        except Exception as e:
-            print(f"\n[PYDAQ] Error evaluating calibration_equation_vu: {e}")
-            return output
+        return self._apply_calibration(
+            output, self.calibration_equation_vu, "calibration_equation_vu"
+        )
 
     def calibrationuv(self, output):
         """
         Convert voltage to engineering unit using user calibration equation.
         """
-
-        if not self.calibration_equation_uv or not self.calibration_equation_uv.strip():
-            return output
-
-        try:
-            output_calibrated = eval(
-                self.calibration_equation_uv,
-                {"__builtins__": None},
-                {"x": output}
-            )
-            return float(output_calibrated)
-
-        except Exception as e:
-            print(f"\n[PYDAQ] Error evaluating calibration_equation_uv: {e}")
-            return output
+        return self._apply_calibration(
+            output, self.calibration_equation_uv, "calibration_equation_uv"
+        )
 
     def parse_polynomial(self, poly_str):
         """
