@@ -409,7 +409,7 @@ class StepResponse(Base):
                     plt.grid(True)
                     plt.show(block=False)
 
-        if self.plot_mode == 'end' and self.time_var:
+        if self.plot_mode == 'end' and any(self.time_var.values()):
 
             # Synchronizes the samples, discarding the first output and the last input/time.
             time_aligned = {ch: self.time_var[ch][0:-1] for ch in self.channels}
@@ -735,10 +735,13 @@ class StepResponse(Base):
 
     def get_parameters(self, time, system_value, step_time, type_sintony, min_val, max_val, channel_name):
 
-        time = np.array(time)
-        system_value = np.array(system_value)
+        time = np.array(time, dtype=float)
+        system_value = np.array(system_value, dtype=float)
 
         n = len(system_value)
+        if n < 3 or len(time) != n:
+            print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
+            return 0, 0, 0, np.zeros_like(system_value, dtype=float)
 
         # Subtract baseline (minimum value) from the system response
         mask_after_step = time >= step_time
@@ -779,6 +782,10 @@ class StepResponse(Base):
 
         # Fit tangent line at the inflection point
         slope = derivative[max_derivative_idx]
+        if not np.isfinite(slope) or slope <= 0:
+            print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
+            return 0, 0, 0, np.full_like(system_value, baseline, dtype=float)
+
         intercept = sys_inflection - slope * time_inflection
         tangent_line = slope * time + intercept
 
@@ -793,7 +800,11 @@ class StepResponse(Base):
 
         # L adjusted by the step time
         L_adjusted = L - step_time
-        
+
+        if not np.isfinite(L_adjusted) or L_adjusted <= 0 or not np.isfinite(T) or T <= 0 or not np.isfinite(k) or k <= 0:
+            print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
+            return 0, 0, 0, tangent_line_real
+
         type_sintony_code = type_sintony
         if type_sintony_code == 0:  # P
             Kp = T / (k * L_adjusted)
@@ -811,7 +822,7 @@ class StepResponse(Base):
             Td = 0.5 * L_adjusted
             Kd = Kp * Td
 
-        if L_adjusted <= 0 or T <= 0 or k <= 0 or not np.isfinite(k) or Kp <= 0 or Ki < 0 or Kd < 0 or n < 3 or slope <= 0:
+        if not (np.isfinite(Kp) and np.isfinite(Ki) and np.isfinite(Kd)) or Kp <= 0 or Ki < 0 or Kd < 0:
             print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
             return 0, 0, 0, tangent_line_real  # Retorna PID=0
         

@@ -129,3 +129,31 @@ def test_default_arduino_channels_without_device_kwarg(tmp_path, arduino, clock)
     gm = GetModel(com="COM1", ts=0.1, session_duration=2.0, save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1)
     gm.get_model_arduino()
     assert gm.channels == ["A0"] and gm.ao_channels == ["D9"] and gm.final_model is not None
+
+
+def test_failed_acquisition_with_end_plot_does_not_open_empty_plot(monkeypatch, arduino, nidaq, clock):
+    """Failed acquisitions with plot_mode='end' must not open an empty blocking plot (B55)."""
+    import matplotlib.pyplot as plt
+    import fakes
+    from pydaq.get_data import GetData
+    from pydaq.step_response import StepResponse
+
+    shown = []
+    monkeypatch.setattr(plt, "show", lambda *a, **k: shown.append(True))
+
+    arduino.fail_open = True
+    g_ard = GetData(com="COM1", ts=0.1, session_duration=0.2, save=False, plot_mode="end")
+    with pytest.warns(UserWarning):
+        g_ard.get_data_arduino()
+    assert not shown
+
+    sr_ard = StepResponse(com="COM1", ts=0.1, session_duration=0.2, save=False, plot_mode="end")
+    with pytest.warns(UserWarning):
+        sr_ard.step_response_arduino()
+    assert not shown
+
+    monkeypatch.setattr(fakes.FakeTask, "read", lambda *a, **k: (_ for _ in ()).throw(OSError("unplugged")))
+    g_ni = GetData(channels=["ai0"], ts=0.1, session_duration=0.2, save=False, plot_mode="end")
+    with pytest.warns(UserWarning):
+        g_ni.get_data_nidaq()
+    assert not shown

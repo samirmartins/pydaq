@@ -681,7 +681,7 @@ class DataDrivenControl(Base):
         if not self._check_nidaq_availability():
             return
 
-        terminal_config = self.terminal
+        terminal_config = self.term_map.get(self.terminal, self.terminal)
 
         self._nidaq_info()
 

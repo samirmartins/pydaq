@@ -74,3 +74,20 @@ def test_max_derivative_index(window):
 
 def test_max_derivative_after_the_record():
     assert StepResponse().get_max_derivative_idx(TIME, fopdt(1), 100)[0] == 0
+
+
+@pytest.mark.parametrize(
+    "t, y",
+    [
+        ([], []),
+        ([0.0], [1.0]),
+        ([0.0, 1.0], [0.0, 1.0]),
+        ([0.0, 0.0, 0.0, 0.0], [0.0, 1.0, 2.0, 3.0]),
+    ],
+    ids=["n0", "n1", "n2", "duplicate-timestamps"],
+)
+def test_get_parameters_handles_too_few_samples_and_duplicate_timestamps(t, y):
+    """get_parameters must return (0, 0, 0) without crashing or returning NaN (B53)."""
+    kp, ki, kd, tangent = StepResponse().get_parameters(t, y, 0.0, 2, 0.0, 5.0, "a0")
+    assert (kp, ki, kd) == (0, 0, 0)
+    assert len(tangent) == len(y)
