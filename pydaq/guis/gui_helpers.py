@@ -168,18 +168,24 @@ def apply_filter_config(widget, data):
     widget.rs = float(data["rs"])
 
 
-def plot_frequency_response(widget, use_selected_channels_for_iir=True):
+def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_obj=None):
     """Plot original and filtered frequency spectra for each acquired channel."""
     if widget.fr != True:
         return
 
     is_fir = widget.filter == "FIR"
-    base_path = widget.path_line_edit.text()
-    x = np.loadtxt(os.path.join(base_path, "time.dat"))
-    y = np.loadtxt(os.path.join(base_path, "data_filtered.dat"))
-    y2 = np.loadtxt(os.path.join(base_path, "data.dat"))
+    if getdata_obj is not None and isinstance(getattr(getdata_obj, "time_var", None), dict) and any(getdata_obj.time_var.values()):
+        ch_list = list(getdata_obj.channels)
+        x = np.column_stack([np.asarray(getdata_obj.time_var[ch], dtype=float) for ch in ch_list])
+        y2 = np.column_stack([np.asarray(getdata_obj.data[ch], dtype=float) for ch in ch_list])
+        y = np.column_stack([np.asarray(getdata_obj.data_filtered[ch], dtype=float) for ch in ch_list])
+    else:
+        base_path = widget.path_line_edit.text()
+        x = np.loadtxt(os.path.join(base_path, "time.dat"))
+        y = np.loadtxt(os.path.join(base_path, "data_filtered.dat"))
+        y2 = np.loadtxt(os.path.join(base_path, "data.dat"))
 
-    if is_fir and x.size < 2:
+    if x.size < 2 or x.shape[0] < 2:
         print("⚠️ Insufficient data to plot frequency response.")
         return
 

@@ -76,9 +76,12 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.plot_running = False
         self.control_running = False
         self._already_closed = True
-        time.sleep(0.1)
+        for attr in ("control_thread", "plot_thread", "save_thread"):
+            thread = getattr(self, attr, None)
+            if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+                thread.join(timeout=2.0)
 
-        if self.save: #save if wanted
+        if getattr(self, "save", False): #save if wanted
             print("\n[PYDAQ] Saving data ...")
             self._save_data(self.time_var, "time.dat") # Saving time_var and data
             self._save_data(self.system_values, "output.dat")
@@ -138,33 +141,38 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
     def apply_parameters(self): #apply all pid parameters while the event goes on
         try:
             self.setpoint = self.doubleSpinBox_SetpointDialog.value()
-            if self.pid:
+            if self.pid is not None:
                 self.pid.setpoint = self.setpoint
         except ValueError:
             pass  # Ignore invalid input  
         if self.doubleSpinBox_KpDialog.isEnabled(): #changing Kp Ki and Kd parameters
             self.kp = self.doubleSpinBox_KpDialog.value()
-            self.pid.Kp = self.kp
+            if self.pid is not None:
+                self.pid.Kp = self.kp
         else:
             self.kp = None
-            self.pid.Kp = 0
+            if self.pid is not None:
+                self.pid.Kp = 0
         if self.doubleSpinBox_KiDialog.isEnabled():
             self.ki = self.doubleSpinBox_KiDialog.value()
-            if self.pid:
+            if self.pid is not None:
                 self.pid.integral = 0.0
-            self.pid.Ki = self.ki
+                self.pid.Ki = self.ki
         else:
             self.ki = None
-            if self.pid: 
+            if self.pid is not None:
                 self.pid.Ki = 0
         if self.doubleSpinBox_KdDialog.isEnabled():
             self.kd = self.doubleSpinBox_KdDialog.value()
-            self.pid.Kd = self.kd
+            if self.pid is not None:
+                self.pid.Kd = self.kd
         else:
             self.kd = None
-            self.pid.Kd = 0
+            if self.pid is not None:
+                self.pid.Kd = 0
         self.disturbe = self.doubleSpinBox_DisturbeDialog.value() #changing the disturbe
-        self.pid.disturbe = self.disturbe
+        if self.pid is not None:
+            self.pid.disturbe = self.disturbe
 
     # Both function below are to set the comboBox enabled/desabled status
     def on_type_combo_changed(self, index):
@@ -487,12 +495,12 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             except queue.Empty:
                 continue
             t, output, error, setpoint, control = item
-            self.time_var.append(t)
-
-            self.system_values.append(output)
-            self.errors.append(error)
-            self.setpoints.append(setpoint)
-            self.controls.append(control)
+            with self.lock:
+                self.time_var.append(t)
+                self.system_values.append(output)
+                self.errors.append(error)
+                self.setpoints.append(setpoint)
+                self.controls.append(control)
 
     def _update_plot_gui_safe(self):
         with self.lock:

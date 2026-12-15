@@ -209,7 +209,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                         self.fir_coeff = firwin(numtaps_fir, fc_fir/(0.5*fs), window=window_fir, pass_zero=type_fir)
                     g.get_data_nidaq(filter_coefs=(self.fir_coeff))
                     self.signals.returned.emit(g)
-                    self.frequency_response()
+                    self.frequency_response(g)
                 
                 elif self.filter == 'IIR':
                     # Create the project of IIR filter
@@ -237,7 +237,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                         self.b, self.a = ellip(numtaps_iir, rp, rs, wn_iir, btype=type_iir)
                     g.get_data_nidaq(filter_coefs=(self.b, self.a))
                     self.signals.returned.emit(g)
-                    self.frequency_response()
+                    self.frequency_response(g)
 
     def _nidaq_info(self):
         populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
@@ -278,7 +278,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def reload_devices_handler(self):
         reload_nidaq_devices(self)
 
-    def frequency_response(self):
-        plot_frequency_response(self, use_selected_channels_for_iir=True)
+    def frequency_response(self, getdata_obj=None):
+        plot_frequency_response(self, use_selected_channels_for_iir=True, getdata_obj=getdata_obj)
     
     
