@@ -602,8 +602,8 @@ class GetModel(Base):
             order_selection=True,
             n_info_values=self.num_info_val,
             # The extended_least_squares parameter no longer goes here; it's defined by the estimator above.
-            ylag=[i + 1 for i in range(self.inp_lag)],
-            xlag=[i + 1 for i in range(self.out_lag)],
+            ylag=[i + 1 for i in range(self.out_lag)],
+            xlag=[i + 1 for i in range(self.inp_lag)],
             info_criteria="aic",
             estimator=self.estimator,
             basis_function=basis_function,
@@ -754,8 +754,8 @@ class GetModel(Base):
             order_selection=True,
             n_info_values=self.num_info_val,
             # The extended_least_squares parameter no longer goes here; it's defined by the estimator above.
-            ylag=[i + 1 for i in range(self.inp_lag)],
-            xlag=[i + 1 for i in range(self.out_lag)],
+            ylag=[i + 1 for i in range(self.out_lag)],
+            xlag=[i + 1 for i in range(self.inp_lag)],
             info_criteria="aic",
             estimator=self.estimator,
             basis_function=basis_function,

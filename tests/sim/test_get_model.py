@@ -83,7 +83,6 @@ def test_validation_split(model, monkeypatch):
     assert seen["train"] == 100 - 20  # half of 201 samples, minus 2 s of warm-up
 
 
-@pytest.mark.xfail(strict=True, reason="B4: see bugs_para_corrigir.md")
 def test_output_and_input_lags(model, monkeypatch):
     seen = {}
     real = get_model.FROLS
