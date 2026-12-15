@@ -441,11 +441,14 @@ class LQRControl(Base):
     def _lqr_control_worker_nidaq(self, data_queue):
         self.plot_ready_event.wait()
         st_worker = None
-        task_ao = nidaqmx.Task()
-        task_ai = nidaqmx.Task()
+        num_cycles_performed = 0
+        n_ao = len(self.ao_channels)
+        task_ao = None
+        task_ai = None
     
         try:
-            num_cycles_performed = 0
+            task_ao = nidaqmx.Task()
+            task_ai = nidaqmx.Task()
             ai_str = ",".join([f"{self.device}/{ch}" for ch in self.channels])
             ao_str = ",".join([f"{self.device}/{ch}" for ch in self.ao_channels])
 
@@ -515,18 +518,27 @@ class LQRControl(Base):
                     time.sleep(wait_time)
                 else:
                     warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
-        
+        except Exception as err:
+            warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
-            try:
-                if n_ao == 1:
-                    task_ao.write(0)
-                else:
-                    task_ao.write([0] * n_ao)
-            except:
-                pass
+            if task_ao is not None:
+                try:
+                    if n_ao == 1:
+                        task_ao.write(0)
+                    else:
+                        task_ao.write([0] * n_ao)
+                except Exception:
+                    pass
+                try:
+                    task_ao.close()
+                except Exception:
+                    pass
 
-            task_ao.close()
-            task_ai.close()
+            if task_ai is not None:
+                try:
+                    task_ai.close()
+                except Exception:
+                    pass
             data_queue.put(None)
             if st_worker is not None:
                 total_duration = time.perf_counter() - st_worker

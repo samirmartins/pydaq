@@ -111,6 +111,8 @@ class SendData(Base):
 
         self.plot_ready_event.wait() # Wait for plot to be ready
         st_worker = None
+        num_cycles_performed = 0
+        task = None
 
         try:
             task = nidaqmx.Task()   # cria primeiro
@@ -162,15 +164,22 @@ class SendData(Base):
                     time.sleep(wait_time)
                 else:
                     warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+        except Exception as err:
+            warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
-            try:
-                if len(self.channels) == 1:
-                    task.write(0)
-                else:
-                    task.write([0] * len(self.channels))
-            except:
-                pass
-            task.close()
+            if task is not None:
+                try:
+                    safe_val = float(np.clip(0.0, float(self.ao_min), float(self.ao_max)))
+                    if len(self.channels) == 1:
+                        task.write(safe_val)
+                    else:
+                        task.write([safe_val] * len(self.channels))
+                except Exception:
+                    pass
+                try:
+                    task.close()
+                except Exception:
+                    pass
             progress_queue.put(None) # Signal end of sending
             # PROTECTION: Only calculates the time if the acquisition has actually started.
             if st_worker is not None:

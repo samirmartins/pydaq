@@ -133,7 +133,6 @@ def test_driver_error_closes_the_tasks(experiment, unplugged, nidaq, kind):
     assert count() == 0 and nidaq.closed == len(nidaq.tasks) > 0
 
 
-@pytest.mark.xfail(strict=True, reason="B34: see bugs_para_corrigir.md")
 @pytest.mark.parametrize("kind", KINDS)
 def test_driver_error_reaches_the_caller(experiment, unplugged, kind):
     obj, run, count = experiment(kind, "nidaq")
@@ -141,3 +140,53 @@ def test_driver_error_reaches_the_caller(experiment, unplugged, kind):
         warnings.simplefilter("always")
         run()
     assert any("PYDAQ" in str(w.message) for w in caught), f"only the thread saw {unplugged}"
+
+
+@pytest.mark.parametrize("kind, fail_on", [("get", 1), ("send", 1), ("step", 2), ("lqr", 2)])
+def test_nidaq_task_creation_failure_does_not_hang_or_leak(experiment, monkeypatch, nidaq, kind, fail_on):
+    """Failing Task() creation must not deadlock, leak tasks, or raise UnboundLocalError (B45)."""
+    import nidaqmx
+
+    calls = 0
+    real_task = nidaqmx.Task
+    crashes = []
+
+    def flaky_task():
+        nonlocal calls
+        calls += 1
+        if calls == fail_on:
+            raise OSError("failed to create task")
+        return real_task()
+
+    monkeypatch.setattr(nidaqmx, "Task", flaky_task)
+    monkeypatch.setattr(threading, "excepthook", lambda args: crashes.append(args.exc_type))
+    obj, run, count = experiment(kind, "nidaq")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        run()
+    assert not crashes
+    assert nidaq.closed == len(nidaq.tasks)
+    assert any("PYDAQ" in str(w.message) for w in caught)
+
+
+def test_nidaq_shutdown_writes_clamped_safe_value(tmp_path, nidaq, clock):
+    """NI-DAQ shutdown must write a value inside [min_val, max_val], not hardcoded 0 (B46)."""
+    sender = SendData(data=[2.0, 3.0], channels=["ao0"], ao_min=1.0, ao_max=5.0, ts=0.1, plot_mode="no")
+    sender.path = str(tmp_path)
+    sender.send_data_nidaq()
+    assert nidaq.written[-1] == pytest.approx(1.0)
+
+    nidaq.written.clear()
+    step = StepResponse(
+        ai_channels=["ai0"],
+        ao_channels=["ao0"],
+        step_min=1.0,
+        step_max=4.0,
+        step_time=0.0,
+        ts=0.1,
+        session_duration=0.2,
+        plot_mode="no",
+    )
+    step.path = str(tmp_path)
+    step.step_response_nidaq()
+    assert nidaq.written[-1] == pytest.approx(1.0)
