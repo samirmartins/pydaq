@@ -169,6 +169,9 @@ class LQRControl(Base):
         n_outputs = C_mat.shape[0]
         D_mat = np.array(self.D) if self.D is not None else np.zeros((n_outputs, n_ao))
 
+        st_worker = None
+        num_cycles_performed = 0
+
         try:
             self._open_serial()
 
@@ -551,7 +554,7 @@ class LQRControl(Base):
             realtime_title=f"PYDAQ - LQR Control (NIDAQ). {self.device}, Channels: {self.channels}",
             final_title="PYDAQ - Final LQR Control (NIDAQ)",
             show_pwm_axis=False,
-            save_error=False,
+            save_error=True,
         )
 
     def simulate_lqr(self):

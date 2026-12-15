@@ -113,7 +113,6 @@ def test_bad_frame_is_skipped(model, arduino, frame, message):
     assert len(obj.time_var) == 200
 
 
-@pytest.mark.xfail(strict=True, reason="B15: see bugs_para_corrigir.md")
 @pytest.mark.parametrize("failure", ["wrong firmware", "busy port"])
 def test_failed_acquisition_does_not_raise(model, arduino, failure):
     obj = model("arduino")
