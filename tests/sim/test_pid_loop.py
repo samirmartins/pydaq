@@ -101,3 +101,18 @@ def test_ddc_action_matches_the_controller(arduino, clock):
         assert action == pytest.approx(min(max(reference.update(2 - feedback), 0), 5))
     control.data_driven_control_arduino()
     assert control.controller.update(1.0) == pytest.approx(sum(RHO[:1]))
+
+
+def test_nidaq_maps_default_string_terminal_config(nidaq):
+    """PIDControl and DataDrivenControl must map default string terminal 'Diff' via term_map (B57)."""
+    from pydaq.utils.base import TerminalConfiguration
+
+    pid = PIDControl(Kp=1.0, Ki=0.0, Kd=0.0, setpoint=1.0)
+    pid.channels, pid.ao_channels = ["ai0"], ["ao0"]
+    pid.pid_control_nidaq()
+    assert nidaq.tasks[-2].ai_channels.config["terminal_config"] == TerminalConfiguration.DIFF
+
+    dc = ddc(1.0)
+    dc.channels, dc.ao_channels = ["ai0"], ["ao0"]
+    dc.data_driven_control_nidaq()
+    assert nidaq.tasks[-2].ai_channels.config["terminal_config"] == TerminalConfiguration.DIFF

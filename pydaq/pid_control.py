@@ -156,7 +156,7 @@ class PIDControl(Base):
         if not self._check_nidaq_availability():
             return
         
-        terminal_config = self.terminal # Terminal configuration
+        terminal_config = self.term_map.get(self.terminal, self.terminal) # Terminal configuration
         self._nidaq_info() # Gathering nidaq info
         self.task_ai = nidaqmx.Task()
         self.task_ao = nidaqmx.Task()   
