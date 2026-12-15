@@ -114,7 +114,6 @@ def test_closing_the_pid_dialog_turns_off_nidaq(pid, nidaq):
     assert nidaq.written[-1] == 0 and nidaq.closed == 2
 
 
-@pytest.mark.xfail(strict=True, reason="B24: see bugs_para_corrigir.md")
 def test_zero_proportional_gain_is_kept(pid):
     widget = pid("arduino")
     widget.comboBox_type.setCurrentIndex(1)

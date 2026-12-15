@@ -185,9 +185,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
     # Defining the fuctions
     def set_parameters(self, kp, ki, kd, index, numerator, denominator, setpoint, unit, equationvu, equationuv, period, path, save):
-        self.kp = kp if kp else 1
-        self.ki = ki if ki else 0
-        self.kd = kd if kd else 0
+        self.kp = kp if kp is not None else 1
+        self.ki = ki if ki is not None else 0
+        self.kd = kd if kd is not None else 0
         self.numerator = numerator if numerator else '1'
         self.denominator = denominator if denominator else 's+0.2'
         self.index = index if index else 0
