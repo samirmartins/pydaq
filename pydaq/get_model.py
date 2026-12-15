@@ -199,13 +199,15 @@ class GetModel(Base):
         self.input_channels = None
         self.output_channels = None
 
+        self._default_ai_channels = ai_channels is None
         if ai_channels is None:
             self.channels = ['A0'] if device == 'Arduino' else ['ai0']
         else:
             self.channels = ai_channels
 
+        self._default_ao_channels = ao_channels is None
         if ao_channels is None:
-            self.ao_channels = ['D0'] if device == 'Arduino' else ['ao0'] 
+            self.ao_channels = ['D9'] if device == 'Arduino' else ['ao0'] 
         else:
             self.ao_channels = ao_channels
             
@@ -533,9 +535,13 @@ class GetModel(Base):
 
         if self.input_channels:
             self.channels = self.input_channels
+        elif self._default_ai_channels and self.channels == ['ai0']:
+            self.channels = ['A0']
 
         if self.output_channels:
             self.ao_channels = self.output_channels
+        elif self._default_ao_channels and self.ao_channels == ['ao0']:
+            self.ao_channels = ['D9']
 
         self._check_path()
         self.cycles = int(np.floor(self.session_duration / self.ts)) + 1

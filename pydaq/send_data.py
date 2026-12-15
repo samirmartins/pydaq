@@ -46,8 +46,9 @@ class SendData(Base):
         self.device = device
         # Handling channels (default to single channel if not list)
         # Ensure channels is a list
+        self._default_channels = channels is None
         if channels is None:
-            self.channels = ["ao0"] # Default
+            self.channels = ["D9"] if device == "Arduino" else ["ao0"] # Default
         elif isinstance(channels, str) or isinstance(channels, int):
             self.channels = [channels]
         else:
@@ -197,6 +198,35 @@ class SendData(Base):
             else:
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")  
 
+    def _validate_and_prepare_data(self):
+        """Validate self.data shape/emptiness and broadcast 1D or (N, 1) payloads for multi-channel output."""
+        if self.data is None:
+            warnings.warn("[PYDAQ] Missing configuration: You must define data to be sent.")
+            return False
+
+        arr = np.asarray(self.data)
+        if arr.size == 0:
+            warnings.warn("[PYDAQ] Missing configuration: You must define data to be sent.")
+            return False
+
+        if arr.ndim not in (1, 2):
+            warnings.warn("[PYDAQ] Invalid data shape: Data must be 1D or 2D.")
+            return False
+
+        n_cols = arr.shape[1] if arr.ndim == 2 else 1
+        n_channels = len(self.channels)
+
+        if n_cols != 1 and n_cols != n_channels:
+            self._dim_error("Dimension mismatch: The number of selected channels does not match the data structure.")
+            return False
+
+        if n_channels > 1 and n_cols == 1:
+            col = arr[:, np.newaxis] if arr.ndim == 1 else arr
+            arr = np.tile(col, (1, n_channels))
+
+        self.data = arr
+        return True
+
     def send_data_nidaq(self):
         """
             This function can be used to send experimental data using Python + NIDAQ boards.
@@ -207,19 +237,11 @@ class SendData(Base):
         # --- NIDAQ SAFETY LOCK ---
         if not self._check_nidaq_availability():
             return
-        
-        if self.data is None:
-            warnings.warn("[PYDAQ] Missing configuration: You must define data to be sent.")
-            return
 
-        self.data = np.array(self.data)
-        
-        # Determine the number of columns in the loaded data
-        n_cols = self.data.shape[1] if self.data.ndim == 2 else 1
-        
-        # Abort ONLY if it's not a single column AND doesn't match the channel count
-        if n_cols != 1 and n_cols != len(self.channels):
-            self._dim_error("Dimension mismatch: The number of selected channels does not match the data structure.")
+        if self._default_channels and self.channels == ["D9"]:
+            self.channels = ["ao0"]
+
+        if not self._validate_and_prepare_data():
             return
 
         # Initialize storage dicts
@@ -386,7 +408,7 @@ class SendData(Base):
                     warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
-            self.acquisition_running = False
+            self.sending_running = False
         finally:
             if hasattr(self, 'ser') and self.ser.is_open:
                 try:
@@ -424,18 +446,10 @@ class SendData(Base):
         :example:
             send_data_arduino()
         """
-        if self.data is None:
-            warnings.warn("[PYDAQ] You must define data to be sent.")
-            return
-        
-        self.data = np.array(self.data)
+        if self._default_channels and self.channels == ["ao0"]:
+            self.channels = ["D9"]
 
-        # Determine the number of columns in the loaded data
-        n_cols = self.data.shape[1] if self.data.ndim == 2 else 1
-        
-        # Abort ONLY if it's not a single column AND doesn't match the channel count
-        if n_cols != 1 and n_cols != len(self.channels):
-            self._dim_error("[PYDAQ] Data columns do not match the number of selected channels!")
+        if not self._validate_and_prepare_data():
             return
 
         # Initialize storage dicts

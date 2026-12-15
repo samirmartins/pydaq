@@ -48,6 +48,7 @@ class GetData(Base):
         self.session_duration = session_duration
         self.save = save
         self.plot_mode = plot_mode
+        self._default_channels = channels is None
         if channels is None:
             self.channels = ['A0'] if device == 'Arduino' else ['ai0']
         else:
@@ -188,6 +189,9 @@ class GetData(Base):
         # --- NIDAQ SAFETY LOCK ---
         if not self._check_nidaq_availability():
             return
+
+        if self._default_channels and self.channels == ['A0']:
+            self.channels = ['ai0']
         
         self.data = {ch: [] for ch in self.channels}
         self.time_var = {ch: [] for ch in self.channels}
@@ -439,6 +443,9 @@ class GetData(Base):
         This function can be used for data acquisition and step response experiments using Python + Arduino
         through serial communication. Now adapted to threading model for consistent plot handling.
         """
+        if self._default_channels and self.channels == ['ai0']:
+            self.channels = ['A0']
+
         # Data storage per channel
         self.data = {ch: [] for ch in self.channels}
         self.time_var = {ch: [] for ch in self.channels}
