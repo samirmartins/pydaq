@@ -101,11 +101,13 @@ class StepResponse(Base):
         self.plot_ready_event = threading.Event()
 
         # --- Lógica de Inicialização Segura (MIMO) ---
+        self._default_ai_channels = ai_channels is None
         if ai_channels is None:
             self.channels = ['A0'] if device == 'Arduino' else ['ai0']
         else:
             self.channels = ai_channels
 
+        self._default_ao_channels = ao_channels is None
         if ao_channels is None:
             self.ao_channels = ['D9'] if device == 'Arduino' else ['ao0']
         else:
@@ -237,6 +239,11 @@ class StepResponse(Base):
             step_response_arduino()
 
         """
+
+        if self._default_ai_channels and self.channels == ['ai0']:
+            self.channels = ['A0']
+        if self._default_ao_channels and self.ao_channels == ['ao0']:
+            self.ao_channels = ['D9']
 
         # --- SISO SAFETY LOCK FOR PID TUNING ---
         if self.calculate_pid and (len(self.channels) != 1 or len(self.ao_channels) != 1):
@@ -565,6 +572,11 @@ class StepResponse(Base):
         if not self._check_nidaq_availability():
             return
         
+        if self._default_ai_channels and self.channels == ['A0']:
+            self.channels = ['ai0']
+        if self._default_ao_channels and self.ao_channels == ['D9']:
+            self.ao_channels = ['ao0']
+
         # --- SISO SAFETY LOCK FOR PID TUNING ---
         if self.calculate_pid and (len(self.channels) != 1 or len(self.ao_channels) != 1):
             raise ValueError("[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO).")

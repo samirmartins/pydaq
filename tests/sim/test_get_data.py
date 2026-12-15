@@ -101,3 +101,31 @@ def test_closing_the_plot_stops_acquisition(get_arduino, get_nidaq, monkeypatch,
     samples = len(data.data[data.channels[0]])
     assert data.plot_closed_by_user and 0 < samples < 10001
     assert len(load("data.dat")) == samples
+
+
+def test_default_arduino_channels_without_device_kwarg(tmp_path, arduino, clock):
+    """Default Arduino channels must work even when device='Arduino' is omitted (B47)."""
+    from fakes import Plant
+    from pydaq.get_data import GetData
+    from pydaq.get_model import GetModel
+    from pydaq.send_data import SendData
+    from pydaq.step_response import StepResponse
+
+    arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=1)
+
+    g = GetData(com="COM1", ts=0.1, session_duration=0.2, save=False, plot_mode="no")
+    g.get_data_arduino()
+    assert g.channels == ["A0"] and len(g.data["A0"]) == 3
+
+    arduino.sent.clear()
+    s = SendData(data=[5, 0], com="COM1", ts=0.1, plot_mode="no")
+    s.send_data_arduino()
+    assert s.channels == ["D9"] and "9:255" in arduino.sent
+
+    sr = StepResponse(com="COM1", ts=0.1, session_duration=0.2, step_time=0.0, save=False, plot_mode="no")
+    sr.step_response_arduino()
+    assert sr.channels == ["A0"] and sr.ao_channels == ["D9"] and len(sr.output["A0"]) == 3
+
+    gm = GetModel(com="COM1", ts=0.1, session_duration=2.0, save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1)
+    gm.get_model_arduino()
+    assert gm.channels == ["A0"] and gm.ao_channels == ["D9"] and gm.final_model is not None

@@ -105,3 +105,34 @@ def test_closing_the_plot_stops_output(send, monkeypatch, board, channel):
     monkeypatch.setattr(obj, "_update_plot", lambda *a, **k: obj._on_plot_close(None))
     getattr(obj, f"send_data_{board}")()
     assert obj.plot_closed_by_user and 0 < len(obj.sent_data_history[channel]) < 10000
+
+
+@pytest.mark.parametrize("board, channels", [("arduino", ["D8", "D9"]), ("nidaq", ["ao0", "ao1"])])
+@pytest.mark.parametrize("payload", [np.array([5.0, 0.0]), np.array([[5.0], [0.0]])], ids=["1d", "col"])
+def test_multichannel_broadcasts_1d_and_column_data_assigned_after_init(send, arduino, nidaq, board, channels, payload):
+    """Multi-channel SendData must broadcast (N,) and (N, 1) arrays assigned after __init__ (B49)."""
+    obj = send(None, channels=channels)
+    obj.data = payload
+    getattr(obj, f"send_data_{board}")()
+    for ch in channels:
+        assert len(obj.sent_data_history[ch]) == 2
+
+
+@pytest.mark.parametrize("board, channel", [("arduino", "D9"), ("nidaq", "ao0")])
+@pytest.mark.parametrize("bad_data", [None, [], np.array([]), np.array(3.0)], ids=["none", "empty_list", "empty_arr", "scalar_0d"])
+def test_empty_and_0d_data_rejected(send, board, channel, bad_data):
+    """SendData must reject None, empty, and 0D data with a warning instead of crashing (B50)."""
+    obj = send(None, channels=[channel])
+    obj.data = bad_data
+    with pytest.warns(UserWarning):
+        getattr(obj, f"send_data_{board}")()
+    assert obj.sent_data_history[channel] == []
+
+
+def test_arduino_serial_error_clears_sending_running(send, arduino):
+    """SerialException in Arduino SendData worker must clear sending_running (B50)."""
+    arduino.fail_open = True
+    obj = send([5.0, 0.0], channels=["D9"])
+    with pytest.warns(UserWarning, match="Hardware error"):
+        obj.send_data_arduino()
+    assert obj.sending_running is False
