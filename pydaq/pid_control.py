@@ -241,32 +241,14 @@ class PIDControl(Base):
         return (self.feedback_calibrated, self.error, self.setpoint, self.control)
 
     def calibrationvu(self, output):
-        if not self.calibration_equation_vu or not self.calibration_equation_vu.strip():
-            return output
-        else:
-            # It can execute arbitrary code. For this application, we assume the user provides a safe
-            # mathematical expression.
-            try:
-                # Safely evaluate the expression with only 'x' available as a variable.
-                output_calibrated = eval(self.calibration_equation_vu, {"__builtins__": None}, {"x": output})
-                return float(output_calibrated)
-            except Exception as e:
-                print(f"\n[PYDAQ] Error evaluating calibration_equation_vu: {e}")
-                return output # Return original value in case of error
+        return self._eval_calibration_equation(
+            output, self.calibration_equation_vu, "calibration_equation_vu"
+        )
 
     def calibrationuv(self, output):
-        if not self.calibration_equation_uv or not self.calibration_equation_uv.strip():
-            return output
-        else:
-            # It can execute arbitrary code. For this application, we assume the user provides a safe
-            # mathematical expression.
-            try:
-                # Safely evaluate the expression with only 'x' available as a variable.
-                output_calibrated = eval(self.calibration_equation_uv, {"__builtins__": None}, {"x": output})
-                return float(output_calibrated)
-            except Exception as e:
-                print(f"\n[PYDAQ] Error evaluating calibration_equation_uv: {e}")
-                return output # Return original value in case of error
+        return self._eval_calibration_equation(
+            output, self.calibration_equation_uv, "calibration_equation_uv"
+        )
 
     def parse_polynomial(self,poly_str):
         """
