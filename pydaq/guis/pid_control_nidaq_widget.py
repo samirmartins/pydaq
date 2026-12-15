@@ -9,7 +9,7 @@ from ..uis.ui_PyDAQ_pid_control_NIDAQ_widget import Ui_NIDAQ_PID_Control
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
-from .error_window_gui import Error_window
+from .gui_helpers import locate_directory, populate_nidaq_info, reload_nidaq_devices, show_error
 
 class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
     def __init__(self, *args):
@@ -176,9 +176,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not self.simulate and not NIDAQ_AVAILABLE:
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
-            error_w = Error_window()
-            error_w.ui.confirm.setText("NI-DAQmx drivers not found! Please install NI-MAX.")
-            error_w.exec()
+            show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return
             
         try:
@@ -233,19 +231,10 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             if err_msg: 
                 warnings.warn(err_msg)
 
-            error_w = Error_window()
+            show_error("Missing configuration: Please ensure device, channels, and save path are properly defined.")
 
-            error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
-            error_w.exec()
-
-    def locate_path(self):  # Calling the Folder Browser Widget
-        output_folder_path = QFileDialog.getExistingDirectory( # To locate the data path to armazenate
-            self, caption="Choose a folder to save the data file"
-        )
-        if output_folder_path == "":
-            pass
-        else:
-            self.path_line_edit.setText(output_folder_path.replace("/", "\\"))
+    def locate_path(self):
+        locate_directory(self, self.path_line_edit)
             
     def update_values(self, value1, value2, value3, value4, value5):
         self.doubleSpinBox_kp.setValue(value1)
@@ -261,21 +250,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             self.unit = self.lineEdit_unit.text()
     
     def _nidaq_info(self):
-        """Gathering NIDAQ info""" 
-        
-        # Getting all available devices
-        self.device_names = []
-        self.device_categories = []
-        self.device_type = []
-
-        if not NIDAQ_AVAILABLE:
-            return
-        
-        self.local_system = nidaqmx.system.System.local()
-        for device in self.local_system.devices:
-            self.device_names.append(device.name)
-            self.device_categories.append(device.product_category)
-            self.device_type.append(device.product_type)
+        populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
 
@@ -311,9 +286,4 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             self.ai_channel_combo.setCurrentIndex(0)
 
     def reload_devices_handler(self):
-        """Updates the devices combo box"""
-        self._nidaq_info() # If the signal is not disconnect, it will run into a warning
-        self.device_combo.currentIndexChanged.disconnect(self.update_channels)
-        self.device_combo.clear() # Updating items on combo box
-        self.device_combo.addItems(self.device_type)
-        self.device_combo.currentIndexChanged.connect(self.update_channels)  # Reconnecting the signal
+        reload_nidaq_devices(self)

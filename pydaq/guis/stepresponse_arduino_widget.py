@@ -3,7 +3,7 @@ import warnings
 import serial
 import serial.tools.list_ports
 
-from PySide6.QtWidgets import QFileDialog, QWidget, QMenu
+from PySide6.QtWidgets import QWidget, QMenu
 from PySide6.QtGui import QAction
 from pydaq.utils.base import ClickableLineEdit
 from pydaq.utils.signals import GuiSignals
@@ -12,6 +12,7 @@ from ..uis.ui_PyDAQ_step_response_Arduino_widget import Ui_Arduino_StepResponse_
 from .error_window_gui import Error_window
 
 from ..step_response import StepResponse
+from .gui_helpers import locate_directory, update_com_ports_combo
 
 
 class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
@@ -48,27 +49,11 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
         else:
             self.label_warning.hide()
             
-    def update_com_ports(self):  # Updating com ports
-        self.com_ports = [i.description for i in serial.tools.list_ports.comports()]
-        selected = self.device_combo.currentText()
+    def update_com_ports(self):
+        self.com_ports = update_com_ports_combo(self.device_combo)
 
-        self.device_combo.clear()
-        self.device_combo.addItems(self.com_ports)
-        index_current = self.device_combo.findText(selected)
-
-        if index_current == -1:
-            pass
-        else:
-            self.device_combo.setCurrentIndex(index_current)
-
-    def locate_path(self):  # Calling the Folder Browser Widget
-        output_folder_path = QFileDialog.getExistingDirectory(
-            self, caption="Choose a folder to save the data file"
-        )
-        if output_folder_path == "":
-            pass
-        else:
-            self.path_line_edit.setText(output_folder_path.replace("/", "\\"))
+    def locate_path(self):
+        locate_directory(self, self.path_line_edit)
 
     def start_func_step_response(self):
 

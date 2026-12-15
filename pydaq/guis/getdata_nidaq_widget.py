@@ -4,7 +4,7 @@ import warnings
 import numpy as np
 import matplotlib.pyplot as plt
 
-from PySide6.QtWidgets import QFileDialog, QWidget, QMenu
+from PySide6.QtWidgets import QWidget, QMenu
 from PySide6.QtGui import QAction
 from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System, ClickableLineEdit
 
@@ -15,10 +15,10 @@ import scipy.signal as signal
 from ..uis.ui_PyDAQ_get_data_NIDAQ_widget import Ui_NIDAQ_GetData_W
 from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 
-from .error_window_gui import Error_window
 from ..get_data import GetData
 
 from scipy.signal import butter, firwin, cheby1, cheby2, ellip
+from .gui_helpers import locate_directory, populate_nidaq_info, reload_nidaq_devices, show_error
 
 class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def __init__(self, *args):
@@ -163,23 +163,15 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
         self.rs = data['rs']
         self.rs = int(self.rs)
      
-    def locate_path(self):  # Calling the Folder Browser Widget
-        output_folder_path = QFileDialog.getExistingDirectory(
-            self, caption="Choose a folder to save the data file"
-        )
-        if output_folder_path == "":
-            pass
-        else:
-            self.path_line_edit.setText(output_folder_path.replace("/", "\\"))
+    def locate_path(self):
+        locate_directory(self, self.path_line_edit)
 
     def start_func_get_data(self):  # Start getting data
         
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not NIDAQ_AVAILABLE:
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
-            error_w = Error_window()
-            error_w.ui.confirm.setText("NI-DAQmx drivers not found! Please install NI-MAX.")
-            error_w.exec()
+            show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return
 
         try:
@@ -223,9 +215,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             if str(e): # Only warn if there is a specific message
                 warnings.warn(str(e))
 
-            error_w = Error_window()
-            error_w.ui.confirm.setText("Missing configuration: Please ensure device, channel, and path are properly defined.")
-            error_w.exec()
+            show_error("Missing configuration: Please ensure device, channel, and path are properly defined.")
 
             g.error_path = True
             return
@@ -303,22 +293,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                     self.frequency_response()
 
     def _nidaq_info(self):
-        """Gathering NIDAQ info"""
-
-        # Getting all available devices
-        self.device_names = []
-        self.device_categories = []
-        self.device_type = []
-
-        if not NIDAQ_AVAILABLE:
-            return
-        
-        self.local_system = nidaqmx.system.System.local()
-
-        for device in self.local_system.devices:
-            self.device_names.append(device.name)
-            self.device_categories.append(device.product_category)
-            self.device_type.append(device.product_type)
+        populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
         
@@ -354,18 +329,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             self.channel_combo.lineEdit().clear()
 
     def reload_devices_handler(self):
-        """Updates the devices combo box"""
-        self._nidaq_info()
-
-        # If the signal is not disconnect, it will run into a warning
-        self.device_combo.currentIndexChanged.disconnect(self.update_channels)
-
-        # Updating items on combo box
-        self.device_combo.clear()
-        self.device_combo.addItems(self.device_type)
-
-        # Reconnecting the signal
-        self.device_combo.currentIndexChanged.connect(self.update_channels)
+        reload_nidaq_devices(self)
 
     def frequency_response(self):
         if self.fr == True:

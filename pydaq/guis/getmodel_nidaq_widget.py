@@ -2,7 +2,7 @@ import os
 import warnings
 
 
-from PySide6.QtWidgets import QFileDialog, QWidget
+from PySide6.QtWidgets import QWidget
 from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
 
 from ..uis.ui_PyDAQ_get_model_NIDAQ_widget import Ui_Arduino_GetModel_W
@@ -12,6 +12,7 @@ from ..utils import *
 from ..get_model import GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+from .gui_helpers import locate_directory, populate_nidaq_info, reload_nidaq_devices
 
 
 class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
@@ -76,14 +77,8 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         else:
             self.label_warning.hide()
             
-    def locate_path(self):  # Calling the Folder Browser Widget
-        output_folder_path = QFileDialog.getExistingDirectory(
-            self, caption="Choose a folder to save the data file"
-        )
-        if output_folder_path == "":
-            pass
-        else:
-            self.path_line_edit.setText(output_folder_path.replace("/", "\\"))
+    def locate_path(self):
+        locate_directory(self, self.path_line_edit)
 
     def open_sig_config(self):
         if self.inp_signal_combo.currentText() == "PRBS":
@@ -229,22 +224,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.get_model_nidaq()
 
     def _nidaq_info(self):
-        """Gathering NIDAQ info"""
-        
-        # Getting all available devices
-        self.device_names = []
-        self.device_categories = []
-        self.device_type = []
-
-        if not NIDAQ_AVAILABLE:
-            return
-        
-        self.local_system = nidaqmx.system.System.local()
-
-        for device in self.local_system.devices:
-            self.device_names.append(device.name)
-            self.device_categories.append(device.product_category)
-            self.device_type.append(device.product_type)
+        populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
         try:
@@ -278,15 +258,4 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             self.ai_channel_combo.setCurrentIndex(0)
 
     def reload_devices_handler(self):
-        """Updates the devices combo box"""
-        self._nidaq_info()
-
-        # If the signal is not disconnect, it will run into a warning
-        self.device_combo.currentIndexChanged.disconnect(self.update_channels)
-
-        # Updating items on combo box
-        self.device_combo.clear()
-        self.device_combo.addItems(self.device_type)
-
-        # Reconnecting the signal
-        self.device_combo.currentIndexChanged.connect(self.update_channels)
+        reload_nidaq_devices(self)

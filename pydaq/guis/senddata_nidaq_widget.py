@@ -2,7 +2,7 @@ import os
 import warnings
 import numpy as np
 
-from PySide6.QtWidgets import QFileDialog, QWidget, QMenu
+from PySide6.QtWidgets import QWidget, QMenu
 from PySide6.QtGui import QAction
 from pydaq.utils.signals import GuiSignals
 from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System, ClickableLineEdit
@@ -11,6 +11,7 @@ from ..uis.ui_PyDAQ_send_data_NIDAQ_widget import Ui_NIDAQ_SendData_W
 from .error_window_gui import Error_window
 
 from ..send_data import SendData
+from .gui_helpers import locate_dat_file, populate_nidaq_info, reload_nidaq_devices, show_error
 
 
 class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
@@ -57,9 +58,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not NIDAQ_AVAILABLE:
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
-            error_w = Error_window()
-            error_w.ui.confirm.setText("NI-DAQmx drivers not found! Please install NI-MAX.")
-            error_w.exec()
+            show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return
 
         try:
@@ -127,34 +126,11 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             self.signals.returned.emit(s)
 
 
-    def locate_path(self):  # Calling the File Browser Widget
-        data_path = QFileDialog.getOpenFileName(
-            self,
-            caption="Search for the data file",
-            filter="DAT Files (*.dat);;All Files (*)",
-        )[0]
-        if data_path == "":
-            pass
-        else:
-            self.path_line_edit.setText(data_path.replace("/", "\\"))
+    def locate_path(self):
+        locate_dat_file(self, self.path_line_edit)
 
     def _nidaq_info(self):
-        """Gathering NIDAQ info"""
-
-        # Getting all available devices
-        self.device_names = []
-        self.device_categories = []
-        self.device_type = []
-
-        if not NIDAQ_AVAILABLE:
-            return
-        
-        self.local_system = nidaqmx.system.System.local()
-
-        for device in self.local_system.devices:
-            self.device_names.append(device.name)
-            self.device_categories.append(device.product_category)
-            self.device_type.append(device.product_type)
+        populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
 
@@ -196,18 +172,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
         self._update_channel_text()
 
     def reload_devices_handler(self):
-        """Updates the devices combo box"""
-        self._nidaq_info()
-
-        # If the signal is not disconnect, it will run into a warning
-        self.device_combo.currentIndexChanged.disconnect(self.update_channels)
-
-        # Updating items on combo box
-        self.device_combo.clear()
-        self.device_combo.addItems(self.device_type)
-
-        # Reconnecting the signal
-        self.device_combo.currentIndexChanged.connect(self.update_channels)
+        reload_nidaq_devices(self)
 
     def _prepare_data_matrix_nidaq(self, path, selected_channels, ao_min, ao_max):
         """

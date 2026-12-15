@@ -4,7 +4,7 @@ import serial
 import serial.tools.list_ports
 import numpy as np
 
-from PySide6.QtWidgets import QFileDialog, QWidget, QMenu   
+from PySide6.QtWidgets import QWidget, QMenu
 from pydaq.utils.signals import GuiSignals
 from pydaq.utils.base import ClickableLineEdit
 from PySide6.QtGui import QAction
@@ -12,6 +12,7 @@ from ..uis.ui_PyDAQ_send_data_Arduino_widget import Ui_Arduino_SendData_W
 from .error_window_gui import Error_window
 
 from ..send_data import SendData
+from .gui_helpers import locate_dat_file, update_com_ports_combo
 
 
 class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
@@ -44,29 +45,11 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
         else:
             self.label_warning.hide()
             
-    def update_com_ports(self):  # Updating com ports
-        self.com_ports = [i.description for i in serial.tools.list_ports.comports()]
-        selected = self.device_combo.currentText()
+    def update_com_ports(self):
+        self.com_ports = update_com_ports_combo(self.device_combo)
 
-        self.device_combo.clear()
-        self.device_combo.addItems(self.com_ports)
-        index_current = self.device_combo.findText(selected)
-
-        if index_current == -1:
-            pass
-        else:
-            self.device_combo.setCurrentIndex(index_current)
-
-    def locate_path(self):  # Calling the File Browser Widget
-        data_path = QFileDialog.getOpenFileName(
-            self,
-            caption="Search for the data file",
-            filter="DAT Files (*.dat);;All Files (*)",
-        )[0]
-        if data_path == "":
-            pass
-        else:
-            self.path_line_edit.setText(data_path.replace("/", "\\"))
+    def locate_path(self):
+        locate_dat_file(self, self.path_line_edit)
 
     def start_func_send_data(self):  # Start sending data
         try:

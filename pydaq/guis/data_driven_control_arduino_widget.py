@@ -10,7 +10,6 @@ from PySide6.QtWidgets import QFileDialog, QWidget
 from PySide6.QtGui import *
 from PySide6.QtCore import *
 
-from .error_window_gui import Error_window
 
 from ..uis.ui_PyDAQ_data_driven_control_Arduino_widget import Ui_Arduino_Data_Driven_Control
 from ..guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
@@ -39,6 +38,7 @@ def load_vector_file(path, field_name):
     return data
 
 from .ddc_matrix_inputs import install_matrix_inputs
+from .gui_helpers import locate_directory, show_error
 
 class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control):
     """
@@ -337,9 +337,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         except Exception as e:
             err_msg = f"[PYDAQ] Error estimating data-driven controller:\n{str(e)}"
             warnings.warn(err_msg)
-            error_w = Error_window()
-            error_w.ui.confirm.setText(err_msg)
-            error_w.exec()
+            show_error(err_msg)
 
     def show_graph_window(self):
         """
@@ -429,19 +427,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         plot_window.exec()
 
     def locate_path(self):
-        """
-        Open folder browser to choose where data will be saved.
-        """
-
-        output_folder_path = QFileDialog.getExistingDirectory(
-            self,
-            caption="Choose a folder to save the data file"
-        )
-
-        if output_folder_path == "":
-            pass
-        else:
-            self.path_line_edit.setText(output_folder_path.replace("/", "\\"))
+        locate_directory(self, self.path_line_edit)
 
     def locate_u_file(self):
         """
