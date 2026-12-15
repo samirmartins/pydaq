@@ -72,14 +72,19 @@ def populate_nidaq_info(widget, nidaq_available, nidaqmx_module):
     widget.device_categories = []
     widget.device_type = []
 
-    if not nidaq_available:
+    if not nidaq_available or nidaqmx_module is None:
         return
 
-    widget.local_system = nidaqmx_module.system.System.local()
-    for device in widget.local_system.devices:
-        widget.device_names.append(device.name)
-        widget.device_categories.append(device.product_category)
-        widget.device_type.append(device.product_type)
+    try:
+        widget.local_system = nidaqmx_module.system.System.local()
+        for device in widget.local_system.devices:
+            widget.device_names.append(device.name)
+            widget.device_categories.append(device.product_category)
+            widget.device_type.append(device.product_type)
+    except (OSError, Exception):
+        widget.device_names = []
+        widget.device_categories = []
+        widget.device_type = []
 
 
 def reload_nidaq_devices(widget):

@@ -8,8 +8,7 @@ try:
     import nidaqmx
     from nidaqmx.constants import TerminalConfiguration
     from nidaqmx.system import System
-    nidaqmx.system.System.local() 
-    
+
     NIDAQ_AVAILABLE = True
 except (ImportError, OSError, Exception):
     nidaqmx = None
@@ -19,6 +18,17 @@ except (ImportError, OSError, Exception):
         DIFF = "Diff"
         RSE = "RSE"
         NRSE = "NRSE"
+
+
+def is_nidaq_available():
+    """Check lazily whether the NI-DAQmx driver is usable without probing at import time."""
+    if not NIDAQ_AVAILABLE or nidaqmx is None:
+        return False
+    try:
+        list(nidaqmx.system.System.local().devices)
+        return True
+    except (OSError, Exception):
+        return False
 
 class Base:
     """
@@ -241,7 +251,7 @@ class Base:
         self.device_categories = []
         self.device_type = []
 
-        if not NIDAQ_AVAILABLE:
+        if not is_nidaq_available():
             return # Exit gracefully if drivers are missing
         
         self.local_system = nidaqmx.system.System.local()
@@ -251,10 +261,12 @@ class Base:
             self.device_categories.append(device.product_category)
             self.device_type.append(device.product_type)
 
+    @staticmethod
     def adjust_string(label_string):
         spaced_string = " ".join(label_string.split("_"))
         return spaced_string.capitalize()
 
+    @staticmethod
     def get_acronym(string):
         if string == "R2 score":
             return "R2S"
@@ -449,7 +461,7 @@ class Base:
 
     def _check_nidaq_availability(self):
         """Checks if NIDAQ drivers are installed and loaded."""
-        if not NIDAQ_AVAILABLE:
+        if not is_nidaq_available():
             from ..guis.error_window_gui import Error_window
 
             error_w = Error_window()
