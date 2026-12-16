@@ -59,6 +59,31 @@ def capture(page, name):
         page.screenshot(path=str(location / f'{name}.png'), full_page=not name.startswith('drawer-'), animations='disabled')
 
 
+@pytest.mark.parametrize('paint_observer', [True, False])
+def test_home_theme_startup(browser, server, paint_observer):
+    page = browser.new_page(viewport={'width': 390, 'height': 844})
+    if not paint_observer:
+        page.add_init_script('window.PerformanceObserver = undefined')
+    page.add_init_script("""{
+        const observer = new MutationObserver(() => {
+            if (document.documentElement.classList.contains('js')) {
+                window.themeReady = performance.now();
+                observer.disconnect();
+            }
+        });
+        observer.observe(document, {subtree: true, attributes: true, attributeFilter: ['class']});
+    }""")
+    page.goto(server, wait_until='networkidle')
+    expect(page.locator('.pydaq-hero h1')).to_be_in_viewport()
+    expect(page.locator('.install-command button[data-md-type="copy"]')).to_have_count(1)
+    if paint_observer:
+        paint = page.evaluate("performance.getEntriesByName('first-contentful-paint')[0].startTime")
+        assert paint <= page.evaluate('window.themeReady')
+    for logo in page.locator('.md-logo img').all():
+        expect(logo).to_have_attribute('loading', 'lazy')
+    page.close()
+
+
 def test_navigation_copy_and_budget(browser, server):
     context = browser.new_context(viewport={'width': 1440, 'height': 900}, permissions=['clipboard-read', 'clipboard-write'])
     page = context.new_page()
