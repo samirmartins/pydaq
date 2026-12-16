@@ -436,6 +436,7 @@ class LQRControl(Base):
             lqr_control_arduino()
 
         """
+        self._use_default_channels_of("arduino")
         return self._run_lqr_control(
             worker=self._lqr_control_worker_arduino,
             realtime_title=f"PYDAQ - LQR Control (Arduino), Port: {self.com_port}",
@@ -567,6 +568,7 @@ class LQRControl(Base):
         if not self._check_nidaq_availability():
             return
 
+        self._use_default_channels_of("nidaq")
         return self._run_lqr_control(
             worker=self._lqr_control_worker_nidaq,
             realtime_title=f"PYDAQ - LQR Control (NIDAQ). {self.device}, Channels: {self.channels}",

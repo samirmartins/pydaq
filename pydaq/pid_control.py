@@ -75,6 +75,7 @@ class PIDControl(Base):
             self.control = max_val
 
     def pid_control_arduino(self):
+        self._use_default_channels_of("arduino")
         self.feedback_value = 0.0
         self.feedback_calibrated = 0.0
         self.control_voltage = 0.0
@@ -159,6 +160,7 @@ class PIDControl(Base):
         if not self._check_nidaq_availability():
             return False
         
+        self._use_default_channels_of("nidaq")
         terminal_config = self.term_map.get(self.terminal, self.terminal) # Terminal configuration
         self._nidaq_info() # Gathering nidaq info
         self.task_ai = self.task_ao = None
