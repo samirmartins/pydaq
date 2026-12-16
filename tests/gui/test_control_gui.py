@@ -423,23 +423,22 @@ def test_pid_dialog_apply_parameters_guards_none_pid_and_joins_threads(qtbot):
 
 
 @pytest.mark.parametrize("board", PID)
-def test_pid_start_uses_edited_spinboxes_without_clicking_confirm(pid, monkeypatch, board):
+def test_pid_start_uses_edited_spinboxes_without_clicking_confirm(pid, errors, monkeypatch, board):
     """Editing Kp/Ki/Kd spinboxes and clicking Start without Confirm must pass the new gains (B76)."""
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 
+    widget = pid(board)
     seen = {}
     monkeypatch.setattr(PID_Control_Window_Dialog, "exec", lambda self: None)
-    orig_set = PID_Control_Window_Dialog.set_parameters
 
     def spy_set(self, kp, ki, kd, *args, **kwargs):
         seen["gains"] = (kp, ki, kd)
 
     monkeypatch.setattr(PID_Control_Window_Dialog, "set_parameters", spy_set)
-    widget = pid(board)
     press(widget, "simulate_radio_group")
     widget.comboBox_type.setCurrentIndex(3)  # PID (all 3 enabled)
     widget.doubleSpinBox_kp.setValue(4.25)
     widget.doubleSpinBox_ki.setValue(1.75)
     widget.doubleSpinBox_kd.setValue(0.35)
     widget.pushButton_start.click()
-    assert seen["gains"] == pytest.approx((4.25, 1.75, 0.35))
+    assert not errors and seen["gains"] == pytest.approx((4.25, 1.75, 0.35))
