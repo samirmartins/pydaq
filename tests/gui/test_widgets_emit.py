@@ -224,6 +224,11 @@ def test_emptied_seed_keeps_the_previous_one(make, monkeypatch, qtbot, board):
 
 
 def fill_sysident(dialog):
+    choices = [dialog.ui.esti_sysid_in.itemText(i) for i in range(dialog.ui.esti_sysid_in.count())]
+    assert "RidgeRegression" in choices and not {"np", "Np", "warnings", "Warnings"} & set(choices)
+    # Opens on the default, and keeps the previous choice when opened again (B52)
+    assert dialog.ui.esti_sysid_in.currentText() in ("LeastSquares", "RidgeRegression")
+    dialog.ui.esti_sysid_in.setCurrentText("RidgeRegression")
     dialog.ui.degree_sysid_in.setValue(1)
     dialog.ui.out_lag_sysid_in.setValue(2)
     dialog.ui.inp_lag_sysid_in.setValue(4)
@@ -234,6 +239,7 @@ def open_sysident(widget, monkeypatch):
     monkeypatch.setattr(getmodel_arduino_widget.SysIdentConfig_W, "exec", fill_sysident)
     widget.open_sysident_config()
     widget.open_sysident_config()  # reopening keeps the previous choices
+    assert widget.estimator == "RidgeRegression"
     return widget.degree, widget.out_lag, widget.inp_lag, widget.ext_lsq
 
 

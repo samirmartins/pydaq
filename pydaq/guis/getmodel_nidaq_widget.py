@@ -1,6 +1,5 @@
 import os
 import warnings
-from sysidentpy.parameter_estimation import estimators
 
 
 from PySide6.QtWidgets import QWidget
@@ -10,7 +9,7 @@ from ..uis.ui_PyDAQ_get_model_NIDAQ_widget import Ui_Arduino_GetModel_W
 from .error_window_gui import Error_window
 from ..utils import *
 
-from ..get_model import GetModel
+from ..get_model import ESTIMATORS, GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
 from .gui_helpers import locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, populate_nidaq_info, reload_nidaq_devices
@@ -58,14 +57,11 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.out_lag = 3
         self.inp_lag = 3
         self.num_info_val = 6
-        self.estimator = "least_squares"
+        self.estimator = "LeastSquares"
         self.ext_lsq = False
         self.perc_value = 30
 
-        estimators_list = [i for i in estimators.__dict__.keys() if i[:1] != "_"]
-        self.estimators_handle_dict = {
-            " ".join(i.split("_")).capitalize(): i for i in estimators_list
-        }
+        self.estimators_handle_dict = {name: name for name in ESTIMATORS}
 
         # Connecting signals
         self.path_folder_browse.released.connect(self.locate_path)
