@@ -32,6 +32,11 @@ The [published PYDAQ 0.0.7.1 release](https://pypi.org/project/pydaq/0.0.7.1/) d
 
 The package uses NumPy, SciPy, Matplotlib, PySide6, PySerial, NI-DAQmx, SysIdentPy and other dependencies declared in its package metadata. NI-DAQ hardware requires the native driver; installing its Python wrapper alone is not sufficient.
 
+> **Linux (minimal / headless / WSL):** Standard desktop distributions usually include Qt system libraries already. On minimal Linux installations or WSL, if PySide6 fails to load the platform plugin, install:
+> ```console
+> sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+> ```
+
 ## Open the interface
 
 ```python

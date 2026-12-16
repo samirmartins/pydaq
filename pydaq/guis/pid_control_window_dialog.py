@@ -3,7 +3,7 @@ import warnings
 import time
 import queue
 import threading
-from pydaq.utils.base import Base
+from pydaq.utils.base import get_default_desktop_path, Base
 from PySide6.QtWidgets import QDialog, QSizePolicy
 from PySide6.QtGui import *
 from PySide6.QtCore import *
@@ -35,7 +35,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.pid = None
         self.control_running = False
 
-        self.path = os.path.join(os.path.join(os.path.expanduser("~")), "Desktop") # Defining default path
+        self.path = get_default_desktop_path() # Defining default path
         self.figure = Figure(figsize=(6.4, 4.8), facecolor='#404040')  # Starting the canvas
         self.figure.patch.set_facecolor('#404040')  # External background
         self.ax = self.figure.add_subplot(111, facecolor='#505050')  # Output graph
@@ -213,7 +213,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.calibration_equation_vu = equationvu
         self.calibration_equation_uv = equationuv
         self.period = period if period else 1 
-        self.path = path if path else os.path.join(os.path.join(os.path.expanduser("~")), "Desktop")
+        self.path = path if path else get_default_desktop_path()
         self.save = save
         self._check_path()
         self.set_text()

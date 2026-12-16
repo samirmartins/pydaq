@@ -72,6 +72,12 @@ def test_blocked_port(cli):
     assert "is blocked" in upload()[1][1]
 
 
+def test_linux_permission_denied_suggests_dialout(cli):
+    cli.fail, cli.stderr = "upload", b"can't open device /dev/ttyACM0: Permission denied"
+    ok, message = upload()[1]
+    assert not ok and "dialout" in message
+
+
 def test_unexpected_error(monkeypatch):
     def crash(*args, **kwargs):
         raise OSError("no exec")

@@ -3,7 +3,7 @@ import warnings
 
 
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
 
 from ..uis.ui_PyDAQ_get_model_NIDAQ_widget import Ui_Arduino_GetModel_W
 from .error_window_gui import Error_window
@@ -43,7 +43,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.ai_channel_combo.addItems(self.available_ai_channels)
 
         self.path_line_edit.setText(
-            os.path.join(os.path.expanduser("~"), "Desktop")
+            get_default_desktop_path()
         )
         
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])

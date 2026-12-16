@@ -2,7 +2,7 @@ import os
 import warnings
 
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
 
 from ..uis.ui_PyDAQ_step_response_NIDAQ_widget import Ui_NIDAQ_StepResponse_W
 from .error_window_gui import Error_window
@@ -41,10 +41,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
         self.device_combo.addItems(self.device_type)
 
         self.path_line_edit.setText(
-            os.path.join(
-                os.path.expanduser("~"),
-                "Desktop"
-            )
+            get_default_desktop_path()
         )
 
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])

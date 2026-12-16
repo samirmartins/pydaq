@@ -242,3 +242,29 @@ def test_utils_import_without_pyside6(monkeypatch):
         spec = importlib.util.spec_from_file_location(label, mod_file)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
+
+
+def test_get_default_desktop_path(monkeypatch, tmp_path):
+    """Default desktop path uses ~/Desktop, localized XDG_DESKTOP_DIR, or falls back to ~."""
+    import os
+
+    home = tmp_path / "home_user"
+    home.mkdir()
+    monkeypatch.setattr(os.path, "expanduser", lambda p: str(home) if p == "~" else p)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+
+    # 1. Fallback to home when neither Desktop nor user-dirs.dirs exists
+    assert base_module.get_default_desktop_path() == str(home)
+
+    # 2. Localized Linux XDG desktop (e.g., Portuguese Ubuntu)
+    pt_desktop = home / "Área de trabalho"
+    pt_desktop.mkdir()
+    cfg_dir = home / ".config"
+    cfg_dir.mkdir()
+    (cfg_dir / "user-dirs.dirs").write_text('XDG_DESKTOP_DIR="$HOME/Área de trabalho"\n', encoding="utf-8")
+    assert base_module.get_default_desktop_path() == str(pt_desktop)
+
+    # 3. Standard ~/Desktop takes precedence when present
+    en_desktop = home / "Desktop"
+    en_desktop.mkdir()
+    assert base_module.get_default_desktop_path() == str(en_desktop)

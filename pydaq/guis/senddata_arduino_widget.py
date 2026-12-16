@@ -1,3 +1,4 @@
+from pydaq.utils.base import get_default_desktop_path
 import os
 import warnings
 import numpy as np
@@ -26,7 +27,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
         # Setting the starting values for some widgets
         self.update_com_ports()
         self.path_line_edit.setText(
-            os.path.join(os.path.join(os.path.expanduser("~")), "Desktop", "data.dat")
+            os.path.join(get_default_desktop_path(), "data.dat")
         )
         
         # Channel selection

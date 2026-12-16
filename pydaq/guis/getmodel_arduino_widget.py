@@ -1,3 +1,4 @@
+from pydaq.utils.base import get_default_desktop_path
 import os
 
 from PySide6.QtWidgets import QWidget
@@ -44,7 +45,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
 
         self.update_com_ports()
         self.path_line_edit.setText(
-            os.path.join(os.path.expanduser("~"), "Desktop")
+            get_default_desktop_path()
         )
 
         # Available channels (Arduino logic)
