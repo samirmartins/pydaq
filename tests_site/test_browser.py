@@ -31,23 +31,33 @@ def browser():
         browser.close()
 
 
-@pytest.mark.parametrize('width', [320, 390, 768, 1024, 1440, 1920])
+@pytest.mark.parametrize('width', [320, 390, 768, 800, 801, 1024, 1440, 1920])
 @pytest.mark.parametrize('scheme', ['default', 'slate'])
-def test_home_layout(browser, server, width, scheme):
+def test_home_task_paths(browser, server, width, scheme):
     context = browser.new_context(viewport={'width': width, 'height': 844 if width < 800 else 900}, color_scheme='dark' if scheme == 'slate' else 'light')
     page = context.new_page()
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(server, wait_until='networkidle')
-    page.evaluate('(scheme) => document.body.setAttribute("data-md-color-scheme", scheme)', scheme)
-    assert page.locator('.pydaq-hero h1').is_visible()
-    assert page.locator('.hero-actions a').count() == 2
+    select_scheme(page, scheme)
     capture(page, f'home-{width}-{scheme}')
-    for cta in page.locator('.hero-actions a').all():
-        box = cta.bounding_box()
-        assert box and box['y'] + box['height'] <= page.viewport_size['height'], (width, box)
+    hero = page.locator('.pydaq-hero')
+    expect(hero.locator('h1')).to_be_visible()
+    for name, route in [('Install PYDAQ', 'getting_started/installation/'),
+                        ('Quickstart', 'getting_started/quickstart/'),
+                        ('Try a simulation', 'getting_started/simulation/'),
+                        ('Python API', 'reference/')]:
+        link = hero.get_by_role('link', name=name, exact=True)
+        expect(link).to_have_attribute('href', route)
+        expect(link).to_be_in_viewport(ratio=1)
+    chart = hero.locator('a[href="img/acquired_data_arduino.png"] img')
+    box = chart.bounding_box()
+    assert box and abs(box['height'] - box['width'] * 477 / 635) < 1
+    if box['y'] < hero.locator('.hero-actions').bounding_box()['y']:
+        assert box['width'] >= 400
+    if width == 390:
+        assert page.evaluate('document.documentElement.scrollHeight') <= 0.70 * 6571
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), width
-    assert page.locator('.hardware-grid .workflow-card').count() == 3
     assert not errors, errors
     context.close()
 
@@ -101,7 +111,7 @@ def test_navigation_copy_and_budget(browser, server):
     page.locator('.install-command pre').hover()
     copy.click()
     assert (page.evaluate('navigator.clipboard.readText()')).strip() == 'pip install pydaq'
-    page.locator('.hero-actions a').first.click()
+    page.locator('.pydaq-hero a[href="getting_started/installation/"]').click()
     assert '/getting_started/installation/' in page.url
     assert page.locator('main h1').is_visible()
     page.goto(server + '/step_response_arduino/')
@@ -129,7 +139,10 @@ def select_scheme(page, scheme):
     expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
 
 
-@pytest.mark.parametrize('route', ['/', '/getting_started/installation/', '/get_data_arduino/', '/data_driven_control_nidaq/', '/error_dictionary/'])
+@pytest.mark.parametrize('route', [
+    '/', '/getting_started/installation/', '/getting_started/quickstart/', '/get_data_arduino/',
+    '/data_driven_control_nidaq/', '/error_dictionary/', '/reference/', '/jupyter_notebooks/',
+])
 @pytest.mark.parametrize('scheme', ['default', 'slate'])
 def test_accessibility(browser, server, route, scheme):
     axe = Path(os.environ['PYDAQ_AXE_JS'])
@@ -186,7 +199,7 @@ def test_mobile_drawer(browser, server):
     if page.locator('#__drawer').is_checked():
         page.locator('.md-overlay').click(position={'x': 365, 'y': 100})
     assert not page.locator('#__drawer').is_checked()
-    page.locator('.hero-actions a').first.click()
+    page.locator('.pydaq-hero a[href="getting_started/installation/"]').click()
     assert '/getting_started/installation/' in page.url
     page.close()
 
@@ -240,10 +253,8 @@ def test_documentation_layout(browser, server, route, width):
 
 
 COLORS = {
-    'default': dict(ink='rgb(22, 50, 95)', accent='rgb(0, 117, 116)', on_accent='rgb(255, 255, 255)',
-                    card='rgb(252, 254, 255)', surface='rgb(231, 240, 244)'),
-    'slate': dict(ink='rgb(252, 254, 255)', accent='rgb(85, 221, 208)', on_accent='rgb(32, 41, 46)',
-                  card='rgb(39, 50, 56)', surface='rgb(32, 41, 46)'),
+    'default': dict(ink='rgb(22, 50, 95)', accent='rgb(0, 117, 116)', on_accent='rgb(255, 255, 255)'),
+    'slate': dict(ink='rgb(252, 254, 255)', accent='rgb(85, 221, 208)', on_accent='rgb(32, 41, 46)'),
 }
 
 
@@ -270,13 +281,9 @@ def test_home_palette(browser, server, scheme):
     select_scheme(page, scheme)
     colors = COLORS[scheme]
     expect(page.locator('.pydaq-hero h1')).to_have_css('color', colors['ink'])
-    for selector in ['.hero-actions .primary', '.md-tabs__link', '.status-dot']:
-        expect(page.locator(selector).first).to_have_css('background-color', colors['accent'])
-    for selector in ['.hero-actions .secondary', '.card-symbol', '.workflow-label']:
+    expect(page.locator('.hero-actions .primary')).to_have_css('background-color', colors['accent'])
+    for selector in ['.hero-actions .secondary', '#simulation', '#system-identification a']:
         expect(page.locator(selector).first).to_have_css('color', colors['accent'])
-    expect(page.locator('.capability-card').first).to_have_css('background-color', colors['card'])
-    expect(page.locator('.research-panel')).to_have_css('background-color', colors['surface'])
-    assert contrast_ratio(colors['accent'], colors['surface']) >= 4.5
     page.close()
 
 
@@ -306,7 +313,11 @@ def test_interaction_contrast(browser, server, scheme):
     expect(tab).to_have_css('outline-color', colors['accent'])
     tab.hover()
     expect(tab).to_have_css('text-decoration-line', 'underline')
-    expect(tab).to_have_css('color', colors['on_accent'])
+    background = page.locator('.md-tabs').evaluate('el => getComputedStyle(el).backgroundColor')
+    for item in (active, tab):
+        expect(item).to_have_css('color', colors['accent'])
+        expect(item).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+    assert contrast_ratio(colors['accent'], background) >= 4.5
     primary = page.locator('.hero-actions .primary')
     page.locator('.hero-actions .secondary').focus()
     page.keyboard.press('Shift+Tab')
@@ -318,8 +329,7 @@ def test_interaction_contrast(browser, server, scheme):
     assert contrast_ratio(colors['ink'], canvas) >= 3
     primary.hover()
     expect(primary).to_have_css('text-decoration-line', 'underline')
-    for item in (primary, active):
-        expect(item).to_have_css('color', colors['on_accent'])
-        expect(item).to_have_css('background-color', colors['accent'])
+    expect(primary).to_have_css('color', colors['on_accent'])
+    expect(primary).to_have_css('background-color', colors['accent'])
     assert contrast_ratio(colors['on_accent'], colors['accent']) >= 4.5
     page.close()
