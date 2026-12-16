@@ -1,7 +1,5 @@
 import os
 import warnings
-import serial
-import serial.tools.list_ports
 import numpy as np
 
 from PySide6.QtWidgets import QWidget
@@ -43,7 +41,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             self.label_warning.hide()
             
     def update_com_ports(self):
-        self.com_ports = update_com_ports_combo(self.device_combo)
+        update_com_ports_combo(self.device_combo)
 
     def locate_path(self):
         locate_dat_file(self, self.path_line_edit)
@@ -68,11 +66,8 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
 
             s.data = self._prepare_data_matrix(s.path, s.channels)
 
-            try:
-                s.com_port = serial.tools.list_ports.comports()[
-                    self.com_ports.index(self.device_combo.currentText())
-                ].device
-            except (ValueError, IndexError):
+            s.com_port = self.device_combo.currentData()
+            if not s.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
             
             try:

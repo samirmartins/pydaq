@@ -1,7 +1,5 @@
 import os
 import warnings
-import serial
-import serial.tools.list_ports
 
 from PySide6.QtWidgets import QWidget
 
@@ -47,7 +45,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             self.label_warning.hide()
             
     def update_com_ports(self):
-        self.com_ports = update_com_ports_combo(self.device_combo)
+        update_com_ports_combo(self.device_combo)
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
@@ -78,12 +76,8 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
                     )
 
             # 3. Config Validation: COM Port
-            try:
-                s.com_port = serial.tools.list_ports.comports()[
-                    self.com_ports.index(self.device_combo.currentText())
-                ].device
-                #s.com_port = serial.tools.list_ports.comports()[999].name # Test Error
-            except (ValueError, IndexError):
+            s.com_port = self.device_combo.currentData()
+            if not s.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
             
             # 4. GUI-Level Firmware Verification (Fail Fast)

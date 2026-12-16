@@ -45,17 +45,15 @@ def test_successful_upload_with_the_chosen_board(widget, qtbot, monkeypatch, err
     assert not widget.isVisible()
 
 
-def test_upload_uses_port_device(qtbot, monkeypatch):
-    """Firmware upload must pass port.device (e.g. /dev/ttyACM0), not port.name (B43)."""
-    import serial.tools.list_ports
-
-    posix_port = SimpleNamespace(name="ttyACM0", device="/dev/ttyACM0", description="Arduino Uno")
-    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: [posix_port])
+def test_upload_uses_port_device(qtbot, monkeypatch, equal_boards):
+    """Firmware upload must use the device of the selected item, not port.name (B43)."""
     window = FirmwareUploadWidget()
     qtbot.addWidget(window)
+    window.device_combo.setCurrentIndex(1)
+    equal_boards.insert(0, equal_boards[0])  # another board plugged in after the scan
     calls = fake_cli(monkeypatch)
     upload(window, qtbot)
-    assert calls[-1][1:4] == ["upload", "-p", "/dev/ttyACM0"]
+    assert calls[-1][1:4] == ["upload", "-p", "/dev/ttyACM2"]
 
 
 def test_failed_upload_can_be_retried(widget, qtbot, monkeypatch, errors):

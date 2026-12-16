@@ -326,19 +326,20 @@ def test_channel_selection_never_becomes_empty(make):
 
 
 @pytest.mark.parametrize("table", ARDUINO_TABS, ids=FOUR_IDS)
-def test_arduino_widgets_use_port_device(make, monkeypatch, arduino, clock, tmp_path, table):
-    """Arduino widgets must pass port.device (e.g. /dev/ttyACM0), not port.name (B43)."""
-    from types import SimpleNamespace
-    import serial.tools.list_ports
-
-    posix_port = SimpleNamespace(name="ttyACM0", device="/dev/ttyACM0", description="Arduino Uno")
-    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: [posix_port])
+def test_arduino_widgets_use_port_device(
+    make, monkeypatch, arduino, clock, tmp_path, equal_boards, table
+):
+    """Arduino widgets must open the device of the selected item, not port.name (B43)."""
     np.savetxt(tmp_path / "data.dat", [0, 5, 0])
     if table is GETMODEL:
         monkeypatch.setattr(get_model.GetModel, "get_model_arduino", lambda self: None)
     widget = make(table, "arduino")
+    widget.device_combo.setCurrentIndex(1)
+    equal_boards.insert(0, equal_boards[0])  # another board plugged in after the scan
     click(widget)
-    assert arduino.port == "/dev/ttyACM0"
+    assert arduino.port == "/dev/ttyACM2"
+    widget.reload_devices.released.emit()
+    assert widget.device_combo.currentData() == "/dev/ttyACM2"
 
 
 @pytest.mark.parametrize("table", NIDAQ_TABS, ids=FOUR_IDS)

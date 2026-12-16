@@ -10,13 +10,13 @@ import urllib.request
 import zipfile
 from importlib.resources import files
 from pathlib import Path
-import serial.tools.list_ports
 from PySide6.QtWidgets import QWidget, QMessageBox
 from PySide6.QtGui import QIcon
 from PySide6.QtCore import QThread, Signal, QTimer
 
 # Import generated UI class
 from pydaq.uis.ui_PyDAQ_Firmware_Arduino import Ui_Firmware
+from .gui_helpers import update_com_ports_combo
 
 ARDUINO_CLI_VERSION = "1.1.1"
 
@@ -236,9 +236,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
 
     def update_com_ports(self):
         """Refreshes the list of available COM ports."""
-        self.com_ports = [i.description for i in serial.tools.list_ports.comports()]
-        self.device_combo.clear()
-        self.device_combo.addItems(self.com_ports)
+        update_com_ports_combo(self.device_combo)
 
     def start_upload(self):
         """Initializes the background upload process."""
@@ -250,9 +248,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
             QMessageBox.warning(self, "Warning", "Please select a valid COM port.")
             return
 
-        # Map description back to device name (e.g. COM3)
-        selected_index = self.device_combo.currentIndex()
-        com_port = serial.tools.list_ports.comports()[selected_index].device
+        com_port = self.device_combo.currentData()
 
         # --- NEW FEATURE: Retrieve selected FQBN ---
         selected_fqbn = "arduino:avr:uno" # Fallback default
