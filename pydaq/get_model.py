@@ -664,8 +664,16 @@ class GetModel(Base):
         self.theta = model.theta
         self.n_terms = model.n_terms
 
-        ee = compute_residues_autocorrelation(y_valid, yhat)
-        x1e = compute_cross_correlation(y_valid, yhat, x_valid)
+        bound = 1.96 / np.sqrt(max(1, len(y_valid)))
+        fallback_corr = (np.zeros(max(1, len(y_valid) // 2)), bound, -bound)
+        try:
+            ee = compute_residues_autocorrelation(y_valid, yhat)
+        except ZeroDivisionError:
+            ee = fallback_corr
+        try:
+            x1e = compute_cross_correlation(y_valid, yhat, x_valid)
+        except ZeroDivisionError:
+            x1e = fallback_corr
 
         metrics_namelist = []
         metrics_vallist = []
