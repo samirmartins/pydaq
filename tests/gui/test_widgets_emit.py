@@ -281,10 +281,8 @@ def test_missing_path_is_reported(make, arduino, nidaq, errors, captured_model, 
 
 
 @pytest.mark.parametrize("table", [GETDATA, SENDDATA, STEP, GETMODEL], ids=FOUR_IDS)
-def test_missing_driver_is_reported(make, monkeypatch, qtbot, arduino, nidaq, errors, table):
+def test_missing_driver_is_reported(make, no_driver, qtbot, arduino, nidaq, errors, table):
     widget = make(table, "nidaq")
-    module = __import__(table["nidaq"].__module__, fromlist=["x"])
-    monkeypatch.setattr(module, "NIDAQ_AVAILABLE", False)
     with qtbot.capture_exceptions() as raised:
         click(widget)
     assert not raised and "NI-DAQmx" in errors[0] and nothing_ran(arduino, nidaq)
