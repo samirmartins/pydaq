@@ -3,7 +3,7 @@ import warnings
 import numpy as np
 
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
 
 from ..uis.ui_PyDAQ_lqr_control_NIDAQ_widget import Ui_NIDAQ_LQR_Control
 from ..guis.lqr_reference_widget import Select_LQR_Reference_Widget
@@ -106,7 +106,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
         self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
         
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
-        if not self.simulate and not NIDAQ_AVAILABLE:
+        if not self.simulate and not is_nidaq_available():
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
             show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return

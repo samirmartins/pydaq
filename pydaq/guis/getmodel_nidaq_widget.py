@@ -4,7 +4,7 @@ from sysidentpy.parameter_estimation import estimators
 
 
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
 
 from ..uis.ui_PyDAQ_get_model_NIDAQ_widget import Ui_Arduino_GetModel_W
 from .error_window_gui import Error_window
@@ -94,7 +94,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
 
     def start_func_get_model(self):  # Start getting model
 
-        if not NIDAQ_AVAILABLE:
+        if not is_nidaq_available():
             error_w = Error_window()
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware acquisition.")
             error_w.ui.confirm.setText("NI-DAQmx drivers not found! Cannot start hardware acquisition.")

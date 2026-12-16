@@ -106,7 +106,9 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
 
     def show_graph_window(self):
         simulate=self.yes_simulate_radio.isChecked()
-        if not simulate and (not NIDAQ_AVAILABLE or not self.device_combo.currentData()):
+        if not simulate and not is_nidaq_available():
+            QMessageBox.warning(self,'NI-DAQ','NI-DAQmx drivers not found! Please install NI-MAX.'); return
+        if not simulate and not self.device_combo.currentData():
             QMessageBox.warning(self,'NI-DAQ','No NI-DAQ device is available.'); return
         try:
             w=Data_Driven_Control_NIDAQ_Window_Dialog(self)

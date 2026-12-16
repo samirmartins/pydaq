@@ -450,10 +450,14 @@ def test_nidaq_tab_buttons(ni_tab, monkeypatch, errors):
     assert "Invalid num_M" in errors[-1]
 
 
-def test_nidaq_start_without_device(ni_tab, errors):
+@pytest.mark.parametrize(
+    "driver, message", [("nidaq", "No NI-DAQ device"), ("no_driver", "NI-DAQmx drivers not found")]
+)
+def test_nidaq_start_without_device(ni_tab, errors, request, driver, message):
+    request.getfixturevalue(driver)
     ni_tab.device_combo.clear()
     ni_tab.pushButton_start.click()
-    assert "No NI-DAQ device" in errors[0]
+    assert message in errors[0]
 
 
 @pytest.fixture

@@ -4,7 +4,7 @@ import warnings
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QAction
-from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
 
 from scipy.signal import firwin
 
@@ -102,7 +102,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def start_func_get_data(self):  # Start getting data
         
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
-        if not NIDAQ_AVAILABLE:
+        if not is_nidaq_available():
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
             show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return

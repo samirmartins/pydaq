@@ -2,7 +2,7 @@ import os
 import warnings
 
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
 
 from ..uis.ui_PyDAQ_step_response_NIDAQ_widget import Ui_NIDAQ_StepResponse_W
 from .error_window_gui import Error_window
@@ -72,7 +72,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
     def start_func_step_response(self):
 
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
-        if not NIDAQ_AVAILABLE:
+        if not is_nidaq_available():
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
             show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return

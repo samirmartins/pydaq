@@ -136,9 +136,8 @@ def test_pid_problems_are_reported(pid, arduino, errors, problem):
     assert errors and not widget.opened
 
 
-def test_pid_nidaq_without_driver(pid, monkeypatch, qtbot, errors):
+def test_pid_nidaq_without_driver(pid, no_driver, qtbot, errors):
     widget = pid("nidaq")
-    monkeypatch.setattr(pid_control_nidaq_widget, "NIDAQ_AVAILABLE", False)
     with qtbot.capture_exceptions() as raised:
         widget.pushButton_start.clicked.emit()
     assert not raised and "NI-DAQmx" in errors[0]
@@ -273,9 +272,8 @@ def test_lqr_wrong_firmware(lqr, arduino, errors):
     assert "Firmware not detected" in errors[0]
 
 
-def test_lqr_nidaq_without_driver(lqr, monkeypatch, qtbot, errors):
+def test_lqr_nidaq_without_driver(lqr, no_driver, qtbot, errors):
     widget = lqr("nidaq")
-    monkeypatch.setattr(lqr_control_nidaq_widget, "NIDAQ_AVAILABLE", False)
     with qtbot.capture_exceptions() as raised:
         start(widget)
     assert not raised and "NI-DAQmx" in errors[0]
