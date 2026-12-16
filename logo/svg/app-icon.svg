@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>PYDAQ · app-icon</title>
+  <path fill="#16325F" fill-rule="evenodd" d="M108 0H404Q512 0 512 108V404Q512 512 404 512H108Q0 512 0 404V108Q0 0 108 0Z"/>
+  <path fill="#FCFEFF" fill-rule="evenodd" d="M83 322.0545V183.6545Q83 83 183.6545 83H429C256 83 256 322.0545 83 322.0545Z"/>
+  <path fill="#55DDD0" fill-rule="evenodd" d="M83 429V359.8H199.3818V303.1818H281.1636V227.6909H359.8V155.3455H429V328.3455Q429 429 328.3455 429H83Z"/>
+</svg>
