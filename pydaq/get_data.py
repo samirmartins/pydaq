@@ -341,7 +341,8 @@ class GetData(Base):
         if self.plot_mode == 'realtime' and self.plot_closed_by_user:
             plt.ioff()
             plt.close(self.fig)
-        return
+
+        return len(next(iter(self.data.values()))) > 0 if self.data else False
 
     def _acquisition_worker_arduino(self, data_queue):
         """

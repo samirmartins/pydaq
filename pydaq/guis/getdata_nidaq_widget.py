@@ -158,10 +158,8 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             if not self.No_radio.isChecked() and self.filter is None:
                 self.No_radio.setChecked(True)
 
-            if self.No_radio.isChecked():
-                g.get_data_nidaq()
-                self.signals.returned.emit(g)
-            else:
+            filter_coefs = None
+            if not self.No_radio.isChecked():
                 fs = 1 / float(self.Ts_in.value())
                 if self.filter == 'FIR':
                     
@@ -207,9 +205,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
 
                     else:
                         self.fir_coeff = firwin(numtaps_fir, fc_fir/(0.5*fs), window=window_fir, pass_zero=type_fir)
-                    g.get_data_nidaq(filter_coefs=(self.fir_coeff))
-                    self.signals.returned.emit(g)
-                    self.frequency_response(g)
+                    filter_coefs = self.fir_coeff
                 
                 elif self.filter == 'IIR':
                     # Create the project of IIR filter
@@ -235,9 +231,14 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                         
                     elif window_iir == 'Elliptic':
                         self.b, self.a = ellip(numtaps_iir, rp, rs, wn_iir, btype=type_iir)
-                    g.get_data_nidaq(filter_coefs=(self.b, self.a))
-                    self.signals.returned.emit(g)
+                    filter_coefs = (self.b, self.a)
+
+            if g.get_data_nidaq(filter_coefs=filter_coefs):
+                self.signals.returned.emit(g)
+                if not self.No_radio.isChecked():
                     self.frequency_response(g)
+            else:
+                show_error("Acquisition failed or interrupted: no data was collected.")
 
     def _nidaq_info(self):
         populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
