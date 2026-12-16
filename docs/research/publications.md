@@ -25,6 +25,10 @@ Martins, S. A. M. (2023). PYDAQ: Data Acquisition and Experimental Analysis with
 
 The repository includes [CITATION.cff](https://github.com/samirmartins/pydaq/blob/main/CITATION.cff) and a software archive at [Zenodo](https://doi.org/10.5281/zenodo.10377251).
 
+## Related research — CBA 2026
+
+- **pyncbt: biblioteca Python para Non-iterative Correlation-based Tuning** — João P. M. Leroy, Samir Angelo Milani Martins. *XXVI Congresso Brasileiro de Automática (CBA)*, São Paulo, 2026. Data-driven controller tuning library integrated into PYDAQ's `DataDrivenControl` module ([PyPI: pyncbt](https://pypi.org/project/pyncbt/)).
+
 ## Related research — SBAI 2025
 
 The following papers are in the *Proceedings SBAI-SBSE 2025*. Original titles are retained in Portuguese; the official publication links provide the papers and metadata.
