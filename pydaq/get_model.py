@@ -247,7 +247,7 @@ class GetModel(Base):
 
             if not self._verify_arduino_firmware():
                 self.ser.close()
-                warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Firmware' to upload the correct code.")
+                warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
                 return 
                 
             # --- WARM-UP SECTION ---

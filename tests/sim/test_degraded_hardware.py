@@ -202,3 +202,13 @@ def test_nidaq_shutdown_writes_clamped_safe_value(tmp_path, nidaq, clock):
         model = GetModel(ao_min=ao_min, ao_max=5.0, ts=0.1, session_duration=0, save=False, plot_mode="no")
         model.get_model_nidaq()
         assert nidaq.written[-1] == pytest.approx(safe)
+
+
+def test_fake_arduino_follows_the_firmware_commands(arduino):
+    arduino.write(b"9:100,10:50\n")
+    arduino.write(b"W,9,0\n")  # pairs without ':' are ignored
+    assert arduino.duty == {9: 100, 10: 50}
+    arduino.write(b"W,9:0\n")
+    assert arduino.duty == {9: 0, 10: 50}
+    arduino.write(b"0\n")  # the only command that clears every pin
+    assert arduino.duty == {}

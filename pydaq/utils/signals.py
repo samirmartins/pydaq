@@ -1,3 +1,4 @@
+import warnings
 from random import randint
 
 
@@ -27,6 +28,7 @@ class Signal:
         self.sinal_prbs = self.generate_prbs()
 
     def generate_prbs(self) -> list:
+        asked_bits = self.prbs_bits
         if self.prbs_bits >= max(self.prbs_types.keys()):
             self.prbs_bits = max(self.prbs_types.keys())
         else:
@@ -34,11 +36,14 @@ class Signal:
                 b for b in self.prbs_types.keys() if b >= self.prbs_bits
             )
 
+        if self.prbs_bits != asked_bits:
+            warnings.warn(f"[PYDAQ] prbs_bits={asked_bits} is not available, using {self.prbs_bits}.")
+
         size = (2**self.prbs_bits) - 1
         bit_1 = self.prbs_types[self.prbs_bits]["bit_1"]
         bit_2 = self.prbs_types[self.prbs_bits]["bit_2"]
         start_value = randint(0, size - 1) if self.prbs_seed is None else self.prbs_seed
-        start_value = int(min(max(start_value, 0), size - 1))
+        start_value = int(start_value) % size  # Valid states: 0 to size - 1; larger seeds wrap around
 
         bit_sequence = [start_value & 0x1]
         new_value = start_value

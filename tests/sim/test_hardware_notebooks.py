@@ -1,0 +1,52 @@
+"""Run the hardware example notebooks against the simulated boards."""
+
+import json
+import time
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import pytest
+
+import fakes
+
+EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "examples"
+ARDUINO = sorted((EXAMPLES_DIR / "arduino").glob("*.ipynb"))
+NIDAQ_LOOPS = sorted((EXAMPLES_DIR / "nidaq").glob("*_driven_control_*.ipynb")) + sorted(
+    (EXAMPLES_DIR / "nidaq").glob("*pid_control*.ipynb")
+)
+
+
+@pytest.fixture
+def run(monkeypatch, tmp_path, clock):
+    """Execute the code cells of a notebook in a temporary folder and in virtual time."""
+    # Some notebooks run their loop in the main thread, so here every sleep moves the clock.
+    monkeypatch.setattr(time, "sleep", lambda seconds: setattr(clock, "now", clock.now + seconds))
+    monkeypatch.setattr(plt, "show", lambda *args, **kwargs: None)
+    monkeypatch.chdir(tmp_path)
+
+    def execute(path, **changes):
+        namespace = {}
+        for index, cell in enumerate(json.loads(path.read_text(encoding="utf-8"))["cells"]):
+            if cell["cell_type"] != "code":
+                continue
+            source = "".join(cell["source"])
+            for name, value in changes.items():
+                source = source.replace(f"\n{name} = None", f"\n{name} = {value!r}")
+            exec(compile(source, f"{path.name}#cell{index}", "exec"), namespace)
+        return namespace
+
+    return execute
+
+
+@pytest.mark.parametrize("path", ARDUINO, ids=lambda p: p.stem)
+def test_arduino_notebooks_leave_the_outputs_at_zero(path, run, arduino):
+    arduino.plant = fakes.first_order()
+    run(path)
+    assert arduino.reads > 0
+    assert not any(arduino.duty.values())
+
+
+@pytest.mark.parametrize("path", NIDAQ_LOOPS, ids=lambda p: p.stem)
+def test_nidaq_loops_stop_without_the_driver(path, run, no_driver):
+    with pytest.raises(RuntimeError, match="NI-DAQ"):
+        run(path)

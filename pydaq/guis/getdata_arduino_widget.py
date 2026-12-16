@@ -85,7 +85,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
                     g.ser.close()
 
             if not firmware_ok:
-                raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Firmware' to upload the correct code.")
+                raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
 
             g.ts = self.Ts_in.value()
             g.session_duration = self.sesh_dur_in.value()
@@ -113,7 +113,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             error_w = Error_window()
             # Dynamic GUI Message routing based on the error type
             if "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected on this board. Please go to the top menu and click on 'Arduino - Firmware' to upload the correct code.")
+                error_w.ui.confirm.setText("Firmware not detected on this board. Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
             else:
                 error_w.ui.confirm.setText("Missing configuration: Please ensure device, channel, and path are properly defined.")
             error_w.exec()

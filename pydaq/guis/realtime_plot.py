@@ -12,8 +12,9 @@ import sys
 from typing import Callable, Mapping, Sequence
 
 import numpy as np
-import pyqtgraph as pg
+# PySide6 must come first: pyqtgraph uses the Qt binding already imported, and would pick PyQt6 if installed
 from PySide6 import QtCore, QtGui, QtWidgets
+import pyqtgraph as pg
 
 # Safe cross-platform defaults (Linux, Windows, and offscreen CI)
 pg.setConfigOptions(useOpenGL=False, antialias=False)
@@ -291,23 +292,12 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
     def show_blocking(self) -> None:
         """Show the window and block until closed in standalone interactive scripts.
 
-        In offscreen/CI environments or when an outer Qt event loop is already
+        In a Jupyter notebook the plot is displayed in the cell instead. In
+        offscreen/CI environments or when an outer Qt event loop is already
         active (e.g., launched from PydaqGui), returns without nesting a
         blocking exec loop.
         """
-        self.show()
-        self.process_events()
-        if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
-            return
-        app = QtWidgets.QApplication.instance()
-        if app is None or QtCore.QAbstractEventDispatcher.instance() is None:
-            return
-        # If called from a standalone script (no outer QApplication.exec() active),
-        # run a local event loop until the user closes this window.
-        if not getattr(app, "_pydaq_gui_active", False) and not self._is_closed:
-            loop = QtCore.QEventLoop()
-            self.closed.connect(loop.quit)
-            loop.exec()
+        _show_window_blocking(self)
 
     def configure_standard(
         self,
@@ -415,12 +405,33 @@ def _track_window(win: QtWidgets.QMainWindow) -> None:
     _OPEN_WINDOWS.append(win)
 
 
+def _is_jupyter_notebook() -> bool:
+    """Return True when running inside a Jupyter kernel."""
+    ipython = sys.modules.get("IPython")
+    return ipython is not None and type(ipython.get_ipython()).__name__ == "ZMQInteractiveShell"
+
+
+def _display_in_jupyter(win: QtWidgets.QMainWindow) -> None:
+    """Display a picture of the window in the notebook cell and close the window."""
+    from IPython.display import Image, display
+
+    buffer = QtCore.QBuffer()
+    buffer.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
+    win.grab().save(buffer, "PNG")
+    win.blockSignals(True)  # It is not the user who closes this window
+    win.close()
+    display(Image(data=buffer.data().data()))
+
+
 def _show_window_blocking(win: QtWidgets.QMainWindow) -> None:
     """Show a standalone Qt window and block only in interactive standalone scripts."""
     win.show()
     app = QtWidgets.QApplication.instance()
     if app is not None:
         app.processEvents()
+    if _is_jupyter_notebook() and not getattr(app, "_pydaq_gui_active", False):
+        _display_in_jupyter(win)
+        return
     if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
         return
     if app is None or QtCore.QAbstractEventDispatcher.instance() is None:

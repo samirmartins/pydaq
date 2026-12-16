@@ -87,10 +87,12 @@ class FakeArduino:
     def write(self, msg):
         text = msg.decode().strip()
         self.sent.append(text)
-        if ":" not in text:
+        if text == "0":
             self.duty.clear()
             return
         for pair in text.split(","):
+            if ":" not in pair:
+                continue
             pin, value = map(int, pair.split(":"))
             self.duty[pin] = value
         if self.plant:

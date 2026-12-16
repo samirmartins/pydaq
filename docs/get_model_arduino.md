@@ -83,7 +83,7 @@ start_save_time_in_s = 0
 out_lag = 2
 inp_lag = 2
 num_info_val = 6
-estimator = 'least_squares'
+estimator = 'LeastSquares'
 ext_lsq = True
 perc_value_for_validation = 15  # Percentage reserved for validation
 
