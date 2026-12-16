@@ -86,11 +86,13 @@ def test_dialog_applies_new_parameters_and_pauses(pid, qtbot):
         dialog.doubleSpinBox_DisturbeDialog.setValue(0.1)
         dialog.apply_parameters()
         assert (dialog.pid.Kp, dialog.pid.setpoint, dialog.pid.disturbe) == (0.7, 1, 0.1)
+        previous = dialog.control_thread
         dialog.stopstart()
         assert dialog.pushButton_startstop.text() == "START"
         dialog.stopstart()
         samples = len(dialog.time_var)
         qtbot.waitUntil(lambda: len(dialog.time_var) > samples)
+        assert dialog.control_thread.is_alive() and not previous.is_alive()  # only one loop uses the board
         for kind in (0, 1, 2):
             dialog.comboBox_TypeDialog.setCurrentIndex(kind)
             dialog.apply_parameters()

@@ -59,6 +59,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
 
     def stopstart(self):
+        if self.paused:
+            self._join_threads()  # the previous loop must end before a new one uses the board
         self.paused = not self.paused
         if self.paused:
             self.plot_running = False
@@ -72,6 +74,12 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.pushButton_startstop.setText("STOP")
             self.start_threaded_control()
             
+    def _join_threads(self, timeout=None):
+        for attr in ("control_thread", "plot_thread", "save_thread"):
+            thread = getattr(self, attr, None)
+            if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+                thread.join(timeout=timeout)
+
     def go_back(self): #def to save and go back
         if hasattr(self, "_already_closed") and self._already_closed:
             return
@@ -79,10 +87,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.plot_running = False
         self.control_running = False
         self._already_closed = True
-        for attr in ("control_thread", "plot_thread", "save_thread"):
-            thread = getattr(self, attr, None)
-            if thread is not None and thread.is_alive() and thread is not threading.current_thread():
-                thread.join(timeout=2.0)
+        self._join_threads(timeout=2.0)
 
         if getattr(self, "save", False) and self.time_var: #save if wanted and if there is data
             print("\n[PYDAQ] Saving data ...")
