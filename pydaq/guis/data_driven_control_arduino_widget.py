@@ -1,3 +1,4 @@
+from pydaq.utils.base import get_default_desktop_path
 import os
 import ast
 import serial
@@ -112,7 +113,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
         # Setting the starting values for some widgets
         self.path_line_edit.setText(
-            os.path.join(os.path.join(os.path.expanduser("~")), "Desktop")
+            get_default_desktop_path()
         )
 
         # NCbT parameters

@@ -7,6 +7,33 @@ import serial
 import serial.tools.list_ports
 import warnings
 
+
+def get_default_desktop_path() -> str:
+    """Return the user's Desktop directory, supporting localized Linux XDG desktops with a home fallback."""
+    home = os.path.expanduser("~")
+    desktop = os.path.join(home, "Desktop")
+    if os.path.isdir(desktop):
+        return desktop
+
+    user_dirs = os.path.join(
+        os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config"),
+        "user-dirs.dirs",
+    )
+    if os.path.isfile(user_dirs):
+        try:
+            with open(user_dirs, encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    line = line.strip()
+                    if line.startswith("XDG_DESKTOP_DIR="):
+                        raw = line.split("=", 1)[1].strip().strip('"').strip("'")
+                        raw = raw.replace("$HOME", home)
+                        if os.path.isdir(raw):
+                            return raw
+        except OSError:
+            pass
+
+    return home
+
 _CALIBRATION_BIN_OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -110,7 +137,7 @@ class Base:
 
         # Checking if path was or not defined by the user
         if self.path is None:  # Saving in Desktop if it is not defined
-            self.path = os.path.join(os.path.join(os.path.expanduser("~")), "Desktop")
+            self.path = get_default_desktop_path()
 
         # Check if able to save data in defined path
         if not os.path.exists(self.path):

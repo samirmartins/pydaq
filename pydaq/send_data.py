@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import serial
 import serial.tools.list_ports
-from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
 
 
 class SendData(Base):
@@ -86,9 +86,7 @@ class SendData(Base):
         self.sent_data_history = {ch: [] for ch in self.channels} 
 
         # Defining default path
-        self.path = os.path.join(
-            os.path.join(os.path.expanduser("~")), "Desktop", "data.dat"
-        )
+        self.path = os.path.join(get_default_desktop_path(), "data.dat")
 
         # Plot title and legend
         self.title = None

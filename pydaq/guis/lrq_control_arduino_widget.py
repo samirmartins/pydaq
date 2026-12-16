@@ -1,3 +1,4 @@
+from pydaq.utils.base import get_default_desktop_path
 import os
 import numpy as np
 
@@ -32,7 +33,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
         # Setting the starting values for some widgets
         self.update_com_ports()
         self.path_line_edit.setText(
-            os.path.join(os.path.join(os.path.expanduser("~")), "Desktop")
+            get_default_desktop_path()
         )
 
         # Available channels (Arduino logic)

@@ -188,6 +188,12 @@ class FirmwareUploadWorker(QThread):
                 # --- NEW: User-friendly treatment for locked doors ---
                 if "Acesso negado" in err_msg or "Access is denied" in err_msg:
                     self.finished_upload.emit(False, f"Port {self.com_port} is blocked! Please close MATLAB, Serial Monitors, or other scripts using this port and try again.")
+                elif "Permission denied" in err_msg:
+                    self.finished_upload.emit(
+                        False,
+                        f"Permission denied accessing {self.com_port}. On Linux, add your user to the serial group "
+                        "(e.g., 'sudo usermod -aG dialout $USER') and log out/in again.",
+                    )
                 else:
                     self.finished_upload.emit(False, f"Upload failed: {err_msg}")
                 return

@@ -4,7 +4,7 @@ import warnings
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QAction
-from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
 
 from scipy.signal import firwin
 
@@ -47,7 +47,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
         self._setup_channel_selector()
 
         self.path_line_edit.setText(
-            os.path.join(os.path.join(os.path.expanduser("~")), "Desktop")
+            get_default_desktop_path()
         )
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
 

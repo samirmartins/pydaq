@@ -6,7 +6,7 @@ import matplotlib as mpl
 import numpy as np
 import serial
 import serial.tools.list_ports
-from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
 import sysidentpy.metrics as metrics
 import threading
 import queue
@@ -267,7 +267,7 @@ class GetModel(Base):
         self._nidaq_info()
 
         # Defining default path
-        self.path = os.path.join(os.path.join(os.path.expanduser("~")), "Desktop")
+        self.path = get_default_desktop_path()
 
         # Arduino ADC resolution (in bits)
         self.arduino_ai_bits = 10

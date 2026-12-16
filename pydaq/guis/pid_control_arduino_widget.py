@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import *
 from PySide6.QtCore import *
 
-from pydaq.utils.base import Base
+from pydaq.utils.base import get_default_desktop_path, Base
 from .error_window_gui import Error_window
 
 from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control
@@ -33,7 +33,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         self.path_folder_browse.released.connect(self.locate_path)
         # Setting the starting values for some widgets
         self.path_line_edit.setText(
-            os.path.join(os.path.join(os.path.expanduser("~")), "Desktop")
+            get_default_desktop_path()
         )   
         self.kp = 1.0
         self.ki = 0.0
