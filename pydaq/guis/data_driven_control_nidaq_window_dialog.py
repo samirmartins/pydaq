@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QSpinBox, QDoub
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from scipy import signal as ss
-from pydaq.utils.base import NIDAQ_AVAILABLE,nidaqmx,TerminalConfiguration
+from pydaq.utils.base import NIDAQ_AVAILABLE,is_nidaq_available,nidaqmx,TerminalConfiguration
 from pydaq.utils.signals import Signal as PydaqSignal
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_nidaq_window_dialog import Ui_Dialog_Plot_Data_Driven_NIDAQ_Window
@@ -161,7 +161,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
 
  def refresh(self):
   self.combo_device.clear();
-  if NIDAQ_AVAILABLE:
+  if is_nidaq_available():
    for d in nidaqmx.system.System.local().devices:self.combo_device.addItem(f'{d.product_type} ({d.name})',d.name)
   self.channels()
  def channels(self):

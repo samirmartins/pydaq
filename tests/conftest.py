@@ -89,6 +89,17 @@ def no_nidaq(monkeypatch):
 
 
 @pytest.fixture
+def no_driver(monkeypatch):
+    """nidaqmx is installed, but the NI-DAQmx driver is not: any query raises."""
+    import nidaqmx
+
+    def local():
+        raise OSError("Could not find an installation of NI-DAQmx")
+
+    monkeypatch.setattr(nidaqmx.system.System, "local", staticmethod(local))
+
+
+@pytest.fixture
 def clock(monkeypatch):
     virtual = fakes.Clock()
     monkeypatch.setattr(time, "sleep", virtual.sleep)

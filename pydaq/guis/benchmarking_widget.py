@@ -2,7 +2,7 @@ from PySide6.QtWidgets import QWidget
 from pydaq.uis.ui_PyDAQ_Benchmarking import Ui_Form
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QIcon
-from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import is_nidaq_available, TerminalConfiguration, nidaqmx, System
 import time
 import serial
 import serial.tools.list_ports
@@ -187,7 +187,7 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         self.device_box.clear()
 
         # --- SAFETY LOCK ---
-        if not NIDAQ_AVAILABLE:
+        if not is_nidaq_available():
             return
 
         system = System.local()
@@ -206,7 +206,7 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
 
     def inicialize_benchmarking(self, period_s=[1, 0.5, 0.2, 0.1, 0.01, 0.001, 0.0001, 0.00001], duration_s=5.0, allowed_delay_percent=25.0):
         # --- SAFETY LOCK ---
-        if not NIDAQ_AVAILABLE:
+        if not is_nidaq_available():
             print("❌ NI-DAQmx drivers not found! Cannot run benchmark.")
             self.value_beench.appendPlainText("❌ NI-DAQmx drivers not found! Cannot run benchmark.\n")
             QApplication.processEvents()

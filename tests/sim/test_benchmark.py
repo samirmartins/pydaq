@@ -40,8 +40,7 @@ def test_arduino_widget_with_busy_port(qtbot, arduino):
         window.inicialize_benchmarking(period_s=[0.01], duration_s=0.05)
 
 
-def test_nidaq_widget_without_driver(qtbot, monkeypatch, nidaq):
-    monkeypatch.setattr(benchmarking_widget, "NIDAQ_AVAILABLE", False)
+def test_nidaq_widget_without_driver(qtbot, nidaq, no_driver):
     window = benchmarking_widget.BenchmarkingNIWidget()
     qtbot.addWidget(window)
     window.inicialize_benchmarking()
