@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QWidget
 
 import pydaq.guis
 from pydaq.pydaq_global import PYDAQ_Global_GUI
+from pydaq.utils import base
 
 MODULES = [
     importlib.import_module(f"pydaq.guis.{m.name}") for m in pkgutil.iter_modules(pydaq.guis.__path__)
@@ -20,12 +21,14 @@ WINDOWS = [
 ] + [PYDAQ_Global_GUI]
 
 
-@pytest.mark.parametrize("driver", [True, False], ids=["nidaq", "no-nidaq"])
+@pytest.mark.parametrize("driver", ["nidaq", "no-nidaq", "no-driver"])
 @pytest.mark.parametrize("cls", WINDOWS, ids=lambda c: f"{c.__module__.split('.')[-1]}.{c.__name__}")
-def test_window_opens(qtbot, monkeypatch, cls, driver):
-    for module in MODULES:
+def test_window_opens(request, qtbot, monkeypatch, cls, driver):
+    if driver == "no-driver":
+        request.getfixturevalue("no_driver")
+    for module in [base, *MODULES]:
         if hasattr(module, "NIDAQ_AVAILABLE"):
-            monkeypatch.setattr(module, "NIDAQ_AVAILABLE", driver)
+            monkeypatch.setattr(module, "NIDAQ_AVAILABLE", driver != "no-nidaq")
     window = cls()
     qtbot.addWidget(window)
     window.show()

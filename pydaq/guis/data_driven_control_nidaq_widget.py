@@ -3,7 +3,7 @@ import os
 import numpy as np
 from PySide6.QtWidgets import QWidget, QFileDialog, QMessageBox
 from pathlib import Path
-from pydaq.utils.base import NIDAQ_AVAILABLE, nidaqmx
+from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 from ..uis.ui_PyDAQ_data_driven_control_NIDAQ_widget import Ui_NIDAQ_Data_Driven_Control
 from .data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
@@ -53,7 +53,7 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
 
     def _nidaq_info(self):
         self.devices=[]
-        if NIDAQ_AVAILABLE:
+        if is_nidaq_available():
             self.devices=list(nidaqmx.system.System.local().devices)
 
     def reload_devices_handler(self):
