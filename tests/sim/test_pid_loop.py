@@ -4,6 +4,7 @@ import pytest
 
 from fakes import first_order
 from pydaq.data_driven_control import DataDrivenController, DataDrivenControl, create_default_ncbt_basis
+from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 from pydaq.pid_control import PIDControl
 
 RHO = [0.5, -0.35]
@@ -116,6 +117,24 @@ def test_nidaq_maps_default_string_terminal_config(nidaq):
     dc.channels, dc.ao_channels = ["ai0"], ["ao0"]
     dc.data_driven_control_nidaq()
     assert nidaq.tasks[-2].ai_channels.config["terminal_config"] == TerminalConfiguration.DIFF
+
+
+@pytest.mark.parametrize("problem", ["Firmware", "port busy", "NI-DAQmx"])
+def test_failed_start_stops_the_pid_dialog(qtbot, arduino, nidaq, no_nidaq, errors, tmp_path, problem):
+    """The dialog must report the failure, not run the loop and not save fake samples (B60)."""
+    arduino.frame = b"wrong\n" if problem == "Firmware" else None
+    arduino.fail_open = problem == "port busy"
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    if problem == "NI-DAQmx":
+        dialog.check_board("nidaq", "Dev1", ["ao0"], ["ai0"], "Diff", False)
+    else:
+        dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
+    dialog.set_parameters(1, 0, 0, 0, "1", "s+1", 2.0, "V", "", "", 0.01, str(tmp_path), True)
+    assert len(errors) == 1 and problem in errors[0]
+    assert not dialog.control_running and not dialog.pushButton_startstop.isEnabled()
+    dialog.go_back()
+    assert not list(tmp_path.glob("*.dat"))
 
 
 def test_failed_firmware_returns_false_and_guards_update_plot_arduino(arduino, clock):

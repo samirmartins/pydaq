@@ -9,6 +9,7 @@ from PySide6.QtGui import *
 from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_pid_control_window_dialog import Ui_Dialog_Plot_PID_Window
 from ..pid_control import PIDControl
+from .gui_helpers import show_error
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 
@@ -81,7 +82,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             if thread is not None and thread.is_alive() and thread is not threading.current_thread():
                 thread.join(timeout=2.0)
 
-        if getattr(self, "save", False): #save if wanted
+        if getattr(self, "save", False) and self.time_var: #save if wanted and if there is data
             print("\n[PYDAQ] Saving data ...")
             self._save_data(self.time_var, "time.dat") # Saving time_var and data
             self._save_data(self.system_values, "output.dat")
@@ -222,10 +223,16 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 self.calibration_equation_vu, self.calibration_equation_uv,
                 self.unit, self.period
             )
-            self.check_start()
-            self.start_threaded_control()
+            started = self.check_start()
         except Exception as e:
-            print('\n[PYDAQ] Error starting control:', e)
+            started = False
+            warnings.warn(f"[PYDAQ] Error starting control: {e}")
+            show_error(f"Could not start the control: {e}")
+
+        if started:
+            self.start_threaded_control()
+        else:
+            self.pushButton_startstop.setEnabled(False)
 
     def start_threaded_control(self):
         self.data_queue = queue.Queue()
@@ -341,17 +348,21 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.pid.channels = self.channels       
             self.pid.ao_channels = self.ao_channels 
             self.pid.simulate_system()
+            return True
         elif self.board == 'arduino':
             self.pid.com_port = self.com_port
             self.pid.ao_channels = self.ao_channels
             self.pid.channels = self.channels
-            self.pid.pid_control_arduino() 
+            started = self.pid.pid_control_arduino()
+            if not started:
+                show_error("Firmware not detected on this board. Please go to the top menu and click on 'Arduino - Firmware' to upload the correct code.")
+            return started
         elif self.board == 'nidaq':
             self.pid.device = self.device
             self.pid.ao_channels = self.ao_channels
             self.pid.channels = self.channels
             self.pid.terminal = self.pid.term_map[self.terminal]
-            self.pid.pid_control_nidaq() 
+            return self.pid.pid_control_nidaq() # Shows its own message if the driver is missing
 
 # Changing the text of the pid parameters inputs
     def set_text(self):
