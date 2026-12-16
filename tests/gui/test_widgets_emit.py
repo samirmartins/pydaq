@@ -352,3 +352,10 @@ def test_reload_nidaq_devices_refreshes_channels(make, nidaq, table):
     widget.reload_devices.released.emit()
     combos = [getattr(widget, n) for n in ("channel_combo", "ai_channel_combo") if hasattr(widget, n)]
     assert combos[0].currentText().startswith("Dev1/")
+
+
+def test_getdata_nidaq_get_selected_channels_empty_when_no_channels(make, nidaq):
+    """GetData_NIDAQ_Widget.get_selected_channels must return [] instead of IndexError when no AI channels exist (B80)."""
+    nidaq.devices.clear()
+    widget = make(GETDATA, "nidaq")
+    assert widget.get_selected_channels() == []

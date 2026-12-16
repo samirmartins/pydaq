@@ -46,3 +46,36 @@ def test_nidaq_widget_without_driver(qtbot, monkeypatch, nidaq):
     qtbot.addWidget(window)
     window.inicialize_benchmarking()
     assert window.device_box.count() == 0 and "not found" in window.value_beench.toPlainText()
+
+
+def test_arduino_benchmark_aborts_immediately_without_port(qtbot, arduino):
+    """BenchmarkingWidget must return immediately if no serial port is selected (B79)."""
+    window = benchmarking_widget.BenchmarkingWidget()
+    qtbot.addWidget(window)
+    window.device_box.clear()
+    with pytest.warns(UserWarning, match="No valid serial port"):
+        window.inicialize_benchmarking(period_s=[0.05], duration_s=0.1)
+    assert not hasattr(window, "ser")
+
+
+def test_nidaq_benchmark_aborts_without_channel_and_closes_task_on_error(qtbot, monkeypatch, nidaq):
+    """BenchmarkingNIWidget must abort without channel and close task if add_ai_voltage_chan fails (B79)."""
+    import fakes
+
+    window = benchmarking_widget.BenchmarkingNIWidget()
+    qtbot.addWidget(window)
+    window.device_box.clear()
+    window.inicialize_benchmarking(period_s=[0.05], duration_s=0.1)
+    assert len(nidaq.tasks) == 0
+
+    window.update_nidaq_devices()
+    real_task = benchmarking_widget.nidaqmx.Task
+
+    def failing_chan_task():
+        task = real_task()
+        task.ai_channels.add_ai_voltage_chan = lambda *a, **k: (_ for _ in ()).throw(OSError("bad channel"))
+        return task
+
+    monkeypatch.setattr(benchmarking_widget.nidaqmx, "Task", failing_chan_task)
+    window.inicialize_benchmarking(period_s=[0.05], duration_s=0.1)
+    assert len(nidaq.tasks) == 1 and nidaq.closed == 1

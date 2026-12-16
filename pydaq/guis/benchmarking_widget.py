@@ -45,8 +45,13 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         self.value_beench.appendPlainText(f"Testing SERIAL sampling performance for {duration_s} seconds per period...\n")
         QApplication.processEvents()
         
+        self.com_port = self.device_box.currentData()
+        if not self.com_port:
+            warnings.warn("[PYDAQ] No valid serial port selected for benchmarking.")
+            print("❌ No valid serial port selected. Aborting benchmarking.")
+            return
+
         try:
-            self.com_port = self.device_box.currentData()
             self.ser = serial.Serial(self.com_port, 115200, timeout=0.05)
             print(f"✅ Serial Port {self.com_port} opened successfully.")
         except serial.SerialException as e:
@@ -211,12 +216,23 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         self.value_beench.appendPlainText(f"Testing NI-DAQ sampling performance for {duration_s} seconds per period...\n")
         QApplication.processEvents()
 
+        self.nidaq_channel = self.device_box.currentData()
+        if not self.nidaq_channel:
+            print("❌ No valid NI-DAQ channel selected. Aborting benchmarking.")
+            return
+
+        self.task = None
         try:
-            self.nidaq_channel = self.device_box.currentData()
             self.task = nidaqmx.Task()
             self.task.ai_channels.add_ai_voltage_chan(self.nidaq_channel)
             print(f"✅ NI-DAQ channel {self.nidaq_channel} initialized successfully.")
         except Exception as e:
+            if self.task is not None:
+                try:
+                    self.task.close()
+                except Exception:
+                    pass
+                self.task = None
             print(f"❌ Could not initialize NI-DAQ task: {e}")
             return
 
