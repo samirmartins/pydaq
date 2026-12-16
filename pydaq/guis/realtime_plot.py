@@ -157,6 +157,10 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
     def panel(self, name: str) -> pg.PlotItem:
         return self._panels[name]
 
+    def set_panel_ylabel(self, name: str, ylabel: str) -> None:
+        fg = _THEME_STYLES[self._theme_name]["foreground"]
+        self._panels[name].setLabel("left", ylabel, color=fg)
+
     def curve(self, curve_id: str) -> pg.PlotDataItem:
         return self._curves[curve_id]
 

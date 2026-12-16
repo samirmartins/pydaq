@@ -2,9 +2,8 @@ import ast,time,threading,traceback
 import numpy as np
 from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QSpinBox, QDoubleSpinBox, QAbstractSpinBox
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.figure import Figure
 from scipy import signal as ss
+from .realtime_plot import RealtimePlotWidget
 from pydaq.utils.base import NIDAQ_AVAILABLE,is_nidaq_available,nidaqmx,TerminalConfiguration
 from pydaq.utils.signals import Signal as PydaqSignal
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
@@ -76,7 +75,7 @@ class Worker(QObject):
     except Exception:pass
 class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_NIDAQ_Window):
  def __init__(self,parent=None):
-  super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.dp={k:[] for k in ['tc','uc','yc','tt','rr','yt','ut']};self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(150)
+  super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.dp={k:[] for k in ['tc','uc','yc','tt','rr','yt','ut']};self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(33)
  def _style_numeric_controls(self):
   # Explicit local QSS overrides the global PYDAQ style for these controls.
   # Separate up/down subcontrols occupy the upper and lower half.
@@ -132,36 +131,19 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
 
  def makeplots(self):
   # NI-DAQ: measured analog output and control voltage; no PWM plot.
-  self.f1=Figure(figsize=(7,5),facecolor='#404040')
-  self.c1=FigureCanvas(self.f1)
-  self.prbs_plot_layout.addWidget(self.c1)
-  self.a1=self.f1.add_subplot(111)
-  self.f2=Figure(figsize=(7,5),facecolor='#404040')
-  self.c2=FigureCanvas(self.f2)
-  self.control_plot_layout.addWidget(self.c2)
-  self.a2=self.f2.add_subplot(211)
-  self.a3=self.f2.add_subplot(212)
-  self.f1.tight_layout(pad=2.0)
-  self.f2.tight_layout(pad=2.0,h_pad=2.0)
-  self._style_plot_axes([self.a1,self.a2,self.a3])
+  self.plot_prbs = RealtimePlotWidget(parent=self, theme='dark')
+  self.plot_prbs.add_panel('prbs', ylabel='Voltage (V)', xlabel='Time (s)')
+  self.plot_prbs.add_curve('prbs', 'u', label='Input u', color='#33aaff', width=1.8)
+  self.plot_prbs.add_curve('prbs', 'y', label='Output y', color='#ff5555', width=1.8)
+  self.prbs_plot_layout.addWidget(self.plot_prbs)
 
- @staticmethod
- def _style_plot_axes(axes):
-  for ax in axes:
-   ax.set_facecolor('#404040')
-   ax.tick_params(colors='white')
-   for spine in ax.spines.values():spine.set_color('white')
-   ax.xaxis.label.set_color('white')
-   ax.yaxis.label.set_color('white')
-   ax.title.set_color('white')
-
- @staticmethod
- def _plot_legend(ax):
-  legend=ax.legend(loc='best',framealpha=0.85)
-  if legend:
-   legend.get_frame().set_facecolor('#404040')
-   legend.get_frame().set_edgecolor('#a6a6a6')
-   for text in legend.get_texts():text.set_color('white')
+  self.plot_ctl = RealtimePlotWidget(parent=self, theme='dark')
+  self.plot_ctl.add_panel('y', ylabel='Voltage (V)')
+  self.plot_ctl.add_panel('u', ylabel='Control u (V)', xlabel='Time (s)', link_x_to='y')
+  self.plot_ctl.add_curve('y', 'r', label='Reference', color='#66ff66', width=1.8, dashed=True)
+  self.plot_ctl.add_curve('y', 'y', label='Measurement', color='#ff5555', width=1.8)
+  self.plot_ctl.add_curve('u', 'u', label='Control u', color='#33aaff', width=1.8, step_mode=True)
+  self.control_plot_layout.addWidget(self.plot_ctl)
 
  def refresh(self):
   self.combo_device.clear();
@@ -212,24 +194,11 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  def browse(self):
   p=QFileDialog.getExistingDirectory(self,'Output directory');self.edit_path.setText(p) if p else None
  def draw(self):
-  # Match the Arduino dark plot styling while keeping NI-DAQ signals.
-  for ax in (self.a1,self.a2,self.a3):ax.clear()
-  self._style_plot_axes([self.a1,self.a2,self.a3])
-  self.a1.plot(self.dp['tc'],self.dp['uc'],label='Input u',color='#33aaff',linewidth=1.5)
-  self.a1.plot(self.dp['tc'],self.dp['yc'],label='Output y',color='#ff5555',linewidth=1.5)
-  self.a1.set_xlabel('Time (s)')
-  self.a1.set_ylabel('Voltage (V)')
-  self._plot_legend(self.a1)
-  self.a2.plot(self.dp['tt'],self.dp['rr'],label='Reference',color='#66ff66',linewidth=1.5)
-  self.a2.plot(self.dp['tt'],self.dp['yt'],label='Measurement',color='#ff5555',linewidth=1.5)
-  self.a2.set_ylabel('Voltage (V)')
-  self._plot_legend(self.a2)
-  self.a3.plot(self.dp['tt'],self.dp['ut'],label='Control u',color='#33aaff',linewidth=1.5)
-  self.a3.set_xlabel('Time (s)')
-  self.a3.set_ylabel('Control u (V)')
-  self._plot_legend(self.a3)
-  self.c1.draw_idle()
-  self.c2.draw_idle()
+  self.plot_prbs.update_curve('u', self.dp['tc'], self.dp['uc'])
+  self.plot_prbs.update_curve('y', self.dp['tc'], self.dp['yc'])
+  self.plot_ctl.update_curve('r', self.dp['tt'], self.dp['rr'])
+  self.plot_ctl.update_curve('y', self.dp['tt'], self.dp['yt'])
+  self.plot_ctl.update_curve('u', self.dp['tt'], self.dp['ut'])
 
  @Slot()
  def _thread_finished(self):
