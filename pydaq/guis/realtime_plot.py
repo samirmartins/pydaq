@@ -1,0 +1,350 @@
+"""High-performance real-time plotting components powered by pyqtgraph.
+
+Designed to replace Matplotlib's ``ax.clear()`` redraw loops across PYDAQ's
+GUI dialogs and standalone acquisition/control windows while remaining 100%
+compatible with headless/offscreen CI environments.
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import Mapping, Sequence
+
+import numpy as np
+import pyqtgraph as pg
+from PySide6 import QtCore, QtGui, QtWidgets
+
+# Safe cross-platform defaults (Linux, Windows, and offscreen CI)
+pg.setConfigOptions(useOpenGL=False, antialias=False)
+
+DEFAULT_PALETTE: tuple[str, ...] = (
+    "#4EA8DE",  # sky blue
+    "#FF9F1C",  # amber
+    "#2EC4B6",  # teal
+    "#E71D36",  # crimson
+    "#A855F7",  # purple
+    "#84CC16",  # lime
+    "#F472B6",  # pink
+    "#FACC15",  # yellow
+    "#38BDF8",  # cyan
+    "#FB923C",  # orange
+)
+
+_THEME_STYLES = {
+    "dark": {
+        "background": "#2B2B2B",
+        "foreground": "#E5E7EB",
+        "grid_alpha": 0.25,
+    },
+    "light": {
+        "background": "#FFFFFF",
+        "foreground": "#1F2937",
+        "grid_alpha": 0.25,
+    },
+}
+
+
+def ensure_qapplication() -> QtWidgets.QApplication:
+    """Return the active QApplication instance, creating one if needed."""
+    app = QtWidgets.QApplication.instance()
+    if app is None:
+        app = QtWidgets.QApplication(sys.argv or ["pydaq"])
+    return app
+
+
+class RealtimePlotWidget(pg.GraphicsLayoutWidget):
+    """Reusable multi-panel real-time plot widget embeddable in any Qt layout.
+
+    Curves are registered once and updated in place via ``setData()``, avoiding
+    full axes redraws. Peak auto-downsampling and view clipping are enabled on
+    every panel so 50k–100k+ point waveforms render smoothly.
+    """
+
+    def __init__(self, parent: QtWidgets.QWidget | None = None, theme: str = "dark") -> None:
+        super().__init__(parent=parent)
+        self._theme_name = theme if theme in _THEME_STYLES else "dark"
+        style = _THEME_STYLES[self._theme_name]
+        self.setBackground(style["background"])
+
+        self._panels: dict[str, pg.PlotItem] = {}
+        self._curves: dict[str, pg.PlotDataItem] = {}
+        self._curve_panel: dict[str, str] = {}
+        self._panel_color_idx: dict[str, int] = {}
+        self._secondary_views: dict[str, pg.ViewBox] = {}
+        self._secondary_scales: dict[str, float] = {}
+        self._row_count = 0
+
+    def add_panel(
+        self,
+        name: str,
+        ylabel: str = "",
+        xlabel: str = "",
+        title: str = "",
+        secondary_ylabel: str | None = None,
+        secondary_scale: float | None = None,
+        link_x_to: str | None = None,
+    ) -> pg.PlotItem:
+        """Add a stacked PlotItem row with grid, legend, peak downsampling, and optional right Y axis."""
+        style = _THEME_STYLES[self._theme_name]
+        fg = style["foreground"]
+
+        plot_item = self.addPlot(row=self._row_count, col=0)
+        self._row_count += 1
+
+        if title:
+            plot_item.setTitle(title, color=fg, size="11pt")
+        if ylabel:
+            plot_item.setLabel("left", ylabel, color=fg)
+        if xlabel:
+            plot_item.setLabel("bottom", xlabel, color=fg)
+
+        for axis_name in ("left", "bottom"):
+            axis = plot_item.getAxis(axis_name)
+            axis.setPen(pg.mkPen(fg))
+            axis.setTextPen(pg.mkPen(fg))
+
+        plot_item.showGrid(x=True, y=True, alpha=style["grid_alpha"])
+        plot_item.addLegend(offset=(10, 10), labelTextColor=fg)
+        plot_item.setClipToView(True)
+        plot_item.setDownsampling(auto=True, mode="peak")
+
+        if link_x_to is not None and link_x_to in self._panels:
+            plot_item.setXLink(self._panels[link_x_to])
+
+        self._panels[name] = plot_item
+        self._panel_color_idx[name] = 0
+
+        if secondary_ylabel is not None and secondary_scale is not None:
+            self._attach_secondary_axis(name, plot_item, secondary_ylabel, float(secondary_scale), fg)
+
+        return plot_item
+
+    def _attach_secondary_axis(
+        self,
+        panel_name: str,
+        plot_item: pg.PlotItem,
+        ylabel: str,
+        scale: float,
+        fg: str,
+    ) -> None:
+        plot_item.showAxis("right")
+        right_axis = plot_item.getAxis("right")
+        right_axis.setLabel(ylabel, color=fg)
+        right_axis.setPen(pg.mkPen(fg))
+        right_axis.setTextPen(pg.mkPen(fg))
+
+        sec_vb = pg.ViewBox()
+        plot_item.scene().addItem(sec_vb)
+        right_axis.linkToView(sec_vb)
+        sec_vb.setXLink(plot_item)
+
+        self._secondary_views[panel_name] = sec_vb
+        self._secondary_scales[panel_name] = scale
+
+        def _sync_geometry() -> None:
+            sec_vb.setGeometry(plot_item.vb.sceneBoundingRect())
+            sec_vb.linkedViewChanged(plot_item.vb, sec_vb.XAxis)
+
+        def _sync_y_range() -> None:
+            _, (y_min, y_max) = plot_item.vb.viewRange()
+            sec_vb.setYRange(y_min * scale, y_max * scale, padding=0.0)
+
+        plot_item.vb.sigResized.connect(_sync_geometry)
+        plot_item.vb.sigYRangeChanged.connect(lambda *_: _sync_y_range())
+        _sync_geometry()
+        _sync_y_range()
+
+    def panel(self, name: str) -> pg.PlotItem:
+        return self._panels[name]
+
+    def curve(self, curve_id: str) -> pg.PlotDataItem:
+        return self._curves[curve_id]
+
+    def add_curve(
+        self,
+        panel_name: str,
+        curve_id: str,
+        label: str = "",
+        color: str | None = None,
+        width: float = 2.0,
+        dashed: bool = False,
+        step_mode: bool = False,
+    ) -> pg.PlotDataItem:
+        """Create and register a reusable PlotDataItem inside ``panel_name``."""
+        if panel_name not in self._panels:
+            raise KeyError(f"Unknown panel: {panel_name!r}")
+
+        if color is None:
+            idx = self._panel_color_idx[panel_name]
+            color = DEFAULT_PALETTE[idx % len(DEFAULT_PALETTE)]
+            self._panel_color_idx[panel_name] = idx + 1
+
+        pen_style = QtCore.Qt.PenStyle.DashLine if dashed else QtCore.Qt.PenStyle.SolidLine
+        pen = pg.mkPen(color=color, width=width, style=pen_style)
+
+        kwargs = {"pen": pen, "name": label or curve_id}
+        if step_mode:
+            kwargs["stepMode"] = "right"
+
+        curve = self._panels[panel_name].plot([], [], **kwargs)
+        self._curves[curve_id] = curve
+        self._curve_panel[curve_id] = panel_name
+        return curve
+
+    def update_curve(self, curve_id: str, x: Sequence[float] | np.ndarray, y: Sequence[float] | np.ndarray) -> None:
+        """Update an existing curve in place without clearing axes or legends."""
+        curve = self._curves[curve_id]
+        x_arr = np.asarray(x, dtype=np.float64)
+        y_arr = np.asarray(y, dtype=np.float64)
+
+        n = min(x_arr.size, y_arr.size)
+        if n == 0:
+            curve.setData([], [])
+            return
+
+        if x_arr.size != n:
+            x_arr = x_arr[:n]
+        if y_arr.size != n:
+            y_arr = y_arr[:n]
+
+        curve.setData(x_arr, y_arr)
+
+        panel_name = self._curve_panel[curve_id]
+        if panel_name in self._secondary_views:
+            _, (y_min, y_max) = self._panels[panel_name].vb.viewRange()
+            scale = self._secondary_scales[panel_name]
+            self._secondary_views[panel_name].setYRange(y_min * scale, y_max * scale, padding=0.0)
+
+    def set_curve_visible(self, curve_id: str, visible: bool) -> None:
+        self._curves[curve_id].setVisible(bool(visible))
+
+    def clear_data(self) -> None:
+        """Empty all curve buffers while preserving panels, axes, and legends."""
+        for curve in self._curves.values():
+            curve.setData([], [])
+
+
+class RealtimePlotWindow(QtWidgets.QMainWindow):
+    """Standalone real-time plot window for scripts, notebooks, and GUI tabs."""
+
+    closed = QtCore.Signal()
+
+    def __init__(
+        self,
+        title: str = "PYDAQ Real-Time Plot",
+        theme: str = "dark",
+        size: tuple[int, int] = (960, 560),
+        parent: QtWidgets.QWidget | None = None,
+    ) -> None:
+        ensure_qapplication()
+        super().__init__(parent=parent)
+        self.setWindowTitle(title)
+        self.resize(*size)
+
+        self.plot_widget = RealtimePlotWidget(parent=self, theme=theme)
+        self.setCentralWidget(self.plot_widget)
+        self._is_closed = False
+
+    def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        self._is_closed = True
+        self.closed.emit()
+        super().closeEvent(event)
+
+    def configure_standard(
+        self,
+        ylabel: str = "Voltage (V)",
+        xlabel: str = "Time (s)",
+        title: str = "",
+        secondary_ylabel: str | None = None,
+        secondary_scale: float | None = None,
+    ) -> pg.PlotItem:
+        return self.plot_widget.add_panel(
+            "main",
+            ylabel=ylabel,
+            xlabel=xlabel,
+            title=title,
+            secondary_ylabel=secondary_ylabel,
+            secondary_scale=secondary_scale,
+        )
+
+    def configure_lqr(
+        self,
+        active_plots: Sequence[str] = ("y", "x", "e", "u"),
+        show_pwm_axis: bool = False,
+    ) -> None:
+        labels = {
+            "y": "Outputs (y)",
+            "x": "States (x)",
+            "e": "State Error (e)",
+            "u": "Control Effort (u) [V]",
+        }
+        active = [k for k in active_plots if k in labels]
+        first_panel: str | None = None
+        for idx, key in enumerate(active):
+            is_last = idx == len(active) - 1
+            sec_label = "PWM Duty Cycle" if (key == "u" and show_pwm_axis) else None
+            sec_scale = 51.0 if (key == "u" and show_pwm_axis) else None
+            self.plot_widget.add_panel(
+                key,
+                ylabel=labels[key],
+                xlabel="Time (s)" if is_last else "",
+                secondary_ylabel=sec_label,
+                secondary_scale=sec_scale,
+                link_x_to=first_panel,
+            )
+            if first_panel is None:
+                first_panel = key
+
+    def update_channel_series(
+        self,
+        x_values: Mapping[str, Sequence[float]] | Sequence[float],
+        y1_values: Mapping[str, Sequence[float]],
+        y2_values: Mapping[str, Sequence[float]] | None = None,
+        y1_label: str = "Original Data",
+        y2_label: str = "Filtered Data",
+    ) -> None:
+        """Dynamically register per-channel curves on first sight and update in place."""
+        if "main" not in self.plot_widget._panels:
+            self.configure_standard()
+
+        for ch, y1 in y1_values.items():
+            x = x_values[ch] if isinstance(x_values, Mapping) else x_values
+            cid1 = f"y1:{ch}"
+            if cid1 not in self.plot_widget._curves:
+                self.plot_widget.add_curve("main", cid1, label=f"{y1_label} ({ch})")
+            self.plot_widget.update_curve(cid1, x, y1)
+
+            if y2_values is not None and ch in y2_values and len(y2_values[ch]) > 0:
+                cid2 = f"y2:{ch}"
+                if cid2 not in self.plot_widget._curves:
+                    self.plot_widget.add_curve("main", cid2, label=f"{y2_label} ({ch})", dashed=True)
+                self.plot_widget.update_curve(cid2, x, y2_values[ch])
+
+    def update_lqr(
+        self,
+        time_values: Sequence[float],
+        y_values: Mapping[str, Sequence[float]],
+        x_state_values: Mapping[str, Sequence[float]],
+        e_values: Mapping[str, Sequence[float]],
+        u_values: Mapping[str, Sequence[float]],
+    ) -> None:
+        """Update all active LQR panels in place."""
+        panel_data = (
+            ("y", y_values, "Output", False),
+            ("x", x_state_values, "State", False),
+            ("e", e_values, "Error", False),
+            ("u", u_values, "Control", True),
+        )
+        for panel_key, series_map, prefix, step_mode in panel_data:
+            if panel_key not in self.plot_widget._panels:
+                continue
+            for ch, vals in series_map.items():
+                cid = f"{panel_key}:{ch}"
+                if cid not in self.plot_widget._curves:
+                    self.plot_widget.add_curve(
+                        panel_key,
+                        cid,
+                        label=f"{prefix} ({ch})",
+                        step_mode=step_mode,
+                    )
+                self.plot_widget.update_curve(cid, time_values, vals)
