@@ -99,7 +99,8 @@ def clock(monkeypatch):
 @pytest.fixture
 def native_cli(monkeypatch, tmp_path):
     """An arduino-cli installed on the system, so the firmware tests do not rely on the .exe (M3)."""
-    path = tmp_path / "arduino-cli"
+    cli_name = "arduino-cli.exe" if sys.platform == "win32" else "arduino-cli"
+    path = tmp_path / cli_name
     path.touch()
     real = shutil.which
     monkeypatch.setattr(

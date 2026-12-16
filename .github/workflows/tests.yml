@@ -25,6 +25,7 @@ jobs:
           sparse-checkout: |
             pydaq
             tests
+            examples
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
