@@ -2,7 +2,6 @@ import ast
 import math
 import operator
 import os
-import matplotlib.pyplot as plt
 import serial
 import serial.tools.list_ports
 import warnings
@@ -159,138 +158,89 @@ class Base:
         if not self.ser.isOpen():  # Open port if not openned
             self.ser.open()  # Opening port
 
-    def _start_updatable_plot(self, title_str="Data Acquisition"): # Removed has_filter_line as _update_plot handles it
-        """
-        Method to start an updatable plot.
-        Initializes matplotlib figure and axes. Lines are drawn by _update_plot.
-        """
-        # Changing Matplotlib backend if necessary
-        # This can sometimes cause issues if called multiple times or with different backends
-        # It's often best to set this once at the very beginning of the script if possible.
-        # mpl.use("Qt5Agg") 
+    def _start_updatable_plot(self, title_str="Data Acquisition"):
+        """Start an interactive pyqtgraph real-time plot window."""
+        from pydaq.guis.realtime_plot import RealtimePlotWindow
 
-        # create the figure and axes objects
-        self.fig, self.ax = plt.subplots()
-        self.fig._label = "iter_plot"  # Defining label
+        self.fig = RealtimePlotWindow(title=title_str)
+        self.fig._label = "iter_plot"
+        self.ax = self.fig.configure_standard(ylabel="Voltage (V)", xlabel="Time (s)", title=title_str)
+        self.fig.show()
+        self.fig.process_events()
 
-        # Iteractive plot on
-        plt.ion()
+    def _connect_plot_close(self, callback):
+        if self.fig is not None:
+            self.fig.connect_close(callback)
 
-        # Title and labels and plot creation
-        self.ax.set_title(title_str) # Use passed title
-        self.ax.set_xlabel("Time (s)") # Adjusted label for general use
-        self.ax.set_ylabel("Amplitude") # Adjusted label for general use
-        self.ax.grid(True)
-        
-        # Show non-blocking
-        plt.show(block=False)
+    def _show_final_plot(self):
+        if self.fig is not None:
+            self.fig.show_blocking()
+
+    def _close_plot_window(self):
+        if self.fig is not None:
+            try:
+                self.fig.close()
+            except Exception:
+                pass
 
     def _update_plot(self, x_values, y1_values, y2_values=None, y1_label="Original Data", y2_label="Filtered Data", channel_names=None, y2_channel_names=None):
-        """
-        Method to update plot by clearing and redrawing all points up to current moment.
-
-        Supports:
-        - Single channel:
-            x_values: list
-            y1_values: list
-            y2_values: list or None
-
-        - Multi channel:
-            x_values: dict[channel] -> list
-            y1_values: dict[channel] -> list
-            y2_values: dict[channel] -> list (optional)
-            channel_names: list of strings with custom names for y1 legend (optional)
-            y2_channel_names: list of strings with custom names for y2 legend (optional)
-        """
-
+        """Update the pyqtgraph plot window in place (zero axes clear/redraw)."""
         if self.fig is None or self.ax is None:
             warnings.warn("Plot not initialized. Call _start_updatable_plot first.")
             return
 
-        self.ax.clear() # Clear all artists from the axes
+        title = self.title if hasattr(self, 'title') and self.title else "Data Acquisition"
+        self.fig.setWindowTitle(title)
+        self.fig.plot_widget.set_panel_title("main", title)
+        pw = self.fig.plot_widget
 
-        # Set title, labels, and grid again after clearing (matplotlib quirk)
-        self.ax.set_title(self.title if hasattr(self, 'title') and self.title else "Data Acquisition")
-        self.ax.set_xlabel("Time (s)") # Ensure labels are set again after clear
-        self.ax.set_ylabel("Voltage (V)") # Ensure labels are set again after clear
-        self.ax.grid(True)
-
-        # ==========================
-        # MULTI-CHANNEL MODE
-        # ==========================
         if isinstance(x_values, dict):
-
             keys = list(x_values.keys())
-            # Map for y1 (Output / Sensors)
-            if isinstance(channel_names, list):
-                ch_map_y1 = {keys[i]: channel_names[i] for i in range(min(len(keys), len(channel_names)))}
-            else:
-                ch_map_y1 = {}
+            ch_map_y1 = (
+                {keys[i]: channel_names[i] for i in range(min(len(keys), len(channel_names)))}
+                if isinstance(channel_names, list)
+                else {}
+            )
+            ch_map_y2 = (
+                {keys[i]: y2_channel_names[i] for i in range(min(len(keys), len(y2_channel_names)))}
+                if isinstance(y2_channel_names, list)
+                else ch_map_y1
+            )
 
-            # Map for y2 (Input / Actuators)
-            if isinstance(y2_channel_names, list):
-                ch_map_y2 = {keys[i]: y2_channel_names[i] for i in range(min(len(keys), len(y2_channel_names)))}
-            else:
-                ch_map_y2 = ch_map_y1 # Fallback to y1 names if y2 names are not provided
-
-            for idx, ch in enumerate(x_values.keys()):
+            for idx, ch in enumerate(keys):
                 if len(x_values[ch]) == 0:
                     continue
-                
-                # Determine display name
+
                 disp_y1 = ch_map_y1.get(ch, str(ch))
                 disp_y2 = ch_map_y2.get(ch, str(ch))
+                lbl_y1 = f"{y1_label} - ({disp_y1})"
+                lbl_y2 = f"{y2_label} - ({disp_y2})"
 
-                # --- FIRST CHANNEL: legacy colors ---
-                if idx == 0:
-                    raw_color = "blue"
-                    filt_color = "red"
-
-                # --- OTHER CHANNELS: matplotlib default cycle ---
+                cid1 = f"y1:{ch}"
+                if cid1 not in pw._curves:
+                    pw.add_curve("main", cid1, label=lbl_y1, color="#4EA8DE" if idx == 0 else None)
                 else:
-                    raw_color = None   # None → matplotlib escolhe
-                    filt_color = None
-
-                self.ax.plot(
-                    x_values[ch],
-                    y1_values[ch],
-                    marker='o',
-                    linestyle='-',
-                    color=raw_color,
-                    label=f"{y1_label} - ({disp_y1})"  # modified: now uses generic label
-                )
+                    pw.curve(cid1).opts["name"] = lbl_y1
+                pw.update_curve(cid1, x_values[ch], y1_values[ch])
 
                 if y2_values is not None and ch in y2_values and len(y2_values[ch]) > 0:
-                    self.ax.plot(
-                        x_values[ch],
-                        y2_values[ch],
-                        marker='o',
-                        linestyle='-',
-                        color=filt_color,
-                        label=f"{y2_label} - ({disp_y2})"  # modified: now uses generic label
-                        )
-
-        # ==========================
-        # SINGLE-CHANNEL MODE (LEGACY)
-        # ==========================
-
+                    cid2 = f"y2:{ch}"
+                    if cid2 not in pw._curves:
+                        pw.add_curve("main", cid2, label=lbl_y2, color="#E71D36" if idx == 0 else None, dashed=True)
+                    else:
+                        pw.curve(cid2).opts["name"] = lbl_y2
+                    pw.update_curve(cid2, x_values[ch], y2_values[ch])
         else:
+            if "y1:single" not in pw._curves:
+                pw.add_curve("main", "y1:single", label=y1_label, color="#4EA8DE")
+            pw.update_curve("y1:single", x_values, y1_values)
 
-            # Plot original data (always)
-            # Using marker='o' and linestyle='-' separately for 'o-' style
-            self.ax.plot(x_values, y1_values, color="blue", marker='o', linestyle='-', label=y1_label)
-            
-            # Plot filtered data if provided
             if y2_values is not None:
-                self.ax.plot(x_values, y2_values, color="red", marker='o', linestyle='-', label=y2_label)
-            
-        self.ax.relim() # Recalculate limits
-        self.ax.autoscale_view() # Autoscale axes
+                if "y2:single" not in pw._curves:
+                    pw.add_curve("main", "y2:single", label=y2_label, color="#E71D36", dashed=True)
+                pw.update_curve("y2:single", x_values, y2_values)
 
-        self.ax.legend() # Update legend to reflect current plots
-
-        self.fig.canvas.draw()
-        self.fig.canvas.flush_events()
+        self.fig.process_events()
 
     def _save_data(self, data, name):
         """
@@ -376,132 +326,33 @@ class Base:
             return oupt.upper()
 
     def _start_updatable_plot_lqr(self, title_str="PYDAQ - LQR Control", show_pwm_axis=False):
-        """
-        Initializes a matplotlib figure with 4 subplots (vertically stacked)
-        ax_y: System Response (y)
-        ax_x: States (x)
-        ax_e: State Error (e)
-        ax_u: Control Effort (u)
-        """
-        plt.ion()
-        
-        # Filter active plots based on preferences (default all True if not set)
+        """Initialize stacked pyqtgraph subplots for LQR (y, x, e, u)."""
+        from pydaq.guis.realtime_plot import RealtimePlotWindow
+
         if not hasattr(self, 'plot_prefs'):
             self.plot_prefs = {'y': True, 'x': True, 'e': True, 'u': True}
 
         self.active_plots = [key for key, is_active in self.plot_prefs.items() if is_active]
-        n_axes = len(self.active_plots)
-        
-        if n_axes == 0:
+        if not self.active_plots:
             self.fig = None
             return
-            
-        # Height scales dynamically (e.g., 2.5 inches per plot)
-        self.fig, axes = plt.subplots(n_axes, 1, figsize=(9, 2.5 * n_axes), sharex=True)
+
         self.title = title_str
-        self.fig.suptitle(self.title, fontsize=14)
-        
-        # Normalize to a list if only 1 plot was selected
-        if n_axes == 1:
-            axes = [axes]
-            
-        # Map the active keys to their respective axis objects
-        self.ax_map = {key: ax for key, ax in zip(self.active_plots, axes)}
-        
-        # Configure labels
-        if 'y' in self.ax_map:
-            self.ax_map['y'].set_ylabel("Outputs (y)")
-        if 'x' in self.ax_map:
-            self.ax_map['x'].set_ylabel("States (x)")
-        if 'e' in self.ax_map:
-            self.ax_map['e'].set_ylabel("State Error (e)")
-        
-        # --- MODIFIED: Conditional PWM Axis ---
-        if 'u' in self.ax_map:
-            self.ax_map['u'].set_ylabel("Control Effort (u) [V]")
-            if show_pwm_axis:
-                self.ax_u_pwm = self.ax_map['u'].twinx()
-                self.ax_u_pwm.set_ylabel("PWM Duty Cycle")
-            
-        # The last axis always gets the Time label
-        axes[-1].set_xlabel("Time (s)")
-        
-        for ax in axes:
-            ax.grid(True)
-            
-        self.fig.tight_layout(rect=[0, 0, 1, 0.96])
-        self.fig.subplots_adjust(left=0.10)
-        plt.show(block=False)
+        self.fig = RealtimePlotWindow(title=title_str, size=(960, max(360, 220 * len(self.active_plots))))
+        self.fig.configure_lqr(active_plots=self.active_plots, show_pwm_axis=show_pwm_axis)
+        self.ax_map = self.fig.plot_widget._panels
+        if show_pwm_axis and 'u' in self.fig.plot_widget._secondary_views:
+            self.ax_u_pwm = self.fig.plot_widget._secondary_views['u']
+        self.fig.show()
+        self.fig.process_events()
 
     def _update_plot_lqr(self, time_values, y_values, x_state_values, e_values, u_values):
-        """Updates only the dynamically selected LQR subplots."""
+        """Update only the dynamically selected LQR pyqtgraph subplots in place."""
         if self.fig is None or not hasattr(self, 'ax_map'):
             return
 
-        # Clear and restyle active axes
-        if 'y' in self.ax_map:
-            self.ax_map['y'].clear()
-            self.ax_map['y'].set_ylabel("Outputs (y)")
-            self.ax_map['y'].grid(True)
-        if 'x' in self.ax_map:
-            self.ax_map['x'].clear()
-            self.ax_map['x'].set_ylabel("States (x)")
-            self.ax_map['x'].grid(True)
-        if 'e' in self.ax_map:
-            self.ax_map['e'].clear()
-            self.ax_map['e'].set_ylabel("State Error (e)")
-            self.ax_map['e'].grid(True)
-        if 'u' in self.ax_map:
-            self.ax_map['u'].clear()
-            self.ax_map['u'].set_ylabel("Control Effort (u)")
-            self.ax_map['u'].grid(True)
-
-        # Ensure x-label stays on the last plot
-        list(self.ax_map.values())[-1].set_xlabel("Time (s)")
-
-        # Plot Outputs (y)
-        if 'y' in self.ax_map:
-            for i, ch_key in enumerate(y_values.keys()):
-                if len(y_values[ch_key]) > 0:
-                    color = plt.cm.tab10(i % 10) 
-                    self.ax_map['y'].plot(time_values, y_values[ch_key], marker='o', linestyle='-', color=color, markersize=3, label=f"Output ({ch_key})")
-
-        # Plot States (x)
-        if 'x' in self.ax_map:
-            for i, ch_key in enumerate(x_state_values.keys()):
-                if len(x_state_values[ch_key]) > 0:
-                    color = plt.cm.tab10(i % 10) 
-                    self.ax_map['x'].plot(time_values, x_state_values[ch_key], marker='o', linestyle='-', color=color, markersize=3, label=f"State ({ch_key})")
-
-        # Plot Error (e)
-        if 'e' in self.ax_map:
-            for i, ch_key in enumerate(e_values.keys()):
-                if len(e_values[ch_key]) > 0:
-                    color = plt.cm.tab10(i % 10) 
-                    self.ax_map['e'].plot(time_values, e_values[ch_key], marker='o', linestyle='-', color=color, markersize=3, label=f"Error ({ch_key})")
-
-        # Plot Control Effort (u)
-        if 'u' in self.ax_map:
-            for i, ch_key in enumerate(u_values.keys()):
-                if len(u_values[ch_key]) > 0:
-                    color = plt.cm.tab10(i % 10) 
-                    self.ax_map['u'].step(time_values, u_values[ch_key], where='post', marker='o', linestyle='-', color=color, markersize=3, linewidth=2, label=f"Input/PWM ({ch_key})")
-
-        # Autoscale and Legend
-        for key, ax in self.ax_map.items():
-            ax.relim()
-            ax.autoscale_view()
-            ax.legend(loc="upper right", fontsize='small')
-
-            # --- NEW: Synchronize the PWM axis (0-255) with the voltage ---
-            if key == 'u' and hasattr(self, 'ax_u_pwm'):
-                # Get the current limits of the stress axis (left)
-                y_min, y_max = ax.get_ylim()
-                # The theoretical conversion is: 5V -> 255 (Factor of 51.0)
-                self.ax_u_pwm.set_ylim(y_min * 51.0, y_max * 51.0)
-
-        self.fig.canvas.draw()
-        self.fig.canvas.flush_events()
+        self.fig.update_lqr(time_values, y_values, x_state_values, e_values, u_values)
+        self.fig.process_events()
 
     def _verify_arduino_firmware(self):
         """

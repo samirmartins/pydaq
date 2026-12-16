@@ -81,9 +81,12 @@ def PydaqGui():
         app = QtWidgets.QApplication.instance()
     window = PYDAQ_Global_GUI()
     window.show()
+    app._pydaq_gui_active = True
 
     try:
         app.exec()
         return window.fetched_object
     except SystemExit:
         print("")
+    finally:
+        app._pydaq_gui_active = False

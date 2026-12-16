@@ -4,7 +4,6 @@ import warnings
 import threading
 import queue
 
-import matplotlib.pyplot as plt
 import numpy as np
 import serial
 import serial.tools.list_ports
@@ -223,7 +222,7 @@ class GetData(Base):
         if self.plot_mode == 'realtime':
             self.title = f"PYDAQ - Data Acquisition. {self.device}, {self.channels}"
             self._start_updatable_plot(title_str=self.title) 
-            self.fig.canvas.mpl_connect('close_event', self._on_plot_close)
+            self._connect_plot_close(self._on_plot_close)
             time.sleep(0.5)
             self.plot_ready_event.set()
         else:
@@ -297,7 +296,7 @@ class GetData(Base):
 
         if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remaining open. Close window manually to exit.")
-            plt.show(block=True)
+            self._show_final_plot()
 
         # NEW BLOCK: Logic to plot at the end
         if self.plot_mode == 'end' and any(self.time_var.values()):
@@ -312,7 +311,7 @@ class GetData(Base):
                 y2_label="Filtered Data",
                 channel_names=self.channels
             )
-            plt.show(block=True) # Keeps the final plot open
+            self._show_final_plot() # Keeps the final plot open
 
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
@@ -339,8 +338,7 @@ class GetData(Base):
             print("\n[PYDAQ] Data saved ...")
 
         if self.plot_mode == 'realtime' and self.plot_closed_by_user:
-            plt.ioff()
-            plt.close(self.fig)
+            self._close_plot_window()
 
         return len(next(iter(self.data.values()))) > 0 if self.data else False
 
@@ -476,7 +474,7 @@ class GetData(Base):
         if self.plot_mode == 'realtime':
             self.title = f"PYDAQ - Data Acquisition. Arduino, Port: {self.com_port}"
             self._start_updatable_plot(title_str=self.title)
-            self.fig.canvas.mpl_connect('close_event', self._on_plot_close)
+            self._connect_plot_close(self._on_plot_close)
             time.sleep(0.5)
             self.plot_ready_event.set()
         else:
@@ -557,7 +555,7 @@ class GetData(Base):
 
         if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remaining open. Close window manually to exit.")
-            plt.show(block=True)
+            self._show_final_plot()
 
         # NEW BLOCK: Logic to plot at the end
         if self.plot_mode == 'end' and any(self.time_var.values()):
@@ -572,7 +570,7 @@ class GetData(Base):
                 y2_label="Filtered Data",
                 channel_names=self.channels
             )
-            plt.show(block=True) # Keeps the final plot open
+            self._show_final_plot() # Keeps the final plot open
 
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
@@ -599,7 +597,6 @@ class GetData(Base):
             print("\n[PYDAQ] Data saved ...")
 
         if self.plot_mode == 'realtime' and self.plot_closed_by_user:
-            plt.ioff()
-            plt.close(self.fig)
+            self._close_plot_window()
 
         return len(next(iter(self.data.values()))) > 0 if self.data else False

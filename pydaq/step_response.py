@@ -12,7 +12,6 @@ import queue
 import os
 import serial
 import serial.tools.list_ports
-import matplotlib.pyplot as plt
 import warnings
 from scipy.signal import savgol_filter
 
@@ -272,7 +271,7 @@ class StepResponse(Base):
         if self.plot_mode == 'realtime':
             self.title = f"PYDAQ - Step Response (Arduino), Port: {self.com_port}."
             self._start_updatable_plot(title_str=self.title)
-            self.fig.canvas.mpl_connect('close_event', self._on_plot_close)
+            self._connect_plot_close(self._on_plot_close)
 
             time.sleep(0.5)
 
@@ -374,38 +373,18 @@ class StepResponse(Base):
                 self.pid_parameters[ch] = [Kp, Ki, Kd]
 
                 if self.plot_mode != 'no':
+                    from pydaq.guis.realtime_plot import RealtimePlotWindow
 
-                    # === NEW: plot per channel ===
-                    plt.figure(figsize=(10, 6))
-
-                    plt.plot(
-                        self.time_var[ch][0:-1],
-                        self.output[ch][1:],
-                        label=f"System Output - {ch}",
-                        linewidth=2
-                    )
-
-                    plt.plot(
-                        self.time_var[ch][0:-1],
-                        self.input[ch][0:-1],
-                        label=f"Step Input - ({self.ao_channels[0]})", 
-                        linewidth=2
-                    )
-
-                    plt.plot(
-                        self.time_var[ch][0:-1],
-                        tangent_plot,
-                        '--',
-                        label=f"Tangent Line - {ch}",
-                        linewidth=2
-                    )
-
-                    plt.title(f"Ziegler-Nichols Tuning - Channel {ch}", fontsize=16)
-                    plt.xlabel("Time (s)", fontsize=14)
-                    plt.ylabel("Amplitude", fontsize=14)
-                    plt.legend()
-                    plt.grid(True)
-                    plt.show(block=False)
+                    zn_win = RealtimePlotWindow(title=f"Ziegler-Nichols Tuning - Channel {ch}")
+                    zn_win.configure_standard(ylabel="Amplitude", xlabel="Time (s)", title=f"Ziegler-Nichols Tuning - Channel {ch}")
+                    zn_win.plot_widget.add_curve("main", "out", label=f"System Output - {ch}", color="#4EA8DE")
+                    zn_win.plot_widget.add_curve("main", "inp", label=f"Step Input - ({self.ao_channels[0]})", color="#FF9F1C")
+                    zn_win.plot_widget.add_curve("main", "tan", label=f"Tangent Line - {ch}", color="#E71D36", dashed=True)
+                    zn_win.plot_widget.update_curve("out", self.time_var[ch][0:-1], self.output[ch][1:])
+                    zn_win.plot_widget.update_curve("inp", self.time_var[ch][0:-1], self.input[ch][0:-1])
+                    zn_win.plot_widget.update_curve("tan", self.time_var[ch][0:-1], tangent_plot)
+                    zn_win.show()
+                    zn_win.process_events()
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
 
@@ -425,7 +404,7 @@ class StepResponse(Base):
                 channel_names=self.channels,        # Ex: ["A0", "A1"]
                 y2_channel_names=self.ao_channels   # Ex: ["D8", "D9"]
             )
-            plt.show(block=True)
+            self._show_final_plot()
 
         # The first output and the last input are discarded, so one sample is not enough
         if self.save and any(len(t) > 1 for t in self.time_var.values()):
@@ -442,7 +421,7 @@ class StepResponse(Base):
 
         if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
-            plt.show(block=True)
+            self._show_final_plot()
 
         return
 
@@ -603,7 +582,7 @@ class StepResponse(Base):
         if self.plot_mode == 'realtime':
             self.title = f"PYDAQ - Step Response (NIDAQ). {self.device}."
             self._start_updatable_plot(title_str=self.title)
-            self.fig.canvas.mpl_connect('close_event', self._on_plot_close)
+            self._connect_plot_close(self._on_plot_close)
 
             time.sleep(0.5)
 
@@ -692,18 +671,18 @@ class StepResponse(Base):
                 self.pid_parameters[ch] = [Kp, Ki, Kd]
 
                 if self.plot_mode != 'no':
+                    from pydaq.guis.realtime_plot import RealtimePlotWindow
 
-                    plt.figure(figsize=(10, 6))
-                    plt.plot(self.time_var[ch], self.output[ch], label=f"Output - {ch}", linewidth=2)
-                    plt.plot(self.time_var[ch], self.input[ch], label=f"Input - {self.ao_channels}", linewidth=2)
-                    plt.plot(self.time_var[ch], tangent_plot, '--', label="Tangent", linewidth=2)
-
-                    plt.title(f"Ziegler-Nichols Tuning - {ch}", fontsize=16)
-                    plt.xlabel("Time (s)", fontsize=14)
-                    plt.ylabel("Amplitude", fontsize=14)
-                    plt.legend()
-                    plt.grid(True)
-                    plt.show(block=False)
+                    zn_win = RealtimePlotWindow(title=f"Ziegler-Nichols Tuning - {ch}")
+                    zn_win.configure_standard(ylabel="Amplitude", xlabel="Time (s)", title=f"Ziegler-Nichols Tuning - {ch}")
+                    zn_win.plot_widget.add_curve("main", "out", label=f"Output - {ch}", color="#4EA8DE")
+                    zn_win.plot_widget.add_curve("main", "inp", label=f"Input - {self.ao_channels}", color="#FF9F1C")
+                    zn_win.plot_widget.add_curve("main", "tan", label="Tangent", color="#E71D36", dashed=True)
+                    zn_win.plot_widget.update_curve("out", self.time_var[ch], self.output[ch])
+                    zn_win.plot_widget.update_curve("inp", self.time_var[ch], self.input[ch])
+                    zn_win.plot_widget.update_curve("tan", self.time_var[ch], tangent_plot)
+                    zn_win.show()
+                    zn_win.process_events()
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
             self.title = f"PYDAQ - Final Step Response (NIDAQ)"
@@ -717,7 +696,7 @@ class StepResponse(Base):
                 channel_names=self.channels,        # Ex: ["A0", "A1"]
                 y2_channel_names=self.ao_channels   # Ex: ["D8", "D9"]
             )
-            plt.show(block=True)
+            self._show_final_plot()
 
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
@@ -728,7 +707,7 @@ class StepResponse(Base):
 
         if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
-            plt.show(block=True)
+            self._show_final_plot()
 
         return
 

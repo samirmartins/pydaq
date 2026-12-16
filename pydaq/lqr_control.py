@@ -9,7 +9,6 @@ from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, Te
 import threading
 import queue
 
-import matplotlib.pyplot as plt
 import warnings
 from scipy.linalg import solve_discrete_are
 
@@ -345,7 +344,7 @@ class LQRControl(Base):
             self.title = realtime_title
             self._start_updatable_plot_lqr(title_str=self.title, show_pwm_axis=show_pwm_axis)
             if self.fig is not None:
-                self.fig.canvas.mpl_connect("close_event", self._on_plot_close)
+                self._connect_plot_close(self._on_plot_close)
                 time.sleep(0.5)
             self.plot_ready_event.set()
         else:
@@ -396,7 +395,9 @@ class LQRControl(Base):
 
             except queue.Empty:
                 if self.plot_mode == "realtime" and not self.plot_closed_by_user:
-                    plt.pause(0.01)
+                    if self.fig is not None:
+                        self.fig.process_events()
+                    time.sleep(0.01)
 
         acquisition_thread.join()
 
@@ -410,7 +411,7 @@ class LQRControl(Base):
                 e_values=self.error_h,
                 u_values=self.input_h,
             )
-            plt.show(block=True)
+            self._show_final_plot()
 
         if self.save and self.time_var:
             print("\n[PYDAQ] Saving data ...")
@@ -424,7 +425,7 @@ class LQRControl(Base):
 
         if self.plot_mode == "realtime" and self.fig is not None and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
-            plt.show(block=True)
+            self._show_final_plot()
 
         return
 
@@ -654,53 +655,18 @@ class LQRControl(Base):
         n_axes = len(active_plots)
 
         if n_axes > 0:
-            fig, axes = plt.subplots(n_axes, 1, figsize=(9, 2.5 * n_axes), sharex=True)
-            fig.suptitle("LQR Simulation", fontsize=14)
-            
-            if n_axes == 1:
-                axes = [axes]
-                
-            ax_map = {key: ax for key, ax in zip(active_plots, axes)}
-
-            if 'y' in ax_map:
-                for i in range(history_y.shape[1]):
-                    ax_map['y'].plot(time_arr, history_y[:, i], marker='o', linestyle='-', markersize=3, label=f"Output y{i+1}", linewidth=2)
-                ax_map['y'].set_ylabel("Outputs (y)")
-                ax_map['y'].grid(True)
-                ax_map['y'].legend(loc="upper right")
-
-            if 'x' in ax_map:
-                for i in range(history_x.shape[1]):
-                    ax_map['x'].plot(time_arr, history_x[:, i],  marker='o', linestyle='-', markersize=3, label=f"State x{i+1}", linewidth=2)
-                ax_map['x'].set_ylabel("States (x)")
-                ax_map['x'].grid(True)
-                ax_map['x'].legend(loc="upper right")
-
-            if 'e' in ax_map:
-                for i in range(history_e.shape[1]):
-                    ax_map['e'].plot(time_arr, history_e[:, i],  marker='o', linestyle='-', markersize=3, label=f"Error e{i+1}", linewidth=2)
-                ax_map['e'].set_ylabel("State Error (e)")
-                ax_map['e'].grid(True)
-                ax_map['e'].legend(loc="upper right")
-
-            if 'u' in ax_map:
-                for i in range(history_u.shape[1]):
-                    ax_map['u'].step(time_arr, history_u[:, i], where='post', marker='o', linestyle='-', markersize=3, label=f"Control Effort u{i+1}", linewidth=2)
-                
-                ax_map['u'].set_ylabel("Control Effort (u) [V]")
-                ax_map['u'].grid(True)
-                ax_map['u'].legend(loc="upper right")
-
-                # --- NEW: Conditional PWM Axis for Simulation ---
-                if self.output_mode == "arduino_pwm":
-                    ax_u_pwm = ax_map['u'].twinx()
-                    ax_u_pwm.set_ylabel("PWM Duty Cycle")
-                    y_min, y_max = ax_map['u'].get_ylim()
-                    ax_u_pwm.set_ylim(y_min * 51.0, y_max * 51.0)
-
-            axes[-1].set_xlabel("Time (s)")
-            plt.tight_layout()
-            plt.show(block=True)
+            self._start_updatable_plot_lqr(
+                title_str="LQR Simulation",
+                show_pwm_axis=(self.output_mode == "arduino_pwm"),
+            )
+            self._update_plot_lqr(
+                time_arr,
+                {f"y{i+1}": history_y[:, i].tolist() for i in range(n_outputs)},
+                {f"x{i+1}": history_x[:, i].tolist() for i in range(n_states)},
+                {f"e{i+1}": history_e[:, i].tolist() for i in range(n_states)},
+                {f"u{i+1}": history_u[:, i].tolist() for i in range(n_inputs)},
+            )
+            self._show_final_plot()
 
         if self.save:
             self._check_path()
