@@ -8,18 +8,33 @@ Explore examples grouped by purpose. Install PYDAQ in your notebook environment 
 
 ## Notebook gallery
 
-| Experiment | Arduino | NI-DAQ | Expected result |
-| --- | --- | --- | --- |
-| Data acquisition · beginner | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_get_data_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_get_data_nidaq.ipynb) | Recorded input samples and plot |
-| Signal generation · beginner | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_send_data_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_send_data_nidaq.ipynb) | Selected output follows the configured signal |
-| Step response · beginner | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_step_response_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_step_response_nidaq.ipynb) | Input step and measured response |
-| System identification · intermediate | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_get_model_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_get_model_nidaq.ipynb) | Estimated model and validation metrics |
+### Hardware experiments (Arduino & NI-DAQ)
 
-[Launch the GUI notebook](https://github.com/samirmartins/pydaq/blob/main/examples/example_pydaq_gui.ipynb) (beginner; desktop environment, hardware only for physical experiments). Browse the [complete examples directory](https://github.com/samirmartins/pydaq/tree/main/examples).
+| Experiment | Level | Arduino | NI-DAQ | Expected result |
+| --- | --- | --- | --- | --- |
+| Data acquisition | Beginner | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_get_data_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_get_data_nidaq.ipynb) | Multi-channel input samples and plot |
+| Digital filtering (FIR & IIR) | Intermediate | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_digital_filters_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_digital_filters_nidaq.ipynb) | Real-time raw vs. filtered signal comparison |
+| Signal generation | Beginner | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_send_data_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_send_data_nidaq.ipynb) | Single- or multi-channel output waveform |
+| Step response & PID tuning | Beginner | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_step_response_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_step_response_nidaq.ipynb) | Step response curve and Ziegler-Nichols gains |
+| System identification (`SysIdentPy`) | Intermediate | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_get_model_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_get_model_nidaq.ipynb) | Estimated NARX/ARX model and validation metrics |
+| PID control | Intermediate | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_pid_control_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_pid_control_nidaq.ipynb) | Closed-loop setpoint tracking with anti-windup |
+| LQR control | Advanced | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_lqr_control_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_lqr_control_nidaq.ipynb) | State-space regulation or trajectory tracking |
+| Data-Driven Control (NCbT) | Advanced | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_data_driven_control_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_data_driven_control_nidaq.ipynb) | Data-tuned closed-loop controller (`pyncbt`) |
+
+[Launch the GUI notebook](https://github.com/samirmartins/pydaq/blob/main/examples/example_pydaq_gui.ipynb) (beginner; desktop environment, includes built-in firmware upload and sampling benchmarking). Browse the [complete examples directory](https://github.com/samirmartins/pydaq/tree/main/examples).
 
 ## Offline control and filtering examples
 
-Open the [offline control and filtering notebook](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_offline_control_and_filtering.ipynb) to run the four exercises together. These small exercises are designed for learning without opening a hardware connection. Run them independently in a notebook. The filter and LQR calculations illustrate the math used by the interface; the PID and fixed-structure examples use the PYDAQ classes directly.
+These notebooks run **100% offline** with zero hardware required (and are automatically executed in PYDAQ's test suite):
+
+| Simulation notebook | Level | Topics covered |
+| --- | --- | --- |
+| [Quick Tour: Offline Control & Filtering](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_offline_control_and_filtering.ipynb) | Beginner | Compact 4-in-1 tour: `PIDControl`, `DiscreteFilter`, `LQRControl`, and `DataDrivenController` |
+| [PRBS & Signals](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_prbs_and_signals_simulation.ipynb) | Beginner / Intermediate | `Signal` PRBS generation, `var_tb`, and FFT bandwidth analysis |
+| [Digital Filters (FIR vs. IIR)](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_digital_filters_simulation.ipynb) | Beginner / Intermediate | FIR (`firwin`) vs. Butterworth IIR (`butter`), `DiscreteFilter`, and frequency response |
+| [PID Control Simulation](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_pid_control_simulation.ipynb) | Beginner / Intermediate | P vs. PI vs. PID, 0–5 V anti-windup clamping, and sensor calibration equations |
+| [LQR Control Simulation](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_lqr_control_simulation.ipynb) | Intermediate | `Q`/`R` weighting tradeoffs and MIMO trajectory tracking via `trajectory_test.txt` |
+| [Data-Driven Control (NCbT) Simulation](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_data_driven_control_simulation.ipynb) | Intermediate / Advanced | End-to-end `tune_ncbt_open_loop()`, equivalent $C(q)$, and reference-model validation |
 
 ### Digital filtering
 
