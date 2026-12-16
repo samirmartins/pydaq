@@ -579,6 +579,8 @@ class DataDrivenControl(Base):
         Initialize Arduino data-driven control.
         """
 
+        self._use_default_channels_of("arduino")
+
         self.feedback_value = 0.0
         self.feedback_calibrated = 0.0
         self.control_voltage = 0.0
@@ -684,6 +686,7 @@ class DataDrivenControl(Base):
         if not self._check_nidaq_availability():
             return
 
+        self._use_default_channels_of("nidaq")
         terminal_config = self.term_map.get(self.terminal, self.terminal)
 
         self._nidaq_info()

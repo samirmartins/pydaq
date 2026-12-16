@@ -103,7 +103,7 @@ def test_closing_the_plot_stops_acquisition(get_arduino, get_nidaq, monkeypatch,
     assert len(load("data.dat")) == samples
 
 
-def test_default_arduino_channels_without_device_kwarg(tmp_path, arduino, clock):
+def test_default_arduino_channels_without_device_kwarg(tmp_path, arduino, nidaq, clock):
     """Default Arduino channels must work even when device='Arduino' is omitted (B47)."""
     from fakes import Plant
     from pydaq.get_data import GetData
@@ -129,6 +129,36 @@ def test_default_arduino_channels_without_device_kwarg(tmp_path, arduino, clock)
     gm = GetModel(com="COM1", ts=0.1, session_duration=2.0, save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1)
     gm.get_model_arduino()
     assert gm.channels == ["A0"] and gm.ao_channels == ["D9"] and gm.final_model is not None
+
+    gm.session_duration = 0
+    gm.get_model_nidaq()  # the same object, now with the other board
+    assert gm.channels == ["ai0"] and gm.ao_channels == ["ao0"]
+
+
+@pytest.mark.parametrize("name", ["pid", "ddc", "lqr"])
+def test_default_channels_of_the_controllers(tmp_path, arduino, nidaq, clock, name):
+    """Controllers use the default channels of the board they run on and keep the others (B47)."""
+    from pydaq.data_driven_control import DataDrivenControl, create_fir_basis
+    from pydaq.lqr_control import LQRControl
+    from pydaq.pid_control import PIDControl
+
+    if name == "lqr":
+        control = LQRControl(ts=0.1, session_duration=0.2, save=False)
+        control.A = control.B = control.Q = control.R = [[1.0]]
+        method = "lqr_control"
+    elif name == "pid":
+        control, method = PIDControl(1, 0, 0), "pid_control"
+    else:
+        control, method = DataDrivenControl(rho=[1.0], beta=create_fir_basis(1)), "data_driven_control"
+
+    for board, channels in (("arduino", ["A0", "D9"]), ("nidaq", ["ai0", "ao0"]), ("arduino", ["A0", "D9"])):
+        getattr(control, f"{method}_{board}")()
+        assert control.channels + control.ao_channels == channels
+        assert name == "lqr" or getattr(control, f"update_plot_{board}")()
+
+    control.channels, control.ao_channels = ["A2"], ["D5"]
+    getattr(control, f"{method}_arduino")()
+    assert control.channels + control.ao_channels == ["A2", "D5"]
 
 
 def test_failed_acquisition_with_end_plot_does_not_open_empty_plot(monkeypatch, arduino, nidaq, clock):

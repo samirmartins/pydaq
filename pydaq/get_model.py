@@ -736,6 +736,11 @@ class GetModel(Base):
         if not self._check_nidaq_availability():
             return
 
+        if self._default_ai_channels and self.channels == ['A0']:
+            self.channels = ['ai0']
+        if self._default_ao_channels and self.ao_channels == ['D9']:
+            self.ao_channels = ['ao0']
+
         self._check_path()
         self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
 

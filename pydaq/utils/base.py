@@ -556,6 +556,16 @@ class Base:
         error_w.ui.confirm.setText(message)
         error_w.exec()
 
+    def _use_default_channels_of(self, board):
+        """Replace the default channels of the other board; channels set by the user are kept."""
+        defaults = {"arduino": (["A0"], ["D9"]), "nidaq": (["ai0"], ["ao0"])}
+        ai, ao = defaults[board]
+        other_ai, other_ao = defaults["nidaq" if board == "arduino" else "arduino"]
+        if self.channels == other_ai:
+            self.channels = list(ai)
+        if self.ao_channels == other_ao:
+            self.ao_channels = list(ao)
+
     def _check_nidaq_availability(self):
         """Checks if NIDAQ drivers are installed and loaded."""
         if not is_nidaq_available():
