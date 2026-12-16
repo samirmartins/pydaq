@@ -18,6 +18,22 @@ def test_identify_recovers_known_arx(tmp_path):
     assert theta[1001] == pytest.approx(0.5, rel=0.01) and theta[2001] == pytest.approx(0.3, rel=0.01)
 
 
+def test_identify_handles_zero_residual_cross_correlation(monkeypatch):
+    """Exact noiseless fits with identically zero residuals must not crash with ZeroDivisionError."""
+    from pydaq import get_model as gm_mod
+
+    u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
+    y = lfilter([0, 0.3], [1, -0.5], u)
+    monkeypatch.setattr(
+        gm_mod,
+        "compute_cross_correlation",
+        lambda *a, **k: (_ for _ in ()).throw(ZeroDivisionError("float division by zero")),
+    )
+    model = GetModel(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+    model._identify(list(u), list(y))
+    assert model.final_model is not None
+
+
 def test_display_aligns_decimal_points(capsys):
     display_formated_results([["a", "1.5", "7"], ["b", "10.25", "100"]])
     first, second = capsys.readouterr().out.splitlines()
