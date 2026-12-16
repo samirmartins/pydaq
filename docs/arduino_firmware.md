@@ -26,7 +26,7 @@ There are two ways to flash the firmware onto your Arduino board:
 On both **Windows and Linux**, the easiest way to get your board ready is through the PYDAQ interface. PYDAQ uses `arduino-cli` automatically — if `arduino-cli` is not already installed on your system `PATH` or local cache, PYDAQ downloads the official binary for your operating system on demand and handles board indexing, core installation, compilation, and flashing.
 
 #### Uploading the Firmware using Graphical User Interface (GUI)
-Using the GUI to upload the firmware is really straightforward and requires only two lines of code:
+Using the GUI to upload the firmware requires only two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
@@ -35,7 +35,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After this command, the graphical user interface screen will show up, where the user should go to the top menu bar, click on the **Arduino** option, and select **Firmware** to open the flashing interface.
+After running this command, the graphical user interface opens. From the top menu bar, click **Arduino** and select **Firmware** to open the flashing interface.
 
 ![Arduino firmware gui](img/arduino_firmware_gui.png)
 

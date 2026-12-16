@@ -13,7 +13,7 @@ Documentation
 
 Documentation is as important as the library itself and PYDAQ documentation
 can be found at [pydaq.org](https://pydaq.org/).
-English is not my primary language, so if you find any typo or wrong phrases, do not hesitate to point me out.
+English is not my primary language, so if you spot any typos or awkward phrasing, please do not hesitate to let us know.
 
 Development environment
 -----------------------

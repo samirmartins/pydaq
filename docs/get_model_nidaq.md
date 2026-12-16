@@ -12,15 +12,14 @@ description: Estimate black-box dynamic models from NI-DAQ input-output measurem
 
 ## Obtaining the model using Graphical User Interface (GUI)
 
-Using GUI to estimate the model is really straightforward and
-require only two lines of code:
+Using the GUI to estimate a model requires only two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
 
 PydaqGui()
 ```
-After this command, the following screen will show up. In "Get Model"
+After running this command, the graphical user interface opens. In the **Get Model**
 screen the user is able to define parameters and start the experiment to estimate the model.
 
 ![Get model nidaq](img/get_model_nidaq.jpg)
@@ -116,7 +115,7 @@ g = GetModel(
 # Method get_model_nidaq
 g.get_model_nidaq()
 ```
-**NOTE**: data will be saved on desktop, by default. To change the path the user can define "g.path = Desired path".
+**NOTE**: Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
 
 If the user chooses to plot, this screen will appear:
 

@@ -24,8 +24,7 @@ self.ard_ai_min = 0
 
 ## Data Acquisition using Graphical User Interface (GUI)
 
-Using GUI to acquire data is really straightforward and require only
-two lines of code:
+Using the GUI to acquire data requires only two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
@@ -34,8 +33,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After this command, the following screen will show up, where the
-user should select the Arduino option and go to the Get Data tab,
+After running this command, the graphical user interface opens. Select the **Arduino** option and navigate to the **Get Data** tab,
 to be able to define parameters and start to acquire data.
 
 ![Get data arduino](img/get_data_arduino.png)
@@ -78,7 +76,7 @@ g = GetData(com=com_port_arduino,
 g.get_data_arduino()
 ```
 
-**NOTE**: data will be saved on desktop, by default. To change the path the user can define "g.path = Desired path"
+**NOTE**: Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
 
 ## Presenting acquired data
 

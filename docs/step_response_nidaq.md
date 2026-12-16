@@ -13,8 +13,7 @@ Acquisition) device
 
 ## Step Response using Graphical User Interface (GUI)
 
-Using GUI for step response is really straightforward and require only
-two lines of code:
+Using the GUI for step response requires only two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
@@ -23,8 +22,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After this command, the graphical user interface screen will show up, where the
-user should select the NI-DAQ option and go to the Step Response tab,
+After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **Step Response** tab,
 to be able to define parameters and start to acquire data.
 
 ![Step response nidaq gui](img/step_response_nidaq_gui.png)
