@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import Thread
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from test_artifact import SITE
 
@@ -42,17 +42,21 @@ def test_home_layout(browser, server, width, scheme):
     page.evaluate('(scheme) => document.body.setAttribute("data-md-color-scheme", scheme)', scheme)
     assert page.locator('.pydaq-hero h1').is_visible()
     assert page.locator('.hero-actions a').count() == 2
+    capture(page, f'home-{width}-{scheme}')
     for cta in page.locator('.hero-actions a').all():
         box = cta.bounding_box()
         assert box and box['y'] + box['height'] <= page.viewport_size['height'], (width, box)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), width
     assert page.locator('.hardware-grid .workflow-card').count() == 3
     assert not errors, errors
+    context.close()
+
+
+def capture(page, name):
     if os.environ.get('PYDAQ_SCREENSHOTS'):
         location = Path(os.environ['PYDAQ_SCREENSHOTS'])
         location.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(location / f'home-{width}-{scheme}.png'), full_page=True)
-    context.close()
+        page.screenshot(path=str(location / f'{name}.png'), full_page=not name.startswith('drawer-'), animations='disabled')
 
 
 def test_navigation_copy_and_budget(browser, server):
@@ -63,8 +67,12 @@ def test_navigation_copy_and_budget(browser, server):
     page.goto(server, wait_until='networkidle')
     size = page.evaluate('performance.getEntriesByType("resource").reduce((n, e) => n + e.encodedBodySize, performance.getEntriesByType("navigation")[0].encodedBodySize)')
     assert size <= 1.5 * 1024**2, size
+    print(f'Initial transfer: {size} bytes')
     assert not remote, remote
-    copy = page.locator('.install-command .md-clipboard').first
+    repo = page.locator('header a.md-source')
+    expect(repo).to_have_attribute('href', 'https://github.com/samirmartins/pydaq')
+    expect(repo).to_contain_text('samirmartins/pydaq')
+    copy = page.locator('.install-command button[data-md-type="copy"]').first
     page.locator('.install-command pre').hover()
     copy.click()
     assert (page.evaluate('navigator.clipboard.readText()')).strip() == 'pip install pydaq'
@@ -80,12 +88,13 @@ def test_navigation_copy_and_budget(browser, server):
 
 @pytest.mark.parametrize('query, target', [('Arduino data acquisition', 'get_data_arduino'), ('NI-DAQ setup', 'getting_started/nidaq'), ('PRBS', 'get_model_'), ('digital filters', 'digital_filters_'), ('PID', 'pid_control_'), ('LQR', 'lqr_control_'), ('NCbT', 'data_driven_control_'), ('firmware upload', 'arduino_firmware')])
 def test_search(browser, server, query, target):
-    page = browser.new_page()
-    page.goto(server)
-    page.locator('label[for="__search"]:visible').first.click()
-    search = page.locator('input[data-md-component="search-query"]')
-    search.fill(query)
-    page.wait_for_function('(target) => Array.from(document.querySelectorAll(".md-search-result__link")).slice(0, 5).some(a => a.href.includes(target))', arg=target, timeout=15000)
+    page = browser.new_page(viewport={'width': 1440, 'height': 900})
+    page.goto(server, wait_until='networkidle')
+    page.locator('.md-search__button').click()
+    page.get_by_role('combobox', name='Search').fill(query)
+    results = page.get_by_role('listbox', name='Search results')
+    match = results.locator(f'li:nth-child(-n+5) a[role="option"][href*="{target}"]')
+    expect(match.first).to_be_visible(timeout=15000)
     page.close()
 
 
@@ -115,14 +124,62 @@ def test_theme_switch_persists(browser, server):
 
 def test_mobile_drawer(browser, server):
     page = browser.new_page(viewport={'width': 390, 'height': 844})
-    page.goto(server)
+    page.goto(server, wait_until='networkidle')
     toggle = page.locator('label[for="__drawer"]:visible').first
     toggle.click()
     assert page.locator('#__drawer').is_checked()
     page.keyboard.press('Escape')
     if page.locator('#__drawer').is_checked():
-        page.locator('.md-overlay').click(position={'x': 5, 'y': 5})
+        page.locator('.md-overlay').click(position={'x': 365, 'y': 100})
     assert not page.locator('#__drawer').is_checked()
     page.locator('.hero-actions a').first.click()
     assert '/getting_started/installation/' in page.url
+    page.close()
+
+
+@pytest.mark.parametrize('width', [390, 1440])
+def test_brand_theme_switch(browser, server, width):
+    page = browser.new_page(viewport={'width': width, 'height': 844})
+    mobile = width == 390
+    page.goto(server if mobile else server + '/getting_started/installation/', wait_until='networkidle')
+    for scheme, filename in [('default', 'logo.png'), ('slate', 'logo-dark.png')]:
+        if scheme == 'slate':
+            page.locator('label[for^="__palette"]:visible').first.click()
+            expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
+            page.reload(wait_until='networkidle')
+        expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
+        if mobile:
+            page.locator('header label[for="__drawer"]').click()
+        link = page.locator('.md-nav__button.md-logo' if mobile else '.md-header__button.md-logo')
+        image = link.locator('img')
+        expect(image).to_be_in_viewport()
+        expect(link).to_have_accessible_name('PYDAQ')
+        assert link.evaluate('a => a.href') == server + '/'
+        box = image.bounding_box()
+        assert abs(box['width'] - box['height']) < 1
+        if not mobile:
+            assert box['height'] == page.evaluate('2 * parseFloat(getComputedStyle(document.documentElement).fontSize)')
+        # CSS can replace an image while leaving its src attribute unchanged.
+        url = server + '/img/' + filename
+        page.evaluate('async url => { const img = new Image(); img.src = url; await img.decode() }', url)
+        actual = image.screenshot(animations='disabled')
+        reference = image.screenshot(animations='disabled', style=f'.md-logo img {{ content: url("{url}") !important }}')
+        assert actual == reference, (width, scheme)
+        if mobile:
+            capture(page, f'drawer-{width}-{scheme}')
+            page.locator('.md-overlay').click(position={'x': 365, 'y': 100})
+    page.close()
+
+
+@pytest.mark.parametrize('route', ['getting_started/installation', 'get_data_arduino', 'reference'])
+@pytest.mark.parametrize('width', [390, 1440])
+def test_documentation_layout(browser, server, route, width):
+    page = browser.new_page(viewport={'width': width, 'height': 844})
+    page.goto(f'{server}/{route}/', wait_until='networkidle')
+    for scheme in ['default', 'slate']:
+        if scheme == 'slate':
+            page.locator('label[for^="__palette"]:visible').first.click()
+        expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
+        capture(page, f'{route.split("/")[-1]}-{width}-{scheme}')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), (route, width)
     page.close()

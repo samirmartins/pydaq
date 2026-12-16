@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import struct
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree as ET
@@ -117,3 +118,21 @@ def test_home_grid_structure_survives_zensical():
     assert len(soup.select('.workflow-card')) == 6
     for card in home.select('.capability-card, .workflow-card'):
         assert card.select_one('h3') and card.select_one('a[href]'), card
+
+
+def test_site_favicon():
+    icon = SITE / 'img/favicon.ico'
+    for page in [SITE / 'index.html', SITE / 'getting_started/installation/index.html']:
+        href = read_html(page).select_one('link[rel~="icon"]')['href']
+        assert (page.parent / href).resolve() == icon
+
+    data = icon.read_bytes()
+    reserved, kind, count = struct.unpack_from('<HHH', data)
+    assert (reserved, kind, count) == (0, 1, 4)
+    # Each 16-byte ICO directory entry encodes 256 as a zero byte.
+    sizes = set()
+    for i in range(count):
+        width, height, length, offset = struct.unpack_from('<BB6xII', data, 6 + i * 16)
+        assert length > 0 and offset + length <= len(data)
+        sizes.add((width or 256, height or 256))
+    assert sizes == {(n, n) for n in (16, 32, 48, 256)}

@@ -25,6 +25,7 @@
 }
 .md-header, .md-tabs { box-shadow: none; border-bottom: 1px solid var(--pydaq-border); }
 .md-header__button.md-logo img { width: auto; height: 2rem; }
+[data-md-color-scheme="slate"] .md-logo img { content: url("../img/logo-dark.png"); }
 /* Top navigation as buttons, in the "Get started" color. */
 .md-tabs__item { display: flex; align-items: center; padding: 0 .25rem; }
 .md-tabs__item .md-tabs__link { margin: 0; padding: .3rem .75rem; border-radius: 8px; background: var(--pydaq-accent); color: #fff; font-weight: 700; opacity: 1; }
@@ -90,7 +91,7 @@
 .research-panel { border-left: 4px solid var(--pydaq-accent); background: var(--pydaq-surface); padding: 28px; border-radius: 10px; }
 .final-cta { margin-top: 40px; text-align: center; }
 @media (max-width: 800px) {
-  .pydaq-hero, .demo-section { grid-template-columns: 1fr; }
+  .pydaq-hero, .demo-section { grid-template-columns: minmax(0, 1fr); }
   .pydaq-hero h1 { max-width: 19ch; }
   .process-grid, .capability-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workflow-grid { grid-template-columns: 1fr; }
