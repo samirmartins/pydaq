@@ -75,6 +75,22 @@ def test_reload_ports(widget):
     assert widget.device_combo.currentText() == "Fake Arduino (COM1)"
 
 
+def test_phantom_na_ports_are_filtered_out(widget, monkeypatch):
+    """Linux phantom ttyS* ports (description='n/a', hwid='n/a') must be hidden from COM dropdowns."""
+    import serial.tools.list_ports
+
+    ports = [
+        SimpleNamespace(device="/dev/ttyS0", description="n/a", hwid="n/a"),
+        SimpleNamespace(device="/dev/ttyS1", description="n/a", hwid="n/a"),
+        SimpleNamespace(device="/dev/ttyACM0", description="ttyACM0", hwid="USB VID:PID=2341:0043"),
+    ]
+    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: list(ports))
+    widget.reload_devices.released.emit()
+    assert widget.device_combo.count() == 1
+    assert widget.device_combo.currentData() == "/dev/ttyACM0"
+    assert widget.device_combo.currentText() == "ttyACM0 (/dev/ttyACM0)"
+
+
 def test_progress_bar_is_smooth(widget):
     widget.smooth_timer.start(1000)
     widget._on_step_reached(100)

@@ -15,6 +15,7 @@ from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_data_driven_control_Arduino_widget import Ui_Arduino_Data_Driven_Control
 from ..guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 from ..data_driven_control import DataDrivenControl
+from .gui_helpers import list_serial_ports
 
 
 def load_vector_file(path, field_name):
@@ -174,7 +175,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         """Update COM ports and store the real device in itemData."""
 
         selected_device = self.comboBox_arduino.currentData()
-        ports = list(serial.tools.list_ports.comports())
+        ports = list_serial_ports()
 
         self.comboBox_arduino.blockSignals(True)
         self.comboBox_arduino.clear()

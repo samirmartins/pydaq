@@ -242,8 +242,10 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
 
     @Slot()
     def refresh_ports(self):
+        from .gui_helpers import list_serial_ports
+
         current=self.combo_serial.currentData();self.combo_serial.clear()
-        for p in serial.tools.list_ports.comports():self.combo_serial.addItem(f'{p.device} - {p.description}',p.device)
+        for p in list_serial_ports():self.combo_serial.addItem(f'{p.device} - {p.description}',p.device)
         if current:
             i=self.combo_serial.findData(current)
             if i>=0:self.combo_serial.setCurrentIndex(i)
