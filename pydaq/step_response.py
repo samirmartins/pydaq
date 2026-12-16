@@ -427,7 +427,8 @@ class StepResponse(Base):
             )
             plt.show(block=True)
 
-        if self.save:
+        # The first output and the last input are discarded, so one sample is not enough
+        if self.save and any(len(t) > 1 for t in self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
 
             time_save = {ch: self.time_var[ch][0:-1] for ch in self.channels}
@@ -718,7 +719,7 @@ class StepResponse(Base):
             )
             plt.show(block=True)
 
-        if self.save:
+        if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
             self._save_data(self.time_var, "time.dat")
             self._save_data(self.input, "input.dat")
