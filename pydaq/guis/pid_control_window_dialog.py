@@ -19,6 +19,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 # Signal to send back to QWidget the values
     send_values = Signal(float, float, float, int, float)
     update_plot_signal = Signal()  # Added next to send_values
+    control_failed = Signal(str)  # Emitted by the control thread if the board stops answering
 
 
     def __init__(self, *args):
@@ -54,6 +55,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         
         self.lock = threading.Lock()
         self.update_plot_signal.connect(self._update_plot_gui_safe)
+        self.control_failed.connect(self._on_control_failed)
 
 
     def stopstart(self):
@@ -99,6 +101,22 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.setpoint,
         )
 
+        self._release_hardware()
+        self.close()
+
+    def _on_control_failed(self, message):
+        """Stop the session after a hardware error in the control thread."""
+        if getattr(self, "_already_closed", False):
+            return
+        self.plot_running = False
+        self.control_running = False
+        self.pushButton_startstop.setEnabled(False)
+        self._release_hardware()
+        warnings.warn(f"[PYDAQ] Hardware error: PID control stopped. Details: {message}")
+        show_error(f"PID control stopped, communication with the board failed: {message}")
+
+    def _release_hardware(self):
+        """Turn the outputs off and close the port or the NI-DAQ tasks."""
         if self.simulate == True:
             print('\n[PYDAQ] Closing simulation ...')
         elif self.board == 'arduino': # Stop the event and close the dialog
@@ -124,14 +142,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                         self.pid.task_ao.write(0.0)
                     else:
                         self.pid.task_ao.write([0.0] * n_ao)
-                    self.pid.task_ao.close()
-                    
-                if hasattr(self.pid, 'task_ai') and self.pid.task_ai:
-                    self.pid.task_ai.close()
             except Exception as e:
-                print('\n[PYDAQ] Warning when closing NI-DAQ tasks:', e)
-
-        self.close()
+                print('\n[PYDAQ] Warning when turning off the NI-DAQ output:', e)
+            self.pid._close_nidaq_tasks()
 
     def closeEvent(self, event):
         # Ensures the same behavior as the "CLOSE" or "SAVE AND CLOSE" button
@@ -281,6 +294,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                     )
 
                 self.k += 1
+
+        except Exception as e:
+            self.control_failed.emit(str(e))
 
         finally:
             # PROTECTION: Only calculates the time if the acquisition has actually started.

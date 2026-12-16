@@ -161,18 +161,23 @@ class PIDControl(Base):
         
         terminal_config = self.term_map.get(self.terminal, self.terminal) # Terminal configuration
         self._nidaq_info() # Gathering nidaq info
-        self.task_ai = nidaqmx.Task()
-        self.task_ao = nidaqmx.Task()   
+        self.task_ai = self.task_ao = None
+        try:
+            self.task_ai = nidaqmx.Task()
+            self.task_ao = nidaqmx.Task()
 
-        self.task_ai.ai_channels.add_ai_voltage_chan(
-            self.device + "/" + self.channels[0], terminal_config=terminal_config
-        )
-        
-        self.task_ao.ao_channels.add_ao_voltage_chan(
-            self.device + "/" + self.ao_channels[0],
-            min_val=0.0,
-            max_val=5.0
-        )
+            self.task_ai.ai_channels.add_ai_voltage_chan(
+                self.device + "/" + self.channels[0], terminal_config=terminal_config
+            )
+
+            self.task_ao.ao_channels.add_ao_voltage_chan(
+                self.device + "/" + self.ao_channels[0],
+                min_val=0.0,
+                max_val=5.0
+            )
+        except Exception:
+            self._close_nidaq_tasks()
+            raise
 
         self.feedback_value = 0.0
         self.feedback_calibrated = 0.0
@@ -188,11 +193,22 @@ class PIDControl(Base):
         self.output = 0.0
         return True
 
+    def _close_nidaq_tasks(self):
+        """Close each task on its own, so that a failure does not leave the other one open."""
+        for name in ("task_ao", "task_ai"):
+            task = getattr(self, name, None)
+            if task is not None:
+                try:
+                    task.close()
+                except Exception as e:
+                    warnings.warn(f"[PYDAQ] Hardware error: failed to close a NI-DAQ task. Details: {e}")
+                setattr(self, name, None)
+
     def update_plot_nidaq(self):
 
         # --- SAFETY FALLBACK ---
         # If the task was never created (missing drivers), return dummy data to keep the thread alive safely
-        if not hasattr(self, 'task_ai'):
+        if getattr(self, 'task_ai', None) is None:
             return (0.0, 0.0, self.setpoint, 0.0)
         
         values = self.task_ai.read()
