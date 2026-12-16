@@ -38,6 +38,7 @@ dependencies = [
     "numpy",
     "nidaqmx",
     "matplotlib",
+    "pyqtgraph",
     "pyserial",
     "PySide6-Essentials",
     "sysidentpy>=0.4.1",
