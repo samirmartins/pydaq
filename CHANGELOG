@@ -5,6 +5,40 @@ File for tracking changes in PYDAQ
 Changes in PYDAQ
 =====================
 
+v0.0.8 (in development)
+-----------------------
+
+CHANGES
+~~~~~~~
+
+- Added Data-Driven Control (NCbT via `pyncbt`) for Arduino, NI-DAQ, and offline simulation.
+- Cross-platform Arduino firmware uploader (Windows and Linux) with on-demand `arduino-cli` download, reducing the PyPI package size by ~94%.
+- Raised minimum Python version to 3.10 (`>=3.10`) and pruned unused dependencies.
+- Resolved 80+ bugs across acquisition, identification, PID, LQR, DDC, digital filters, and GUI dialogs, including UART pin protection (`D0`/`D1`) and PWM clamping.
+- Expanded `examples/` to 23 didactic Jupyter notebooks (6 offline simulation + 16 hardware + GUI) with automated CI verification (800+ tests across Linux and Windows).
+- Updated documentation, publications (JOSS 2023, SBAI 2025, CBA 2026), and automated GitHub Pages deployment on `main`.
+
+v0.0.7 - v0.0.7.1
+-----------------
+
+CHANGES
+~~~~~~~
+
+- Added LQR control with 4-axis plotting and fixed/time-varying reference trajectory tracking.
+- Added multi-board FQBN support for Arduino firmware upload and SISO constraints for automatic PID tuning.
+- Overhauled hardware error handling, thread lifecycle management, and GUI error dictionary documentation.
+- Small packaging metadata correction in `pyproject.toml` (`v0.0.7.1`).
+
+v0.0.6 - v0.0.6.1
+-----------------
+
+CHANGES
+~~~~~~~
+
+- Added real-time Digital Filters (FIR/IIR), PID Control, and sampling-rate Benchmarking widgets.
+- Introduced unified multi-channel Arduino firmware protocol and multi-channel acquisition/step-response workflows.
+- Made NI-DAQmx drivers optional at import time and updated SysIdentPy compatibility (`v0.0.6.1`).
+
 v0.0.5
 ------
 
