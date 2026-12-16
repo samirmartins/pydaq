@@ -12,6 +12,9 @@ from ..uis.ui_PyDAQ_data_driven_control_nidaq_window_dialog import Ui_Dialog_Plo
 SAFE=0.0
 from .ddc_matrix_inputs import install_matrix_inputs
 
+class ExperimentStopped(Exception):
+ """The user stopped the experiment while data was being collected."""
+
 class Worker(QObject):
  state=Signal(str);status=Signal(str);progress=Signal(int);sample=Signal(object);ctl=Signal(object);designed=Signal(object);error=Signal(str);finished=Signal(object)
  def __init__(self,c):super().__init__();self.c=c;self.stop=threading.Event();self.data={k:[] for k in ['tc','uc','yc','tt','rr','yt','ut']};self.over=0;self._sp=float(c['sp']);self._sp_lock=threading.Lock()
@@ -44,7 +47,7 @@ class Worker(QObject):
     ao=nidaqmx.Task();ai=nidaqmx.Task();ao.ao_channels.add_ao_voltage_chan(c['ao'],min_val=c['umin'],max_val=c['umax']);ai.ai_channels.add_ai_voltage_chan(c['ai'],terminal_config={'Diff':TerminalConfiguration.DIFF,'RSE':TerminalConfiguration.RSE,'NRSE':TerminalConfiguration.NRSE}[c['terminal']]);ao.write(SAFE)
    self.state.emit('COLLECTING');g=PydaqSignal(c['bits'],c['seed'],c['tb']);p=np.asarray(g.prbs_final(cycles=c['cycles'],ao_max=c['vmax']-c['vmin'])).ravel();p=np.resize(p,c['cycles'])+c['vmin'];start=time.perf_counter()
    for k,u in enumerate(p):
-    if self.stop.is_set():raise RuntimeError('Stopped')
+    if self.stop.is_set():raise ExperimentStopped
     u=float(np.clip(u,c['umin'],c['umax']));
     if c['simulate']:y=self.simstep(u,simstate)
     else:ao.write(u);y=float(ai.read())
@@ -60,6 +63,7 @@ class Worker(QObject):
     else:ao.write(u);y=float(ai.read())
     sp=self.current_setpoint();raw=ctrl.update(sp-y);u=float(np.clip(raw,c['umin'],c['umax']));t=time.perf_counter()-start;self.data['tt'].append(t);self.data['rr'].append(sp);self.data['yt'].append(y);self.data['ut'].append(u);self.ctl.emit((k+1,n,t,sp,y,u,self.over));self.progress.emit(int(100*(k+1)/n));self.wait(start+(k+1)*c['Ts'])
    self.state.emit('FINISHED');self.finished.emit({'rho':rho,'data':self.data})
+  except ExperimentStopped:self.state.emit('STOPPED');self.finished.emit({'rho':rho,'data':self.data})
   except Exception as e:traceback.print_exc();self.error.emit(f'{type(e).__name__}: {e}');self.finished.emit({'rho':rho,'data':self.data})
   finally:
    if ao is not None:
@@ -185,9 +189,11 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   try:c=self.cfg()
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
   for k in self.dp:self.dp[k]=[]
-  self.worker=Worker(c);self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(lambda r:self.edit_rho.setPlainText(np.array2string(r)));self.worker.error.connect(self.worker_error);self.worker.finished.connect(self.done);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.thread.start()
+  self.worker=Worker(c);self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self.done);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.thread.start()
  @Slot(str)
  def worker_error(self,e):QMessageBox.critical(self,'NI-DAQ',e)
+ @Slot(object)
+ def show_rho(self,r):self.edit_rho.setPlainText(np.array2string(r))
  def state(self,s):self.label_state.setText(s);self.tabs.setCurrentWidget(self.tab_prbs if s=='COLLECTING' else self.tab_ncbt if s=='DESIGNING' else self.tab_control)
  def sample(self,v):k,n,t,u,y=v;self.dp['tc'].append(t);self.dp['uc'].append(u);self.dp['yc'].append(y)
  def control(self,v):k,n,t,r,y,u,o=v;self.dp['tt'].append(t);self.dp['rr'].append(r);self.dp['yt'].append(y);self.dp['ut'].append(u);self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_overruns.setText(str(o))

@@ -1,5 +1,6 @@
 """Data-driven control: table inputs, tabs and experiment dialogs, with the real pyncbt."""
 
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -506,12 +507,24 @@ def test_nidaq_hardware_cycle(ni_dialog, qtbot, errors, nidaq):
     assert not errors and result["rho"] is not None and nidaq.written[-1] == 0
 
 
-def test_nidaq_live_readouts(ni_dialog, qtbot):
+def test_nidaq_live_readouts(ni_dialog, qtbot, errors):
     window = ni_dialog(True)
+    threads = []
+    show_rho = window.edit_rho.setPlainText
+    window.edit_rho.setPlainText = lambda text: (threads.append(threading.current_thread()), show_rho(text))
     with qtbot.capture_exceptions() as raised:
         window.button_start.click()
         qtbot.waitUntil(lambda: window.result is not None and window.thread is None, timeout=20000)
     assert not raised and window.label_current_y.text().endswith(" V")
+    assert threads == [threading.main_thread()] and window.edit_rho.toPlainText()  # B77
+
+    window.result = None
+    window.spin_collection_time.setValue(3600)
+    window.button_start.click()
+    qtbot.waitUntil(lambda: window.dp["tc"] != [])
+    window.button_stop.click()  # a requested stop is not an error (B77)
+    wait_nidaq(window, qtbot)
+    assert not errors and window.label_state.text() == "STOPPED"
 
 
 def nidaq_config(window, **changes):
