@@ -200,7 +200,7 @@ class LQRControl(Base):
 
             # Wake up the Arduino
             time.sleep(0.05)
-            self.ser.write(b"0")
+            self.ser.write(b"0\n")
             self.ser.reset_input_buffer()
             _ = self.ser.readline()
 

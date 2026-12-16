@@ -47,7 +47,7 @@ class ExperimentWorker(QObject):
         self.ser.reset_input_buffer()
         self.ser.reset_output_buffer()
         # Same warm-up command used by PYDAQ GetModel.
-        self.ser.write(b"0")
+        self.ser.write(b"0\n")
         self.ser.flush()
         self.ser.reset_input_buffer()
         _ = self.ser.readline()

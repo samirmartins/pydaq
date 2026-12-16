@@ -179,6 +179,8 @@ def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino
     from fakes import Plant
     from pydaq.step_response import StepResponse
     from pydaq.get_model import GetModel
+    from pydaq.guis.data_driven_control_window_dialog import ExperimentWorker
+    from pydaq.lqr_control import LQRControl
 
     arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=1)
 
@@ -204,6 +206,16 @@ def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino
     )
     gm.get_model_arduino()
     assert b"0\n" in raw_writes and b"0" not in raw_writes
+
+    raw_writes.clear()
+    lqr = LQRControl(com="COM1", ts=0.1, session_duration=0.1, save=False, plot_mode="no")
+    lqr.A = lqr.B = lqr.Q = lqr.R = [[1.0]]
+    lqr.lqr_control_arduino()
+    assert b"0\n" in raw_writes and b"0" not in raw_writes
+
+    raw_writes.clear()
+    ExperimentWorker({"simulate": False, "port": "COM1", "baud": 115200, "Ts": 0.1, "setpoint": 0.0})._open()
+    assert raw_writes == [b"0\n"]
 
 
 def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
