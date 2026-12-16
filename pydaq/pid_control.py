@@ -157,7 +157,7 @@ class PIDControl(Base):
 
         # --- NIDAQ SAFETY LOCK ---
         if not self._check_nidaq_availability():
-            return
+            return False
         
         terminal_config = self.term_map.get(self.terminal, self.terminal) # Terminal configuration
         self._nidaq_info() # Gathering nidaq info
@@ -186,6 +186,7 @@ class PIDControl(Base):
         self.previous_feedback = None
         self.previous_output = 0.0
         self.output = 0.0
+        return True
 
     def update_plot_nidaq(self):
 
