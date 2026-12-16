@@ -574,3 +574,38 @@ def test_nidaq_close_stops_the_experiment_first(ni_dialog, qtbot):
         window.close()
         qtbot.waitUntil(lambda: not window.isVisible(), timeout=10000)
     window.browse()
+
+
+def test_nidaq_dialog_applies_config_saves_clears_and_closes_tasks(ni_dialog, qtbot, nidaq, monkeypatch, tmp_path):
+    """NI-DAQ DDC dialog must apply l/ai/ao, clear plots on rerun, save files, and close tasks on write error (B77)."""
+    import fakes
+
+    window = ni_dialog(True)
+    window.set_parameters(
+        "Dev1", "Dev1/ai1", "Dev1/ao1", "Diff", 0.001, 2.0, BETA, NUM_M, DEN_M, 12,
+        True, "[0, 0.2]", "[1, -0.8]", str(tmp_path), True,
+    )
+    assert window.spin_l.value() == 12
+    assert window.combo_ai.currentText() == "Dev1/ai1"
+    assert window.combo_ao.currentText() == "Dev1/ao1"
+
+    window.dp["tc"].extend([999.0])
+    finish_nidaq(window, qtbot)
+    assert window.dp["tc"][0] != 999.0
+    assert (tmp_path / "rho.dat").is_file()
+    assert (tmp_path / "beta.txt").is_file()
+    assert (tmp_path / "ut.dat").is_file()
+
+    # Worker finally must close both ao and ai even if ao.write(SAFE) raises
+    real_write = fakes.FakeTask.write
+
+    def flaky_write(task, val, **kwargs):
+        if val == 0.0:
+            raise OSError("unplugged")
+        return real_write(task, val, **kwargs)
+
+    monkeypatch.setattr(fakes.FakeTask, "write", flaky_write)
+    before_tasks = len(nidaq.tasks)
+    worker = Worker(nidaq_config(window, simulate=False))
+    worker.run()
+    assert len(nidaq.tasks) > before_tasks and nidaq.closed == len(nidaq.tasks)
