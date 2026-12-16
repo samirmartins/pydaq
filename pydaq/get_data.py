@@ -314,7 +314,7 @@ class GetData(Base):
             )
             plt.show(block=True) # Keeps the final plot open
 
-        if self.save:
+        if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
 
             self._save_data(self.time_var, "time.dat")
@@ -573,7 +573,7 @@ class GetData(Base):
             )
             plt.show(block=True) # Keeps the final plot open
 
-        if self.save:
+        if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
 
             self._save_data(self.time_var, "time.dat")

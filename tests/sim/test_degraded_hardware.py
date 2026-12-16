@@ -133,13 +133,19 @@ def test_driver_error_closes_the_tasks(experiment, unplugged, nidaq, kind):
     assert count() == 0 and nidaq.closed == len(nidaq.tasks) > 0
 
 
+@pytest.mark.parametrize("board", BOARDS)
 @pytest.mark.parametrize("kind", KINDS)
-def test_driver_error_reaches_the_caller(experiment, unplugged, kind):
-    obj, run, count = experiment(kind, "nidaq")
+def test_driver_error_reaches_the_caller(experiment, unplugged, arduino, tmp_path, kind, board):
+    previous = {name: tmp_path / name for name in ("time.dat", "data.dat", "input.dat", "output.dat")}
+    for path in previous.values():
+        path.write_text("1.0")
+    arduino.fail_open = True
+    obj, run, count = experiment(kind, board)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         run()
     assert any("PYDAQ" in str(w.message) for w in caught), f"only the thread saw {unplugged}"
+    assert all(path.read_text() == "1.0" for path in previous.values())  # last data is kept (B34)
 
 
 @pytest.mark.parametrize("kind, fail_on", [("get", 1), ("send", 1), ("step", 2), ("lqr", 2)])
