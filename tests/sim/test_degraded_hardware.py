@@ -9,6 +9,7 @@ import pytest
 import fakes
 from fakes import Plant
 from pydaq.get_data import GetData
+from pydaq.get_model import GetModel
 from pydaq.lqr_control import LQRControl
 from pydaq.send_data import SendData
 from pydaq.step_response import StepResponse
@@ -196,3 +197,8 @@ def test_nidaq_shutdown_writes_clamped_safe_value(tmp_path, nidaq, clock):
     step.path = str(tmp_path)
     step.step_response_nidaq()
     assert nidaq.written[-1] == pytest.approx(1.0)
+
+    for ao_min, safe in ((-5.0, 0.0), (1.0, 1.0)):
+        model = GetModel(ao_min=ao_min, ao_max=5.0, ts=0.1, session_duration=0, save=False, plot_mode="no")
+        model.get_model_nidaq()
+        assert nidaq.written[-1] == pytest.approx(safe)
