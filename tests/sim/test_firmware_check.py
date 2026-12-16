@@ -99,7 +99,6 @@ def test_cli_is_shipped_with_the_package():
     assert os.path.isfile(firmware.files("pydaq") / "tools" / "arduino-cli.exe")
 
 
-@pytest.mark.xfail(sys.platform != "win32", strict=True, reason="M3: see bugs_para_corrigir.md")
 def test_uses_a_native_cli(cli):
     upload()
     assert cli.executable.endswith(".exe") is (sys.platform == "win32")

@@ -9,7 +9,6 @@ from pydaq.get_model import GetModel, display_formated_results, plot_combined_re
 from pydaq.utils.signals import Signal
 
 
-@pytest.mark.xfail(strict=True, reason="M1: see bugs_para_corrigir.md")
 def test_identify_recovers_known_arx(tmp_path):
     u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
     y = lfilter([0, 0.3], [1, -0.5], u)

@@ -592,6 +592,10 @@ class GetModel(Base):
             self._save_data(sliced_output, "output.dat")
             print("\n[PYDAQ] Data saved ...")
 
+        self._identify(self.inp_read[:-1], self.out_read[1:])
+
+    def _identify(self, inp, out):
+        """Identify a polynomial NARX model from already-aligned input/output sequences."""
         self.acquired_model = None
         self.final_model = None
         self.theta = None
@@ -601,9 +605,9 @@ class GetModel(Base):
         time_save = int(self.start_save_time / self.ts)
 
         print(f"\n[PYDAQ] Identifying model...")
-        data_x = np.array(self.inp_read[:-1])   # input (discard last)
-        data_y = np.array(self.out_read[1:])    # output (discard first)
-        
+        data_x = np.array(inp)
+        data_y = np.array(out)
+
         # Ensure arrays are the same length (extra security)
         min_len = min(len(data_x), len(data_y))
         data_x = data_x[:min_len]
@@ -758,117 +762,7 @@ class GetModel(Base):
             self._save_data(self.out_read, "output.dat")
             print("\n[PYDAQ] Data saved ...")
 
-        self.acquired_model = None
-        self.final_model = None
-        self.theta = None
-        self.n_terms = None
-
-        # adapts the time at which data starts to be saved to obtain the model
-        time_save = int(self.start_save_time / self.ts)
-        
-        print(f"\n[PYDAQ] Identifying model...")
-
-        data_x = np.array(self.inp_read)
-        data_y = np.array(self.out_read)
-
-        perc_index = floor(data_x.shape[0] - data_x.shape[0] * (self.perc_value / 100))
-
-        x_train, x_valid = (
-            data_x[time_save:perc_index].reshape(-1, 1),
-            data_x[perc_index:].reshape(-1, 1),
-        )
-        y_train, y_valid = (
-            data_y[time_save:perc_index].reshape(-1, 1),
-            data_y[perc_index:].reshape(-1, 1),
-        )
-
-        basis_function = Polynomial(degree=self.degree)
-
-        if self.estimator is None or isinstance(self.estimator, str):
-            self.estimator = LeastSquares(unbiased=bool(self.ext_lsq))
-        elif isinstance(self.estimator, LeastSquares):
-            self.estimator.unbiased = bool(self.ext_lsq)
-
-        model = FROLS(
-            order_selection=True,
-            n_info_values=self.num_info_val,
-            # The extended_least_squares parameter no longer goes here; it's defined by the estimator above.
-            ylag=[i + 1 for i in range(self.out_lag)],
-            xlag=[i + 1 for i in range(self.inp_lag)],
-            info_criteria="aic",
-            estimator=self.estimator,
-            basis_function=basis_function,
-        )
-        model.fit(X=x_train, y=y_train)
-        yhat = model.predict(X=x_valid, y=y_valid)
-        rrse = root_relative_squared_error(y_valid, yhat)
-        print(f"\n[PYDAQ] Root relative squared error: {rrse}")
-
-        results_data = results(
-            model.final_model,
-            model.theta,
-            model.err,
-            model.n_terms,
-            err_precision=8,
-            dtype="sci",
-        )
-        results_data.insert(0, ["Regressors", "Parameters", "ERR"])
-
-        display_formated_results(results_data)
-
-        self.acquired_model = model
-        self.final_model = model.final_model
-        self.theta = model.theta
-        self.n_terms = model.n_terms
-
-        ee = compute_residues_autocorrelation(y_valid, yhat)
-        x1e = compute_cross_correlation(y_valid, yhat, x_valid)
-
-        metrics_namelist = []
-        metrics_vallist = []
-
-        for name in dir(metrics):
-            if name.startswith("_"):
-                continue
-
-            func = getattr(metrics, name)
-
-            if callable(func):
-                try:
-                    value = func(y_valid, yhat)
-
-                    # Ensure value is scalar
-                    if isinstance(value, (int, float, np.number)):
-                        metrics_namelist.append(
-                            Base.get_acronym(Base.adjust_string(name))
-                        )
-                        metrics_vallist.append(f"{value:.4f}")
-
-                except Exception:
-                    continue
-
-        plot_combined_results_with_metrics(
-            y=y_valid,
-            yhat=yhat,
-            residuals=ee,
-            cross_corr=x1e,
-            title_main=f"Free run simulation",
-            title_residuals="Residues",
-            title_cross_corr="Residues",
-            xlabel_main="Samples",
-            ylabel_main=r"y, $\hat{y}$",
-            ylabel_residuals="$e^2$",
-            ylabel_cross_corr="$x_1e$",
-            data_color="#1f77b4",
-            model_color="#ff7f0e",
-            marker="o",
-            model_marker="*",
-            linewidth=1.5,
-            metrics_namelist=metrics_namelist,
-            metrics_vallist=metrics_vallist,
-        )
-
-        self.show_results(results_data)
+        self._identify(self.inp_read, self.out_read)
 
     def show_results(self, results):
 

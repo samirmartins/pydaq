@@ -1,5 +1,7 @@
 import os
+import shutil
 import subprocess
+import sys
 from importlib.resources import files
 import serial.tools.list_ports
 from PySide6.QtWidgets import QWidget, QMessageBox
@@ -27,16 +29,25 @@ class FirmwareUploadWorker(QThread):
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
         
         try:
-            # Resolve paths
-            cli_path_obj = files("pydaq") / "tools" / "arduino-cli.exe"
+            # Resolve paths (use OS-native bundled binary if present, else fall back to PATH)
+            cli_name = "arduino-cli.exe" if sys.platform == "win32" else "arduino-cli"
+            cli_path_obj = files("pydaq") / "tools" / cli_name
             sketch_path_obj = files("pydaq") / "arduino_code" / "arduino_code.ino"
             
             cli_path = str(cli_path_obj)
+            if not os.path.exists(cli_path):
+                system_cli = shutil.which("arduino-cli")
+                if system_cli:
+                    cli_path = system_cli
             sketch_path = str(sketch_path_obj)
 
             # --- PATH VALIDATION ---
             if not os.path.exists(cli_path):
-                self.finished_upload.emit(False, f"Critical Error: arduino-cli.exe not found at {cli_path}")
+                self.finished_upload.emit(
+                    False,
+                    f"Critical Error: {cli_name} not found at {cli_path} or in system PATH. "
+                    "Please install arduino-cli to upload firmware.",
+                )
                 return
             
             if not os.path.exists(sketch_path):
