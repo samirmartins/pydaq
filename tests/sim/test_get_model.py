@@ -62,11 +62,19 @@ def test_excitation_is_the_prbs(model, arduino, nidaq, board):
         assert nidaq.written == [0, *prbs, 0]
 
 
-@pytest.mark.parametrize("ext_lsq, estimator, unbiased", [(True, None, True), (False, "x", False)])
-def test_estimator_choice(model, ext_lsq, estimator, unbiased):
+@pytest.mark.parametrize(
+    "ext_lsq, estimator, used",
+    [
+        (True, None, "LeastSquares"),
+        (False, "x", "LeastSquares"),
+        (False, "RidgeRegression", "RidgeRegression"),
+        (True, "RecursiveLeastSquares", "RecursiveLeastSquares"),
+    ],
+)
+def test_estimator_choice(model, ext_lsq, estimator, used):
     obj = model("nidaq", ext_lsq=ext_lsq, estimator=estimator)
     run(obj, "nidaq")
-    assert obj.estimator.unbiased is unbiased
+    assert type(obj.estimator).__name__ == used and obj.estimator.unbiased is ext_lsq
 
 
 def test_validation_split(model, monkeypatch):

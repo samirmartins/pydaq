@@ -27,7 +27,16 @@ from sysidentpy.residues.residues_correlation import (
 from collections import Counter
 from typing import Tuple
 
-from sysidentpy.parameter_estimation import LeastSquares
+from sysidentpy.parameter_estimation import LeastSquares, estimators
+
+# Estimators that can be chosen by name, e.g. "RidgeRegression"
+ESTIMATORS = {
+    name: cls
+    for name, cls in vars(estimators).items()
+    if isinstance(cls, type)
+    and issubclass(cls, estimators.BaseEstimator)
+    and cls is not estimators.BaseEstimator
+}
 
 
 
@@ -627,7 +636,8 @@ class GetModel(Base):
         basis_function = Polynomial(degree=self.degree)
 
         if self.estimator is None or isinstance(self.estimator, str):
-            self.estimator = LeastSquares(unbiased=bool(self.ext_lsq))
+            estimator_cls = ESTIMATORS.get(self.estimator, LeastSquares)
+            self.estimator = estimator_cls(unbiased=bool(self.ext_lsq))
         elif isinstance(self.estimator, LeastSquares):
             self.estimator.unbiased = bool(self.ext_lsq)
 
