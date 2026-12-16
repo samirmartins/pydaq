@@ -98,12 +98,15 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self._save_data(self.controls, "controls.dat")
             print("\n[PYDAQ] Data saved ...")
 
+        kp = getattr(self, "kp", None)
+        ki = getattr(self, "ki", None)
+        kd = getattr(self, "kd", None)
         self.send_values.emit( #sending the values to QWidget
-            self.kp if self.kp is not None else 0.0,
-            self.ki if self.ki is not None else 0.0,
-            self.kd if self.kd is not None else 0.0,
-            self.index,
-            self.setpoint,
+            kp if kp is not None else 0.0,
+            ki if ki is not None else 0.0,
+            kd if kd is not None else 0.0,
+            getattr(self, "index", 0),
+            getattr(self, "setpoint", 0.0),
         )
 
         self._release_hardware()
