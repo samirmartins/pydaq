@@ -10,7 +10,7 @@ from ..get_data import GetData
 
 from scipy.signal import butter, firwin, cheby1, cheby2, ellip
 
-from .gui_helpers import GuiSignals, apply_filter_config, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import GuiSignals, apply_filter_config, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
 
 class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W): 
     def __init__(self, *args):
@@ -191,7 +191,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
                 self.frequency_response(g)
         else:
             # This will print if the firmware check failed or the user cancelled
-            print("Acquisition failed or interrupted. Analysis skipped.")
+            show_error("Acquisition failed or interrupted: no data was collected.")
 
     def frequency_response(self, getdata_obj=None):
         plot_frequency_response(self, use_selected_channels_for_iir=True, getdata_obj=getdata_obj)

@@ -3,7 +3,9 @@ import numpy as np
 import pytest
 from scipy.signal import butter, cheby1, cheby2, ellip, firwin, lfilter
 
+import fakes
 from fakes import constant
+from pydaq.get_data import GetData
 from pydaq.guis import digital_filters_nidaq_widget
 from pydaq.guis.getdata_arduino_widget import GetData_Arduino_Widget
 from pydaq.guis.getdata_nidaq_widget import GetData_NIDAQ_Widget
@@ -245,8 +247,8 @@ def test_fir_even_order_is_adjusted_for_highpass_and_bandstop(tab, qtbot, load, 
 
 @pytest.mark.parametrize("kind", ["FIR", "IIR"])
 @pytest.mark.parametrize("board", TABS)
-def test_frequency_response_works_when_save_is_no(tab, qtbot, monkeypatch, board, kind):
-    """plot_frequency_response must not require saved .dat files on disk when Save=No (B73)."""
+def test_frequency_response_works_when_save_is_no(tab, qtbot, monkeypatch, errors, board, kind):
+    """plot_frequency_response must not read .dat files from disk when Save=No (B73)."""
     import matplotlib.pyplot as plt
 
     figures = []
@@ -260,8 +262,22 @@ def test_frequency_response_works_when_save_is_no(tab, qtbot, monkeypatch, board
     widget.no_save_radio.setChecked(True)
     with qtbot.capture_exceptions() as raised:
         start(widget)
-    assert not raised and figures
+    assert not raised and figures and not errors
     plt.close("all")
+
+    # The same acquisition with a failing board: nothing is plotted or returned.
+    def fail(*args):
+        raise OSError("device unplugged")
+
+    firmware = iter([True, False])  # detected by the tab, lost when the acquisition starts
+    monkeypatch.setattr(GetData, "_verify_arduino_firmware", lambda self: next(firmware))
+    monkeypatch.setattr(fakes.FakeTask, "read", fail)
+    figures.clear()
+    widget.received.clear()
+    with qtbot.capture_exceptions() as raised, pytest.warns(UserWarning):
+        start(widget)
+    assert not raised and not figures and not widget.received
+    assert "Acquisition failed" in errors[0]
 
 
 def test_iir_frequency_response_guards_short_data(tab, monkeypatch, tmp_path):
