@@ -139,3 +139,9 @@ def test_all_legacy_media_paths_preserved():
     paths = (ROOT / 'tests_site/legacy_media.txt').read_text().splitlines()
     assert paths
     assert all((DOCS / path).is_file() for path in paths)
+
+
+def test_brand_assets():
+    for variant, filename in [('light', 'logo.png'), ('dark', 'logo-dark.png')]:
+        source = ROOT / 'logo/png' / f'symbol-{variant}.png'
+        assert (DOCS / 'img' / filename).read_bytes() == source.read_bytes(), filename
