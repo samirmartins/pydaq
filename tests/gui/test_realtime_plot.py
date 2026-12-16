@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import time
+import types
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -10,6 +16,7 @@ from pydaq.guis.realtime_plot import (
     DEFAULT_PALETTE,
     RealtimePlotWidget,
     RealtimePlotWindow,
+    _TrackedMainWindow,
 )
 
 
@@ -218,3 +225,44 @@ def test_control_dialogs_use_realtime_plot_widget(qtbot):
     ddc_ni.draw()
     assert len(ddc_ni.plot_ctl.curve("y").getData()[0]) == 2
     ddc_ni.timer.stop()
+
+
+@pytest.fixture
+def jupyter(monkeypatch):
+    """Simulate a Jupyter kernel and collect what is displayed in the cell."""
+    displayed = []
+    shell = type("ZMQInteractiveShell", (), {})()
+    ipython, display = types.ModuleType("IPython"), types.ModuleType("IPython.display")
+    ipython.get_ipython = lambda: shell
+    display.Image = lambda data: data
+    display.display = displayed.append
+    monkeypatch.setitem(sys.modules, "IPython", ipython)
+    monkeypatch.setitem(sys.modules, "IPython.display", display)
+    return displayed
+
+
+@pytest.mark.parametrize("window", [RealtimePlotWindow, _TrackedMainWindow])
+def test_jupyter_shows_the_plot_in_the_cell(qapp, jupyter, window):
+    win, closed_by_user = window(), []
+    win.closed.connect(lambda: closed_by_user.append(True))
+    win.show_blocking()
+    assert len(jupyter) == 1 and jupyter[0].startswith(b"\x89PNG")
+    assert win._is_closed and not closed_by_user
+
+
+def test_gui_opened_from_jupyter_keeps_its_windows(qapp, jupyter, monkeypatch):
+    monkeypatch.setattr(qapp, "_pydaq_gui_active", True, raising=False)
+    win = RealtimePlotWindow()
+    win.show_blocking()
+    assert not jupyter and not win._is_closed
+
+
+def test_pyqtgraph_uses_pyside6_when_pyqt6_is_also_installed(tmp_path):
+    (tmp_path / "PyQt6").mkdir()
+    for name in ("__init__", "QtCore"):
+        (tmp_path / "PyQt6" / f"{name}.py").touch()
+    root = str(Path(__file__).resolve().parents[2])
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tmp_path), root, os.environ.get("PYTHONPATH", "")])}
+    code = "from pydaq.guis.realtime_plot import pg; print(pg.Qt.QT_LIB)"
+    process = subprocess.Popen([sys.executable, "-c", code], env=env, stdout=subprocess.PIPE, text=True)
+    assert process.communicate(timeout=25)[0].strip() == "PySide6"

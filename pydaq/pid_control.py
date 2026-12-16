@@ -97,7 +97,7 @@ class PIDControl(Base):
         time.sleep(0.5)  # Wait for the serial connection to initialize
         if hasattr(self, '_verify_arduino_firmware') and not self._verify_arduino_firmware():
             self.ser.close()
-            warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Firmware' to upload the correct code.")
+            warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
             self.plot_running = False
             self.control_running = False
             

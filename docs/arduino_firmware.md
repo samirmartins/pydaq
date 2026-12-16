@@ -44,7 +44,7 @@ After running this command, the graphical user interface opens. From the top men
 #### Execution Steps:
 1. Connect your Arduino to the computer via USB.
 2. Launch the PYDAQ GUI using `PydaqGui()`.
-3. On the top menu bar, click on **Arduino - Firmware**.
+3. On the top menu bar, click on **Arduino - Upload Firmware**.
 4. Select your board's COM port from the dropdown menu (use the reload button if it doesn't appear).
 5. Select your Arduino board model from the **Board** dropdown menu. The available boards are:
    * Arduino Uno

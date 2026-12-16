@@ -339,7 +339,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.pid.channels = self.channels
             started = self.pid.pid_control_arduino()
             if not started:
-                show_error("Firmware not detected on this board. Please go to the top menu and click on 'Arduino - Firmware' to upload the correct code.")
+                show_error("Firmware not detected on this board. Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
             return started
         elif self.board == 'nidaq':
             self.pid.device = self.device

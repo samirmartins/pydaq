@@ -607,7 +607,7 @@ class DataDrivenControl(Base):
             self.ser.close()
             warnings.warn(
                 "[PYDAQ] PyDAQ Firmware not detected on this board! "
-                "Please go to the top menu and click on 'Arduino - Firmware' "
+                "Please go to the top menu and click on 'Arduino - Upload Firmware' "
                 "to upload the correct code."
             )
             self.plot_running = False

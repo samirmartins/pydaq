@@ -37,6 +37,11 @@ def test_gains_unit_step(kind):
     assert TIME[np.argmin(np.abs(tangent))] == pytest.approx(STEP + THETA, abs=0.1)
 
 
+@pytest.mark.parametrize("name, code", [("P", 0), ("PI", 1), ("PID", 2)])
+def test_controller_type_accepts_its_name(name, code):
+    assert tune(name, 1)[:3] == tune(code, 1)[:3]
+
+
 def test_gains_do_not_depend_on_step_amplitude():
     np.testing.assert_allclose(tune(2, 5)[:3], ziegler_nichols(2), rtol=0.1)
 

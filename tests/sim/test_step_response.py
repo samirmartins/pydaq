@@ -52,6 +52,15 @@ def test_pid_tuning_from_step(step, board, mode):
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_unknown_controller_type_is_refused_before_the_experiment(step, arduino, nidaq, board):
+    obj = step(board)
+    obj.calculate_pid, obj.sintony_type = True, "PD"
+    with pytest.raises(ValueError, match="sintony_type"):
+        run(obj, board)
+    assert not arduino.sent and not nidaq.written
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_tuning_skips_too_short_records(step, board):
     obj = step(board, session_duration=0.1)
     obj.calculate_pid = True

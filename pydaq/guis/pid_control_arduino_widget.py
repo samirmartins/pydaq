@@ -144,7 +144,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
                         tester.ser.close()
 
                 if not firmware_ok:
-                    raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Firmware' to upload the correct code.")
+                    raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
                 
             # 5. Remaining Parameters
             self.kp = self.doubleSpinBox_kp.value() if self.doubleSpinBox_kp.isEnabled() else None

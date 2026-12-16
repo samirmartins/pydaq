@@ -16,6 +16,10 @@ import warnings
 from scipy.signal import savgol_filter
 
 
+# Controller types by name; the position is the numeric code sent by the GUI
+SINTONY_TYPES = ("P", "PI", "PID")
+
+
 class StepResponse(Base):
     """
      Class developed to construct Graphical User Interface for step
@@ -91,7 +95,7 @@ class StepResponse(Base):
         self.legend = ["Output", "Input"]
 
         self.calculate_pid = False  # Flag to enable calculation
-        self.sintony_type = 0  # Tuning type: 'P', 'PI', or 'PID'
+        self.sintony_type = 0  # Tuning type: 'P', 'PI' or 'PID' (or 0, 1 or 2)
         self.pid_parameters = []    # To store the results [Kp, Ki, Kd]
 
         # Threading control flags and events
@@ -130,7 +134,7 @@ class StepResponse(Base):
             self._open_serial()
             if not self._verify_arduino_firmware():
                 self.ser.close()
-                warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Firmware' to upload the correct code.")
+                warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
 
                 return
             # --- WARM-UP SECTION ---
@@ -245,6 +249,8 @@ class StepResponse(Base):
         # --- SISO SAFETY LOCK FOR PID TUNING ---
         if self.calculate_pid and (len(self.channels) != 1 or len(self.ao_channels) != 1):
             raise ValueError("[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO).")
+        if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
+            raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
         
         # --- Start of placeholder implementation ---
         
@@ -558,6 +564,8 @@ class StepResponse(Base):
         # --- SISO SAFETY LOCK FOR PID TUNING ---
         if self.calculate_pid and (len(self.channels) != 1 or len(self.ao_channels) != 1):
             raise ValueError("[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO).")
+        if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
+            raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
         
         self.time_var = {ch: [] for ch in self.channels}
         self.input = {ch: [] for ch in self.channels}
@@ -783,7 +791,7 @@ class StepResponse(Base):
             print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
             return 0, 0, 0, tangent_line_real
 
-        type_sintony_code = type_sintony
+        type_sintony_code = SINTONY_TYPES.index(type_sintony) if isinstance(type_sintony, str) else type_sintony
         if type_sintony_code == 0:  # P
             Kp = T / (k * L_adjusted)
             Ki = 0

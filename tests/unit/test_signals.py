@@ -16,7 +16,8 @@ def test_prbs_is_maximum_length(bits):
 
 @pytest.mark.parametrize("asked, used", [(1, 3), (8, 9), (12, 15), (19, 20)])
 def test_bits_round_up_to_table(asked, used):
-    signal = Signal(asked, 1)
+    with pytest.warns(UserWarning, match=f"prbs_bits={asked} is not available, using {used}"):
+        signal = Signal(asked, 1)
     assert signal.prbs_bits == used and len(signal.sinal_prbs) == 2**used - 1
 
 
@@ -33,9 +34,10 @@ def test_var_tb_repeats_each_bit():
     assert Signal(4, 5, 3).sinal_prbs == [bit for bit in base for _ in range(3)]
 
 
-def test_seed_is_reproducible_clamped_and_random(monkeypatch):
+def test_seed_is_reproducible_wrapped_and_random(monkeypatch):
     assert Signal(6, 101).sinal_prbs == Signal(6, 101).sinal_prbs
-    assert Signal(4, 999).sinal_prbs == Signal(4, 14).sinal_prbs
+    assert Signal(4, 999).sinal_prbs == Signal(4, 999 % 15).sinal_prbs
+    assert Signal(6, 100).sinal_prbs != Signal(6, 101).sinal_prbs
     monkeypatch.setattr(signals, "randint", lambda low, high: 9)
     assert Signal(4, None).sinal_prbs == Signal(4, 9).sinal_prbs
 
