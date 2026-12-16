@@ -54,7 +54,7 @@ repository = "https://github.com/samirmartins/pydaq"
 documentation = "https://pydaq.org/"
 
 [tool.setuptools.package-data]
-pydaq = ["tools/*.exe", "arduino_code/*.ino"]
+pydaq = ["arduino_code/*.ino"]
 
 [tool.setuptools]
 include-package-data = false

@@ -91,7 +91,7 @@ Data will also be saved as depicted as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_nidaq.png" aria-label="Data acquisition with NI-DAQ — recorded demonstration"><source src="/img/getdata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with NI-DAQ — recorded demonstration. <a href="/img/getdata_nidaq.gif">Legacy animated preview</a> · <a href="/img/getdata_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_nidaq.png" aria-label="Data acquisition with NI-DAQ — recorded demonstration"><source src="/img/getdata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with NI-DAQ — recorded demonstration. <a href="/img/getdata_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

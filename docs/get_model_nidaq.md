@@ -125,7 +125,7 @@ If the user chooses to plot, this screen will appear:
 At the end of the user-defined time, screens with the results will be shown as depicted below.
 
 
-<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System identification with NI-DAQ — recorded demonstration"><source src="/img/Getmodel_NIDAQ_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System identification with NI-DAQ — recorded demonstration. <a href="/img/Getmodel_NIDAQ_gif.gif">Legacy animated preview</a> · <a href="/img/Getmodel_NIDAQ_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System identification with NI-DAQ — recorded demonstration"><source src="/img/Getmodel_NIDAQ_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System identification with NI-DAQ — recorded demonstration. <a href="/img/Getmodel_NIDAQ_gif.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

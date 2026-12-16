@@ -53,7 +53,7 @@ After this command, the graphical user interface screen will show up, where the 
    * Arduino Leonardo
 6. Click **Upload**. Wait for the progress bar to complete and the success message to appear.
 
-<figure class="demo-media"><video controls preload="none" poster="/img/arduino_firmware_gui.png" aria-label="Arduino unified firmware — recorded demonstration"><source src="/img/upload_firmware.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Arduino unified firmware — recorded demonstration. <a href="/img/upload_firmware.gif">Legacy animated preview</a> · <a href="/img/upload_firmware.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/arduino_firmware_gui.png" aria-label="Arduino unified firmware — recorded demonstration"><source src="/img/upload_firmware.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Arduino unified firmware — recorded demonstration. <a href="/img/upload_firmware.mp4">Download video</a></figcaption></figure>
 
 ### Method 2: Manual Upload via Arduino IDE
 If you prefer the traditional method or are facing USB permission issues on your operating system:

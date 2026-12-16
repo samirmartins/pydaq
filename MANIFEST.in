@@ -6,7 +6,6 @@ include CONTRIBUTING.md
 include pyproject.toml
 
 recursive-include pydaq/arduino_code *.ino
-recursive-include pydaq/tools *.exe
 
 prune docs
 prune examples

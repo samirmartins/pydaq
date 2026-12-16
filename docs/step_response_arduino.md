@@ -88,7 +88,7 @@ If you choose to plot you can see the data sent on screen, as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/step_response_arduino.png" aria-label="Step response with Arduino — recorded demonstration"><source src="/img/stepresponse_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step response with Arduino — recorded demonstration. <a href="/img/stepresponse_arduino.gif">Legacy animated preview</a> · <a href="/img/stepresponse_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/step_response_arduino.png" aria-label="Step response with Arduino — recorded demonstration"><source src="/img/stepresponse_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step response with Arduino — recorded demonstration. <a href="/img/stepresponse_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

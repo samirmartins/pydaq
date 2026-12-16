@@ -62,7 +62,7 @@ A disturbance input can also be simulated during real-time control. It acts as a
 
 ## Example GIF
 
-<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_nidaq_gui.png" aria-label="PID control with NI-DAQ — recorded demonstration"><source src="/img/pidcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with NI-DAQ — recorded demonstration. <a href="/img/pidcontrol_nidaq.gif">Legacy animated preview</a> · <a href="/img/pidcontrol_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_nidaq_gui.png" aria-label="PID control with NI-DAQ — recorded demonstration"><source src="/img/pidcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with NI-DAQ — recorded demonstration. <a href="/img/pidcontrol_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## PID Control with NI-DAQ (GUI via code)
 

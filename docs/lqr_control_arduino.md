@@ -93,7 +93,7 @@ l.lqr_control_arduino()
 
 If you choose to plot, you can see the system states and the control effort sent on screen, as shown below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_arduino_gui.png" aria-label="LQR control with Arduino — recorded demonstration"><source src="/img/lqrcontrol_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR control with Arduino — recorded demonstration. <a href="/img/lqrcontrol_arduino.gif">Legacy animated preview</a> · <a href="/img/lqrcontrol_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_arduino_gui.png" aria-label="LQR control with Arduino — recorded demonstration"><source src="/img/lqrcontrol_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR control with Arduino — recorded demonstration. <a href="/img/lqrcontrol_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
