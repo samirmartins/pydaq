@@ -23,6 +23,21 @@
   --md-typeset-a-color: #efaf9e;
   --md-accent-fg-color: #efaf9e;
 }
+[data-md-color-scheme="default"] .highlight {
+  --md-code-hl-generic-color: #646464;
+  --md-code-hl-comment-color: #646464;
+}
+[data-md-color-scheme="slate"] .highlight {
+  --md-code-hl-number-color: #f47768;
+  --md-code-hl-constant-color: #a697ee;
+}
+/* Keep line targets below the sticky header and empty links out of the tab order. */
+.highlight a[id^="__codelineno-"]:empty {
+  position: absolute;
+  scroll-margin-top: 6rem;
+  visibility: hidden;
+}
+.md-copyright { color: var(--md-footer-fg-color--light); }
 .md-header, .md-tabs { box-shadow: none; border-bottom: 1px solid var(--pydaq-border); }
 .md-header__button.md-logo img { width: auto; height: 2rem; }
 [data-md-color-scheme="slate"] .md-logo img { content: url("../img/logo-dark.png"); }
@@ -32,6 +47,11 @@
 [data-md-color-scheme="slate"] .md-tabs__item .md-tabs__link { color: #20292e; }
 .md-tabs__item .md-tabs__link:hover, .md-tabs__item--active .md-tabs__link { text-decoration: underline; text-underline-offset: 3px; }
 .md-typeset { line-height: 1.7; }
+article.md-typeset :is(p, li, td, figcaption) > a[href]:not(.pydaq-button) {
+  text-decoration: underline;
+  text-underline-offset: .16em;
+}
+[data-md-color-scheme="slate"] article.md-typeset { --md-typeset-a-color: #88b1ff; }
 .md-typeset h1, .md-typeset h2, .md-typeset h3 { color: var(--pydaq-ink); }
 .md-typeset img { max-width: 100%; height: auto; }
 .md-typeset video { max-width: 100%; width: 100%; border: 1px solid var(--pydaq-border); border-radius: 8px; }
@@ -69,7 +89,7 @@
 .process-grid, .capability-grid, .workflow-grid { display: grid; gap: 14px; margin-top: 22px; }
 .process-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .process-grid a { display: flex; flex-direction: column; padding: 19px; border: 1px solid var(--pydaq-border); background: var(--pydaq-surface); border-radius: 10px; color: var(--pydaq-ink); }
-.process-grid small { color: var(--pydaq-accent); font-weight: 700; letter-spacing: .12em; }
+.process-grid small { color: var(--pydaq-accent); opacity: 1; font-weight: 700; letter-spacing: .12em; }
 .process-grid strong { font-size: 1rem; }
 .process-grid span { font-size: .7rem; color: var(--pydaq-muted); }
 .capability-grid, .workflow-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
