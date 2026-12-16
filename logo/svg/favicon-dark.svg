@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img">
+  <title>PYDAQ</title>
+  <path fill="#FCFEFF" fill-rule="evenodd" d="M0.35 10.9209V4.8009Q0.35 0.35 4.8009 0.35H15.65C8 0.35 8 10.9209 0.35 10.9209Z"/>
+  <path fill="#55DDD0" fill-rule="evenodd" d="M0.35 15.65V12.59H5.4964V10.0864H9.1127V6.7482H12.59V3.5491H15.65V11.1991Q15.65 15.65 11.1991 15.65H0.35Z"/>
+</svg>
