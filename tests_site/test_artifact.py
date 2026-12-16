@@ -101,23 +101,27 @@ def test_public_artifact_allowlist():
             assert not forbidden.search(item.read_text(encoding='utf-8', errors='replace')), rel
 
 
-def test_home_grid_structure_survives_zensical():
-    soup = read_html(SITE / 'index.html')
-    home = soup.select_one('main .pydaq-home')
-    assert home is not None
-    assert len(home.select(':scope > .pydaq-hero')) == 1
-    assert len(home.select(':scope > .home-section')) == 7
-    hero = home.select_one(':scope > .pydaq-hero')
-    assert len(hero.select(':scope > .hero-copy')) == 1
-    assert len(hero.select(':scope > .hero-visual')) == 1
-    assert len(home.select('.process-grid > a')) == 4
-    assert len(home.select('.capability-grid > .capability-card')) == 6
-    assert len(home.select('.hardware-grid > .workflow-card')) == 3
-    assert len(home.select('.workflow-grid > .workflow-card')) == 6
-    assert len(soup.select('.capability-card')) == 6
-    assert len(soup.select('.workflow-card')) == 6
-    for card in home.select('.capability-card, .workflow-card'):
-        assert card.select_one('h3') and card.select_one('a[href]'), card
+def test_experiment_links():
+    home = read_html(SITE / 'index.html').select_one('main .pydaq-home')
+    experiments = {
+        'data-acquisition': 'get_data',
+        'signal-generation': 'send_data',
+        'step-response-experiments': 'step_response',
+        'digital-filtering': 'digital_filters',
+        'system-identification': 'get_model',
+        'pid-control': 'pid_control',
+        'lqr-control': 'lqr_control',
+        'data-driven-control': 'data_driven_control',
+    }
+    for fragment, guide in experiments.items():
+        row = home.find(id=fragment)
+        assert row is not None, fragment
+        for board, suffix in [('Arduino', 'arduino'), ('NI-DAQ', 'nidaq')]:
+            link = row.select_one(f'a[href="{guide}_{suffix}/"]')
+            assert link is not None, (fragment, board)
+            assert link.get_text(strip=True) == board
+            assert link['aria-label'] == f'{row.strong.get_text(strip=True)} with {board}'
+    assert home.select_one('#screenshots a[href="step_response_arduino/"] img')
 
 
 def test_site_favicon():

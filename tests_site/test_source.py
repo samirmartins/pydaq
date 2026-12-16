@@ -37,15 +37,21 @@ def test_legacy_pages_and_navigation():
     assert nav == {p.relative_to(DOCS).as_posix() for p in DOCS.rglob('*.md')}
 
 
-def test_home_has_a_product_hero_and_workflows():
+def test_home_entry_points():
     _, home = page(DOCS / 'index.md')
     assert len(home.select('h1')) == 1
     assert home.select_one('.pydaq-hero h1')
-    assert home.select_one('.pydaq-hero a[href="getting_started/installation/"]')
-    assert home.select_one('.pydaq-hero a[href="getting_started/quickstart/"]')
-    assert 'pip install pydaq' in home.get_text()
-    assert len(home.select('.capability-card')) == 6
-    assert len(home.select('.hardware-grid .workflow-card')) == 3
+    for route in ('getting_started/installation/', 'getting_started/quickstart/',
+                  'getting_started/simulation/', 'reference/'):
+        assert home.select_one(f'.pydaq-hero a[href="{route}"]'), route
+    assert 'pip install pydaq' in home.select_one('.pydaq-hero').get_text()
+    for route in ('getting_started/arduino/', 'getting_started/nidaq/', 'jupyter_notebooks/',
+                  'jupyter_notebooks/#offline-control-and-filtering-examples',
+                  'jupyter_notebooks/#hardware-experiments-arduino-ni-daq',
+                  'getting_started/installation/#open-the-interface'):
+        assert home.select_one(f'a[href="{route}"]'), route
+    assert home.select_one('.pydaq-hero a[href="img/acquired_data_arduino.png"] '
+                           'img[src="img/acquired_data_arduino.webp"]')
     assert not home.select('.pydaq-hero img[src$=".gif"]')
 
 
