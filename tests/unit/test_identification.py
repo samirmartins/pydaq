@@ -1,6 +1,5 @@
 from types import SimpleNamespace
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from scipy.signal import lfilter
@@ -57,8 +56,8 @@ def shown_texts(regressors, params, degree=1):
         n_terms=len(params),
     )
     rows = [[name, f"{value}", "0"] for (_, name), value in zip(regressors, params)]
-    model.show_results([["Regressors", "Parameters", "ERR"], *rows])
-    return [t.get_text() for t in plt.gcf().axes[0].texts]
+    win = model.show_results([["Regressors", "Parameters", "ERR"], *rows])
+    return list(win.equation_texts)
 
 
 def test_model_equation_and_transfer_function():

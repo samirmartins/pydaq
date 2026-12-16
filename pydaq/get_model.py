@@ -1,8 +1,7 @@
 import os
+import re
 import time
 import warnings
-import matplotlib.pyplot as plt
-import matplotlib as mpl
 import numpy as np
 import serial
 import serial.tools.list_ports
@@ -10,9 +9,6 @@ from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, Te
 import sysidentpy.metrics as metrics
 import threading
 import queue
-
-import numpy as np
-import matplotlib.pyplot as plt
 
 from pydaq.utils.signals import Signal
 from math import floor
@@ -37,11 +33,6 @@ ESTIMATORS = {
     and issubclass(cls, estimators.BaseEstimator)
     and cls is not estimators.BaseEstimator
 }
-
-
-
-mpl.rcParams["axes.spines.right"] = False
-mpl.rcParams["axes.spines.top"] = False
 
 
 def display_formated_results(results_array):
@@ -110,65 +101,26 @@ def plot_combined_results_with_metrics(
             "[PYDAQ] Residuals and cross-correlation arrays must have at least 1 sample."
         )
 
-    # Set Matplotlib style and figure properties
-    plt.style.use(style)
-    plt.rcParams["axes.facecolor"] = facecolor
+    from pydaq.guis.realtime_plot import show_model_results_window
 
-    fig = plt.figure(figsize=figsize, facecolor=facecolor)
-    gs = plt.GridSpec(2, 3, width_ratios=[2, 2, 1], height_ratios=[2, 1])
-
-    # Plot main results
-    ax_main = fig.add_subplot(gs[0, :2])
-    ax_main.plot(
-        y[:], c=data_color, alpha=1, marker=marker, label="Data", linewidth=linewidth
+    return show_model_results_window(
+        y=y,
+        yhat=yhat,
+        residuals=residuals,
+        cross_corr=cross_corr,
+        metrics_namelist=metrics_namelist,
+        metrics_vallist=metrics_vallist,
+        title_main=title_main,
+        title_residuals=title_residuals,
+        title_cross_corr=title_cross_corr,
+        xlabel_main=xlabel_main,
+        ylabel_main="y, y\u0302" if "$" in ylabel_main else ylabel_main,
+        ylabel_residuals="e\u00b2" if "$" in ylabel_residuals else ylabel_residuals,
+        ylabel_cross_corr="x\u2081e" if "$" in ylabel_cross_corr else ylabel_cross_corr,
+        data_color=data_color,
+        model_color=model_color,
+        linewidth=linewidth,
     )
-    ax_main.plot(
-        yhat[:], c=model_color, marker=model_marker, label="Model", linewidth=linewidth
-    )
-    ax_main.set_title(title_main, fontsize=18)
-    ax_main.legend()
-    ax_main.tick_params(labelsize=14)
-    ax_main.set_xlabel(xlabel_main, fontsize=14)
-    ax_main.set_ylabel(ylabel_main, fontsize=14)
-
-    # Plot residuals autocorrelation
-    ax_residuals = fig.add_subplot(gs[1, 0])
-    ax_residuals.plot(residuals[0][:], color=data_color)
-    ax_residuals.axhspan(residuals[1], residuals[2], color="#ccd9ff", alpha=0.5, lw=0)
-    ax_residuals.set_xlabel("Lag", fontsize=14)
-    ax_residuals.set_ylabel(ylabel_residuals, fontsize=14)
-    ax_residuals.tick_params(labelsize=14)
-    ax_residuals.set_ylim([-1, 1])
-    ax_residuals.set_title(title_residuals, fontsize=18)
-
-    # Plot residuals cross-correlation
-    ax_cross_corr = fig.add_subplot(gs[1, 1])
-    ax_cross_corr.plot(cross_corr[0][:], color=data_color)
-    ax_cross_corr.axhspan(
-        cross_corr[1], cross_corr[2], color="#ccd9ff", alpha=0.5, lw=0
-    )
-    ax_cross_corr.set_xlabel("Lag", fontsize=14)
-    ax_cross_corr.set_ylabel(ylabel_cross_corr, fontsize=14)
-    ax_cross_corr.tick_params(labelsize=14)
-    ax_cross_corr.set_ylim([-1, 1])
-    ax_cross_corr.set_title(title_cross_corr, fontsize=18)
-
-    # Add table with metrics
-    ax_table = fig.add_subplot(gs[:, 2])
-    ax_table.axis("off")
-
-    data = np.array([metrics_namelist, metrics_vallist]).T
-    table = ax_table.table(
-        cellText=data, colLabels=["Metrics", "Value"], loc="center", cellLoc="center"
-    )
-    table.auto_set_font_size(False)
-    table.set_fontsize(12)
-    table.auto_set_column_width([0, 1])
-    for i, j in table.get_celld().keys():
-        table[(i, j)].set_height(0.1)
-
-    plt.tight_layout()
-    plt.show()
 
 
 class GetModel(Base):
@@ -477,7 +429,7 @@ class GetModel(Base):
 
         if self.plot_mode == 'realtime':
             self._start_updatable_plot(title_str=self.title)
-            self.fig.canvas.mpl_connect('close_event', self._on_plot_close)
+            self._connect_plot_close(self._on_plot_close)
             time.sleep(0.5)
             self.plot_ready_event.set()
         else:
@@ -591,7 +543,7 @@ class GetModel(Base):
                 y1_label="Output",
                 y2_label="Input"
             )
-            plt.show(block=True)
+            self._show_final_plot()
 
         if self.save:  # Adjusting data, since no last data is acquired by arduino
             print("\n[PYDAQ] Saving data ...")
@@ -797,7 +749,7 @@ class GetModel(Base):
                 y1_label="Output",
                 y2_label="Input"
             )
-            plt.show(block=True)
+            self._show_final_plot()
 
         if self.save:
             print("\n[PYDAQ] Saving data ...")
@@ -840,19 +792,14 @@ class GetModel(Base):
             string_list[cont] = string_list[cont].replace("*", " ")
             string_list[cont] = string_list[cont].replace("x1", "x")
 
-        fig, ax = plt.subplots()
-        aux_pos = 0
-        fig.patch.set_facecolor("#404040") 
-        ax.axis("off")
-        ax.text(0.5, 1, f"Mathematical Model", fontsize=18, ha="center", color="white")
-        plt.axhline(y=0.96, color="#044c04", linestyle="-")
-
-        if (
+        numerator_string = ""
+        denominator_string = "1"
+        has_transfer_fn = (
             model.basis_function.degree == 1
             and 0 not in model.final_model
-        ):
-            numerator_string = ""
-            denominator_string = "1"
+        )
+
+        if has_transfer_fn:
             for i in range(model.n_terms):
                 if np.max(model.final_model[i]) < 1:
                     tmp_regressor_str = str(1)
@@ -899,17 +846,40 @@ class GetModel(Base):
             string_list.append("")
             string_list.append(latex_eq)
 
-        for i in range(len(string_list)):
-            if string_list[i]:
-                ax.text(
-                    0.5,  # Center the text horizontally
-                    0.7 - i * 0.07,
-                    rf"${string_list[i]}$",
-                    fontsize=15,
-                    ha="center",  # Adjust horizontal alignment to center
-                    color="white",  
-                )
-                aux_pos = 1
+        def _term_to_html(expr: str) -> str:
+            text = expr.replace("\\,", " ")
+            text = re.sub(r"_\{([^}]+)\}", r"<sub>\1</sub>", text)
+            text = re.sub(r"\^\{([^}]+)\}", r"<sup>\1</sup>", text)
+            text = re.sub(r"_([A-Za-z0-9]+)", r"<sub>\1</sub>", text)
+            return text
 
-        ax.axis("off")
-        plt.show()
+        equation_texts = ["Mathematical Model"]
+        html_blocks = []
+        for entry in string_list:
+            if not entry:
+                continue
+            equation_texts.append(rf"${entry}$")
+            if entry.startswith("H[z]"):
+                num_html = _term_to_html(numerator_string) if numerator_string else "1"
+                den_html = _term_to_html(denominator_string)
+                html_blocks.append(
+                    "<table align='center' cellspacing='6'><tr>"
+                    "<td valign='middle'><i>H</i>[<i>z</i>] = </td>"
+                    "<td align='center'>"
+                    "<div style='border-bottom: 1px solid white; padding: 0 6px;'><i>Y</i>[<i>z</i>]</div>"
+                    "<div style='padding: 0 6px;'><i>X</i>[<i>z</i>]</div>"
+                    "</td>"
+                    "<td valign='middle'> = </td>"
+                    "<td align='center'>"
+                    f"<div style='border-bottom: 1px solid white; padding: 0 6px;'>{num_html}</div>"
+                    f"<div style='padding: 0 6px;'>{den_html}</div>"
+                    "</td>"
+                    "</tr></table>"
+                )
+            else:
+                html_blocks.append(_term_to_html(entry))
+
+        self._last_equation_texts = equation_texts
+        from pydaq.guis.realtime_plot import show_equation_window
+
+        return show_equation_window(equation_texts=equation_texts, html_blocks=html_blocks)

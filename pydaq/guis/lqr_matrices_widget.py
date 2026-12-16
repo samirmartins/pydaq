@@ -1,4 +1,3 @@
-from matplotlib.table import table
 import numpy as np
 from ..uis.ui_PYDAQ_lqr_matrices_widget import Ui_Select_LQR_Matrices_Widget
 from PySide6.QtWidgets import QWidget, QTableWidgetItem, QHeaderView

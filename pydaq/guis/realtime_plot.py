@@ -407,3 +407,254 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
                         step_mode=step_mode,
                     )
                 self.plot_widget.update_curve(cid, time_values, vals)
+
+
+def _track_window(win: QtWidgets.QMainWindow) -> None:
+    """Register a standalone Qt result window in _OPEN_WINDOWS with safe cleanup."""
+    win._is_closed = False
+    _OPEN_WINDOWS.append(win)
+
+
+def _show_window_blocking(win: QtWidgets.QMainWindow) -> None:
+    """Show a standalone Qt window and block only in interactive standalone scripts."""
+    win.show()
+    app = QtWidgets.QApplication.instance()
+    if app is not None:
+        app.processEvents()
+    if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
+        return
+    if app is None or QtCore.QAbstractEventDispatcher.instance() is None:
+        return
+    if not getattr(app, "_pydaq_gui_active", False) and not getattr(win, "_is_closed", False):
+        loop = QtCore.QEventLoop()
+        if hasattr(win, "closed"):
+            win.closed.connect(loop.quit)
+        loop.exec()
+
+
+class _TrackedMainWindow(QtWidgets.QMainWindow):
+    """Lightweight tracked QMainWindow base for PYDAQ analysis/equation windows."""
+
+    closed = QtCore.Signal()
+
+    def __init__(
+        self,
+        title: str,
+        size: tuple[int, int] = (900, 560),
+        parent: QtWidgets.QWidget | None = None,
+    ) -> None:
+        ensure_qapplication()
+        super().__init__(parent=parent)
+        self.setWindowTitle(title)
+        self.resize(*size)
+        _track_window(self)
+
+    def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        self._is_closed = True
+        if self in _OPEN_WINDOWS:
+            _OPEN_WINDOWS.remove(self)
+        self.closed.emit()
+        super().closeEvent(event)
+
+    def show_blocking(self) -> None:
+        _show_window_blocking(self)
+
+
+def show_pid_equation_label(
+    layout: QtWidgets.QLayout,
+    kp: float | None,
+    ki: float | None,
+    kd: float | None,
+) -> QtWidgets.QLabel | None:
+    """Render the active PID control law into a Qt layout using clean HTML/Unicode."""
+    parts: list[str] = []
+    if kp is not None:
+        parts.append(f"{kp:.2f} &middot; <i>e</i>(<i>t</i>)")
+    if ki is not None:
+        parts.append(
+            f"{ki:.2f} &int;<sub>0</sub><sup><i>t</i></sup> <i>e</i>(&tau;) d&tau;"
+        )
+    if kd is not None:
+        parts.append(f"{kd:.2f} (d/d<i>t</i>) <i>e</i>(<i>t</i>)")
+    if not parts:
+        return None
+
+    html = "<i>u</i>(<i>t</i>) = " + " + ".join(parts)
+    label = QtWidgets.QLabel(html)
+    label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+    label.setWordWrap(True)
+    label.setStyleSheet(
+        "background-color: #404040; color: white; font-size: 16px; "
+        "font-family: Georgia, 'Times New Roman', serif; padding: 10px; "
+        "border-radius: 4px;"
+    )
+
+    for i in reversed(range(layout.count())):
+        item = layout.itemAt(i)
+        widget_to_remove = item.widget() if item is not None else None
+        if widget_to_remove is not None:
+            layout.removeWidget(widget_to_remove)
+            widget_to_remove.setParent(None)
+    layout.addWidget(label)
+    return label
+
+
+def show_model_results_window(
+    y: np.ndarray,
+    yhat: np.ndarray,
+    residuals: Sequence,
+    cross_corr: Sequence,
+    metrics_namelist: Sequence[str],
+    metrics_vallist: Sequence[str],
+    title_main: str = "Free run simulation",
+    title_residuals: str = "Residual Analysis - Autocorrelation",
+    title_cross_corr: str = "Residual Analysis - Cross-Correlation",
+    xlabel_main: str = "Samples",
+    ylabel_main: str = "y, y\u0302",
+    ylabel_residuals: str = "e\u00b2",
+    ylabel_cross_corr: str = "x\u2081e",
+    data_color: str = "#4EA8DE",
+    model_color: str = "#FF9F1C",
+    linewidth: float = 1.8,
+) -> _TrackedMainWindow:
+    """Display system identification validation plots, residuals, and metrics table."""
+    win = _TrackedMainWindow("PYDAQ - System Identification Results", size=(1120, 680))
+    central = QtWidgets.QWidget(win)
+    central.setStyleSheet("background-color: #2B2B2B; color: #E5E7EB;")
+    h_layout = QtWidgets.QHBoxLayout(central)
+
+    style = _THEME_STYLES["dark"]
+    fg = style["foreground"]
+
+    glw = pg.GraphicsLayoutWidget(parent=central)
+    glw.setBackground(style["background"])
+
+    def _style_plot(plot_item: pg.PlotItem, title: str, xlabel: str, ylabel: str) -> None:
+        plot_item.setTitle(title, color=fg, size="11pt")
+        plot_item.setLabel("bottom", xlabel, color=fg)
+        plot_item.setLabel("left", ylabel, color=fg)
+        for axis_name in ("left", "bottom"):
+            axis = plot_item.getAxis(axis_name)
+            axis.setPen(pg.mkPen(fg))
+            axis.setTextPen(pg.mkPen(fg))
+        plot_item.showGrid(x=True, y=True, alpha=style["grid_alpha"])
+
+    # Row 0: Free-run simulation spanning both plot columns
+    p_main = glw.addPlot(row=0, col=0, colspan=2)
+    _style_plot(p_main, title_main, xlabel_main, ylabel_main)
+    p_main.addLegend(offset=(10, 10), labelTextColor=fg)
+    y_arr = np.asarray(y, dtype=np.float64).ravel()
+    yhat_arr = np.asarray(yhat, dtype=np.float64).ravel()
+    p_main.plot(
+        np.arange(y_arr.size),
+        y_arr,
+        pen=pg.mkPen(color=data_color, width=linewidth),
+        name="Data",
+    )
+    p_main.plot(
+        np.arange(yhat_arr.size),
+        yhat_arr,
+        pen=pg.mkPen(color=model_color, width=linewidth, style=QtCore.Qt.PenStyle.DashLine),
+        name="Model",
+    )
+
+    # Row 1, col 0: Residual autocorrelation
+    p_res = glw.addPlot(row=1, col=0)
+    _style_plot(p_res, title_residuals, "Lag", ylabel_residuals)
+    res_vals = np.asarray(residuals[0], dtype=np.float64).ravel()
+    p_res.plot(np.arange(res_vals.size), res_vals, pen=pg.mkPen(color=data_color, width=1.5))
+    if len(residuals) >= 3:
+        lo, hi = sorted((float(residuals[1]), float(residuals[2])))
+        band = pg.LinearRegionItem(
+            values=[lo, hi],
+            orientation="horizontal",
+            movable=False,
+            brush=pg.mkBrush(100, 149, 237, 75),
+            pen=pg.mkPen(None),
+        )
+        p_res.addItem(band)
+    p_res.setYRange(-1.0, 1.0)
+
+    # Row 1, col 1: Cross-correlation
+    p_cc = glw.addPlot(row=1, col=1)
+    _style_plot(p_cc, title_cross_corr, "Lag", ylabel_cross_corr)
+    cc_vals = np.asarray(cross_corr[0], dtype=np.float64).ravel()
+    p_cc.plot(np.arange(cc_vals.size), cc_vals, pen=pg.mkPen(color=data_color, width=1.5))
+    if len(cross_corr) >= 3:
+        lo, hi = sorted((float(cross_corr[1]), float(cross_corr[2])))
+        band_cc = pg.LinearRegionItem(
+            values=[lo, hi],
+            orientation="horizontal",
+            movable=False,
+            brush=pg.mkBrush(100, 149, 237, 75),
+            pen=pg.mkPen(None),
+        )
+        p_cc.addItem(band_cc)
+    p_cc.setYRange(-1.0, 1.0)
+
+    h_layout.addWidget(glw, stretch=3)
+
+    # Right side: Metrics table
+    table = QtWidgets.QTableWidget(len(metrics_namelist), 2, central)
+    table.setHorizontalHeaderLabels(["Metrics", "Values"])
+    table.verticalHeader().setVisible(False)
+    table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+    table.setStyleSheet(
+        "QTableWidget { background-color: #353535; color: #E5E7EB; gridline-color: #555; }"
+        "QHeaderView::section { background-color: #404040; color: white; font-weight: bold; padding: 4px; }"
+    )
+    for row_idx, (m_name, m_val) in enumerate(zip(metrics_namelist, metrics_vallist)):
+        table.setItem(row_idx, 0, QtWidgets.QTableWidgetItem(str(m_name)))
+        table.setItem(row_idx, 1, QtWidgets.QTableWidgetItem(str(m_val)))
+    table.horizontalHeader().setStretchLastSection(True)
+    table.resizeColumnsToContents()
+    h_layout.addWidget(table, stretch=1)
+
+    win.setCentralWidget(central)
+    win.plot_layout = glw
+    win.metrics_table = table
+    win.show_blocking()
+    return win
+
+
+def show_equation_window(
+    equation_texts: Sequence[str],
+    html_blocks: Sequence[str],
+    title: str = "PYDAQ - Mathematical Model",
+) -> _TrackedMainWindow:
+    """Display the identified mathematical model equation and optional H[z] in a Qt window."""
+    win = _TrackedMainWindow(title, size=(760, 420))
+    win.equation_texts = list(equation_texts)
+
+    central = QtWidgets.QWidget(win)
+    central.setStyleSheet("background-color: #404040; color: white;")
+    layout = QtWidgets.QVBoxLayout(central)
+    layout.setContentsMargins(24, 20, 24, 20)
+    layout.setSpacing(12)
+
+    heading = QtWidgets.QLabel("Mathematical Model", central)
+    heading.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+    heading.setStyleSheet("font-size: 20px; font-weight: bold; color: white;")
+    layout.addWidget(heading)
+
+    divider = QtWidgets.QFrame(central)
+    divider.setFrameShape(QtWidgets.QFrame.Shape.HLine)
+    divider.setStyleSheet("background-color: #044c04; max-height: 2px;")
+    layout.addWidget(divider)
+
+    layout.addStretch(1)
+    for block in html_blocks:
+        lbl = QtWidgets.QLabel(block, central)
+        lbl.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        lbl.setWordWrap(True)
+        lbl.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        lbl.setStyleSheet(
+            "font-size: 16px; color: white; "
+            "font-family: Georgia, 'Times New Roman', serif; padding: 4px;"
+        )
+        layout.addWidget(lbl)
+    layout.addStretch(2)
+
+    win.setCentralWidget(central)
+    win.show_blocking()
+    return win

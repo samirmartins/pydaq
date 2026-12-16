@@ -3,13 +3,55 @@ from pydaq.uis.ui_PyDAQ_Benchmarking import Ui_Form
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QIcon
 from pydaq.utils.base import is_nidaq_available, TerminalConfiguration, nidaqmx, System
+import numpy as np
+import pyqtgraph as pg
 import time
 import serial
 import serial.tools.list_ports
 import warnings
-import matplotlib.pyplot as plt
 
-ard_vpb = 1  
+from .realtime_plot import RealtimePlotWindow
+
+ard_vpb = 1
+
+
+def _show_benchmark_plot(title, ts_values, avg_values, jitter_values):
+    """Display log-log Target Ts vs Measured Avg Ts with jitter error bars."""
+    ts_arr = np.asarray(ts_values, dtype=np.float64)
+    avg_arr = np.asarray(avg_values, dtype=np.float64)
+    jit_arr = np.asarray(jitter_values, dtype=np.float64)
+    mask = (ts_arr > 0) & (avg_arr > 0)
+    if not np.any(mask):
+        return None
+    ts_arr, avg_arr, jit_arr = ts_arr[mask], avg_arr[mask], jit_arr[mask]
+
+    win = RealtimePlotWindow(title=title, size=(860, 540))
+    panel = win.configure_standard(
+        ylabel="Measured Avg Ts (s)",
+        xlabel="Target Ts (s)",
+        title=title,
+    )
+    panel.setLogMode(x=True, y=True)
+    win.plot_widget.add_curve("main", "avg", label="Avg Ts ± Jitter", color="#4EA8DE")
+    win.plot_widget.update_curve("avg", ts_arr, avg_arr)
+    win.plot_widget.add_curve("main", "target", label="Target Ts", color="#E71D36", dashed=True)
+    win.plot_widget.update_curve("target", ts_arr, ts_arr)
+
+    log_x = np.log10(ts_arr)
+    log_y = np.log10(avg_arr)
+    log_top = np.log10(avg_arr + np.maximum(jit_arr, 0.0)) - log_y
+    log_bot = log_y - np.log10(np.maximum(avg_arr - np.maximum(jit_arr, 0.0), avg_arr * 0.1))
+    err = pg.ErrorBarItem(
+        x=log_x,
+        y=log_y,
+        top=log_top,
+        bottom=log_bot,
+        beam=0.06,
+        pen=pg.mkPen("#4EA8DE", width=1.5),
+    )
+    panel.addItem(err)
+    win.show_blocking()
+    return win
 
 class BenchmarkingWidget(QWidget, Ui_Form):
     def __init__(self, com=None, *args):
@@ -154,17 +196,12 @@ class BenchmarkingWidget(QWidget, Ui_Form):
             Ts_values = [r[0] for r in results]
             avg_values = [r[1] for r in results]
             jitter_values = [r[2] for r in results]
-
-            plt.errorbar(Ts_values, avg_values, yerr=jitter_values, fmt='o-', capsize=5, label="Avg Ts ± Jitter")
-            plt.plot(Ts_values, Ts_values, 'r--', label="Target Ts")
-            plt.xscale("log")
-            plt.yscale("log")
-            plt.xlabel("Target Ts (s)")
-            plt.ylabel("Measured Avg Ts (s)")
-            plt.title("Benchmarking Ts vs Measured Avg Ts")
-            plt.legend()
-            plt.grid(True, which="both", ls="--", lw=0.5)
-            plt.show()
+            _show_benchmark_plot(
+                "Benchmarking Ts vs Measured Avg Ts",
+                Ts_values,
+                avg_values,
+                jitter_values,
+            )
 
 
 class BenchmarkingNIWidget(QWidget, Ui_Form):
@@ -317,15 +354,10 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
             Ts_values = [r[0] for r in results]
             avg_values = [r[1] for r in results]
             jitter_values = [r[2] for r in results]
-
-            plt.errorbar(Ts_values, avg_values, yerr=jitter_values, fmt='o-', capsize=5, label="Avg Ts ± Jitter")
-            plt.plot(Ts_values, Ts_values, 'r--', label="Target Ts")
-            plt.xscale("log")
-            plt.yscale("log")
-            plt.xlabel("Target Ts (s)")
-            plt.ylabel("Measured Avg Ts (s)")
-            plt.title("NI-DAQ Benchmarking Ts vs Measured Avg Ts")
-            plt.legend()
-            plt.grid(True, which="both", ls="--", lw=0.5)
-            plt.show()
+            _show_benchmark_plot(
+                "NI-DAQ Benchmarking Ts vs Measured Avg Ts",
+                Ts_values,
+                avg_values,
+                jitter_values,
+            )
 

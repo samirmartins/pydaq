@@ -1,4 +1,3 @@
-import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from scipy.signal import butter, cheby1, cheby2, ellip, firwin, lfilter
@@ -114,44 +113,51 @@ def test_iir(tab, board, design):
 @pytest.mark.parametrize("kind", ["FIR", "IIR"])
 @pytest.mark.parametrize("board", TABS)
 def test_frequency_response(tab, qtbot, board, kind):
+    from pydaq.guis.realtime_plot import get_open_plot_windows
+
     widget = tab(board, type_filter=kind, yes_fr=True, order_iir="2", cutoff_iir="3", **FIR)
     with qtbot.capture_exceptions() as raised:
         start(widget)
-    assert not raised and plt.get_fignums()
+    assert not raised and get_open_plot_windows()
 
 
 def spectra(tab, board, kind):
-    """Run a filtered acquisition with the frequency response; return data and figures."""
+    """Run a filtered acquisition with the frequency response; return data and plot windows."""
+    from pydaq.guis.realtime_plot import get_open_plot_windows
+
     widget = tab(board, type_filter=kind, yes_fr=True, order_iir="2", cutoff_iir="3", **FIR)
     start(widget)
     data = widget.received[0]
     ch = data.channels[0]
-    return data.data[ch], data.data_filtered[ch], [plt.figure(n) for n in plt.get_fignums()]
+    return data.data[ch], data.data_filtered[ch], list(get_open_plot_windows())
 
 
 @pytest.mark.parametrize("kind", ["FIR", "IIR"])
 @pytest.mark.parametrize("board", TABS)
 def test_spectrum_magnitudes(tab, board, kind):
-    raw, filtered, figures = spectra(tab, board, kind)
-    assert len(figures) == 1
-    for axis, signal in zip(figures[0].axes, (raw, filtered)):
+    raw, filtered, windows = spectra(tab, board, kind)
+    assert len(windows) == 1
+    panels = (windows[0].plot_widget.panel("orig"), windows[0].plot_widget.panel("filt"))
+    for panel, signal in zip(panels, (raw, filtered)):
         magnitude = np.abs(np.fft.fft(signal))[: len(signal) // 2]
         if kind == "FIR":  # the FIR plot is normalised, the IIR one is not
             magnitude = magnitude / magnitude.max() * 100
-        np.testing.assert_allclose(axis.lines[0].get_ydata(), magnitude, rtol=1e-4, atol=1e-4)
+        _, y_data = panel.listDataItems()[0].getData()
+        np.testing.assert_allclose(y_data, magnitude, rtol=1e-4, atol=1e-4)
 
 
 @pytest.mark.parametrize("kind", ["FIR", "IIR"])
 @pytest.mark.parametrize("board", TABS)
 def test_spectrum_frequencies(tab, board, kind):
-    raw, _, figures = spectra(tab, board, kind)
+    raw, _, windows = spectra(tab, board, kind)
     frequencies = np.fft.fftfreq(len(raw), TS)[: len(raw) // 2]
-    np.testing.assert_allclose(figures[0].axes[0].lines[0].get_xdata(), frequencies, rtol=1e-4)
+    x_data, _ = windows[0].plot_widget.panel("orig").listDataItems()[0].getData()
+    np.testing.assert_allclose(x_data, frequencies, rtol=1e-4)
 
 
 def test_iir_spectrum_names_the_channel(tab):
-    _, _, figures = spectra(tab, "nidaq", "IIR")
-    assert "ai0" in figures[0].axes[0].get_title()
+    _, _, windows = spectra(tab, "nidaq", "IIR")
+    assert "ai0" in windows[0].plot_widget.panel("orig").titleLabel.text
 
 
 @pytest.mark.parametrize("board", TABS)
@@ -268,10 +274,8 @@ def test_fir_even_order_is_adjusted_for_highpass_and_bandstop(tab, qtbot, load, 
 @pytest.mark.parametrize("board", TABS)
 def test_frequency_response_works_when_save_is_no(tab, qtbot, monkeypatch, errors, board, kind):
     """plot_frequency_response must not read .dat files from disk when Save=No (B73)."""
-    import matplotlib.pyplot as plt
+    from pydaq.guis.realtime_plot import close_all_plot_windows, get_open_plot_windows
 
-    figures = []
-    monkeypatch.setattr(plt, "show", lambda *a, **k: figures.extend(map(plt.figure, plt.get_fignums())))
     extra = (
         dict(type_filter="FIR", order_fir="11", cutoff_fir="3")
         if kind == "FIR"
@@ -281,8 +285,8 @@ def test_frequency_response_works_when_save_is_no(tab, qtbot, monkeypatch, error
     widget.no_save_radio.setChecked(True)
     with qtbot.capture_exceptions() as raised:
         start(widget)
-    assert not raised and figures and not errors
-    plt.close("all")
+    assert not raised and get_open_plot_windows() and not errors
+    close_all_plot_windows()
 
     # The same acquisition with a failing board: nothing is plotted or returned.
     def fail(*args):
@@ -291,11 +295,10 @@ def test_frequency_response_works_when_save_is_no(tab, qtbot, monkeypatch, error
     firmware = iter([True, False])  # detected by the tab, lost when the acquisition starts
     monkeypatch.setattr(GetData, "_verify_arduino_firmware", lambda self: next(firmware))
     monkeypatch.setattr(fakes.FakeTask, "read", fail)
-    figures.clear()
     widget.received.clear()
     with qtbot.capture_exceptions() as raised, pytest.warns(UserWarning):
         start(widget)
-    assert not raised and not figures and not widget.received
+    assert not raised and not get_open_plot_windows() and not widget.received
     assert "Acquisition failed" in errors[0]
 
 
