@@ -42,7 +42,7 @@ After running the command, the GUI will appear. Navigate to the 'Get Data' scree
 
 After configuring the digital filter parameters, they will be applied to the real-time data acquisition, as shown in the image below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/digital_filter_window.png" aria-label="Digital filtering with NI-DAQ — recorded demonstration"><source src="/img/filters_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Digital filtering with NI-DAQ — recorded demonstration. <a href="/img/filters_nidaq.gif">Legacy animated preview</a> · <a href="/img/filters_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/digital_filter_window.png" aria-label="Digital filtering with NI-DAQ — recorded demonstration"><source src="/img/filters_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Digital filtering with NI-DAQ — recorded demonstration. <a href="/img/filters_nidaq.mp4">Download video</a></figcaption></figure>
 
 
 

@@ -88,7 +88,7 @@ If you choose to plot you can see the data sent on screen, as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/step_response_nidaq.png" aria-label="Step response with NI-DAQ — recorded demonstration"><source src="/img/stepresponse_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step response with NI-DAQ — recorded demonstration. <a href="/img/stepresponse_nidaq.gif">Legacy animated preview</a> · <a href="/img/stepresponse_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/step_response_nidaq.png" aria-label="Step response with NI-DAQ — recorded demonstration"><source src="/img/stepresponse_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step response with NI-DAQ — recorded demonstration. <a href="/img/stepresponse_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

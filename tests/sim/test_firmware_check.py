@@ -81,22 +81,72 @@ def test_unexpected_error(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "present, message", [([], "arduino-cli"), (["tools/arduino-cli.exe"], "sketch not found")]
+    "present, message", [([], "arduino-cli"), (["tools/arduino-cli"], "sketch not found")]
 )
 def test_missing_files(monkeypatch, tmp_path, present, message):
+    cli_name = "arduino-cli.exe" if sys.platform == "win32" else "arduino-cli"
     for name in present:
-        p = tmp_path / name
+        p = tmp_path / ("tools/" + cli_name if name.endswith("arduino-cli") else name)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("")
     monkeypatch.setattr(firmware, "files", lambda package: tmp_path)
-    if not present:  # not installed on the system either
+    monkeypatch.setattr(firmware, "_get_cache_tools_dir", lambda: tmp_path / "empty_cache")
+    if not present:  # not installed on the system and offline
         monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
+        monkeypatch.setattr(
+            firmware,
+            "_download_arduino_cli",
+            lambda *a, **k: (_ for _ in ()).throw(OSError("offline")),
+        )
     _, (ok, text) = upload()
     assert not ok and message in text
 
 
-def test_cli_is_shipped_with_the_package():
-    assert os.path.isfile(firmware.files("pydaq") / "tools" / "arduino-cli.exe")
+def test_on_demand_download_extracts_cli_and_reuses_cache(cli, monkeypatch, tmp_path):
+    """When arduino-cli is not bundled or in PATH, worker downloads it to cache and reuses it."""
+    import io
+    import tarfile
+    import zipfile
+
+    cache_dir = tmp_path / "cache"
+    cli_name = "arduino-cli.exe" if sys.platform == "win32" else "arduino-cli"
+    buf = io.BytesIO()
+    if sys.platform == "win32":
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr(cli_name, b"fake-cli-binary")
+    else:
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            info = tarfile.TarInfo(name=cli_name)
+            data = b"fake-cli-binary"
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+    archive_bytes = buf.getvalue()
+
+    downloads = []
+
+    class FakeResp(io.BytesIO):
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            pass
+
+    monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
+    monkeypatch.setattr(firmware, "_get_cache_tools_dir", lambda: cache_dir)
+    monkeypatch.setattr(
+        firmware.urllib.request,
+        "urlopen",
+        lambda url, timeout=60: (downloads.append(url), FakeResp(archive_bytes))[1],
+    )
+
+    _, (ok1, msg1) = upload()
+    assert ok1, msg1
+    assert len(downloads) == 1
+    assert (cache_dir / cli_name).is_file()
+
+    # Second upload reuses cached binary without downloading again
+    _, (ok2, msg2) = upload()
+    assert ok2, msg2
+    assert len(downloads) == 1
 
 
 def test_uses_a_native_cli(cli):

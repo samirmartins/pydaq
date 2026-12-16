@@ -101,7 +101,7 @@ The setpoint can be changed while the experiment is running. The graph in the up
 
 ## Example GIF
 
-<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-driven control with NI-DAQ — recorded demonstration"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data-driven control with NI-DAQ — recorded demonstration. <a href="/img/data_driven_control_nidaq_gif.gif">Legacy animated preview</a> · <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-driven control with NI-DAQ — recorded demonstration"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data-driven control with NI-DAQ — recorded demonstration. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
 
 ## Data-Driven Control with NI-DAQ (GUI via code)
 

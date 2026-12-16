@@ -1,15 +1,97 @@
 import os
+import platform
 import shutil
+import stat
 import subprocess
 import sys
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
 from importlib.resources import files
+from pathlib import Path
 import serial.tools.list_ports
 from PySide6.QtWidgets import QWidget, QMessageBox
 from PySide6.QtGui import QIcon
 from PySide6.QtCore import QThread, Signal, QTimer
 
 # Import generated UI class
-from pydaq.uis.ui_PyDAQ_Firmware_Arduino import Ui_Firmware 
+from pydaq.uis.ui_PyDAQ_Firmware_Arduino import Ui_Firmware
+
+ARDUINO_CLI_VERSION = "1.1.1"
+
+
+def _get_cache_tools_dir() -> Path:
+    """Return the per-user cache directory for on-demand arduino-cli downloads."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".cache"))
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+    return base / "pydaq" / "tools"
+
+
+def _arduino_cli_download_url(version: str = ARDUINO_CLI_VERSION) -> tuple[str, str]:
+    """Return (url, archive_ext) for the official arduino-cli release matching this OS/arch."""
+    machine = platform.machine().lower()
+    is_arm64 = machine in ("arm64", "aarch64")
+    if sys.platform == "win32":
+        return (
+            f"https://downloads.arduino.cc/arduino-cli/arduino-cli_{version}_Windows_64bit.zip",
+            "zip",
+        )
+    if sys.platform == "darwin":
+        arch = "ARM64" if is_arm64 else "64bit"
+        return (
+            f"https://downloads.arduino.cc/arduino-cli/arduino-cli_{version}_macOS_{arch}.tar.gz",
+            "tar.gz",
+        )
+    arch = "ARM64" if is_arm64 else "64bit"
+    return (
+        f"https://downloads.arduino.cc/arduino-cli/arduino-cli_{version}_Linux_{arch}.tar.gz",
+        "tar.gz",
+    )
+
+
+def _download_arduino_cli(dest_dir: Path, status_cb=None) -> str:
+    """Download and extract the official arduino-cli binary into dest_dir."""
+    cli_name = "arduino-cli.exe" if sys.platform == "win32" else "arduino-cli"
+    url, ext = _arduino_cli_download_url()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    target = dest_dir / cli_name
+
+    if status_cb is not None:
+        status_cb("Downloading arduino-cli (first run)...")
+
+    with urllib.request.urlopen(url, timeout=60) as resp:
+        data = resp.read()
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        archive_path = Path(tmp_dir) / f"arduino-cli.{ext}"
+        archive_path.write_bytes(data)
+        extracted = None
+        if ext == "zip":
+            with zipfile.ZipFile(archive_path) as zf:
+                for member in zf.namelist():
+                    if os.path.basename(member) == cli_name:
+                        extracted = Path(tmp_dir) / cli_name
+                        extracted.write_bytes(zf.read(member))
+                        break
+        else:
+            with tarfile.open(archive_path, "r:gz") as tf:
+                for member in tf.getmembers():
+                    if os.path.basename(member.name) == cli_name and member.isfile():
+                        src = tf.extractfile(member)
+                        if src is not None:
+                            extracted = Path(tmp_dir) / cli_name
+                            extracted.write_bytes(src.read())
+                            break
+        if extracted is None or not extracted.is_file():
+            raise FileNotFoundError(f"{cli_name} not found inside downloaded archive")
+        shutil.move(str(extracted), str(target))
+
+    if sys.platform != "win32":
+        target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return str(target)
 
 class FirmwareUploadWorker(QThread):
     """
@@ -29,16 +111,32 @@ class FirmwareUploadWorker(QThread):
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
         
         try:
-            # Resolve paths (use OS-native bundled binary if present, else fall back to PATH)
+            # Resolve paths: bundled binary -> system PATH -> local cache -> on-demand download
             cli_name = "arduino-cli.exe" if sys.platform == "win32" else "arduino-cli"
             cli_path_obj = files("pydaq") / "tools" / cli_name
             sketch_path_obj = files("pydaq") / "arduino_code" / "arduino_code.ino"
-            
+
             cli_path = str(cli_path_obj)
             if not os.path.exists(cli_path):
                 system_cli = shutil.which("arduino-cli")
                 if system_cli:
                     cli_path = system_cli
+            if not os.path.exists(cli_path):
+                cached_cli = _get_cache_tools_dir() / cli_name
+                if cached_cli.is_file():
+                    cli_path = str(cached_cli)
+                else:
+                    try:
+                        cli_path = _download_arduino_cli(
+                            _get_cache_tools_dir(), status_cb=self.status_update.emit
+                        )
+                    except Exception as dl_err:
+                        self.finished_upload.emit(
+                            False,
+                            f"Critical Error: {cli_name} not found in PATH and automatic download failed ({dl_err}). "
+                            "Please install arduino-cli manually.",
+                        )
+                        return
             sketch_path = str(sketch_path_obj)
 
             # --- PATH VALIDATION ---

@@ -70,7 +70,7 @@ A disturbance input can also be simulated during real-time control. It acts as a
 
 ## Example GIF
 
-<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_arduino_gui.png" aria-label="PID control with Arduino — recorded demonstration"><source src="/img/pidcontrol_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with Arduino — recorded demonstration. <a href="/img/pidcontrol_arduino_gif.gif">Legacy animated preview</a> · <a href="/img/pidcontrol_arduino_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_arduino_gui.png" aria-label="PID control with Arduino — recorded demonstration"><source src="/img/pidcontrol_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with Arduino — recorded demonstration. <a href="/img/pidcontrol_arduino_gif.mp4">Download video</a></figcaption></figure>
 
 ## PID Control with Arduino (GUI via code)
 

@@ -99,7 +99,7 @@ Data will also be saved as depicted below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_arduino.png" aria-label="Data acquisition with Arduino — recorded demonstration"><source src="/img/getdata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with Arduino — recorded demonstration. <a href="/img/getdata_arduino.gif">Legacy animated preview</a> · <a href="/img/getdata_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_arduino.png" aria-label="Data acquisition with Arduino — recorded demonstration"><source src="/img/getdata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with Arduino — recorded demonstration. <a href="/img/getdata_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

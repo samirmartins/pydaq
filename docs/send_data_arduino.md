@@ -84,7 +84,7 @@ If you choose to plot you can see the data sent on screen, as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_arduino.png" aria-label="Signal generation with Arduino — recorded demonstration"><source src="/img/senddata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal generation with Arduino — recorded demonstration. <a href="/img/senddata_arduino.gif">Legacy animated preview</a> · <a href="/img/senddata_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_arduino.png" aria-label="Signal generation with Arduino — recorded demonstration"><source src="/img/senddata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal generation with Arduino — recorded demonstration. <a href="/img/senddata_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
