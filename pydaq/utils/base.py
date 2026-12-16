@@ -39,7 +39,7 @@ _CALIBRATION_BIN_OPS = {
     ast.Sub: operator.sub,
     ast.Mult: operator.mul,
     ast.Div: operator.truediv,
-    ast.Pow: operator.pow,
+    ast.Pow: math.pow,  # floats overflow at once; huge integers would freeze the program
 }
 
 _CALIBRATION_UNARY_OPS = {
