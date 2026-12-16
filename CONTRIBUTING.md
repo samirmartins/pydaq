@@ -12,7 +12,7 @@ Documentation
 -------------
 
 Documentation is as important as the library itself and PYDAQ documentation
-can be found [here](https://samirmartins.github.io/pydaq/).
+can be found at [pydaq.org](https://pydaq.org/).
 English is not my primary language, so if you find any typo or wrong phrases, do not hesitate to point me out.
 
 Development environment
@@ -66,8 +66,9 @@ Below is a summary of the key files and their roles within the `pydaq/` folder:
 | `pydaq/send_data.py`     | Implements the data sending logic. |
 | `pydaq/step_response.py` | Implements the step response logic. |
 | `pydaq/pid_control.py` and `pid_control_window_dialog.py` | Implement the PID control logic. |
-| `pydaq/get_model.py`     | Implements the system model identification logic. |
-| `pydaq/lqr_control.py`   | Implements the lqr control logic. |
+| `pydaq/get_model.py`     | Implements the system model identification logic (`SysIdentPy`). |
+| `pydaq/lqr_control.py`   | Implements the LQR control and trajectory tracking logic. |
+| `pydaq/data_driven_control.py` | Implements Data-Driven Control (NCbT via `pyncbt`) and `DiscreteFilter`. |
 
 All files include **inline comments** and **function docstrings** to help you understand their purpose and how to safely modify or extend their behavior.
 

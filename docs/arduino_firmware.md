@@ -1,19 +1,19 @@
 ---
 title: Arduino unified firmware
-description: Prepare an Arduino for the PYDAQ serial protocol using the Windows upload
-  utility or the Arduino IDE.
+description: Prepare an Arduino for the PYDAQ serial protocol using the cross-platform
+  GUI uploader (Windows and Linux) or the Arduino IDE.
 ---
 
 # Arduino Unified Firmware
 
 To use Arduino boards with PYDAQ, a specific firmware must be flashed onto the microcontroller. This firmware acts as a bridge, translating high-level Python commands into hardware actions, such as reading analog sensors or writing PWM/digital signals.
 
-You only need to upload this code to your Arduino once, and it will work seamlessly across all PYDAQ tools (Get Data, Send Data, Step Response, PID Control, and LQR Control).
+You only need to upload this code to your Arduino once, and it will work seamlessly across all PYDAQ tools (Get Data, Digital Filters, Send Data, Step Response, Get Model, PID Control, LQR Control, and Data-Driven Control).
 
 ## Key Features
 
 * **One Firmware for Everything:** A single `.ino` file handles all data acquisition and control routines simultaneously.
-* **Multi-Channel Support:** It supports reading from up to 6 Analog Inputs (A0 to A5) and writing to up to 14 Digital/PWM Outputs (D0 to D13) at the same time. Use pins supported by your board and avoid serial RX/TX pins D0 and D1 during serial communication; PWM requires PWM-capable pins.
+* **Multi-Channel Support:** It supports reading from up to 6 Analog Inputs (`A0` to `A5`) and writing to up to 12 Digital/PWM Outputs (`D2` to `D13`) at the same time. Serial RX/TX pins `D0` and `D1` are protected by the firmware to preserve USB communication; PWM requires PWM-capable pins (`D3`, `D5`, `D6`, `D9`, `D10`, `D11` on Arduino Uno).
 * **Dynamic Configuration:** You **do not** need to edit the C++ code to change pins. Channel selection is handled dynamically within your Python script or the PYDAQ GUI.
 * **Universal Protocol:** Uses a lightweight, high-speed serial communication protocol based on comma-separated values to ensure fast data rates and low latency.
 * **Default Specifications:** Operates with a 10-bit ADC resolution (0 to 1023) mapping to a 0 V to 5 V input/output range.
@@ -23,7 +23,7 @@ You only need to upload this code to your Arduino once, and it will work seamles
 There are two ways to flash the firmware onto your Arduino board:
 
 ### Method 1: Automated Upload via PYDAQ GUI (Recommended)
-On Windows, the easiest way to get your board ready is through the PYDAQ interface. The bundled uploader is a Windows executable; on Linux use the manual method below. The software has an embedded `arduino-cli` engine that automatically handles board indexing, core installations, compilation, and flashing.
+On both **Windows and Linux**, the easiest way to get your board ready is through the PYDAQ interface. PYDAQ uses `arduino-cli` automatically — if `arduino-cli` is not already installed on your system `PATH` or local cache, PYDAQ downloads the official binary for your operating system on demand and handles board indexing, core installation, compilation, and flashing.
 
 #### Uploading the Firmware using Graphical User Interface (GUI)
 Using the GUI to upload the firmware is really straightforward and requires only two lines of code:

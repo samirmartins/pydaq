@@ -28,16 +28,16 @@ PYDAQ supports the following experimental workflows:
 
 | Capability | Description |
 | :--- | :--- |
-| Data acquisition | Acquire, plot, and save experimental data from Arduino or NI-DAQ boards |
-| Signal generation | Send user-defined input signals, including nonlinear excitation signals |
-| Step-response experiments | Run automatic step-response tests and save the resulting data |
+| Data acquisition | Acquire, plot, and save single- or multi-channel data from Arduino or NI-DAQ boards |
+| Signal generation | Send user-defined 1D or 2D multi-channel input signals (analog, digital, and PWM) |
+| Step-response experiments | Run automatic step-response tests with Ziegler-Nichols PID gain estimation |
 | PRBS-based experiments | Generate excitation signals for system identification workflows |
-| System identification | Estimate linear and nonlinear black-box models from experimental data using [SysIdentPy](https://www.sysidentpy.org) |
+| System identification | Estimate linear and nonlinear NARX/ARX models from experimental data using [SysIdentPy](https://www.sysidentpy.org) |
 | Digital filtering | Apply FIR and IIR filters directly to acquired data in real time |
-| PID control | Run real-time or simulated P, PI, PD, and PID control with Ziegler-Nichols tuning |
-| LQR control | Simulate or implement Linear Quadratic Regulator control for state-space systems |
-| Data-driven control | Estimate fixed-structure controllers from experimental data using NCbT |
-| Multi-channel workflows | Work with multiple Arduino or NI-DAQ channels |
+| PID control | Run real-time or simulated P, PI, PD, and PID control with anti-windup and sensor calibration |
+| LQR control | Simulate or implement Linear Quadratic Regulator control with reference and trajectory tracking |
+| Data-driven control | Estimate fixed-structure controllers directly from data using NCbT ([pyncbt](https://pypi.org/project/pyncbt/)) |
+| Cross-platform Arduino firmware | One-click automated Arduino firmware upload on Windows and Linux (on-demand `arduino-cli`) |
 | Benchmarking | Estimate the maximum reliable sampling frequency supported by the local system |
 
 Further details about benchmarking are available in the [benchmarking documentation](https://pydaq.org/benchmarking/).
@@ -56,10 +56,10 @@ Main dependencies include `numpy`, `scipy`, `matplotlib`, `pyserial`, `nidaqmx`,
 
 **Hardware notes:**
 
-- Arduino workflows do not require NI-DAQmx drivers.
+- Arduino workflows do not require NI-DAQmx drivers and support automated firmware upload on both Windows and Linux (`arduino-cli` is downloaded on demand).
 - NI-DAQ workflows require the [NI-DAQmx drivers](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html#494676).
 
-The published [0.0.7.1 release](https://pypi.org/project/pydaq/0.0.7.1/) declares Python 3.8 or newer; the development configuration targets Python 3.9 or newer. See the [installation guide](https://pydaq.org/getting_started/installation/) for compatibility and hardware requirements.
+PYDAQ requires **Python 3.10 or newer** (`>=3.10`, tested on Python 3.10 and 3.13 on Linux and Windows). See the [installation guide](https://pydaq.org/getting_started/installation/) for compatibility and hardware requirements.
 
 ---
 
@@ -75,7 +75,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-More details are available in the [documentation](https://pydaq.org) and in the [Jupyter notebook examples](examples).
+More details are available in the [documentation](https://pydaq.org) and in the [23 Jupyter notebook examples](examples/README.md) (including 6 offline simulation notebooks that require no hardware).
 
 ---
 
@@ -116,4 +116,4 @@ This is the **seminal publication** of the PYDAQ project and should be cited in 
 }
 ```
 
-Additional related publications are available in the [`papers`](https://github.com/samirmartins/pydaq/tree/main/papers) directory.
+Additional related publications (SBAI 2025 and CBA 2026) are listed on the [publications and citation page](https://pydaq.org/research/publications/).
