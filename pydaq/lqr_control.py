@@ -365,7 +365,7 @@ class LQRControl(Base):
             for ch_key, val in y_dict.items():
                 self.output_h[ch_key].append(val)
 
-        while (self.acquisition_running and not self.plot_closed_by_user) or not data_queue.empty():
+        while not self.plot_closed_by_user and (self.acquisition_running or not data_queue.empty()):
             try:
                 item = data_queue.get(timeout=0.01)
 

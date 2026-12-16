@@ -274,7 +274,7 @@ class SendData(Base):
         last_plot_time = time.perf_counter()
 
         # Main loop to consume progress and update plot
-        while (self.sending_running and not self.plot_closed_by_user) or not progress_queue.empty():
+        while not self.plot_closed_by_user and (self.sending_running or not progress_queue.empty()):
             try:
                 item = progress_queue.get(timeout=0.01)
 
@@ -482,7 +482,7 @@ class SendData(Base):
         last_plot_time = time.perf_counter()
 
         # Main loop to consume progress and update plot
-        while (self.sending_running and not self.plot_closed_by_user) or not progress_queue.empty():
+        while not self.plot_closed_by_user and (self.sending_running or not progress_queue.empty()):
             try:
                 item = progress_queue.get(timeout=0.01)
 
