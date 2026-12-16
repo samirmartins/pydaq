@@ -1,6 +1,4 @@
 import os
-import serial
-import serial.tools.list_ports
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import *
@@ -51,7 +49,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         self.ao_channel_combo.addItems(self.available_ao_channels)
 
     def update_com_ports(self):
-        self.com_ports = update_com_ports_combo(self.comboBox_arduino)
+        update_com_ports_combo(self.comboBox_arduino)
 
 # Condiction to show the line edit equation and unit
     def on_unit_change(self):
@@ -156,11 +154,8 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
                      raise ValueError("[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined.")
                 
                 # 3. Config Validation: COM Port
-                try:
-                    self.com_port = serial.tools.list_ports.comports()[
-                        self.com_ports.index(self.comboBox_arduino.currentText())
-                    ].device
-                except (ValueError, IndexError):
+                self.com_port = self.comboBox_arduino.currentData()
+                if not self.com_port:
                     raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
                 
                 # 4. GUI-Level Firmware Verification (Fail Fast)

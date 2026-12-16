@@ -1,6 +1,4 @@
 import os
-import serial
-import serial.tools.list_ports
 import numpy as np
 
 from PySide6.QtWidgets import QWidget
@@ -78,7 +76,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
             self.label_warning.hide()
             
     def update_com_ports(self):
-        self.com_ports = update_com_ports_combo(self.device_combo)
+        update_com_ports_combo(self.device_combo)
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
@@ -182,11 +180,8 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
                     raise ValueError(f"[PYDAQ] Dimension mismatch: Reference U_eq must have {n_inputs} columns (inputs) to match Matrix B / AO channels!")
                 
             # 4. Config Validation: COM Port
-            try:
-                l.com_port = serial.tools.list_ports.comports()[
-                    self.com_ports.index(self.device_combo.currentText())
-                ].device
-            except (ValueError, IndexError):
+            l.com_port = self.device_combo.currentData()
+            if not l.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
 
             # 5. GUI-Level Firmware Verification

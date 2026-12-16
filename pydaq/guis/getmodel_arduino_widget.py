@@ -1,6 +1,4 @@
 import os
-import serial
-import serial.tools.list_ports
 from sysidentpy.parameter_estimation import estimators
 
 from PySide6.QtWidgets import QWidget
@@ -72,7 +70,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             self.label_warning.hide()
             
     def update_com_ports(self):
-        self.com_ports = update_com_ports_combo(self.device_combo)
+        update_com_ports_combo(self.device_combo)
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
@@ -105,12 +103,8 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
                 raise ValueError("[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined.")
 
             # 3. Config Validation: COM Port
-            try:
-                g.com_port = serial.tools.list_ports.comports()[
-                    self.com_ports.index(self.device_combo.currentText())
-                ].device
-                #s.com_port = serial.tools.list_ports.comports()[999].name # Test Error
-            except (ValueError, IndexError):
+            g.com_port = self.device_combo.currentData()
+            if not g.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
             
             # 4. GUI-Level Firmware Verification (Fail Fast)

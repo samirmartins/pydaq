@@ -1,7 +1,5 @@
 import os
 import warnings
-import serial
-import serial.tools.list_ports
 
 from PySide6.QtWidgets import QWidget
 
@@ -54,7 +52,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
         apply_filter_config(self, data)
 
     def update_com_ports(self):
-        self.com_ports = update_com_ports_combo(self.device_combo)
+        update_com_ports_combo(self.device_combo)
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
@@ -72,12 +70,8 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             g.path = self.path_line_edit.text()
 
             # Getting the values from the GUI
-            try:
-                g.com_port = serial.tools.list_ports.comports()[
-                    self.com_ports.index(self.device_combo.currentText())
-                ].device
-                #g.com_port = serial.tools.list_ports.comports()[999].name # Test Error
-            except (ValueError, IndexError):
+            g.com_port = self.device_combo.currentData()
+            if not g.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
 
             try:

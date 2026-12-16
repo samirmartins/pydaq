@@ -89,6 +89,17 @@ def no_nidaq(monkeypatch):
 
 
 @pytest.fixture
+def equal_boards(monkeypatch):
+    """Two boards with the same description. Append to the list to plug in another one."""
+    ports = [
+        SimpleNamespace(name=f"ttyACM{i}", device=f"/dev/ttyACM{i}", description="Arduino Uno")
+        for i in (1, 2)
+    ]
+    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: list(ports))
+    return ports
+
+
+@pytest.fixture
 def no_driver(monkeypatch):
     """nidaqmx is installed, but the NI-DAQmx driver is not: any query raises."""
     import nidaqmx

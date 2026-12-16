@@ -55,17 +55,18 @@ def locate_dat_file(parent, line_edit, caption="Search for the data file"):
 
 
 def update_com_ports_combo(combo):
-    """Refresh a combo box with available serial port descriptions, preserving selection."""
-    com_ports = [port.description for port in serial.tools.list_ports.comports()]
-    selected = combo.currentText()
+    """Refresh a combo box with the available serial ports, preserving selection.
+
+    The port device is stored as item data, since boards may share the same description.
+    """
+    selected = combo.currentData()
 
     combo.clear()
-    combo.addItems(com_ports)
-    index_current = combo.findText(selected)
+    for port in serial.tools.list_ports.comports():
+        combo.addItem(port.description, port.device)
+    index_current = combo.findData(selected)
     if index_current != -1:
         combo.setCurrentIndex(index_current)
-
-    return com_ports
 
 
 def populate_nidaq_info(widget, nidaq_available, nidaqmx_module):
