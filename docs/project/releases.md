@@ -4,10 +4,17 @@ description: Find published PYDAQ package versions, release metadata, source his
 ---
 # Releases and changelog
 
-The [PYPI package page](https://pypi.org/project/pydaq/) is the source for published packages and supported Python metadata. [Version 0.0.7.1](https://pypi.org/project/pydaq/0.0.7.1/) was published on June 8, 2026. The development source may contain changes not yet released.
+The [PyPI package page](https://pypi.org/project/pydaq/) is the official source for published packages and version metadata.
 
-- [Repository releases](https://github.com/samirmartins/pydaq/releases)
-- [Project changelog](https://github.com/samirmartins/pydaq/blob/main/CHANGELOG), including the SysIdentPy integration in version 0.0.5 and earlier GUI and sampling improvements.
+## Recent highlights
+
+- **0.0.8 (in development):** Data-Driven Control (NCbT via `pyncbt`), cross-platform on-demand `arduino-cli` firmware upload (Windows and Linux), Python `>=3.10`, 80+ bug fixes, 23 didactic Jupyter notebooks, and a ~94% smaller package footprint.
+- **0.0.7 / 0.0.7.1 (June 2026):** LQR control with reference/trajectory tracking, multi-board Arduino firmware upload, and improved hardware error handling.
+- **0.0.6 / 0.0.6.1:** Real-time FIR/IIR digital filters, PID control, sampling-rate benchmarking, and unified multi-channel Arduino firmware.
+- **0.0.5:** Real-time system identification (`GetModel`) integrated with SysIdentPy.
+
+## Links
+
+- [Full project changelog](https://github.com/samirmartins/pydaq/blob/main/CHANGELOG)
+- [GitHub Releases](https://github.com/samirmartins/pydaq/releases)
 - [Installation and compatibility](../getting_started/installation.md)
-
-The historical changelog is not a complete list of all later releases; consult the package history and source for version-specific changes.
