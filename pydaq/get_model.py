@@ -424,7 +424,7 @@ class GetModel(Base):
             # Ensure tasks are safely closed
             if task_ao is not None:
                 try:
-                    task_ao.write(self.ao_min)
+                    task_ao.write(float(np.clip(0.0, self.ao_min, self.ao_max)))
                 except Exception:
                     pass
                 try:
