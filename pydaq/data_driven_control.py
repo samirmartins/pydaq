@@ -869,7 +869,7 @@ class DataDrivenControl(Base):
         if poly_str.startswith('+-'):
             poly_str = poly_str[1:]
 
-        terms = poly_str.split('+')
+        terms = re.split(r'(?<![eE])\+', poly_str)
 
         max_degree = 0
 

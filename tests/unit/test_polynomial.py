@@ -24,6 +24,8 @@ def controller(request):
         ("s**2+s", [1, 1, 0]),
         ("1e-3*s + 2.5E-2", [1e-3, 2.5e-2]),
         ("-1e-2*s**2 - 3e-4", [-1e-2, 0.0, -3e-4]),
+        ("1e+3*s + 2.5E+1", [1e3, 25.0]),
+        ("-1e+2*s**2+s-3", [-1e2, 1, -3]),
     ],
 )
 def test_parse_polynomial(controller, text, coefficients):
