@@ -1,27 +1,30 @@
 :root {
-  --pydaq-accent: #964d40;
-  --pydaq-ink: #222c31;
+  --pydaq-accent: #007574;
+  --pydaq-on-accent: #fff;
+  --pydaq-ink: #16325f;
   --pydaq-muted: #536369;
   --pydaq-border: #dce1df;
-  --pydaq-surface: #f4f6f3;
-  --pydaq-card: #fff;
+  --pydaq-surface: #e7f0f4;
+  --pydaq-card: #fcfeff;
   --pydaq-radius: 16px;
   --md-primary-fg-color: #fff;
   --md-primary-bg-color: #263238;
-  --md-accent-fg-color: #964d40;
-  --md-typeset-a-color: #954536;
 }
 [data-md-color-scheme="slate"] {
-  --pydaq-accent: #efaf9e;
-  --pydaq-ink: #edf2f3;
+  --pydaq-accent: #55ddd0;
+  --pydaq-on-accent: var(--pydaq-surface);
+  --pydaq-ink: #fcfeff;
   --pydaq-muted: #b8c7ca;
   --pydaq-border: #3c4b51;
   --pydaq-surface: #20292e;
   --pydaq-card: #273238;
   --md-primary-fg-color: #1b2429;
   --md-primary-bg-color: #edf2f3;
-  --md-typeset-a-color: #efaf9e;
-  --md-accent-fg-color: #efaf9e;
+}
+[data-md-color-scheme][data-md-color-primary] {
+  --md-typeset-a-color: var(--pydaq-accent);
+  --md-accent-fg-color: var(--pydaq-accent);
+  --md-accent-bg-color: var(--pydaq-on-accent);
 }
 [data-md-color-scheme="default"] .highlight {
   --md-code-hl-generic-color: #646464;
@@ -43,19 +46,18 @@
 [data-md-color-scheme="slate"] .md-logo img { content: url("../img/logo-dark.png"); }
 /* Top navigation as buttons, in the "Get started" color. */
 .md-tabs__item { display: flex; align-items: center; padding: 0 .25rem; }
-.md-tabs__item .md-tabs__link { margin: 0; padding: .3rem .75rem; border-radius: 8px; background: var(--pydaq-accent); color: #fff; font-weight: 700; opacity: 1; }
-[data-md-color-scheme="slate"] .md-tabs__item .md-tabs__link { color: #20292e; }
+.md-tabs__item .md-tabs__link { margin: 0; padding: .3rem .75rem; border-radius: 8px; background: var(--pydaq-accent); color: var(--pydaq-on-accent); font-weight: 700; opacity: 1; }
 .md-tabs__item .md-tabs__link:hover, .md-tabs__item--active .md-tabs__link { text-decoration: underline; text-underline-offset: 3px; }
 .md-typeset { line-height: 1.7; }
 article.md-typeset :is(p, li, td, figcaption) > a[href]:not(.pydaq-button) {
   text-decoration: underline;
   text-underline-offset: .16em;
 }
-[data-md-color-scheme="slate"] article.md-typeset { --md-typeset-a-color: #88b1ff; }
 .md-typeset h1, .md-typeset h2, .md-typeset h3 { color: var(--pydaq-ink); }
 .md-typeset img { max-width: 100%; height: auto; }
 .md-typeset video { max-width: 100%; width: 100%; border: 1px solid var(--pydaq-border); border-radius: 8px; }
-.md-typeset a:focus-visible, .md-header a:focus-visible, button:focus-visible { outline: 3px solid var(--pydaq-accent); outline-offset: 4px; }
+.md-typeset a:focus-visible, .md-header a:focus-visible, .md-tabs__link:focus-visible, button:focus-visible { outline: 3px solid var(--pydaq-accent); outline-offset: 4px; }
+.md-tabs__link:focus-visible { outline-offset: 2px; }
 .md-content:has(.pydaq-home) { max-width: 100%; min-width: 0; }
 .md-content:has(.pydaq-home) .md-content__inner { margin: 0; padding: 0; }
 .pydaq-home { max-width: 1260px; margin: auto; padding: 0 clamp(18px, 4vw, 56px) 36px; color: var(--pydaq-ink); }
@@ -69,8 +71,7 @@ article.md-typeset :is(p, li, td, figcaption) > a[href]:not(.pydaq-button) {
 .hero-tags span { border: 1px solid var(--pydaq-border); border-radius: 999px; padding: 4px 11px; font-size: .65rem; font-weight: 600; }
 .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 20px 0 12px; }
 .md-typeset .pydaq-button { display: inline-flex; align-items: center; gap: 10px; justify-content: center; min-height: 46px; padding: 9px 17px; border: 1px solid var(--pydaq-accent); border-radius: 8px; font-weight: 700; line-height: 1.4; text-decoration: none; font-size: .78rem; }
-.md-typeset .pydaq-button.primary { background: #964d40; color: #fff; border-color: #964d40; }
-[data-md-color-scheme="slate"] .pydaq-button.primary { background: #efaf9e; color: #20292e; border-color: #efaf9e; }
+.md-typeset .pydaq-button.primary { background: var(--pydaq-accent); color: var(--pydaq-on-accent); }
 .md-typeset .pydaq-button.secondary { color: var(--pydaq-accent); background: var(--pydaq-card); }
 .md-typeset .pydaq-button:hover { text-decoration: underline; }
 .install-command { max-width: 350px; }
@@ -79,7 +80,7 @@ article.md-typeset :is(p, li, td, figcaption) > a[href]:not(.pydaq-button) {
 .pydaq-home .experiment-preview { margin: 0; padding: 0; background: var(--pydaq-card); border-radius: var(--pydaq-radius); border: 1px solid var(--pydaq-border); overflow: hidden; box-shadow: 0 16px 40px #182b3614; }
 .experiment-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 16px; font-size: .65rem; font-weight: 700; background: var(--pydaq-surface); border-bottom: 1px solid var(--pydaq-border); }
 .experiment-top span:last-child { margin-left: auto; font-weight: 400; color: var(--pydaq-muted); }
-.status-dot { width: 9px; height: 9px; border-radius: 50%; background: #43897a; }
+.status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--pydaq-accent); }
 .experiment-preview img { width: 100%; display: block; }
 .pydaq-home figcaption { max-width: none; text-align: left; color: var(--pydaq-muted); font-size: .69rem; margin: 0; padding: 14px 17px; border-top: 1px solid var(--pydaq-border); }
 .experiment-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 9px; color: var(--pydaq-muted); font-size: .64rem; padding: 14px 4px; letter-spacing: .05em; }
