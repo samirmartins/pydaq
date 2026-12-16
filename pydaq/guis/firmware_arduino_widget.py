@@ -115,7 +115,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         self.target_step_value = 0
         
         # Timer for smooth progress bar transition
-        self.smooth_timer = QTimer()
+        self.smooth_timer = QTimer(self)
         self.smooth_timer.timeout.connect(self._animate_progress)
         
         # Connect UI signals
@@ -200,3 +200,11 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
             self.progressBar.setValue(0)
             self.upload_button.setText("Retry")
             QMessageBox.critical(self, "Error", message)
+
+    def closeEvent(self, event):
+        worker = getattr(self, "worker", None)
+        if worker is not None and worker.isRunning():
+            event.ignore()
+            return
+        self.smooth_timer.stop()
+        event.accept()

@@ -62,10 +62,14 @@ class Worker(QObject):
    self.state.emit('FINISHED');self.finished.emit({'rho':rho,'data':self.data})
   except Exception as e:traceback.print_exc();self.error.emit(f'{type(e).__name__}: {e}');self.finished.emit({'rho':rho,'data':self.data})
   finally:
-   try:
-    if ao:ao.write(SAFE);ao.close()
-    if ai:ai.close()
-   except:pass
+   if ao is not None:
+    try:ao.write(SAFE)
+    except Exception:pass
+    try:ao.close()
+    except Exception:pass
+   if ai is not None:
+    try:ai.close()
+    except Exception:pass
 class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_NIDAQ_Window):
  def __init__(self,parent=None):
   super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.dp={k:[] for k in ['tc','uc','yc','tt','rr','yt','ut']};self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(150)
@@ -164,7 +168,14 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   self.combo_ai.clear();self.combo_ao.clear();n=self.combo_device.currentData()
   if NIDAQ_AVAILABLE and n:
    d=nidaqmx.system.device.Device(n);self.combo_ai.addItems(d.ai_physical_chans.channel_names);self.combo_ao.addItems(d.ao_physical_chans.channel_names)
- def set_parameters(self,device,ai,ao,terminal,Ts,sp,beta,numM,denM,l,simulate,pn,pd,path='',save=False):self.cfg0=dict(device=device,ai=ai,ao=ao,terminal=terminal,Ts=Ts,sp=sp,beta=beta,numM=numM,denM=denM,l=l,simulate=simulate,pn=pn,pd=pd);self.edit_path.setText(path);self.check_save.setChecked(save);self.spin_ts.setValue(Ts);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()))
+ def set_parameters(self,device,ai,ao,terminal,Ts,sp,beta,numM,denM,l,simulate,pn,pd,path='',save=False):
+  self.cfg0=dict(device=device,ai=ai,ao=ao,terminal=terminal,Ts=Ts,sp=sp,beta=beta,numM=numM,denM=denM,l=l,simulate=simulate,pn=pn,pd=pd)
+  if device:
+   idx=self.combo_device.findData(device)
+   if idx>=0:self.combo_device.setCurrentIndex(idx)
+  if ai:self.combo_ai.setCurrentText(str(ai))
+  if ao:self.combo_ao.setCurrentText(str(ao))
+  self.edit_path.setText(path);self.check_save.setChecked(save);self.spin_ts.setValue(Ts);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
  def cfg(self):
   c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=int(self.spin_collection_time.value()/self.spin_ts.value())+1,vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta']);return c
  def _setpoint_changed(self,value):
@@ -173,6 +184,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   if self.thread is not None and self.thread.isRunning():return
   try:c=self.cfg()
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
+  for k in self.dp:self.dp[k]=[]
   self.worker=Worker(c);self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(lambda r:self.edit_rho.setPlainText(np.array2string(r)));self.worker.error.connect(self.worker_error);self.worker.finished.connect(self.done);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.thread.start()
  @Slot(str)
  def worker_error(self,e):QMessageBox.critical(self,'NI-DAQ',e)
@@ -181,7 +193,16 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  def control(self,v):k,n,t,r,y,u,o=v;self.dp['tt'].append(t);self.dp['rr'].append(r);self.dp['yt'].append(y);self.dp['ut'].append(u);self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_overruns.setText(str(o))
  def stop(self):
   if self.worker:self.worker.halt()
- def done(self,r):self.result=r;self.button_start.setEnabled(True);self.button_stop.setEnabled(False)
+ def done(self,r):
+  self.result=r;self.button_start.setEnabled(True);self.button_stop.setEnabled(False)
+  if self.check_save.isChecked() and self.edit_path.text().strip():self.save_data(self.edit_path.text().strip())
+ def save_data(self,path):
+  from pathlib import Path
+  out=Path(path);out.mkdir(parents=True,exist_ok=True)
+  if not self.result:return
+  for name,values in self.result.get('data',{}).items():np.savetxt(out/f'{name}.dat',np.asarray(values),delimiter=',')
+  if self.result.get('rho') is not None:np.savetxt(out/'rho.dat',np.asarray(self.result['rho']),delimiter=',')
+  (out/'beta.txt').write_text(self.edit_beta.toPlainText(),encoding='utf-8')
  def browse(self):
   p=QFileDialog.getExistingDirectory(self,'Output directory');self.edit_path.setText(p) if p else None
  def draw(self):

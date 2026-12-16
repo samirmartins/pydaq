@@ -173,6 +173,9 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
                 self.device = ao_ch.split("/")[0]
 
             # 4. Remaining Parameters
+            self.kp = self.doubleSpinBox_kp.value() if self.doubleSpinBox_kp.isEnabled() else None
+            self.ki = self.doubleSpinBox_ki.value() if self.doubleSpinBox_ki.isEnabled() else None
+            self.kd = self.doubleSpinBox_kd.value() if self.doubleSpinBox_kd.isEnabled() else None
             self.numerator = self.lineEdit_numerator.text()
             self.denominator = self.lineEdit_denominator.text()
             self.index = self.comboBox_type.currentIndex()

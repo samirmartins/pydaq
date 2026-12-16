@@ -83,3 +83,27 @@ def test_progress_bar_is_smooth(widget):
     for _ in range(100):
         widget._animate_progress()
     assert widget.progressBar.value() == 100 and not widget.smooth_timer.isActive()
+
+
+def test_firmware_widget_timer_parent_and_close_event_guards_running_worker(widget):
+    """smooth_timer must be parented to widget and closeEvent must block while worker is running (B78)."""
+    from PySide6.QtGui import QCloseEvent
+
+    assert widget.smooth_timer.parent() is widget
+
+    class FakeWorker:
+        def __init__(self, running):
+            self._running = running
+        def isRunning(self):
+            return self._running
+
+    widget.smooth_timer.start(100)
+    widget.worker = FakeWorker(True)
+    ev_running = QCloseEvent()
+    widget.closeEvent(ev_running)
+    assert not ev_running.isAccepted()
+
+    widget.worker = FakeWorker(False)
+    ev_idle = QCloseEvent()
+    widget.closeEvent(ev_idle)
+    assert ev_idle.isAccepted() and not widget.smooth_timer.isActive()
