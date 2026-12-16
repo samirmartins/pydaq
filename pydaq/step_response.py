@@ -290,7 +290,7 @@ class StepResponse(Base):
 
         last_plot_update_time = time.perf_counter()
 
-        while (self.acquisition_running and not self.plot_closed_by_user) or not data_queue.empty():
+        while not self.plot_closed_by_user and (self.acquisition_running or not data_queue.empty()):
             try:
                 item = data_queue.get(timeout=0.01)
                 
@@ -604,7 +604,7 @@ class StepResponse(Base):
         last_plot_update_time = time.perf_counter()
         
         # Main loop for data consumption and plotting
-        while (self.acquisition_running and not self.plot_closed_by_user) or not data_queue.empty():
+        while not self.plot_closed_by_user and (self.acquisition_running or not data_queue.empty()):
             try:
                 item = data_queue.get(timeout=0.01)
 
