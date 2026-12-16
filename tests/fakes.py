@@ -208,3 +208,4 @@ class Clock:
             _real_sleep(0.0005)
         else:
             self.now += seconds
+            _real_sleep(0)

@@ -144,7 +144,7 @@ class ExperimentWorker(QObject):
         prbs=np.asarray(g.prbs_final(cycles=self.cfg['cycles'],ao_max=span),dtype=float).reshape(-1)
         if prbs.size<self.cfg['cycles']:prbs=np.tile(prbs,int(np.ceil(self.cfg['cycles']/prbs.size)))
         prbs=np.clip(prbs[:self.cfg['cycles']]+self.cfg['v_min'],self.cfg['v_min'],self.cfg['v_max'])
-        sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();last_pct=-1
+        sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();last_pct=-1;last_ui=0.0
         for k,requested in enumerate(prbs):
             if self.stop_event.is_set():raise RuntimeError('Experiment stopped by the user.')
             tick = time.perf_counter()
@@ -156,7 +156,10 @@ class ExperimentWorker(QObject):
                 applied, measured, raw_adc, _ = self._exchange(requested)
             elapsed = time.perf_counter() - start
             self.t_col.append(elapsed);self.u_col.append(applied);self.y_col.append(measured);self.requested.append(float(requested))
-            self.collection_sample.emit((k+1,self.cfg['cycles'],elapsed,applied,measured,time.perf_counter()-tick,self.overruns,raw_adc,self.valid_frames,self.invalid_frames,self.timeouts))
+            now_ui=time.monotonic()
+            if k==0 or k==self.cfg['cycles']-1 or now_ui-last_ui>=0.02:
+                last_ui=now_ui
+                self.collection_sample.emit((k+1,self.cfg['cycles'],elapsed,applied,measured,time.perf_counter()-tick,self.overruns,raw_adc,self.valid_frames,self.invalid_frames,self.timeouts))
             pct=int(100*(k+1)/self.cfg['cycles'])
             if pct!=last_pct:last_pct=pct;self.progress.emit(pct)
             self._wait(start+(k+1)*self.cfg['Ts'])
@@ -181,7 +184,7 @@ class ExperimentWorker(QObject):
         self.designed.emit((rho,len(ua),elapsed));self.status.emit('Controller estimated successfully. Starting real-time control...');return rho,controller
     def _control(self,controller):
         self._set_state('CONTROLLING');self.progress.emit(0);cycles=int(np.floor(self.cfg['control_time']/self.cfg['Ts']))+1
-        sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();next_control=self.cfg['safe'];last_pct=-1
+        sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();next_control=self.cfg['safe'];last_pct=-1;last_ui=0.0
         for k in range(cycles):
             if self.stop_event.is_set():break
             tick=time.perf_counter()
@@ -195,7 +198,10 @@ class ExperimentWorker(QObject):
             raw=float(controller.update(error));next_control=float(np.clip(raw,self.cfg['u_min'],self.cfg['u_max']));elapsed=time.perf_counter()-start
             pwm_level=int(np.clip(round(255.0*applied/5.0),0,255))
             self.t_ctl.append(elapsed);self.r_ctl.append(setpoint);self.y_ctl.append(measured);self.u_ctl.append(applied);self.raw_ctl.append(raw);self.pwm_ctl.append(pwm_level)
-            sat=not np.isclose(raw,applied);self.control_sample.emit((k+1,cycles,elapsed,setpoint,measured,applied,raw,sat,self.overruns,pwm_level))
+            now_ui=time.monotonic()
+            if k==0 or k==cycles-1 or now_ui-last_ui>=0.02:
+                last_ui=now_ui
+                sat=not np.isclose(raw,applied);self.control_sample.emit((k+1,cycles,elapsed,setpoint,measured,applied,raw,sat,self.overruns,pwm_level))
             pct=int(100*(k+1)/cycles)
             if pct!=last_pct:last_pct=pct;self.progress.emit(pct)
             self._wait(start+(k+1)*self.cfg['Ts'])
