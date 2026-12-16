@@ -439,7 +439,7 @@ class _TrackedMainWindow(QtWidgets.QMainWindow):
 
     def __init__(
         self,
-        title: str,
+        title: str = "PYDAQ",
         size: tuple[int, int] = (900, 560),
         parent: QtWidgets.QWidget | None = None,
     ) -> None:

@@ -112,9 +112,15 @@ class FirmwareUploadWorker(QThread):
         
         try:
             # Resolve paths: bundled binary -> system PATH -> local cache -> on-demand download
+            pkg_root = files("pydaq")
+            if not (pkg_root / "arduino_code" / "arduino_code.ino").is_file():
+                nested_pkg = pkg_root / "pydaq"
+                if (nested_pkg / "arduino_code" / "arduino_code.ino").is_file():
+                    pkg_root = nested_pkg
+
             cli_name = "arduino-cli.exe" if sys.platform == "win32" else "arduino-cli"
-            cli_path_obj = files("pydaq") / "tools" / cli_name
-            sketch_path_obj = files("pydaq") / "arduino_code" / "arduino_code.ino"
+            cli_path_obj = pkg_root / "tools" / cli_name
+            sketch_path_obj = pkg_root / "arduino_code" / "arduino_code.ino"
 
             cli_path = str(cli_path_obj)
             if not os.path.exists(cli_path):

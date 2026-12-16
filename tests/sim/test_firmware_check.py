@@ -174,6 +174,18 @@ def test_upload_finds_the_bundled_files(cli, monkeypatch):
     assert called_with and all(pkg == "pydaq" for pkg in called_with)
 
 
+def test_upload_falls_back_to_package_dir_when_files_resolves_namespace(cli, monkeypatch, tmp_path):
+    """If importlib.resources.files('pydaq') resolves the outer repo root, resolve nested pydaq/."""
+    fake_repo_root = tmp_path / "pydaq"
+    nested_sketch = fake_repo_root / "pydaq" / "arduino_code" / "arduino_code.ino"
+    nested_sketch.parent.mkdir(parents=True)
+    nested_sketch.write_text("// sketch")
+    monkeypatch.setattr(firmware, "files", lambda _pkg: fake_repo_root, raising=False)
+    _, (ok, message) = upload()
+    assert ok, message
+    assert cli.calls[-1][-1] == str(nested_sketch)
+
+
 def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino, clock):
     """arduino_code.ino must call Serial.setTimeout and Python warm-ups must send b'0\\n' (B41)."""
     from fakes import Plant
