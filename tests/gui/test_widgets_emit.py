@@ -98,7 +98,7 @@ def test_get_data(make, arduino, nidaq, load, errors, board, plot):
 def test_send_data_arduino(make, arduino, errors, tmp_path, plot):
     np.savetxt(tmp_path / "data.dat", [0, 5, 0])
     widget = make(SENDDATA, "arduino")
-    check_only(widget.channel_actions, 9)
+    check_only(widget.channel_actions, 7)  # D9 (list starts at D2)
     getattr(widget, plot).setChecked(True)
     click(widget)
     assert not errors and widget.received[0].channels == ["D9"]
@@ -137,7 +137,7 @@ def test_send_data_out_of_range(make, arduino, nidaq, errors, tmp_path):
 @pytest.mark.parametrize("board", STEP)
 def test_step_response(make, arduino, nidaq, errors, board, plot):
     widget = make(STEP, board, duration=3)
-    pin = 0  # the first output of each list is selected by default
+    pin = 2 if board == "arduino" else 0  # the first output of each list is selected by default
     arduino.plant = nidaq.plant = first_order(a=0.7, pin=pin, ch=0)
     widget.step_on_s_in.setValue(1)
     getattr(widget, plot).setChecked(True)
@@ -149,7 +149,8 @@ def test_step_response(make, arduino, nidaq, errors, board, plot):
 
 @pytest.mark.parametrize("board", STEP)
 def test_step_response_with_tuning(make, arduino, nidaq, errors, board):
-    arduino.plant = nidaq.plant = Plant(A=0.9, B=0.1, inputs=(0,), delay=6)
+    pin = 2 if board == "arduino" else 0
+    arduino.plant = nidaq.plant = Plant(A=0.9, B=0.1, inputs=(pin,), delay=6)
     widget = make(STEP, board, ts=0.05, duration=5)
     widget.step_on_s_in.setValue(1)
     widget.pid_radio_group.button(-2).click()
@@ -359,3 +360,24 @@ def test_getdata_nidaq_get_selected_channels_empty_when_no_channels(make, nidaq)
     nidaq.devices.clear()
     widget = make(GETDATA, "nidaq")
     assert widget.get_selected_channels() == []
+
+
+def test_arduino_widgets_exclude_uart_pins_d0_and_d1(qtbot, arduino):
+    """Arduino output widgets must not offer UART RX/TX pins D0 and D1 (B40)."""
+    from pydaq.guis.senddata_arduino_widget import SendData_Arduino_Widget
+    from pydaq.guis.stepresponse_arduino_widget import StepResponse_Arduino_Widget
+    from pydaq.guis.getmodel_arduino_widget import GetModel_Arduino_Widget
+    from pydaq.guis.pid_control_arduino_widget import PID_Control_Arduino_Widget
+    from pydaq.guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
+
+    for cls, attr in (
+        (SendData_Arduino_Widget, "available_channels"),
+        (StepResponse_Arduino_Widget, "available_ao_channels"),
+        (GetModel_Arduino_Widget, "available_ao_channels"),
+        (PID_Control_Arduino_Widget, "available_ao_channels"),
+        (LQRControl_Arduino_Widget, "available_ao_channels"),
+    ):
+        w = cls()
+        qtbot.addWidget(w)
+        pins = getattr(w, attr)
+        assert "D0" not in pins and "D1" not in pins and "D2" in pins and "D13" in pins

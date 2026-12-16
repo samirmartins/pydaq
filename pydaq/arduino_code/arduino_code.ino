@@ -40,8 +40,8 @@ void loop() {
     command.trim();
     
     if (command == "0") {
-       // Stop command: Turn off all commonly used actuator pins (D0 to D13)
-       for(int i = 0; i <= 13; i++) {
+       // Stop command: Turn off usable actuator pins (D2 to D13), preserving UART RX/TX (D0/D1)
+       for (int i = 2; i <= 13; i++) {
           pinMode(i, OUTPUT);
           digitalWrite(i, LOW);
        }
@@ -59,10 +59,13 @@ void loop() {
           if (colonIndex != -1) {
              int pin = pair.substring(0, colonIndex).toInt();
              int val = pair.substring(colonIndex + 1).toInt();
-             
-             // Dynamically configure the pin and actuate (PWM or Digital)
-             pinMode(pin, OUTPUT);
-             analogWrite(pin, val);
+
+             if (pin >= 2 && pin <= 13) {
+                val = constrain(val, 0, 255);
+                // Dynamically configure the pin and actuate (PWM or Digital)
+                pinMode(pin, OUTPUT);
+                analogWrite(pin, val);
+             }
           }
           startIndex = commaIndex + 1;
        }

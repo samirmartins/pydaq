@@ -42,7 +42,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         self.kd = 0.0
         # Available channels (Arduino logic)
         self.available_ai_channels = [f"A{i}" for i in range(6)]
-        self.available_ao_channels = [f"D{i}" for i in range(0, 14)]
+        self.available_ao_channels = [f"D{i}" for i in range(2, 14)]
 
         # Updating combo boxes for single channel selection
         self.ai_channel_combo.clear()
