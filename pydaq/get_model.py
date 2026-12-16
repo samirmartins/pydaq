@@ -289,7 +289,7 @@ class GetModel(Base):
                 return 
                 
             # --- WARM-UP SECTION ---
-            self.ser.write(b"0")
+            self.ser.write(b"0\n")
             self.ser.reset_input_buffer()
             _ = self.ser.readline()
             # --- END WARM-UP SECTION ---

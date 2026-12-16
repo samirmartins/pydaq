@@ -81,11 +81,13 @@ def test_unexpected_error(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "present, message", [([], "arduino-cli"), (["arduino-cli.exe"], "sketch not found")]
+    "present, message", [([], "arduino-cli"), (["tools/arduino-cli.exe"], "sketch not found")]
 )
 def test_missing_files(monkeypatch, tmp_path, present, message):
     for name in present:
-        (tmp_path / name).write_text("")
+        p = tmp_path / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("")
     monkeypatch.setattr(firmware, "files", lambda package: tmp_path)
     if not present:  # not installed on the system either
         monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
@@ -94,7 +96,7 @@ def test_missing_files(monkeypatch, tmp_path, present, message):
 
 
 def test_cli_is_shipped_with_the_package():
-    assert os.path.isfile(firmware.files("pydaq.tools") / "arduino-cli.exe")
+    assert os.path.isfile(firmware.files("pydaq") / "tools" / "arduino-cli.exe")
 
 
 @pytest.mark.xfail(sys.platform != "win32", strict=True, reason="M3: see bugs_para_corrigir.md")
@@ -103,8 +105,47 @@ def test_uses_a_native_cli(cli):
     assert cli.executable.endswith(".exe") is (sys.platform == "win32")
 
 
-@pytest.mark.xfail(sys.version_info < (3, 10), strict=True, reason="B39: see bugs_para_corrigir.md")
 def test_upload_finds_the_bundled_files(cli, monkeypatch):
-    monkeypatch.setattr(firmware, "files", importlib.resources.files, raising=False)  # no workaround
+    """Worker must resolve bundled files via files('pydaq') for Python 3.9 compatibility (B39)."""
+    called_with = []
+
+    def spy_files(package):
+        called_with.append(package)
+        return importlib.resources.files(package)
+
+    monkeypatch.setattr(firmware, "files", spy_files, raising=False)
     _, (ok, message) = upload()
     assert ok, message
+    assert called_with and all(pkg == "pydaq" for pkg in called_with)
+
+
+def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino, clock):
+    """arduino_code.ino must call Serial.setTimeout and Python warm-ups must send b'0\\n' (B41)."""
+    from fakes import Plant
+    from pydaq.step_response import StepResponse
+    from pydaq.get_model import GetModel
+
+    arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=1)
+
+    sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
+    assert "Serial.setTimeout(" in sketch
+
+    raw_writes = []
+    orig_write = arduino.write
+
+    def spy_write(data):
+        raw_writes.append(data)
+        return orig_write(data)
+
+    arduino.write = spy_write
+    sr = StepResponse(com="COM1", ts=0.1, session_duration=0.1, save=False, plot_mode="no")
+    sr.step_response_arduino()
+    assert b"0\n" in raw_writes and b"0" not in raw_writes
+
+    raw_writes.clear()
+    gm = GetModel(
+        com="COM1", ts=0.1, session_duration=2.0, start_save_time=0,
+        save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1,
+    )
+    gm.get_model_arduino()
+    assert b"0\n" in raw_writes and b"0" not in raw_writes

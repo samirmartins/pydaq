@@ -16,7 +16,8 @@
 
 void setup() {
   // Baud rate must match the one configured in Python (e.g., 115200 or 9600)
-  Serial.begin(115200); 
+  Serial.begin(115200);
+  Serial.setTimeout(10);
 }
 
 void loop() {

@@ -28,8 +28,8 @@ class FirmwareUploadWorker(QThread):
         
         try:
             # Resolve paths
-            cli_path_obj = files("pydaq.tools") / "arduino-cli.exe"
-            sketch_path_obj = files("pydaq.arduino_code") / "arduino_code.ino"
+            cli_path_obj = files("pydaq") / "tools" / "arduino-cli.exe"
+            sketch_path_obj = files("pydaq") / "arduino_code" / "arduino_code.ino"
             
             cli_path = str(cli_path_obj)
             sketch_path = str(sketch_path_obj)
