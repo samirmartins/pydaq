@@ -10,8 +10,7 @@ from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_pid_control_window_dialog import Ui_Dialog_Plot_PID_Window
 from ..pid_control import PIDControl
 from .gui_helpers import show_error
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.figure import Figure
+from .realtime_plot import RealtimePlotWidget
 
 
 class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
@@ -36,14 +35,15 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.control_running = False
 
         self.path = get_default_desktop_path() # Defining default path
-        self.figure = Figure(figsize=(6.4, 4.8), facecolor='#404040')  # Starting the canvas
-        self.figure.patch.set_facecolor('#404040')  # External background
-        self.ax = self.figure.add_subplot(111, facecolor='#505050')  # Output graph
-        self.ax2 = self.ax.twinx()
-        self.canvas = FigureCanvas(self.figure)
-        self.image_layout.addWidget(self.canvas)
-        self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.canvas.setMinimumHeight(400)
+        self.plot_widget = RealtimePlotWidget(parent=self, theme="dark")
+        self.plot_widget.add_panel("output", ylabel="Voltage (V)")
+        self.plot_widget.add_panel("error", ylabel="Error", xlabel="Time (s)", link_x_to="output")
+        self.plot_widget.add_curve("output", "output", label="Output", color="#4EA8DE", width=2.0)
+        self.plot_widget.add_curve("output", "setpoint", label="Setpoint", color="#FF9F1C", width=2.0, dashed=True)
+        self.plot_widget.add_curve("error", "error", label="Error", color="#E71D36", width=2.0)
+        self.image_layout.addWidget(self.plot_widget)
+        self.plot_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.plot_widget.setMinimumHeight(400)
 
         self.k = 0
         self.system_values = []
@@ -321,48 +321,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 print("\n[PYDAQ] Control Thread finished before acquisition started (Configuration blocked).")
 
     def _update_plot(self):
-
         if len(self.time_var) == 0:
             return
-
-        # =========================
-        # UPDATE LINES
-        # =========================
-        self.line_output.set_data(self.time_var, self.system_values)
-        self.line_setpoint.set_data(self.time_var, self.setpoints)
-        self.line_error.set_data(self.time_var, self.errors)
-
-        # X axis
-        self.ax1.set_xlim(0, max(self.time_var))
-
-        # =========================
-        # Y SCALE (OUTPUT + SETPOINT)
-        # =========================
-        if self.system_values or self.setpoints:
-            all_vals = self.system_values + self.setpoints
-            y_min = min(all_vals)
-            y_max = max(all_vals)
-
-            y_range = y_max - y_min
-            if y_range == 0:
-                y_range = 1e-6
-
-            margin = 0.1 * y_range
-            self.ax1.set_ylim(y_min - margin, y_max + margin)
-
-        # =========================
-        # Y SCALE (ERROR)
-        # =========================
-        if self.errors:
-            e_min = min(self.errors)
-            e_max = max(self.errors)
-
-            e_range = e_max - e_min
-            if e_range == 0:
-                e_range = 1e-6
-
-            margin = 0.1 * e_range
-            self.ax2.set_ylim(e_min - margin, e_max + margin)
+        self.plot_widget.update_curve("output", self.time_var, self.system_values)
+        self.plot_widget.update_curve("setpoint", self.time_var, self.setpoints)
+        self.plot_widget.update_curve("error", self.time_var, self.errors)
 
     def check_start(self):
         if self.simulate == True:
@@ -425,96 +388,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.doubleSpinBox_KdDialog.setValue(0)
 
     def init_plot(self):
-        
-        # Clear and create subplots
-        self.figure.clear()
-        self.ax1 = self.figure.add_subplot(211)
-        self.ax2 = self.figure.add_subplot(212, sharex=self.ax1)
-
-        # =========================
-        # DARK THEME
-        # =========================
-        self.figure.patch.set_facecolor('#404040')
-        self.ax1.set_facecolor("#FFFFFF")
-        self.ax2.set_facecolor('#FFFFFF')
-
-        for ax in [self.ax1, self.ax2]:
-            ax.tick_params(axis='x', colors='white')
-            ax.tick_params(axis='y', colors='white')
-            ax.xaxis.label.set_color('white')
-            ax.yaxis.label.set_color('white')
-
-            for spine in ax.spines.values():
-                spine.set_color('white')
-
-        # =========================
-        # LINES
-        # =========================
-        # Output
-        self.line_output, = self.ax1.plot(
-            [], [],
-            color='tab:blue',
-            marker='o',
-            linestyle='-',
-            markersize=3,
-            linewidth=1,
-            label='Output'
-        )
-
-        # Setpoint
-        self.line_setpoint, = self.ax1.plot(
-            [], [],
-            linestyle='--',
-            color='tab:orange',
-            linewidth=1.5,
-            label='Setpoint'
-        )
-
-        # Error
-        self.line_error, = self.ax2.plot(
-            [], [],
-            marker='o',
-            linestyle='-',
-            color='tab:red',
-            markersize=3,
-            linewidth=1,
-            label='Error'
-        )
-
-        # =========================
-        # LABELS & GRID
-        # =========================
-        self.ax1.set_ylabel(self.unit)
-        self.ax2.set_ylabel('Error')
-        self.ax2.set_xlabel('Time (s)')
-
-        self.ax1.grid(True, linestyle='--', linewidth=0.5, color='gray', alpha=0.6)
-        self.ax2.grid(True, linestyle='--', linewidth=0.6, color='gray', alpha=0.6)
-
-        # =========================
-        # LEGENDS OUTSIDE
-        # =========================
-        self.ax1.legend(
-            loc='upper left',
-            bbox_to_anchor=(1.02, 1),
-            borderaxespad=0,
-            fontsize=8
-        )
-
-        self.ax2.legend(
-            loc='upper left',
-            bbox_to_anchor=(1.02, 1),
-            borderaxespad=0,
-            fontsize=8
-        )
-
-        # =========================
-        # LAYOUT FIX
-        # =========================
-        self.figure.subplots_adjust(right=0.78, bottom=0.15, hspace=0.3)
+        self.plot_widget.set_panel_ylabel("output", self.unit)
+        self.plot_widget.clear_data()
 
     def update_plot_task(self):
-        plot_update_interval = max(self.ts * 0.9, 0.05)
+        plot_update_interval = max(self.ts * 0.9, 0.033)
 
         while self.plot_running:
             self.update_plot_signal.emit()
@@ -537,6 +415,5 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
     def _update_plot_gui_safe(self):
         with self.lock:
             self._update_plot()
-            self.canvas.draw_idle()
 
         #dont ctrl z more than once, otherwise it will cause a crash when the plot is updating and the data is being saved at the same time.

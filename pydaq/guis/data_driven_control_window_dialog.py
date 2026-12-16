@@ -6,9 +6,8 @@ import serial
 import serial.tools.list_ports
 from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.figure import Figure
 from scipy import signal as scipy_signal
+from .realtime_plot import RealtimePlotWidget
 from pydaq.utils.base import Base
 from pydaq.utils.signals import Signal as PydaqSignal
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
@@ -213,15 +212,22 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     send_values=Signal(str,float)
     def __init__(self,*args):
         super().__init__();self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self.worker=None;self.thread=None;self.last_result=None;self._close_requested=False;self._incoming={};self._make_plots();self._connect();self.refresh_ports();self._recalculate()
-        self.timer=QTimer(self);self.timer.timeout.connect(self._draw);self.timer.start(100)
+        self.timer=QTimer(self);self.timer.timeout.connect(self._draw);self.timer.start(33)
     def _make_plots(self):
-        self.fig_prbs=Figure(figsize=(7,5),facecolor='#404040');self.canvas_prbs=FigureCanvas(self.fig_prbs);self.prbs_plot_layout.addWidget(self.canvas_prbs);self.ax_prbs=self.fig_prbs.add_subplot(111)
-        self.fig_ctl=Figure(figsize=(7,5),facecolor='#404040');self.canvas_ctl=FigureCanvas(self.fig_ctl);self.control_plot_layout.addWidget(self.canvas_ctl);self.ax_y=self.fig_ctl.add_subplot(211);self.ax_u=self.fig_ctl.add_subplot(212);self.ax_pwm=self.ax_u.twinx();self.fig_ctl.tight_layout()
-        self._style_axes([self.ax_prbs,self.ax_y,self.ax_u,self.ax_pwm])
+        self.plot_prbs = RealtimePlotWidget(parent=self, theme='dark')
+        self.plot_prbs.add_panel('prbs', ylabel='Voltage (V)', xlabel='Time (s)')
+        self.plot_prbs.add_curve('prbs', 'u', label='Input u', color='#33aaff', width=1.8)
+        self.plot_prbs.add_curve('prbs', 'y', label='Output y', color='#ff5555', width=1.8)
+        self.prbs_plot_layout.addWidget(self.plot_prbs)
+
+        self.plot_ctl = RealtimePlotWidget(parent=self, theme='dark')
+        self.plot_ctl.add_panel('y', ylabel='Voltage (V)')
+        self.plot_ctl.add_panel('u', ylabel='Control u (V)', xlabel='Time (s)', secondary_ylabel='PWM', secondary_scale=51.0, link_x_to='y')
+        self.plot_ctl.add_curve('y', 'r', label='Reference', color='#66ff66', width=1.8, dashed=True)
+        self.plot_ctl.add_curve('y', 'y', label='Measurement', color='#ff5555', width=1.8)
+        self.plot_ctl.add_curve('u', 'u', label='Control u', color='#33aaff', width=1.8, step_mode=True)
+        self.control_plot_layout.addWidget(self.plot_ctl)
         self.plot_data={'tc':[],'uc':[],'yc':[],'tt':[],'rr':[],'yt':[],'ut':[],'pwm':[]}
-    @staticmethod
-    def _style_axes(axes):
-        for ax in axes:ax.set_facecolor('#404040');ax.tick_params(colors='white');[s.set_color('white') for s in ax.spines.values()];ax.xaxis.label.set_color('white');ax.yaxis.label.set_color('white');ax.title.set_color('white')
     def _connect(self):
         self.button_refresh.clicked.connect(self.refresh_ports);self.button_start.clicked.connect(self.start_complete_cycle);self.button_stop.clicked.connect(self.stop_cycle);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.button_apply_setpoint.clicked.connect(self.apply_setpoint)
         for w in [self.spin_ts,self.spin_collection_time,self.spin_vmin,self.spin_vmax]:w.valueChanged.connect(self._recalculate)
@@ -303,8 +309,11 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         if self._close_requested:
             QTimer.singleShot(0,self.close)
     def _draw(self):
-        self.ax_prbs.clear();self._style_axes([self.ax_prbs]);self.ax_prbs.plot(self.plot_data['tc'],self.plot_data['uc'],label='Input u',color='#33aaff');self.ax_prbs.plot(self.plot_data['tc'],self.plot_data['yc'],label='Output y',color='#ff5555');self.ax_prbs.set_xlabel('Time (s)');self.ax_prbs.set_ylabel('Voltage (V)');self.ax_prbs.legend();self.canvas_prbs.draw_idle()
-        self.ax_y.clear();self.ax_u.clear();self.ax_pwm.clear();self._style_axes([self.ax_y,self.ax_u,self.ax_pwm]);self.ax_y.plot(self.plot_data['tt'],self.plot_data['rr'],label='Reference',color='#66ff66');self.ax_y.plot(self.plot_data['tt'],self.plot_data['yt'],label='Measurement',color='#ff5555');self.ax_y.legend();self.ax_y.set_ylabel('Voltage (V)');control_lines=self.ax_u.plot(self.plot_data['tt'],self.plot_data['ut'],label='Control u',color='#33aaff',linewidth=1.5);pwm_lines=self.ax_pwm.step(self.plot_data['tt'],self.plot_data['pwm'],where='post',label='PWM',color='#ffb347',linewidth=0.8,alpha=0.85);legend=self.ax_u.legend(control_lines+pwm_lines,[line.get_label() for line in control_lines+pwm_lines],loc='upper center',bbox_to_anchor=(0.5,1.02),ncol=2,framealpha=0.9);legend.set_zorder(1000);self.ax_u.set_xlabel('Time (s)');self.ax_u.set_ylabel('Control u (V)');self.ax_pwm.yaxis.set_label_position('right');self.ax_pwm.yaxis.tick_right();self.ax_pwm.set_ylabel('PWM',color='#ffb347',labelpad=12);self.ax_pwm.set_ylim(-5,260);self.ax_pwm.set_yticks([0,64,128,192,255]);self.ax_pwm.tick_params(axis='y',colors='#ffb347',pad=4);self.canvas_ctl.draw_idle()
+        self.plot_prbs.update_curve('u', self.plot_data['tc'], self.plot_data['uc'])
+        self.plot_prbs.update_curve('y', self.plot_data['tc'], self.plot_data['yc'])
+        self.plot_ctl.update_curve('r', self.plot_data['tt'], self.plot_data['rr'])
+        self.plot_ctl.update_curve('y', self.plot_data['tt'], self.plot_data['yt'])
+        self.plot_ctl.update_curve('u', self.plot_data['tt'], self.plot_data['ut'])
     @Slot()
     def browse(self):
         p=QFileDialog.getExistingDirectory(self,'Choose output directory',self.edit_path.text() or str(Path.home()/'Desktop'))
