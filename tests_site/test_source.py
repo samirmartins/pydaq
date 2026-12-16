@@ -50,9 +50,7 @@ def test_home_entry_points():
                   'jupyter_notebooks/#hardware-experiments-arduino-ni-daq',
                   'getting_started/installation/#open-the-interface'):
         assert home.select_one(f'a[href="{route}"]'), route
-    assert home.select_one('.pydaq-hero a[href="img/acquired_data_arduino.png"] '
-                           'img[src="img/acquired_data_arduino.webp"]')
-    assert not home.select('.pydaq-hero img[src$=".gif"]')
+    assert home.select_one('.pydaq-hero a[href="img/new_gif.gif"] img[src="img/new_gif.gif"]')
 
 
 def test_metadata_and_headings():

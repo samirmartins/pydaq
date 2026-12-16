@@ -35,8 +35,8 @@ pip install pydaq
 </p>
 </div>
 <figure>
-  <a href="img/acquired_data_arduino.png"><img src="img/acquired_data_arduino.webp" alt="Open the full-size plot of voltage recorded on Arduino input A0" width="635" height="477" fetchpriority="high"></a>
-  <figcaption><strong>Fig. 1</strong> Arduino A0 · Voltage (V) versus time (s)</figcaption>
+  <a href="img/new_gif.gif"><img src="img/new_gif.gif" alt="Open the full-size animation of PYDAQ running with a laboratory training board" width="640" height="480" fetchpriority="high"></a>
+  <figcaption><strong>Fig. 1</strong> PYDAQ in the laboratory</figcaption>
 </figure>
 </section>
 
