@@ -44,23 +44,30 @@ class Worker(QObject):
    c=self.c;simstate=self.sim() if c['simulate'] else None
    if not c['simulate']:
     ao=nidaqmx.Task();ai=nidaqmx.Task();ao.ao_channels.add_ao_voltage_chan(c['ao'],min_val=c['umin'],max_val=c['umax']);ai.ai_channels.add_ai_voltage_chan(c['ai'],terminal_config={'Diff':TerminalConfiguration.DIFF,'RSE':TerminalConfiguration.RSE,'NRSE':TerminalConfiguration.NRSE}[c['terminal']]);ao.write(SAFE)
-   self.state.emit('COLLECTING');g=PydaqSignal(c['bits'],c['seed'],c['tb']);p=np.asarray(g.prbs_final(cycles=c['cycles'],ao_max=c['vmax']-c['vmin'])).ravel();p=np.resize(p,c['cycles'])+c['vmin'];start=time.perf_counter()
+   self.state.emit('COLLECTING');g=PydaqSignal(c['bits'],c['seed'],c['tb']);p=np.asarray(g.prbs_final(cycles=c['cycles'],ao_max=c['vmax']-c['vmin'])).ravel();p=np.resize(p,c['cycles'])+c['vmin'];start=time.perf_counter();last_pct=-1;last_ui=0.0
    for k,u in enumerate(p):
     if self.stop.is_set():raise ExperimentStopped
     u=float(np.clip(u,c['umin'],c['umax']));
     if c['simulate']:y=self.simstep(u,simstate)
     else:ao.write(u);y=float(ai.read())
-    t=time.perf_counter()-start;self.data['tc'].append(t);self.data['uc'].append(u);self.data['yc'].append(y);self.sample.emit((k+1,c['cycles'],t,u,y));self.progress.emit(int(100*(k+1)/c['cycles']));self.wait(start+(k+1)*c['Ts'])
+    t=time.perf_counter()-start;self.data['tc'].append(t);self.data['uc'].append(u);self.data['yc'].append(y)
+    now_ui=time.monotonic()
+    if k==0 or k==c['cycles']-1 or now_ui-last_ui>=0.02:last_ui=now_ui;self.sample.emit((k+1,c['cycles'],t,u,y))
+    pct=int(100*(k+1)/c['cycles'])
+    if pct!=last_pct:last_pct=pct;self.progress.emit(pct)
+    self.wait(start+(k+1)*c['Ts'])
    if ao:ao.write(SAFE)
    y=np.asarray(self.data['yc']);
    if np.ptp(y)<.01:raise ValueError('Measured output is constant. NCbT was not executed.')
    self.state.emit('DESIGNING');d=DataDrivenControl(beta=c['beta'],setpoint=c['sp'],period=c['Ts']);rho=np.asarray(d.tune_ncbt_open_loop(self.data['uc'],self.data['yc'],c['numM'],c['denM'],c['Ts'],self.data['tc'],c['l'],c['beta']));ctrl=DataDrivenController(rho,c['beta']);self.designed.emit(rho)
-   self.state.emit('CONTROLLING');self.progress.emit(0);n=int(c['ct']/c['Ts'])+1;u=SAFE;start=time.perf_counter();last_pct=-1
+   self.state.emit('CONTROLLING');self.progress.emit(0);n=int(c['ct']/c['Ts'])+1;u=SAFE;start=time.perf_counter();last_pct=-1;last_ui=0.0
    for k in range(n):
     if self.stop.is_set():break
     if c['simulate']:y=self.simstep(u,simstate)
     else:ao.write(u);y=float(ai.read())
-    sp=self.current_setpoint();raw=ctrl.update(sp-y);u=float(np.clip(raw,c['umin'],c['umax']));t=time.perf_counter()-start;self.data['tt'].append(t);self.data['rr'].append(sp);self.data['yt'].append(y);self.data['ut'].append(u);self.ctl.emit((k+1,n,t,sp,y,u,self.over))
+    sp=self.current_setpoint();raw=ctrl.update(sp-y);u=float(np.clip(raw,c['umin'],c['umax']));t=time.perf_counter()-start;self.data['tt'].append(t);self.data['rr'].append(sp);self.data['yt'].append(y);self.data['ut'].append(u)
+    now_ui=time.monotonic()
+    if k==0 or k==n-1 or now_ui-last_ui>=0.02:last_ui=now_ui;self.ctl.emit((k+1,n,t,sp,y,u,self.over))
     pct=int(100*(k+1)/n)
     if pct!=last_pct:last_pct=pct;self.progress.emit(pct)
     self.wait(start+(k+1)*c['Ts'])
