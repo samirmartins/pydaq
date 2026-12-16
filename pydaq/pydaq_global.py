@@ -41,7 +41,7 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow, Ui_PydaqGlobal):
         self.fetched_object = fetched_obj
 
     def open_pydaq_website(self):
-        url = "https://samirmartins.github.io/pydaq/"
+        url = "https://pydaq.org/"
         webbrowser.open(url)
 
     def open_nidaq_drivers_website(self):

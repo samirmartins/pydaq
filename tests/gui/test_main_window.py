@@ -29,7 +29,7 @@ def test_menu_opens_tool(window, action, attribute, cls):
 
 @pytest.mark.parametrize(
     "action, url",
-    [("actionDocumentation", "samirmartins.github.io/pydaq"), ("actionNIDAQ_3", "ni.com")],
+    [("actionDocumentation", "pydaq.org"), ("actionNIDAQ_3", "ni.com")],
 )
 def test_menu_opens_website(window, monkeypatch, action, url):
     opened = []
