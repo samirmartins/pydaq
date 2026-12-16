@@ -98,6 +98,12 @@ def test_search(browser, server, query, target):
     page.close()
 
 
+def select_scheme(page, scheme):
+    if scheme == 'slate':
+        page.locator('label[for^="__palette"]:visible').first.click()
+    expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
+
+
 @pytest.mark.parametrize('route', ['/', '/getting_started/installation/', '/get_data_arduino/', '/data_driven_control_nidaq/', '/error_dictionary/'])
 @pytest.mark.parametrize('scheme', ['default', 'slate'])
 def test_accessibility(browser, server, route, scheme):
@@ -105,9 +111,7 @@ def test_accessibility(browser, server, route, scheme):
     assert axe.is_file(), 'Set PYDAQ_AXE_JS to the pinned axe-core script'
     page = browser.new_page()
     page.goto(server + route, wait_until='networkidle')
-    if scheme == 'slate':
-        page.locator('label[for^="__palette"]:visible').first.click()
-    expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
+    select_scheme(page, scheme)
     page.add_script_tag(path=str(axe))
     issues = page.evaluate("""async () => {
         const results = await axe.run({
@@ -207,4 +211,90 @@ def test_documentation_layout(browser, server, route, width):
         expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
         capture(page, f'{route.split("/")[-1]}-{width}-{scheme}')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), (route, width)
+    page.close()
+
+
+COLORS = {
+    'default': dict(ink='rgb(22, 50, 95)', accent='rgb(0, 117, 116)', on_accent='rgb(255, 255, 255)',
+                    card='rgb(252, 254, 255)', surface='rgb(231, 240, 244)'),
+    'slate': dict(ink='rgb(252, 254, 255)', accent='rgb(85, 221, 208)', on_accent='rgb(32, 41, 46)',
+                  card='rgb(39, 50, 56)', surface='rgb(32, 41, 46)'),
+}
+
+
+@pytest.mark.parametrize('route', ['getting_started/installation', 'get_data_arduino'])
+@pytest.mark.parametrize('scheme', ['default', 'slate'])
+def test_documentation_palette(browser, server, scheme, route):
+    page = browser.new_page(reduced_motion='reduce')
+    page.goto(f'{server}/{route}/', wait_until='networkidle')
+    select_scheme(page, scheme)
+    expect(page.locator('article h1')).to_have_css('color', COLORS[scheme]['ink'])
+    expect(page.locator('body')).to_have_attribute('data-md-color-accent', 'teal')
+    link = page.locator('article p a[href]').first
+    expect(link).to_have_css('color', COLORS[scheme]['accent'])
+    expect(link).to_have_css('text-decoration-line', 'underline')
+    link.hover()
+    expect(link).to_have_css('color', COLORS[scheme]['accent'])
+    page.close()
+
+
+@pytest.mark.parametrize('scheme', ['default', 'slate'])
+def test_home_palette(browser, server, scheme):
+    page = browser.new_page(reduced_motion='reduce', viewport={'width': 1440, 'height': 900})
+    page.goto(server, wait_until='networkidle')
+    select_scheme(page, scheme)
+    colors = COLORS[scheme]
+    expect(page.locator('.pydaq-hero h1')).to_have_css('color', colors['ink'])
+    for selector in ['.hero-actions .primary', '.md-tabs__link', '.status-dot']:
+        expect(page.locator(selector).first).to_have_css('background-color', colors['accent'])
+    for selector in ['.hero-actions .secondary', '.card-symbol', '.workflow-label']:
+        expect(page.locator(selector).first).to_have_css('color', colors['accent'])
+    expect(page.locator('.capability-card').first).to_have_css('background-color', colors['card'])
+    expect(page.locator('.research-panel')).to_have_css('background-color', colors['surface'])
+    assert contrast_ratio(colors['accent'], colors['surface']) >= 4.5
+    page.close()
+
+
+def contrast_ratio(first, second):
+    def luminance(rgb):
+        channels = [int(value) / 255 for value in rgb[4:-1].split(',')]
+        linear = [c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in channels]
+        return sum(c * weight for c, weight in zip(linear, (.2126, .7152, .0722), strict=True))
+
+    dark, light = sorted((luminance(first), luminance(second)))
+    return (light + .05) / (dark + .05)
+
+
+@pytest.mark.parametrize('scheme', ['default', 'slate'])
+def test_interaction_contrast(browser, server, scheme):
+    page = browser.new_page(reduced_motion='reduce', viewport={'width': 1440, 'height': 900})
+    page.goto(server, wait_until='networkidle')
+    select_scheme(page, scheme)
+    colors = COLORS[scheme]
+    active = page.locator('.md-tabs__item--active .md-tabs__link')
+    expect(active).to_have_css('text-decoration-line', 'underline')
+    active.focus()
+    page.keyboard.press('Tab')
+    tab = page.locator('.md-tabs__link').nth(1)
+    expect(tab).to_be_focused()
+    expect(tab).to_have_css('outline-style', 'solid')
+    expect(tab).to_have_css('outline-color', colors['accent'])
+    tab.hover()
+    expect(tab).to_have_css('text-decoration-line', 'underline')
+    expect(tab).to_have_css('color', colors['on_accent'])
+    primary = page.locator('.hero-actions .primary')
+    page.locator('.hero-actions .secondary').focus()
+    page.keyboard.press('Shift+Tab')
+    expect(primary).to_be_focused()
+    expect(primary).to_have_css('outline-style', 'solid')
+    expect(primary).to_have_css('outline-color', colors['accent'])
+    canvas = page.locator('body').evaluate('body => getComputedStyle(body).backgroundColor')
+    assert contrast_ratio(colors['accent'], canvas) >= 3
+    assert contrast_ratio(colors['ink'], canvas) >= 3
+    primary.hover()
+    expect(primary).to_have_css('text-decoration-line', 'underline')
+    for item in (primary, active):
+        expect(item).to_have_css('color', colors['on_accent'])
+        expect(item).to_have_css('background-color', colors['accent'])
+    assert contrast_ratio(colors['on_accent'], colors['accent']) >= 4.5
     page.close()
