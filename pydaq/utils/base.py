@@ -26,7 +26,7 @@ def get_default_desktop_path() -> str:
                     line = line.strip()
                     if line.startswith("XDG_DESKTOP_DIR="):
                         raw = line.split("=", 1)[1].strip().strip('"').strip("'")
-                        raw = raw.replace("$HOME", home)
+                        raw = os.path.normpath(raw.replace("$HOME", home))
                         if os.path.isdir(raw):
                             return raw
         except OSError:
