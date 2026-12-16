@@ -99,14 +99,39 @@ def test_search(browser, server, query, target):
 
 
 @pytest.mark.parametrize('route', ['/', '/getting_started/installation/', '/get_data_arduino/', '/data_driven_control_nidaq/', '/error_dictionary/'])
-def test_accessibility(browser, server, route):
+@pytest.mark.parametrize('scheme', ['default', 'slate'])
+def test_accessibility(browser, server, route, scheme):
     axe = Path(os.environ['PYDAQ_AXE_JS'])
     assert axe.is_file(), 'Set PYDAQ_AXE_JS to the pinned axe-core script'
     page = browser.new_page()
     page.goto(server + route, wait_until='networkidle')
+    if scheme == 'slate':
+        page.locator('label[for^="__palette"]:visible').first.click()
+    expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
     page.add_script_tag(path=str(axe))
-    issues = page.evaluate('async () => (await axe.run({runOnly: {type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"]}})).violations.filter(v => ["serious", "critical"].includes(v.impact)).map(v => ({id: v.id, nodes: v.nodes.map(n => n.target)}))')
+    issues = page.evaluate("""async () => {
+        const results = await axe.run({
+            runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa']}
+        });
+        return results.violations
+            .filter(v => ['serious', 'critical'].includes(v.impact))
+            .map(v => ({id: v.id, nodes: v.nodes.map(n => n.target)}));
+    }""")
+    page.close()
     assert not issues, issues
+
+
+def test_code_line_fragment(browser, server):
+    page = browser.new_page(reduced_motion='reduce')
+    page.goto(server + '/#__codelineno-1-1', wait_until='networkidle')
+    line = page.locator('#__span-1-1')
+    expect(line).to_be_in_viewport(ratio=1)
+    header = page.locator('.md-header').bounding_box()
+    assert line.bounding_box()['y'] >= header['y'] + header['height']
+    # Empty line markers must still resolve as targets without taking keyboard focus.
+    marker = line.locator('a:target')
+    marker.evaluate('a => a.focus()')
+    expect(marker).not_to_be_focused()
     page.close()
 
 
