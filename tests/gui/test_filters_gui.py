@@ -160,6 +160,25 @@ def test_cutoff_is_in_hertz(tab, load, board):
     np.testing.assert_allclose(load("filter_coeffs.dat"), firwin(11, 1, fs=1 / TS), atol=1e-6)
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        dict(cutoff_fir="8"),
+        dict(type_box="bandpass", fc1_line="4", fc2_line="2"),
+        dict(type_filter="IIR", cutoff_iir="8"),
+        dict(type_filter="IIR", typebox_iir="bandpass", fc1_line_iir="4", fc2_line_iir="2"),
+    ],
+    ids=["fir", "fir-swapped", "iir", "iir-swapped"],
+)
+@pytest.mark.parametrize("board", TABS)
+def test_invalid_cutoff_is_reported(tab, qtbot, errors, board, fields):
+    """Cutoffs must be increasing and below 0.5 / Ts; otherwise nothing is acquired (B35, B72)."""
+    widget = tab(board, **fields)
+    with qtbot.capture_exceptions() as raised:
+        start(widget)
+    assert not raised and not widget.received and "below 5 Hz" in errors[0]
+
+
 @pytest.mark.parametrize("board", TABS)
 def test_fractional_ripple(tab, qtbot, board):
     with qtbot.capture_exceptions() as raised:
