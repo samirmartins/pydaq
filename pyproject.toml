@@ -37,7 +37,6 @@ classifiers = [
 dependencies = [
     "numpy",
     "nidaqmx",
-    "matplotlib",
     "pyqtgraph",
     "pyserial",
     "PySide6-Essentials",
@@ -47,7 +46,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8", "pytest-cov", "pytest-qt", "pytest-timeout"]
+test = ["pytest>=8", "pytest-cov", "pytest-qt", "pytest-timeout", "matplotlib"]
 
 [project.urls]
 homepage = "https://pydaq.org/"

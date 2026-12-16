@@ -5,9 +5,8 @@ from PySide6.QtGui import *
 from PySide6.QtCore import *
 from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
 from ..uis.ui_PyDAQ_pid_control_NIDAQ_widget import Ui_NIDAQ_PID_Control
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.figure import Figure
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
+from .realtime_plot import show_pid_equation_label
 from .gui_helpers import GuiSignals, apply_pid_values, locate_directory, populate_nidaq_info, reload_nidaq_devices, set_pid_parameter_fields_enabled, show_error, update_pid_type_fields, update_pid_unit_visibility
 
 class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
@@ -114,29 +113,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             self.kd = self.doubleSpinBox_kd.value()
         else:
             self.kd = None
-        equation_parts = []
-        if self.kp is not None: # Create a pid equation to show when the line edits are able
-            kp_display = f"{self.kp:.2f}"
-            equation_parts.append(rf"{kp_display} \cdot e(t)")
-        if self.ki is not None:
-            ki_display = f"{self.ki:.2f}"
-            equation_parts.append(rf"{ki_display} \int_{{0}}^{{t}} e(\tau) \, d\tau")
-        if self.kd is not None:
-            kd_display = f"{self.kd:.2f}"
-            equation_parts.append(rf"{kd_display} \frac{{d}}{{dt}} e(t)")
-        if not equation_parts:
-            return
-        latex = "u(t) = " + " + ".join(equation_parts) # Equation on latex
-        fig = Figure(figsize=(9, 3), facecolor='#404040') # Figure created showing the equation, without axes
-        ax = fig.add_subplot(111, facecolor='#404040')
-        ax.text(0.5, 0.5, f"${latex}$", fontsize=15, ha='center', va='center', color='white')
-        ax.axis('off')
-        canvas = FigureCanvas(fig)
-        for i in reversed(range(self.image_layout.count())): # Remove the widgets from central content layout in reverse and reset the widget from parents too        
-            widget_to_remove = self.image_layout.itemAt(i).widget()
-            self.image_layout.removeWidget(widget_to_remove)
-            widget_to_remove.setParent(None)
-        self.image_layout.addWidget(canvas)
+        show_pid_equation_label(self.image_layout, self.kp, self.ki, self.kd)
 
     # Create the pid control window
     def show_graph_window(self):

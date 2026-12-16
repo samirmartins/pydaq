@@ -6,11 +6,11 @@ Loopback wiring: Arduino D9 -> RC filter -> A0; NI-DAQ ao0 -> ai0.
 
 import os
 
-import matplotlib.pyplot as plt
 import pytest
 from nidaqmx.constants import TerminalConfiguration
 
 from pydaq.get_data import GetData
+from pydaq.guis.realtime_plot import close_all_plot_windows
 from pydaq.send_data import SendData
 from pydaq.step_response import StepResponse
 from pydaq.utils.base import Base
@@ -30,7 +30,7 @@ def test_constructor_and_plot(cls, tmp_path):
     obj.path = str(tmp_path)
     obj._save_data([1, 2, 3], "test.dat")
     assert (tmp_path / "test.dat").is_file()
-    plt.close("all")
+    close_all_plot_windows()
 
 
 def test_terminal_map():

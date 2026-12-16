@@ -1,6 +1,5 @@
 import os
 
-import matplotlib.pyplot as plt
 import numpy as np
 import serial.tools.list_ports
 from PySide6.QtCore import QObject, Qt, Signal
@@ -9,6 +8,7 @@ from PySide6.QtWidgets import QFileDialog, QLineEdit, QMenu
 from scipy import signal
 
 from .error_window_gui import Error_window
+from .realtime_plot import RealtimePlotWindow
 
 
 class GuiSignals(QObject):
@@ -209,6 +209,7 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
     dt = 1 / fs
     channels_selected = widget.get_selected_channels() if (is_fir or use_selected_channels_for_iir) else None
 
+    windows = []
     for i in range(num_channels):
         if channels_selected is not None:
             ch_name = channels_selected[i] if i < len(channels_selected) else f"CH {i}"
@@ -233,27 +234,31 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
             orig_plot = fft_data_magnitude
             filt_plot = fft_data_filtered_magnitude
 
-        plt.figure(figsize=(7, 5))
+        win = RealtimePlotWindow(title=f"PYDAQ - Frequency Response ({ch_name})", size=(820, 600))
+        win.plot_widget.add_panel(
+            "orig",
+            ylabel="Magnitude",
+            xlabel="Frequency (Hz)",
+            title=f"Original Signal in Frequency - {ch_name}",
+        )
+        win.plot_widget.add_panel(
+            "filt",
+            ylabel="Magnitude",
+            xlabel="Frequency (Hz)",
+            title=f"Filtered Signal in Frequency - {ch_name}",
+            link_x_to="orig",
+        )
+        win.plot_widget.add_curve("orig", "orig", label=f"FFT Original ({ch_name})", color="#E71D36")
+        win.plot_widget.update_curve("orig", positive_freqs, orig_plot)
+        win.plot_widget.add_curve("filt", "filt", label=f"FFT Filtered ({ch_name})", color="#E71D36")
+        win.plot_widget.update_curve("filt", positive_freqs, filt_plot)
+        windows.append(win)
 
-        plt.subplot(2, 1, 1)
-        plt.plot(positive_freqs, orig_plot, label=f"FFT Original ({ch_name})", color="r")
-        plt.title(f"Original Signal in Frequency - {ch_name}")
-        plt.xlabel("Frequency (Hz)")
-        plt.ylabel("Magnitude")
-        plt.legend()
-        plt.grid()
-
-        plt.subplot(2, 1, 2)
-        plt.plot(positive_freqs, filt_plot, label=f"FFT Filtered ({ch_name})", color="r")
-        plt.title(f"Filtered Signal in Frequency - {ch_name}")
-        plt.xlabel("Frequency (Hz)")
-        plt.ylabel("Magnitude")
-        plt.legend()
-        plt.grid()
-
-        plt.tight_layout()
-
-    plt.show()
+    for win in windows[:-1]:
+        win.show()
+        win.process_events()
+    if windows:
+        windows[-1].show_blocking()
 
 
 def open_prbs_config_dialog(widget, dialog_cls):
