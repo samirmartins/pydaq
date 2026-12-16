@@ -86,7 +86,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
 
     def get_selected_channels(self):
         selected = [a.text() for a in self.channel_actions if a.isChecked()]
-        return selected if selected else [self.available_channels[0]]
+        return selected if selected else (self.available_channels[:1] if self.available_channels else [])
             
     def openFilterWindow(self):
         self.filterWindow = Digital_Filters_NIDAQ_Widget()
