@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+import fakes
 from fakes import Plant, constant
 from pydaq import get_model
 from pydaq.get_model import GetModel
@@ -121,13 +122,22 @@ def test_bad_frame_is_skipped(model, arduino, frame, message):
     assert len(obj.time_var) == 200
 
 
-@pytest.mark.parametrize("failure", ["wrong firmware", "busy port"])
-def test_failed_acquisition_does_not_raise(model, arduino, failure):
-    obj = model("arduino")
+@pytest.mark.parametrize("failure", ["wrong firmware", "busy port", "unplugged", "estimator"])
+def test_failed_acquisition_does_not_raise(model, arduino, monkeypatch, load, failure):
+    board = "nidaq" if failure == "unplugged" else "arduino"
+    obj = model(board)
     arduino.frame = b"hello\n" if failure == "wrong firmware" else None
     arduino.fail_open = failure == "busy port"
+    reads = iter([1.0] * 5)  # the board answers five times and is unplugged
+    monkeypatch.setattr(fakes.FakeTask, "read", lambda self: next(reads))
+    if failure == "estimator":
+        monkeypatch.setattr(get_model.FROLS, "fit", lambda *a, **k: 1 / 0)
     with pytest.warns(UserWarning):
-        run(obj, "arduino")
+        run(obj, board)
+    reason = {"unplugged": "not enough samples", "estimator": "division by zero"}.get(failure, "no data")
+    assert obj.final_model is None and reason in obj.identification_error
+    if failure in ("unplugged", "estimator"):  # what was collected is still saved
+        assert len(load("output.dat")) == (5 if failure == "unplugged" else 200)
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

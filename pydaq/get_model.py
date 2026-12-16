@@ -240,6 +240,7 @@ class GetModel(Base):
         self.final_model = None  
         self.theta = None        
         self.n_terms = None      
+        self.identification_error = None  # Reason why there is no model after a run
         self.terminal = self.term_map[terminal]
 
         self.out_read = []
@@ -569,7 +570,10 @@ class GetModel(Base):
         self.theta = None
         self.n_terms = None
 
+        self.identification_error = None
+
         if len(self.time_var) < 2 or not self.inp_read or not self.out_read:
+            self.identification_error = "no data was collected"
             return
 
         # Plot at the end if requested
@@ -601,7 +605,15 @@ class GetModel(Base):
             self._save_data(sliced_output, "output.dat")
             print("\n[PYDAQ] Data saved ...")
 
-        self._identify(self.inp_read[:-1], self.out_read[1:])
+        self._try_identify(self.inp_read[:-1], self.out_read[1:])
+
+    def _try_identify(self, inp, out):
+        """Identify the model; a failure is reported, since the data was already collected and saved."""
+        try:
+            self._identify(inp, out)
+        except Exception as e:
+            self.identification_error = str(e)
+            warnings.warn(f"[PYDAQ] The model could not be identified: {e}")
 
     def _identify(self, inp, out):
         """Identify a polynomial NARX model from already-aligned input/output sequences."""
@@ -632,6 +644,13 @@ class GetModel(Base):
             data_y[time_save:perc_index].reshape(-1, 1),
             data_y[perc_index:].reshape(-1, 1),
         )
+
+        max_lag = max(self.out_lag, self.inp_lag)
+        if min(len(x_train), len(x_valid)) <= max_lag:
+            raise ValueError(
+                f"not enough samples ({len(x_train)} for training and {len(x_valid)} for validation; "
+                f"both must be greater than {max_lag}, the maximum lag)"
+            )
 
         basis_function = Polynomial(degree=self.degree)
 
@@ -757,7 +776,10 @@ class GetModel(Base):
         self.theta = None
         self.n_terms = None
 
+        self.identification_error = None
+
         if len(self.time_var) < 2 or not self.inp_read or not self.out_read:
+            self.identification_error = "no data was collected"
             return
         
         # Plot at the end if requested
@@ -785,7 +807,7 @@ class GetModel(Base):
             self._save_data(self.out_read, "output.dat")
             print("\n[PYDAQ] Data saved ...")
 
-        self._identify(self.inp_read, self.out_read)
+        self._try_identify(self.inp_read, self.out_read)
 
     def show_results(self, results):
 
