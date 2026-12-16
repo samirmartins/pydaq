@@ -10,7 +10,7 @@ from ..utils import *
 from ..get_model import ESTIMATORS, GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
-from .gui_helpers import locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, update_com_ports_combo
+from .gui_helpers import locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, show_error, update_com_ports_combo
 
 
 class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
@@ -173,3 +173,5 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         if not g.error_path:
             # Calling data aquisition method
             g.get_model_arduino()
+            if g.identification_error:
+                show_error(f"The model could not be identified: {g.identification_error}.")
