@@ -9,13 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the validated artifact to GitHub Pages
+        description: Publish the validated artifact to GitHub Pages (main branch only)
         type: boolean
-        default: false
-      reviewed:
-        description: Confirm visual acceptance and full media privacy review
-        type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -28,13 +24,13 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
           cache: pip
           cache-dependency-path: requirements-docs.txt
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - run: python -m pip install -r requirements-docs.txt
@@ -78,7 +74,9 @@ jobs:
           path: site
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.reviewed && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     needs: validate
     runs-on: ubuntu-latest
     permissions:

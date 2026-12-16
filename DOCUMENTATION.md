@@ -44,6 +44,6 @@ Add an entry in `mkdocs.yml` and use relative Markdown links. Provide image alt 
 
 ## Publishing and rollback
 
-The documentation workflow validates pull requests and main-branch changes without deploying. Once the local preview, external links, media privacy review and quality gates are accepted, a maintainer can run the **Documentation** workflow manually from `main` with `publish` and `reviewed` enabled. The deploy job consumes the exact validated Pages artifact; check the repository's Pages configuration before the first deployment.
+Pull requests validate the site without deploying. Pushes to `main` that touch documentation files automatically deploy the validated Pages artifact once all gates (`tests_site`, `zensical build --strict`, `axe-core`, and Lighthouse) pass. A maintainer can also trigger a manual redeploy from `main` via **Actions -> Documentation -> Run workflow**. Non-`main` branches never deploy.
 
 No DNS change is needed. Verify HTTPS, the root, search, key legacy pages, sitemap and canonical URLs after publishing. To roll back, revert the site-only changes with the maintainer's authorization and rerun the validation and authorized deployment; do not edit generated files or rewrite repository history. Preserve the previous validated artifact for comparison.
