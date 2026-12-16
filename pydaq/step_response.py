@@ -135,8 +135,8 @@ class StepResponse(Base):
 
                 return
             # --- WARM-UP SECTION ---
-            # Send an initial command (b"0") to "wake up" the Arduino.
-            self.ser.write(b"0")
+            # Send an initial command (b"0\n") to "wake up" the Arduino.
+            self.ser.write(b"0\n")
             self.ser.reset_input_buffer()
 
             # Perform a "warm-up read". This is the call that will be slow.
