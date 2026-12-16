@@ -7,8 +7,9 @@ compatible with headless/offscreen CI environments.
 
 from __future__ import annotations
 
+import os
 import sys
-from typing import Mapping, Sequence
+from typing import Callable, Mapping, Sequence
 
 import numpy as np
 import pyqtgraph as pg
@@ -16,6 +17,23 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 # Safe cross-platform defaults (Linux, Windows, and offscreen CI)
 pg.setConfigOptions(useOpenGL=False, antialias=False)
+
+_OPEN_WINDOWS: list[QtWidgets.QWidget] = []
+
+
+def get_open_plot_windows() -> list[QtWidgets.QWidget]:
+    """Return currently tracked standalone PYDAQ plot windows."""
+    return [w for w in _OPEN_WINDOWS if w is not None and not getattr(w, "_is_closed", False)]
+
+
+def close_all_plot_windows() -> None:
+    """Close and clear all tracked standalone PYDAQ plot windows."""
+    for win in list(_OPEN_WINDOWS):
+        try:
+            win.close()
+        except RuntimeError:
+            pass
+    _OPEN_WINDOWS.clear()
 
 DEFAULT_PALETTE: tuple[str, ...] = (
     "#4EA8DE",  # sky blue
@@ -161,6 +179,10 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         fg = _THEME_STYLES[self._theme_name]["foreground"]
         self._panels[name].setLabel("left", ylabel, color=fg)
 
+    def set_panel_title(self, name: str, title: str) -> None:
+        fg = _THEME_STYLES[self._theme_name]["foreground"]
+        self._panels[name].setTitle(title or "", color=fg, size="11pt")
+
     def curve(self, curve_id: str) -> pg.PlotDataItem:
         return self._curves[curve_id]
 
@@ -248,11 +270,44 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         self.plot_widget = RealtimePlotWidget(parent=self, theme=theme)
         self.setCentralWidget(self.plot_widget)
         self._is_closed = False
+        _OPEN_WINDOWS.append(self)
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         self._is_closed = True
+        if self in _OPEN_WINDOWS:
+            _OPEN_WINDOWS.remove(self)
         self.closed.emit()
         super().closeEvent(event)
+
+    def connect_close(self, callback: Callable[[object], None]) -> None:
+        """Connect a Matplotlib-style close callback ``callback(event)`` to window close."""
+        self.closed.connect(lambda: callback(None))
+
+    def process_events(self) -> None:
+        app = QtWidgets.QApplication.instance()
+        if app is not None:
+            app.processEvents()
+
+    def show_blocking(self) -> None:
+        """Show the window and block until closed in standalone interactive scripts.
+
+        In offscreen/CI environments or when an outer Qt event loop is already
+        active (e.g., launched from PydaqGui), returns without nesting a
+        blocking exec loop.
+        """
+        self.show()
+        self.process_events()
+        if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
+            return
+        app = QtWidgets.QApplication.instance()
+        if app is None or QtCore.QAbstractEventDispatcher.instance() is None:
+            return
+        # If called from a standalone script (no outer QApplication.exec() active),
+        # run a local event loop until the user closes this window.
+        if not getattr(app, "_pydaq_gui_active", False) and not self._is_closed:
+            loop = QtCore.QEventLoop()
+            self.closed.connect(loop.quit)
+            loop.exec()
 
     def configure_standard(
         self,

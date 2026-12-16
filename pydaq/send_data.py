@@ -4,7 +4,6 @@ import warnings
 import threading
 import queue
 
-import matplotlib.pyplot as plt
 import numpy as np
 import serial
 import serial.tools.list_ports
@@ -263,7 +262,7 @@ class SendData(Base):
         if self.plot_mode == 'realtime':
             self.title = f"PYDAQ - Sending Data. {self.device}, Channels: {self.channels}"
             self._start_updatable_plot(title_str=self.title)
-            self.fig.canvas.mpl_connect('close_event', self._on_plot_close)
+            self._connect_plot_close(self._on_plot_close)
             time.sleep(0.5)
             self.plot_ready_event.set()
         else:
@@ -327,11 +326,11 @@ class SendData(Base):
                 y1_label="Sent Data",
                 channel_names=self.channels
                 )
-            plt.show(block=True)
+            self._show_final_plot()
             
         if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
-            plt.show(block=True)
+            self._show_final_plot()
 
         return
 
@@ -471,7 +470,7 @@ class SendData(Base):
         if self.plot_mode == 'realtime':
             self.title = f"PYDAQ - Sending Data. Arduino, Port: {self.com_port}"
             self._start_updatable_plot(title_str=self.title)
-            self.fig.canvas.mpl_connect('close_event', self._on_plot_close)
+            self._connect_plot_close(self._on_plot_close)
             time.sleep(0.5)
             self.plot_ready_event.set()
         else:
@@ -531,10 +530,10 @@ class SendData(Base):
                 y1_label="Sent Data",
                 channel_names=self.channels
                 )
-            plt.show(block=True)
+            self._show_final_plot()
 
         if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
-            plt.show(block=True)
+            self._show_final_plot()
 
         return

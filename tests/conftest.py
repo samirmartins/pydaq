@@ -48,6 +48,11 @@ def sandbox(request, monkeypatch, tmp_path):
     fakes.board.reset()
     yield
     plt.close("all")
+    try:
+        from pydaq.guis.realtime_plot import close_all_plot_windows
+        close_all_plot_windows()
+    except Exception:
+        pass
 
 
 @pytest.fixture(autouse=True)

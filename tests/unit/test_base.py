@@ -92,8 +92,8 @@ def test_open_serial_uses_pydaq_settings(base, arduino):
     assert arduino.timeout == 1.0 and arduino.write_timeout == 1.0
 
 
-def _labels(ax):
-    return [t.get_text() for t in ax.get_legend().get_texts()]
+def _labels(base_obj):
+    return [c.opts["name"] for c in base_obj.fig.plot_widget._curves.values()]
 
 
 def test_update_plot_without_figure_warns(base):
@@ -106,7 +106,7 @@ def test_update_plot_single_channel(base, y2, lines):
     base._start_updatable_plot("title")
     base.title = "My run"
     base._update_plot([0, 1], [1, 2], y2)
-    assert len(base.ax.lines) == lines and base.ax.get_title() == "My run"
+    assert len(base.fig.plot_widget._curves) == lines and base.fig.windowTitle() == "My run"
 
 
 def test_update_plot_multichannel_labels(base):
@@ -114,11 +114,11 @@ def test_update_plot_multichannel_labels(base):
     base.title = None
     x = {"a": [0, 1], "b": [0, 1], "c": []}
     base._update_plot(x, x, x, channel_names=["A", "B", "C"])
-    assert _labels(base.ax) == [
+    assert _labels(base) == [
         "Original Data - (A)", "Filtered Data - (A)", "Original Data - (B)", "Filtered Data - (B)",
     ]
     base._update_plot(x, x, x, y1_label="Out", y2_label="In", y2_channel_names=["D9"])
-    assert _labels(base.ax)[:2] == ["Out - (a)", "In - (D9)"]
+    assert _labels(base)[:2] == ["Out - (a)", "In - (D9)"]
 
 
 @pytest.mark.parametrize("prefs", [None, {"y": True, "x": False, "e": False, "u": True}, {"u": True}])
@@ -129,9 +129,10 @@ def test_lqr_plot_follows_preferences(base, prefs):
     data = {"ch": [1.0, 2.0]}
     base._update_plot_lqr([0, 1], data, data, data, data)
     assert list(base.ax_map) == [k for k, on in base.plot_prefs.items() if on]
-    assert all(ax.lines for ax in base.ax_map.values())
-    low, high = base.ax_map["u"].get_ylim()
-    np.testing.assert_allclose(base.ax_u_pwm.get_ylim(), (low * 51, high * 51))
+    assert all(ax.listDataItems() for ax in base.ax_map.values())
+    _, (low, high) = base.ax_map["u"].vb.viewRange()
+    _, pwm_range = base.ax_u_pwm.viewRange()
+    np.testing.assert_allclose(pwm_range, (low * 51, high * 51), rtol=1e-3, atol=1e-3)
 
 
 def test_lqr_plot_with_nothing_selected(base):

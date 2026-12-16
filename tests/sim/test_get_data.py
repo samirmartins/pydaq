@@ -163,13 +163,13 @@ def test_default_channels_of_the_controllers(tmp_path, arduino, nidaq, clock, na
 
 def test_failed_acquisition_with_end_plot_does_not_open_empty_plot(monkeypatch, arduino, nidaq, clock):
     """Failed acquisitions with plot_mode='end' must not open an empty blocking plot (B55)."""
-    import matplotlib.pyplot as plt
     import fakes
     from pydaq.get_data import GetData
+    from pydaq.guis.realtime_plot import RealtimePlotWindow
     from pydaq.step_response import StepResponse
 
     shown = []
-    monkeypatch.setattr(plt, "show", lambda *a, **k: shown.append(True))
+    monkeypatch.setattr(RealtimePlotWindow, "show_blocking", lambda self: shown.append(True))
 
     arduino.fail_open = True
     g_ard = GetData(com="COM1", ts=0.1, session_duration=0.2, save=False, plot_mode="end")
