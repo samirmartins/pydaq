@@ -92,11 +92,16 @@ def test_outputs_are_turned_off(lqr, arduino, nidaq, board, last):
 
 
 def test_bad_frame_is_skipped(lqr, arduino):
-    control = lqr("arduino")
-    arduino.bad = {10: b"x\r\n"}
+    """Bad frames are dropped, but the schedule and the trajectory keep following the clock (B54)."""
+    trajectory = np.arange(51).reshape(-1, 1) * 0.1  # the reference is the time itself
+    control = lqr("arduino", x_ref=trajectory, u_eq=np.full((51, 1), 0.4))
+    arduino.bad = {10: b"x\r\n", 12: b"1,2\r\n"}
     with pytest.warns(UserWarning, match="Data parsing error"):
         run(control, "arduino")
-    assert len(control.time_var) == 50
+    assert len(control.time_var) == 49
+    reference = np.subtract(control.state_h["A0"], control.error_h["A0"])
+    np.testing.assert_allclose(control.time_var, reference, atol=1e-6)
+    assert control.time_var[-1] == pytest.approx(5.0)
 
 
 @pytest.mark.parametrize("failure", ["wrong firmware", "busy port"])
