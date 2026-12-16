@@ -8,7 +8,7 @@ PYDAQ is a Python package with a desktop graphical interface and Python classes 
 
 ## Install in a virtual environment
 
-Use Python 3.9 or newer for the development version. A modern supported Python release such as 3.11 or 3.13 is recommended; individual dependencies may impose additional requirements.
+Use **Python 3.10 or newer** (`>=3.10`). PYDAQ is tested in CI on Python 3.10 and 3.13 across Linux and Windows; individual dependencies may impose additional requirements.
 
 ```console
 python -m venv .venv
@@ -20,13 +20,13 @@ Activate the environment (`.venv\Scripts\activate` on Windows, `source .venv/bin
 python -m pip install pydaq
 ```
 
-The [published PYDAQ 0.0.7.1 release](https://pypi.org/project/pydaq/0.0.7.1/) declares Python 3.8 or newer; the development configuration raises that minimum to 3.9. This is not a certification of every Python version or operating system. Check the published package metadata and driver requirements for your setup.
+The [published PYDAQ 0.0.7.1 release](https://pypi.org/project/pydaq/0.0.7.1/) declared Python 3.8 or newer; starting from 0.0.8, PYDAQ requires Python 3.10 or newer. Check the published package metadata and driver requirements for your setup.
 
 ## Hardware and operating systems
 
 | Workflow | Requirements |
 | --- | --- |
-| Arduino | USB/serial access, compatible board and unified firmware. Windows uploader is bundled; use the Arduino IDE for manual flashing on Linux. |
+| Arduino | USB/serial access, compatible board and unified firmware. Automated GUI uploader works on both Windows and Linux (`arduino-cli` is downloaded on demand or detected on `PATH`); manual Arduino IDE flashing is also supported. |
 | NI-DAQ | Compatible NI device and [NI-DAQmx driver](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html). Check NI's supported OS list. |
 | Simulation | No physical board for supported control simulations. A working Python/Qt environment is required for the GUI. |
 

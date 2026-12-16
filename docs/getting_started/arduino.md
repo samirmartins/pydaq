@@ -13,7 +13,7 @@ description: Connect a supported Arduino, upload the unified PYDAQ firmware, sel
 ## Prepare the device
 
 1. Verify that the operating system detects the board. If necessary, obtain the correct USB/serial driver from the board vendor.
-2. Upload the unified firmware. On Windows, use the PYDAQ uploader; on Linux, follow the manual Arduino IDE procedure in the [firmware guide](../arduino_firmware.md).
+2. Upload the unified firmware using the PYDAQ GUI uploader (**Arduino -> Firmware**, supported on both Windows and Linux with on-demand `arduino-cli` download), or follow the manual Arduino IDE procedure in the [firmware guide](../arduino_firmware.md). On Linux, make sure your user has serial port permissions (e.g., membership in the `dialout` group).
 3. Launch the PYDAQ interface and select Arduino. Select the serial port matching your board.
 4. Choose an analog input and a sampling period. For outputs, use pins supported by your board; avoid the serial RX/TX pins and choose PWM-capable pins for PWM. Do not assume all digital pins produce analog voltages.
 
