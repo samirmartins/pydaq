@@ -319,21 +319,19 @@ class GetModel(Base):
 
                     if len(values) < 6:
                         warnings.warn("[PYDAQ] Data parsing error: Incomplete universal frame received. Please ensure the correct PyDAQ firmware is running.")
-                        continue
+                    else:
+                        time_now = time.perf_counter() - st_worker
+                        sent_value = signal_to_send[k]
 
-                    time_now = time.perf_counter() - st_worker
-                    sent_value = signal_to_send[k]
-
-                    value = values[idx] * self.ard_vpb
-                    data_queue.put((time_now, sent_value, value))
-                
-                    num_cycles_performed += 1
+                        value = values[idx] * self.ard_vpb
+                        data_queue.put((time_now, sent_value, value))
+                    
+                        num_cycles_performed += 1
 
                 except (ValueError, UnicodeDecodeError):
                     warnings.warn(f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}")
-                    continue
 
-                wait_time = (st_worker + num_cycles_performed * self.ts) - time.perf_counter()
+                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
                 if wait_time > 0:
                     time.sleep(wait_time)
                 else:
@@ -552,7 +550,7 @@ class GetModel(Base):
         )
         
         # Convert Volts (ao_max/ao_min) to PWM Duty Cycle (0-255) for the unified firmware
-        sent_data_bytes = [str(int((v / 5.0) * 255)) for v in signal_finale]
+        sent_data_bytes = [str(int(np.clip((v / 5.0) * 255, 0, 255))) for v in signal_finale]
         
         self.title = f"PYDAQ - Data Collection for Model (Arduino)"
         self._orchestrate_acquisition(self._acquisition_worker_arduino, (signal_finale, sent_data_bytes))

@@ -149,3 +149,34 @@ def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino
     )
     gm.get_model_arduino()
     assert b"0\n" in raw_writes and b"0" not in raw_writes
+
+
+def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
+    """Firmware must skip D0/D1, validate pin in [2..13], constrain PWM [0..255], and Python must clamp duty (B40, B42)."""
+    from fakes import Plant
+    from pydaq.step_response import StepResponse
+    from pydaq.get_model import GetModel
+
+    sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
+    assert "for (int i = 2; i <= 13; i++)" in sketch or "for(int i = 2; i <= 13; i++)" in sketch
+    assert "pin >= 2 && pin <= 13" in sketch
+    assert "constrain(val, 0, 255)" in sketch
+
+    arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=1)
+    arduino.sent.clear()
+    sr = StepResponse(
+        com="COM1", ts=0.1, session_duration=0.2, step_time=0.1,
+        step_min=-2.0, step_max=8.0, save=False, plot_mode="no",
+    )
+    sr.step_response_arduino()
+    duties = [int(m.split(":")[1]) for m in arduino.sent if ":" in m]
+    assert duties and all(0 <= d <= 255 for d in duties) and 0 in duties and 255 in duties
+
+    arduino.sent.clear()
+    gm = GetModel(
+        com="COM1", ts=0.1, session_duration=2.0, start_save_time=0,
+        ao_min=-2.0, ao_max=8.0, save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1,
+    )
+    gm.get_model_arduino()
+    duties_gm = [int(m.split(":")[1]) for m in arduino.sent if ":" in m]
+    assert duties_gm and all(0 <= d <= 255 for d in duties_gm) and 0 in duties_gm and 255 in duties_gm

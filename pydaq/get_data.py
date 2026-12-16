@@ -392,25 +392,23 @@ class GetData(Base):
 
                     if len(values) < 6:
                         warnings.warn("[PYDAQ] Data parsing error: Incomplete universal frame received. Please ensure the correct PyDAQ firmware is running.")
-                        continue
+                    else:
+                        time_now = time.perf_counter() - st_worker
 
-                    time_now = time.perf_counter() - st_worker
+                        # Take only what interests you!
+                        ch_data = {}
+                        for ch in self.channels: 
+                            idx = int(ch.replace("A", "")) 
+                            ch_data[ch] = values[idx] * self.ard_vpb 
+                            
+                        data_queue.put((time_now, ch_data))
 
-                    # Take only what interests you!
-                    ch_data = {}
-                    for ch in self.channels: 
-                        idx = int(ch.replace("A", "")) 
-                        ch_data[ch] = values[idx] * self.ard_vpb 
-                        
-                    data_queue.put((time_now, ch_data))
-
-                    num_cycles_performed += 1
+                        num_cycles_performed += 1
 
                 except (ValueError, UnicodeDecodeError):
                     warnings.warn(f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}")
-                    continue
 
-                wait_time = (st_worker + num_cycles_performed * self.ts) - time.perf_counter()
+                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
                 if wait_time > 0:
                     time.sleep(wait_time)
                 else:

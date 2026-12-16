@@ -157,3 +157,41 @@ def test_failed_acquisition_with_end_plot_does_not_open_empty_plot(monkeypatch, 
     with pytest.warns(UserWarning):
         g_ni.get_data_nidaq()
     assert not shown
+
+
+def test_arduino_parse_error_keeps_sampling_schedule_aligned(arduino, clock):
+    """A dropped frame must still pace to (k + 1) * ts so later samples do not overrun (B54)."""
+    import warnings
+    from fakes import Plant
+    from pydaq.get_data import GetData
+    from pydaq.step_response import StepResponse
+    from pydaq.get_model import GetModel
+
+    arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=1)
+
+    arduino.bad = {4: b"bad\r\n"}
+    g = GetData(com="COM1", ts=0.1, session_duration=0.4, save=False, plot_mode="no")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        g.get_data_arduino()
+    assert not any("CANNOT trust" in str(w.message) for w in caught)
+    assert g.time_var["A0"][-1] == pytest.approx(0.4, abs=0.02)
+
+    arduino.bad = {4: b"bad\r\n"}
+    sr = StepResponse(com="COM1", ts=0.1, session_duration=0.4, save=False, plot_mode="no")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        sr.step_response_arduino()
+    assert not any("CANNOT trust" in str(w.message) for w in caught)
+    assert sr.time_var["A0"][-1] == pytest.approx(0.4, abs=0.02)
+
+    arduino.bad = {4: b"bad\r\n"}
+    gm = GetModel(
+        com="COM1", ts=0.1, session_duration=2.0, start_save_time=0,
+        save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1,
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        gm.get_model_arduino()
+    assert not any("CANNOT trust" in str(w.message) for w in caught)
+    assert gm.time_var[-1] == pytest.approx(2.0, abs=0.02)
