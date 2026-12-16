@@ -49,6 +49,8 @@ def test_parse_invalid_degree(controller):
         ("__import__('os').system('exit 1')", 3),
         ("100 if ().__class__.__base__.__subclasses__() else 0", 3),
         ("x.real + 10", 3),
+        ("x**2 + 1", 10.0),
+        ("9**9**9", 3),  # would freeze the program with integers (B61)
     ],
 )
 def test_calibration(controller, which, equation, expected):
