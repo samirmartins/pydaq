@@ -210,6 +210,7 @@ def test_control_dialogs_use_realtime_plot_widget(qtbot):
     ddc_ard.plot_data["tc"] = [0.0, 0.1]
     ddc_ard.plot_data["uc"] = [0.0, 5.0]
     ddc_ard.plot_data["yc"] = [0.0, 2.5]
+    ddc_ard._dirty = True
     ddc_ard._draw()
     assert len(ddc_ard.plot_prbs.curve("u").getData()[0]) == 2
     ddc_ard.timer.stop()
@@ -222,6 +223,7 @@ def test_control_dialogs_use_realtime_plot_widget(qtbot):
     ddc_ni.dp["rr"] = [1.0, 1.0]
     ddc_ni.dp["yt"] = [0.5, 0.9]
     ddc_ni.dp["ut"] = [2.0, 1.2]
+    ddc_ni._dirty = True
     ddc_ni.draw()
     assert len(ddc_ni.plot_ctl.curve("y").getData()[0]) == 2
     ddc_ni.timer.stop()
