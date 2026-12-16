@@ -108,7 +108,9 @@ class ExperimentWorker(QObject):
     def _wait(self,target):
         delay=target-time.perf_counter()
         if delay>0:time.sleep(delay)
-        else:self.overruns+=1
+        else:
+            self.overruns+=1
+            QThread.yieldCurrentThread()
     def _make_simulator(self):
         # Plant coefficients are already discrete-time q^-1 coefficients.
         # Do not pass them through cont2discrete: that would reinterpret the
@@ -142,7 +144,7 @@ class ExperimentWorker(QObject):
         prbs=np.asarray(g.prbs_final(cycles=self.cfg['cycles'],ao_max=span),dtype=float).reshape(-1)
         if prbs.size<self.cfg['cycles']:prbs=np.tile(prbs,int(np.ceil(self.cfg['cycles']/prbs.size)))
         prbs=np.clip(prbs[:self.cfg['cycles']]+self.cfg['v_min'],self.cfg['v_min'],self.cfg['v_max'])
-        sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter()
+        sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();last_pct=-1
         for k,requested in enumerate(prbs):
             if self.stop_event.is_set():raise RuntimeError('Experiment stopped by the user.')
             tick = time.perf_counter()
@@ -154,7 +156,10 @@ class ExperimentWorker(QObject):
                 applied, measured, raw_adc, _ = self._exchange(requested)
             elapsed = time.perf_counter() - start
             self.t_col.append(elapsed);self.u_col.append(applied);self.y_col.append(measured);self.requested.append(float(requested))
-            self.collection_sample.emit((k+1,self.cfg['cycles'],elapsed,applied,measured,time.perf_counter()-tick,self.overruns,raw_adc,self.valid_frames,self.invalid_frames,self.timeouts));self.progress.emit(int(100*(k+1)/self.cfg['cycles']));self._wait(start+(k+1)*self.cfg['Ts'])
+            self.collection_sample.emit((k+1,self.cfg['cycles'],elapsed,applied,measured,time.perf_counter()-tick,self.overruns,raw_adc,self.valid_frames,self.invalid_frames,self.timeouts))
+            pct=int(100*(k+1)/self.cfg['cycles'])
+            if pct!=last_pct:last_pct=pct;self.progress.emit(pct)
+            self._wait(start+(k+1)*self.cfg['Ts'])
         self._send_only(self.cfg['safe'])
     def _design(self):
         self._set_state('DESIGNING');self.status.emit('Aligning data and estimating the NCbT controller...');tic=time.perf_counter()
@@ -176,7 +181,7 @@ class ExperimentWorker(QObject):
         self.designed.emit((rho,len(ua),elapsed));self.status.emit('Controller estimated successfully. Starting real-time control...');return rho,controller
     def _control(self,controller):
         self._set_state('CONTROLLING');self.progress.emit(0);cycles=int(np.floor(self.cfg['control_time']/self.cfg['Ts']))+1
-        sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();next_control=self.cfg['safe']
+        sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();next_control=self.cfg['safe'];last_pct=-1
         for k in range(cycles):
             if self.stop_event.is_set():break
             tick=time.perf_counter()
@@ -190,7 +195,10 @@ class ExperimentWorker(QObject):
             raw=float(controller.update(error));next_control=float(np.clip(raw,self.cfg['u_min'],self.cfg['u_max']));elapsed=time.perf_counter()-start
             pwm_level=int(np.clip(round(255.0*applied/5.0),0,255))
             self.t_ctl.append(elapsed);self.r_ctl.append(setpoint);self.y_ctl.append(measured);self.u_ctl.append(applied);self.raw_ctl.append(raw);self.pwm_ctl.append(pwm_level)
-            sat=not np.isclose(raw,applied);self.control_sample.emit((k+1,cycles,elapsed,setpoint,measured,applied,raw,sat,self.overruns,pwm_level));self.progress.emit(int(100*(k+1)/cycles));self._wait(start+(k+1)*self.cfg['Ts'])
+            sat=not np.isclose(raw,applied);self.control_sample.emit((k+1,cycles,elapsed,setpoint,measured,applied,raw,sat,self.overruns,pwm_level))
+            pct=int(100*(k+1)/cycles)
+            if pct!=last_pct:last_pct=pct;self.progress.emit(pct)
+            self._wait(start+(k+1)*self.cfg['Ts'])
         self._send_only(self.cfg['safe'])
     @Slot()
     def run(self):
@@ -211,8 +219,8 @@ class ExperimentWorker(QObject):
 class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Window,Base):
     send_values=Signal(str,float)
     def __init__(self,*args):
-        super().__init__();self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self.worker=None;self.thread=None;self.last_result=None;self._close_requested=False;self._incoming={};self._make_plots();self._connect();self.refresh_ports();self._recalculate()
-        self.timer=QTimer(self);self.timer.timeout.connect(self._draw);self.timer.start(33)
+        super().__init__();self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self.worker=None;self.thread=None;self.last_result=None;self._close_requested=False;self._dirty=False;self._incoming={};self._make_plots();self._connect();self.refresh_ports();self._recalculate()
+        self.timer=QTimer(self);self.timer.timeout.connect(self._draw);self.timer.start(100)
     def _make_plots(self):
         self.plot_prbs = RealtimePlotWidget(parent=self, theme='dark')
         self.plot_prbs.add_panel('prbs', ylabel='Voltage (V)', xlabel='Time (s)')
@@ -273,6 +281,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         try:cfg=self._cfg()
         except Exception as exc:QMessageBox.warning(self,'Invalid configuration',str(exc));return
         for k in self.plot_data:self.plot_data[k]=[]
+        self._dirty=True
         self.worker=ExperimentWorker(cfg);self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self._state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.collection_sample.connect(self._col_sample);self.worker.control_sample.connect(self._ctl_sample);self.worker.designed.connect(self._designed);self.worker.error.connect(self._worker_error);self.worker.finished.connect(self._finished);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater)
         self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.thread.start()
     @Slot()
@@ -287,10 +296,10 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         elif state=='CONTROLLING':self.tabs.setCurrentWidget(self.tab_control)
     @Slot(object)
     def _col_sample(self,item):
-        k,n,t,u,y,cycle,over,raw_adc,valid,invalid,timeouts=item;self.label_collection_sample.setText(f'{k} / {n}');self.label_collection_u.setText(f'{u:.4f} V');self.label_collection_y.setText(f'{y:.4f} V' + (f' | ADC {raw_adc}' if raw_adc is not None else ''));self.label_cycle_time.setText(f'{cycle:.5f} s | valid {valid}, invalid {invalid}, timeout {timeouts}');self.plot_data['tc'].append(t);self.plot_data['uc'].append(u);self.plot_data['yc'].append(y)
+        k,n,t,u,y,cycle,over,raw_adc,valid,invalid,timeouts=item;self.label_collection_sample.setText(f'{k} / {n}');self.label_collection_u.setText(f'{u:.4f} V');self.label_collection_y.setText(f'{y:.4f} V' + (f' | ADC {raw_adc}' if raw_adc is not None else ''));self.label_cycle_time.setText(f'{cycle:.5f} s | valid {valid}, invalid {invalid}, timeout {timeouts}');self.plot_data['tc'].append(t);self.plot_data['uc'].append(u);self.plot_data['yc'].append(y);self._dirty=True
     @Slot(object)
     def _ctl_sample(self,item):
-        k,n,t,r,y,u,raw,sat,over,pwm_level=item;self.label_control_sample.setText(f'{k} / {n}');self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_raw_u.setText(f'{raw:.4f} V');self.label_saturation.setText('Yes' if sat else 'No');self.label_overruns.setText(str(over));self.plot_data['tt'].append(t);self.plot_data['rr'].append(r);self.plot_data['yt'].append(y);self.plot_data['ut'].append(u);self.plot_data['pwm'].append(pwm_level)
+        k,n,t,r,y,u,raw,sat,over,pwm_level=item;self.label_control_sample.setText(f'{k} / {n}');self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_raw_u.setText(f'{raw:.4f} V');self.label_saturation.setText('Yes' if sat else 'No');self.label_overruns.setText(str(over));self.plot_data['tt'].append(t);self.plot_data['rr'].append(r);self.plot_data['yt'].append(y);self.plot_data['ut'].append(u);self.plot_data['pwm'].append(pwm_level);self._dirty=True
     @Slot(object)
     def _designed(self,item):
         rho,n,elapsed=item;self.edit_rho.setText(np.array2string(rho,precision=10,separator=', '));self.label_samples_used.setText(str(n));self.label_estimation_time.setText(f'{elapsed:.5f} s');self.label_design_status.setText('Valid');self.rho=rho
@@ -311,6 +320,9 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         if self._close_requested:
             QTimer.singleShot(0,self.close)
     def _draw(self):
+        if not self._dirty:
+            return
+        self._dirty = False
         self.plot_prbs.update_curve('u', self.plot_data['tc'], self.plot_data['uc'])
         self.plot_prbs.update_curve('y', self.plot_data['tc'], self.plot_data['yc'])
         self.plot_ctl.update_curve('r', self.plot_data['tt'], self.plot_data['rr'])
