@@ -2,6 +2,7 @@
 
 import pytest
 
+import fakes
 from fakes import first_order
 from pydaq.data_driven_control import DataDrivenController, DataDrivenControl, create_default_ncbt_basis
 from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
@@ -135,6 +136,42 @@ def test_failed_start_stops_the_pid_dialog(qtbot, arduino, nidaq, no_nidaq, erro
     assert not dialog.control_running and not dialog.pushButton_startstop.isEnabled()
     dialog.go_back()
     assert not list(tmp_path.glob("*.dat"))
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_board_unplugged_during_the_pid_dialog(qtbot, monkeypatch, arduino, nidaq, errors, board):
+    """The loop stops, the output is turned off, the user is told and nothing stays open (B34, B45)."""
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    ids = ("COM1", ["D9"], ["A0"], None) if board == "arduino" else ("Dev1", ["ao0"], ["ai0"], "Diff")
+    dialog.check_board(board, *ids, False)
+    dialog.set_parameters(1, 0, 0, 0, "1", "s+1", 2.0, "V", "", "", 0.01, "", False)
+    qtbot.waitUntil(lambda: len(dialog.time_var) > 2)
+
+    def fail(*args, **kwargs):
+        raise OSError("device unplugged")
+
+    if board == "arduino":
+        monkeypatch.setattr(arduino, "write", fail)
+    else:
+        monkeypatch.setattr(fakes.FakeTask, "read", fail)
+    qtbot.waitUntil(lambda: bool(errors))
+    assert "device unplugged" in errors[0] and not dialog.control_running
+    assert not dialog.pushButton_startstop.isEnabled()
+    assert not arduino.is_open and nidaq.closed == len(nidaq.tasks)
+    assert board == "arduino" or nidaq.written[-1] == 0
+    dialog.go_back()
+    assert len(errors) == 1
+
+
+def test_pid_nidaq_closes_the_tasks_when_a_channel_fails(monkeypatch, nidaq):
+    def fail(*args, **kwargs):
+        raise OSError("invalid channel")
+
+    monkeypatch.setattr(fakes._Channels, "add_ao_voltage_chan", fail)
+    with pytest.raises(OSError, match="invalid channel"):
+        pid(2.0).pid_control_nidaq()
+    assert nidaq.closed == len(nidaq.tasks) == 2
 
 
 def test_failed_firmware_returns_false_and_guards_update_plot_arduino(arduino, clock):
