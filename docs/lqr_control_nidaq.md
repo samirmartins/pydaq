@@ -30,7 +30,7 @@ Regardless of whether a fixed setpoint or a dynamic trajectory is selected, the 
 
 ## LQR Control using Graphical User Interface (GUI)
 
-Using the GUI for LQR control is really straightforward and requires only two lines of code:
+Using the GUI for LQR control requires only two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
@@ -39,7 +39,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After this command, the graphical user interface screen will show up, where the user should select the NI-DAQ option and go to the LQR Control tab, to be able to define parameters and start the control loop.
+After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **LQR Control** tab to configure the parameters and start the control loop.
 
 ![Lqr control nidaq gui](img/lqr_control_nidaq_gui.png)
 

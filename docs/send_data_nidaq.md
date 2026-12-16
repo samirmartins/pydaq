@@ -13,8 +13,7 @@ device
 
 ## Sending Data using Graphical User Interface (GUI)
 
-Using GUI to send data is really straightforward and require only
-two lines of code:
+Using the GUI to send data requires only two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
@@ -23,8 +22,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After this command, the graphical user interface screen will show up, where the
-user should select the NI-DAQ option and go to the Send Data tab,
+After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **Send Data** tab,
 to be able to define parameters and start to send data.
 
 ![Send data nidaq gui](img/send_data_nidaq_gui.png)

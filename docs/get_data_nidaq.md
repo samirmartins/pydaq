@@ -13,8 +13,7 @@ device
 
 ## Data Acquisition using Graphical User Interface (GUI)
 
-Using GUI to acquire data is really straightforward and requires only
-two lines of code:
+Using the GUI to acquire data requires only two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
@@ -23,8 +22,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After this command, the graphical user interface screen will show up, where the
-user should select the NI-DAQ option and go to the Get Data tab,
+After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **Get Data** tab,
 to define parameters and start acquiring data.
 
 ![Get data nidaq](img/get_data_nidaq.png)
@@ -70,7 +68,7 @@ g = GetData(device=device_name,
 g.get_data_nidaq()
 ```
 
-**NOTE**: data will be saved on the desktop, by default. To change the path, the user can define "g.path = Desired path"
+**NOTE**: Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
 
 ## Presenting the acquired data
 

@@ -24,15 +24,14 @@ self.ard_ai_min = 0
 
 ## Obtaining the model using Graphical User Interface (GUI)
 
-Using GUI to estimate the model is really straighforward and
-require only two lines of code:
+Using the GUI to estimate a model requires only two lines of code:
 
 ```python
 from pydaq.pydaq_global import PydaqGui
 
 PydaqGui()
 ```
-After this command, the following screen will show up. In "Get Model"
+After running this command, the graphical user interface opens. In the **Get Model**
 screen the user is able to define parameters and start the experiment to estimate the model.
 
 ![Get model arduino](img/get_model_arduino.jpg)
@@ -119,7 +118,7 @@ g = GetModel(
 g.get_model_arduino()
 
 ```
-**NOTE**: data will be saved on desktop, by default. To change the path the user can define "g.path = Desired path".
+**NOTE**: Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
 
 If the user chooses to plot, this screen will appear:
 
