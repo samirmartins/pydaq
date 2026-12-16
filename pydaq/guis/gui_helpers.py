@@ -54,6 +54,18 @@ def locate_dat_file(parent, line_edit, caption="Search for the data file"):
         line_edit.setText(os.path.normpath(data_path))
 
 
+def list_serial_ports():
+    """Return available serial ports, filtering out Linux phantom ttyS* ('n/a') entries."""
+    ports = []
+    for port in serial.tools.list_ports.comports():
+        desc = (getattr(port, "description", "") or "").strip().lower()
+        hwid = (getattr(port, "hwid", "") or "").strip().lower()
+        if desc == "n/a" and hwid in ("", "n/a"):
+            continue
+        ports.append(port)
+    return ports
+
+
 def update_com_ports_combo(combo):
     """Refresh a combo box with the available serial ports, preserving selection.
 
@@ -62,8 +74,10 @@ def update_com_ports_combo(combo):
     selected = combo.currentData()
 
     combo.clear()
-    for port in serial.tools.list_ports.comports():
-        combo.addItem(port.description, port.device)
+    for port in list_serial_ports():
+        desc = port.description or port.device
+        label = desc if port.device in desc else f"{desc} ({port.device})"
+        combo.addItem(label, port.device)
     index_current = combo.findData(selected)
     if index_current != -1:
         combo.setCurrentIndex(index_current)

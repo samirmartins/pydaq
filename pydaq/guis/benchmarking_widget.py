@@ -10,6 +10,7 @@ import serial
 import serial.tools.list_ports
 import warnings
 
+from .gui_helpers import list_serial_ports
 from .realtime_plot import RealtimePlotWindow
 
 ard_vpb = 1
@@ -65,7 +66,7 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         self.update_com_ports()
 
     def update_com_ports(self):  
-        ports = list(serial.tools.list_ports.comports())
+        ports = list_serial_ports()
         #self.com_ports = [i.description for i in serial.tools.list_ports.comports()]
         selected = self.device_box.currentText()
         self.device_box.clear()
