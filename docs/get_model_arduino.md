@@ -127,6 +127,8 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 
 The experiment collects input/output data and reports a candidate model and validation metrics. Inspect the predicted response and validation residuals before drawing conclusions.
 
+The fit uses confirmed command and output pairs. The start threshold applies to the measured output times. A gap or late command leaves the recording available for inspection and skips the fit.
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)

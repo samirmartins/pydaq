@@ -90,6 +90,8 @@ The following recording shows the experiment:
 
 The input step and measured output are plotted against time. Inspect the transient, final value and sampling interval before estimating controller parameters.
 
+The first saved output can occur after zero. Use `input_time.dat` for the actual step instant. Automatic tuning requires a confirmed transition and regular measurements.
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)

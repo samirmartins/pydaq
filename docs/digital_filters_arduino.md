@@ -48,6 +48,8 @@ After configuring the digital filter parameters, they will be applied to the rea
 
 The filtered signal should show the intended attenuation relative to the unfiltered measurements. Confirm filter order, cutoff and sample rate before interpreting the result.
 
+Filtered and raw values share the ADC timestamps. The filter retains its own phase delay. If the scan is irregular, PYDAQ keeps the raw series and disables uniform filtering for that recording.
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)

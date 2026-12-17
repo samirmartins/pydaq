@@ -130,6 +130,8 @@ Opens the control interface and starts the Qt event loop. This blocks the script
 
 Observe the reference, measured output, tracking error and control action. Verify stability and saturation in simulation before operating a physical system.
 
+Pauses remain visible in `time.dat`. A failed reading can leave the last feedback in use without adding a measurement. Check `timing.json` for round-trip times and command confirmations. The final write has no following scan to confirm it.
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)

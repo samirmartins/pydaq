@@ -84,6 +84,8 @@ The following recording shows the experiment:
 
 The selected outputs follow the generated commands; confirm the actual signal with a measurement instrument and respect the device limits.
 
+Signal Generation writes outputs without acquiring ADC samples. It does not produce `time.dat`.
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)
