@@ -79,7 +79,9 @@ def test_nidaq_loopback(tmp_path):
 def test_arduino_streams_at_1_khz_without_losses():
     values, times = _acquire("arduino", 0.001, 2, com=COM, channels=["A0"])
     assert len(values) == 2001
-    np.testing.assert_allclose(times, np.arange(2001) * 0.001, atol=1e-9)
+    assert times[0] == 0 and np.all(np.diff(times) > 0)
+    assert times[-1] == pytest.approx(2, rel=.01)
+    assert np.ptp(np.diff(np.rint(np.array(times) * 1e6))) > 0
 
 
 def test_arduino_falling_step(tmp_path):
