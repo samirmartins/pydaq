@@ -57,10 +57,14 @@ def test_excitation_is_the_prbs(model, arduino, nidaq, board):
     run(obj, board)
     prbs = Signal(obj.prbs_bits, obj.prbs_seed, obj.var_tb).prbs_final(201, 4)
     if board == "arduino":
-        sent = [m for m in arduino.sent if ":" in m]
-        assert sent == [f"9:{int(v / 5 * 255)}" for v in prbs] + ["9:0"]
+        # Transition-based writes (S: stream + pin:val on PRBS transitions + final 9:0)
+        sent_pins = [m for m in arduino.sent if ":" in m and not m.startswith("S:")]
+        assert sent_pins[0] == f"9:{int(prbs[0] / 5 * 255)}"
+        assert sent_pins[-1] == "9:0"
+        np.testing.assert_allclose(obj.inp_read, prbs)
     else:
-        assert nidaq.written == [0, *prbs, 0]
+        np.testing.assert_allclose(nidaq.written[0], prbs)
+        assert nidaq.written[-1] == 0.0
 
 
 @pytest.mark.parametrize(
@@ -110,26 +114,32 @@ def test_gui_channel_lists_take_precedence(model, arduino):
     obj.input_channels, obj.output_channels = ["A0"], ["D9"]
     obj.channels, obj.ao_channels = ["A5"], ["D3"]
     run(obj, "arduino")
-    assert arduino.sent[2].startswith("9:")
+    pin_cmds = [m for m in arduino.sent if ":" in m and not m.startswith("S:")]
+    assert pin_cmds and pin_cmds[0].startswith("9:")
 
 
-@pytest.mark.parametrize("frame, message", [(b"1,2\r\n", "Incomplete"), (b"a\r\n", "Invalid")])
-def test_bad_frame_is_skipped(model, arduino, frame, message):
+def test_bad_frame_is_skipped(model, arduino):
+    from pydaq.utils.arduino_protocol import build_binary_frame, channels_to_mask
+
     obj = model("arduino")
-    arduino.bad = {20: frame}
-    with pytest.warns(UserWarning, match=message):
+    bad_frame = bytearray(build_binary_frame(channels_to_mask([0]), seq=10, counts=[512]))
+    bad_frame[-1] ^= 0xFF
+    arduino.bad = {10: bytes(bad_frame)}
+    with pytest.warns(UserWarning, match="checksum"):
         run(obj, "arduino")
-    assert len(obj.time_var) == 200
+    assert len(obj.time_var) == 201
 
 
 @pytest.mark.parametrize("failure", ["wrong firmware", "busy port", "unplugged", "estimator"])
-def test_failed_acquisition_does_not_raise(model, arduino, monkeypatch, load, failure):
+def test_failed_acquisition_does_not_raise(model, arduino, nidaq, monkeypatch, load, failure):
     board = "nidaq" if failure == "unplugged" else "arduino"
     obj = model(board)
     arduino.frame = b"hello\n" if failure == "wrong firmware" else None
     arduino.fail_open = failure == "busy port"
-    reads = iter([1.0] * 5)  # the board answers five times and is unplugged
-    monkeypatch.setattr(fakes.FakeTask, "read", lambda self: next(reads))
+    if failure == "unplugged":
+        nidaq.ao_hw_timed = False
+        reads = iter([1.0] * 5)  # the board answers five times and is unplugged
+        monkeypatch.setattr(fakes.FakeTask, "read", lambda self, *a, **k: next(reads))
     if failure == "estimator":
         monkeypatch.setattr(get_model.FROLS, "fit", lambda *a, **k: 1 / 0)
     with pytest.warns(UserWarning):
@@ -162,7 +172,16 @@ def test_prbs_uses_ao_min(model, nidaq):
     """PRBS excitation must oscillate between ao_min and ao_max, never 0 when ao_min > 0 (B51)."""
     obj = model("nidaq", ao_min=1.0, ao_max=4.0)
     run(obj, "nidaq")
-    assert set(nidaq.written[:-1]) == {1.0, 4.0}
+    assert set(np.asarray(nidaq.written[0]).tolist()) == {1.0, 4.0}
+
+
+def test_nidaq_usb6008_fallback_identifies_plant(model, nidaq):
+    """On USB-6008 (ao_hw_timed=False), GetModel falls back and still identifies the plant."""
+    nidaq.ao_hw_timed = False
+    obj = model("nidaq", plot_mode="no")
+    run(obj, "nidaq")
+    theta = parameters(obj)
+    assert theta[1001] == pytest.approx(A, abs=0.02) and theta[2001] == pytest.approx(B, abs=0.02)
 
 
 def test_custom_estimator_is_not_overwritten_when_ext_lsq_true(model):
