@@ -211,14 +211,6 @@ class Workbench(C.QObject):
         super().__init__(window)
         self.body = W.QWidget()
         self.window = window
-        old = window.takeCentralWidget()
-        old.setParent(window)
-        old.hide()
-        window.menuBar().hide()
-        window.statusBar().hide()
-        window.setStyleSheet("")
-        window.setMinimumSize(0, 0)
-        window.setMaximumSize(16777215, 16777215)
         window.setCentralWidget(self.body)
         window.resize(1360, 800)
         self.body.setStyleSheet(STYLE)
@@ -228,10 +220,9 @@ class Workbench(C.QObject):
         rail = W.QFrame(objectName="rail")
         nav = W.QVBoxLayout(rail)
         nav.setContentsMargins(14, 16, 14, 16)
-        logo = W.QPushButton(window.logo.icon(), "")
+        logo = window.logo
         logo.setIconSize(C.QSize(142, 54))
         logo.setAccessibleName("PYDAQ website")
-        logo.clicked.connect(window.open_pydaq_website)
         nav.addWidget(logo)
         self.buttons = W.QButtonGroup(self)
         group = None
@@ -347,6 +338,7 @@ class Workbench(C.QObject):
             scroll.setWidget(experiment(form, op.key))
         else:
             scroll.setWidget(control_form(form, op.key, form is getattr(self.window, op.forms[1])))
+            form.show()
         self.forms.addWidget(scroll)
         for control in [form.device_combo] + scroll.findChildren(W.QWidget):
             if isinstance(control, W.QComboBox):

@@ -7,7 +7,6 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QFileDialog, QLineEdit, QMenu
 from scipy import signal
 
-from .presentation import workbench_enabled
 from .error_window_gui import Error_window
 from .realtime_plot import RealtimePlotWindow
 
@@ -85,7 +84,7 @@ def update_com_ports_combo(combo):
 def restore_device(combo, selected):
     """Keep a hardware selection by ID, including across repeated refreshes."""
     index_current = combo.findData(selected)
-    if index_current != -1 or (workbench_enabled() and (selected is not None or combo.property("selectionLost"))):
+    if index_current != -1 or ((selected is not None or combo.property("selectionLost"))):
         combo.setProperty("selectionLost", index_current == -1)
         combo.setCurrentIndex(index_current)
 
@@ -104,7 +103,7 @@ def populate_nidaq_info(widget, nidaq_available, nidaqmx_module):
         for device in widget.local_system.devices:
             widget.device_names.append(device.name)
             widget.device_categories.append(device.product_category)
-            label = f"{device.product_type} ({device.name})" if workbench_enabled() else device.product_type
+            label = f"{device.product_type} ({device.name})"
             widget.device_type.append(label)
     except (OSError, Exception):
         widget.device_names = []
@@ -118,14 +117,14 @@ def reload_nidaq_devices(widget):
     index = combo.currentIndex()
     selected = widget.device_names[index] if index >= 0 else None
     checked = {}
-    if workbench_enabled() and selected:
+    if selected:
         for attr in ("channel_actions", "ai_actions", "ao_actions"):
             checked[attr] = {a.text() for a in getattr(widget, attr, ()) if a.isChecked()}
     widget._nidaq_info()
     widget.device_combo.currentIndexChanged.disconnect(widget.update_channels)
     widget.device_combo.clear()
     combo.addItems(widget.device_type)
-    if workbench_enabled() and (selected is not None or combo.property("selectionLost")):
+    if (selected is not None or combo.property("selectionLost")):
         found = selected in widget.device_names
         combo.setProperty("selectionLost", not found)
         combo.setCurrentIndex(widget.device_names.index(selected) if found else -1)
