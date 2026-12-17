@@ -149,3 +149,15 @@ def test_brand_assets():
     for variant, filename in [('light', 'logo.png'), ('dark', 'logo-dark.png')]:
         source = ROOT / 'logo/png' / f'symbol-{variant}.png'
         assert (DOCS / 'img' / filename).read_bytes() == source.read_bytes(), filename
+
+
+def test_bancada_previews():
+    readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+    assert 'docs/img/pydaq_overview.gif' in readme
+    assert (DOCS / 'img/pydaq_overview.gif').read_bytes() != (DOCS / 'img/new_gif.gif').read_bytes()
+    for path in DOCS.glob('*.md'):
+        _, soup = page(path)
+        for video in soup.select('video'):
+            assert 'illustrative' in video['aria-label'].lower(), path
+            assert video.has_attr('controls') and video.get('preload') == 'none', path
+            assert video.select_one('source')['src'] == video.parent.select_one('a')['href'], path
