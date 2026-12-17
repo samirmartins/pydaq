@@ -7,6 +7,7 @@ from .realtime_plot import RealtimePlotWidget
 from pydaq.utils.base import NIDAQ_AVAILABLE,is_nidaq_available,nidaqmx,TerminalConfiguration
 from pydaq.utils.signals import Signal as PydaqSignal
 from pydaq.utils.streaming import GrowableChannelBuffer
+from pydaq.utils.timing import precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_nidaq_window_dialog import Ui_Dialog_Plot_Data_Driven_NIDAQ_Window
 SAFE=0.0
@@ -40,7 +41,8 @@ class Worker(QObject):
   if not np.isfinite(value):raise FloatingPointError('The simulated plant produced a non-finite output.')
   return value
  def wait(self,t):
-  d=t-time.perf_counter();self.stop.wait(d) if d>0 else setattr(self,'over',self.over+1)
+  if t > time.perf_counter():precise_sleep_until(t, stop_event=self.stop)
+  else:self.over+=1
  @Slot()
  def run(self):
   ao=ai=None;rho=None

@@ -7,6 +7,7 @@ import numpy as np
 import scipy.signal as signal
 import ast
 
+from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll
 from pydaq.utils.base import Base, nidaqmx
 
 
@@ -614,43 +615,37 @@ class DataDrivenControl(Base):
             self.control_running = False
             return False
 
+        self._parser = BinaryFrameParser(
+            vref=self.ard_ao_max - self.ard_ao_min,
+            adc_max=(2**self.arduino_ai_bits) - 1,
+        )
         self.ser.reset_input_buffer()
-
-        try:
-            _ = self.ser.readline()
-        except Exception:
-            pass
 
         self.title = f"PYDAQ - Data-Driven Control (Arduino), Port: {self.com_port}"
         return True
 
     def update_plot_arduino(self):
         """
-        Read Arduino data, compute one data-driven control sample, send PWM,
-        and return values for plotting.
+        Read Arduino data via v2 binary poll, compute one data-driven control sample,
+        send PWM, and return values for plotting.
         """
         if not hasattr(self, "ser") or not self.ser.is_open:
             return (0.0, 0.0, self.setpoint, 0.0)
 
+        idx = int(self.channels[0].replace("A", ""))
+        parser = getattr(self, "_parser", None)
+        if parser is None:
+            parser = BinaryFrameParser()
+            self._parser = parser
+
         try:
-            self.ser.reset_input_buffer()
-            self.ser.readline()
-
-            raw = self.ser.readline()
-            values = list(map(int, raw.decode("utf-8").strip().split(",")))
-
-            if len(values) < 6:
-                raise ValueError(
-                    "[PYDAQ] Data parsing error: incomplete universal frame received. "
-                    "Please ensure the correct PyDAQ firmware is running."
-                )
-
+            self.ser.write(encode_poll([idx]))
+            raw = self.ser.read(8)
+            frames = parser.feed(raw)
+            if frames:
+                self.feedback_value = frames[-1][1][idx]
         except Exception:
-            values = None
-
-        if values is not None:
-            idx = int(self.channels[0].replace("A", ""))
-            self.feedback_value = values[idx] * self.ard_vpb
+            pass
 
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)
 
@@ -704,6 +699,8 @@ class DataDrivenControl(Base):
             min_val=0.0,
             max_val=5.0
         )
+        self.task_ai.start()
+        self.task_ao.start()
 
         self.feedback_value = 0.0
         self.feedback_calibrated = 0.0
