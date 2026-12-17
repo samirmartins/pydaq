@@ -37,11 +37,15 @@ def test_arduino_acquisition(get_arduino, load, mode):
 
 def test_bad_frame_is_skipped(get_arduino, arduino):
     """Corrupted binary frame is rejected by checksum and parser resyncs cleanly."""
-    from pydaq.utils.arduino_protocol import build_binary_frame, channels_to_mask
+    build = arduino._make_v2_frame
 
-    corrupted = bytearray(build_binary_frame(channels_to_mask([0, 2]), seq=1, counts=[512, 200]))
-    corrupted[-1] ^= 0xFF
-    arduino.bad = {3: bytes(corrupted)}  # read 1=handshake, 2=frame0, 3=corrupted frame1
+    def corrupt(mask):
+        frame = bytearray(build(mask))
+        if arduino._seq == 2:
+            frame[-1] ^= 0xff
+        return frame
+
+    arduino._make_v2_frame = corrupt
     with pytest.warns(UserWarning, match="checksum"):
         get_arduino.get_data_arduino()
     np.testing.assert_allclose(get_arduino.time_var["A0"], np.delete(np.arange(11), 1) * 0.1)
@@ -288,3 +292,15 @@ def test_arduino_parse_error_keeps_sampling_schedule_aligned(arduino, clock):
         gm.get_model_arduino()
     assert not any("CANNOT trust" in str(w.message) for w in caught)
     assert gm.time_var[-1] == pytest.approx(2.0, abs=0.02)
+
+
+def test_measured_adc_times_with_jitter_and_loss(get_arduino, arduino, load):
+    data = get_arduino
+    data.ts, data.session_duration = .0010004, .0031
+    data.channels = ["A2", "A0"]
+    arduino.lost = [2]
+    arduino.jitter = {1: 8, 3: 12}
+    with pytest.warns(UserWarning, match="dropped"):
+        data.get_data_arduino([.5, .5])
+    np.testing.assert_array_equal(load("time.dat"), [[.000060, 0], [.001068, .001008], [.003072, .003012]])
+    assert not data.timing.valid and not any(data.data_filtered.values())

@@ -261,6 +261,9 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
     is_fir = widget.filter == "FIR"
     if getdata_obj is not None and isinstance(getattr(getdata_obj, "time_var", None), dict) and any(getdata_obj.time_var.values()):
         ch_list = list(getdata_obj.channels)
+        if getattr(getdata_obj, "timing", None) and not getdata_obj.timing.valid:
+            show_error("Irregular sampling. Repeat acquisition before frequency analysis.")
+            return
         x = np.column_stack([np.asarray(getdata_obj.time_var[ch], dtype=float) for ch in ch_list])
         y2 = np.column_stack([np.asarray(getdata_obj.data[ch], dtype=float) for ch in ch_list])
         y = np.column_stack([np.asarray(getdata_obj.data_filtered[ch], dtype=float) for ch in ch_list])
@@ -282,7 +285,11 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
         y2 = y2.reshape(-1, 1)
 
     num_channels = y2.shape[1]
-    ts = x[1, 0] - x[0, 0]
+    intervals = np.diff(x, axis=0)
+    ts = float(np.median(intervals))
+    if ts <= 0 or not np.all(np.abs(intervals - ts) <= max(16e-6, .1 * ts)):
+        show_error("Irregular sampling. Repeat acquisition before frequency analysis.")
+        return
     fs = 1 / ts
 
     if is_fir:
