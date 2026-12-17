@@ -396,3 +396,37 @@ def test_ncbt_summary_tracks_invalid_and_repaired_coefficients(desk, board):
         assert not desk.actions.isEnabled()
         item.setText(original)
         assert desk.actions.isEnabled()
+
+
+def test_lqr_summary_distinguishes_free_and_pwm_simulation(desk):
+    desk.buttons.button(5).click()
+    f = desk.form
+    f.yes_simulate_radio.click()
+    f.Free_radio.click()
+    assert "Free output" in desk.summary.text()
+    f.Arduino_PWM_radio.click()
+    assert "PWM (0–5 V)" in desk.summary.text()
+    f.no_simulate_radio.click()
+    assert "PWM (0–5 V)" not in desk.summary.text()
+
+
+def test_lqr_file_review_uses_selected_dimensions_without_applying(qtbot, tmp_path):
+    from pydaq.guis.lqr_reference_widget import Select_LQR_Reference_Widget
+
+    editor = Select_LQR_Reference_Widget(2, 1)
+    qtbot.addWidget(editor)
+    editor.tabWidget_refs.setCurrentIndex(1)
+    states = tmp_path / "states.dat"
+    inputs = tmp_path / "inputs.dat"
+    editor.path_x_ref.setText(str(states))
+    with qtbot.assertNotEmitted(editor.dataEntered):
+        for data, expected in [("1 2", "Fixed"), ("1", "expected 2"), ("1 2\n3 4", "2 rows")]:
+            states.write_text(data)
+            editor.path_x_ref.editingFinished.emit()
+            assert expected in editor.context.text()
+        inputs.write_text("1\n2\n3")
+        editor.path_u_eq.setText(str(inputs))
+        editor.path_u_eq.editingFinished.emit()
+        assert "Different trajectory lengths" in editor.context.text()
+        editor.tabWidget_refs.setCurrentIndex(0)
+        assert "Different trajectory lengths" not in editor.context.text()
