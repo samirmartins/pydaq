@@ -26,7 +26,7 @@
 #include <Arduino.h>
 
 static const uint8_t ANALOG_PINS[6] = {A0, A1, A2, A3, A4, A5};
-static const uint8_t CMD_BUF_SIZE = 64;
+static const uint8_t CMD_BUF_SIZE = 128; // fits a command with the 12 output pins
 
 static char cmdBuf[CMD_BUF_SIZE];
 static uint8_t cmdLen = 0;
@@ -199,9 +199,12 @@ void loop() {
     uint32_t now = micros();
     if ((int32_t)(now - nextTick) >= 0) {
       nextTick += periodUs;
-      // Prevent runaway catch-up burst if host paused or periodUs is very small
-      if ((int32_t)(now - nextTick) > (int32_t)(periodUs * 2)) {
-        nextTick = now + periodUs;
+      // Too late to catch up: skip samples, but count them so the PC knows they are missing
+      int32_t late = (int32_t)(now - nextTick);
+      if (late > (int32_t)(periodUs * 2)) {
+        uint32_t skipped = (uint32_t)late / periodUs;
+        nextTick += skipped * periodUs;
+        seq += skipped;
       }
       sendBinaryFrame(streamMask);
     }

@@ -1,3 +1,4 @@
+import re
 import importlib.resources
 import os
 import shutil
@@ -352,3 +353,18 @@ def test_fake_task_hardware_timed_chunks_and_usb6008_fallback(nidaq):
         with pytest.raises(DaqError):
             ao_task.timing.cfg_samp_clk_timing(rate=1000.0, sample_mode=AcquisitionType.FINITE, samps_per_chan=100)
 
+
+def _sketch():
+    return (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
+
+
+def test_firmware_counts_the_samples_it_had_to_skip():
+    """Otherwise a board that cannot follow the rate would look perfect and time.dat would be compressed."""
+    loop = _sketch().split("void loop()")[1]
+    assert "seq += skipped" in loop
+
+
+def test_firmware_accepts_a_command_for_every_pin():
+    longest = "P:63|" + ",".join(f"{pin}:255" for pin in range(2, 14))
+    size = int(re.search(r"CMD_BUF_SIZE = (\d+)", _sketch()).group(1))
+    assert len(longest) < size <= 255  # the length is kept in a uint8_t
