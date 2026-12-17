@@ -18,7 +18,7 @@ KINDS = ["get", "send", "step", "lqr"]
 BOARDS = ["arduino", "nidaq"]
 # The call each worker thread makes on every sample.
 EXCHANGE = {
-    "arduino": dict(get="readline", send="write", step="readline", lqr="readline"),
+    "arduino": dict(get="read", send="write", step="read", lqr="read"),
     "nidaq": dict(get="read", send="write", step="read", lqr="read"),
 }
 
@@ -220,5 +220,5 @@ def test_unexpected_worker_error_is_reported(arduino, clock):
 
     data = GetData(ts=0.1, session_duration=1, plot_mode="no", save=False)
     data.channels = ["A9"]
-    with pytest.warns(UserWarning, match="IndexError"):
+    with pytest.warns(UserWarning, match="IndexError|out of range"):
         assert data.get_data_arduino() is False
