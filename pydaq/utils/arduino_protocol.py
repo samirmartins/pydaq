@@ -118,21 +118,29 @@ def encode_start_stream(period_us: int, channels: Sequence[int | str]) -> bytes:
     return f"S:{period},{mask}\n".encode("ascii")
 
 
-def min_stream_period_us(n_channels: int) -> int:
-    """Shortest stream period the board can keep without skipping samples."""
-    send_us = (6 + 2 * n_channels) * 10 * 1e6 / BAUD_RATE_V2  # 8N1: 10 bits per byte
-    return math.ceil(STREAM_MARGIN * max(send_us, n_channels * ADC_READ_US))
+def min_stream_period_us(n_channels, profile="acquisition", board="UNO"):
+    """Conservative admission floors. A local check can require a slower rate."""
+    if not 1 <= n_channels <= 6:
+        raise ValueError("Expected 1 to 6 Arduino channels")
+    wire_us = measurement_size(n_channels) * 10 * 1e6 / BAUD_RATE_V2
+    minimum = math.ceil(STREAM_MARGIN * max(wire_us, n_channels * ADC_READ_US))
+    if board == "UNO":
+        minimum = max(minimum, (900, 1000, 1100, 1200, 1350, 1500)[n_channels - 1])
+    else:
+        minimum = max(minimum, math.ceil(2 * wire_us))
+    return minimum + {"acquisition": 0, "step": 50, "prbs": 100}[profile]
 
 
-def stream_period_us(ts: float, n_channels: int) -> int:
-    """Return the period, in whole microseconds, that the board runs for ``ts``."""
+def stream_period_us(ts, n_channels, profile="acquisition", board="UNO"):
     period = int(round(ts * 1e6))
-    minimum = min_stream_period_us(n_channels)
+    minimum = min_stream_period_us(n_channels, profile, board)
     if period < minimum:
         raise ValueError(
             f"[PYDAQ] ts = {ts:g} s is too short for {n_channels} Arduino channel(s): "
-            f"use ts >= {minimum * 1e-6:g} s, or the board skips samples."
+            f"use ts >= {minimum * 1e-6:g} s (at most {1e6/minimum:.2f} Hz)."
         )
+    if period >= 2**30:
+        raise ValueError("Arduino stream period exceeds timer range")
     return period
 
 

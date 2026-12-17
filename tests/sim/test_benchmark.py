@@ -62,7 +62,7 @@ def test_the_inputs_chosen_are_the_inputs_measured(widget, qtbot, arduino, nidaq
     widget.inputs.setValue(2)
     run(widget, qtbot)
     if isinstance(widget, benchmarking_widget.BenchmarkingWidget):
-        assert any(cmd.startswith("P:3|9:0") for cmd in arduino.sent)
+        assert any(cmd.startswith("P:3,0|9:0") for cmd in arduino.sent)
         assert "A0, A1" in widget.value_beench.toPlainText()
     else:
         assert nidaq.tasks[0].ai_channels.names == ["Dev1/ai0", "Dev1/ai1"]

@@ -239,7 +239,7 @@ def test_stream_period_is_the_whole_microseconds_the_board_counts():
 
 @pytest.mark.parametrize("n_channels", range(1, 7))
 def test_minimum_period_leaves_time_to_send_each_frame(n_channels):
-    send_us = (6 + 2 * n_channels) * 10 / BAUD_RATE_V2 * 1e6  # 8N1: 10 bits per byte
+    send_us = (22 + 4 * n_channels) * 10 / BAUD_RATE_V2 * 1e6  # 8N1: 10 bits per byte
     assert min_stream_period_us(n_channels) > send_us
 
 
@@ -276,3 +276,9 @@ def test_board_clock_is_independent_of_sequence_and_transport():
     assert parser.rejected == 2
     parser = MeasurementParser(123, [0, 2])
     assert [f.seq for f in parser.feed(packet(65535, 4) + packet(0, 100))] == [65535, 65536]
+
+
+@pytest.mark.parametrize("n,us", [(1, 240), (2, 300), (3, 360), (4, 420), (5, 480), (6, 540), (6, 600), (6, 1000)])
+def test_refuse_unsustainable_frame_rates(n, us):
+    with pytest.raises(ValueError, match="Hz"):
+        stream_period_us(us / 1e6, n)

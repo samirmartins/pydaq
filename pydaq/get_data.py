@@ -219,6 +219,7 @@ class GetData(Base):
                 adc_max=(2**self.arduino_ai_bits) - 1,
             )
 
+            stream_period_us(self.ts, len(self.channels), "acquisition", parser.board)
             frame_len = parser.size
             self.ser.reset_input_buffer()
             self.ser.write(encode_start_stream(period_us, ch_indices))

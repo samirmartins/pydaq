@@ -21,13 +21,13 @@ def test_arduino_stream_starts_at_what_the_serial_link_carries(arduino):
     period = min_stream_period_us(2)
     assert f"S:{period},3" in arduino.sent
     assert result.stream.ts == pytest.approx(period * 1e-6)
-    assert result.stream.limit == "serial link"
+    assert result.stream.limit == "timed stream"
     assert result.inputs == ("A0", "A1") and result.output == "D9"
 
 
 def test_arduino_control_reads_the_inputs_and_writes_zero(arduino):
     result = run_arduino(n_inputs=2)
-    assert "P:3|9:0" in arduino.sent
+    assert "P:3,0|9:0" in arduino.sent
     assert result.control.ts is not None and result.control.checks[-1].ok
     assert not arduino.is_open
 
@@ -59,8 +59,9 @@ def test_busy_port_is_reported(arduino):
 
 
 def test_arduino_that_is_still_booting_is_waited_for(arduino, monkeypatch):
-    answers = iter([b""] * 4 + [b"PYDAQ2.1\r\n"])
-    monkeypatch.setattr(arduino, "readline", lambda: next(answers))
+    write = arduino.write
+    pending = iter([True] * 4)
+    monkeypatch.setattr(arduino, "write", lambda cmd: None if cmd == b"V\n" and next(pending, False) else write(cmd))
     assert run_arduino().stream.ts is not None
 
 
@@ -179,3 +180,9 @@ def test_nidaq_control_runs_the_control_law_on_every_reading(nidaq, loads):
     result = run_nidaq()
     cycles = result.control.round_trip.cycles + sum(check.cycles for check in result.control.checks)
     assert len(loads) == cycles and loads[0] == [2.5]
+
+
+def test_benchmark_rejects_slow_board_even_if_usb_is_fast(arduino):
+    arduino.jitter = {k: min(k, 200) * 200 for k in range(1, 65536)}
+    check = run_arduino().stream.checks[0]
+    assert not check.ok and check.measured_hz < check.rate_hz

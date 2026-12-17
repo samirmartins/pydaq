@@ -141,9 +141,10 @@ class StepResponse(Base):
                 return
 
             fs = 1.0 / self.ts
-            period_us = stream_period_us(self.ts, len(channels))
+            period_us = stream_period_us(self.ts, len(channels), "step")
             ch_indices = [int(ch.replace("A", "")) for ch in channels]
             parser = self._board_time(channels, period_us)
+            stream_period_us(self.ts, len(channels), "step", parser.board)
             frame_len = parser.size
 
             after_step = np.arange(self.cycles, dtype=np.float64) * period_us >= float(self.step_time) * 1e6
@@ -330,7 +331,7 @@ class StepResponse(Base):
             raise ValueError("[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO).")
         if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
             raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
-        stream_period_us(self.ts, len(self.channels))
+        stream_period_us(self.ts, len(self.channels), "step")
 
         self._run_step_session(
             self._step_response_worker_arduino,
