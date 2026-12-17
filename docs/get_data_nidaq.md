@@ -25,7 +25,7 @@ PydaqGui()
 After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **Get Data** tab,
 to define parameters and start acquiring data.
 
-![Get data nidaq](img/get_data_nidaq.png)
+![Get data NI-DAQ — interface preview](img/get_data_nidaq.png)
 
 The user is now able to select the desired device, channel, terminal configuration
 (Differential, RSE and NRSE), sample period and session duration. Also,
@@ -89,7 +89,7 @@ Data will also be saved as depicted as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_nidaq.png" aria-label="Data acquisition with NI-DAQ — recorded demonstration"><source src="/img/getdata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with NI-DAQ — recorded demonstration. <a href="/img/getdata_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_nidaq.png" aria-label="Data acquisition with NI-DAQ — illustrative walkthrough"><source src="/img/getdata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with NI-DAQ — illustrative walkthrough. <a href="/img/getdata_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
