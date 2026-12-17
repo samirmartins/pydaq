@@ -78,3 +78,16 @@ def test_nidaq_benchmark_aborts_without_channel_and_closes_task_on_error(qtbot, 
     monkeypatch.setattr(benchmarking_widget.nidaqmx, "Task", failing_chan_task)
     window.inicialize_benchmarking(period_s=[0.05], duration_s=0.1)
     assert len(nidaq.tasks) == 1 and nidaq.closed == 1
+
+
+def test_benchmark_async_qthread_runs_and_cancels_cleanly(widget, qtbot):
+    """Benchmarking widgets must run asynchronously in QThread and stop cleanly on close."""
+    widget.start_benchmark_async(period_s=[0.02], duration_s=0.15, allowed_delay_percent=100)
+    assert not widget.start_button.isEnabled()
+    qtbot.waitUntil(widget.start_button.isEnabled, timeout=5000)
+    assert "Target Ts: 0.02000 s" in widget.value_beench.toPlainText()
+
+    # Start a long run and cancel immediately via stop_benchmark/close_window
+    widget.start_benchmark_async(period_s=[0.05], duration_s=10.0, allowed_delay_percent=100)
+    widget.close_window()
+    assert not widget._worker.isRunning()

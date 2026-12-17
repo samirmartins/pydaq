@@ -1,8 +1,9 @@
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtWidgets import QWidget, QApplication
 from pydaq.uis.ui_PyDAQ_Benchmarking import Ui_Form
-from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QIcon
 from pydaq.utils.base import is_nidaq_available, TerminalConfiguration, nidaqmx, System
+import threading
 import numpy as np
 import pyqtgraph as pg
 import time
@@ -14,6 +15,22 @@ from .gui_helpers import list_serial_ports
 from .realtime_plot import RealtimePlotWindow
 
 ard_vpb = 1
+
+
+class _BenchmarkThread(QThread):
+    """Background worker running a benchmark callable without freezing the GUI."""
+
+    log_line = Signal(str)
+    finished_results = Signal(object)
+
+    def __init__(self, run_fn, stop_event, parent=None):
+        super().__init__(parent)
+        self._run_fn = run_fn
+        self._stop_event = stop_event
+
+    def run(self):
+        results = self._run_fn(self._stop_event, self.log_line.emit)
+        self.finished_results.emit(results)
 
 
 def _show_benchmark_plot(title, ts_values, avg_values, jitter_values):
@@ -61,8 +78,10 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         self.setWindowTitle("Arduino Benchmarking")
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.close_button.released.connect(self.close_window)
-        self.start_button.released.connect(self.inicialize_benchmarking)
+        self.start_button.released.connect(self.start_benchmark_async)
         self.reload_devices.released.connect(self.update_com_ports)
+        self._worker = None
+        self._stop_event = threading.Event()
         self.update_com_ports()
 
     def update_com_ports(self):  
@@ -80,19 +99,55 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         if index_current != -1:
             self.device_box.setCurrentIndex(index_current)
 
+    def stop_benchmark(self):
+        self._stop_event.set()
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.wait(3000)
+
     def close_window(self):
+        self.stop_benchmark()
         self.close()
 
-    def inicialize_benchmarking(self, period_s=[1, 0.5, 0.2, 0.1, 0.01, 0.001, 0.0001, 0.00001], duration_s=5.0, allowed_delay_percent=25.0):
+    def closeEvent(self, event):
+        self.stop_benchmark()
+        super().closeEvent(event)
+
+    def start_benchmark_async(self, period_s=None, duration_s=5.0, allowed_delay_percent=25.0):
+        if self._worker is not None and self._worker.isRunning():
+            return
+        periods = [1, 0.5, 0.2, 0.1, 0.01, 0.001, 0.0001, 0.00001] if period_s is None else list(period_s)
+        self._stop_event = threading.Event()
+        self.start_button.setEnabled(False)
+        self._worker = _BenchmarkThread(
+            lambda stop_ev, emit_log: self._run_arduino_benchmark(
+                periods, duration_s, allowed_delay_percent, stop_ev, emit_log
+            ),
+            self._stop_event,
+            parent=self,
+        )
+        self._worker.log_line.connect(self.value_beench.appendPlainText)
+        self._worker.finished_results.connect(self._on_benchmark_finished)
+        self._worker.start()
+
+    def _on_benchmark_finished(self, results):
+        self.start_button.setEnabled(True)
+        if results and not self._stop_event.is_set():
+            _show_benchmark_plot(
+                "Benchmarking Ts vs Measured Avg Ts",
+                [r[0] for r in results],
+                [r[1] for r in results],
+                [r[2] for r in results],
+            )
+
+    def _run_arduino_benchmark(self, period_s, duration_s, allowed_delay_percent, stop_event, log_cb):
         print(f"Testing Arduino Serial sampling performance for {duration_s} seconds per period...\n")
-        self.value_beench.appendPlainText(f"Testing SERIAL sampling performance for {duration_s} seconds per period...\n")
-        QApplication.processEvents()
-        
+        log_cb(f"Testing SERIAL sampling performance for {duration_s} seconds per period...\n")
+
         self.com_port = self.device_box.currentData()
         if not self.com_port:
             warnings.warn("[PYDAQ] No valid serial port selected for benchmarking.")
             print("❌ No valid serial port selected. Aborting benchmarking.")
-            return
+            return []
 
         try:
             self.ser = serial.Serial(self.com_port, 115200, timeout=0.05)
@@ -100,108 +155,108 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] ⚠️ It was not possible to open the Serial Port {self.com_port}: {e}")
             print("❌ Aborting benchmarking.")
-            return  
+            return []
 
         min_period_recommended = None
         best_stable_period = None
-        results = []  
+        results = []
 
-        for Ts in period_s:
-            period_s = Ts
-            sample_times = []
-            delays = 0
-            start = time.perf_counter()
-            next_sample_time = start + Ts  
-            sample_count = 0
+        try:
+            for Ts in period_s:
+                if stop_event.is_set():
+                    break
+                cur_period = Ts
+                sample_times = []
+                delays = 0
+                start = time.perf_counter()
+                next_sample_time = start + Ts
+                sample_count = 0
 
-            while time.perf_counter() - start < duration_s:
-                now = time.perf_counter()
-                if now >= next_sample_time:
-                    t0 = now
-                    try:
-                        self.ser.reset_input_buffer()
-                        line = self.ser.readline().decode("utf-8").strip()
-                        if not line:
+                while time.perf_counter() - start < duration_s and not stop_event.is_set():
+                    now = time.perf_counter()
+                    if now >= next_sample_time:
+                        t0 = now
+                        try:
+                            self.ser.reset_input_buffer()
+                            line = self.ser.readline().decode("utf-8").strip()
+                            if not line:
+                                continue
+                            values = list(map(int, line.split(",")))
+                            _ = values[0] * ard_vpb
+                        except ValueError:
                             continue
-                        
-                        # --- MOD --- Checks if it's a valid CSV frame
-                        values = list(map(int, line.split(",")))
-                        value = values[0] * ard_vpb  # Just grab the first one if you need to use it for something.
-                        
-                    except ValueError:
-                        # If it fails to convert to int (e.g., corrupted message), ignore
-                        continue
-                    except Exception as e:
-                        print("Serial read error:", e)
-                        continue
+                        except Exception as e:
+                            print("Serial read error:", e)
+                            continue
 
-                    t1 = time.perf_counter()
-                    sample_times.append(t1)
-                    sample_count += 1
+                        t1 = time.perf_counter()
+                        sample_times.append(t1)
+                        sample_count += 1
+                        next_sample_time = start + (sample_count + 1) * Ts
+                        if t1 - t0 > cur_period:
+                            delays += 1
+                    else:
+                        time.sleep(min(0.01, max(0, next_sample_time - now)))
 
-                    next_sample_time = start + (sample_count + 1)*Ts
+                total_samples = len(sample_times)
+                if total_samples < 2:
+                    print(f"Period: {cur_period:7.5f} s | No valid readings ❌\n")
+                    log_cb(f"Period: {cur_period:7.5f} s | No valid readings ❌\n")
+                    continue
 
-                    if t1 - t0 > period_s:
-                        delays += 1
-                else:
-                    time.sleep(max(0, next_sample_time - now))
+                intervals = [t2 - t1 for t1, t2 in zip(sample_times[:-1], sample_times[1:])]
+                if len(intervals) > 1:
+                    intervals = intervals[1:]
 
-            total_samples = len(sample_times)
-            if total_samples < 2:
-                print(f"Period: {period_s:7.5f} s | No valid readings ❌\n")
-                self.value_beench.appendPlainText(f"Period: {period_s:7.5f} s | No valid readings ❌\n")
-                QApplication.processEvents()
-                continue
+                jitter = max(intervals) - min(intervals)
+                avg_cycle = sum(intervals) / len(intervals)
+                theoretical_samples = duration_s / cur_period
+                delay_percent = (delays / total_samples) * 100
+                status = "✅ OK" if delay_percent <= allowed_delay_percent else "⚠️ FAIL"
+                status2 = "✅ OK" if jitter <= cur_period * 0.25 else "⚠️ FAIL"
 
-            
-            intervals = [t2 - t1 for t1, t2 in zip(sample_times[:-1], sample_times[1:])]
-            if len(intervals) > 1:
-                intervals = intervals[1:]
+                print(f"Sample Period: {cur_period:7.5f} s | Samples: {total_samples:5} | "
+                      f"Theoretical: {theoretical_samples:6.1f} | Avg cycle: {avg_cycle:7.5f} s | "
+                      f"Jitter: {jitter:7.3f} s | {status}")
+                log_cb(
+                    f"Target Ts: {cur_period:7.5f} s  | Avg Ts: {avg_cycle:7.5f} s || {status:<6} | ∆Ts = {jitter:7.5f} s | {status2}"
+                )
 
-            jitter = max(intervals) - min(intervals) 
-            avg_cycle = sum(intervals) / len(intervals)
-            theoretical_samples = duration_s / period_s
-            delay_percent = (delays / total_samples) * 100
-            status = "✅ OK" if delay_percent <= allowed_delay_percent else "⚠️ FAIL"
-            status2 = "✅ OK" if jitter <= period_s * 0.25 else "⚠️ FAIL"
+                results.append((cur_period, avg_cycle, jitter, status))
 
-            print(f"Sample Period: {period_s:7.5f} s | Samples: {total_samples:5} | "
-                f"Theoretical: {theoretical_samples:6.1f} | Avg cycle: {avg_cycle:7.5f} s | "
-                f"Jitter: {jitter:7.3f} s | {status}")
-            self.value_beench.appendPlainText(
-                f"Target Ts: {period_s:7.5f} s  | Avg Ts: {avg_cycle:7.5f} s || {status:<6} | ∆Ts = {(max(intervals)-min(intervals)):7.5f} s | {status2}"
-            )
-            QApplication.processEvents()
-
-            results.append((period_s, avg_cycle, jitter, status))
-
-            if delay_percent <= allowed_delay_percent and jitter <= period_s * 0.25:
-                best_stable_period = period_s
-                min_period_recommended = avg_cycle * 1.2
-
-        if self.ser and self.ser.is_open:
-            self.ser.close()
-            print(f"🔌 Serial Port {self.com_port} closed.")
+                if delay_percent <= allowed_delay_percent and jitter <= cur_period * 0.25:
+                    best_stable_period = cur_period
+                    min_period_recommended = avg_cycle * 1.2
+        finally:
+            if self.ser and self.ser.is_open:
+                self.ser.close()
+                print(f"🔌 Serial Port {self.com_port} closed.")
 
         if min_period_recommended:
             print("\n✅ Ideal sampling period (with 20% safety margin): "
-                f"{min_period_recommended:.3f} s")
+                  f"{min_period_recommended:.3f} s")
             print(f"➡️  You can safely use Ts = {best_stable_period} s or greater.")
-            self.value_beench.appendPlainText(f"➡️  You can safely use Ts = {best_stable_period:7.5f} s or greater.")
-            QApplication.processEvents()
-        else:
+            log_cb(f"➡️  You can safely use Ts = {best_stable_period:7.5f} s or greater.")
+        elif not stop_event.is_set():
             print("\n❌ No stable sampling period was found. Try higher values or check serial performance.")
 
-        
+        return results
+
+    def inicialize_benchmarking(self, period_s=[1, 0.5, 0.2, 0.1, 0.01, 0.001, 0.0001, 0.00001], duration_s=5.0, allowed_delay_percent=25.0):
+        def _sync_log(msg):
+            self.value_beench.appendPlainText(msg)
+            QApplication.processEvents()
+
+        self._stop_event = threading.Event()
+        results = self._run_arduino_benchmark(
+            period_s, duration_s, allowed_delay_percent, self._stop_event, _sync_log
+        )
         if results:
-            Ts_values = [r[0] for r in results]
-            avg_values = [r[1] for r in results]
-            jitter_values = [r[2] for r in results]
             _show_benchmark_plot(
                 "Benchmarking Ts vs Measured Avg Ts",
-                Ts_values,
-                avg_values,
-                jitter_values,
+                [r[0] for r in results],
+                [r[1] for r in results],
+                [r[2] for r in results],
             )
 
 
@@ -212,11 +267,13 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         self.setWindowTitle("NI-DAQ Benchmarking")
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.close_button.released.connect(self.close_window)
-        self.start_button.released.connect(self.inicialize_benchmarking)
+        self.start_button.released.connect(self.start_benchmark_async)
         self.reload_devices.released.connect(self.update_nidaq_devices)
 
         self.nidaq_channel = None
         self.task = None
+        self._worker = None
+        self._stop_event = threading.Event()
         self.update_nidaq_devices()
 
     def update_nidaq_devices(self):
@@ -239,25 +296,59 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
             self.device_box.setCurrentIndex(index_current)
             
 
+    def stop_benchmark(self):
+        self._stop_event.set()
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.wait(3000)
+
     def close_window(self):
+        self.stop_benchmark()
         self.close()
 
-    def inicialize_benchmarking(self, period_s=[1, 0.5, 0.2, 0.1, 0.01, 0.001, 0.0001, 0.00001], duration_s=5.0, allowed_delay_percent=25.0):
-        # --- SAFETY LOCK ---
+    def closeEvent(self, event):
+        self.stop_benchmark()
+        super().closeEvent(event)
+
+    def start_benchmark_async(self, period_s=None, duration_s=5.0, allowed_delay_percent=25.0):
+        if self._worker is not None and self._worker.isRunning():
+            return
+        periods = [1, 0.5, 0.2, 0.1, 0.01, 0.001, 0.0001, 0.00001] if period_s is None else list(period_s)
+        self._stop_event = threading.Event()
+        self.start_button.setEnabled(False)
+        self._worker = _BenchmarkThread(
+            lambda stop_ev, emit_log: self._run_nidaq_benchmark(
+                periods, duration_s, allowed_delay_percent, stop_ev, emit_log
+            ),
+            self._stop_event,
+            parent=self,
+        )
+        self._worker.log_line.connect(self.value_beench.appendPlainText)
+        self._worker.finished_results.connect(self._on_benchmark_finished)
+        self._worker.start()
+
+    def _on_benchmark_finished(self, results):
+        self.start_button.setEnabled(True)
+        if results and not self._stop_event.is_set():
+            _show_benchmark_plot(
+                "NI-DAQ Benchmarking Ts vs Measured Avg Ts",
+                [r[0] for r in results],
+                [r[1] for r in results],
+                [r[2] for r in results],
+            )
+
+    def _run_nidaq_benchmark(self, period_s, duration_s, allowed_delay_percent, stop_event, log_cb):
         if not is_nidaq_available():
             print("❌ NI-DAQmx drivers not found! Cannot run benchmark.")
-            self.value_beench.appendPlainText("❌ NI-DAQmx drivers not found! Cannot run benchmark.\n")
-            QApplication.processEvents()
-            return
-        
+            log_cb("❌ NI-DAQmx drivers not found! Cannot run benchmark.\n")
+            return []
+
         print(f"Testing NI-DAQ sampling performance for {duration_s} seconds per period...\n")
-        self.value_beench.appendPlainText(f"Testing NI-DAQ sampling performance for {duration_s} seconds per period...\n")
-        QApplication.processEvents()
+        log_cb(f"Testing NI-DAQ sampling performance for {duration_s} seconds per period...\n")
 
         self.nidaq_channel = self.device_box.currentData()
         if not self.nidaq_channel:
             print("❌ No valid NI-DAQ channel selected. Aborting benchmarking.")
-            return
+            return []
 
         self.task = None
         try:
@@ -272,93 +363,100 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
                     pass
                 self.task = None
             print(f"❌ Could not initialize NI-DAQ task: {e}")
-            return
+            return []
 
         min_period_recommended = None
         best_stable_period = None
         results = []
 
-        for Ts in period_s:
-            period_s = Ts
-            sample_times = []
-            delays = 0
-            start = time.perf_counter()
-            next_sample_time = start + Ts
-            sample_count = 0
+        try:
+            for Ts in period_s:
+                if stop_event.is_set():
+                    break
+                cur_period = Ts
+                sample_times = []
+                delays = 0
+                start = time.perf_counter()
+                next_sample_time = start + Ts
+                sample_count = 0
 
-            while time.perf_counter() - start < duration_s:
-                now = time.perf_counter()
-                if now >= next_sample_time:
-                    t0 = now
-                    try:
-                        value = self.task.read()
-                    except Exception as e:
-                        print("NI-DAQ read error:", e)
-                        continue
+                while time.perf_counter() - start < duration_s and not stop_event.is_set():
+                    now = time.perf_counter()
+                    if now >= next_sample_time:
+                        t0 = now
+                        try:
+                            _ = self.task.read()
+                        except Exception as e:
+                            print("NI-DAQ read error:", e)
+                            continue
+                        t1 = time.perf_counter()
+                        sample_times.append(t1)
+                        sample_count += 1
+                        next_sample_time = start + (sample_count + 1) * Ts
+                        if t1 - t0 > Ts:
+                            delays += 1
+                    else:
+                        time.sleep(min(0.01, max(0, next_sample_time - now)))
 
-                    t1 = time.perf_counter()
-                    sample_times.append(t1)
-                    sample_count += 1
-                    next_sample_time = start + (sample_count + 1) * Ts
+                total_samples = len(sample_times)
+                if total_samples < 2:
+                    print(f"Period: {Ts:7.5f} s | No valid readings ❌\n")
+                    log_cb(f"Period: {Ts:7.5f} s | No valid readings ❌\n")
+                    continue
 
-                    if t1 - t0 > Ts:
-                        delays += 1
-                else:
-                    time.sleep(max(0, next_sample_time - now))
+                intervals = [t2 - t1 for t1, t2 in zip(sample_times[:-1], sample_times[1:])]
+                if len(intervals) > 1:
+                    intervals = intervals[1:]
 
-            total_samples = len(sample_times)
-            if total_samples < 2:
-                print(f"Period: {Ts:7.5f} s | No valid readings ❌\n")
-                self.value_beench.appendPlainText(f"Period: {Ts:7.5f} s | No valid readings ❌\n")
-                QApplication.processEvents()
-                continue
+                jitter = max(intervals) - min(intervals)
+                avg_cycle = sum(intervals) / len(intervals)
+                theoretical_samples = duration_s / Ts
+                delay_percent = (delays / total_samples) * 100
+                status = "✅ OK" if delay_percent <= allowed_delay_percent else "⚠️ FAIL"
+                status2 = "✅ OK" if jitter <= cur_period * 0.25 else "⚠️ FAIL"
 
-            intervals = [t2 - t1 for t1, t2 in zip(sample_times[:-1], sample_times[1:])]
-            if len(intervals) > 1:
-                intervals = intervals[1:]  # descarta o primeiro
+                print(f"Sample Period: {Ts:7.5f} s | Samples: {total_samples:5} | "
+                      f"Theoretical: {theoretical_samples:7.5f} | Avg cycle: {avg_cycle:7.5f} s | "
+                      f"Jitter: {jitter:7.5f} s | {status}")
+                log_cb(
+                    f"Target Ts: {cur_period:7.5f} s  | Avg Ts: {avg_cycle:7.5f} s | {status:<6} || ∆Ts = {jitter:7.5f} s | {status2}"
+                )
 
-            jitter = max(intervals) - min(intervals)
-            avg_cycle = sum(intervals) / len(intervals)
-            theoretical_samples = duration_s / Ts
-            delay_percent = (delays / total_samples) * 100
-            status = "✅ OK" if delay_percent <= allowed_delay_percent else "⚠️ FAIL"
-            status2 = "✅ OK" if jitter <= period_s * 0.25 else "⚠️ FAIL"
+                results.append((Ts, avg_cycle, jitter, status))
 
-            print(f"Sample Period: {Ts:7.5f} s | Samples: {total_samples:5} | "
-                  f"Theoretical: {theoretical_samples:7.5f} | Avg cycle: {avg_cycle:7.5f} s | "
-                  f"Jitter: {jitter:7.5f} s | {status}")
-            self.value_beench.appendPlainText(
-                f"Target Ts: {period_s:7.5f} s  | Avg Ts: {avg_cycle:7.5f} s | {status:<6} || ∆Ts = {(max(intervals)-min(intervals)):7.5f} s | {status2}"
-            )
-            QApplication.processEvents()
-
-            results.append((Ts, avg_cycle, jitter, status))
-
-            if delay_percent <= allowed_delay_percent and jitter <= period_s * 0.25:
-                best_stable_period = Ts
-                min_period_recommended = avg_cycle * 1.2
-
-        if self.task:
-            self.task.close()
-            print(f"🔌 NI-DAQ task closed.")
+                if delay_percent <= allowed_delay_percent and jitter <= cur_period * 0.25:
+                    best_stable_period = Ts
+                    min_period_recommended = avg_cycle * 1.2
+        finally:
+            if self.task:
+                self.task.close()
+                self.task = None
+                print("🔌 NI-DAQ task closed.")
 
         if min_period_recommended:
             print("\n✅ Ideal sampling period (with 20% safety margin): "
                   f"{min_period_recommended:7.5f} s")
             print(f"➡️  You can safely use Ts = {best_stable_period:7.5f} s or greater.")
-            self.value_beench.appendPlainText(f"➡️  You can safely use Ts = {best_stable_period:7.5f} s or greater.")
-            QApplication.processEvents()
-        else:
+            log_cb(f"➡️  You can safely use Ts = {best_stable_period:7.5f} s or greater.")
+        elif not stop_event.is_set():
             print("\n❌ No stable sampling period was found. Try higher values or check NI-DAQ performance.")
 
+        return results
+
+    def inicialize_benchmarking(self, period_s=[1, 0.5, 0.2, 0.1, 0.01, 0.001, 0.0001, 0.00001], duration_s=5.0, allowed_delay_percent=25.0):
+        def _sync_log(msg):
+            self.value_beench.appendPlainText(msg)
+            QApplication.processEvents()
+
+        self._stop_event = threading.Event()
+        results = self._run_nidaq_benchmark(
+            period_s, duration_s, allowed_delay_percent, self._stop_event, _sync_log
+        )
         if results:
-            Ts_values = [r[0] for r in results]
-            avg_values = [r[1] for r in results]
-            jitter_values = [r[2] for r in results]
             _show_benchmark_plot(
                 "NI-DAQ Benchmarking Ts vs Measured Avg Ts",
-                Ts_values,
-                avg_values,
-                jitter_values,
+                [r[0] for r in results],
+                [r[1] for r in results],
+                [r[2] for r in results],
             )
 
