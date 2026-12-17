@@ -1,7 +1,6 @@
 import os
 import warnings
 import time
-import queue
 import threading
 from pydaq.utils.base import get_default_desktop_path, Base
 from PySide6.QtWidgets import QDialog, QSizePolicy
@@ -17,7 +16,6 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
 # Signal to send back to QWidget the values
     send_values = Signal(float, float, float, int, float)
-    update_plot_signal = Signal()  # Added next to send_values
     control_failed = Signal(str)  # Emitted by the control thread if the board stops answering
 
 
@@ -54,7 +52,10 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.elapsed_time = 0.0
         
         self.lock = threading.Lock()
-        self.update_plot_signal.connect(self._update_plot_gui_safe)
+        self._last_drawn_count = 0
+        self.plot_timer = QTimer(self)
+        self.plot_timer.setInterval(33)
+        self.plot_timer.timeout.connect(self._update_plot_gui_safe)
         self.control_failed.connect(self._on_control_failed)
 
 
@@ -65,6 +66,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         if self.paused:
             self.plot_running = False
             self.control_running = False
+            self.plot_timer.stop()
             # saves the time accumulated so far
             self.elapsed_time += time.perf_counter() - self.t0
             self.pushButton_startstop.setText("START")
@@ -75,10 +77,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.start_threaded_control()
             
     def _join_threads(self, timeout=None):
-        for attr in ("control_thread", "plot_thread", "save_thread"):
-            thread = getattr(self, attr, None)
-            if thread is not None and thread.is_alive() and thread is not threading.current_thread():
-                thread.join(timeout=timeout)
+        thread = getattr(self, "control_thread", None)
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=timeout)
 
     def go_back(self): #def to save and go back
         if hasattr(self, "_already_closed") and self._already_closed:
@@ -86,6 +87,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         
         self.plot_running = False
         self.control_running = False
+        self.plot_timer.stop()
         self._already_closed = True
         self._join_threads(timeout=2.0)
 
@@ -118,6 +120,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             return
         self.plot_running = False
         self.control_running = False
+        self.plot_timer.stop()
         self.pushButton_startstop.setEnabled(False)
         self._release_hardware()
         warnings.warn(f"[PYDAQ] Hardware error: PID control stopped. Details: {message}")
@@ -256,19 +259,14 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.pushButton_startstop.setEnabled(False)
 
     def start_threaded_control(self):
-        self.data_queue = queue.Queue()
         self.plot_running = True
         self.control_running = True
         self.ts = self.period
         self.k = 1
 
         self.control_thread = threading.Thread(target=self.control_loop_task, daemon=True)
-        self.plot_thread = threading.Thread(target=self.update_plot_task, daemon=True)
-        self.save_thread = threading.Thread(target=self.save_data_task, daemon=True)
-
         self.control_thread.start()
-        self.plot_thread.start()
-        self.save_thread.start()
+        self.plot_timer.start(33)
 
     def control_loop_task(self):
         st_worker = time.perf_counter()
@@ -290,7 +288,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 time_now = (time.perf_counter() - self.t0) + self.elapsed_time
 
                 with self.lock:
-                    self.data_queue.put((time_now, outputs, errors, setpoints, controls))
+                    self.time_var.append(time_now)
+                    self.system_values.append(outputs)
+                    self.errors.append(errors)
+                    self.setpoints.append(setpoints)
+                    self.controls.append(controls)
 
                 target_time = st_worker + (self.k + 1) * self.ts
                 wait_time = target_time - time.perf_counter()
@@ -393,30 +395,18 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
     def init_plot(self):
         self.plot_widget.set_panel_ylabel("output", self.unit)
         self.plot_widget.clear_data()
-
-    def update_plot_task(self):
-        plot_update_interval = max(self.ts * 0.9, 0.033)
-
-        while self.plot_running:
-            self.update_plot_signal.emit()
-            time.sleep(plot_update_interval)
-
-    def save_data_task(self):
-        while self.control_running or not self.data_queue.empty():
-            try:
-                item = self.data_queue.get(timeout=0.05)
-            except queue.Empty:
-                continue
-            t, output, error, setpoint, control = item
-            with self.lock:
-                self.time_var.append(t)
-                self.system_values.append(output)
-                self.errors.append(error)
-                self.setpoints.append(setpoint)
-                self.controls.append(control)
+        self._last_drawn_count = 0
 
     def _update_plot_gui_safe(self):
         with self.lock:
-            self._update_plot()
-
-        #dont ctrl z more than once, otherwise it will cause a crash when the plot is updating and the data is being saved at the same time.
+            n = len(self.time_var)
+            if n == 0 or n == self._last_drawn_count:
+                return
+            t_snap = list(self.time_var)
+            y_snap = list(self.system_values)
+            sp_snap = list(self.setpoints)
+            err_snap = list(self.errors)
+            self._last_drawn_count = n
+        self.plot_widget.update_curve("output", t_snap, y_snap)
+        self.plot_widget.update_curve("setpoint", t_snap, sp_snap)
+        self.plot_widget.update_curve("error", t_snap, err_snap)
