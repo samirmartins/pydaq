@@ -563,3 +563,50 @@ def test_pid_equation_is_revealed_after_preview(desk, board, qtbot):
     f.pushButton_confirm.click()
     equation = f.image_layout.itemAt(0).widget()
     qtbot.waitUntil(lambda: not equation.visibleRegion().isEmpty(), timeout=500)
+
+
+def test_command_preview_distinguishes_physical_output_and_prediction(desk):
+    desk.buttons.button(1).click()
+    assert "2.5 V" in desk.summary.text()
+    desk.family.setCurrentIndex(1)
+    assert "2.5 V" not in desk.summary.text()
+    desk.buttons.button(2).click()
+    f = desk.form
+    f.step_range_min_in.setValue(4)
+    f.step_range_max_in.setValue(1)
+    f.sesh_dur_in.setValue(8)
+    f.step_on_s_in.setValue(2)
+    preview = desk.forms.currentWidget().findChild(QtWidgets.QLabel, "stepPreview")
+    assert preview.accessibleName() == "Requested step: 4 → 1 V at 2 s"
+    assert not preview.pixmap().isNull()
+    f.step_on_s_in.setValue(9)
+    assert "outside" in preview.text()
+    desk.buttons.button(3).click()
+    assert "Validation" in desk.summary.text()
+
+
+def test_reference_preview_aligns_series_and_clears_on_edit(qtbot, tmp_path):
+    from pydaq.guis.lqr_reference_widget import Select_LQR_Reference_Widget
+
+    editor = Select_LQR_Reference_Widget(2, 1)
+    qtbot.addWidget(editor)
+    editor.tabWidget_refs.setCurrentIndex(1)
+    for name, field, data in [("x", editor.path_x_ref, "1 2\n3 4"), ("u", editor.path_u_eq, "5\n6")]:
+        p = tmp_path / name
+        p.write_text(data)
+        field.setText(str(p))
+    editor.review_files()
+    assert "3" in editor.context.text() and "6" in editor.context.text()
+    editor.path_x_ref.clear()
+    assert editor.context.text() == editor.reference_help
+
+
+def test_no_physical_output_is_not_treated_as_a_channel_name(desk):
+    desk.buttons.button(1).click()
+    desk.family.setCurrentIndex(1)
+    f = desk.form
+    f.channel_actions = []
+    f.available_channels = []
+    f.channel_combo.lineEdit().setText("No analog output available")
+    assert not desk.actions.isEnabled()
+    assert "No physical outputs" in desk.status.text()

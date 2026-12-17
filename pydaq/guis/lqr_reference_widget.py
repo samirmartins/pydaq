@@ -71,13 +71,21 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
         try:
             for label, field, columns in (("X_ref", self.path_x_ref, self.n_states),
                                           ("U_eq", self.path_u_eq, self.n_inputs)):
-                _, trajectory, rows = self.process_file(field.text(), columns)
+                values, trajectory, rows = self.process_file(field.text(), columns)
                 kind = f"{rows} rows" if trajectory else "Fixed" if field.text() else "Zero input"
                 lines.append(f"{label}     {kind}")
                 if label == "X_ref":
-                    state_rows = rows
+                    state_rows, states = rows, values
             if min(state_rows, rows) > 1 and state_rows != rows:
                 lines.append("\nDifferent trajectory lengths. Check the two files.")
+            elif max(state_rows, rows) > 1:
+                lines.append("\nSample     X_ref  |  U_eq")
+                for i in range(min(4, max(state_rows, rows))):
+                    x = states[min(i, state_rows - 1)]
+                    u = values[min(i, rows - 1)]
+                    lines.append(f"{i + 1}     {x[:3]}  |  {u[:3]}")
+                if max(self.n_states, self.n_inputs) > 3:
+                    lines.append("First three columns only")
         except (OSError, ValueError) as exc:
             lines.append(f"{label}\n{exc}")
         self.context.setText("\n".join(lines))
