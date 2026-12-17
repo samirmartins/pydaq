@@ -22,7 +22,7 @@ PydaqGui()
 After running this command, the graphical user interface opens. In the **Get Model**
 screen the user is able to define parameters and start the experiment to estimate the model.
 
-![Get model nidaq](img/get_model_nidaq.jpg)
+![Get model NI-DAQ — interface preview](img/get_model_nidaq.jpg)
 
 ## Parameters
 
@@ -124,7 +124,7 @@ If the user chooses to plot, this screen will appear:
 At the end of the user-defined time, screens with the results will be shown as depicted below.
 
 
-<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System identification with NI-DAQ — recorded demonstration"><source src="/img/Getmodel_NIDAQ_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System identification with NI-DAQ — recorded demonstration. <a href="/img/Getmodel_NIDAQ_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System identification with NI-DAQ — illustrative walkthrough"><source src="/img/Getmodel_NIDAQ_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System identification with NI-DAQ — illustrative walkthrough. <a href="/img/Getmodel_NIDAQ_gif.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
