@@ -813,7 +813,7 @@ class Ui_NIDAQ_PID_Control(object):
 
     def retranslateUi(self, NIDAQ_PID_Control):
         NIDAQ_PID_Control.setWindowTitle(QCoreApplication.translate("NIDAQ_PID_Control", u"Form", None))
-        self.pushButton_start.setText(QCoreApplication.translate("NIDAQ_PID_Control", u"PID CONTROL", None))
+        self.pushButton_start.setText(QCoreApplication.translate("NIDAQ_PID_Control", u"PID Control", None))
         self.label_terminal.setText(QCoreApplication.translate("NIDAQ_PID_Control", u"Terminal config.:", None))
         self.label_setpoint.setText(QCoreApplication.translate("NIDAQ_PID_Control", u"Setpoint:", None))
         self.pushButton_confirm.setText(QCoreApplication.translate("NIDAQ_PID_Control", u" CONFIRM ", None))

@@ -733,7 +733,7 @@ QComboBox:disabled {
       </size>
      </property>
      <property name="text">
-      <string>STEP RESPONSE</string>
+      <string>Step Response</string>
      </property>
     </widget>
    </item>

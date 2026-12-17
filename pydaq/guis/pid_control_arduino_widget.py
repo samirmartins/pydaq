@@ -144,7 +144,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
                         tester.ser.close()
 
                 if not firmware_ok:
-                    raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Board setup to upload the firmware.")
+                    raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
                 
             # 5. Remaining Parameters
             self.kp = self.doubleSpinBox_kp.value() if self.doubleSpinBox_kp.isEnabled() else None
@@ -180,7 +180,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
 
             # Dynamic GUI Message routing
             if "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected on this board. Open Tools > Board setup to upload the firmware.")
+                error_w.ui.confirm.setText("Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware.")
             else:
                 error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
             error_w.exec()

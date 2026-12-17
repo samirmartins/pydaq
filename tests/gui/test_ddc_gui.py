@@ -296,7 +296,7 @@ def test_bad_frames_abort_the_experiment(dialog, arduino, monkeypatch, frame, me
 
 def test_experiment_needs_the_pydaq_firmware(dialog, arduino):
     arduino.legacy_firmware = True
-    assert "Tools > Board setup" in run_worker(config(dialog))[0]
+    assert "Tools > Hardware Setup" in run_worker(config(dialog))[0]
     assert not arduino.is_open
 
 

@@ -171,7 +171,7 @@ def style_cycle(dialog, board):
     style_dialog(dialog)
     dialog.setMinimumSize(760, 490)
     dialog.resize(1160, 700)
-    dialog.cycle_heading = QLabel(f"Data-driven control   /   {board}")
+    dialog.cycle_heading = QLabel(f"Data-Driven Control   /   {board}")
     dialog.cycle_heading.setStyleSheet("background:#16325F; color:white; font-size:18px; font-weight:bold; padding:10px;")
     dialog.layout().insertWidget(0, dialog.cycle_heading)
     dialog.cycle_summary = QLabel()

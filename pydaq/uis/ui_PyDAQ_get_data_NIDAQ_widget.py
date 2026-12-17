@@ -501,7 +501,7 @@ class Ui_NIDAQ_GetData_W(object):
 
     def retranslateUi(self, NIDAQ_GetData_W):
         NIDAQ_GetData_W.setWindowTitle(QCoreApplication.translate("NIDAQ_GetData_W", u"Form", None))
-        self.start_get_data.setText(QCoreApplication.translate("NIDAQ_GetData_W", u" GET DATA ", None))
+        self.start_get_data.setText(QCoreApplication.translate("NIDAQ_GetData_W", u" Data Acquisition ", None))
         self.label.setText(QCoreApplication.translate("NIDAQ_GetData_W", u"Device:", None))
         self.yes_radio.setText(QCoreApplication.translate("NIDAQ_GetData_W", u"Yes", None))
         self.No_radio.setText(QCoreApplication.translate("NIDAQ_GetData_W", u"No", None))

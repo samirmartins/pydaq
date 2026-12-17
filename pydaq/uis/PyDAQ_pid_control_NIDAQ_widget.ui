@@ -333,7 +333,7 @@ QDoubleSpinBox::down-button:hover{
       </size>
      </property>
      <property name="text">
-      <string>PID CONTROL</string>
+      <string>PID Control</string>
      </property>
     </widget>
    </item>

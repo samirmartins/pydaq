@@ -79,7 +79,7 @@ def test_bad_frame_keeps_last_reading(loop, arduino, frame):
 
 def test_wrong_firmware(loop, arduino):
     arduino.frame = b"hello\n"
-    with pytest.warns(UserWarning, match="Firmware not detected.*Tools > Board setup"):
+    with pytest.warns(UserWarning, match="Firmware not detected.*Tools > Hardware Setup"):
         control, _ = loop("arduino")
     assert control.control_running is False and not arduino.is_open
 

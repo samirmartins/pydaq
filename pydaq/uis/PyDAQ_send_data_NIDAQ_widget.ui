@@ -684,7 +684,7 @@ QPushButton#reload_devices:pressed{
       </size>
      </property>
      <property name="text">
-      <string>SEND DATA</string>
+      <string>Signal Generation</string>
      </property>
     </widget>
    </item>

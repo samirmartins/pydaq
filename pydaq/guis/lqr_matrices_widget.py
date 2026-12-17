@@ -44,7 +44,7 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
         
         self.update_sizes()
         self.select_button.setText("Apply matrices")
-        editor_layout(self, "LQR control   /   Matrices", [self.select_button], "", 1110, 690)
+        editor_layout(self, "LQR Control   /   Matrices", [self.select_button], "", 1110, 690)
         for key in "ABQRCD":
             table = getattr(self, "table" + key)
             table.setAccessibleName("Matrix " + key)

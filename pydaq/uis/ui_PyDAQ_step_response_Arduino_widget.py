@@ -558,6 +558,6 @@ class Ui_Arduino_StepResponse_W(object):
         self.label_9.setText(QCoreApplication.translate("Arduino_StepResponse_W", u"Plot data?", None))
         self.label_11.setText(QCoreApplication.translate("Arduino_StepResponse_W", u"Save data?", None))
         self.label_4.setText(QCoreApplication.translate("Arduino_StepResponse_W", u"AO channels:", None))
-        self.start_step_response.setText(QCoreApplication.translate("Arduino_StepResponse_W", u"STEP RESPONSE", None))
+        self.start_step_response.setText(QCoreApplication.translate("Arduino_StepResponse_W", u"Step Response", None))
     # retranslateUi
 

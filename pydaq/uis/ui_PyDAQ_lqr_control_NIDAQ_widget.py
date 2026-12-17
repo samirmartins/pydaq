@@ -857,7 +857,7 @@ class Ui_NIDAQ_LQR_Control(object):
 
     def retranslateUi(self, NIDAQ_LQR_Control):
         NIDAQ_LQR_Control.setWindowTitle(QCoreApplication.translate("NIDAQ_LQR_Control", u"Form", None))
-        self.start_lqr_control.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"LQR CONTROL", None))
+        self.start_lqr_control.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"LQR Control", None))
         self.label_ao_channel.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"AO channels:", None))
         self.label_5.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"Session duration (s):", None))
         self.reload_devices.setText("")

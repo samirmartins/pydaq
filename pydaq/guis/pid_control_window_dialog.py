@@ -65,7 +65,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         from PySide6.QtWidgets import QHBoxLayout, QLabel
 
         self.resize(1140, 700)
-        self.mode_label = QLabel("PID control")
+        self.mode_label = QLabel("PID Control")
         self.mode_label.setStyleSheet("background:#16325F; color:white; font-size:18px; font-weight:bold; padding:10px;")
         self.verticalLayout.insertWidget(0, self.mode_label)
         self.verticalLayout.removeWidget(self.scrollArea)
@@ -370,7 +370,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.pid.channels = self.channels
             started = self.pid.pid_control_arduino()
             if not started:
-                show_error("Firmware not detected on this board. Open Tools > Board setup to upload the firmware.")
+                show_error("Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware.")
             return started
         elif self.board == 'nidaq':
             self.pid.device = self.device
@@ -397,7 +397,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.board = board
         if hasattr(self, "mode_label"):
             mode = "Simulation" if simulate else f"{board}   /   {hardware_id}"
-            self.mode_label.setText(f"PID control   ·   {mode}")
+            self.mode_label.setText(f"PID Control   ·   {mode}")
         self.simulate = simulate
         self.ao_channels = ao 
         self.channels = ai

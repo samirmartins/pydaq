@@ -56,7 +56,7 @@ class _BenchmarkThread(QThread):
         try:
             results = self._run_fn(self._stop_event, self.log_line.emit)
         except Exception as err:
-            self.log_line.emit(f"❌ Benchmarking failed: {err}\n")
+            self.log_line.emit(f"❌ Performance Benchmark failed: {err}\n")
         self.finished_results.emit(results)  # always, because it enables the Start button again
 
 
@@ -108,12 +108,12 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         self.setupUi(self)
         from .presentation import editor_layout, style_dialog
         style_dialog(self)
-        self.setWindowTitle("Arduino Benchmarking")
+        self.setWindowTitle("Arduino Performance Benchmark")
         self.label_2.setText(BENCHMARK_INTRO)
         self.reload_devices.setIcon(QIcon())
         self.reload_devices.setText("Refresh")
         self.reload_devices.setMaximumSize(16777215, 16777215)
-        editor_layout(self, "Benchmarking   /   Arduino",
+        editor_layout(self, "Performance Benchmark   /   Arduino",
                       [self.close_button, self.cancel_button, self.start_button],
                       "TIMING REPORT\n\nCompare the measured period and jitter with the requested rate. "
                       "Cancel stops the active benchmark.", 980, 630)
@@ -196,10 +196,10 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         self.start_button.setEnabled(True)
         self.cancel_button.setEnabled(False)
         if self._stop_event.is_set():
-            self.value_beench.appendPlainText("Benchmarking cancelled.\n")
+            self.value_beench.appendPlainText("Performance Benchmark cancelled.\n")
         elif results:
             _show_benchmark_plot(
-                "Benchmarking Ts vs Measured Avg Ts",
+                "Performance Benchmark — Ts vs Measured Avg Ts",
                 [r[0] for r in results],
                 [r[1] for r in results],
                 [r[2] for r in results],
@@ -289,7 +289,7 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         try:
             if not verify_firmware_v2(self.ser):
                 message = (
-                    "PyDAQ Firmware not detected on this board! Open Tools > Board setup to upload the firmware."
+                    "PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
                 )
                 warnings.warn(f"[PYDAQ] {message}")
                 log_cb(f"❌ {message}\n")
@@ -423,7 +423,7 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         )
         if results:
             _show_benchmark_plot(
-                "Benchmarking Ts vs Measured Avg Ts",
+                "Performance Benchmark — Ts vs Measured Avg Ts",
                 [r[0] for r in results],
                 [r[1] for r in results],
                 [r[2] for r in results],
@@ -436,12 +436,12 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         self.setupUi(self)
         from .presentation import editor_layout, style_dialog
         style_dialog(self)
-        self.setWindowTitle("NI-DAQ Benchmarking")
+        self.setWindowTitle("NI-DAQ Performance Benchmark")
         self.label_2.setText(BENCHMARK_INTRO)
         self.reload_devices.setIcon(QIcon())
         self.reload_devices.setText("Refresh")
         self.reload_devices.setMaximumSize(16777215, 16777215)
-        editor_layout(self, "Benchmarking   /   NI-DAQ",
+        editor_layout(self, "Performance Benchmark   /   NI-DAQ",
                       [self.close_button, self.cancel_button, self.start_button],
                       "TIMING REPORT\n\nCompare the measured period and jitter with the requested rate. "
                       "Cancel stops the active benchmark.", 980, 630)
@@ -535,10 +535,10 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         self.start_button.setEnabled(True)
         self.cancel_button.setEnabled(False)
         if self._stop_event.is_set():
-            self.value_beench.appendPlainText("Benchmarking cancelled.\n")
+            self.value_beench.appendPlainText("Performance Benchmark cancelled.\n")
         elif results:
             _show_benchmark_plot(
-                "NI-DAQ Benchmarking Ts vs Measured Avg Ts",
+                "NI-DAQ Performance Benchmark — Ts vs Measured Avg Ts",
                 [r[0] for r in results],
                 [r[1] for r in results],
                 [r[2] for r in results],
@@ -783,7 +783,7 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         )
         if results:
             _show_benchmark_plot(
-                "NI-DAQ Benchmarking Ts vs Measured Avg Ts",
+                "NI-DAQ Performance Benchmark — Ts vs Measured Avg Ts",
                 [r[0] for r in results],
                 [r[1] for r in results],
                 [r[2] for r in results],

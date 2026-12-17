@@ -645,7 +645,7 @@ class Ui_Arduino_GetModel_W(object):
         self.label_warning.setText(QCoreApplication.translate("Arduino_GetModel_W", u"<html><head/><body><p><img src=\":/imgs/imgs/Warning_logo.png\"/></p></body></html>", None))
         self.label_8.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Path:", None))
         self.label.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Device:", None))
-        self.label_3.setText(QCoreApplication.translate("Arduino_GetModel_W", u"System identification:", None))
+        self.label_3.setText(QCoreApplication.translate("Arduino_GetModel_W", u"System Identification:", None))
         self.yes_save_radio.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Yes", None))
         self.no_save_radio.setText(QCoreApplication.translate("Arduino_GetModel_W", u"No", None))
         self.label_9.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Start saving data (s):", None))
@@ -658,6 +658,6 @@ class Ui_Arduino_GetModel_W(object):
         self.label_4.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Sample period (s):", None))
         self.config_signal_button.setText(QCoreApplication.translate("Arduino_GetModel_W", u" CONFIG SIGNAL ", None))
         self.label_12.setText(QCoreApplication.translate("Arduino_GetModel_W", u"AO channels:", None))
-        self.start_get_model.setText(QCoreApplication.translate("Arduino_GetModel_W", u" GET MODEL ", None))
+        self.start_get_model.setText(QCoreApplication.translate("Arduino_GetModel_W", u" System Identification ", None))
     # retranslateUi
 

@@ -47,7 +47,7 @@ class ExperimentWorker(QObject):
         )
         if not verify_firmware_v2(self.ser):
             raise RuntimeError(
-                "PyDAQ Firmware not detected on this board! Open Tools > Board setup to upload the firmware."
+                "PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
             )
 
     def _send_only(self, voltage):

@@ -481,6 +481,6 @@ class Ui_NIDAQ_SendData_W(object):
         self.label_3.setText(QCoreApplication.translate("NIDAQ_SendData_W", u"Output range (V):", None))
         self.label_5.setText(QCoreApplication.translate("NIDAQ_SendData_W", u"Minimum:", None))
         self.label_7.setText(QCoreApplication.translate("NIDAQ_SendData_W", u"Maximum:", None))
-        self.start_send_data.setText(QCoreApplication.translate("NIDAQ_SendData_W", u"SEND DATA", None))
+        self.start_send_data.setText(QCoreApplication.translate("NIDAQ_SendData_W", u"Signal Generation", None))
     # retranslateUi
 

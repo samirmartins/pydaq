@@ -234,7 +234,7 @@ class SendData(Base):
         self.sending_running = True
         self.plot_closed_by_user = False
 
-        print("\n[PYDAQ] Running Send Data...")
+        print("\n[PYDAQ] Running Signal Generation...")
         capacity = max(64, min(int(self.data.shape[0]) + 16, 16384))
         buffer = GrowableChannelBuffer(self.channels, initial_capacity=capacity)
 
@@ -301,8 +301,8 @@ class SendData(Base):
 
         self._run_send(
             self._send_data_worker_nidaq,
-            realtime_title=f"PYDAQ - Sending Data. {self.device}, Channels: {self.channels}",
-            end_title="PYDAQ - Final Sent Data (NIDAQ)",
+            realtime_title=f"PYDAQ - Signal Generation. {self.device}, Channels: {self.channels}",
+            end_title="PYDAQ - Final Signal Generation (NIDAQ)",
         )
 
     def _send_data_worker_arduino(self, buffer, stop_event):
@@ -387,6 +387,6 @@ class SendData(Base):
 
         self._run_send(
             self._send_data_worker_arduino,
-            realtime_title=f"PYDAQ - Sending Data. Arduino, Port: {self.com_port}",
-            end_title="PYDAQ - Final Sent Data (Arduino)",
+            realtime_title=f"PYDAQ - Signal Generation. Arduino, Port: {self.com_port}",
+            end_title="PYDAQ - Final Signal Generation (Arduino)",
         )

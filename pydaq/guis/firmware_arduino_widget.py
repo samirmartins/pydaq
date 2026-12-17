@@ -278,7 +278,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         
         self.device_combo.setProperty("confirmPort", True)
         self.device_combo.activated.connect(self._confirm_port)
-        editor_layout(self, "Board setup   /   Arduino", [self.upload_button], "", 920, 540)
+        editor_layout(self, "Hardware Setup   /   Arduino", [self.upload_button], "", 920, 540)
         self.widget.hide()
         self.gridLayout.setContentsMargins(24, 20, 24, 20)
         self.label.setText("Arduino firmware")

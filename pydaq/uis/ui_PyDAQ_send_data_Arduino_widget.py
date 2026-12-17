@@ -402,6 +402,6 @@ class Ui_Arduino_SendData_W(object):
         self.label_6.setText(QCoreApplication.translate("Arduino_SendData_W", u"Plot data?", None))
         self.path_folder_browse.setText(QCoreApplication.translate("Arduino_SendData_W", u" BROWSE ", None))
         self.label_2.setText(QCoreApplication.translate("Arduino_SendData_W", u"AO channels:", None))
-        self.start_send_data.setText(QCoreApplication.translate("Arduino_SendData_W", u"SEND DATA", None))
+        self.start_send_data.setText(QCoreApplication.translate("Arduino_SendData_W", u"Signal Generation", None))
     # retranslateUi
 

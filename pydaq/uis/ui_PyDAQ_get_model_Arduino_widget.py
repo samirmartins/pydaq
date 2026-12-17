@@ -606,7 +606,7 @@ class Ui_Arduino_GetModel_W(object):
     def retranslateUi(self, Arduino_GetModel_W):
         Arduino_GetModel_W.setWindowTitle(QCoreApplication.translate("Arduino_GetModel_W", u"Form", None))
         self.label_8.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Path:", None))
-        self.label_3.setText(QCoreApplication.translate("Arduino_GetModel_W", u"System identification:", None))
+        self.label_3.setText(QCoreApplication.translate("Arduino_GetModel_W", u"System Identification:", None))
         self.path_folder_browse.setText(QCoreApplication.translate("Arduino_GetModel_W", u" BROWSE ", None))
 #if QT_CONFIG(tooltip)
         self.reload_devices.setToolTip(QCoreApplication.translate("Arduino_GetModel_W", u"<html><head/><body><p>Update COM ports</p></body></html>", None))
@@ -632,6 +632,6 @@ class Ui_Arduino_GetModel_W(object):
         self.config_signal_button.setText(QCoreApplication.translate("Arduino_GetModel_W", u" CONFIG SIGNAL ", None))
         self.label_7.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Save data?", None))
         self.label_6.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Plot data?", None))
-        self.start_get_model.setText(QCoreApplication.translate("Arduino_GetModel_W", u" GET MODEL ", None))
+        self.start_get_model.setText(QCoreApplication.translate("Arduino_GetModel_W", u" System Identification ", None))
     # retranslateUi
 

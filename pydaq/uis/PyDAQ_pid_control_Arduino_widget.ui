@@ -1086,7 +1086,7 @@ li.checked::marker { content: &quot;\2612&quot;; }
       </size>
      </property>
      <property name="text">
-      <string>PID CONTROL</string>
+      <string>PID Control</string>
      </property>
     </widget>
    </item>
