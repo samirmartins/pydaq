@@ -22,6 +22,9 @@ Arduino -> PC (binary frame):
 
 from __future__ import annotations
 
+import binascii
+import time
+from typing import NamedTuple
 import math
 import struct
 from collections import deque
@@ -345,3 +348,95 @@ def verify_firmware_v2(ser, attempts: int = 10) -> bool:
         return False
     finally:
         ser.timeout = original_timeout
+
+
+class Measurement(NamedTuple):
+    seq: int
+    values: dict
+    times: tuple  # integer microseconds in requested channel order
+    applied: int | None
+    applied_us: int | None
+
+
+def measurement_size(n):
+    return 22 + 4 * n
+
+
+class MeasurementParser:
+    """PYDAQ3. First ADC tick plus measured offsets. Only extend verified frames."""
+
+    def __init__(self, session, channels, vref=ADC_VREF, adc_max=ADC_MAX):
+        self.session = session
+        self.channels = tuple(map(_parse_analog_channel, channels))
+        self.mask = channels_to_mask(self.channels)
+        self.order = mask_to_channels(self.mask)
+        self.size = measurement_size(len(self.order))
+        self.layout = struct.Struct(f"<BHIIIBI{2 * len(self.order) - 1}H")
+        self.scale = vref / adc_max
+        self.buf = bytearray()
+        self.last_seq = self.tick = self.origin = self.last_host = None
+        self.request = None
+        self.elapsed = self.frames_received = self.dropped_frames = 0
+        self.checksum_errors = self.rejected = self.timeouts = self.pauses = 0
+        self.late_outputs = self.overflow = False
+        self.event = self.event_time = None
+
+    def feed(self, chunk):
+        buf = self.buf
+        buf.extend(chunk)
+        frames = []
+        now = time.monotonic()
+        if self.last_host is not None and now - self.last_host >= 2**31 / 1e6:
+            raise TimeoutError("Ambiguous Arduino clock after extended interruption")
+        while len(buf) >= self.size:
+            pos = buf.find(SYNC_HEADER)
+            if pos < 0:
+                del buf[:-1]
+                break
+            del buf[:pos]
+            if len(buf) < self.size:
+                break
+            if (buf[2] & 0xbf) != (0x80 | self.mask):
+                self.rejected += 1
+                del buf[:1]
+                continue
+            if binascii.crc_hqx(buf[2:self.size-2], 65535) != struct.unpack_from(">H", buf, self.size-2)[0]:
+                self.checksum_errors += 1
+                del buf[:1]
+                continue
+            mask, seq, session, tick, event, flags, stamp, *fields = self.layout.unpack_from(buf, 2)
+            del buf[:self.size]
+            if session != self.session or (self.request is not None and seq != self.request):
+                self.rejected += 1
+                continue
+            offsets = [0] + fields[:len(self.order)-1]
+            if any(a >= b for a, b in zip(offsets, offsets[1:])):
+                self.rejected += 1
+                continue
+            if self.last_seq is None:
+                self.origin = tick
+                self.dropped_frames = seq
+            else:
+                delta = (seq - self.last_seq) & 65535
+                dt = (tick - self.tick) & 0xffffffff
+                if not delta or not dt:
+                    self.rejected += 1
+                    continue
+                if delta >= 32768 or dt >= 2**31 or dt <= self.last_offset:
+                    raise ValueError("Ambiguous Arduino sequence or clock discontinuity")
+                seq = self.last_seq + delta
+                self.dropped_frames += delta - 1
+                self.elapsed += dt
+            self.tick, self.last_seq, self.last_host = tick, seq, now
+            self.last_offset = offsets[-1]
+            self.late_outputs |= bool(mask & LATE_OUTPUT_FLAG)
+            self.overflow |= bool(flags & 2)
+            if flags & 1 and event != self.event:
+                self.event = event
+                self.event_time = self.elapsed - ((tick - stamp) & 0xffffffff)
+            times = dict(zip(self.order, offsets))
+            volts = dict(zip(self.order, (v * self.scale for v in fields[-len(self.order):])))
+            self.frames_received += 1
+            frames.append(Measurement(seq, volts, tuple(self.elapsed + times[c] for c in self.channels),
+                                      self.event, self.event_time))
+        return frames

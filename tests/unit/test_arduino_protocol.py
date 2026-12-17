@@ -253,3 +253,26 @@ def test_more_channels_need_a_longer_period():
     assert stream_period_us(ts, 1) == min_stream_period_us(1)
     with pytest.raises(ValueError, match="too short"):
         stream_period_us(ts, 6)
+
+
+def test_board_clock_is_independent_of_sequence_and_transport():
+    import binascii
+    import struct
+    from pydaq.utils.arduino_protocol import MeasurementParser
+
+    def packet(seq, tick, session=123):
+        data = struct.pack("<BHIIIBIHHH", 0x85, seq, session, tick, 0, 0, 0, 60, 1023, 0)
+        return b"\xaa\x55" + data + struct.pack(">H", binascii.crc_hqx(data, 65535))
+
+    parser = MeasurementParser(123, [2, 0])
+    bad = packet(1, 2)
+    wire = (packet(0, 0xfffffff0) + bad[:-1] + packet(1, 992) +
+            packet(1, 992) + packet(2, 1234, 4) + packet(3, 2996))
+    frames = [frame for byte in wire for frame in parser.feed(bytes([byte]))]
+    assert [f.seq for f in frames] == [0, 1, 3]
+    assert [f.times for f in frames] == [(60, 0), (1068, 1008), (3072, 3012)]
+    assert frames[0].values == {0: 5, 2: 0}
+    assert parser.dropped_frames == parser.checksum_errors == 1
+    assert parser.rejected == 2
+    parser = MeasurementParser(123, [0, 2])
+    assert [f.seq for f in parser.feed(packet(65535, 4) + packet(0, 100))] == [65535, 65536]
