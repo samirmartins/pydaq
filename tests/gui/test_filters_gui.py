@@ -224,14 +224,15 @@ def test_filter_window_fields_follow_the_type(qtbot, cls):
 
 
 @pytest.mark.parametrize(
-    "design, disabled", [("Chebyshev Type I", "rs"), ("Chebyshev Type II", "rp"), ("Elliptic", None)]
+    "design, disabled",
+    [("Chebyshev Type I", ["rs"]), ("Chebyshev Type II", ["rp"]), ("Elliptic", []), ("Butterworth", ["rp", "rs"])],
 )
 def test_unused_ripple_is_disabled(qtbot, design, disabled):
     window = digital_filters_nidaq_widget.Digital_Filters_NIDAQ_Widget()
     qtbot.addWidget(window)
-    window.designbox_iir.setCurrentText("Butterworth")
+    window.designbox_iir.setCurrentText("Elliptic")
     window.designbox_iir.setCurrentText(design)
-    assert [n for n in ("rp", "rs") if not getattr(window, n).isEnabled()] == ([disabled] if disabled else [])
+    assert [n for n in ("rp", "rs") if not getattr(window, n).isEnabled()] == disabled
     for kind, two in (("bandpass", True), ("highpass", False)):
         window.typebox_iir.setCurrentText(kind)
         assert window.fc_widget_2.isVisibleTo(window.fc_widget_2.parentWidget()) is two
