@@ -9,7 +9,6 @@ from pydaq.guis import gui_helpers as helpers
 
 
 def test_refresh_never_substitutes_another_port(qtbot, monkeypatch):
-    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
     combo = QtWidgets.QComboBox()
     qtbot.addWidget(combo)
     ports = [SimpleNamespace(device=name, description="Uno") for name in ("COM1", "COM2")]
@@ -22,7 +21,6 @@ def test_refresh_never_substitutes_another_port(qtbot, monkeypatch):
 
 
 def test_ni_refresh_uses_device_identity(qtbot, monkeypatch):
-    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
     combo = QtWidgets.QComboBox()
     qtbot.addWidget(combo)
     devices = [SimpleNamespace(name=name, product_type="USB", product_category="DAQ")
@@ -57,7 +55,6 @@ def test_capabilities_do_not_depend_on_the_board_name():
 def desk(qtbot, monkeypatch):
     from pydaq.pydaq_global import PYDAQ_Global_GUI
 
-    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
     window = PYDAQ_Global_GUI()
     qtbot.addWidget(window)
     window.show()
@@ -174,7 +171,6 @@ def test_tools_reuse_active_window(desk, qtbot, route):
 def test_pid_actions_remain_outside_scroll_area(qtbot, monkeypatch):
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 
-    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
     dialog = PID_Control_Window_Dialog()
     qtbot.addWidget(dialog)
     dialog.resize(960, 540)
@@ -190,7 +186,6 @@ def test_cycle_blocks_restart_until_thread_finishes(qtbot, monkeypatch, board):
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
     from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
-    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
     cls = Data_Driven_Control_Window_Dialog if board == "arduino" else Data_Driven_Control_NIDAQ_Window_Dialog
     dialog = cls()
     qtbot.addWidget(dialog)
@@ -279,7 +274,6 @@ def test_live_selectors_do_not_follow_a_replacement_device(monkeypatch, qtbot, n
     from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 
-    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
     ar = Data_Driven_Control_Window_Dialog()
     ni = Data_Driven_Control_NIDAQ_Window_Dialog()
     qtbot.addWidget(ar)

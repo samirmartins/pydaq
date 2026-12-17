@@ -68,3 +68,13 @@ def test_each_experiment_returns_to_main_window(window):
         result = object()
         form.signals.returned.emit(result)
         assert window.fetched_object is result
+
+
+def test_workbench_is_the_only_shell(qtbot, monkeypatch):
+    monkeypatch.setenv("PYDAQ_WORKBENCH", "0")
+    main = pydaq_global.PYDAQ_Global_GUI()
+    qtbot.addWidget(main)
+    assert main.centralWidget() is main.workbench.body
+    assert not main.findChildren(QtWidgets.QTabWidget)
+    assert main.workbench.forms.count() == 14
+    assert not main.logo.icon().isNull()

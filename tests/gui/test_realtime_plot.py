@@ -284,7 +284,6 @@ def test_pyqtgraph_uses_pyside6_when_pyqt6_is_also_installed(tmp_path):
 
 
 def test_workbench_plot_keeps_legend_outside_data(qtbot, monkeypatch):
-    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
     widget = RealtimePlotWidget()
     qtbot.addWidget(widget)
     panel = widget.add_panel("y", ylabel="Voltage (V)", xlabel="Time (s)")
@@ -308,7 +307,6 @@ def test_workbench_validation_plots_and_live_controllers(qtbot, monkeypatch):
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
     from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
-    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
     for cls in (PID_Control_Window_Dialog, Data_Driven_Control_Window_Dialog,
                 Data_Driven_Control_NIDAQ_Window_Dialog):
         dialog = cls()

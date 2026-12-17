@@ -93,13 +93,12 @@ class Worker(QObject):
 class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_NIDAQ_Window):
  def __init__(self,parent=None):
   super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self._dirty=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.prbs_buffer=GrowableChannelBuffer(['u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u']);self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(100)
-  from .presentation import style_dialog, workbench_enabled
+  from .presentation import style_dialog
   style_dialog(self)
-  if workbench_enabled():
-      self.setMinimumSize(760, 490)
-      self.resize(1160, 700)
-      self.button_start.setStyleSheet("background: #007574; color: white; padding: 7px;")
-      self.button_stop.setStyleSheet("QPushButton:enabled { background: #983720; color: white; }")
+  self.setMinimumSize(760, 490)
+  self.resize(1160, 700)
+  self.button_start.setStyleSheet("background: #007574; color: white; padding: 7px;")
+  self.button_stop.setStyleSheet("QPushButton:enabled { background: #983720; color: white; }")
  def _style_numeric_controls(self):
   # Explicit local QSS overrides the global PYDAQ style for these controls.
   # Separate up/down subcontrols occupy the upper and lower half.
@@ -187,9 +186,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   if NIDAQ_AVAILABLE and n:
    d=nidaqmx.system.device.Device(n);self.combo_ai.addItems(d.ai_physical_chans.channel_names);self.combo_ao.addItems(d.ao_physical_chans.channel_names)
  def set_parameters(self,device,ai,ao,terminal,Ts,sp,beta,numM,denM,l,simulate,pn,pd,path='',save=False):
-  from .presentation import workbench_enabled
-  if workbench_enabled():
-      self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "NI-DAQ"))
+  self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "NI-DAQ"))
   self.cfg0=dict(device=device,ai=ai,ao=ao,terminal=terminal,Ts=Ts,sp=sp,beta=beta,numM=numM,denM=denM,l=l,simulate=simulate,pn=pn,pd=pd)
   if device:
    from .gui_helpers import restore_device

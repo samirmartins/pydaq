@@ -1,16 +1,8 @@
-"""Single opt-in switch while the desktop migration is under validation."""
-
-import os
-
-
-def workbench_enabled():
-    return os.environ.get("PYDAQ_WORKBENCH") == "1"
+"""Shared workbench presentation for desktop dialogs."""
 
 
 def style_dialog(dialog):
     """Apply the compact palette locally so host applications keep their own style."""
-    if not workbench_enabled():
-        return
     from PySide6.QtWidgets import QWidget
 
     for widget in dialog.findChildren(QWidget):

@@ -11,7 +11,7 @@ from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_pid_control_window_dialog import Ui_Dialog_Plot_PID_Window
 from ..pid_control import PIDControl
 from .gui_helpers import show_error
-from .presentation import style_dialog, workbench_enabled
+from .presentation import style_dialog
 from .realtime_plot import RealtimePlotWidget
 
 
@@ -47,8 +47,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.image_layout.addWidget(self.plot_widget)
         self.plot_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.plot_widget.setMinimumHeight(400)
-        if workbench_enabled():
-            self._layout_workbench()
+        self._layout_workbench()
 
         self.k = 0
         self.buffer = GrowableChannelBuffer(["output", "error", "setpoint", "control"])
