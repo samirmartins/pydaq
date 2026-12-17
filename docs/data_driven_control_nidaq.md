@@ -26,7 +26,7 @@ PydaqGui()
 
 After running the code, the GUI will appear. Navigate to the "Data-Driven Control" screen, where the experiment and control-session parameters can be configured.
 
-![Data driven control nidaq gui](img/data_driven_control_nidaq_gui.png)
+![Data-driven control NI-DAQ — interface preview](img/data_driven_control_nidaq_gui.png)
 
 ## Parameters
 
@@ -42,7 +42,7 @@ After running the code, the GUI will appear. Navigate to the "Data-Driven Contro
 
 - **β**: Define the controller structure using a matrix of discrete-time basis functions. Each β represents a basis function of the controller. In the example below, the matrix contains three β functions, corresponding to the proportional, integral, and derivative terms of a PID controller in the discrete-time domain:
 
-![Data driven control beta function](img/data_driven_control_beta_function.png)
+![Data-driven control beta function — interface preview](img/data_driven_control_beta_function.png)
 
 - **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
 
@@ -79,7 +79,7 @@ The PRBS signal applied to the simulated or physical plant can be configured in 
 
 During the experiment, the graph on the right displays the applied excitation signal and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
 
-![Data driven control prbs](img/data_driven_control_PRBS.png)
+![Data-driven control PRBS — interface preview](img/data_driven_control_PRBS.png)
 
 ### NCbT
 
@@ -89,7 +89,7 @@ This tab displays the controller basis, reference model, instrument length, and 
 
 After the PRBS collection is complete, PYDAQ uses the collected open-loop input and output data to estimate the controller parameters. The resulting \(\rho\) vector is displayed in this tab.
 
-![Data driven control ncbt nidaq](img/data_driven_control_NCbT_nidaq.png)
+![Data-driven control NCbT NI-DAQ — interface preview](img/data_driven_control_NCbT_nidaq.png)
 
 ### Real-Time Control
 
@@ -97,11 +97,13 @@ After the controller parameters have been estimated, PYDAQ automatically constru
 
 The setpoint can be changed while the experiment is running. The graph in the upper-right area compares the controlled-system output with the selected setpoint. The graph in the lower-right area displays the control action applied.
 
-![Data driven control real-time](img/data_driven_control_real-time.png)
+![Data-driven control real-time — interface preview](img/data_driven_control_real-time.png)
 
-## Example GIF
+<span id="example-gif"></span>
 
-<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-driven control with NI-DAQ — recorded demonstration"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data-driven control with NI-DAQ — recorded demonstration. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
+## Interface walkthrough
+
+<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-driven control with NI-DAQ — illustrative walkthrough"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data-driven control with NI-DAQ — illustrative walkthrough. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
 
 ## Data-Driven Control with NI-DAQ (GUI via code)
 
