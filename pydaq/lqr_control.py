@@ -4,8 +4,10 @@ import numpy as np
 
 import serial
 import serial.tools.list_ports
+from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
+from pydaq.utils.timing import precise_sleep_until
 
 import warnings
 from scipy.linalg import solve_discrete_are
@@ -159,9 +161,9 @@ class LQRControl(Base):
 
     def _wait_for_next_cycle(self, start, k, stop_event):
         """Sleep until cycle k + 1 is due, whether or not cycle k had valid data."""
-        wait_time = (start + (k + 1) * self.ts) - time.perf_counter()
-        if wait_time > 0:
-            stop_event.sleep(wait_time)
+        target = start + (k + 1) * self.ts
+        if target > time.perf_counter():
+            precise_sleep_until(target, stop_event=stop_event)
         else:
             warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
 
@@ -195,43 +197,35 @@ class LQRControl(Base):
                 traj_x = False
                 traj_u = False
 
-            # Wake up the Arduino
-            time.sleep(0.05)
+            # Wake up the Arduino and prepare v2 binary poll
+            ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
+            poll_cmd = encode_poll(ch_indices)
+            frame_len = 6 + 2 * len(ch_indices)
+            parser = BinaryFrameParser()
+
             self.ser.write(b"0\n")
             self.ser.reset_input_buffer()
-            _ = self.ser.readline()
 
             num_cycles_performed = 0
             st_worker = time.perf_counter()
 
             for k in range(self.cycles):
-                if not self.acquisition_running:
+                if stop_event.is_set() or not self.acquisition_running:
                     break
-                try: 
-                    self.ser.reset_input_buffer()
-                    self.ser.readline()
-                    
-                    raw = self.ser.readline()
-
-                    try:
-                        values = list(map(int, raw.decode("utf-8").strip().split(",")))
-                        if len(values) < 6:
-                            warnings.warn(f"[PYDAQ] Data parsing error: Incomplete universal frame from Arduino: {raw}")
-                            self._wait_for_next_cycle(st_worker, k, stop_event)
-                            continue
-                    except (ValueError, UnicodeDecodeError):
-                        warnings.warn(f"[PYDAQ] Data parsing error...")
+                try:
+                    self.ser.write(poll_cmd)
+                    raw = self.ser.read(frame_len)
+                    frames = parser.feed(raw)
+                    if not frames:
+                        warnings.warn(f"[PYDAQ] Data parsing error: Invalid binary frame from Arduino: {raw}")
+                        self.ser.reset_input_buffer()
+                        parser.reset()
                         self._wait_for_next_cycle(st_worker, k, stop_event)
                         continue
 
                     time_now = time.perf_counter() - st_worker
-
-                    x_list = [] 
-                    for ch in self.channels:  
-                        idx = int(ch.replace("A", ""))  
-                        x_list.append(values[idx] * self.ard_vpb) 
-
-                    x = np.array(x_list).reshape(-1, 1) 
+                    volts = frames[-1][1]
+                    x = np.array([volts[idx] for idx in ch_indices], dtype=np.float64).reshape(-1, 1)
 
                     # Update Reference Vectors for the current step
                     if traj_x:
@@ -442,6 +436,8 @@ class LQRControl(Base):
 
             task_ai.ai_channels.add_ai_voltage_chan(ai_str, terminal_config=self.terminal)
             task_ao.ao_channels.add_ao_voltage_chan(ao_str, min_val=0, max_val=5)
+            task_ai.start()
+            task_ao.start()
 
             n_ai = len(self.channels)
             n_ao = len(self.ao_channels)
@@ -505,11 +501,7 @@ class LQRControl(Base):
                 buffer.append_sample(time_now, sample)
 
                 num_cycles_performed += 1
-                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
-                if wait_time > 0:
-                    stop_event.sleep(wait_time)
-                else:
-                    warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+                self._wait_for_next_cycle(st_worker, k, stop_event)
         except Exception as err:
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
