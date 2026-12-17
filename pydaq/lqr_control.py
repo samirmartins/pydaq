@@ -5,7 +5,7 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
-from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.timing import precise_sleep_until
@@ -185,7 +185,7 @@ class LQRControl(Base):
 
             if not self._verify_arduino_firmware():
                 self.ser.close()
-                warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
+                warnings.warn(FIRMWARE_MISSING)
                 return 
 
             # Prepare Reference Logic (Fixed or Trajectory)

@@ -74,7 +74,7 @@ def test_arduino_high_rate_v2_binary_stream(get_arduino, arduino):
 
 def test_wrong_firmware(get_arduino, arduino):
     arduino.frame = b"hello\n"
-    with pytest.warns(UserWarning, match="Firmware not detected"):
+    with pytest.warns(UserWarning, match="Firmware not detected.*Tools > Board setup"):
         get_arduino.get_data_arduino()
     assert get_arduino.data["A0"] == [] and not arduino.is_open
 

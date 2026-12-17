@@ -11,7 +11,7 @@ from pydaq.utils.arduino_protocol import (
     encode_start_stream,
     encode_stop,
 )
-from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
@@ -255,7 +255,7 @@ class GetModel(Base):
 
             if not self._verify_arduino_firmware():
                 self.ser.close()
-                warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
+                warnings.warn(FIRMWARE_MISSING)
                 return
 
             fs = 1.0 / self.ts

@@ -8,6 +8,9 @@ import time
 import warnings
 
 
+FIRMWARE_MISSING = "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Board setup to upload the firmware."
+
+
 def get_default_desktop_path() -> str:
     """Return the user's Desktop directory, supporting localized Linux XDG desktops with a home fallback."""
     home = os.path.expanduser("~")
