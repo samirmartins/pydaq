@@ -122,7 +122,7 @@ def test_parser_detects_checksum_error_and_recovers_next_frame():
     assert parser.dropped_frames == 1
 
 
-def test_parser_sequence_wraparound_65535_to_0():
+def test_parser_sequence_wraparound_keeps_counting():
     mask = channels_to_mask([0])
     f1 = build_binary_frame(mask, seq=65535, counts=[100])
     f2 = build_binary_frame(mask, seq=0, counts=[200])
@@ -130,7 +130,8 @@ def test_parser_sequence_wraparound_65535_to_0():
 
     parser = BinaryFrameParser()
     out = parser.feed(f1 + f2 + f3)
-    assert [s for s, _ in out] == [65535, 0, 3]
+    # The sample number keeps growing, so that it can be turned into time
+    assert [s for s, _ in out] == [65535, 65536, 65539]
     assert parser.dropped_frames == 2
 
     parser.reset()

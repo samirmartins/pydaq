@@ -313,18 +313,15 @@ class GetModel(Base):
                 if not frames:
                     continue
 
-                if len(frames) > remaining:
-                    frames = frames[:remaining]
-
-                n_got = len(frames)
-                start = num_cycles_performed
-                end = start + n_got
-                t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
+                last = frames[-1][0]
+                frames = [f for f in frames if f[0] < self.cycles]
+                t_chunk = np.array([f[0] for f in frames], dtype=np.float64) * self.ts
                 out_chunk = np.array([f[1][idx] for f in frames], dtype=np.float64)
-                buffer.append_chunk(t_chunk, {"inp": u_arr[start:end], "out": out_chunk})
-                num_cycles_performed = end
-
+                inp_chunk = np.full(len(frames), u_arr[num_cycles_performed])
+                buffer.append_chunk(t_chunk, {"inp": inp_chunk, "out": out_chunk})
+                num_cycles_performed = min(last + 1, self.cycles)
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
+            self._warn_dropped_frames(parser)
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
         finally:

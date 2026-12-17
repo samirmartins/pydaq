@@ -127,7 +127,7 @@ def test_bad_frame_is_skipped(model, arduino):
     arduino.bad = {10: bytes(bad_frame)}
     with pytest.warns(UserWarning, match="checksum"):
         run(obj, "arduino")
-    assert len(obj.time_var) == 201
+    assert len(obj.time_var) == 200 and obj.time_var[-1] == pytest.approx(20)
 
 
 @pytest.mark.parametrize("failure", ["wrong firmware", "busy port", "unplugged", "estimator"])

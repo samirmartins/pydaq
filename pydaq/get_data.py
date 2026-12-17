@@ -256,11 +256,9 @@ class GetData(Base):
                 if not frames:
                     continue
 
-                if len(frames) > remaining:
-                    frames = frames[:remaining]
-
-                n_got = len(frames)
-                t_chunk = (num_cycles_performed + np.arange(n_got, dtype=np.float64)) * self.ts
+                last = frames[-1][0]
+                frames = [f for f in frames if f[0] < self.cycles]
+                t_chunk = np.array([f[0] for f in frames], dtype=np.float64) * self.ts
                 ch_data = {
                     ch: np.array([f[1][idx] for f in frames], dtype=np.float64)
                     for ch, idx in zip(self.channels, ch_indices)
@@ -269,14 +267,11 @@ class GetData(Base):
                     filt_vals = {ch: filt.filter_chunk(ch, ch_data[ch]) for ch in self.channels}
                     filt_buffer.append_chunk(t_chunk, filt_vals)
                 buffer.append_chunk(t_chunk, ch_data)
-                num_cycles_performed += n_got
+                num_cycles_performed = min(last + 1, self.cycles)
 
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
 
-            if parser.dropped_frames > 0:
-                warnings.warn(
-                    f"[PYDAQ] {parser.dropped_frames} Arduino frame(s) dropped during acquisition. Consider increasing ts."
-                )
+            self._warn_dropped_frames(parser)
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
             self.acquisition_running = False
