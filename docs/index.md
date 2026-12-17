@@ -35,8 +35,8 @@ pip install pydaq
 </p>
 </div>
 <figure>
-  <a href="img/new_gif.gif"><img src="img/new_gif.gif" alt="Open the full-size animation of PYDAQ running with a laboratory training board" width="640" height="480" fetchpriority="high"></a>
-  <figcaption><strong>Fig. 1</strong> PYDAQ in the laboratory</figcaption>
+  <a href="img/new_gif.gif"><img src="img/new_gif.gif" alt="Open the full-size preview of data acquisition, model validation and PID control" width="640" height="480" fetchpriority="high"></a>
+  <figcaption><strong>Fig. 1</strong> Acquisition, identification and control · Interface preview</figcaption>
 </figure>
 </section>
 
@@ -110,8 +110,8 @@ PydaqGui()
 
 </div>
 <figure id="screenshots">
-  <a href="step_response_arduino/"><img src="img/step_response_arduino_gui.png" alt="PYDAQ desktop interface showing the Step Response tab for Arduino" width="1278" height="1031" loading="lazy"></a>
-  <figcaption><strong>Fig. 2</strong> <a href="step_response_arduino/">PYDAQ interface · Arduino step response</a></figcaption>
+  <a href="step_response_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino step response settings in the PYDAQ interface preview" width="2040" height="1200" loading="lazy"></a>
+  <figcaption><strong>Fig. 2</strong> <a href="step_response_arduino/">Interface preview · Arduino step response</a></figcaption>
 </figure>
 </section>
 
