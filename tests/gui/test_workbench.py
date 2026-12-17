@@ -257,3 +257,19 @@ def test_active_run_prevents_close_and_reentry(desk, qtbot):
     desk.execute(run)
     assert calls == ["running"]
     assert desk.window.close()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_benchmark_waits_for_worker_before_closing(desk, qtbot, board):
+    desk.family.setCurrentIndex(board)
+    desk.benchmark()
+    tool = desk.window.benchmarking
+    qtbot.addWidget(tool)
+    tool._worker = SimpleNamespace(isRunning=lambda: True, wait=lambda timeout: False)
+    try:
+        assert not tool.close()
+        assert tool.isVisible()
+        assert not desk.window.close()
+    finally:
+        tool._worker = None
+    assert tool.close()

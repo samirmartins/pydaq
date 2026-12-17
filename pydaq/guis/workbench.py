@@ -340,9 +340,16 @@ class Workbench(C.QObject):
         dialog.show()
 
     def eventFilter(self, obj, event):
-        if obj is self.window and event.type() == C.QEvent.Close and not self.family.isEnabled():
-            event.ignore()
-            return True
+        if obj is self.window and event.type() == C.QEvent.Close:
+            if not self.family.isEnabled():
+                event.ignore()
+                return True
+            for name in ("benchmarking", "firmware_upload"):
+                tool = getattr(self.window, name, None)
+                if tool is not None and tool.isVisible() and not tool.close():
+                    event.ignore()
+                    tool.raise_()
+                    return True
         if event.type() == C.QEvent.Resize and obj is self.body:
             self.summary.setHidden(obj.width() < 1150 or obj.height() < 650)
             self.rail.setFixedWidth(210 if obj.width() >= 1050 else 170)

@@ -139,11 +139,14 @@ class BenchmarkingWidget(QWidget, Ui_Form):
             self._worker.wait(3000)
 
     def close_window(self):
-        self.stop_benchmark()
         self.close()
 
     def closeEvent(self, event):
         self.stop_benchmark()
+        if self._worker is not None and self._worker.isRunning():
+            event.ignore()
+            self.value_beench.appendPlainText("Waiting for the benchmark to release the device.")
+            return
         super().closeEvent(event)
 
     def start_benchmark_async(
@@ -469,11 +472,14 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
             self._worker.wait(3000)
 
     def close_window(self):
-        self.stop_benchmark()
         self.close()
 
     def closeEvent(self, event):
         self.stop_benchmark()
+        if self._worker is not None and self._worker.isRunning():
+            event.ignore()
+            self.value_beench.appendPlainText("Waiting for the benchmark to release the device.")
+            return
         super().closeEvent(event)
 
     def start_benchmark_async(
