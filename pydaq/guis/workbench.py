@@ -47,6 +47,13 @@ QWidget:disabled { color: #667684; }
 QPushButton:focus, QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus,
 QRadioButton:focus, QCheckBox:focus { border: 2px solid #007574; }
 QRadioButton, QCheckBox { padding: 5px; spacing: 6px; }
+QRadioButton[segment="true"] { border: 1px solid #8096AB; border-radius: 4px; padding: 7px; }
+QRadioButton[segment="true"]::indicator { width: 0; height: 0; }
+QRadioButton[segment="true"]:checked { color: #005E5D; background: #DFF3F0; border-color: #007574; font-weight: bold; }
+QRadioButton[segment="true"]:focus { border: 2px solid #16325F; }
+QComboBox QLineEdit, QAbstractSpinBox QLineEdit { border: none; padding: 0; }
+
+
 QFrame#rail, #rail QPushButton { background: #122E50; color: white; border: none; }
 #rail QPushButton { text-align: left; padding: 8px 14px; font-weight: 400; }
 #rail QPushButton:hover, #rail QPushButton:checked { background: #214C6A; }
@@ -156,6 +163,9 @@ def experiment(form, key):
     form.path_line_edit.setAccessibleName("Signal file" if key == "send" else "Save folder")
     grid.addLayout(row(form.path_line_edit, form.path_folder_browse), 17, 0, 1, 2)
     grid.addWidget(form.label_warning, 18, 0, 1, 2)
+    for button in (form.yes_rt_plot_radio, form.yes_ate_plot_radio, form.no_plot_radio):
+        button.setProperty("segment", True)
+    form.no_plot_radio.setText("Off")
     return body
 
 
@@ -226,7 +236,10 @@ class Workbench(C.QObject):
         self.status.setTextFormat(C.Qt.PlainText)
         self.status.setSizePolicy(W.QSizePolicy.Ignored, W.QSizePolicy.Preferred)
         self.status.setWordWrap(True)
-        header = row(self.heading, self.family, self.devices)
+        help_button = W.QPushButton("Help")
+        help_button.clicked.connect(window.open_pydaq_website)
+        header = row(self.heading, self.family, self.devices, help_button)
+        header.setSpacing(10)
         header.setStretch(0, 1)
         header.setContentsMargins(24, 16, 24, 16)
         layout.addLayout(header, 0, 1)
@@ -407,6 +420,9 @@ class Workbench(C.QObject):
         error = "" if simulation else self.op.blocked(channels) if device else "Select a device or refresh the list."
         if not error and hasattr(f, "yes_save_radio") and f.yes_save_radio.isChecked() and not f.path_line_edit.text().strip():
             error = "Select a save folder or turn off saving."
+        period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
+        if period and period.value() <= 0:
+            error = "Sample period must be greater than 0 s."
         if not self.family.isEnabled():
             return
         self.actions.setEnabled(not error)
@@ -430,7 +446,6 @@ class Workbench(C.QObject):
             lines.append("Excitation   " + f.inp_signal_combo.currentText())
         if not simulation:
             lines.extend(f"{key.title()}   {value}" for key, value in channels.items())
-        period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
         if period and period.value():
             lines += [f"Requested rate   {1 / period.value():g} Hz", f"Sample spacing   {period.value()*1000:g} ms"]
         if hasattr(f, "sesh_dur_in"):
@@ -447,4 +462,15 @@ class Workbench(C.QObject):
             name, _, value = line.partition("   ")
             summary.append(f'<p style="color:#496079">{escape(name)} &nbsp; '
                            f'<b style="color:#16325F">{escape(value)}</b></p>')
+        if self.op.key == "get" and period.value() > 0:
+            spacing = period.value() * 1000
+            summary.extend([
+                '<br><p style="color:#007574"><b>SAMPLE SPACING</b></p>',
+                '<table width="96%" cellspacing="0"><tr>',
+                '<td width="10%" style="border-left:1px solid #007574; border-right:1px solid #007574; border-bottom:1px solid #007574;">&nbsp;</td>' * 10,
+                '</tr></table>',
+                '<table width="96%" cellspacing="0"><tr><td width="30%">0</td>',
+                f'<td width="40%" align="center">{5*spacing:g}</td>',
+                f'<td width="30%" align="right">{10*spacing:g} ms</td></tr></table>',
+            ])
         self.summary.setText("".join(summary))
