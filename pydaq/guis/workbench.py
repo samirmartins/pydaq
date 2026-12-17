@@ -341,7 +341,9 @@ class Workbench(C.QObject):
             form.show()
         self.forms.addWidget(scroll)
         for control in [form.device_combo] + scroll.findChildren(W.QWidget):
-            if isinstance(control, W.QComboBox):
+            if isinstance(control, W.QTableWidget):
+                control.itemChanged.connect(self.sync)
+            elif isinstance(control, W.QComboBox):
                 control.currentTextChanged.connect(self.sync)
             elif isinstance(control, W.QAbstractSpinBox):
                 control.valueChanged.connect(self.sync)
@@ -454,6 +456,16 @@ class Workbench(C.QObject):
             if combo is not None:
                 channels[key] = combo.currentText()
         error = "" if simulation else self.op.blocked(channels) if device else "Select a device or refresh the list."
+        if self.op.key == "ddc":
+            try:
+                f.plainTextEdit_beta.beta()
+                f.lineEdit_num_M.values()
+                f.lineEdit_den_M.values()
+                if simulation:
+                    f.lineEdit_numerator.values()
+                    f.lineEdit_denominator.values()
+            except ValueError as exc:
+                error = f"Check the coefficient table. {exc}"
         if not error and hasattr(f, "yes_save_radio") and f.yes_save_radio.isChecked() and not f.path_line_edit.text().strip():
             error = "Select a save folder or turn off saving."
         period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
@@ -466,7 +478,7 @@ class Workbench(C.QObject):
         lines = []
         if simulation:
             lines.append("Hardware inactive")
-            if hasattr(f, "lineEdit_numerator"):
+            if not error and hasattr(f, "lineEdit_numerator"):
                 lines.extend(["Numerator   " + f.lineEdit_numerator.text(),
                               "Denominator   " + f.lineEdit_denominator.text()])
         if self.op.key == "pid":

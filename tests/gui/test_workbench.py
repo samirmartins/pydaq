@@ -380,3 +380,19 @@ def test_model_equation_is_readable_and_scrollable(monkeypatch, qtbot):
     win.show()
     assert isinstance(win.centralWidget(), QtWidgets.QScrollArea)
     assert win.centralWidget().verticalScrollBar().maximum() > 0
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_ncbt_summary_tracks_invalid_and_repaired_coefficients(desk, board):
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(6).click()
+    form = desk.form
+    form.yes_simulate_radio.click()
+    for table in (form.lineEdit_numerator.table, form.plainTextEdit_beta.num_table):
+        item = table.item(0, 0)
+        original = item.text()
+        item.setText("invalid")
+        assert "coefficient" in desk.status.text().lower()
+        assert not desk.actions.isEnabled()
+        item.setText(original)
+        assert desk.actions.isEnabled()
