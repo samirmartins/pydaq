@@ -110,7 +110,8 @@ def test_send_data_nidaq(make, nidaq, errors, tmp_path):
     widget = make(SENDDATA, "nidaq")
     check_only(widget.channel_actions, 0, 1)
     click(widget)
-    assert not errors and nidaq.written == [[1, 2], [3, 4], [0, 0]]
+    waveform, final = nidaq.written  # one row per channel, then the safe value
+    assert not errors and np.array_equal(waveform, [[1, 3], [2, 4]]) and list(final) == [0, 0]
 
 
 @pytest.mark.parametrize("board", SENDDATA)
