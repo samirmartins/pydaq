@@ -128,6 +128,10 @@ def clock(monkeypatch):
 def wait_for_close(monkeypatch, clock):
     """Hold the worker between samples until the plot is closed, so it cannot end the session first."""
     monkeypatch.setattr("pydaq.utils.streaming.StopEvent.sleep", lambda self, seconds: self.wait(10))
+    for module in ("get_model", "lqr_control", "send_data"):
+        monkeypatch.setattr(
+            f"pydaq.{module}.precise_sleep_until", lambda target, stop_event: not stop_event.wait(10)
+        )
 
 
 @pytest.fixture
