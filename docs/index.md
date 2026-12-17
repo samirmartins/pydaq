@@ -35,7 +35,7 @@ pip install pydaq
 </p>
 </div>
 <figure>
-  <a href="img/pydaq_overview.gif"><img src="img/pydaq_overview.gif" alt="Open the full-size preview of data acquisition, filtering, signal generation, identification and control" width="1088" height="768" fetchpriority="high"></a>
+  <a href="img/pydaq_overview.gif"><img src="img/pydaq_overview_poster.webp" data-animated="img/pydaq_overview.gif" alt="Open the full-size preview of data acquisition, filtering, signal generation, identification and control" width="816" height="576" fetchpriority="high"></a>
   <figcaption><strong>Fig. 1</strong> Acquisition, identification and control · Interface preview</figcaption>
 </figure>
 </section>
