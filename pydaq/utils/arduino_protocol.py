@@ -312,16 +312,25 @@ class BinaryFrameParser:
         return frames
 
 
-def poll(ser, parser: BinaryFrameParser, command: bytes, frame_len: int):
+def poll(ser, parser, command: bytes, frame_len=None):
     """Send a ``P:`` command and return ``(raw, frames)``.
 
     Whatever is left on the line belongs to an earlier answer and is discarded,
     so noise or a late frame never shifts the following readings.
     """
     ser.reset_input_buffer()
-    parser.reset()
+    if isinstance(parser, MeasurementParser):
+        parser.buf.clear()
+        parser.request = 0 if parser.request is None else (parser.request + 1) & 65535
+        prefix, sep, pairs = command.rstrip().partition(b"|")
+        command = prefix + f",{parser.request}".encode() + sep + pairs + b"\n"
+        frame_len = parser.size
+    else:
+        parser.reset()
     ser.write(command)
     raw = ser.read(frame_len)
+    if not raw and isinstance(parser, MeasurementParser):
+        parser.timeouts += 1
     return raw, parser.feed(raw)
 
 

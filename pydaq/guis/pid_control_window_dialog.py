@@ -93,6 +93,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self._join_threads()  # the previous loop must end before a new one uses the board
         self.paused = not self.paused
         if self.paused:
+            if getattr(self.pid, "timing", None):
+                self.pid.timing.parser.pauses += 1
             self.plot_running = False
             self.control_running = False
             self._stop_event.set()
@@ -132,6 +134,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             print("\n[PYDAQ] Saving data ...")
             time_var, data = self.buffer.to_lists()
             self._save_data(time_var, "time.dat") # Saving time_var and data
+            if getattr(self.pid, "timing", None):
+                self.pid.timing.save(self.path)
             self._save_data(data["output"], "output.dat")
             self._save_data(data["error"], "error.dat")
             self._save_data(data["setpoint"], "setpoint.dat")
@@ -322,16 +326,21 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
                 time_now = (time.perf_counter() - self.t0) + self.elapsed_time
 
-                self.buffer.append_sample(
-                    time_now, {"output": outputs, "error": errors, "setpoint": setpoints, "control": controls}
-                )
+                if not self.simulate and self.board == "arduino":
+                    time_now = self.pid.measurement_time
+                if time_now is not None:
+                    self.buffer.append_sample(
+                        time_now, {"output": outputs, "error": errors, "setpoint": setpoints, "control": controls}
+                    )
 
                 target_time = st_worker + (self.k + 1) * self.ts
                 if target_time > time.perf_counter():
                     precise_sleep_until(target_time, stop_event=self._stop_event)
                 else:
+                    if getattr(self.pid, "timing", None):
+                        self.pid.timing.overruns += 1
                     warnings.warn(
-                        "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
+                        "[PYDAQ] Control cycle exceeded the requested period."
                     )
 
                 self.k += 1
