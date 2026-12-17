@@ -66,3 +66,13 @@ def test_rate_from_arrivals():
     assert measured_rate([(0.0, 0), (1.0, 500)]) == 500
     assert measured_rate([(0.0, 0)]) is None
     assert keeps_rate(960, 1000) and not keeps_rate(900, 1000)
+
+
+def test_control_load_does_the_work_of_one_lqr_cycle_and_writes_zero():
+    from pydaq.utils.benchmark import ControlLoad
+
+    load = ControlLoad(n_inputs=2, n_outputs=1)
+    assert load([2.5, 1.0]) == [0.0]
+    assert load([2.4, 1.1]) == [0.0]
+    times, values = load.buffer.to_dict_lists()
+    assert values["x:0"] == [2.5, 2.4] and values["e:1"] == [1.0, 1.1] and values["u:0"] == [0.0, 0.0]
