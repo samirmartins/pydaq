@@ -1,19 +1,13 @@
 import os
 import time
-import numpy as np
-
-import serial
-import serial.tools.list_ports
-from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
-
-import threading
-import queue
-
-import os
-import serial
-import serial.tools.list_ports
 import warnings
+import numpy as np
+import serial
+import serial.tools.list_ports
 from scipy.signal import savgol_filter
+
+from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 
 
 # Controller types by name; the position is the numeric code sent by the GUI
@@ -101,7 +95,7 @@ class StepResponse(Base):
         # Threading control flags and events
         self.acquisition_running = False
         self.plot_closed_by_user = False
-        self.plot_ready_event = threading.Event()
+        self._session = None
 
         # --- Lógica de Inicialização Segura (MIMO) ---
         self._default_ai_channels = ai_channels is None
@@ -118,64 +112,48 @@ class StepResponse(Base):
 
     # Handler for plot window closure
     def _on_plot_close(self, event):
-        """..."""
+        """Event handler for plot window closure."""
         print("\n[PYDAQ] Plot window closed by user. Initiating shutdown...")
         self.acquisition_running = False
         self.plot_closed_by_user = True
+        if self._session is not None:
+            self._session.request_stop()
 
-    def _step_response_worker_arduino(self, data_queue):
+    def _step_response_worker_arduino(self, buffer, stop_event):
 
-        channels = self.channels  # === NEW ===
-        n_channels = len(channels)  # === NEW ===
-        self.plot_ready_event.wait()
-        num_cycles_performed = 0  # === NEW ===
-        st_worker = None 
+        channels = self.channels
+        num_cycles_performed = 0
+        st_worker = None
         try:
             self._open_serial()
             if not self._verify_arduino_firmware():
                 self.ser.close()
                 warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
-
                 return
-            # --- WARM-UP SECTION ---
-            # Send an initial command (b"0\n") to "wake up" the Arduino.
             self.ser.write(b"0\n")
             self.ser.reset_input_buffer()
-
-            # Perform a "warm-up read". This is the call that will be slow.
-            # We will not use this data, so we assign it to '_' (discard).
             _ = self.ser.readline()
-            # --- END WARM-UP SECTION ---
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker
-            
+
             for k in range(self.cycles):
-                if not self.acquisition_running:
+                if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                # Update step value (Respeita min/max da interface)
                 if k * self.ts >= float(self.step_time):
                     sent_val = float(self.step_max)
                 else:
                     sent_val = float(self.step_min)
 
-                # Converte os Volts (0 a 5) em Duty Cycle (0 a 255)
                 duty_val = int(np.clip((sent_val / 5.0) * 255, 0, 255))
-
-                # === MODIFIED: multi-channel digital send ===
-                msg_parts = []
-                for ch in self.ao_channels:
-                    pin_num = ch.replace("D", "")
-                    msg_parts.append(f"{pin_num}:{duty_val}")
-                
-                msg = ",".join(msg_parts) + "\n"
+                msg = ",".join(f"{ch.replace('D', '')}:{duty_val}" for ch in self.ao_channels) + "\n"
                 self.ser.write(msg.encode())
-                
+
                 try:
                     self.ser.reset_input_buffer()
                     self.ser.readline()
-                    
+
                     raw = self.ser.readline()
                     values = list(map(int, raw.decode("utf-8").strip().split(",")))
 
@@ -183,14 +161,10 @@ class StepResponse(Base):
                         warnings.warn("[PYDAQ] Data parsing error: Incomplete universal frame received. Please ensure the correct PyDAQ firmware is running.")
                     else:
                         time_now = time.perf_counter() - st_worker
-
-                        ch_values = {}
+                        sample = {"__input__": sent_val}
                         for ch in channels:
-                            idx = int(ch.replace("A", ""))
-                            ch_values[ch] = values[idx] * self.ard_vpb
-
-                        data_queue.put((time_now, ch_values, sent_val))
-                        
+                            sample[ch] = values[int(ch.replace("A", ""))] * self.ard_vpb
+                        buffer.append_sample(time_now, sample)
                         num_cycles_performed += 1
 
                 except (ValueError, UnicodeDecodeError):
@@ -205,18 +179,13 @@ class StepResponse(Base):
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
         finally:
-            if hasattr(self, 'ser') and self.ser.is_open:
+            if hasattr(self, "ser") and self.ser.is_open:
                 try:
-                    stop_parts = []
-                    for ch in self.ao_channels:
-                        pin_num = ch.replace("D", "")
-                        stop_parts.append(f"{pin_num}:0")
-                    self.ser.write((",".join(stop_parts) + "\n").encode())
-                except:
+                    stop_msg = ",".join(f"{ch.replace('D', '')}:0" for ch in self.ao_channels) + "\n"
+                    self.ser.write(stop_msg.encode())
+                except Exception:
                     pass
                 self.ser.close()
-            data_queue.put(None)
-            # PROTECTION: Only calculates the time if the acquisition has actually started.
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:
@@ -226,11 +195,80 @@ class StepResponse(Base):
                         f"Total time: {total_acquisition_duration:.5f}s | "
                         f"Cycles processed: {num_cycles_performed} | "
                         f"Avg per cycle: {avg:.5f}s"
-                    )       
+                    )
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")  
+                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+
+    def _run_step_session(self, worker_method, realtime_title, align_arduino=False):
+        """Run a step response worker through AcquisitionSession and populate dicts."""
+        self.time_var = {ch: [] for ch in self.channels}
+        self.input = {ch: [] for ch in self.channels}
+        self.output = {ch: [] for ch in self.channels}
+
+        self.acquisition_running = True
+        self.plot_closed_by_user = False
+
+        self._check_path()
+        self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
+
+        print("\n[PYDAQ] Running Step Response...")
+        capacity = max(64, min(self.cycles + 16, 16384))
+        buffer = GrowableChannelBuffer(["__input__", *self.channels], initial_capacity=capacity)
+
+        if self.plot_mode == "realtime":
+            self.title = realtime_title
+            self._start_updatable_plot(title_str=self.title)
+            self._connect_plot_close(self._on_plot_close)
+
+        def _on_plot(t_arr, d_map):
+            inp_arr = d_map["__input__"]
+            time_rt, output_rt, input_rt = {}, {}, {}
+            for ch in self.channels:
+                out_arr = d_map[ch]
+                if align_arduino and t_arr.size >= 2:
+                    time_rt[ch] = t_arr[:-1]
+                    input_rt[ch] = inp_arr[:-1]
+                    output_rt[ch] = out_arr[1:]
+                else:
+                    time_rt[ch] = t_arr
+                    input_rt[ch] = inp_arr
+                    output_rt[ch] = out_arr
+            self._update_plot(
+                time_rt,
+                output_rt,
+                y2_values=input_rt,
+                y1_label="Output",
+                y2_label="Input",
+                channel_names=self.channels,
+                y2_channel_names=self.ao_channels,
+            )
+
+        def _pump_events():
+            if self.fig is not None:
+                self.fig.process_events()
+
+        session = AcquisitionSession(
+            worker_fn=worker_method,
+            plot_mode=self.plot_mode,
+            on_plot=_on_plot if self.plot_mode == "realtime" else None,
+            process_events=_pump_events if self.plot_mode == "realtime" else None,
+            plot_interval_s=max(min(self.ts * 0.9, 0.1), 0.033),
+        )
+        self._session = session
+        try:
+            session.run(buffer)
+        finally:
+            self._session = None
+            self.acquisition_running = False
+
+        t_list, d_lists = buffer.to_lists()
+        inp_list = d_lists["__input__"]
+        for ch in self.channels:
+            self.time_var[ch] = list(t_list)
+            self.input[ch] = list(inp_list)
+            self.output[ch] = d_lists[ch]
     
     def step_response_arduino(self):
         """
@@ -252,104 +290,11 @@ class StepResponse(Base):
         if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
             raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
         
-        # --- Start of placeholder implementation ---
-        
-        self.time_var = {ch: [] for ch in self.channels}
-        self.input = {ch: [] for ch in self.channels}
-        self.output = {ch: [] for ch in self.channels}
-
-        data_queue = queue.Queue()
-        self.acquisition_running = True
-        self.plot_closed_by_user = False
-        self.plot_ready_event.clear()
-
-        self._check_path()
-        self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
-
-        print ("\n[PYDAQ] Running Step Response...")
-        acquisition_thread = threading.Thread(
-            target=self._step_response_worker_arduino,
-            args=(data_queue,),
-            daemon=True
+        self._run_step_session(
+            self._step_response_worker_arduino,
+            realtime_title=f"PYDAQ - Step Response (Arduino), Port: {self.com_port}.",
+            align_arduino=True,
         )
-        acquisition_thread.start()
-
-        if self.plot_mode == 'realtime':
-            self.title = f"PYDAQ - Step Response (Arduino), Port: {self.com_port}."
-            self._start_updatable_plot(title_str=self.title)
-            self._connect_plot_close(self._on_plot_close)
-
-            time.sleep(0.5)
-
-            self.plot_ready_event.set()
-        else:
-            self.plot_ready_event.set()
-
-        # Plot update throttling logic for performance
-        plot_update_interval = max(self.ts*0.9, 0.05)
-
-        last_plot_update_time = time.perf_counter()
-
-        while not self.plot_closed_by_user and (self.acquisition_running or not data_queue.empty()):
-            try:
-                item = data_queue.get(timeout=0.01)
-                
-                if item is None:
-                    self.acquisition_running = False
-                    # Drain the queue to ensure all data is processed
-                    while not data_queue.empty():
-                        remaining_item = data_queue.get_nowait()
-                        if remaining_item is not None:
-                            timestamp, ch_values, input_val = remaining_item
-                            for ch in self.channels:
-                                self.time_var[ch].append(timestamp)
-                                self.input[ch].append(input_val)
-                                self.output[ch].append(ch_values[ch])
-                    break
-
-                timestamp, ch_values, input_val = item
-
-                for ch in self.channels:
-                    self.time_var[ch].append(timestamp)
-                    self.input[ch].append(input_val)
-                    self.output[ch].append(ch_values[ch])
-
-                # Throttle plot updates for performance
-                now = time.perf_counter()
-
-                if self.plot_mode == 'realtime' and (now - last_plot_update_time >= plot_update_interval or not self.acquisition_running):
-
-                    time_rt, output_rt, input_rt = {}, {}, {}
-                    for ch in self.channels:
-                        n_points = len(self.time_var[ch])
-                        if n_points >= 2:
-                            time_rt[ch] = self.time_var[ch][0:-1]
-                            input_rt[ch] = self.input[ch][0:-1]
-                            output_rt[ch] = self.output[ch][1:]
-                        else:
-                            # If it's the first sample, send empty data or the raw data to avoid breaking the plot.
-                            time_rt[ch] = self.time_var[ch]
-                            input_rt[ch] = self.input[ch]
-                            output_rt[ch] = self.output[ch]
-                            
-                    self._update_plot(
-                        time_rt,
-                        output_rt,
-                        y2_values=input_rt,
-                        y1_label="Output",
-                        y2_label="Input",
-                        channel_names=self.channels,        # Ex: ["A0", "A1"]
-                        y2_channel_names=self.ao_channels   # Ex: ["D8", "D9"]
-                    )
-                    last_plot_update_time = now
-
-            except queue.Empty:
-                # This keeps the loop responsive
-                time.sleep(0.01)
-                if not self.acquisition_running and data_queue.empty():
-                    break
-
-        acquisition_thread.join()
 
         if self.calculate_pid:
 
@@ -431,73 +376,58 @@ class StepResponse(Base):
 
         return
 
-    def _step_response_worker_nidaq(self, data_queue):
-
-        # Wait for plot to be ready to synchronize start time
-        self.plot_ready_event.wait()
+    def _step_response_worker_nidaq(self, buffer, stop_event):
         st_worker = None
         num_cycles_performed = 0
         n_ao = len(self.ao_channels)
         task_ao = None
         task_ai = None
-    
+
         try:
             task_ao = nidaqmx.Task()
             task_ai = nidaqmx.Task()
-            
-            # === NEW: Multi-channel string construction ===
+
             ao_channel_str = ",".join([f"{self.device}/{ch}" for ch in self.ao_channels])
             ai_channel_str = ",".join([f"{self.device}/{ch}" for ch in self.channels])
 
-            # Configure AO
             task_ao.ao_channels.add_ao_voltage_chan(
                 ao_channel_str,
                 min_val=float(self.step_min),
                 max_val=float(self.step_max),
             )
-
-            # Configure AI
             task_ai.ai_channels.add_ai_voltage_chan(
                 ai_channel_str,
-                terminal_config=self.terminal
+                terminal_config=self.terminal,
             )
-            
+
             n_ai = len(self.channels)
             n_ao = len(self.ao_channels)
 
             st_worker = time.perf_counter()
             for k in range(self.cycles):
-                if not self.acquisition_running:
+                if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                # Update step value
                 if k * self.ts >= float(self.step_time):
                     sent_val = self.step_max
                 else:
                     sent_val = self.step_min
-                
-                # === NEW: multi-channel AO write ===
+
                 if n_ao == 1:
                     task_ao.write(sent_val)
                 else:
                     task_ao.write([sent_val] * n_ao)
-                input_vals = [sent_val] * n_ai
 
-                # Read AI
                 temp = task_ai.read()
-
                 if n_ai == 1:
                     temp = [temp]
 
                 time_now = time.perf_counter() - st_worker
-
                 num_cycles_performed += 1
-                # === NEW: queue per channel ===
-                ch_values = {}
+                sample = {"__input__": sent_val}
                 for i, ch in enumerate(self.channels):
-                    ch_values[ch] = temp[i]
-
-                data_queue.put((time_now, ch_values, sent_val))
+                    sample[ch] = temp[i]
+                buffer.append_sample(time_now, sample)
 
                 wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
                 if wait_time > 0:
@@ -526,7 +456,6 @@ class StepResponse(Base):
                     task_ai.close()
                 except Exception:
                     pass
-            data_queue.put(None)
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:
@@ -536,11 +465,11 @@ class StepResponse(Base):
                         f"Total time: {total_acquisition_duration:.5f}s | "
                         f"Cycles processed: {num_cycles_performed} | "
                         f"Avg per cycle: {avg:.5f}s"
-                    )       
+                    )
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ]Thread finished before acquisition started (Configuration blocked).") 
+                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
 
 
     def step_response_nidaq(self):
@@ -567,93 +496,11 @@ class StepResponse(Base):
         if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
             raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
         
-        self.time_var = {ch: [] for ch in self.channels}
-        self.input = {ch: [] for ch in self.channels}
-        self.output = {ch: [] for ch in self.channels}
-
-        data_queue = queue.Queue()
-        self.acquisition_running = True
-        self.plot_closed_by_user = False
-        self.plot_ready_event.clear()
-
-        self._check_path()
-        self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
-
-        print ("\n[PYDAQ] Running Step Response...")
-        acquisition_thread = threading.Thread(
-            target=self._step_response_worker_nidaq,
-            args=(data_queue,),
-            daemon=True
+        self._run_step_session(
+            self._step_response_worker_nidaq,
+            realtime_title=f"PYDAQ - Step Response (NIDAQ). {self.device}.",
+            align_arduino=False,
         )
-        acquisition_thread.start()
-
-        if self.plot_mode == 'realtime':
-            self.title = f"PYDAQ - Step Response (NIDAQ). {self.device}."
-            self._start_updatable_plot(title_str=self.title)
-            self._connect_plot_close(self._on_plot_close)
-
-            time.sleep(0.5)
-
-            self.plot_ready_event.set()
-        else:
-            self.plot_ready_event.set() # Allow acquisition to start immediately
-
-        # Plot update throttling logic for performance
-        plot_update_interval = max(self.ts * 0.9, 0.05)
-
-        last_plot_update_time = time.perf_counter()
-        
-        # Main loop for data consumption and plotting
-        while not self.plot_closed_by_user and (self.acquisition_running or not data_queue.empty()):
-            try:
-                item = data_queue.get(timeout=0.01)
-
-                if item is None:
-                    self.acquisition_running = False
-
-                    # Drain the queue to ensure all data is processed
-                    while not data_queue.empty():
-                        remaining_item = data_queue.get_nowait()
-                        if remaining_item is not None:
-                            timestamp, ch_values, input_val = remaining_item
-                            for ch in self.channels:
-                                self.time_var[ch].append(timestamp)
-                                self.input[ch].append(input_val)
-                                self.output[ch].append(ch_values[ch])
-                    break
-
-                timestamp, ch_values, input_val = item
-
-                for ch in self.channels:
-                    self.time_var[ch].append(timestamp)
-                    self.input[ch].append(input_val)
-                    self.output[ch].append(ch_values[ch])
-
-                # Throttle plot updates for performance
-                now = time.perf_counter()
-
-                if self.plot_mode == 'realtime' and (
-                    now - last_plot_update_time >= plot_update_interval
-                    or not self.acquisition_running
-                ):
-                    self._update_plot(
-                        self.time_var,
-                        self.output,
-                        y2_values=self.input,
-                        y1_label="Output",
-                        y2_label="Input",
-                        channel_names=self.channels,        # Ex: ["A0", "A1"]
-                        y2_channel_names=self.ao_channels   # Ex: ["D8", "D9"]
-                    )
-                    last_plot_update_time = now
-
-            except queue.Empty:
-                # This keeps the loop responsive
-                time.sleep(0.01)
-                if not self.acquisition_running and data_queue.empty():
-                    break
-
-        acquisition_thread.join()
 
         if self.calculate_pid:
 
