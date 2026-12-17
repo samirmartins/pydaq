@@ -10,6 +10,9 @@ from scipy import signal
 from .error_window_gui import Error_window
 from .realtime_plot import RealtimePlotWindow
 
+# Arduino Uno pins with hardware PWM, the only ones that give a continuous control effort.
+ARDUINO_PWM_PINS = ["D3", "D5", "D6", "D9", "D10", "D11"]
+
 
 class GuiSignals(QObject):
     returned = Signal(object)

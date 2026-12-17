@@ -176,7 +176,7 @@ REFERENCE = {"X": np.array([[2.0]]), "U": np.array([[0.4]])}
 @pytest.fixture
 def lqr(qtbot, arduino, nidaq, clock, tmp_path):
     def make(board, matrices=SCALAR, reference=REFERENCE, duration=3):
-        arduino.plant = Plant(0.9, 0.5, inputs=(2,))
+        arduino.plant = Plant(0.9, 0.5, inputs=(3,))
         nidaq.plant = Plant(0.9, 0.5, inputs=(0,))
         widget = build(LQR, board, qtbot)
         widget.path_line_edit.setText(str(tmp_path))

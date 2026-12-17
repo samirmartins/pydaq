@@ -387,10 +387,24 @@ def test_arduino_widgets_exclude_uart_pins_d0_and_d1(qtbot, arduino):
         (SendData_Arduino_Widget, "available_channels"),
         (StepResponse_Arduino_Widget, "available_ao_channels"),
         (GetModel_Arduino_Widget, "available_ao_channels"),
-        (PID_Control_Arduino_Widget, "available_ao_channels"),
-        (LQRControl_Arduino_Widget, "available_ao_channels"),
     ):
         w = cls()
         qtbot.addWidget(w)
         pins = getattr(w, attr)
         assert "D0" not in pins and "D1" not in pins and "D2" in pins and "D13" in pins
+
+
+def test_arduino_controllers_offer_only_pwm_outputs(qtbot, arduino):
+    """Analog control effort needs PWM; other pins would only switch on and off."""
+    from pydaq.guis.pid_control_arduino_widget import PID_Control_Arduino_Widget
+    from pydaq.guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
+    from pydaq.guis.data_driven_control_arduino_widget import Data_Driven_Control_Arduino_Widget
+
+    pwm = ["D3", "D5", "D6", "D9", "D10", "D11"]
+    for cls in (PID_Control_Arduino_Widget, LQRControl_Arduino_Widget, Data_Driven_Control_Arduino_Widget):
+        w = cls()
+        qtbot.addWidget(w)
+        offered = [a.text() for a in getattr(w, "ao_actions", [])] or [
+            w.ao_channel_combo.itemText(i) for i in range(w.ao_channel_combo.count())]
+        assert w.available_ao_channels == offered == pwm
+        assert w.ao_channel_combo.currentText() == "D3"
