@@ -6,12 +6,18 @@ remains lightweight and importable in headless environments.
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from typing import Callable
 
 _REAL_PERF_COUNTER = time.perf_counter
 _REAL_SLEEP = time.sleep
+
+# Event.wait may be late by about 16 ms on Windows, so it stops this long before the target.
+_EVENT_MARGIN_S = 0.03
+# time.sleep is just as coarse on Windows before Python 3.11.
+_SLEEP_ERROR_S = 0.016 if sys.platform == "win32" and sys.version_info < (3, 11) else 0.0
 
 
 def compute_chunk_size(
@@ -37,19 +43,19 @@ def compute_chunk_size(
 def precise_sleep_until(
     target_time: float,
     *,
-    spin_threshold: float = 0.002,
     stop_event: threading.Event | None = None,
     clock: Callable[[], float] | None = None,
     sleeper: Callable[[float], None] | None = None,
 ) -> bool:
-    """Sleep until ``target_time`` using coarse OS sleep + short spin-wait.
+    """Sleep until ``target_time`` without holding the interpreter.
 
     Returns ``True`` if ``target_time`` was reached, or ``False`` if cancelled
     early via ``stop_event``.
 
-    When ``time.perf_counter`` or ``time.sleep`` is patched (for example, by a
-    virtual test clock whose time only advances inside ``sleep``), this helper
-    automatically avoids busy-spinning and delegates directly to ``sleeper``.
+    The wait never spins: a busy loop keeps the GIL and freezes the window when
+    the sampling period is short. A patched clock or sleeper (for example, a
+    virtual test clock whose time only advances inside ``sleep``) gets a single
+    call to ``sleeper``.
     """
     clk = time.perf_counter if clock is None else clock
     slp = time.sleep if sleeper is None else sleeper
@@ -61,33 +67,16 @@ def precise_sleep_until(
     if remaining <= 0.0:
         return True
 
-    use_spin = (
-        spin_threshold > 0.0
-        and clk is _REAL_PERF_COUNTER
-        and slp is _REAL_SLEEP
-    )
-
-    if not use_spin:
-        # Virtual clock or zero spin threshold: advance cleanly without busy-wait.
-        slp(remaining)
-        return not (stop_event is not None and stop_event.is_set())
-
-    # Real wall-clock hybrid pacing: coarse sleep first, then short spin.
-    while True:
-        if stop_event is not None and stop_event.is_set():
-            return False
-        remaining = target_time - clk()
-        if remaining <= spin_threshold:
-            break
-        coarse = remaining - spin_threshold
-        if stop_event is not None:
-            if stop_event.wait(min(coarse, 0.02)):
+    if clk is _REAL_PERF_COUNTER and slp is _REAL_SLEEP:
+        if stop_event is not None and remaining > _EVENT_MARGIN_S:
+            if stop_event.wait(remaining - _EVENT_MARGIN_S):
                 return False
-        else:
-            slp(coarse)
+        remaining = target_time - clk() - _SLEEP_ERROR_S
+        if remaining > 0.0:
+            slp(remaining)
+        while clk() < target_time:
+            slp(0)  # gives the GIL away
+    else:
+        slp(remaining)
 
-    while clk() < target_time:
-        if stop_event is not None and stop_event.is_set():
-            return False
-
-    return True
+    return not (stop_event is not None and stop_event.is_set())

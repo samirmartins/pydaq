@@ -15,6 +15,8 @@ from typing import Callable, Mapping, Sequence
 import numpy as np
 from scipy.signal import lfilter
 
+from pydaq.utils.timing import precise_sleep_until
+
 
 class GrowableChannelBuffer:
     """Thread-safe, pre-allocated NumPy buffer for time + multi-channel streams.
@@ -177,20 +179,9 @@ class StatefulDigitalFilter:
 class StopEvent(threading.Event):
     """Stop request that also interrupts the wait between two samples."""
 
-    _FINAL_SLEEP_S = 0.03
-
     def sleep(self, seconds: float) -> None:
-        """Sleep for ``seconds``, returning early if a stop is requested.
-
-        ``Event.wait`` is coarse on Windows (about 16 ms), so the last part of the
-        wait uses ``time.sleep`` to keep the sampling period accurate.
-        """
-        deadline = time.perf_counter() + seconds
-        if seconds > self._FINAL_SLEEP_S and self.wait(seconds - self._FINAL_SLEEP_S):
-            return
-        remaining = deadline - time.perf_counter()
-        if remaining > 0:
-            time.sleep(remaining)
+        """Sleep for ``seconds``, returning early if a stop is requested."""
+        precise_sleep_until(time.perf_counter() + seconds, stop_event=self)
 
 
 class AcquisitionSession:
