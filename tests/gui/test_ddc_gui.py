@@ -696,3 +696,22 @@ def test_nidaq_plots_the_samples_that_are_saved(ni_dialog, qtbot):
     data = finish_nidaq(window, qtbot)["data"]
     t, control = window.control_buffer.snapshot()
     assert len(t) == 101 and data["tt"] == t.tolist() and data["ut"] == control["u"].tolist()
+
+
+def test_negotiation_is_outside_collection_schedule(dialog, arduino, clock, monkeypatch):
+    worker = ExperimentWorker(config(dialog))
+    worker._open()
+    write = arduino.write
+    starts = []
+
+    def slow_capability_check(message):
+        if message.startswith(b"T:"):
+            clock.now += .3
+        elif message.startswith(b"P:"):
+            starts.append(clock.now)
+        write(message)
+
+    monkeypatch.setattr(arduino, "write", slow_capability_check)
+    monkeypatch.setattr(worker, "_wait", lambda target: setattr(clock, "now", max(clock.now, target)))
+    worker._collect()
+    assert starts[1] - starts[0] == pytest.approx(worker.cfg["Ts"])

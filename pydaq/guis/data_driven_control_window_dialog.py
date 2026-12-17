@@ -141,6 +141,7 @@ class ExperimentWorker(QObject):
             raise FloatingPointError('The simulated plant produced a non-finite output.')
         return value
     def _collect(self):
+        self._start_phase("collection")
         self._set_state('COLLECTING');self.status.emit('Applying PRBS and collecting open-loop data...')
         g=PydaqSignal(self.cfg['prbs_bits'],self.cfg['prbs_seed'],self.cfg['var_tb']);span=self.cfg['v_max']-self.cfg['v_min']
         prbs=np.asarray(g.prbs_final(cycles=self.cfg['cycles'],ao_max=span),dtype=float).reshape(-1)
