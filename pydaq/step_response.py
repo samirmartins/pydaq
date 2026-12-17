@@ -145,13 +145,9 @@ class StepResponse(Base):
             frame_len = 6 + 2 * len(ch_indices)
             parser = BinaryFrameParser()
 
-            u_wave = np.where(
-                (np.arange(self.cycles, dtype=np.float64) * self.ts) >= float(self.step_time),
-                float(self.step_max),
-                float(self.step_min),
-            )
-            step_indices = np.flatnonzero(u_wave >= float(self.step_max)) if self.step_max != self.step_min else np.array([], dtype=int)
-            step_idx = int(step_indices[0]) if step_indices.size > 0 else self.cycles
+            after_step = np.arange(self.cycles, dtype=np.float64) * self.ts >= float(self.step_time)
+            u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
+            step_idx = int(np.count_nonzero(~after_step))
 
             def _send_duty(val):
                 duty_val = int(np.clip((float(val) / 5.0) * 255, 0, 255))
@@ -441,8 +437,8 @@ class StepResponse(Base):
 
             task_ao.ao_channels.add_ao_voltage_chan(
                 ao_channel_str,
-                min_val=float(self.step_min),
-                max_val=float(self.step_max),
+                min_val=float(min(self.step_min, self.step_max)),
+                max_val=float(max(self.step_min, self.step_max)),
             )
             task_ai.ai_channels.add_ai_voltage_chan(
                 ai_channel_str,
@@ -453,13 +449,9 @@ class StepResponse(Base):
             n_ao = len(self.ao_channels)
             fs = 1.0 / self.ts
 
-            u_wave = np.where(
-                (np.arange(self.cycles, dtype=np.float64) * self.ts) >= float(self.step_time),
-                float(self.step_max),
-                float(self.step_min),
-            )
-            step_indices = np.flatnonzero(u_wave >= float(self.step_max)) if self.step_max != self.step_min else np.array([], dtype=int)
-            step_idx = int(step_indices[0]) if step_indices.size > 0 else self.cycles
+            after_step = np.arange(self.cycles, dtype=np.float64) * self.ts >= float(self.step_time)
+            u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
+            step_idx = int(np.count_nonzero(~after_step))
 
             ai_hw = configure_ai_continuous(task_ai, fs=fs)
             ao_hw = configure_ao_finite(task_ao, fs=fs, n_samples=self.cycles)
