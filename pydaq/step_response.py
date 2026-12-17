@@ -260,16 +260,16 @@ class StepResponse(Base):
             inp_arr = d_map["__input__"]
             time_rt, output_rt, input_rt = {}, {}, {}
             if align_arduino:
-                if len(t_arr) < 2:
+                if len(t_arr) <= self.timing.first_pair:
                     return
                 clocks = self.timing.columns(len(t_arr))
                 applied, _ = self.timing.pairs(len(t_arr))
             for ch in self.channels:
                 out_arr = d_map[ch]
-                if align_arduino and t_arr.size >= 2:
-                    time_rt[ch] = clocks[ch][1:]
+                if align_arduino:
+                    time_rt[ch] = clocks[ch][self.timing.first_pair:]
                     input_rt[ch] = applied
-                    output_rt[ch] = out_arr[1:]
+                    output_rt[ch] = out_arr[self.timing.first_pair:]
                 else:
                     time_rt[ch] = t_arr
                     input_rt[ch] = inp_arr
@@ -342,12 +342,12 @@ class StepResponse(Base):
         count = len(self.time_var[self.channels[0]])
         if self.calculate_pid:
             self.pid_parameters = {}
-        if count < 2:
+        if not self.timing or count <= self.timing.first_pair:
             return
         applied, stamps = self.timing.pairs(count)
-        time_save = {ch: self.time_var[ch][1:] for ch in self.channels}
+        time_save = {ch: self.time_var[ch][self.timing.first_pair:] for ch in self.channels}
         input_save = {ch: applied for ch in self.channels}
-        output_save = {ch: self.output[ch][1:] for ch in self.channels}
+        output_save = {ch: self.output[ch][self.timing.first_pair:] for ch in self.channels}
         if self.save:
             self.timing.save(self.path)
             self._save_data(stamps, "input_time.dat")
@@ -375,7 +375,7 @@ class StepResponse(Base):
 
                 Kp, Ki, Kd, tangent_plot = self.get_parameters(
                     time_save[ch],     # === MODIFIED ===
-                    self.output[ch][1:],         # === MODIFIED ===
+                    output_save[ch],
                     transition / 1e6,
                     self.sintony_type,
                     applied[0] if self.step_time > 0 else self.step_min,
@@ -394,7 +394,7 @@ class StepResponse(Base):
                     zn_win.plot_widget.add_curve("main", "out", label=f"System Output - {ch}", color="#4EA8DE")
                     zn_win.plot_widget.add_curve("main", "inp", label=f"Step Input - ({self.ao_channels[0]})", color="#FF9F1C")
                     zn_win.plot_widget.add_curve("main", "tan", label=f"Tangent Line - {ch}", color="#E71D36", dashed=True)
-                    zn_win.plot_widget.update_curve("out", time_save[ch], self.output[ch][1:])
+                    zn_win.plot_widget.update_curve("out", time_save[ch], output_save[ch])
                     zn_win.plot_widget.update_curve("inp", time_save[ch], applied)
                     zn_win.plot_widget.update_curve("tan", time_save[ch], tangent_plot)
                     zn_win.show()

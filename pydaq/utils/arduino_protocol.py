@@ -328,6 +328,7 @@ def poll(ser, parser, command: bytes, frame_len=None):
     """
     ser.reset_input_buffer()
     if isinstance(parser, MeasurementParser):
+        parser.check_clock(time.monotonic())
         parser.buf.clear()
         parser.request = 0 if parser.request is None else (parser.request + 1) & 65535
         prefix, sep, pairs = command.rstrip().partition(b"|")
@@ -407,14 +408,17 @@ class MeasurementParser:
         self.late_outputs = self.overflow = False
         self.event = self.event_time = None
 
+    def check_clock(self, now):
+        if self.last_host is not None and now - self.last_host >= 2**31 / 1e6:
+            self.timeouts += 1
+            raise TimeoutError("Ambiguous Arduino clock after extended interruption")
+
     def feed(self, chunk):
         buf = self.buf
         buf.extend(chunk)
         frames = []
         now = time.monotonic()
-        if self.last_host is not None and now - self.last_host >= 2**31 / 1e6:
-            self.timeouts += 1
-            raise TimeoutError("Ambiguous Arduino clock after extended interruption")
+        self.check_clock(now)
         while len(buf) >= self.size:
             pos = buf.find(SYNC_HEADER)
             if pos < 0:

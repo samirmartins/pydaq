@@ -463,10 +463,10 @@ class GetModel(Base):
 
         def _on_plot(t_arr, d_map):
             if is_arduino:
-                if t_arr.size < 2:
+                if t_arr.size <= self.timing.first_pair:
                     return
-                aligned_time = t_arr[1:]
-                aligned_out = d_map["out"][1:]
+                aligned_time = t_arr[self.timing.first_pair:]
+                aligned_out = d_map["out"][self.timing.first_pair:]
                 aligned_in, _ = self.timing.pairs(len(t_arr))
             else:
                 aligned_time = t_arr
@@ -544,13 +544,13 @@ class GetModel(Base):
 
         self.identification_error = None
 
-        if len(self.time_var) < 2 or not self.inp_read or not self.out_read:
+        if not self.timing or len(self.time_var) <= self.timing.first_pair:
             self.identification_error = "no data was collected"
             return
 
         sliced_input, stamps = self.timing.pairs(len(self.time_var))
-        sliced_time_var = self.time_var[1:]
-        sliced_output = self.out_read[1:]
+        sliced_time_var = self.time_var[self.timing.first_pair:]
+        sliced_output = self.out_read[self.timing.first_pair:]
         if self.save:
             self.timing.save(self.path)
             self._save_data(stamps, "input_time.dat")
@@ -564,7 +564,7 @@ class GetModel(Base):
             self._start_updatable_plot(title_str=self.title)
             
             aligned_time = sliced_time_var
-            aligned_out = self.out_read[1:]
+            aligned_out = self.out_read[self.timing.first_pair:]
             aligned_in = sliced_input
 
             self._update_plot(
@@ -598,7 +598,7 @@ class GetModel(Base):
         self.n_terms = None
 
         # adapts the time at which data starts to be saved to obtain the model
-        time_save = (np.searchsorted(self.time_var[1:], self.start_save_time)
+        time_save = (np.searchsorted(self.time_var[self.timing.first_pair:], self.start_save_time)
                      if getattr(self, "timing", None) else int(self.start_save_time / self.ts))
 
         print(f"\n[PYDAQ] Identifying model...")
