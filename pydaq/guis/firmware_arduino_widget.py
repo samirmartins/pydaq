@@ -214,6 +214,8 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
     def __init__(self, *args):
         super(FirmwareUploadWidget, self).__init__(*args)
         self.setupUi(self)
+        from .presentation import style_dialog
+        style_dialog(self)
         self.setWindowTitle("PyDAQ - Firmware Manager")
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
 

@@ -118,6 +118,7 @@ def experiment(form, key):
         off = form.no_radio if hasattr(form, "no_radio") else form.No_radio
         off.setText("Off")
         form.yes_radio.setText("Configure…")
+
         grid.addLayout(row(off, form.yes_radio), 10, 1)
     section(14, "Signal file" if key == "send" else "Output")
     grid.addWidget(W.QLabel("Plot data"), 15, 0)
@@ -235,6 +236,9 @@ class Workbench(W.QWidget):
         device.layout().setContentsMargins(0, 0, 0, 0)
         self.devices.addWidget(device)
         form.reload_devices.clicked.connect(self.sync)
+        if op.key == "get":
+            form.yes_radio.pressed.connect(lambda: setattr(self, "filter_active", form.yes_radio.isChecked()))
+            form.yes_radio.clicked.connect(lambda: self.configure_filter(form))
         for label in form.findChildren(W.QLabel):
             if label.text().strip() == "Device:":
                 label.setFixedSize(0, 0)
@@ -284,10 +288,39 @@ class Workbench(W.QWidget):
             self.status.setText("Acquisition complete   /   " + (
                 f"Saved to {result.path}" if result.save else "Data in memory only"))
 
+    def configure_filter(self, form):
+        dialog = form.filterWindow
+        dialog.hide()
+        dialog.setWindowModality(C.Qt.ApplicationModal)
+        dialog.installEventFilter(self)
+        dialog.dataEntered.connect(lambda _: dialog.setProperty("accepted", True))
+        dialog.dataEntered.connect(self.sync)
+        dialog.show()
+
+    def eventFilter(self, obj, event):
+        if event.type() == C.QEvent.Close and obj is getattr(self.form, "filterWindow", None):
+            if not obj.property("accepted") and not self.filter_active:
+                off = self.form.no_radio if hasattr(self.form, "no_radio") else self.form.No_radio
+                off.setChecked(True)
+            self.sync()
+        return super().eventFilter(obj, event)
+
+    def reopen(self, name):
+        tool = getattr(self.window, name, None)
+        if tool is not None and tool.isVisible():
+            tool.raise_()
+            tool.activateWindow()
+            return True
+        return False
+
     def benchmark(self):
+        if self.reopen("benchmarking"):
+            return
         (self.window.actionArduino_1, self.window.actionNIDAQ_1)[self.family.currentIndex()].trigger()
 
     def setup(self):
+        if not self.family.currentIndex() and self.reopen("firmware_upload"):
+            return
         (self.window.actionArduino_3, self.window.actionNIDAQ_3)[self.family.currentIndex()].trigger()
 
     def navigate(self):
@@ -328,7 +361,7 @@ class Workbench(W.QWidget):
         if hasattr(f, "sesh_dur_in"):
             lines.append(f"Duration   {f.sesh_dur_in.value():g} s")
         if self.op.key == "get":
-            lines.append("Filter   " + (f.filter or "Off"))
+            lines.append("Filter   " + ((f.filter or "Configure") if f.yes_radio.isChecked() else "Off"))
         if self.op.key == "send":
             lines.append("Signal file   " + f.path_line_edit.text())
         if hasattr(f, "yes_save_radio"):
