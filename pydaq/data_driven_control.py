@@ -9,6 +9,7 @@ import ast
 
 from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
 from pydaq.utils.base import Base, nidaqmx
+from pydaq.utils.nidaq_engine import SingleSampleIO
 
 
 
@@ -691,8 +692,7 @@ class DataDrivenControl(Base):
             min_val=0.0,
             max_val=5.0
         )
-        self.task_ai.start()
-        self.task_ao.start()
+        self._io = SingleSampleIO(self.task_ai, 1, self.task_ao)
 
         self.feedback_value = 0.0
         self.feedback_calibrated = 0.0
@@ -714,12 +714,7 @@ class DataDrivenControl(Base):
         if not hasattr(self, 'task_ai'):
             return (0.0, 0.0, self.setpoint, 0.0)
 
-        values = self.task_ai.read()
-
-        if isinstance(values, list):
-            self.feedback_value = values[0]
-        else:
-            self.feedback_value = values
+        self.feedback_value = float(self._io.read()[0])
 
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)
 
@@ -733,7 +728,7 @@ class DataDrivenControl(Base):
         elif self.control >= 5:
             self.control = 5
 
-        self.task_ao.write(self.control)
+        self._io.write(self.control)
 
         return (
             self.feedback_calibrated,

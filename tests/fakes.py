@@ -245,6 +245,12 @@ class FakeTask:
         self._ao_cursor = 0
         board.tasks.append(self)
 
+    @property
+    def in_stream(self):
+        return self
+
+    out_stream = in_stream
+
     def start(self):
         self.started = True
 
@@ -338,6 +344,26 @@ class FakeTask:
         self.close()
 
 
+class FakeReader:
+    """Like nidaqmx.stream_readers.AnalogMultiChannelReader, fills an array of the right shape."""
+
+    def __init__(self, in_stream):
+        self.task = in_stream
+
+    def read_one_sample(self, data, timeout=10):
+        assert data.shape == (len(self.task.ai_channels.names),) and data.dtype == np.float64
+        data[:] = self.task.read()
+
+
+class FakeWriter:
+    def __init__(self, out_stream):
+        self.task = out_stream
+
+    def write_one_sample(self, data, timeout=10):
+        assert data.shape == (len(self.task.ao_channels.names),) and data.dtype == np.float64
+        self.task.write(data.tolist() if data.size > 1 else float(data[0]))
+
+
 class _PhysicalChannels(list):
     """Iterates over objects with .name and exposes .channel_names, like nidaqmx."""
 
@@ -374,7 +400,12 @@ board.reset()
 def install_nidaqmx():
     """Replace only what touches the driver; constants and errors stay real."""
     import nidaqmx
+    import nidaqmx.stream_readers
+    import nidaqmx.stream_writers
     import nidaqmx.system
+
+    nidaqmx.stream_readers.AnalogMultiChannelReader = FakeReader
+    nidaqmx.stream_writers.AnalogMultiChannelWriter = FakeWriter
 
     class System:
         @staticmethod

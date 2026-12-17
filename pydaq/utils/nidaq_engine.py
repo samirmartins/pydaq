@@ -12,6 +12,7 @@ import numpy as np
 
 try:
     import nidaqmx
+    from nidaqmx import stream_readers, stream_writers
     from nidaqmx.constants import AcquisitionType
     from nidaqmx.errors import DaqError
 except Exception:  # pragma: no cover - nidaqmx absent
@@ -108,13 +109,27 @@ def read_ai_chunk(
     return arr
 
 
-def read_single_sample(task, n_channels: int) -> np.ndarray:
-    """Read one sample across ``n_channels`` for low-latency closed-loop control."""
-    raw = task.read()
-    arr = np.asarray(raw, dtype=np.float64)
-    return arr.reshape(n_channels)
+class SingleSampleIO:
+    """One reading and one writing per cycle, for closed loops.
 
+    The tasks stay started and the arrays are allocated only once, so each cycle
+    costs little more than the driver call.
+    """
 
-def write_single_sample(task, values) -> None:
-    """Write one sample (scalar or 1-D vector) for low-latency closed-loop control."""
-    task.write(values)
+    def __init__(self, task_ai, n_ai: int, task_ao=None, n_ao: int = 1) -> None:
+        self._reader = stream_readers.AnalogMultiChannelReader(task_ai.in_stream)
+        self._inputs = np.zeros(n_ai, dtype=np.float64)
+        task_ai.start()
+        if task_ao is not None:
+            self._writer = stream_writers.AnalogMultiChannelWriter(task_ao.out_stream)
+            self._outputs = np.zeros(n_ao, dtype=np.float64)
+            task_ao.start()
+
+    def read(self) -> np.ndarray:
+        """Return one sample per channel. The next reading overwrites the same array."""
+        self._reader.read_one_sample(self._inputs)
+        return self._inputs
+
+    def write(self, values) -> None:
+        self._outputs[:] = values
+        self._writer.write_one_sample(self._outputs)

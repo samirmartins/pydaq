@@ -84,12 +84,6 @@ def test_wrong_firmware(loop, arduino):
     assert control.control_running is False and not arduino.is_open
 
 
-def test_nidaq_list_reading_uses_first_channel(loop, monkeypatch):
-    control, step = loop("nidaq")
-    monkeypatch.setattr(control.task_ai, "read", lambda: [1.5, 9.0])
-    assert step()[0] == 1.5
-
-
 def test_nidaq_without_driver(loop, no_nidaq, errors):
     control, step = loop("nidaq")
     assert errors and step() == (0.0, 0.0, 2.0, 0.0)

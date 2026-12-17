@@ -3,6 +3,7 @@ import time
 import numpy as np
 import scipy.signal as signal
 from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
+from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
 import warnings
 
@@ -168,8 +169,7 @@ class PIDControl(Base):
                 min_val=0.0,
                 max_val=5.0
             )
-            self.task_ai.start()
-            self.task_ao.start()
+            self._io = SingleSampleIO(self.task_ai, 1, self.task_ao)
         except Exception:
             self._close_nidaq_tasks()
             raise
@@ -206,12 +206,7 @@ class PIDControl(Base):
         if getattr(self, 'task_ai', None) is None:
             return (0.0, 0.0, self.setpoint, 0.0)
         
-        values = self.task_ai.read()
-
-        if isinstance(values, list):
-            self.feedback_value = values[0]
-        else:
-            self.feedback_value = values
+        self.feedback_value = float(self._io.read()[0])
 
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)
         self.control_unit, self.error = self.update(self.feedback_calibrated)
@@ -220,7 +215,7 @@ class PIDControl(Base):
 
         self._clamp_control_with_anti_windup(0.0, 5.0)
 
-        self.task_ao.write(self.control)
+        self._io.write(self.control)
 
         return (
             self.feedback_calibrated,
