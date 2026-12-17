@@ -365,6 +365,7 @@ class Workbench(C.QObject):
                 control.setMinimumSize(0, 0)
                 control.setMaximumSize(16777215, 16777215)
         if hasattr(form, "label_warning"):
+            form.yes_rt_plot_radio.setChecked(True)
             warning = form.label_warning
             warning.setText("Real-time plots can affect timing. Select At the end for faster sampling.")
             warning.setWordWrap(True)

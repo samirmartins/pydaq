@@ -532,7 +532,7 @@ def test_summary_tracks_device_recovery_save_path_and_timing(desk):
     f.device_combo.setCurrentIndex(-1)
     assert "Refresh" in desk.summary.text()
     f.device_combo.setCurrentIndex(0)
-    f.yes_rt_plot_radio.click()
+    assert f.yes_rt_plot_radio.isChecked() and f.label_warning.isVisible()
     assert "Real-time" in f.label_warning.text()
     desk.family.setCurrentIndex(1)
     desk.buttons.button(2).click()
