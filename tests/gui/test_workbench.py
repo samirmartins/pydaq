@@ -632,3 +632,86 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
         finish(result)
         assert "Saved" in dialog.cycle_summary.text()
         assert all((tmp_path / (name + ".dat")).is_file() for name in names)
+
+
+def test_decimal_point_in_all_routes_and_dialogs_under_portuguese_locale(qtbot):
+    from PySide6.QtCore import QLocale
+
+    from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+    from pydaq.guis.realtime_plot import RealtimePlotWidget
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    previous = QLocale()
+    try:
+        QLocale.setDefault(QLocale("pt_BR"))
+        window = PYDAQ_Global_GUI()
+        qtbot.addWidget(window)
+        window.show()
+        workbench = window.workbench
+        for board in (0, 1):
+            workbench.family.setCurrentIndex(board)
+            for index in range(7):
+                workbench.buttons.button(index).click()
+                fields = workbench.forms.currentWidget().findChildren(QtWidgets.QDoubleSpinBox)
+                assert fields
+                for field in fields:
+                    assert field.locale().decimalPoint() == ".", (board, index, field.objectName())
+                    assert "," not in field.text()
+            workbench.buttons.button(0).click()
+            period = workbench.form.Ts_in
+            period.setValue(0.125)
+            assert "0.125" in period.text()
+            assert period.valueFromText("0.125") == 0.125
+        for cls in (PID_Control_Window_Dialog, Data_Driven_Control_Window_Dialog,
+                    Data_Driven_Control_NIDAQ_Window_Dialog, RealtimePlotWidget):
+            widget = cls()
+            qtbot.addWidget(widget)
+            assert widget.locale().decimalPoint() == "."
+            for field in widget.findChildren(QtWidgets.QDoubleSpinBox):
+                assert field.locale().decimalPoint() == "."
+        assert QLocale().decimalPoint() == ","
+    finally:
+        QLocale.setDefault(previous)
+
+
+def test_decimal_point_in_numeric_cells_and_filters(desk, qtbot):
+    from pydaq.guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
+    from pydaq.guis.lqr_reference_widget import Select_LQR_Reference_Widget
+
+    desk.form.yes_radio.click()
+    editor = desk.form.filterWindow
+    editor.cutoff_fir.setText("0,125")
+    assert editor.cutoff_fir.text() == "0.125"
+    editor.cancel_button.click()
+    matrices = Select_LQR_Matrices_Widget(simulate=True)
+    reference = Select_LQR_Reference_Widget()
+    qtbot.addWidget(matrices)
+    qtbot.addWidget(reference)
+    desk.buttons.button(6).click()
+    f = desk.form
+    for table in (matrices.tableA, reference.tableX, f.lineEdit_num_M.table, f.plainTextEdit_beta.num_table):
+        table.item(0, 0).setText("-0,25")
+        assert table.item(0, 0).text() == "-0.25"
+    f.lineEdit_num_M.setText("[1.25, 0.5]")
+    assert f.lineEdit_num_M.values() == [1.25, 0.5]
+    f.path_line_edit.setText("Test, 1")
+    assert f.path_line_edit.text() == "Test, 1"
+
+
+def test_decimal_comma_cannot_turn_a_fraction_into_a_larger_period(desk, qtbot):
+    from PySide6.QtCore import Qt
+
+    field = desk.form.Ts_in
+    field.setFocus()
+    for text in ("0,125", "0.125", "1,5"):
+        field.selectAll()
+        qtbot.keyClicks(field, text)
+        qtbot.keyClick(field, Qt.Key_Return)
+        assert field.value() == float(text.replace(",", "."))
+        assert "," not in field.text()
+    field.selectAll()
+    field.lineEdit().insert("0,125")
+    qtbot.keyClick(field, Qt.Key_Return)
+    assert field.value() == 0.125

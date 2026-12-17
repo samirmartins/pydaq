@@ -1,10 +1,41 @@
 """Shared workbench presentation for desktop dialogs."""
 
+from PySide6.QtCore import QLocale
+from PySide6.QtGui import QValidator
+from PySide6.QtWidgets import QDoubleSpinBox, QTableWidget
+
+
+class _DecimalValidator(QValidator):
+    """Normalize before Qt can interpret a comma as a thousands separator."""
+
+    def validate(self, text, position):
+        return self.parent().validate(text.replace(",", "."), position)
+
+    def fixup(self, text):
+        return self.parent().fixup(text.replace(",", "."))
+
+
+def normalize_decimal_cell(item):
+    """Accept a pasted decimal comma in a single numeric cell, never in a vector."""
+    text = item.text()
+    if text.count(",") == 1 and "." not in text:
+        item.setText(text.replace(",", "."))
+
+
+def numeric_format(widget):
+    """Keep PYDAQ numbers independent of the host application's locale."""
+    widget.setLocale(QLocale.c())
+    for field in widget.findChildren(QDoubleSpinBox):
+        field.lineEdit().setValidator(_DecimalValidator(field))
+    for table in widget.findChildren(QTableWidget):
+        table.itemChanged.connect(normalize_decimal_cell)
+
 
 def style_dialog(dialog):
     """Apply the compact palette locally so host applications keep their own style."""
     from PySide6.QtWidgets import QWidget
 
+    numeric_format(dialog)
     # Resolve the generated form style before replacing it in an active Qt session.
     dialog.ensurePolished()
     for widget in dialog.findChildren(QWidget):

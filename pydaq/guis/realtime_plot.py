@@ -95,6 +95,7 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
 
     def __init__(self, parent: QtWidgets.QWidget | None = None, theme: str | None = None) -> None:
         super().__init__(parent=parent)
+        self.setLocale(QtCore.QLocale.c())
         if theme is None:
             theme = "workbench"
         self._theme_name = theme if theme in _THEME_STYLES else "dark"
@@ -291,6 +292,7 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
     ) -> None:
         ensure_qapplication()
         super().__init__(parent=parent)
+        self.setLocale(QtCore.QLocale.c())
         self.setWindowTitle(title)
         self.resize(*size)
 
@@ -482,6 +484,7 @@ class _TrackedMainWindow(QtWidgets.QMainWindow):
     ) -> None:
         ensure_qapplication()
         super().__init__(parent=parent)
+        self.setLocale(QtCore.QLocale.c())
         self.setWindowTitle(title)
         self.resize(*size)
         _track_window(self)
