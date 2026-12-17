@@ -9,6 +9,8 @@ from .data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_W
 
 from .ddc_matrix_inputs import install_matrix_inputs
 
+from .presentation import workbench_enabled
+
 class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -60,7 +62,9 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
         old=self.device_combo.currentData(); self._nidaq_info(); self.device_combo.blockSignals(True); self.device_combo.clear()
         for d in self.devices: self.device_combo.addItem(f'{d.product_type} ({d.name})', d.name)
         i=self.device_combo.findData(old)
-        if i>=0:self.device_combo.setCurrentIndex(i)
+        if i >= 0 or (workbench_enabled() and (old is not None or self.device_combo.property("selectionLost"))):
+            self.device_combo.setProperty("selectionLost", i < 0)
+            self.device_combo.setCurrentIndex(i)
         self.device_combo.blockSignals(False); self.update_channels()
 
     def update_channels(self):
