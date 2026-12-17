@@ -22,7 +22,7 @@ PydaqGui()
 
 After running the command, the GUI will appear. Navigate to the "PID Control" screen, where you can define the parameters and start the control session.
 
-![Pid control nidaq gui](img/pid_control_nidaq_gui.png)
+![PID control NI-DAQ — interface preview](img/pid_control_nidaq_gui.png)
 
 ## Parameters
 
@@ -60,9 +60,11 @@ After adjusting the parameters and starting the control, a new window will open 
 
 A disturbance input can also be simulated during real-time control. It acts as a negative signal added after the control signal, as illustrated in the figure below.
 
-## Example GIF
+<span id="example-gif"></span>
 
-<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_nidaq_gui.png" aria-label="PID control with NI-DAQ — recorded demonstration"><source src="/img/pidcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with NI-DAQ — recorded demonstration. <a href="/img/pidcontrol_nidaq.mp4">Download video</a></figcaption></figure>
+## Interface walkthrough
+
+<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_nidaq_gui.png" aria-label="PID control with NI-DAQ — illustrative walkthrough"><source src="/img/pidcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with NI-DAQ — illustrative walkthrough. <a href="/img/pidcontrol_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## PID Control with NI-DAQ (GUI via code)
 

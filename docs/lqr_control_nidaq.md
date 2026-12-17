@@ -41,7 +41,7 @@ PydaqGui()
 
 After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **LQR Control** tab to configure the parameters and start the control loop.
 
-![Lqr control nidaq gui](img/lqr_control_nidaq_gui.png)
+![LQR control NI-DAQ — interface preview](img/lqr_control_nidaq_gui.png)
 
 The user is now able to select the desired NI-DAQ device, analog input and analog output channels, as well as the analog input terminal configuration (e.g., Differential, RSE, NRSE). The user can also input the system matrices and tuning weights (Q and R), and adjust the sample period. Also, the user will determine whether the data will be plotted or saved.
 
@@ -92,7 +92,7 @@ l.lqr_control_nidaq()
 
 If you choose to plot, you can see the system states and the control effort sent on screen, as shown below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_nidaq_gui.png" aria-label="LQR control with NI-DAQ — recorded demonstration"><source src="/img/lqrcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR control with NI-DAQ — recorded demonstration. <a href="/img/lqrcontrol_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_nidaq_gui.png" aria-label="LQR control with NI-DAQ — illustrative walkthrough"><source src="/img/lqrcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR control with NI-DAQ — illustrative walkthrough. <a href="/img/lqrcontrol_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
