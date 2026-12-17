@@ -23,8 +23,10 @@ from pydaq.guis.realtime_plot import (
 
 
 def test_widget_creates_panels_and_curves_with_downsampling(qtbot):
-    widget = RealtimePlotWidget(theme="dark")
+    widget = RealtimePlotWidget()
     qtbot.addWidget(widget)
+    with pytest.raises(TypeError):
+        RealtimePlotWidget(theme="dark")
 
     plot_item = widget.add_panel("main", ylabel="Voltage (V)", xlabel="Time (s)", title="Acquisition")
     curve = widget.add_curve("main", "A0", label="Channel A0")
@@ -315,7 +317,7 @@ def test_workbench_validation_plots_and_live_controllers(qtbot, monkeypatch):
         dialog = cls()
         qtbot.addWidget(dialog)
         charts = dialog.findChildren(RealtimePlotWidget)
-        assert charts and all(chart._theme_name == "workbench" for chart in charts)
+        assert charts and all(chart.backgroundBrush().color().name() == "#f1f5f8" for chart in charts)
         dialog.close()
     monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
     values = np.arange(8)

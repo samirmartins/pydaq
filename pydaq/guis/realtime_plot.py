@@ -60,24 +60,11 @@ _INK.update({
     "#1f77b4": "#005452", "#ff7f0e": "#973909",
 })
 
-_THEME_STYLES = {
-    "workbench": {
-        "background": "#F1F5F8",
-        "foreground": "#243E56",
-        "title": "#16325F",
-        "grid": "#BFCDD7",
-        "grid_alpha": 1.0,
-    },
-    "dark": {
-        "background": "#2B2B2B",
-        "foreground": "#E5E7EB",
-        "grid_alpha": 0.25,
-    },
-    "light": {
-        "background": "#FFFFFF",
-        "foreground": "#1F2937",
-        "grid_alpha": 0.25,
-    },
+_STYLE = {
+    "background": "#F1F5F8",
+    "foreground": "#243E56",
+    "title": "#16325F",
+    "grid": "#BFCDD7",
 }
 
 
@@ -85,12 +72,12 @@ def _style_axes(plot_item, style):
     fg = style["foreground"]
     for axis_name in ("left", "bottom"):
         axis = plot_item.getAxis(axis_name)
-        axis.setPen(pg.mkPen(style.get("grid", fg)))
+        axis.setPen(pg.mkPen(style["grid"]))
         axis.setTextPen(pg.mkPen(fg))
         axis.setZValue(plot_item.vb.zValue() - 1)
         axis.setStyle(maxTickLevel=1)
 
-    plot_item.showGrid(x=True, y=True, alpha=style["grid_alpha"])
+    plot_item.showGrid(x=True, y=True, alpha=1.0)
 
 
 def _adjust_trace_weight(curve):
@@ -124,14 +111,10 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
     every panel so 50k–100k+ point waveforms render smoothly.
     """
 
-    def __init__(self, parent: QtWidgets.QWidget | None = None, theme: str | None = None) -> None:
+    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent=parent)
         self.setLocale(QtCore.QLocale.c())
-        if theme is None:
-            theme = "workbench"
-        self._theme_name = theme if theme in _THEME_STYLES else "dark"
-        style = _THEME_STYLES[self._theme_name]
-        self.setBackground(style["background"])
+        self.setBackground(_STYLE["background"])
 
         self._panels: dict[str, pg.PlotItem] = {}
         self._curves: dict[str, pg.PlotDataItem] = {}
@@ -152,28 +135,23 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         link_x_to: str | None = None,
     ) -> pg.PlotItem:
         """Add a stacked PlotItem row with grid, legend, peak downsampling, and optional right Y axis."""
-        style = _THEME_STYLES[self._theme_name]
-        fg = style["foreground"]
+        fg = _STYLE["foreground"]
 
-        if self._theme_name == "workbench":
-            legend = pg.LegendItem(labelTextColor=fg, colCount=3, verSpacing=0)
-            self.ci.addItem(legend, row=self._row_count, col=0)
-            self._row_count += 1
+        legend = pg.LegendItem(labelTextColor=fg, colCount=3, verSpacing=0)
+        self.ci.addItem(legend, row=self._row_count, col=0)
+        self._row_count += 1
         plot_item = self.addPlot(row=self._row_count, col=0)
         self._row_count += 1
 
         if title:
-            plot_item.setTitle(title, color=style.get("title", fg), size="11pt")
+            plot_item.setTitle(title, color=_STYLE["title"], size="11pt")
         if ylabel:
             plot_item.setLabel("left", ylabel, color=fg)
         if xlabel:
             plot_item.setLabel("bottom", xlabel, color=fg)
 
-        _style_axes(plot_item, style)
-        if self._theme_name == "workbench":
-            plot_item.legend = legend
-        else:
-            plot_item.addLegend(offset=(10, 10), labelTextColor=fg)
+        _style_axes(plot_item, _STYLE)
+        plot_item.legend = legend
         plot_item.setClipToView(True)
         plot_item.setDownsampling(auto=True, mode="peak")
 
@@ -227,12 +205,10 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         return self._panels[name]
 
     def set_panel_ylabel(self, name: str, ylabel: str) -> None:
-        fg = _THEME_STYLES[self._theme_name]["foreground"]
-        self._panels[name].setLabel("left", ylabel, color=fg)
+        self._panels[name].setLabel("left", ylabel, color=_STYLE["foreground"])
 
     def set_panel_title(self, name: str, title: str) -> None:
-        fg = _THEME_STYLES[self._theme_name]["foreground"]
-        self._panels[name].setTitle(title or "", color=_THEME_STYLES[self._theme_name].get("title", fg), size="11pt")
+        self._panels[name].setTitle(title or "", color=_STYLE["title"], size="11pt")
 
     def curve(self, curve_id: str) -> pg.PlotDataItem:
         return self._curves[curve_id]
@@ -256,8 +232,7 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
             color = DEFAULT_PALETTE[idx % len(DEFAULT_PALETTE)]
             self._panel_color_idx[panel_name] = idx + 1
 
-        if self._theme_name == "workbench":
-            color = _INK.get(color, color)
+        color = _INK.get(color, color)
         pen_style = QtCore.Qt.PenStyle.DashLine if dashed else QtCore.Qt.PenStyle.SolidLine
         pen = pg.mkPen(color=color, width=width, style=pen_style)
 
@@ -314,7 +289,6 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
     def __init__(
         self,
         title: str = "PYDAQ Real-Time Plot",
-        theme: str | None = None,
         size: tuple[int, int] = (960, 560),
         parent: QtWidgets.QWidget | None = None,
     ) -> None:
@@ -324,7 +298,7 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         self.setWindowTitle(title)
         self.resize(*size)
 
-        self.plot_widget = RealtimePlotWidget(parent=self, theme=theme)
+        self.plot_widget = RealtimePlotWidget(parent=self)
         self.setCentralWidget(self.plot_widget)
         self._is_closed = False
         _OPEN_WINDOWS.append(self)
@@ -594,7 +568,7 @@ def show_model_results_window(
     data_color = _INK.get(data_color, data_color)
     model_color = _INK.get(model_color, model_color)
     linewidth = max(linewidth, _TRACE_WIDTH)
-    style = _THEME_STYLES["workbench"]
+    style = _STYLE
     fg = style["foreground"]
 
     glw = pg.GraphicsLayoutWidget(parent=central)
