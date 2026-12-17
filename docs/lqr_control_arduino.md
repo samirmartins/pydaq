@@ -43,7 +43,7 @@ PydaqGui()
 
 After running this command, the graphical user interface opens. Select the **Arduino** option and navigate to the **LQR Control** tab to configure the parameters and start the control loop.
 
-![Lqr control arduino gui](img/lqr_control_arduino_gui.png)
+![LQR control Arduino — interface preview](img/lqr_control_arduino_gui.png)
 
 The user is now able to select the desired Arduino and sample period, as well as input the system matrices and tuning weights (Q and R). Also, the user will determine whether the data will be plotted or saved.
 
@@ -93,7 +93,7 @@ l.lqr_control_arduino()
 
 If you choose to plot, you can see the system states and the control effort sent on screen, as shown below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_arduino_gui.png" aria-label="LQR control with Arduino — recorded demonstration"><source src="/img/lqrcontrol_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR control with Arduino — recorded demonstration. <a href="/img/lqrcontrol_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_arduino_gui.png" aria-label="LQR control with Arduino — illustrative walkthrough"><source src="/img/lqrcontrol_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR control with Arduino — illustrative walkthrough. <a href="/img/lqrcontrol_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

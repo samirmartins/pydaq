@@ -34,7 +34,7 @@ PydaqGui()
 
 After running the command, the GUI will appear. Navigate to the "PID Control" screen, where you can define the parameters and start the control session.
 
-![Pid control arduino gui](img/pid_control_arduino_gui.png)
+![PID control Arduino — interface preview](img/pid_control_arduino_gui.png)
 
 ## Parameters
 
@@ -68,9 +68,11 @@ After adjusting the parameters and starting the control, a new window will open 
 
 A disturbance input can also be simulated during real-time control. It acts as a negative signal added after the control signal, as illustrated in the figure below.
 
-## Example GIF
+<span id="example-gif"></span>
 
-<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_arduino_gui.png" aria-label="PID control with Arduino — recorded demonstration"><source src="/img/pidcontrol_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with Arduino — recorded demonstration. <a href="/img/pidcontrol_arduino_gif.mp4">Download video</a></figcaption></figure>
+## Interface walkthrough
+
+<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_arduino_gui.png" aria-label="PID control with Arduino — illustrative walkthrough"><source src="/img/pidcontrol_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with Arduino — illustrative walkthrough. <a href="/img/pidcontrol_arduino_gif.mp4">Download video</a></figcaption></figure>
 
 ## PID Control with Arduino (GUI via code)
 
