@@ -50,7 +50,7 @@ def test_home_entry_points():
                   'jupyter_notebooks/#hardware-experiments-arduino-ni-daq',
                   'getting_started/installation/#open-the-interface'):
         assert home.select_one(f'a[href="{route}"]'), route
-    assert home.select_one('.pydaq-hero a[href="img/new_gif.gif"] img[src="img/new_gif.gif"]')
+    assert home.select_one('.pydaq-hero a[href="img/pydaq_overview.gif"] img[src="img/pydaq_overview.gif"]')
 
 
 def test_metadata_and_headings():
@@ -154,7 +154,7 @@ def test_brand_assets():
 def test_bancada_previews():
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     assert 'docs/img/pydaq_overview.gif' in readme
-    assert (DOCS / 'img/pydaq_overview.gif').read_bytes() != (DOCS / 'img/new_gif.gif').read_bytes()
+    assert (DOCS / 'img/pydaq_overview.gif').is_file()
     for path in DOCS.glob('*.md'):
         _, soup = page(path)
         for video in soup.select('video'):

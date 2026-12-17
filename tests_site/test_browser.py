@@ -50,9 +50,9 @@ def test_home_task_paths(browser, server, width, scheme):
         link = hero.get_by_role('link', name=name, exact=True)
         expect(link).to_have_attribute('href', route)
         expect(link).to_be_in_viewport(ratio=1)
-    demo = hero.locator('a[href="img/new_gif.gif"] img')
+    demo = hero.locator('a[href="img/pydaq_overview.gif"] img')
     box = demo.bounding_box()
-    assert box and abs(box['height'] - box['width'] * 480 / 640) < 1
+    assert box and abs(box['height'] - box['width'] * 768 / 1088) < 1
     if box['y'] < hero.locator('.hero-actions').bounding_box()['y']:
         assert box['width'] >= 400
     if width == 390:
