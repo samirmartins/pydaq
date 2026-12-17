@@ -243,6 +243,9 @@ class AcquisitionSession:
                         self._on_plot(t_snap, d_snap)
                         last_version = ver
                         last_draw = now
+                # A plot callback can close the window and request shutdown synchronously.
+                if self.stop_event.is_set():
+                    break
                 if self._process_events is not None:
                     self._process_events()
                 if not self.stop_event.is_set():
