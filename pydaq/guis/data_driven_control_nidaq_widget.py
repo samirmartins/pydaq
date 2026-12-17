@@ -3,7 +3,7 @@ import os
 import numpy as np
 from PySide6.QtWidgets import QWidget, QFileDialog, QMessageBox
 from pathlib import Path
-from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
+from pydaq.utils.base import NIDAQ_AVAILABLE, get_default_desktop_path, is_nidaq_available, nidaqmx
 from ..uis.ui_PyDAQ_data_driven_control_NIDAQ_widget import Ui_NIDAQ_Data_Driven_Control
 from .data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
@@ -19,7 +19,7 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
         if hasattr(self, 'frame_equation'):
             self.frame_equation.hide()
         install_matrix_inputs(self, [('lineEdit_numerator','vector'),('lineEdit_denominator','vector'),('plainTextEdit_beta','beta'),('lineEdit_num_M','vector'),('lineEdit_den_M','vector')])
-        self.path_line_edit.setText(os.path.join(os.path.expanduser('~'), 'Desktop'))
+        self.path_line_edit.setText(get_default_desktop_path())
         self.terminal_config_combo.clear(); self.terminal_config_combo.addItems(['Diff','RSE','NRSE'])
         self.reload_devices.clicked.connect(self.reload_devices_handler)
         self.device_combo.currentIndexChanged.connect(self.update_channels)
