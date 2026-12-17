@@ -46,7 +46,7 @@ Quick reference for common PYDAQ errors and how to fix them.
 
 | Error Reference | GUI Message | Terminal Message | Module | How to Fix |
 |----------------|------------|-----------------|--------|------------|
-| Firmware Not Detected | Firmware not detected on this board. Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code. | [PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu... | ALL Arduino | Upload the firmware via **Tools → Board setup** with Arduino selected. |
+| Firmware Not Detected | Firmware not detected on this board. Open Tools > Board setup to upload the firmware. | [PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Board setup... | ALL Arduino | Upload the firmware via **Tools → Board setup** with Arduino selected. |
 | Lost Samples | — | [PYDAQ] {n} Arduino frame(s) dropped during acquisition. Consider increasing ts. | Get Data, Step Response, Get Model | The board or the cable cannot keep the sample period. Increase it; `time.dat` is still correct. |
 | Late Output | — | [PYDAQ] The Arduino received an output change too late, so the saved input may be shifted in time. Consider increasing ts. | Step Response, Get Model (Arduino) | Increase the sample period and repeat the experiment. |
 | Invalid Frame | — | [PYDAQ] Invalid frame from Arduino: {frame}. Keeping the last valid reading. | PID, Data-Driven Control | One reading was lost. If it repeats, check the cable or increase the sample period. |

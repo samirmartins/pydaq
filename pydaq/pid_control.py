@@ -4,7 +4,7 @@ import numpy as np
 import scipy.signal as signal
 from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
 from pydaq.utils.nidaq_engine import SingleSampleIO
-from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 import warnings
 
 
@@ -99,7 +99,7 @@ class PIDControl(Base):
         time.sleep(0.5)  # Wait for the serial connection to initialize
         if hasattr(self, '_verify_arduino_firmware') and not self._verify_arduino_firmware():
             self.ser.close()
-            warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
+            warnings.warn(FIRMWARE_MISSING)
             self.plot_running = False
             self.control_running = False
             

@@ -8,7 +8,7 @@ import scipy.signal as signal
 import ast
 
 from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
-from pydaq.utils.base import Base, nidaqmx
+from pydaq.utils.base import Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_engine import SingleSampleIO
 
 
@@ -608,9 +608,7 @@ class DataDrivenControl(Base):
         if hasattr(self, '_verify_arduino_firmware') and not self._verify_arduino_firmware():
             self.ser.close()
             warnings.warn(
-                "[PYDAQ] PyDAQ Firmware not detected on this board! "
-                "Please go to the top menu and click on 'Arduino - Upload Firmware' "
-                "to upload the correct code."
+                FIRMWARE_MISSING
             )
             self.plot_running = False
             self.control_running = False

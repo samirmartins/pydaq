@@ -141,7 +141,7 @@ def test_nidaq_usb6008_ai_buffered_ao_step_fallback(step, nidaq):
 def test_wrong_firmware(step, arduino):
     arduino.frame = b"hello\n"
     obj = step("arduino")
-    with pytest.warns(UserWarning, match="Firmware not detected"):
+    with pytest.warns(UserWarning, match="Firmware not detected.*Tools > Board setup"):
         run(obj, "arduino")
     assert obj.output["A0"] == []
 

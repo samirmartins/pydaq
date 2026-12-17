@@ -62,7 +62,7 @@ def test_single_channel_argument(channel):
 
 def test_wrong_firmware(send, arduino):
     arduino.frame = b"hello\n"
-    with pytest.warns(UserWarning, match="Firmware not detected"):
+    with pytest.warns(UserWarning, match="Firmware not detected.*Tools > Board setup"):
         send([5]).send_data_arduino()
     assert arduino.sent[0] == "0" and "V" in arduino.sent
 
