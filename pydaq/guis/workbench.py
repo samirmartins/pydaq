@@ -606,6 +606,8 @@ class Workbench(C.QObject):
                     f.lineEdit_denominator.values()
             except ValueError as exc:
                 error = f"Check the coefficient table. {exc}"
+        if self.op.key == "lqr" and f.A is None:
+            error = "Define the system and LQR matrices."
         if not error and hasattr(f, "yes_save_radio") and f.yes_save_radio.isChecked() and not f.path_line_edit.text().strip():
             error = "Select a save folder or turn off saving."
         period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
