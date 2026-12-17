@@ -295,7 +295,7 @@ def test_fake_arduino_v2_binary_streaming_and_poll(arduino):
     arduino.plant = constant(ch0=2.5, ch2=4.0)
     arduino.open()
 
-    assert verify_firmware_v2(arduino, attempts=2, delay_s=0.0) is True
+    assert verify_firmware_v2(arduino) is True
 
     # Streaming mode
     arduino.write(encode_start_stream(500, [0, 2]))

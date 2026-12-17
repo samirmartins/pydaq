@@ -21,12 +21,12 @@ Arduino -> PC (binary frame):
 from __future__ import annotations
 
 import struct
-import time
 from typing import Mapping, Sequence
 
 BAUD_RATE_V2 = 500000
 HANDSHAKE_CMD = b"V\n"
 HANDSHAKE_REPLY = b"PYDAQ2"
+HANDSHAKE_TIMEOUT_S = 0.5
 SYNC_BYTE_1 = 0xAA
 SYNC_BYTE_2 = 0x55
 SYNC_HEADER = bytes((SYNC_BYTE_1, SYNC_BYTE_2))
@@ -246,17 +246,26 @@ class BinaryFrameParser:
         return frames
 
 
-def verify_firmware_v2(ser, attempts: int = 3, delay_s: float = 0.05) -> bool:
-    """Send ``V\\n`` handshake and return ``True`` if Arduino replies ``PYDAQ2``."""
-    for _ in range(max(1, attempts)):
-        try:
-            ser.reset_input_buffer()
-        except Exception:
-            pass
-        ser.write(HANDSHAKE_CMD)
-        line = ser.readline()
-        if line and HANDSHAKE_REPLY in line:
-            return True
-        if delay_s > 0:
-            time.sleep(delay_s)
-    return False
+def verify_firmware_v2(ser, attempts: int = 10) -> bool:
+    """Stop the board and return ``True`` if it answers ``PYDAQ2`` to the ``V\\n`` handshake.
+
+    Opening the port resets most boards, which stay silent while the bootloader
+    runs, so the question is repeated for ``attempts * HANDSHAKE_TIMEOUT_S`` seconds.
+    """
+    original_timeout = ser.timeout
+    ser.timeout = HANDSHAKE_TIMEOUT_S
+    try:
+        ser.reset_input_buffer()
+        ser.reset_output_buffer()
+        ser.write(encode_stop())
+        for _ in range(attempts):
+            ser.write(HANDSHAKE_CMD)
+            for _ in range(5):
+                line = ser.readline()
+                if not line:
+                    break
+                if HANDSHAKE_REPLY in line:
+                    return True
+        return False
+    finally:
+        ser.timeout = original_timeout
