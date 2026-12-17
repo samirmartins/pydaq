@@ -145,6 +145,15 @@ def test_all_legacy_media_paths_preserved():
     assert all((DOCS / path).is_file() for path in paths)
 
 
+def test_joss_manuscript_keeps_its_own_figures():
+    folder = ROOT / 'papers/martins_JOSS2023'
+    figures = re.findall(r'!\[[^\]]*\]\(([^)]+)\)', (folder / 'paper.md').read_text(encoding='utf-8'))
+    assert len(figures) == 9
+    for figure in figures:
+        path = (folder / figure).resolve()
+        assert path.is_relative_to(folder) and path.is_file(), figure
+
+
 def test_brand_assets():
     for variant, filename in [('light', 'logo.png'), ('dark', 'logo-dark.png')]:
         source = ROOT / 'logo/png' / f'symbol-{variant}.png'
