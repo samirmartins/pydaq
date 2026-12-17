@@ -250,7 +250,7 @@ def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
         step_min=-2.0, step_max=8.0, save=False, plot_mode="no",
     )
     sr.step_response_arduino()
-    duties = [int(m.split(":")[-1]) for m in arduino.sent if ":" in m and not m.startswith("S:")]
+    duties = [int(m.split(":")[-1]) for m in arduino.sent if m.startswith("Q:")]
     assert duties and all(0 <= d <= 255 for d in duties) and 0 in duties and 255 in duties
 
     arduino.sent.clear()
@@ -259,7 +259,7 @@ def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
         ao_min=-2.0, ao_max=8.0, save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1,
     )
     gm.get_model_arduino()
-    duties_gm = [int(m.split(":")[-1]) for m in arduino.sent if ":" in m and not m.startswith("S:")]
+    duties_gm = [int(m.split(":")[-1]) for m in arduino.sent if m.startswith("Q:")]
     assert duties_gm and all(0 <= d <= 255 for d in duties_gm) and 0 in duties_gm and 255 in duties_gm
 
 

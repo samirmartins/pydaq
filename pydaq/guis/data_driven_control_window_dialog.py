@@ -50,6 +50,7 @@ class ExperimentWorker(QObject):
                 "PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
             )
 
+
     def _start_phase(self, phase):
         if self.cfg["simulate"]:
             return
@@ -74,6 +75,8 @@ class ExperimentWorker(QObject):
 
         voltage = float(np.clip(voltage, self.cfg['u_min'], self.cfg['u_max']))
         duty = int(np.clip(round(255 * voltage / 5.0), 0, 255))
+        if not self.clocks:
+            self._start_phase("collection")
         ai_idx = int(self.cfg['ai_index'])
         cmd = encode_poll([ai_idx], {int(self.cfg['pwm_pin']): duty})
 
@@ -136,7 +139,6 @@ class ExperimentWorker(QObject):
             raise FloatingPointError('The simulated plant produced a non-finite output.')
         return value
     def _collect(self):
-        self._start_phase("collection")
         self._set_state('COLLECTING');self.status.emit('Applying PRBS and collecting open-loop data...')
         g=PydaqSignal(self.cfg['prbs_bits'],self.cfg['prbs_seed'],self.cfg['var_tb']);span=self.cfg['v_max']-self.cfg['v_min']
         prbs=np.asarray(g.prbs_final(cycles=self.cfg['cycles'],ao_max=span),dtype=float).reshape(-1)
