@@ -16,6 +16,8 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 import pyqtgraph as pg
 
+from pydaq.guis.presentation import workbench_enabled
+
 # Safe cross-platform defaults (Linux, Windows, and offscreen CI)
 pg.setConfigOptions(useOpenGL=False, antialias=False)
 
@@ -49,7 +51,20 @@ DEFAULT_PALETTE: tuple[str, ...] = (
     "#FB923C",  # orange
 )
 
+_INK = dict(zip(DEFAULT_PALETTE, (
+    "#007574", "#BA501C", "#355D9B", "#972F48", "#7045A0",
+    "#4D711C", "#99346C", "#815E00", "#006689", "#91402A",
+)))
+_INK.update({"#33aaff": "#355D9B", "#ff5555": "#007574", "#66ff66": "#BA501C"})
+
 _THEME_STYLES = {
+    "workbench": {
+        "background": "#FFFFFF",
+        "foreground": "#496079",
+        "title": "#16325F",
+        "grid": "#CBD7DF",
+        "grid_alpha": 1.0,
+    },
     "dark": {
         "background": "#2B2B2B",
         "foreground": "#E5E7EB",
@@ -79,8 +94,10 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
     every panel so 50k–100k+ point waveforms render smoothly.
     """
 
-    def __init__(self, parent: QtWidgets.QWidget | None = None, theme: str = "dark") -> None:
+    def __init__(self, parent: QtWidgets.QWidget | None = None, theme: str | None = None) -> None:
         super().__init__(parent=parent)
+        if theme is None and workbench_enabled():
+            theme = "workbench"
         self._theme_name = theme if theme in _THEME_STYLES else "dark"
         style = _THEME_STYLES[self._theme_name]
         self.setBackground(style["background"])
@@ -107,11 +124,15 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         style = _THEME_STYLES[self._theme_name]
         fg = style["foreground"]
 
+        if self._theme_name == "workbench":
+            legend = pg.LegendItem(labelTextColor=fg, colCount=3, verSpacing=0)
+            self.ci.addItem(legend, row=self._row_count, col=0)
+            self._row_count += 1
         plot_item = self.addPlot(row=self._row_count, col=0)
         self._row_count += 1
 
         if title:
-            plot_item.setTitle(title, color=fg, size="11pt")
+            plot_item.setTitle(title, color=style.get("title", fg), size="11pt")
         if ylabel:
             plot_item.setLabel("left", ylabel, color=fg)
         if xlabel:
@@ -119,11 +140,14 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
 
         for axis_name in ("left", "bottom"):
             axis = plot_item.getAxis(axis_name)
-            axis.setPen(pg.mkPen(fg))
+            axis.setPen(pg.mkPen(style.get("grid", fg)))
             axis.setTextPen(pg.mkPen(fg))
 
         plot_item.showGrid(x=True, y=True, alpha=style["grid_alpha"])
-        plot_item.addLegend(offset=(10, 10), labelTextColor=fg)
+        if self._theme_name == "workbench":
+            plot_item.legend = legend
+        else:
+            plot_item.addLegend(offset=(10, 10), labelTextColor=fg)
         plot_item.setClipToView(True)
         plot_item.setDownsampling(auto=True, mode="peak")
 
@@ -182,7 +206,7 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
 
     def set_panel_title(self, name: str, title: str) -> None:
         fg = _THEME_STYLES[self._theme_name]["foreground"]
-        self._panels[name].setTitle(title or "", color=fg, size="11pt")
+        self._panels[name].setTitle(title or "", color=_THEME_STYLES[self._theme_name].get("title", fg), size="11pt")
 
     def curve(self, curve_id: str) -> pg.PlotDataItem:
         return self._curves[curve_id]
@@ -206,6 +230,8 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
             color = DEFAULT_PALETTE[idx % len(DEFAULT_PALETTE)]
             self._panel_color_idx[panel_name] = idx + 1
 
+        if self._theme_name == "workbench":
+            color = _INK.get(color, color)
         pen_style = QtCore.Qt.PenStyle.DashLine if dashed else QtCore.Qt.PenStyle.SolidLine
         pen = pg.mkPen(color=color, width=width, style=pen_style)
 
@@ -260,7 +286,7 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
     def __init__(
         self,
         title: str = "PYDAQ Real-Time Plot",
-        theme: str = "dark",
+        theme: str | None = None,
         size: tuple[int, int] = (960, 560),
         parent: QtWidgets.QWidget | None = None,
     ) -> None:
@@ -542,12 +568,12 @@ def show_model_results_window(
     glw.setBackground(style["background"])
 
     def _style_plot(plot_item: pg.PlotItem, title: str, xlabel: str, ylabel: str) -> None:
-        plot_item.setTitle(title, color=fg, size="11pt")
+        plot_item.setTitle(title, color=style.get("title", fg), size="11pt")
         plot_item.setLabel("bottom", xlabel, color=fg)
         plot_item.setLabel("left", ylabel, color=fg)
         for axis_name in ("left", "bottom"):
             axis = plot_item.getAxis(axis_name)
-            axis.setPen(pg.mkPen(fg))
+            axis.setPen(pg.mkPen(style.get("grid", fg)))
             axis.setTextPen(pg.mkPen(fg))
         plot_item.showGrid(x=True, y=True, alpha=style["grid_alpha"])
 
