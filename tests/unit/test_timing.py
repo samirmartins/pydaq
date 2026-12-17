@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from pydaq.utils import timing
 from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
 
 
@@ -89,9 +90,47 @@ def test_precise_sleep_until_honors_stop_event():
 
 def test_precise_sleep_until_real_clock_accuracy():
     target = time.perf_counter() + 0.015
-    completed = precise_sleep_until(target, spin_threshold=0.002)
+    completed = precise_sleep_until(target)
     end = time.perf_counter()
     assert completed is True
     assert end >= target
     # Should not overshoot wildly
     assert (end - target) < 0.05
+
+
+@pytest.mark.parametrize("period", [0.001, 0.002, 0.01])
+def test_short_waits_leave_the_processor_to_the_window(period):
+    """Busy-waiting held the interpreter and froze the window with Ts <= 2 ms."""
+    stop = threading.Event()
+    cpu, start = time.thread_time(), time.perf_counter()
+    for k in range(1, 1 + int(0.2 / period)):
+        precise_sleep_until(start + k * period, stop_event=stop)
+    assert time.thread_time() - cpu < 0.5 * (time.perf_counter() - start)
+
+
+@pytest.mark.parametrize("seconds", [0.005, 0.01, 0.02, 0.1])
+def test_coarse_event_wait_does_not_delay_the_sample(seconds):
+    """On Windows, Event.wait only wakes up on ticks of about 16 ms."""
+
+    class CoarseEvent(threading.Event):
+        def wait(self, timeout=None):
+            return super().wait(timeout + 0.02)
+
+    target = time.perf_counter() + seconds
+    assert precise_sleep_until(target, stop_event=CoarseEvent()) is True
+    assert 0 <= time.perf_counter() - target < 0.01
+
+
+def test_coarse_sleep_does_not_delay_the_sample(monkeypatch):
+    """Python 3.10 on Windows: time.sleep is as coarse as Event.wait."""
+
+    def coarse_sleep(seconds):
+        if seconds:
+            timing_real_sleep(seconds + 0.015)
+
+    timing_real_sleep = timing._REAL_SLEEP
+    monkeypatch.setattr(timing, "_REAL_SLEEP", coarse_sleep)
+    monkeypatch.setattr(timing, "_SLEEP_ERROR_S", 0.016)
+    target = time.perf_counter() + 0.025
+    assert precise_sleep_until(target, sleeper=coarse_sleep) is True
+    assert 0 <= time.perf_counter() - target < 0.01
