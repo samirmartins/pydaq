@@ -5,8 +5,16 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 
+from pydaq.utils.arduino_protocol import (
+    BinaryFrameParser,
+    channels_to_mask,
+    encode_start_stream,
+    encode_stop,
+)
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.nidaq_engine import configure_ai_continuous, read_ai_chunk
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer, StatefulDigitalFilter
+from pydaq.utils.timing import compute_chunk_size
 
 
 class GetData(Base):
@@ -103,7 +111,7 @@ class GetData(Base):
             self._session.request_stop()
 
     def _acquisition_worker_nidaq(self, buffer, stop_event, filt, filt_buffer):
-        """Acquire NI-DAQ samples on a worker thread and write to the streaming buffer."""
+        """Acquire hardware-timed NI-DAQ chunks on a worker thread and write to the streaming buffer."""
         st_worker = None
         num_cycles_performed = 0
         task = None
@@ -114,36 +122,64 @@ class GetData(Base):
             task.ai_channels.add_ai_voltage_chan(channel_str, terminal_config=self.terminal)
 
             n_channels = len(self.channels)
+            fs = 1.0 / self.ts
+            hw_timed = configure_ai_continuous(task, fs=fs)
+            if hw_timed:
+                task.start()
+
             st_worker = time.perf_counter()
             self.st_worker = st_worker
 
-            for k in range(self.cycles):
+            while num_cycles_performed < self.cycles:
                 if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                temp = task.read()
-                time_now = time.perf_counter() - st_worker
-                if n_channels == 1:
-                    temp = [temp]
+                remaining = self.cycles - num_cycles_performed
+                if hw_timed:
+                    chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                    arr = read_ai_chunk(task, chunk_n, n_channels)
+                    n_got = arr.shape[1]
+                    t_chunk = (num_cycles_performed + np.arange(n_got, dtype=np.float64)) * self.ts
+                    ch_data = {ch: arr[i] for i, ch in enumerate(self.channels)}
+                    if filt is not None and filt_buffer is not None:
+                        filt_vals = {ch: filt.filter_chunk(ch, ch_data[ch]) for ch in self.channels}
+                        filt_buffer.append_chunk(t_chunk, filt_vals)
+                    buffer.append_chunk(t_chunk, ch_data)
+                    num_cycles_performed += n_got
 
-                ch_data = {ch: temp[i] for i, ch in enumerate(self.channels)}
-                if filt is not None and filt_buffer is not None:
-                    filt_vals = {ch: float(filt.filter_chunk(ch, [ch_data[ch]])[0]) for ch in self.channels}
-                    filt_buffer.append_sample(time_now, filt_vals)
-                buffer.append_sample(time_now, ch_data)
-                num_cycles_performed += 1
-
-                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
-                if wait_time > 0:
-                    stop_event.sleep(wait_time)
+                    rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
+                    if rem > 0:
+                        stop_event.sleep(rem)
                 else:
-                    warnings.warn(
-                        "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
-                    )
+                    temp = task.read()
+                    time_now = time.perf_counter() - st_worker
+                    if n_channels == 1:
+                        temp = [temp]
+                    ch_data = {ch: temp[i] for i, ch in enumerate(self.channels)}
+                    if filt is not None and filt_buffer is not None:
+                        filt_vals = {
+                            ch: float(filt.filter_chunk(ch, [ch_data[ch]])[0])
+                            for ch in self.channels
+                        }
+                        filt_buffer.append_sample(time_now, filt_vals)
+                    buffer.append_sample(time_now, ch_data)
+                    num_cycles_performed += 1
+
+                    wait_time = (st_worker + num_cycles_performed * self.ts) - time.perf_counter()
+                    if wait_time > 0:
+                        stop_event.sleep(wait_time)
+                    else:
+                        warnings.warn(
+                            "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
+                        )
         except Exception as err:
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task is not None:
+                try:
+                    task.stop()
+                except Exception:
+                    pass
                 try:
                     task.close()
                 except Exception:
@@ -164,9 +200,10 @@ class GetData(Base):
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
 
     def _acquisition_worker_arduino(self, buffer, stop_event, filt, filt_buffer):
-        """Acquire Arduino samples on a worker thread and write to the streaming buffer."""
+        """Acquire hardware-timed Arduino v2 binary frames on a worker thread."""
         num_cycles_performed = 0
         st_worker = None
+        warned_checksum = False
 
         try:
             self._open_serial()
@@ -177,56 +214,82 @@ class GetData(Base):
                 )
                 return
 
-            time.sleep(0.05)
+            fs = 1.0 / self.ts
+            period_us = max(100, int(round(self.ts * 1e6)))
+            ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
+            mask = channels_to_mask(ch_indices)
+            frame_len = 6 + 2 * len(ch_indices)
+            parser = BinaryFrameParser(
+                vref=self.ard_ai_max - self.ard_ai_min,
+                adc_max=(2**self.arduino_ai_bits) - 1,
+            )
+
             self.ser.reset_input_buffer()
-            _ = self.ser.readline()
+            self.ser.write(encode_start_stream(period_us, ch_indices))
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker
+            empty_reads = 0
 
-            for k in range(self.cycles):
+            while num_cycles_performed < self.cycles:
                 if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                self.ser.reset_input_buffer()
-                self.ser.readline()
-                raw = self.ser.readline()
+                remaining = self.cycles - num_cycles_performed
+                chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                waiting = getattr(self.ser, "in_waiting", 0) or 0
+                want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
+                raw = self.ser.read(want_bytes)
+                if not raw:
+                    empty_reads += 1
+                    if empty_reads >= 5:
+                        warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
+                        break
+                    continue
+                empty_reads = 0
 
-                try:
-                    values = list(map(int, raw.decode("utf-8").strip().split(",")))
-                    if len(values) < 6:
-                        warnings.warn(
-                            "[PYDAQ] Data parsing error: Incomplete universal frame received. Please ensure the correct PyDAQ firmware is running."
-                        )
-                    else:
-                        time_now = time.perf_counter() - st_worker
-                        ch_data = {
-                            ch: values[int(ch.replace("A", ""))] * self.ard_vpb
-                            for ch in self.channels
-                        }
-                        if filt is not None and filt_buffer is not None:
-                            filt_vals = {
-                                ch: float(filt.filter_chunk(ch, [ch_data[ch]])[0])
-                                for ch in self.channels
-                            }
-                            filt_buffer.append_sample(time_now, filt_vals)
-                        buffer.append_sample(time_now, ch_data)
-                        num_cycles_performed += 1
-                except (ValueError, UnicodeDecodeError):
-                    warnings.warn(f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}")
-
-                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
-                if wait_time > 0:
-                    stop_event.sleep(wait_time)
-                else:
+                frames = parser.feed(raw)
+                if parser.checksum_errors > 0 and not warned_checksum:
+                    warned_checksum = True
                     warnings.warn(
-                        "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
+                        "[PYDAQ] Data parsing error: Corrupted binary frame received from Arduino (checksum mismatch)."
                     )
+
+                if not frames:
+                    continue
+
+                if len(frames) > remaining:
+                    frames = frames[:remaining]
+
+                n_got = len(frames)
+                t_chunk = (num_cycles_performed + np.arange(n_got, dtype=np.float64)) * self.ts
+                ch_data = {
+                    ch: np.array([f[1][idx] for f in frames], dtype=np.float64)
+                    for ch, idx in zip(self.channels, ch_indices)
+                }
+                if filt is not None and filt_buffer is not None:
+                    filt_vals = {ch: filt.filter_chunk(ch, ch_data[ch]) for ch in self.channels}
+                    filt_buffer.append_chunk(t_chunk, filt_vals)
+                buffer.append_chunk(t_chunk, ch_data)
+                num_cycles_performed += n_got
+
+                rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
+                if rem > 0:
+                    stop_event.sleep(rem)
+
+            if parser.dropped_frames > 0:
+                warnings.warn(
+                    f"[PYDAQ] {parser.dropped_frames} Arduino frame(s) dropped during acquisition. Consider increasing ts."
+                )
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
             self.acquisition_running = False
         finally:
             if hasattr(self, "ser") and self.ser.is_open:
+                try:
+                    self.ser.write(encode_stop())
+                except Exception:
+                    pass
                 self.ser.close()
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker

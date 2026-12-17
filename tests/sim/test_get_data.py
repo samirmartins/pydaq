@@ -35,12 +35,41 @@ def test_arduino_acquisition(get_arduino, load, mode):
     assert load("data.dat").shape == (11, 2)
 
 
-@pytest.mark.parametrize("frame, message", [(b"1,2\r\n", "Incomplete"), (b"a,b\r\n", "Invalid")])
-def test_bad_frame_is_skipped(get_arduino, arduino, frame, message):
-    arduino.bad = {4: frame}  # reads: firmware check, warm-up, discard, sample
-    with pytest.warns(UserWarning, match=message):
+def test_bad_frame_is_skipped(get_arduino, arduino):
+    """Corrupted binary frame is rejected by checksum and parser resyncs cleanly."""
+    from pydaq.utils.arduino_protocol import build_binary_frame, channels_to_mask
+
+    corrupted = bytearray(build_binary_frame(channels_to_mask([0, 2]), seq=1, counts=[512, 200]))
+    corrupted[-1] ^= 0xFF
+    arduino.bad = {3: bytes(corrupted)}  # read 1=handshake, 2=frame0, 3=corrupted frame1
+    with pytest.warns(UserWarning, match="checksum"):
         get_arduino.get_data_arduino()
-    assert len(get_arduino.data["A0"]) == 10
+    assert len(get_arduino.data["A0"]) == 11
+
+
+def test_nidaq_high_rate_10khz_hardware_timed_chunks(get_nidaq, nidaq):
+    """NI-DAQ GetData must configure hardware clock and acquire 10 kHz in chunks."""
+    data = get_nidaq(["ai0", "ai1"], save=False, plot_mode="no")
+    data.ts = 0.0001
+    data.session_duration = 0.1
+    data.get_data_nidaq()
+    task = nidaq.tasks[-1]
+    assert task.timing.configured is True
+    assert task.timing.rate == pytest.approx(10000.0)
+    assert len(data.data["ai0"]) == 1001
+    np.testing.assert_allclose(data.time_var["ai0"][:5], np.arange(5) * 0.0001, atol=1e-9)
+
+
+def test_arduino_high_rate_v2_binary_stream(get_arduino, arduino):
+    """Arduino GetData must use v2 S: binary stream at 1 kHz and stop cleanly with 0."""
+    get_arduino.ts = 0.001
+    get_arduino.session_duration = 0.1
+    get_arduino.save = False
+    get_arduino.get_data_arduino()
+    assert "S:1000,5" in arduino.sent
+    assert arduino.sent[-1] == "0"
+    assert len(get_arduino.data["A0"]) == 101
+    np.testing.assert_allclose(get_arduino.time_var["A0"][:5], np.arange(5) * 0.001, atol=1e-9)
 
 
 def test_wrong_firmware(get_arduino, arduino):
