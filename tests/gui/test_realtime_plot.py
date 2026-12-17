@@ -168,7 +168,7 @@ def test_window_lqr_layout_respects_active_panels(qtbot):
 
 
 def test_drawing_100k_noisy_points_is_fast(qtbot):
-    """A whole frame, painting included: it takes about 8 ms, and took 250 ms with thicker lines."""
+    """Time a complete frame, including painting both dense curves."""
     widget = RealtimePlotWidget()
     qtbot.addWidget(widget)
     widget.resize(1000, 600)
@@ -293,9 +293,12 @@ def test_workbench_plot_keeps_legend_outside_data(qtbot, monkeypatch):
     widget.show()
     widget.update_curve("output", [0, 1], [1, 2])
     assert widget.curve("output") is signal
-    assert signal.opts["pen"].color().name() == "#007574"
-    assert target.opts["pen"].color().name() == "#ba501c"
-    assert signal.opts["pen"].widthF() == 1
+    assert signal.opts["pen"].color().name() == "#005452"
+    assert target.opts["pen"].color().name() == "#973909"
+    for line in (signal, target):
+        assert line.opts["pen"].widthF() >= 2.5
+    for side in ("bottom", "left"):
+        assert panel.getAxis(side).zValue() < panel.vb.zValue()
     assert panel.getAxis("left").labelText == "Voltage (V)"
     assert panel.legend.sceneBoundingRect().bottom() <= panel.vb.sceneBoundingRect().top()
     assert len(panel.legend.items) == 2
@@ -318,5 +321,40 @@ def test_workbench_validation_plots_and_live_controllers(qtbot, monkeypatch):
     values = np.arange(8)
     win = plots.show_model_results_window(values, values, [values], [values], ["ERR"], [0])
     qtbot.addWidget(win)
-    assert win.plot_layout.backgroundBrush().color().name() == "#ffffff"
+    for row, column in ((1, 0), (2, 0), (2, 1)):
+        panel = win.plot_layout.getItem(row, column)
+        assert panel.getAxis("left").zValue() < panel.vb.zValue()
+        for series in panel.listDataItems():
+            assert series.opts["pen"].widthF() >= 2.5
     assert win.plot_layout.getItem(2, 0).getAxis("bottom").labelText == "Lag"
+
+
+def test_dense_trace_recovers_full_weight_on_zoom_and_smooth_data(qtbot):
+    plot = RealtimePlotWidget()
+    qtbot.addWidget(plot)
+    plot.resize(1000, 600)
+    panel = plot.add_panel("input")
+    series = plot.add_curve("input", "u", dashed=True)
+    plot.show()
+    x = np.arange(100_000)
+    for values, dense in [(np.sin(x / 5000), False), (x % 2, True)]:
+        plot.update_curve("u", x, values)
+        QtWidgets.QApplication.processEvents()
+        pen = series.curve.opts["pen"]
+        assert pen.widthF() == (1 if dense else 2.5)
+        assert pen.style() == series.opts["pen"].style()
+    panel.setXRange(0, 12, padding=0)
+    QtWidgets.QApplication.processEvents()
+    assert series.curve.opts["pen"].widthF() == 2.5
+
+
+def test_benchmark_error_bars_match_the_measurement(qtbot, monkeypatch):
+    import pyqtgraph as pg
+    from pydaq.guis.benchmarking_widget import _show_benchmark_plot
+
+    monkeypatch.setattr(RealtimePlotWindow, "show_blocking", lambda self: None)
+    win = _show_benchmark_plot("Timing", [1, 2], [1, 2], [.1, .2])
+    qtbot.addWidget(win)
+    items = win.plot_widget.panel("main").items
+    bars = next(item for item in items if isinstance(item, pg.ErrorBarItem))
+    assert bars.opts["pen"] == win.plot_widget.curve("avg").opts["pen"]

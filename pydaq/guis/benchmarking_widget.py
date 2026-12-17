@@ -92,7 +92,7 @@ def _show_benchmark_plot(title, ts_values, avg_values, jitter_values):
         top=log_top,
         bottom=log_bot,
         beam=0.06,
-        pen=pg.mkPen("#4EA8DE", width=1.5),
+        pen=win.plot_widget.curve("avg").opts["pen"],
     )
     panel.addItem(err)
     win.show_blocking()

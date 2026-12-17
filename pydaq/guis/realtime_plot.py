@@ -50,18 +50,22 @@ DEFAULT_PALETTE: tuple[str, ...] = (
     "#FB923C",  # orange
 )
 
+_TRACE_WIDTH = 2.5
 _INK = dict(zip(DEFAULT_PALETTE, (
-    "#007574", "#BA501C", "#355D9B", "#972F48", "#7045A0",
-    "#4D711C", "#99346C", "#815E00", "#006689", "#91402A",
+    "#005452", "#973909", "#214788", "#811C39", "#562E85",
+    "#36550E", "#822256", "#644800", "#004E72", "#742A1C",
 )))
-_INK.update({"#33aaff": "#355D9B", "#ff5555": "#007574", "#66ff66": "#BA501C"})
+_INK.update({
+    "#33aaff": "#214788", "#ff5555": "#005452", "#66ff66": "#973909",
+    "#1f77b4": "#005452", "#ff7f0e": "#973909",
+})
 
 _THEME_STYLES = {
     "workbench": {
-        "background": "#FFFFFF",
-        "foreground": "#496079",
+        "background": "#F1F5F8",
+        "foreground": "#243E56",
         "title": "#16325F",
-        "grid": "#CBD7DF",
+        "grid": "#BFCDD7",
         "grid_alpha": 1.0,
     },
     "dark": {
@@ -75,6 +79,33 @@ _THEME_STYLES = {
         "grid_alpha": 0.25,
     },
 }
+
+
+def _style_axes(plot_item, style):
+    fg = style["foreground"]
+    for axis_name in ("left", "bottom"):
+        axis = plot_item.getAxis(axis_name)
+        axis.setPen(pg.mkPen(style.get("grid", fg)))
+        axis.setTextPen(pg.mkPen(fg))
+        axis.setZValue(plot_item.vb.zValue() - 1)
+        axis.setStyle(maxTickLevel=1)
+
+    plot_item.showGrid(x=True, y=True, alpha=style["grid_alpha"])
+
+
+def _adjust_trace_weight(curve):
+    """Use Qt's fast raster path only for dense bands, after clipping and peak reduction."""
+    _, y = curve.getData()
+    if y is None:
+        return
+    # Vertical travel in full signal spans distinguishes noise from long smooth traces.
+    dense = y.size > 64 and np.abs(np.diff(y)).sum() > 64 * np.ptp(y)
+    pen = curve.parentItem().opts["pen"]
+    width = 1 if dense else pen.widthF()
+    if curve.opts["pen"].widthF() != width:
+        stroke = QtGui.QPen(pen)
+        stroke.setWidthF(width)
+        curve.setPen(stroke)
 
 
 def ensure_qapplication() -> QtWidgets.QApplication:
@@ -138,12 +169,7 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         if xlabel:
             plot_item.setLabel("bottom", xlabel, color=fg)
 
-        for axis_name in ("left", "bottom"):
-            axis = plot_item.getAxis(axis_name)
-            axis.setPen(pg.mkPen(style.get("grid", fg)))
-            axis.setTextPen(pg.mkPen(fg))
-
-        plot_item.showGrid(x=True, y=True, alpha=style["grid_alpha"])
+        _style_axes(plot_item, style)
         if self._theme_name == "workbench":
             plot_item.legend = legend
         else:
@@ -217,7 +243,7 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         curve_id: str,
         label: str = "",
         color: str | None = None,
-        width: float = 1.0,  # Qt draws thicker lines up to 20 times slower
+        width: float = _TRACE_WIDTH,
         dashed: bool = False,
         step_mode: bool = False,
     ) -> pg.PlotDataItem:
@@ -241,6 +267,8 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
             kwargs["stepMode"] = "right"
 
         curve = self._panels[panel_name].plot([], [], **kwargs)
+        if width > 1:
+            curve.curve.sigPlotChanged.connect(_adjust_trace_weight)
         self._curves[curve_id] = curve
         self._curve_panel[curve_id] = panel_name
         return curve
@@ -562,10 +590,10 @@ def show_model_results_window(
     central = QtWidgets.QWidget(win)
     h_layout = QtWidgets.QHBoxLayout(central)
 
-    central.setStyleSheet("background: white; color: #16325F;")
+    central.setStyleSheet("background: #E3EBF1; color: #16325F;")
     data_color = _INK.get(data_color, data_color)
     model_color = _INK.get(model_color, model_color)
-    linewidth = 1
+    linewidth = max(linewidth, _TRACE_WIDTH)
     style = _THEME_STYLES["workbench"]
     fg = style["foreground"]
 
@@ -576,11 +604,9 @@ def show_model_results_window(
         plot_item.setTitle(title, color=style.get("title", fg), size="11pt")
         plot_item.setLabel("bottom", xlabel, color=fg)
         plot_item.setLabel("left", ylabel, color=fg)
-        for axis_name in ("left", "bottom"):
-            axis = plot_item.getAxis(axis_name)
-            axis.setPen(pg.mkPen(style.get("grid", fg)))
-            axis.setTextPen(pg.mkPen(fg))
-        plot_item.showGrid(x=True, y=True, alpha=style["grid_alpha"])
+        _style_axes(plot_item, style)
+        plot_item.setClipToView(True)
+        plot_item.setDownsampling(auto=True, mode="peak")
 
     # Row 0: Free-run simulation spanning both plot columns
     p_main = glw.addPlot(row=1, col=0, colspan=2)
@@ -607,7 +633,7 @@ def show_model_results_window(
     p_res = glw.addPlot(row=2, col=0)
     _style_plot(p_res, title_residuals, "Lag", ylabel_residuals)
     res_vals = np.asarray(residuals[0], dtype=np.float64).ravel()
-    p_res.plot(np.arange(res_vals.size), res_vals, pen=pg.mkPen(color=data_color, width=1))
+    p_res.plot(np.arange(res_vals.size), res_vals, pen=pg.mkPen(color=data_color, width=linewidth))
     if len(residuals) >= 3:
         lo, hi = sorted((float(residuals[1]), float(residuals[2])))
         band = pg.LinearRegionItem(
@@ -624,7 +650,7 @@ def show_model_results_window(
     p_cc = glw.addPlot(row=2, col=1)
     _style_plot(p_cc, title_cross_corr, "Lag", ylabel_cross_corr)
     cc_vals = np.asarray(cross_corr[0], dtype=np.float64).ravel()
-    p_cc.plot(np.arange(cc_vals.size), cc_vals, pen=pg.mkPen(color=data_color, width=1))
+    p_cc.plot(np.arange(cc_vals.size), cc_vals, pen=pg.mkPen(color=data_color, width=linewidth))
     if len(cross_corr) >= 3:
         lo, hi = sorted((float(cross_corr[1]), float(cross_corr[2])))
         band_cc = pg.LinearRegionItem(
@@ -636,6 +662,10 @@ def show_model_results_window(
         )
         p_cc.addItem(band_cc)
     p_cc.setYRange(-1.0, 1.0)
+    for panel in (p_main, p_res, p_cc):
+        for series in panel.listDataItems():
+            series.curve.sigPlotChanged.connect(_adjust_trace_weight)
+            _adjust_trace_weight(series.curve)
 
     h_layout.addWidget(glw, stretch=3)
 
