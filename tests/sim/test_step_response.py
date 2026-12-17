@@ -157,3 +157,13 @@ def test_default_channels():
     board, nidaq = StepResponse(device="Arduino"), StepResponse()
     assert (board.channels, board.ao_channels) == (["A0"], ["D9"])
     assert (nidaq.channels, nidaq.ao_channels) == (["ai0"], ["ao0"])
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_data_is_saved_before_the_final_plot(monkeypatch, step, tmp_path, board):
+    """The final plot blocks, so closing the program there must not lose the experiment."""
+    obj = step(board, plot_mode="end")
+    saved = []
+    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
+    run(obj, board)
+    assert saved == [True]

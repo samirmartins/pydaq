@@ -382,6 +382,16 @@ class LQRControl(Base):
         self.input_h = {ch: d_lists[f"u:{ch}"] for ch in self.ao_channels}
         self.output_h = {k: d_lists[f"y:{k}"] for k in out_keys}
 
+        if self.save and self.time_var:
+            print("\n[PYDAQ] Saving data ...")
+            self._save_data(self.time_var, "time.dat")
+            self._save_data(self.state_h, "states.dat")
+            if save_error:
+                self._save_data(self.error_h, "error.dat")
+            self._save_data(self.input_h, "control.dat")
+            self._save_data(self.output_h, "output.dat")
+            print("\n[PYDAQ] Data saved ...")
+
         if self.plot_mode == "end" and self.time_var:
             self.title = final_title
             self._start_updatable_plot_lqr(title_str=self.title, show_pwm_axis=show_pwm_axis)
@@ -393,16 +403,6 @@ class LQRControl(Base):
                 u_values=self.input_h,
             )
             self._show_final_plot()
-
-        if self.save and self.time_var:
-            print("\n[PYDAQ] Saving data ...")
-            self._save_data(self.time_var, "time.dat")
-            self._save_data(self.state_h, "states.dat")
-            if save_error:
-                self._save_data(self.error_h, "error.dat")
-            self._save_data(self.input_h, "control.dat")
-            self._save_data(self.output_h, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
 
         if self.plot_mode == "realtime" and self.fig is not None and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
@@ -633,6 +633,22 @@ class LQRControl(Base):
         history_x = np.array(history_x)
         history_e = np.array(history_e)
 
+        if self.save:
+            self._check_path()
+            print("\n[PYDAQ] Saving data ...")
+            
+            state_dict = {f"x{i+1}": history_x[:, i].tolist() for i in range(n_states)}
+            error_dict = {f"e{i+1}": history_e[:, i].tolist() for i in range(n_states)} 
+            input_dict = {f"u{i+1}": history_u[:, i].tolist() for i in range(n_inputs)}
+            output_dict = {f"y{i+1}": history_y[:, i].tolist() for i in range(n_outputs)}
+
+            self._save_data(time_arr, "time.dat")
+            self._save_data(state_dict, "states.dat")
+            self._save_data(error_dict, "error.dat") 
+            self._save_data(input_dict, "control.dat")
+            self._save_data(output_dict, "output.dat")
+            print("\n[PYDAQ] Data saved ...")
+
         # Filter active plots
         active_plots = [key for key, is_active in self.plot_prefs.items() if is_active]
         n_axes = len(active_plots)
@@ -650,22 +666,6 @@ class LQRControl(Base):
                 {f"u{i+1}": history_u[:, i].tolist() for i in range(n_inputs)},
             )
             self._show_final_plot()
-
-        if self.save:
-            self._check_path()
-            print("\n[PYDAQ] Saving data ...")
-            
-            state_dict = {f"x{i+1}": history_x[:, i].tolist() for i in range(n_states)}
-            error_dict = {f"e{i+1}": history_e[:, i].tolist() for i in range(n_states)} 
-            input_dict = {f"u{i+1}": history_u[:, i].tolist() for i in range(n_inputs)}
-            output_dict = {f"y{i+1}": history_y[:, i].tolist() for i in range(n_outputs)}
-
-            self._save_data(time_arr, "time.dat")
-            self._save_data(state_dict, "states.dat")
-            self._save_data(error_dict, "error.dat") 
-            self._save_data(input_dict, "control.dat")
-            self._save_data(output_dict, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
 
     def _check_lqr_dimensions(self):
         """

@@ -198,3 +198,21 @@ def test_end_plot_preserves_arduino_pwm_axis(lqr, monkeypatch):
     monkeypatch.setattr(control, "_start_updatable_plot_lqr", spy)
     run(control, "arduino")
     assert seen.get("show_pwm_axis") is True
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_data_is_saved_before_the_final_plot(monkeypatch, lqr, tmp_path, board):
+    """The final plot blocks, so closing the program there must not lose the experiment."""
+    obj = lqr(board, plot_mode="end")
+    saved = []
+    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
+    run(obj, board)
+    assert saved == [True]
+
+
+def test_simulation_is_saved_before_the_final_plot(monkeypatch, lqr, tmp_path):
+    control = lqr("arduino")
+    saved = []
+    monkeypatch.setattr(control, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
+    control.simulate_lqr()
+    assert saved == [True]

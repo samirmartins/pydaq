@@ -120,3 +120,17 @@ def test_benchmark_thread_does_not_read_the_interface(widget, qtbot, monkeypatch
     widget.start_benchmark_async(period_s=[0.02], duration_s=0.1, allowed_delay_percent=100)
     qtbot.waitUntil(widget.start_button.isEnabled, timeout=5000)
     assert threads == [threading.main_thread()]
+
+
+def test_cancel_button_stops_the_benchmark(widget, qtbot, monkeypatch):
+    plots = []
+    monkeypatch.setattr(benchmarking_widget, "_show_benchmark_plot", lambda *args: plots.append(args))
+    assert not widget.cancel_button.isEnabled()
+    widget.start_benchmark_async(period_s=[0.02, 1], duration_s=3600)
+    assert widget.cancel_button.isEnabled()
+    qtbot.wait(100)
+    widget.cancel_button.click()
+    qtbot.waitUntil(widget.start_button.isEnabled, timeout=1000)
+    text = widget.value_beench.toPlainText()
+    assert "cancelled" in text and "Target Ts" not in text  # the interrupted period is not a result
+    assert not plots and not widget.cancel_button.isEnabled()

@@ -1,5 +1,8 @@
 """PID and data-driven controllers share the same hardware loop API: run both."""
 
+import threading
+import time
+
 import pytest
 
 import fakes
@@ -146,7 +149,7 @@ def test_board_unplugged_during_the_pid_dialog(qtbot, monkeypatch, arduino, nida
     ids = ("COM1", ["D9"], ["A0"], None) if board == "arduino" else ("Dev1", ["ao0"], ["ai0"], "Diff")
     dialog.check_board(board, *ids, False)
     dialog.set_parameters(1, 0, 0, 0, "1", "s+1", 2.0, "V", "", "", 0.01, "", False)
-    qtbot.waitUntil(lambda: len(dialog.time_var) > 2)
+    qtbot.waitUntil(lambda: dialog.buffer.count > 2)
 
     def fail(*args, **kwargs):
         raise OSError("device unplugged")
@@ -191,3 +194,46 @@ def test_failed_firmware_returns_false_and_guards_update_plot_arduino(arduino, c
         ok_ddc = dc.data_driven_control_arduino()
     assert ok_ddc is False
     assert dc.update_plot_arduino() == (0.0, 0.0, 2.0, 0.0)
+
+
+@pytest.fixture
+def slow_pid(qtbot, arduino):
+    """Dialog already running on an Arduino with a 4 s sampling period."""
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
+    dialog.set_parameters(1, 0, 0, 0, "1", "s+1", 2.0, "V", "", "", 4.0, "", False)
+    qtbot.waitUntil(lambda: dialog.buffer.count == 1)
+    return dialog
+
+
+@pytest.mark.parametrize("action", ["go_back", "stopstart"])
+def test_pid_stops_without_waiting_for_the_sampling_period(slow_pid, action):
+    start = time.monotonic()
+    getattr(slow_pid, action)()
+    slow_pid.control_thread.join(timeout=0.3)
+    assert not slow_pid.control_thread.is_alive() and time.monotonic() - start < 0.3
+    slow_pid.go_back()
+
+
+def test_pid_releases_the_board_only_after_the_loop_ends(slow_pid, monkeypatch):
+    """A board that takes more than 2 s to answer must not lose its port in the middle of the reading."""
+    slow_pid.stopstart()
+    slow_pid.control_thread.join()
+    reading = threading.Event()
+
+    def slow_reading():
+        reading.set()
+        time.sleep(2.3)
+        return 0.0, 0.0, 0.0, 0.0
+
+    monkeypatch.setattr(slow_pid.pid, "update_plot_arduino", slow_reading)
+    running = []
+    release = slow_pid._release_hardware
+    monkeypatch.setattr(
+        slow_pid, "_release_hardware", lambda: (running.append(slow_pid.control_thread.is_alive()), release())
+    )
+    slow_pid.stopstart()
+    assert reading.wait(1)
+    slow_pid.go_back()
+    assert running == [False]

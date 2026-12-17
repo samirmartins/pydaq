@@ -361,6 +361,12 @@ class Ui_Form(object):
 
         self.horizontalLayout.addWidget(self.start_button)
 
+        self.cancel_button = QPushButton(self.widget)
+        self.cancel_button.setObjectName(u"cancel_button")
+        self.cancel_button.setEnabled(False)
+
+        self.horizontalLayout.addWidget(self.cancel_button)
+
         self.close_button = QPushButton(self.widget)
         self.close_button.setObjectName(u"close_button")
 
@@ -442,6 +448,7 @@ class Ui_Form(object):
     def retranslateUi(self, Form):
         Form.setWindowTitle(QCoreApplication.translate("Form", u"Form", None))
         self.start_button.setText(QCoreApplication.translate("Form", u"Start", None))
+        self.cancel_button.setText(QCoreApplication.translate("Form", u"Cancel", None))
         self.close_button.setText(QCoreApplication.translate("Form", u"Close", None))
         self.label_2.setText(QCoreApplication.translate("Form", u"This screen is used to evaluate your computer\u2019s performance by testing different sampling periods (Ts).\n"
 "The sampling period (Ts) is the time interval between two consecutive measurements. Its inverse (1/Ts) is the sampling frequency, which indicates how many samples are acquired per second.\n"

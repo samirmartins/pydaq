@@ -353,6 +353,16 @@ QScrollArea{
        </widget>
       </item>
       <item>
+       <widget class="QPushButton" name="cancel_button">
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+        <property name="text">
+         <string>Cancel</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QPushButton" name="close_button">
         <property name="text">
          <string>Close</string>

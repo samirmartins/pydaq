@@ -49,7 +49,7 @@ def pid(qtbot, monkeypatch, arduino, nidaq, tmp_path):
         widget.opened = []
 
         def run_dialog(dialog):
-            qtbot.waitUntil(lambda: len(dialog.time_var) > 5, timeout=5000)
+            qtbot.waitUntil(lambda: dialog.buffer.count > 5, timeout=5000)
             widget.opened.append(dialog)
             if during:
                 during(dialog)
@@ -90,8 +90,8 @@ def test_dialog_applies_new_parameters_and_pauses(pid, qtbot):
         dialog.stopstart()
         assert dialog.pushButton_startstop.text() == "START"
         dialog.stopstart()
-        samples = len(dialog.time_var)
-        qtbot.waitUntil(lambda: len(dialog.time_var) > samples)
+        samples = dialog.buffer.count
+        qtbot.waitUntil(lambda: dialog.buffer.count > samples)
         assert dialog.control_thread.is_alive() and not previous.is_alive()  # only one loop uses the board
         for kind in (0, 1, 2):
             dialog.comboBox_TypeDialog.setCurrentIndex(kind)

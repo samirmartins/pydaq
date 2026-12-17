@@ -296,6 +296,19 @@ class StepResponse(Base):
             align_arduino=True,
         )
 
+        # The first output and the last input are discarded, so one sample is not enough
+        if self.save and any(len(t) > 1 for t in self.time_var.values()):
+            print("\n[PYDAQ] Saving data ...")
+
+            time_save = {ch: self.time_var[ch][0:-1] for ch in self.channels}
+            input_save = {ch: self.input[ch][0:-1] for ch in self.channels}
+            output_save = {ch: self.output[ch][1:] for ch in self.channels}
+            
+            self._save_data(time_save, "time.dat")
+            self._save_data(input_save, "input.dat")
+            self._save_data(output_save, "output.dat")
+            print("\n[PYDAQ] Data saved ...")
+
         if self.calculate_pid:
 
             # === NEW: dict to store pid per channel ===
@@ -356,19 +369,6 @@ class StepResponse(Base):
                 y2_channel_names=self.ao_channels   # Ex: ["D8", "D9"]
             )
             self._show_final_plot()
-
-        # The first output and the last input are discarded, so one sample is not enough
-        if self.save and any(len(t) > 1 for t in self.time_var.values()):
-            print("\n[PYDAQ] Saving data ...")
-
-            time_save = {ch: self.time_var[ch][0:-1] for ch in self.channels}
-            input_save = {ch: self.input[ch][0:-1] for ch in self.channels}
-            output_save = {ch: self.output[ch][1:] for ch in self.channels}
-            
-            self._save_data(time_save, "time.dat")
-            self._save_data(input_save, "input.dat")
-            self._save_data(output_save, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
 
         if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
@@ -502,6 +502,13 @@ class StepResponse(Base):
             align_arduino=False,
         )
 
+        if self.save and any(self.time_var.values()):
+            print("\n[PYDAQ] Saving data ...")
+            self._save_data(self.time_var, "time.dat")
+            self._save_data(self.input, "input.dat")
+            self._save_data(self.output, "output.dat")
+            print("\n[PYDAQ] Data saved ...")
+
         if self.calculate_pid:
 
             self.pid_parameters = {}  # === NEW ===
@@ -552,13 +559,6 @@ class StepResponse(Base):
                 y2_channel_names=self.ao_channels   # Ex: ["D8", "D9"]
             )
             self._show_final_plot()
-
-        if self.save and any(self.time_var.values()):
-            print("\n[PYDAQ] Saving data ...")
-            self._save_data(self.time_var, "time.dat")
-            self._save_data(self.input, "input.dat")
-            self._save_data(self.output, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
 
         if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")

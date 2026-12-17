@@ -173,3 +173,13 @@ def test_custom_estimator_is_not_overwritten_when_ext_lsq_true(model):
     obj = model("nidaq", ext_lsq=True, estimator=custom)
     run(obj, "nidaq")
     assert obj.estimator is custom
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_data_is_saved_before_the_final_plot(monkeypatch, model, tmp_path, board):
+    """The final plot blocks, so closing the program there must not lose the experiment."""
+    obj = model(board, plot_mode="end")
+    saved = []
+    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
+    run(obj, board)
+    assert saved == [True]
