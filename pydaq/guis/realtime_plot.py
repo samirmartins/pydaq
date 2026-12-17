@@ -521,7 +521,7 @@ def show_pid_equation_label(
     label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
     label.setWordWrap(True)
     label.setStyleSheet(
-        "background-color: #404040; color: white; font-size: 16px; "
+        "background-color: #F0F5F7; color: #16325F; font-size: 16px; "
         "font-family: Georgia, 'Times New Roman', serif; padding: 10px; "
         "border-radius: 4px;"
     )
@@ -666,19 +666,19 @@ def show_equation_window(
     win.equation_texts = list(equation_texts)
 
     central = QtWidgets.QWidget(win)
-    central.setStyleSheet("background-color: #404040; color: white;")
+    central.setStyleSheet("background-color: #F0F5F7; color: #16325F;")
     layout = QtWidgets.QVBoxLayout(central)
     layout.setContentsMargins(24, 20, 24, 20)
     layout.setSpacing(12)
 
     heading = QtWidgets.QLabel("Mathematical Model", central)
     heading.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-    heading.setStyleSheet("font-size: 20px; font-weight: bold; color: white;")
+    heading.setStyleSheet("font-size: 20px; font-weight: bold; color: #16325F;")
     layout.addWidget(heading)
 
     divider = QtWidgets.QFrame(central)
     divider.setFrameShape(QtWidgets.QFrame.Shape.HLine)
-    divider.setStyleSheet("background-color: #044c04; max-height: 2px;")
+    divider.setStyleSheet("background-color: #007574; max-height: 2px;")
     layout.addWidget(divider)
 
     layout.addStretch(1)
@@ -688,12 +688,15 @@ def show_equation_window(
         lbl.setWordWrap(True)
         lbl.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
         lbl.setStyleSheet(
-            "font-size: 16px; color: white; "
+            "font-size: 16px; color: #16325F; "
             "font-family: Georgia, 'Times New Roman', serif; padding: 4px;"
         )
         layout.addWidget(lbl)
     layout.addStretch(2)
 
-    win.setCentralWidget(central)
+    scroll = QtWidgets.QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setWidget(central)
+    win.setCentralWidget(scroll)
     win.show_blocking()
     return win
