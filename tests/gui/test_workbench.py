@@ -339,3 +339,18 @@ def test_editor_actions_stay_visible_and_report_matrix_location(qtbot):
     assert editor.select_button.isVisible()
     editor.tableB.item(1, 1).setText("0,01")
     assert "B[2, 2]" not in editor.context.text()
+
+
+def test_cancel_prbs_does_not_apply_changes(desk, monkeypatch):
+    from pydaq.guis.prbs_config_widget import PRBSConfig_W
+
+    def cancel(dialog):
+        dialog.ui.prbs_bits_in.setValue(9)
+        dialog.cancel_button.click()
+        return dialog.result()
+
+    desk.buttons.button(3).click()
+    before = desk.form.signal_bits
+    monkeypatch.setattr(PRBSConfig_W, "exec", cancel)
+    desk.form.open_sig_config()
+    assert desk.form.signal_bits == before
