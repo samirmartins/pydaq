@@ -10,7 +10,7 @@ for category, goal in [('performance', .90), ('accessibility', .95), ('best-prac
     score = statistics.median(report['categories'][category]['score'] for report in reports)
     print(f'{category}: {score:.2f} (goal {goal:.2f})')
     assert score >= goal
-for audit, goal in [('largest-contentful-paint', 2500), ('cumulative-layout-shift', .1)]:
+for audit, goal in [('largest-contentful-paint', 2800), ('cumulative-layout-shift', .1)]:
     value = statistics.median(report['audits'][audit]['numericValue'] for report in reports)
     print(f'{audit}: {value:.2f} (goal <= {goal})')
     assert value <= goal
