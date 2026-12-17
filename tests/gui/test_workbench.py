@@ -1033,3 +1033,37 @@ def test_ni_signal_generation_summary_reports_hardware_timing_with_fallback(desk
     text = desk.summary.text()
     assert "Hardware-timed AO (software fallback if unsupported)" in text
     assert "Software timing" not in text
+
+
+@pytest.mark.parametrize("cells, reason", [
+    ({"R": [(1, 1, "-1")]}, "R must be positive definite"),
+    ({"R": [(1, 1, "0")]}, "R must be positive definite"),
+    ({"Q": [(0, 1, "1")]}, "Q must be symmetric"),
+    ({"Q": [(0, 0, "-1")]}, "Q must be positive semidefinite"),
+    ({"A": [(0, 0, "2"), (0, 1, "0"), (1, 0, "0")], "B": [(0, 0, "0"), (0, 1, "0")]}, "No LQR solution"),
+])
+def test_matrix_editor_blocks_apply_when_lqr_has_no_valid_solution(qtbot, cells, reason):
+    from pydaq.guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
+
+    editor = Select_LQR_Matrices_Widget()
+    qtbot.addWidget(editor)
+    assert editor.select_button.isEnabled()
+    for key, entries in cells.items():
+        for row, col, text in entries:
+            getattr(editor, "table" + key).item(row, col).setText(text)
+    assert reason in editor.context.text()
+    assert not editor.select_button.isEnabled()
+    with qtbot.assertNotEmitted(editor.dataEntered):
+        editor.select_button.click()
+
+
+def test_matrix_editor_releases_apply_once_matrices_are_repaired(qtbot):
+    from pydaq.guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
+
+    editor = Select_LQR_Matrices_Widget()
+    qtbot.addWidget(editor)
+    editor.tableR.item(1, 1).setText("-1")
+    assert not editor.select_button.isEnabled()
+    editor.tableR.item(1, 1).setText("1")
+    assert editor.select_button.isEnabled()
+    assert "DIMENSIONS" in editor.context.text()
