@@ -36,3 +36,224 @@ def test_wire_layout(uno):
         assert 0 < offset < 5000 and a0 >= 1000
         if i:
             assert 0 < (tick - stamp) % 2**32 < 5000
+
+
+@pytest.fixture
+def port():
+    name = os.getenv("PYDAQ_UNLOADED_UNO")
+    if not name:
+        pytest.skip("Requires Uno with A0 at 5 V and all other pins unloaded")
+    return name
+
+
+def decode(wire, channels):
+    """Independent decoder for the captured bytes, with no production parser."""
+    width = 22 + 4 * len(channels)
+    wire = wire[wire.index(b"\xaa\x55"):]
+    assert len(wire) % width == 0
+    result = []
+    for i in range(0, len(wire), width):
+        record = wire[i:i+width]
+        assert record[:2] == b"\xaa\x55"
+        assert binascii.crc_hqx(record[2:-2], 65535) == int.from_bytes(record[-2:], "big")
+        mask, seq, session, tick, event, flags, stamp = struct.unpack_from("<BHIIIBI", record, 2)
+        assert mask == 128 + sum(1 << c for c in channels)
+        assert seq == len(result) % 65536 and not flags & 2
+        if not result:
+            origin, nonce = tick, session
+        assert nonce == session
+        offsets = [0, *struct.unpack_from(f"<{len(channels)-1}H", record, 22)]
+        first = (tick - origin) % 2**32
+        result.append(([first + offsets[sorted(channels).index(ch)] for ch in channels],
+                       (stamp - origin) % 2**32 if flags & 1 else None))
+    return result
+
+
+@pytest.mark.parametrize("kind", ["raw", "fir", "iir", "step", "model", "lqr"])
+def test_every_saved_tick(port, tmp_path, monkeypatch, kind):
+    import numpy as np
+    from pydaq.get_data import GetData
+    from pydaq.get_model import GetModel
+    from pydaq.lqr_control import LQRControl
+    from pydaq.step_response import StepResponse
+
+    wire = bytearray()
+    read = serial.Serial.read
+
+    def capture(self, *args, **kwargs):
+        data = read(self, *args, **kwargs)
+        wire.extend(data)
+        return data
+
+    monkeypatch.setattr(serial.Serial, "read", capture)
+    options = dict(com=port, ts=.01, session_duration=1, save=True, plot_mode="no")
+    channels = [0] if kind == "model" else [2, 0]
+    ai = [f"A{i}" for i in channels]
+    if kind == "step":
+        obj = StepResponse(ai_channels=ai, ao_channels=["D9", "D10"], step_time=.5, **options)
+        run = obj.step_response_arduino
+    elif kind == "model":
+        obj = GetModel(ai_channels=ai, ao_channels=["D9"], degree=1, var_tb=5, **options)
+        # A constant rail is not a plant for identification.
+        monkeypatch.setattr(obj, "_try_identify", lambda *args: None)
+        run = obj.get_model_arduino
+    elif kind == "lqr":
+        obj = LQRControl(**options)
+        obj.channels, obj.ao_channels = ai, ["D9", "D10"]
+        obj.A, obj.B = .9 * np.eye(2), .5 * np.eye(2)
+        obj.Q, obj.R = np.eye(2), np.eye(2)
+        obj.use_reference = False
+        run = obj.lqr_control_arduino
+    else:
+        obj = GetData(channels=ai, **options)
+        coefficients = {"raw": None, "fir": [.5, .5], "iir": ([.2], [1., -.8])}
+        run = lambda: obj.get_data_arduino(coefficients[kind])
+    obj.path = str(tmp_path)
+    run()
+    (tmp_path / "wire.bin").write_bytes(wire)
+    decoded = decode(wire, channels)
+    assert len(decoded) == 101
+    if kind in ("model", "step"):
+        decoded = decoded[1:]
+        assert np.array_equal(np.loadtxt(tmp_path / "input_time.dat"), np.array([d[1] for d in decoded]) / 1e6)
+    expected = np.array([d[0] for d in decoded]) / 1e6
+    if kind == "lqr":
+        np.testing.assert_array_equal(np.loadtxt(tmp_path / "states_time.dat"), expected)
+        expected = expected.min(axis=1, keepdims=True)
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat", ndmin=2), expected)
+    if kind in ("fir", "iir"):
+        assert np.loadtxt(tmp_path / "data_filtered.dat").shape == expected.shape
+
+
+@pytest.mark.parametrize("observe", [False, True])
+def test_pid_real_pauses(port, tmp_path, qtbot, monkeypatch, observe):
+    import numpy as np
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+    wire = bytearray()
+    if observe:
+        read = serial.Serial.read
+
+        def capture(self, *args, **kwargs):
+            data = read(self, *args, **kwargs)
+            wire.extend(data)
+            return data
+
+        monkeypatch.setattr(serial.Serial, "read", capture)
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    dialog.check_board("arduino", port, ["D9"], ["A0"], None, False)
+    dialog.set_parameters(1, 0, 0, 0, "1", "s+1", 2., "V", "", "", .01, str(tmp_path), True)
+    try:
+        for _ in range(20):
+            previous = dialog.buffer.count
+            qtbot.waitUntil(lambda: dialog.buffer.count > previous)
+            dialog.stopstart()
+            dialog.control_thread.join(1)
+            qtbot.wait(40)
+            dialog.stopstart()
+        qtbot.wait(50)
+    finally:
+        dialog.go_back()
+    times = np.loadtxt(tmp_path / "time.dat")
+    assert np.all(np.diff(times) > 0) and sum(np.diff(times) >= .035) >= 20
+    if observe:
+        (tmp_path / "wire.bin").write_bytes(wire)
+        np.testing.assert_array_equal(times, [d[0][0] / 1e6 for d in decode(wire, [0])])
+
+
+def test_data_driven_phase_clocks(port, tmp_path, qtbot, monkeypatch):
+    """Exercise both phases without designing a controller from a constant rail."""
+    import numpy as np
+    from pydaq.guis.data_driven_control_window_dialog import (
+        Data_Driven_Control_Window_Dialog, ExperimentWorker,
+    )
+
+    cfg = dict(simulate=False, port=port, baud=500000, ai_index=0, pwm_pin=9,
+               adc_min=0, adc_max=5, safe=0, u_min=0, u_max=5, Ts=.025, cycles=20,
+               prbs_bits=6, prbs_seed=3, var_tb=3, v_max=5, v_min=0, setpoint=2, control_time=.5)
+    worker = ExperimentWorker(cfg)
+    wire = bytearray()
+    read = serial.Serial.read
+
+    def capture(self, *args, **kwargs):
+        data = read(self, *args, **kwargs)
+        wire.extend(data)
+        return data
+
+    monkeypatch.setattr(serial.Serial, "read", capture)
+    expected = {}
+    try:
+        worker._open()
+        worker._collect()
+        expected["collection"] = decode(wire, [0])
+        wire.clear()
+        from types import SimpleNamespace
+        worker._control(SimpleNamespace(update=lambda error: 0.))
+        expected["control"] = decode(wire, [0])
+    finally:
+        if worker.ser:
+            worker._send_only(0)
+            worker.ser.close()
+    window = Data_Driven_Control_Window_Dialog()
+    qtbot.addWidget(window)
+    window.last_result = dict(ok=True, clocks=worker.clocks, data=worker.data())
+    window.save_data(tmp_path)
+    for phase, frames in expected.items():
+        np.testing.assert_array_equal(np.loadtxt(tmp_path / f"{phase}_time.dat"), [d[0][0] / 1e6 for d in frames])
+
+
+@pytest.mark.timeout(4500)
+def test_extended_session(uno):
+    """Leave long runs explicitly opt-in even on the unloaded bench."""
+    if not os.getenv("PYDAQ_LONG_TIMING"):
+        pytest.skip("Set PYDAQ_LONG_TIMING for a 73-minute rollover test")
+    from pydaq.utils.arduino_protocol import MeasurementParser
+    parser = MeasurementParser(123, [0])
+    uno.write(b"S:5000,1\n")
+    first = time.monotonic()
+    while parser.elapsed < 4380_000_000:
+        assert parser.feed(uno.read(100 * parser.size))
+    assert abs((time.monotonic() - first) / (parser.elapsed / 1e6) - 1) < .01
+    assert not (parser.dropped_frames or parser.rejected or parser.checksum_errors)
+    assert parser.last_seq > 65535
+
+
+def test_queue_overflow_is_reported_and_stop_clears_it(uno):
+    for _ in range(129):
+        uno.write(b"Q:50,9:0\n")
+        time.sleep(.002)
+    uno.write(b"S:10000,1\n")
+    frame = uno.read(26)
+    assert binascii.crc_hqx(frame[2:-2], 65535) == int.from_bytes(frame[-2:], "big")
+    assert frame[2] & 64 and frame[17] & 2
+    uno.write(b"0\n")
+    time.sleep(.1)
+    uno.reset_input_buffer()
+    uno.write(b"T:124\n")
+    assert uno.readline().strip() == b"PYDAQ3,124,UNO"
+    uno.write(b"P:1,42\n")
+    mask, request, session, _, _, flags, _ = struct.unpack_from("<BHIIIBI", uno.read(26), 2)
+    assert (mask, request, session, flags) == (129, 42, 124, 0)
+
+
+@pytest.mark.parametrize("rising", [True, False])
+def test_separate_step_loopback(rising, tmp_path):
+    """Only with A0 disconnected from the rail and D9 wired directly to A0."""
+    port = os.getenv("PYDAQ_D9_A0_LOOPBACK")
+    if not port or os.getenv("PYDAQ_UNLOADED_UNO"):
+        pytest.skip("Requires a separate D9-to-A0 wire with the 5 V connection removed")
+    import numpy as np
+    from pydaq.step_response import StepResponse
+
+    low, high = (0, 5) if rising else (5, 0)
+    obj = StepResponse(com=port, ai_channels=["A0"], ao_channels=["D9"], step_min=low,
+                       step_max=high, ts=.01, step_time=.5, session_duration=1)
+    obj.path = str(tmp_path)
+    obj.step_response_arduino()
+    assert obj.timing.valid
+    u, y, t, stamp = (np.loadtxt(tmp_path / f"{name}.dat") for name in ("input", "output", "time", "input_time"))
+    np.testing.assert_allclose(u, y, atol=.1)
+    assert np.all(t > stamp)
+    change = np.flatnonzero(np.diff(y > 2.5)) + 1
+    assert len(change) == 1 and 0 < t[change[0]] - stamp[change[0]] < .012
