@@ -119,14 +119,19 @@ def test_gui_channel_lists_take_precedence(model, arduino):
 
 
 def test_bad_frame_is_skipped(model, arduino):
-    from pydaq.utils.arduino_protocol import build_binary_frame, channels_to_mask
-
     obj = model("arduino")
-    bad_frame = bytearray(build_binary_frame(channels_to_mask([0]), seq=10, counts=[512]))
-    bad_frame[-1] ^= 0xFF
-    arduino.bad = {10: bytes(bad_frame)}
+    build = arduino._make_v2_frame
+
+    def corrupt(mask):
+        frame = bytearray(build(mask))
+        if arduino._seq == 10:
+            frame[-1] ^= 0xff
+        return frame
+
+    arduino._make_v2_frame = corrupt
     with pytest.warns(UserWarning, match="checksum"):
         run(obj, "arduino")
+    assert obj.acquired_model is None and "skipped" in obj.identification_error
     assert len(obj.time_var) == 200 and obj.time_var[-1] == pytest.approx(20)
 
 
