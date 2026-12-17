@@ -179,3 +179,19 @@ def test_data_is_saved_before_the_final_plot(monkeypatch, step, tmp_path, board)
     monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
     run(obj, board)
     assert saved == [True]
+
+
+@pytest.mark.parametrize("ao_hw_timed", [True, False])
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_falling_step(step, nidaq, board, ao_hw_timed):
+    nidaq.ao_hw_timed = ao_hw_timed
+    obj = step(board, plant=first_order(a=0, pin=9 if board == "arduino" else 0), step_min=5, step_max=0)
+    run(obj, board)
+    applied, measured = obj.input[obj.channels[0]], obj.output[obj.channels[0]]
+    assert applied == [5] * 10 + [0] * 41
+    if board == "nidaq" and not ao_hw_timed:  # the simulated plant only moves when the output is written
+        assert nidaq.written[:2] == [5, 0]
+    else:
+        assert measured[5] == pytest.approx(5) and measured[-1] == pytest.approx(0)
+    limits = [t.ao_channels.config for t in nidaq.tasks if t.ao_channels.names]
+    assert all(c["min_val"] < c["max_val"] for c in limits)
