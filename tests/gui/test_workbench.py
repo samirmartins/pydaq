@@ -610,3 +610,25 @@ def test_no_physical_output_is_not_treated_as_a_channel_name(desk):
     f.channel_combo.lineEdit().setText("No analog output available")
     assert not desk.actions.isEnabled()
     assert "No physical outputs" in desk.status.text()
+
+
+def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tmp_path):
+    from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+
+    for cls, names in [(Data_Driven_Control_Window_Dialog, ("collection_time", "control_time")),
+                       (Data_Driven_Control_NIDAQ_Window_Dialog, ("tc", "tt"))]:
+        dialog = cls()
+        qtbot.addWidget(dialog)
+        finish = getattr(dialog, "_finished", None) or dialog.done
+        dialog.check_save.setChecked(False)
+        result = {"data": {names[0]: [0, 1, 2], names[1]: [0]}}
+        finish(result)
+        assert "Collection 3" in dialog.cycle_summary.text()
+        assert "Control 1" in dialog.cycle_summary.text()
+        assert "Memory only" in dialog.cycle_summary.text()
+        dialog.edit_path.setText(str(tmp_path))
+        dialog.check_save.setChecked(True)
+        finish(result)
+        assert "Saved" in dialog.cycle_summary.text()
+        assert all((tmp_path / (name + ".dat")).is_file() for name in names)

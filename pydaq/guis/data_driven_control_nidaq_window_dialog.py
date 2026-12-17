@@ -201,6 +201,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
    if not c.get("simulate") and not all(c.get(key) for key in ("device", "ai", "ao")):
     raise ValueError("Select the NI-DAQ device and both physical channels.")
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
+  self.cycle_summary.setText(self.file_groups)
   self.worker=Worker(c);self.prbs_buffer=self.worker.prbs_buffer;self.control_buffer=self.worker.control_buffer;self._dirty=True
   self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self.done);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()
  @Slot(str)
@@ -214,7 +215,8 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   if self.worker:self.worker.halt()
  def done(self,r):
   self.result=r;self.button_stop.setEnabled(False)
-  if self.check_save.isChecked() and self.edit_path.text().strip():self.save_data(self.edit_path.text().strip())
+  from .presentation import finish_cycle
+  finish_cycle(self, r, "tc", "tt")
  def save_data(self,path):
   from pathlib import Path
   out=Path(path);out.mkdir(parents=True,exist_ok=True)

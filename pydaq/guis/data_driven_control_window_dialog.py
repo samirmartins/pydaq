@@ -277,6 +277,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         if self.thread is not None:return
         try:cfg=self._cfg()
         except Exception as exc:QMessageBox.warning(self,'Invalid configuration',str(exc));return
+        self.cycle_summary.setText(self.file_groups)
         self.worker=ExperimentWorker(cfg);self.prbs_buffer=self.worker.prbs_buffer;self.control_buffer=self.worker.control_buffer;self._dirty=True
         self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self._state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.collection_sample.connect(self._col_sample);self.worker.control_sample.connect(self._ctl_sample);self.worker.designed.connect(self._designed);self.worker.error.connect(self._worker_error);self.worker.finished.connect(self._finished);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater)
         self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()
@@ -307,7 +308,8 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     @Slot(object)
     def _finished(self,result):
         self.last_result=result;self.button_stop.setEnabled(False)
-        if self.check_save.isChecked() and self.edit_path.text().strip():self.save_data(self.edit_path.text().strip())
+        from .presentation import finish_cycle
+        finish_cycle(self, result, "collection_time", "control_time")
 
     @Slot()
     def _thread_finished(self):
