@@ -84,6 +84,7 @@ def test_all_routes_keep_their_original_controls(desk, qtbot):
             desk.buttons.button(index).click()
             f = getattr(desk.window, op.forms[board])
             assert desk.form is f
+            assert desk.heading.text() == desk.buttons.button(index).text() == op.title
             assert desk.actions.currentWidget().isVisible()
             assert not any(label.isVisible() and label.text() == "Device:"
                            for label in f.findChildren(QtWidgets.QLabel))
