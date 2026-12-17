@@ -6,6 +6,9 @@ on:
   pull_request:
     paths-ignore: ["docs/**", "papers/**", "logo/**", "**.md", "CHANGELOG", "mkdocs.yml"]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
@@ -40,3 +43,42 @@ jobs:
         with:
           name: coverage
           path: coverage.xml
+
+  # Publishes the total coverage to the "badges" branch, read by the README badge.
+  coverage-badge:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage
+      - name: Write coverage.json
+        shell: python
+        run: |
+          import json
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("coverage.xml").getroot()
+          covered = int(root.get("lines-covered")) + int(root.get("branches-covered"))
+          valid = int(root.get("lines-valid")) + int(root.get("branches-valid"))
+          badge = {
+              "schemaVersion": 1,
+              "label": "coverage",
+              "message": f"{100 * covered / valid:.1f}%",
+              "color": "007574",
+          }
+          with open("coverage.json", "w") as f:
+              json.dump(badge, f)
+      - name: Push to the badges branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b badges
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add coverage.json
+          git commit -q -m "Update coverage badge"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" badges
