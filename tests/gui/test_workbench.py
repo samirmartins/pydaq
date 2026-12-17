@@ -324,3 +324,18 @@ def test_board_setup_displays_the_actual_target(desk, qtbot):
     assert "Old Bootloader" in editor.context.text()
     qtbot.waitUntil(lambda: editor.board_combo.palette().window().color().name() == "#ffffff", timeout=1000)
     assert editor.device_combo.currentData() in editor.context.text()
+
+
+def test_editor_actions_stay_visible_and_report_matrix_location(qtbot):
+    from pydaq.guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
+
+    editor = Select_LQR_Matrices_Widget()
+    qtbot.addWidget(editor)
+    editor.resize(900, 510)
+    editor.show()
+    editor.tableB.item(1, 1).setText("")
+    assert "B[2, 2]" in editor.context.text()
+    assert not editor.editor_scroll.isAncestorOf(editor.select_button)
+    assert editor.select_button.isVisible()
+    editor.tableB.item(1, 1).setText("0,01")
+    assert "B[2, 2]" not in editor.context.text()
