@@ -14,7 +14,7 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
     def __init__(self, simulate=False, *args):
         super(Select_LQR_Matrices_Widget, self).__init__()
         self.setupUi(self)
-        from .presentation import style_dialog
+        from .presentation import editor_layout, style_dialog
         style_dialog(self)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.simulate_mode = simulate
@@ -43,6 +43,31 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
         self.spin_inputs.setValue(2)
         
         self.update_sizes()
+        self.select_button.setText("Apply matrices")
+        editor_layout(self, "LQR control   /   Matrices", [self.select_button], "", 1110, 690)
+        for key in "ABQRCD":
+            table = getattr(self, "table" + key)
+            table.setAccessibleName("Matrix " + key)
+            table.cellChanged.connect(self._review)
+        self.spin_states.valueChanged.connect(self._review)
+        self.spin_inputs.valueChanged.connect(self._review)
+        self._review()
+
+    def _review(self):
+        dimensions = []
+        for key in "ABQRCD":
+            table = getattr(self, "table" + key)
+            dimensions.append(f"{key}     {table.rowCount()} × {table.columnCount()}")
+            for row in range(table.rowCount()):
+                for col in range(table.columnCount()):
+                    item = table.item(row, col)
+                    try:
+                        float(item.text().replace(",", ".") if item else "")
+                    except ValueError:
+                        self.context.setText(f"CHECK COEFFICIENT\n\n{key}[{row+1}, {col+1}]\n\n"
+                                             "Enter a number. Blank or invalid cells are read as zero.")
+                        return
+        self.context.setText("DIMENSIONS\n\n" + "\n\n".join(dimensions))
 
     def update_sizes(self):
 
