@@ -103,6 +103,40 @@ def test_closing_the_plot_stops_acquisition(get_arduino, get_nidaq, monkeypatch,
     assert np.loadtxt(tmp_path / "data.dat", ndmin=2).shape[0] == samples
 
 
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_saves_data_before_showing_final_plot(get_arduino, get_nidaq, monkeypatch, tmp_path, board):
+    """time.dat and data.dat must already be saved to disk before _show_final_plot blocks."""
+    data = get_arduino if board == "arduino" else get_nidaq(["ai0"])
+    data.plot_mode = "end"
+    saved_before_plot = []
+
+    def spy_show_final():
+        saved_before_plot.append(
+            ((tmp_path / "time.dat").is_file(), (tmp_path / "data.dat").is_file())
+        )
+
+    monkeypatch.setattr(data, "_show_final_plot", spy_show_final)
+    getattr(data, f"get_data_{board}")()
+    assert saved_before_plot == [(True, True)]
+
+
+@pytest.mark.parametrize("kind", ["fir", "iir"])
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_realtime_stateful_filtering_matches_full_lfilter(get_arduino, get_nidaq, board, kind):
+    """Streaming real-time filter must match scipy.signal.lfilter over the full signal."""
+    from scipy.signal import butter, firwin, lfilter
+
+    data = get_arduino if board == "arduino" else get_nidaq(["ai0"])
+    data.plot_mode = "realtime"
+    data.save = False
+    coefs = firwin(11, 0.25) if kind == "fir" else butter(2, 0.25)
+    getattr(data, f"get_data_{board}")(filter_coefs=coefs)
+    ch = data.channels[0]
+    raw = np.asarray(data.data[ch], dtype=float)
+    expected = lfilter(coefs[0], coefs[1], raw) if isinstance(coefs, tuple) else lfilter(coefs, 1.0, raw)
+    np.testing.assert_allclose(data.data_filtered[ch], expected, rtol=1e-12, atol=1e-12)
+
+
 def test_default_arduino_channels_without_device_kwarg(tmp_path, arduino, nidaq, clock):
     """Default Arduino channels must work even when device='Arduino' is omitted (B47)."""
     from fakes import Plant
