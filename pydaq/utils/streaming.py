@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 import time
+import warnings
 from typing import Callable, Mapping, Sequence
 
 import numpy as np
@@ -173,6 +174,25 @@ class StatefulDigitalFilter:
         self._zi.clear()
 
 
+class StopEvent(threading.Event):
+    """Stop request that also interrupts the wait between two samples."""
+
+    _FINAL_SLEEP_S = 0.03
+
+    def sleep(self, seconds: float) -> None:
+        """Sleep for ``seconds``, returning early if a stop is requested.
+
+        ``Event.wait`` is coarse on Windows (about 16 ms), so the last part of the
+        wait uses ``time.sleep`` to keep the sampling period accurate.
+        """
+        deadline = time.perf_counter() + seconds
+        if seconds > self._FINAL_SLEEP_S and self.wait(seconds - self._FINAL_SLEEP_S):
+            return
+        remaining = deadline - time.perf_counter()
+        if remaining > 0:
+            time.sleep(remaining)
+
+
 class AcquisitionSession:
     """Single-worker producer/consumer orchestrator with cooperative UI pumping.
 
@@ -184,7 +204,7 @@ class AcquisitionSession:
 
     def __init__(
         self,
-        worker_fn: Callable[[GrowableChannelBuffer, threading.Event], None],
+        worker_fn: Callable[[GrowableChannelBuffer, StopEvent], None],
         plot_mode: str = "no",
         on_plot: Callable[[np.ndarray, dict[str, np.ndarray]], None] | None = None,
         process_events: Callable[[], None] | None = None,
@@ -195,7 +215,7 @@ class AcquisitionSession:
         self._on_plot = on_plot
         self._process_events = process_events
         self._plot_interval_s = max(0.005, float(plot_interval_s))
-        self.stop_event = threading.Event()
+        self.stop_event = StopEvent()
         self.done_event = threading.Event()
         self.worker_error: BaseException | None = None
 
@@ -211,7 +231,7 @@ class AcquisitionSession:
         def _target() -> None:
             try:
                 self._worker_fn(buffer, self.stop_event)
-            except BaseException as exc:  # pragma: no cover - defensive guard
+            except BaseException as exc:
                 self.worker_error = exc
             finally:
                 self.done_event.set()
@@ -238,6 +258,11 @@ class AcquisitionSession:
                     self.done_event.wait(timeout=0.015)
 
         worker.join()
+        if self.worker_error is not None:
+            warnings.warn(
+                "[PYDAQ] The session stopped because of an unexpected error. "
+                f"Details: {type(self.worker_error).__name__}: {self.worker_error}"
+            )
 
         if (
             self.plot_mode == "realtime"

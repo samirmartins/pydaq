@@ -2,6 +2,7 @@
 
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -641,3 +642,14 @@ def test_nidaq_dialog_applies_config_saves_clears_and_closes_tasks(ni_dialog, qt
     worker = Worker(nidaq_config(window, simulate=False))
     worker.run()
     assert len(nidaq.tasks) > before_tasks and nidaq.closed == len(nidaq.tasks)
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_worker_is_released_only_after_its_thread_ends(request, board):
+    """finished is emitted before the thread deletes the worker: releasing it earlier corrupts memory."""
+    window = request.getfixturevalue("dialog") if board == "arduino" else request.getfixturevalue("ni_dialog")(True)
+    worker, held = object(), []
+    window.worker = worker
+    window.thread = SimpleNamespace(wait=lambda: held.append(window.worker))
+    window._thread_finished()
+    assert held == [worker] and window.worker is None and window.thread is None

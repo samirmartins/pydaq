@@ -29,8 +29,12 @@ class _BenchmarkThread(QThread):
         self._stop_event = stop_event
 
     def run(self):
-        results = self._run_fn(self._stop_event, self.log_line.emit)
-        self.finished_results.emit(results)
+        results = []
+        try:
+            results = self._run_fn(self._stop_event, self.log_line.emit)
+        except Exception as err:
+            self.log_line.emit(f"❌ Benchmarking failed: {err}\n")
+        self.finished_results.emit(results)  # always, because it enables the Start button again
 
 
 def _show_benchmark_plot(title, ts_values, avg_values, jitter_values):
@@ -117,6 +121,7 @@ class BenchmarkingWidget(QWidget, Ui_Form):
             return
         periods = [1, 0.5, 0.2, 0.1, 0.01, 0.001, 0.0001, 0.00001] if period_s is None else list(period_s)
         self._stop_event = threading.Event()
+        self.com_port = self.device_box.currentData()
         self.start_button.setEnabled(False)
         self._worker = _BenchmarkThread(
             lambda stop_ev, emit_log: self._run_arduino_benchmark(
@@ -143,7 +148,6 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         print(f"Testing Arduino Serial sampling performance for {duration_s} seconds per period...\n")
         log_cb(f"Testing SERIAL sampling performance for {duration_s} seconds per period...\n")
 
-        self.com_port = self.device_box.currentData()
         if not self.com_port:
             warnings.warn("[PYDAQ] No valid serial port selected for benchmarking.")
             print("❌ No valid serial port selected. Aborting benchmarking.")
@@ -247,6 +251,7 @@ class BenchmarkingWidget(QWidget, Ui_Form):
             self.value_beench.appendPlainText(msg)
             QApplication.processEvents()
 
+        self.com_port = self.device_box.currentData()
         self._stop_event = threading.Event()
         results = self._run_arduino_benchmark(
             period_s, duration_s, allowed_delay_percent, self._stop_event, _sync_log
@@ -314,6 +319,7 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
             return
         periods = [1, 0.5, 0.2, 0.1, 0.01, 0.001, 0.0001, 0.00001] if period_s is None else list(period_s)
         self._stop_event = threading.Event()
+        self.nidaq_channel = self.device_box.currentData()
         self.start_button.setEnabled(False)
         self._worker = _BenchmarkThread(
             lambda stop_ev, emit_log: self._run_nidaq_benchmark(
@@ -345,7 +351,6 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         print(f"Testing NI-DAQ sampling performance for {duration_s} seconds per period...\n")
         log_cb(f"Testing NI-DAQ sampling performance for {duration_s} seconds per period...\n")
 
-        self.nidaq_channel = self.device_box.currentData()
         if not self.nidaq_channel:
             print("❌ No valid NI-DAQ channel selected. Aborting benchmarking.")
             return []
@@ -448,6 +453,7 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
             self.value_beench.appendPlainText(msg)
             QApplication.processEvents()
 
+        self.nidaq_channel = self.device_box.currentData()
         self._stop_event = threading.Event()
         results = self._run_nidaq_benchmark(
             period_s, duration_s, allowed_delay_percent, self._stop_event, _sync_log

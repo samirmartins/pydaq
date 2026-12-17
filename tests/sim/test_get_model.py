@@ -141,7 +141,7 @@ def test_failed_acquisition_does_not_raise(model, arduino, monkeypatch, load, fa
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_closing_the_plot_stops_acquisition(model, monkeypatch, board):
+def test_closing_the_plot_stops_acquisition(model, monkeypatch, board, wait_for_close):
     obj = model(board, session_duration=1000, plot_mode="realtime", save=False)
     monkeypatch.setattr(obj, "_update_plot", lambda *a, **k: obj._on_plot_close(None))
     run(obj, board)

@@ -212,3 +212,13 @@ def test_fake_arduino_follows_the_firmware_commands(arduino):
     assert arduino.duty == {9: 0, 10: 50}
     arduino.write(b"0\n")  # the only command that clears every pin
     assert arduino.duty == {}
+
+
+def test_unexpected_worker_error_is_reported(arduino, clock):
+    """A channel the board does not have must not fail in silence."""
+    from pydaq.get_data import GetData
+
+    data = GetData(ts=0.1, session_duration=1, plot_mode="no", save=False)
+    data.channels = ["A9"]
+    with pytest.warns(UserWarning, match="IndexError"):
+        assert data.get_data_arduino() is False

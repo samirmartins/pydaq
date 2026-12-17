@@ -100,7 +100,7 @@ def test_nidaq_without_driver(send, no_nidaq, errors, nidaq):
 
 
 @pytest.mark.parametrize("board, channel", [("arduino", "D9"), ("nidaq", "ao0")])
-def test_closing_the_plot_stops_output(send, monkeypatch, board, channel):
+def test_closing_the_plot_stops_output(send, monkeypatch, board, channel, wait_for_close):
     obj = send(np.ones(10000), channels=[channel], plot_mode="realtime")
     monkeypatch.setattr(obj, "_update_plot", lambda *a, **k: obj._on_plot_close(None))
     getattr(obj, f"send_data_{board}")()

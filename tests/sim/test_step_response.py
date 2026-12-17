@@ -146,7 +146,7 @@ def test_nidaq_without_driver(step, no_nidaq, errors, nidaq):
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_closing_the_plot_stops_the_experiment(step, monkeypatch, board):
+def test_closing_the_plot_stops_the_experiment(step, monkeypatch, board, wait_for_close):
     obj = step(board, session_duration=1000, plot_mode="realtime")
     monkeypatch.setattr(obj, "_update_plot", lambda *a, **k: obj._on_plot_close(None))
     run(obj, board)

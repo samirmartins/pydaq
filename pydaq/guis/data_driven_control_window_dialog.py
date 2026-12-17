@@ -325,6 +325,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
 
     @Slot()
     def _thread_finished(self):
+        self.thread.wait()  # finished is emitted before the thread deletes the worker
         self.worker=None
         self.thread=None
         if self._close_requested:
