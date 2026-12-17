@@ -1,6 +1,7 @@
 """Short real-time runs: the benchmarks measure the clock itself."""
 
 import threading
+import time
 
 import pytest
 
@@ -155,8 +156,8 @@ def test_both_modes_report_open_and_closed_loop_summaries(widget, monkeypatch):
     """mode='both' must report both Open-Loop and Closed-Loop max safe rates."""
     monkeypatch.setattr(benchmarking_widget, "_show_benchmark_plot", lambda *a: None)
     widget.inicialize_benchmarking(
-        period_s=[0.02],
-        duration_s=0.15,
+        period_s=[0.2],  # tolerates a pause of 50 ms of a busy machine
+        duration_s=1.0,
         allowed_delay_percent=100,
         mode="both",
         open_loop_rates=[500],
@@ -164,4 +165,94 @@ def test_both_modes_report_open_and_closed_loop_summaries(widget, monkeypatch):
     text = widget.value_beench.toPlainText()
     assert "Max safe Open-Loop rate" in text
     assert "Max safe Closed-Loop rate" in text
+
+
+def report(widget, **kwargs):
+    widget.inicialize_benchmarking(**kwargs)
+    return widget.value_beench.toPlainText()
+
+
+def test_board_slower_than_the_rate_is_not_approved(widget, monkeypatch):
+    """Every sample arrives, but at half the rate: the board does not sustain what was asked."""
+    import fakes
+
+    owner = fakes.FakeArduino if isinstance(widget, benchmarking_widget.BenchmarkingWidget) else fakes.FakeTask
+    real = owner.read
+
+    def read(self, *args, **kwargs):
+        time.sleep(0.06)  # twice the 30 ms of a chunk
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(owner, "read", read)
+    text = report(widget, mode="open_loop", open_loop_rates=[1000], duration_s=0.3)
+    assert "FAIL" in text and "Max safe" not in text
+
+
+def test_arduino_that_is_still_booting_is_waited_for(qtbot, arduino, monkeypatch):
+    answers = iter([b""] * 4 + [b"PYDAQ2\r\n"])
+    monkeypatch.setattr(arduino, "readline", lambda: next(answers))
+    window = benchmarking_widget.BenchmarkingWidget()
+    qtbot.addWidget(window)
+    text = report(window, mode="open_loop", open_loop_rates=[1000], duration_s=0.1)
+    assert "FAIL" not in text and "Max safe Open-Loop rate" in text
+
+
+def test_arduino_without_the_firmware_is_not_measured(qtbot, arduino):
+    arduino.legacy_firmware = True
+    window = benchmarking_widget.BenchmarkingWidget()
+    qtbot.addWidget(window)
+    with pytest.warns(UserWarning, match="Firmware not detected"):
+        text = report(window, mode="open_loop", open_loop_rates=[1000], duration_s=0.1)
+    assert "Firmware not detected" in text and "Hz" not in text and not arduino.is_open
+
+
+def test_frames_of_the_previous_rate_are_not_counted_as_losses(qtbot, arduino, monkeypatch):
+    """The USB cable still delivers a few old frames after the stream is stopped."""
+    from pydaq.utils.arduino_protocol import build_binary_frame
+
+    real, late = arduino.write, []
+
+    def write(message):
+        real(message)
+        if message == b"0\n" and any(m.startswith("S:") for m in arduino.sent):
+            late.append(time.perf_counter() + 0.02)
+
+    def reset():
+        if late and time.perf_counter() >= late[-1]:
+            late.clear()
+        arduino._rx_buf.clear()
+        arduino._pending_lines.clear()
+
+    real_read = arduino.read
+
+    def read(size):
+        if late:
+            late.clear()
+            return build_binary_frame(1, 900, [512]) + real_read(size)
+        return real_read(size)
+
+    monkeypatch.setattr(arduino, "write", write)
+    monkeypatch.setattr(arduino, "reset_input_buffer", reset)
+    monkeypatch.setattr(arduino, "read", read)
+    window = benchmarking_widget.BenchmarkingWidget()
+    qtbot.addWidget(window)
+    text = report(window, mode="open_loop", open_loop_rates=[500, 1000], duration_s=0.1)
+    assert "FAIL" not in text and "Open-Loop rate (GetData / Filters / Step / GetModel): 1000.0 Hz" in text
+
+
+def test_nidaq_closed_loop_also_writes(qtbot, nidaq):
+    """PID, LQR and data-driven control read and write in every cycle."""
+    window = benchmarking_widget.BenchmarkingNIWidget()
+    qtbot.addWidget(window)
+    report(window, period_s=[0.02], duration_s=0.2, allowed_delay_percent=100)
+    assert len(nidaq.written) >= 5 and set(nidaq.written) == {0.0}
+    assert nidaq.closed == len(nidaq.tasks) == 2
+
+
+def test_nidaq_closed_loop_without_analog_output(qtbot, nidaq):
+    nidaq.devices[0].ao_physical_chans = type(nidaq.devices[0].ao_physical_chans)([])
+    window = benchmarking_widget.BenchmarkingNIWidget()
+    qtbot.addWidget(window)
+    text = report(window, period_s=[0.02], duration_s=0.2, allowed_delay_percent=100)
+    assert "no analog output" in text and "Target Ts: 0.02000 s" in text and not nidaq.written
 
