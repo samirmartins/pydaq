@@ -132,3 +132,54 @@ def test_workbench_replacement_port_needs_confirmation(widget, monkeypatch):
         assert not widget.upload_button.isEnabled()
     widget.device_combo.activated.emit(0)
     assert widget.upload_button.isEnabled()
+
+
+@pytest.mark.parametrize("reply, ready", [(b"PYDAQ2.1\n", True), (b"old\n", False)])
+def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, monkeypatch, reply, ready):
+    from unittest.mock import MagicMock
+    from pydaq.utils.arduino_protocol import BAUD_RATE_V2, HANDSHAKE_CMD
+
+    port = MagicMock()
+    port.readline.return_value = reply
+    connect = MagicMock(return_value=port)
+    monkeypatch.setattr("serial.Serial", connect)
+    widget.reload_devices.click()
+    widget.board_combo.setCurrentIndex(2)
+    connect.assert_not_called()
+    with qtbot.waitSignal(widget.firmware_checked, timeout=3000) as signal:
+        widget.check_button.click()
+        assert not widget.upload_button.isEnabled()
+        assert not widget.cancel_button.isEnabled()
+    assert signal.args == ["COM1", ready]
+    connect.assert_called_once_with("COM1", BAUD_RATE_V2, timeout=1, write_timeout=1)
+    port.write.assert_called_with(HANDSHAKE_CMD)
+    port.close.assert_called_once()
+    assert ("verified" if ready else "not detected") in widget.context.text()
+    assert widget.upload_button.isEnabled() and widget.cancel_button.isEnabled()
+
+
+def test_busy_port_does_not_suggest_missing_firmware(widget, qtbot, monkeypatch):
+    def busy(*args, **kwargs):
+        raise OSError("Access denied")
+
+    monkeypatch.setattr("serial.Serial", busy)
+    with qtbot.waitSignal(widget.firmware_checked) as signal:
+        widget.check_button.click()
+    assert signal.args == ["COM1", False]
+    assert "Access denied" in widget.context.text()
+    assert widget.check_button.isEnabled()
+
+
+def test_firmware_guidance_tracks_target_and_progress(widget, qtbot, monkeypatch, errors):
+    assert widget.reload_devices.text() == "Refresh"
+    assert "replaces" in widget.label_2.text()
+    assert "reset" in widget.label_2.text()
+    fake_cli(monkeypatch)
+    upload(widget, qtbot)
+    assert "Check firmware" in widget.context.text()
+    widget.board_combo.setCurrentIndex(1)
+    assert widget.progressBar.value() == 0
+    assert widget.upload_button.text() == "Upload firmware"
+    widget.device_combo.clear()
+    assert not widget.upload_button.isEnabled() and not widget.check_button.isEnabled()
+    assert "Refresh" in widget.context.text()

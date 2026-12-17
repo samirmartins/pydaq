@@ -8,9 +8,12 @@ import tarfile
 import tempfile
 import urllib.request
 import zipfile
+from contextlib import closing
 from importlib.resources import files
 from pathlib import Path
-from PySide6.QtWidgets import QWidget, QMessageBox
+
+import serial
+from PySide6.QtWidgets import QWidget, QMessageBox, QPushButton
 from PySide6.QtGui import QIcon
 from PySide6.QtCore import QThread, Signal, QTimer
 
@@ -210,7 +213,35 @@ class FirmwareUploadWorker(QThread):
         except Exception as e:
             self.finished_upload.emit(False, f"Unexpected worker error: {str(e)}")
 
+
+class FirmwareCheckWorker(QThread):
+    """Run the existing reset and handshake only on explicit request."""
+
+    def __init__(self, port):
+        super().__init__()
+        self.port = port
+        self.ready = False
+        self.message = "Firmware not detected. Check the model before uploading."
+
+    def run(self):
+        from pydaq.utils.arduino_protocol import BAUD_RATE_V2, verify_firmware_v2
+
+        try:
+            with closing(serial.Serial(self.port, BAUD_RATE_V2, timeout=1, write_timeout=1)) as connection:
+                ready = verify_firmware_v2(connection)
+        except OSError as exc:
+            self.message = f"Cannot communicate. Close other serial tools and retry.\n\n{exc}"
+            return
+        if ready:
+            self.ready = True
+            self.message = "Firmware verified. No upload needed."
+
+
 class FirmwareUploadWidget(QWidget, Ui_Firmware):
+    firmware_checked = Signal(str, bool)
+    target_invalidated = Signal()
+
+
     def __init__(self, *args):
         super(FirmwareUploadWidget, self).__init__(*args)
         self.setupUi(self)
@@ -247,15 +278,49 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         
         self.device_combo.setProperty("confirmPort", True)
         self.device_combo.activated.connect(self._confirm_port)
-        # Initial port scan
-        self.update_com_ports()
         editor_layout(self, "Board setup   /   Arduino", [self.upload_button], "", 920, 540)
+        self.widget.hide()
+        self.gridLayout.setContentsMargins(24, 20, 24, 20)
+        self.label.setText("Arduino firmware")
+        self.label.setStyleSheet("font-size:20px; font-weight:bold;")
+        self.label_2.setText(
+            "1. Connect the board by USB and close any serial monitors.\n\n"
+            "2. Check firmware first. This may reset the board and sets PYDAQ outputs to zero.\n\n"
+            "3. If needed, select the exact model and bootloader. Upload replaces the current sketch."
+        )
+        self.label_2.setStyleSheet("font-size:15px;")
+        self.label_device.setText("USB port")
+        self.label_device.setMaximumWidth(160)
+        self.label_3.setText("Board model")
+        self.reload_devices.setMaximumWidth(120)
+        self.reload_devices.setText("Refresh")
+        self.check_button = QPushButton("Check firmware")
+        self.gridLayout_2.addWidget(self.check_button, 0, 3)
+        self.gridLayout_2.addWidget(self.board_combo, 1, 1, 1, 3)
+        self.gridLayout_2.setHorizontalSpacing(12)
+        self.cancel_button.setText("Close")
+        self.gridLayout_2.setContentsMargins(0, 0, 0, 0)
+        self.gridLayout_2.setVerticalSpacing(12)
+        self.gridLayout_2.setColumnStretch(1, 1)
+        for field in (self.device_combo, self.board_combo, self.reload_devices, self.check_button):
+            field.setMinimumHeight(32)
+        self.check_button.clicked.connect(self.check_firmware)
         self.device_combo.currentIndexChanged.connect(self._target)
         self.board_combo.currentIndexChanged.connect(self._target)
-        self._target()
+        self.update_com_ports()
 
     def _target(self, *_):
-        self._phase("Check the board and bootloader before uploading.")
+        self.progressBar.setValue(0)
+        self.upload_button.setText("Upload firmware")
+        selected = self.device_combo.currentData() and not self.device_combo.property("selectionLost")
+        self.upload_button.setEnabled(bool(selected))
+        self.check_button.setEnabled(bool(selected))
+        if not self.device_combo.count():
+            self._phase("Connect your Arduino and select Refresh.")
+        elif not selected:
+            self._phase("Select the correct USB port to continue.")
+        else:
+            self._phase("Select Check firmware. First-time uploads may take a few minutes to download tools.")
 
     def _phase(self, message):
         port = self.device_combo.currentData() or "No port selected"
@@ -263,19 +328,36 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
                              f"{message}")
 
     def update_com_ports(self):
-        """Refreshes the list of available COM ports."""
+        """Refresh the list without trusting a replacement port."""
+        self.target_invalidated.emit()
         update_com_ports_combo(self.device_combo)
         if self.device_combo.property("selectionLost"):
-            # Keep the discovered port visible, but require explicit selection for upload.
             self.device_combo.setCurrentIndex(0)
-            self.upload_button.setEnabled(False)
-            self.upload_button.setToolTip("Select the new port before uploading.")
+        self._target()
 
     def _confirm_port(self):
         if self.device_combo.property("selectionLost"):
             self.device_combo.setProperty("selectionLost", False)
-            self.upload_button.setToolTip("")
-            self.upload_button.setEnabled(True)
+            self._target()
+
+    def _set_busy(self, busy):
+        for control in (self.upload_button, self.check_button, self.cancel_button,
+                        self.device_combo, self.board_combo, self.reload_devices):
+            control.setEnabled(not busy)
+
+    def check_firmware(self):
+        if not self.check_button.isEnabled():
+            return
+        self._set_busy(True)
+        self._phase("Checking firmware…")
+        self.worker = FirmwareCheckWorker(self.device_combo.currentData())
+        self.worker.finished.connect(self._check_finished)
+        self.worker.start()
+
+    def _check_finished(self):
+        self._set_busy(False)
+        self._phase(self.worker.message)
+        self.firmware_checked.emit(self.worker.port, self.worker.ready)
 
     def start_upload(self):
         """Initializes the background upload process."""
@@ -289,19 +371,12 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
 
         com_port = self.device_combo.currentData()
 
-        # --- NEW FEATURE: Retrieve selected FQBN ---
-        selected_fqbn = "arduino:avr:uno" # Fallback default
-        if hasattr(self, 'board_combo'):
-            selected_board_name = self.board_combo.currentText()
-            selected_fqbn = self.supported_boards[selected_board_name]
-
-        # Lock UI and reset progress state
-        self.upload_button.setEnabled(False)
-        self.device_combo.setEnabled(False)
+        if not self.upload_button.isEnabled():
+            return
+        selected_fqbn = self.supported_boards[self.board_combo.currentText()]
+        self.target_invalidated.emit()
+        self._set_busy(True)
         self._phase("Preparing the upload...")
-        self.reload_devices.setEnabled(False)
-        if hasattr(self, 'board_combo'):
-            self.board_combo.setEnabled(False) # Lock board selection during upload
 
         self.current_display_value = 0
         self.target_step_value = 15 # Initial fake progress while starting
@@ -334,13 +409,10 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
     def upload_finished(self, success, message):
         """Finalizes the UI state based on success or failure."""
         self.smooth_timer.stop()
-        self.upload_button.setEnabled(True)
-        self.device_combo.setEnabled(True)
-        self._phase("Upload complete." if success else "Upload failed. Check the board and port before retrying.")
-        self.reload_devices.setEnabled(True)
-        if hasattr(self, 'board_combo'):
-            self.board_combo.setEnabled(True) # Unlock board selection after completion
-        
+        self._set_busy(False)
+        self._phase("Upload complete. Select Check firmware to verify the board."
+                    if success else "Upload failed. Check the board and port before retrying.")
+
         if success:
             self.progressBar.setValue(100)
             self.upload_button.setText("Finished")
