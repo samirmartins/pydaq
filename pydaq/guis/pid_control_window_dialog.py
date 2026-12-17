@@ -75,7 +75,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         content.addWidget(self.scrollArea, 2)
         self.scrollArea.setFrameShape(self.scrollArea.Shape.NoFrame)
         self.frame_image.setFrameShape(self.frame_image.Shape.NoFrame)
-        self.widget_3.setStyleSheet("#widget_3 { background:#E7F0F4; }")
+        self.widget_3.setStyleSheet("#widget_3 { background:#C7D7E2; }")
         self.widget_3.setFixedHeight(54)
         self.pause_hint = QLabel()
         self.hboxLayout.insertWidget(0, self.pause_hint, 1)

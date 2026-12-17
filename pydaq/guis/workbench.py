@@ -7,7 +7,7 @@ from PySide6 import QtGui as G
 from PySide6.QtSvg import QSvgRenderer
 from PySide6 import QtCore as C, QtWidgets as W
 
-from .presentation import numeric_format
+from .presentation import DESKTOP_STYLE, numeric_format
 
 
 @dataclass(frozen=True)
@@ -37,21 +37,18 @@ OPERATIONS = (
 )
 
 
-STYLE = """
-QWidget { color: #16325F; background: white; font-size: 14px; }
-QLabel { background: transparent; }
+STYLE = DESKTOP_STYLE + """
+QWidget { font-size: 14px; }
 QPushButton, QComboBox, QAbstractSpinBox, QLineEdit {
-    border: 1px solid #8096AB; border-radius: 4px; padding: 6px 9px; min-height: 20px;
+    border: 1px solid #526C83; border-radius: 4px; padding: 6px 9px; min-height: 20px;
 }
 QPushButton { font-weight: 600; }
-QPushButton:hover { background: #E7F0F4; }
-QWidget:disabled { color: #667684; }
 QPushButton:focus, QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus,
 QRadioButton:focus, QCheckBox:focus { border: 2px solid #007574; }
 QRadioButton, QCheckBox { padding: 5px; spacing: 6px; }
-QRadioButton[segment="true"] { border: 1px solid #8096AB; border-radius: 4px; padding: 7px; }
-QRadioButton[segment="true"]::indicator { width: 0; height: 0; }
-QRadioButton[segment="true"]:checked { color: #005E5D; background: #DFF3F0; border-color: #007574; font-weight: bold; }
+QRadioButton[segment="true"] { background: #F5F8FA; border: 1px solid #526C83; border-radius: 4px; padding: 7px; }
+QRadioButton[segment="true"]::indicator { width: 0; height: 0; border: none; }
+QRadioButton[segment="true"]:checked { color: white; background: #005E5D; border-color: #005E5D; font-weight: bold; }
 QRadioButton[segment="true"]:focus { border: 2px solid #16325F; }
 QComboBox QLineEdit, QAbstractSpinBox QLineEdit { border: none; padding: 0; }
 
@@ -62,11 +59,12 @@ QFrame#rail, #rail QPushButton { background: #122E50; color: white; border: none
 #rail QPushButton:focus, #rail QPushButton:checked { border-left: 4px solid #55DDD0; }
 #rail QLabel { color: #B8D2DF; font-size: 11px; letter-spacing: 1px; font-weight: bold; }
 #heading { font-size: 23px; font-weight: bold; }
-#section { font-size: 18px; font-weight: bold; border-top: 1px solid #CBD7DF; padding-top: 12px; }
-#session, #session QWidget, #footer { background: #F0F5F7; }
+#section { font-size: 18px; font-weight: bold; border-top: 1px solid #94A8B9; padding-top: 12px; }
+#session, #session QWidget { background: #D0DFE9; }
 #session { border-radius: 6px; }
-#footer { border-top: 1px solid #CBD7DF; }
-#footer QPushButton { color: white; background: #007574; padding: 10px 24px; }
+#footer, #footer QStackedWidget { background: #C7D7E2; }
+#footer { border-top: 1px solid #94A8B9; }
+#footer QPushButton { color: white; background: #005E5D; padding: 10px 24px; }
 #footer QPushButton:disabled { background: #546A7B; }
 #footer QPushButton:focus { border: 2px solid #16325F; }
 QScrollArea { border: none; }
@@ -119,13 +117,13 @@ def step_preview(form):
         title = f"Requested step: {start:g} → {end:g} V at {moment:g} s"
         label.setAccessibleName(title)
         image = G.QPixmap(320, 90)
-        image.fill(G.QColor("#F0F5F7"))
+        image.fill(G.QColor("#D0DFE9"))
         painter = G.QPainter(image)
         painter.setPen(G.QColor("#16325F"))
         painter.drawText(12, 20, title)
         x = round(14 + 292 * moment / duration)
         y1, y2 = (72, 36) if start < end else (36, 72) if start > end else (54, 54)
-        painter.setPen(G.QPen(G.QColor("#007574"), 2))
+        painter.setPen(G.QPen(G.QColor("#005452"), 3))
         painter.drawPolyline([C.QPoint(14, y1), C.QPoint(x, y1), C.QPoint(x, y2), C.QPoint(306, y2)])
         painter.end()
         label.setPixmap(image)
@@ -684,16 +682,16 @@ class Workbench(C.QObject):
             lines.append("Signal file   " + f.path_line_edit.text())
         if hasattr(f, "yes_save_radio"):
             lines.append("Save to   " + f.path_line_edit.text() if f.yes_save_radio.isChecked() else "Save data   Off")
-        summary = ['<b style="color:#007574">SESSION SUMMARY</b>',
+        summary = ['<b style="color:#005452">SESSION SUMMARY</b>',
                    f'<h3>{escape(device or "No device selected")}</h3>']
         for line in lines:
             name, _, value = line.partition("   ")
-            summary.append(f'<p style="color:#496079">{escape(name)} &nbsp; '
+            summary.append(f'<p style="color:#334C62">{escape(name)} &nbsp; '
                            f'<b style="color:#16325F">{escape(value)}</b></p>')
         if self.op.key == "get" and period.value() > 0:
             spacing = period.value() * 1000
             summary.extend([
-                '<br><p style="color:#007574"><b>SAMPLE SPACING</b></p>',
+                '<br><p style="color:#005452"><b>SAMPLE SPACING</b></p>',
                 '<table width="96%" cellspacing="0"><tr>',
                 '<td width="10%" style="border-left:1px solid #007574; border-right:1px solid #007574; border-bottom:1px solid #007574;">&nbsp;</td>' * 10,
                 '</tr></table>',

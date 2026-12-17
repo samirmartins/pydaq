@@ -5,6 +5,26 @@ from PySide6.QtGui import QValidator
 from PySide6.QtWidgets import QDoubleSpinBox, QTableWidget
 
 
+DESKTOP_STYLE = """
+QWidget { background: #E3EAF0; color: #16325F; }
+QLabel, QCheckBox, QRadioButton { background: transparent; }
+QLineEdit, QAbstractSpinBox, QComboBox, QTableView, QTextEdit, QPlainTextEdit, QAbstractItemView {
+    background: white; color: #102942;
+    selection-background-color: #005E5D; selection-color: white;
+}
+QHeaderView::section, QTabBar::tab { background: #CCDCE6; color: #102942; padding: 5px; }
+QPushButton { background: #F5F8FA; border: 1px solid #526C83; border-radius: 4px; }
+QPushButton:hover { background: #CBE4EA; border-color: #005E5D; }
+QWidget:disabled { color: #43576B; background: #D1DDE5; }
+QRadioButton::indicator {
+    width: 12px; height: 12px; border-radius: 8px; border: 2px solid #546D82; background: white;
+}
+QRadioButton::indicator:checked { background: #005E5D; border-color: #003D40; }
+QRadioButton::indicator:disabled { border-color: #718496; background: #D1DDE5; }
+QRadioButton::indicator:disabled:checked { background: #546D82; }
+"""
+
+
 class _DecimalValidator(QValidator):
     """Normalize before Qt can interpret a comma as a thousands separator."""
 
@@ -41,21 +61,18 @@ def style_dialog(dialog):
     for widget in dialog.findChildren(QWidget):
         if widget.styleSheet():
             widget.setStyleSheet("")
-    dialog.setStyleSheet("""
-        QWidget { background: white; color: #16325F; }
-        QLabel, QCheckBox, QRadioButton { background: transparent; }
+    dialog.setStyleSheet(DESKTOP_STYLE + """
         QLineEdit, QAbstractSpinBox, QComboBox, QTableView, QTextEdit {
-            border: 1px solid #8096AB; border-radius: 3px; selection-background-color: #007574;
+            border: 1px solid #526C83; border-radius: 3px;
         }
         QAbstractSpinBox QLineEdit, QComboBox QLineEdit { border: none; }
-        QHeaderView::section, QTabBar::tab { background: #E7F0F4; padding: 5px; }
-        QGroupBox { font-weight: bold; border: 1px solid #CBD7DF; margin-top: 12px; padding-top: 8px; }
+        QGroupBox { font-weight: bold; border: 1px solid #91A6B6; margin-top: 12px; padding-top: 8px; }
         QGroupBox::title { subcontrol-origin: margin; left: 8px; }
-        QPushButton { background: #E7F0F4; border: 1px solid #8096AB; border-radius: 4px; padding: 4px; }
-        QPushButton:hover { border-color: #007574; }
-        QProgressBar::chunk, QTabBar::tab:selected, #start_button, #upload_button,
-        #pushButton_startstop, #save_button { background: #007574; color: white; }
-        QWidget:disabled { color: #64748B; background: #EDF2F5; }
+        QPushButton { padding: 4px; }
+        QProgressBar { background: #F5F8FA; border: 1px solid #526C83; text-align: center; }
+        QProgressBar::chunk { background: #85C8C0; }
+        QTabBar::tab:selected, #start_button:enabled, #upload_button:enabled,
+        #pushButton_startstop:enabled, #save_button:enabled { background: #005E5D; color: white; }
         QWidget:focus { border: 2px solid #007574; }
     """)
 
@@ -84,13 +101,13 @@ def editor_layout(dialog, title, actions, context, width=990, height=650):
     dialog.context.setTextFormat(C.Qt.PlainText)
     dialog.context.setWordWrap(True)
     dialog.context.setAlignment(C.Qt.AlignTop)
-    dialog.context.setStyleSheet("background:#F0F5F7; padding:20px; color:#16325F; font-size:14px;")
+    dialog.context.setStyleSheet("background:#D0DFE9; padding:20px; color:#16325F; font-size:14px;")
     dialog.context.setFixedWidth(252)
     dialog.context.setSizePolicy(W.QSizePolicy.Fixed, W.QSizePolicy.Ignored)
     layout.addWidget(dialog.context, 1, 1)
     layout.setRowStretch(1, 1)
     footer = W.QFrame()
-    footer.setStyleSheet("QFrame {background:#E7F0F4;}")
+    footer.setStyleSheet("QFrame {background:#C7D7E2;}")
     buttons = W.QHBoxLayout(footer)
     buttons.setContentsMargins(18, 12, 18, 12)
     buttons.addStretch()
@@ -107,7 +124,7 @@ def editor_layout(dialog, title, actions, context, width=990, height=650):
         button.setMinimumHeight(34)
         button.setMinimumWidth(104)
         buttons.addWidget(button)
-    actions[-1].setStyleSheet("QPushButton:enabled {background:#007574;color:white;font-weight:bold;padding:6px 14px;}")
+    actions[-1].setStyleSheet("QPushButton:enabled {background:#005E5D;color:white;font-weight:bold;padding:6px 14px;}")
     layout.addWidget(footer, 2, 0, 1, 2)
     dialog.resize(width, height)
 
@@ -123,7 +140,7 @@ def style_cycle(dialog, board):
     dialog.cycle_heading.setStyleSheet("background:#16325F; color:white; font-size:18px; font-weight:bold; padding:10px;")
     dialog.layout().insertWidget(0, dialog.cycle_heading)
     dialog.cycle_summary = QLabel()
-    dialog.cycle_summary.setStyleSheet("background:#E7F0F4; padding:6px;")
+    dialog.cycle_summary.setStyleSheet("background:#C7D7E2; padding:6px;")
     dialog.layout().insertWidget(dialog.layout().count() - 1, dialog.cycle_summary)
     dialog.file_groups = ("Collection: tc, uc, yc   /   Control: tt, rr, yt, ut" if board == "NI-DAQ"
                           else "Collection: time, input, output   /   Control: time, reference, measurement, action")
@@ -133,7 +150,7 @@ def style_cycle(dialog, board):
                         (dialog.tab_control, "03   Closed-loop control")):
         dialog.tabs.setTabText(dialog.tabs.indexOf(page), title)
     dialog.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 8px 14px; font-weight:bold; }")
-    dialog.button_start.setStyleSheet("QPushButton:enabled { background: #007574; color: white; padding: 7px; }")
+    dialog.button_start.setStyleSheet("QPushButton:enabled { background: #005E5D; color: white; padding: 7px; }")
     dialog.button_stop.setStyleSheet("QPushButton:enabled { background: #983720; color: white; }")
 
 

@@ -20,7 +20,7 @@ class Error_window(QDialog):
         heading.setStyleSheet("color:#16325F; font-size:18px; font-weight:bold; padding:10px;")
         self.details = QPlainTextEdit(readOnly=True)
         self.details.setAccessibleName("Error details")
-        self.details.setStyleSheet("background:#F0F5F7; border:none; padding:12px;")
+        self.details.setStyleSheet("background:#D0DFE9; border:none; padding:12px;")
         self.dismiss = QPushButton("Close")
         self.dismiss.setStyleSheet("background:#007574;color:white;padding:8px;")
         self.dismiss.clicked.connect(self.close_dialog)

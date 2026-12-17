@@ -552,7 +552,7 @@ def show_pid_equation_label(
     label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
     label.setWordWrap(True)
     label.setStyleSheet(
-        "background-color: #F0F5F7; color: #16325F; font-size: 16px; "
+        "background-color: #D0DFE9; color: #16325F; font-size: 16px; "
         "font-family: Georgia, 'Times New Roman', serif; padding: 10px; "
         "border-radius: 4px;"
     )
@@ -674,7 +674,7 @@ def show_model_results_window(
     table.setHorizontalHeaderLabels(["Metrics", "Values"])
     table.verticalHeader().setVisible(False)
     table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
-    table.setStyleSheet("QHeaderView::section { background: #E7F0F4; color: #16325F; padding: 5px; }")
+    table.setStyleSheet("QHeaderView::section { background: #C7D7E2; color: #16325F; padding: 5px; }")
     for row_idx, (m_name, m_val) in enumerate(zip(metrics_namelist, metrics_vallist)):
         table.setItem(row_idx, 0, QtWidgets.QTableWidgetItem(str(m_name)))
         table.setItem(row_idx, 1, QtWidgets.QTableWidgetItem(str(m_val)))
@@ -699,7 +699,7 @@ def show_equation_window(
     win.equation_texts = list(equation_texts)
 
     central = QtWidgets.QWidget(win)
-    central.setStyleSheet("background-color: #F0F5F7; color: #16325F;")
+    central.setStyleSheet("background-color: #D0DFE9; color: #16325F;")
     layout = QtWidgets.QVBoxLayout(central)
     layout.setContentsMargins(24, 20, 24, 20)
     layout.setSpacing(12)
