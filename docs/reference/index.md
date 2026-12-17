@@ -4,7 +4,7 @@ description: Find public PYDAQ classes, entry points and essential parameters fo
 ---
 # Core Python API
 
-The Python API and desktop GUI use the same library. Hardware calls require a configured device; parameters shown are drawn from the current development source. Use the documentation corresponding to your installed release.
+This reference covers the Python API for PYDAQ 0.0.8. The desktop interface uses the same library. Hardware calls require a configured device.
 
 | Class / import module | Main method | Essential settings |
 | --- | --- | --- |
