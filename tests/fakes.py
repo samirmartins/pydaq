@@ -172,11 +172,11 @@ class FakeArduino:
         return out
 
     def readline(self):
-        if self._pending_lines:
-            return self._pending_lines.popleft()
         self.reads += 1
         if self.reads in self.bad:
             return self.bad[self.reads]
+        if self._pending_lines:
+            return self._pending_lines.popleft()
         if self.frame is not None:
             return self.frame
         counts = self._current_counts()

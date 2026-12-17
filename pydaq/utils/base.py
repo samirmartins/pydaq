@@ -146,11 +146,12 @@ class Base:
             return
 
     def _open_serial(self):
-        """Opening ports for serial communication"""
+        """Opening ports for serial communication (PyDAQ firmware v2 @ 500000 baud)."""
+        from pydaq.utils.arduino_protocol import BAUD_RATE_V2
 
         self.ser = serial.Serial()
         self.ser.dtr = True
-        self.ser.baudrate = 115200
+        self.ser.baudrate = BAUD_RATE_V2
         self.ser.port = self.com_port  # Defining port
         self.ser.timeout = 1.0
         self.ser.write_timeout = 1.0
@@ -355,45 +356,33 @@ class Base:
         self.fig.process_events()
 
     def _verify_arduino_firmware(self):
-        """
-        Reads samples from the Serial port to confirm that the PyDAQ firmware is running.
-        Reads up to 10 lines to avoid failing on partial data streams.
-        Returns True if correct, or False if incorrect.
-        """
-        try:
-            self.ser.reset_input_buffer() # Clear old junk
-            self.ser.reset_output_buffer()
-            self.ser.write(b"0\n")
+        """Verify that the PyDAQ v2 firmware (PYDAQ2 @ 500000 baud) is running on the board.
 
-            # Save the original timeout and set a quick one
+        Sends ``0\\n`` to stop any active stream and zero actuator outputs, then
+        performs the ``V\\n -> PYDAQ2`` handshake.
+        """
+        from pydaq.utils.arduino_protocol import HANDSHAKE_CMD, HANDSHAKE_REPLY, encode_stop
+
+        try:
+            self.ser.reset_input_buffer()
+            self.ser.reset_output_buffer()
+            self.ser.write(encode_stop())
+
             original_timeout = self.ser.timeout
-            self.ser.timeout = 0.5 # 0.5s is more than enough for a continuous stream
+            self.ser.timeout = 0.5
 
             try:
-                # Try reading up to 10 lines to catch at least one complete frame
-                for _ in range(10):
-                    # Use errors='ignore' to prevent crashes with random serial noise
-                    line = self.ser.readline().decode('utf-8', errors='ignore').strip()
-                    
-                    if not line:
-                        continue # If empty, try the next loop iteration
-
-                    parts = line.split(',')
-
-                    # Check for the exact 6-channel structure defined in the .ino
-                    if len(parts) == 6: 
-                        try:
-                            int(parts[0]) # Will raise ValueError if it's not a number
-                            return True   # Perfect frame found!
-                        except ValueError:
-                            continue
-
-                # If the loop finishes and didn't find a 6-part line
+                for _ in range(3):
+                    self.ser.write(HANDSHAKE_CMD)
+                    for _ in range(5):
+                        line = self.ser.readline()
+                        if not line:
+                            break
+                        if HANDSHAKE_REPLY in line:
+                            return True
                 return False
-
             finally:
-                # This block ALWAYS runs, guaranteeing the timeout is restored
-                self.ser.timeout = original_timeout 
+                self.ser.timeout = original_timeout
 
         except Exception:
             return False
