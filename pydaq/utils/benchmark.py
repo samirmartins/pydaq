@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from pydaq.utils.streaming import GrowableChannelBuffer
 from pydaq.utils.timing import precise_sleep_until
 
 MARGIN = 1.5  # recommended control period over the 99th percentile of the round trip
@@ -89,6 +90,40 @@ def measured_rate(arrivals):
 
 def keeps_rate(measured, requested) -> bool:
     return measured is None or measured >= requested * (1 - RATE_TOLERANCE)
+
+
+class ControlLoad:
+    """The arithmetic and bookkeeping of one LQR cycle, with zero gain so that the output stays at 0.
+
+    Running it in every benchmark cycle makes the check cost what a real control cycle costs.
+    """
+
+    def __init__(self, n_inputs, n_outputs=1):
+        self.K = np.zeros((n_outputs, n_inputs))
+        self.x_ref = np.zeros((n_inputs, 1))
+        self.u_eq = np.zeros((n_outputs, 1))
+        self.C = np.eye(n_inputs)
+        self.D = np.zeros((n_inputs, n_outputs))
+        keys = [f"{kind}:{i}" for kind in ("x", "e", "y") for i in range(n_inputs)]
+        self.buffer = GrowableChannelBuffer(keys + [f"u:{i}" for i in range(n_outputs)], initial_capacity=4096)
+        self._t0 = time.perf_counter()
+
+    def __call__(self, readings):
+        """Return the output for ``readings``, which is always 0."""
+        x = np.asarray(readings, dtype=np.float64).reshape(-1, 1)
+        e = x - self.x_ref
+        u = np.clip(-self.K @ e + self.u_eq, 0, 5)
+        y = self.C @ x + self.D @ u
+        u_out = [float(value) for value in u.flat]
+        sample = {}
+        for i in range(x.shape[0]):
+            sample[f"x:{i}"] = float(x[i][0])
+            sample[f"e:{i}"] = float(e[i][0])
+            sample[f"y:{i}"] = float(y[i][0])
+        for i, value in enumerate(u_out):
+            sample[f"u:{i}"] = value
+        self.buffer.append_sample(time.perf_counter() - self._t0, sample)
+        return u_out
 
 
 def measure_round_trip(cycle, duration_s, stop_event, max_cycles=2000):

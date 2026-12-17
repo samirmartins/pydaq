@@ -148,3 +148,34 @@ def test_nidaq_task_is_closed_when_the_channel_fails(nidaq, monkeypatch):
     with pytest.raises(OSError, match="bad channel"):
         run_nidaq()
     assert nidaq.tasks and nidaq.closed == len(nidaq.tasks)
+
+
+@pytest.fixture
+def loads(monkeypatch):
+    """Readings that each control cycle passes to its control law."""
+    from pydaq.utils import benchmark_boards
+
+    seen = []
+
+    class Spy(benchmark_boards.ControlLoad):
+        def __call__(self, readings):
+            seen.append(list(readings))
+            return super().__call__(readings)
+
+    monkeypatch.setattr(benchmark_boards, "ControlLoad", Spy)
+    return seen
+
+
+def test_arduino_control_runs_the_control_law_on_every_reading(arduino, loads):
+    arduino.plant = fakes.constant(ch0=2.5, ch1=1.0)
+    result = run_arduino(n_inputs=2)
+    cycles = result.control.round_trip.cycles + sum(check.cycles for check in result.control.checks)
+    assert len(loads) == cycles
+    assert loads[0] == pytest.approx([2.5, 1.0], abs=5 / 1023)
+
+
+def test_nidaq_control_runs_the_control_law_on_every_reading(nidaq, loads):
+    nidaq.plant = fakes.constant(ch0=2.5)
+    result = run_nidaq()
+    cycles = result.control.round_trip.cycles + sum(check.cycles for check in result.control.checks)
+    assert len(loads) == cycles and loads[0] == [2.5]

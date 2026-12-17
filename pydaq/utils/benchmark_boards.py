@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
+import numpy as np
 import serial
 
 from pydaq.utils.arduino_protocol import (
@@ -18,7 +19,14 @@ from pydaq.utils.arduino_protocol import (
     verify_firmware_v2,
 )
 from pydaq.utils.base import FIRMWARE_MISSING, System, is_nidaq_available, nidaqmx
-from pydaq.utils.benchmark import ControlResult, benchmark_control, keeps_rate, measured_rate, nice_period
+from pydaq.utils.benchmark import (
+    ControlLoad,
+    ControlResult,
+    benchmark_control,
+    keeps_rate,
+    measured_rate,
+    nice_period,
+)
 from pydaq.utils.nidaq_engine import DaqError, SingleSampleIO, configure_ai_continuous, read_ai_chunk
 from pydaq.utils.timing import compute_chunk_size
 
@@ -127,13 +135,17 @@ def _arduino_stream(ser, channels, period, duration_s, stop_event):
 
 def _arduino_cycle(ser, channels, pin):
     parser = BinaryFrameParser()
-    command = encode_poll(channels, {pin: 0})
     frame_len = 6 + 2 * len(channels)
+    load = ControlLoad(len(channels))
+    duty = [0]  # the output found in one cycle is written in the next, as in the control loops
 
     def cycle():
-        _, frames = poll(ser, parser, command, frame_len)
+        _, frames = poll(ser, parser, encode_poll(channels, {pin: duty[0]}), frame_len)
         if not frames:
             raise TimeoutError("The Arduino stopped answering.")
+        volts = frames[-1][1]
+        u = load([volts[ch] for ch in channels])
+        duty[0] = int(np.clip(u[0] / 5 * 255, 0, 255))
 
     return cycle
 
@@ -232,11 +244,12 @@ def _nidaq_control(names, output, stop_event, probe_s, check_s):
             task_ao = nidaqmx.Task()
             task_ao.ao_channels.add_ao_voltage_chan(output, min_val=0.0, max_val=5.0)
         io = SingleSampleIO(task, len(names), task_ao)
+        load = ControlLoad(len(names))
 
         def cycle():
-            io.read()
+            u = load(io.read())
             if task_ao is not None:
-                io.write(0.0)
+                io.write(u)
 
         return benchmark_control(cycle, stop_event, probe_s, check_s)
     finally:
