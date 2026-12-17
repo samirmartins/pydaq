@@ -365,6 +365,10 @@ class Workbench(C.QObject):
         else:
             scroll.setWidget(control_form(form, op.key, form is getattr(self.window, op.forms[1])))
             form.show()
+        if op.key == "pid":
+            form.pushButton_confirm.clicked.connect(
+                lambda: C.QTimer.singleShot(0, scroll, lambda: scroll.ensureWidgetVisible(form.frame_equation))
+            )
         self.forms.addWidget(scroll)
         for control in [form.device_combo] + scroll.findChildren(W.QWidget):
             if isinstance(control, W.QTableWidget):

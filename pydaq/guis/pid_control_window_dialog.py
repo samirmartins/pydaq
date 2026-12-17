@@ -66,13 +66,22 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
         self.resize(1140, 700)
         self.mode_label = QLabel("PID control")
-        self.mode_label.setStyleSheet("font-size: 18px; font-weight: bold; padding: 8px;")
+        self.mode_label.setStyleSheet("background:#16325F; color:white; font-size:18px; font-weight:bold; padding:10px;")
         self.verticalLayout.insertWidget(0, self.mode_label)
         self.verticalLayout.removeWidget(self.scrollArea)
         content = QHBoxLayout()
         self.verticalLayout.addLayout(content, 1)
-        content.addWidget(self.scrollArea, 2)
         content.addWidget(self.frame_image, 3)
+        content.addWidget(self.scrollArea, 2)
+        self.scrollArea.setFrameShape(self.scrollArea.Shape.NoFrame)
+        self.frame_image.setFrameShape(self.frame_image.Shape.NoFrame)
+        self.widget_3.setStyleSheet("#widget_3 { background:#E7F0F4; }")
+        self.widget_3.setFixedHeight(54)
+        self.pause_hint = QLabel()
+        self.hboxLayout.insertWidget(0, self.pause_hint, 1)
+        self.pushButton_startstop.setMinimumWidth(100)
+        self._update_pause_action()
+        self.pushButton_apply.setText("Apply changes")
         self.verticalLayout.addWidget(self.widget_3)
         self.widget_image.setMinimumSize(0, 0)
         self.plot_widget.setMinimumSize(300, 240)
@@ -90,13 +99,21 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.plot_timer.stop()
             # saves the time accumulated so far
             self.elapsed_time += time.perf_counter() - self.t0
-            self.pushButton_startstop.setText("START")
         else:
             self.plot_running = True
             self.control_running = True
-            self.pushButton_startstop.setText("STOP")
+        self._update_pause_action()
+        if not self.paused:
             self.start_threaded_control()
-            
+
+    def _update_pause_action(self):
+        self.pushButton_startstop.setText("START" if self.paused else "STOP")
+        self.pause_hint.setText("Paused. Start resumes the loop." if self.paused else
+                                "Stop pauses the loop. Close ends the session.")
+        self.pushButton_startstop.setStyleSheet(
+            "" if self.paused else "QPushButton:enabled { background:#983720; color:white; }"
+        )
+
     def _join_threads(self):
         thread = getattr(self, "control_thread", None)
         if thread is not None and thread.is_alive() and thread is not threading.current_thread():
