@@ -1,6 +1,10 @@
 """Native desktop navigation. Forms retain their own signals and experiment state."""
 
 from dataclasses import dataclass
+from html import escape
+
+from PySide6 import QtGui as G
+from PySide6.QtSvg import QSvgRenderer
 from PySide6 import QtCore as C, QtWidgets as W
 
 
@@ -60,6 +64,28 @@ QScrollArea { border: none; }
 """
 
 
+def symbol(path):
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{path}" stroke="#DAF5F7" stroke-width="1.6" fill="none"/></svg>'
+    pixmap = G.QPixmap(48, 48)
+    pixmap.fill(C.Qt.transparent)
+    painter = G.QPainter(pixmap)
+    QSvgRenderer(svg.encode()).render(painter)
+    painter.end()
+    return G.QIcon(pixmap)
+
+
+ICONS = (
+    "M1 12H6L9 4L14 20L17 12H23", "M1 12Q6 -5 12 12T23 12",
+    "M2 19H11V5H22", "M2 20C15 20 9 4 22 4M3 14H6M17 10H20",
+    "M2 5H22M2 12H22M2 19H22M7 2V8M16 9V15M10 16V22",
+    "M8 3H4V21H8M16 3H20V21H16M8 9H10M14 9H16M8 15H10M14 15H16",
+    "M2 18V8H7V18H12V4H17V18H22",
+    "M3 18A10 10 0 1 1 21 18M12 15L17 7",
+    "M5 5H19V19H5ZM9 1V5M15 1V5M9 19V23M15 19V23M1 9H5M1 15H5M19 9H23M19 15H23M9 9H15V15H9Z",
+    "M4 3H20V21H4ZM9 3V21M12 8H17M12 12H17",
+)
+
+
 def row(*controls):
     box = W.QHBoxLayout()
     for control in controls:
@@ -70,7 +96,7 @@ def row(*controls):
 def experiment(form, key):
     body = W.QWidget()
     grid = W.QGridLayout(body)
-    grid.setSpacing(12)
+    grid.setSpacing(10)
     grid.setAlignment(C.Qt.AlignTop)
 
     def section(index, title):
@@ -168,13 +194,15 @@ class Workbench(C.QObject):
                 nav.addSpacing(14)
                 nav.addWidget(W.QLabel("   " + group.upper()))
             button = W.QPushButton(op.title, checkable=True)
+            button.setIcon(symbol(ICONS[index]))
             self.buttons.addButton(button, index)
             nav.addWidget(button)
         nav.addSpacing(14)
         nav.addWidget(W.QLabel("   TOOLS"))
-        for title, callback in (("Benchmarking", self.benchmark), ("Board setup", self.setup),
-                                ("Documentation", window.open_pydaq_website)):
-            button = W.QPushButton(title)
+        tools = (("Benchmarking", self.benchmark), ("Board setup", self.setup),
+                                ("Documentation", window.open_pydaq_website))
+        for icon, (title, callback) in zip(ICONS[7:], tools):
+            button = W.QPushButton(symbol(icon), title)
             button.clicked.connect(callback)
             nav.addWidget(button)
         nav.addStretch()
@@ -191,9 +219,12 @@ class Workbench(C.QObject):
         self.forms = W.QStackedWidget()
         self.summary = W.QLabel(objectName="summary")
         self.summary.setWordWrap(True)
+        self.summary.setSizePolicy(W.QSizePolicy.Fixed, W.QSizePolicy.Ignored)
         self.summary.setAlignment(C.Qt.AlignTop)
         self.summary.setFixedWidth(310)
         self.status = W.QLabel()
+        self.status.setTextFormat(C.Qt.PlainText)
+        self.status.setSizePolicy(W.QSizePolicy.Ignored, W.QSizePolicy.Preferred)
         self.status.setWordWrap(True)
         header = row(self.heading, self.family, self.devices)
         header.setStretch(0, 1)
@@ -237,6 +268,8 @@ class Workbench(C.QObject):
         device.layout().setContentsMargins(0, 0, 0, 0)
         self.devices.addWidget(device)
         form.reload_devices.clicked.connect(self.sync)
+        if op.key == "lqr":
+            form.insert_matrices.clicked.connect(lambda: form.Matrices.dataEntered.connect(self.sync))
         if op.key == "get":
             form.yes_radio.pressed.connect(lambda: setattr(self, "filter_active", form.yes_radio.isChecked()))
             form.yes_radio.clicked.connect(lambda: self.configure_filter(form))
@@ -354,9 +387,29 @@ class Workbench(C.QObject):
             if combo is not None:
                 channels[key] = combo.currentText()
         error = "" if simulation else self.op.blocked(channels) if device else "Select a device or refresh the list."
+        if not error and hasattr(f, "yes_save_radio") and f.yes_save_radio.isChecked() and not f.path_line_edit.text().strip():
+            error = "Select a save folder or turn off saving."
+        if not self.family.isEnabled():
+            return
         self.actions.setEnabled(not error)
         self.status.setText(error or f"{self.family.currentText()}   /   {device}")
-        lines = ["SESSION SUMMARY", device or "No device selected"]
+        lines = []
+        if simulation:
+            lines.append("Hardware inactive")
+            if hasattr(f, "lineEdit_numerator"):
+                lines.extend(["Numerator   " + f.lineEdit_numerator.text(),
+                              "Denominator   " + f.lineEdit_denominator.text()])
+        if self.op.key == "pid":
+            lines.append("Controller   " + f.comboBox_type.currentText())
+        elif self.op.key == "lqr":
+            lines.append("Matrices required" if f.A is None else f"States   {f.n_states}")
+            lines.append("Reference   " + ("On" if f.yes_reference_radio.isChecked() else "Off"))
+        elif self.op.key == "ddc":
+            lines.append(f"Instrument length   {f.spinBox_l.value()}")
+        elif self.op.key == "step":
+            lines.append(f"Step time   {f.step_on_s_in.value():g} s")
+        elif self.op.key == "model":
+            lines.append("Excitation   " + f.inp_signal_combo.currentText())
         if not simulation:
             lines.extend(f"{key.title()}   {value}" for key, value in channels.items())
         period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
@@ -370,4 +423,10 @@ class Workbench(C.QObject):
             lines.append("Signal file   " + f.path_line_edit.text())
         if hasattr(f, "yes_save_radio"):
             lines.append("Save to   " + f.path_line_edit.text() if f.yes_save_radio.isChecked() else "Save data   Off")
-        self.summary.setText("\n\n".join(lines))
+        summary = ['<b style="color:#007574">SESSION SUMMARY</b>',
+                   f'<h3>{escape(device or "No device selected")}</h3>']
+        for line in lines:
+            name, _, value = line.partition("   ")
+            summary.append(f'<p style="color:#496079">{escape(name)} &nbsp; '
+                           f'<b style="color:#16325F">{escape(value)}</b></p>')
+        self.summary.setText("".join(summary))

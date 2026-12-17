@@ -202,3 +202,30 @@ def test_cycle_blocks_restart_until_thread_finishes(qtbot, monkeypatch, board):
     assert not dialog.button_start.isEnabled()
     dialog._thread_finished()
     assert dialog.button_start.isEnabled()
+
+
+def test_control_summary_tracks_mode_and_live_values(desk):
+    desk.buttons.button(4).click()
+    f = desk.form
+    f.yes_simulate_radio.click()
+    f.lineEdit_numerator.setText("1")
+    f.lineEdit_denominator.setText("1, 0.2")
+    assert "1, 0.2" in desk.summary.text()
+    assert "Hardware inactive" in desk.summary.text()
+    assert not desk.buttons.button(4).icon().isNull()
+    f.no_simulate_radio.click()
+    assert "Hardware inactive" not in desk.summary.text()
+    desk.buttons.button(5).click()
+    assert "Matrices required" in desk.summary.text()
+    desk.buttons.button(6).click()
+    assert "Instrument" in desk.summary.text()
+
+
+def test_invalid_save_folder_has_actionable_feedback(desk):
+    desk.family.setCurrentIndex(1)
+    desk.form.yes_save_radio.click()
+    desk.form.path_line_edit.clear()
+    assert "folder" in desk.status.text()
+    assert not desk.actions.isEnabled()
+    desk.form.no_save_radio.click()
+    assert desk.actions.isEnabled()
