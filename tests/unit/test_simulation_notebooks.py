@@ -68,3 +68,14 @@ def test_arduino_notebooks_never_use_uart_pins_d0_d1(nb_path: Path):
         source = "".join(cell.get("source", []))
         assert '"D0"' not in source and "'D0'" not in source, f"Protected UART pin D0 used in {nb_path.name}"
         assert '"D1"' not in source and "'D1'" not in source, f"Protected UART pin D1 used in {nb_path.name}"
+
+
+def test_examples_describe_the_workbench_not_the_old_menus():
+    """The desktop GUI has a rail and Tools, not Arduino/NIDAQ menus or tabs."""
+    old = ("Arduino -> ", "NIDAQ -> ", "top menu", " tabs")
+    texts = {EXAMPLES_DIR / "README.md": (EXAMPLES_DIR / "README.md").read_text(encoding="utf-8")}
+    for nb_path in ALL_NOTEBOOKS:
+        nb = json.loads(nb_path.read_text(encoding="utf-8"))
+        texts[nb_path] = "".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "markdown")
+    stale = [(path.name, word) for path, text in texts.items() for word in old if word in text]
+    assert not stale
