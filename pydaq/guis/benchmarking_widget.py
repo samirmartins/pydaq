@@ -83,6 +83,7 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.close_button.released.connect(self.close_window)
         self.start_button.released.connect(self.start_benchmark_async)
+        self.cancel_button.released.connect(self.cancel_benchmark)
         self.reload_devices.released.connect(self.update_com_ports)
         self._worker = None
         self._stop_event = threading.Event()
@@ -102,6 +103,10 @@ class BenchmarkingWidget(QWidget, Ui_Form):
 
         if index_current != -1:
             self.device_box.setCurrentIndex(index_current)
+
+    def cancel_benchmark(self):
+        self.cancel_button.setEnabled(False)
+        self._stop_event.set()
 
     def stop_benchmark(self):
         self._stop_event.set()
@@ -123,6 +128,7 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         self._stop_event = threading.Event()
         self.com_port = self.device_box.currentData()
         self.start_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
         self._worker = _BenchmarkThread(
             lambda stop_ev, emit_log: self._run_arduino_benchmark(
                 periods, duration_s, allowed_delay_percent, stop_ev, emit_log
@@ -136,7 +142,10 @@ class BenchmarkingWidget(QWidget, Ui_Form):
 
     def _on_benchmark_finished(self, results):
         self.start_button.setEnabled(True)
-        if results and not self._stop_event.is_set():
+        self.cancel_button.setEnabled(False)
+        if self._stop_event.is_set():
+            self.value_beench.appendPlainText("Benchmarking cancelled.\n")
+        elif results:
             _show_benchmark_plot(
                 "Benchmarking Ts vs Measured Avg Ts",
                 [r[0] for r in results],
@@ -201,6 +210,9 @@ class BenchmarkingWidget(QWidget, Ui_Form):
                             delays += 1
                     else:
                         time.sleep(min(0.01, max(0, next_sample_time - now)))
+
+                if stop_event.is_set():
+                    break  # an interrupted period is not a valid result
 
                 total_samples = len(sample_times)
                 if total_samples < 2:
@@ -273,6 +285,7 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.close_button.released.connect(self.close_window)
         self.start_button.released.connect(self.start_benchmark_async)
+        self.cancel_button.released.connect(self.cancel_benchmark)
         self.reload_devices.released.connect(self.update_nidaq_devices)
 
         self.nidaq_channel = None
@@ -301,6 +314,10 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
             self.device_box.setCurrentIndex(index_current)
             
 
+    def cancel_benchmark(self):
+        self.cancel_button.setEnabled(False)
+        self._stop_event.set()
+
     def stop_benchmark(self):
         self._stop_event.set()
         if self._worker is not None and self._worker.isRunning():
@@ -321,6 +338,7 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         self._stop_event = threading.Event()
         self.nidaq_channel = self.device_box.currentData()
         self.start_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
         self._worker = _BenchmarkThread(
             lambda stop_ev, emit_log: self._run_nidaq_benchmark(
                 periods, duration_s, allowed_delay_percent, stop_ev, emit_log
@@ -334,7 +352,10 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
 
     def _on_benchmark_finished(self, results):
         self.start_button.setEnabled(True)
-        if results and not self._stop_event.is_set():
+        self.cancel_button.setEnabled(False)
+        if self._stop_event.is_set():
+            self.value_beench.appendPlainText("Benchmarking cancelled.\n")
+        elif results:
             _show_benchmark_plot(
                 "NI-DAQ Benchmarking Ts vs Measured Avg Ts",
                 [r[0] for r in results],
@@ -402,6 +423,9 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
                             delays += 1
                     else:
                         time.sleep(min(0.01, max(0, next_sample_time - now)))
+
+                if stop_event.is_set():
+                    break  # an interrupted period is not a valid result
 
                 total_samples = len(sample_times)
                 if total_samples < 2:

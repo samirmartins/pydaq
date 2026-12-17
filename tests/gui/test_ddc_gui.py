@@ -350,7 +350,7 @@ def active_dialog(dialog, monkeypatch):
     wait = ExperimentWorker._wait
 
     def wait_for_stop(worker, target):
-        if len(worker.t_ctl) == 1:
+        if worker.control_buffer.count == 1:
             worker.stop_event.wait(timeout=5)
         else:
             wait(worker, target)
@@ -372,7 +372,7 @@ def test_dialog_buttons(active_dialog, qtbot, errors):
         dialog.spin_setpoint.setValue(3)
         dialog.apply_setpoint()
         assert "updated to 3" in dialog.label_status.text()
-        qtbot.waitUntil(lambda: dialog.plot_data["tt"] != [], timeout=20000)
+        qtbot.waitUntil(lambda: dialog.control_buffer.count > 0, timeout=20000)
     dialog.refresh_ports()
     dialog.browse()
     dialog.stop_cycle()
@@ -385,7 +385,7 @@ def test_closing_the_dialog_stops_the_experiment(active_dialog, qtbot):
     dialog = active_dialog
     with qtbot.capture_exceptions():  # B30
         dialog.button_start.click()
-        qtbot.waitUntil(lambda: dialog.plot_data["tt"] != [], timeout=20000)
+        qtbot.waitUntil(lambda: dialog.control_buffer.count > 0, timeout=20000)
     thread, keep = dialog.thread, dialog.worker
     dialog.show()
     try:
@@ -537,7 +537,7 @@ def test_nidaq_live_readouts(ni_dialog, qtbot, errors):
     window.result = None
     window.spin_collection_time.setValue(3600)
     window.button_start.click()
-    qtbot.waitUntil(lambda: window.dp["tc"] != [])
+    qtbot.waitUntil(lambda: window.prbs_buffer.count > 0)
     window.button_stop.click()  # a requested stop is not an error (B77)
     wait_nidaq(window, qtbot)
     assert not errors and window.label_state.text() == "STOPPED"
@@ -601,7 +601,7 @@ def test_nidaq_close_stops_the_experiment_first(ni_dialog, qtbot):
         window.button_start.click()
         window.button_start.click()
         window.spin_setpoint.setValue(3)
-        qtbot.waitUntil(lambda: window.dp["tt"] != [], timeout=20000)
+        qtbot.waitUntil(lambda: window.control_buffer.count > 0, timeout=20000)
         window.close()
         assert window.isVisible() and "Stopping" in window.label_status.text()
         window.close()
@@ -622,9 +622,9 @@ def test_nidaq_dialog_applies_config_saves_clears_and_closes_tasks(ni_dialog, qt
     assert window.combo_ai.currentText() == "Dev1/ai1"
     assert window.combo_ao.currentText() == "Dev1/ao1"
 
-    window.dp["tc"].extend([999.0])
+    window.prbs_buffer.append_sample(999.0, {"u": 0.0, "y": 0.0})
     finish_nidaq(window, qtbot)
-    assert window.dp["tc"][0] != 999.0
+    assert window.prbs_buffer.snapshot()[0][0] != 999.0
     assert (tmp_path / "rho.dat").is_file()
     assert (tmp_path / "beta.txt").is_file()
     assert (tmp_path / "ut.dat").is_file()
@@ -653,3 +653,22 @@ def test_worker_is_released_only_after_its_thread_ends(request, board):
     window.thread = SimpleNamespace(wait=lambda: held.append(window.worker))
     window._thread_finished()
     assert held == [worker] and window.worker is None and window.thread is None
+
+
+def test_arduino_plots_the_samples_that_are_saved(dialog, qtbot):
+    """There is a single copy of the samples: the buffer the worker fills is the one the dialog draws."""
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+    with qtbot.capture_exceptions():
+        dialog.button_start.click()
+        assert dialog.prbs_buffer is dialog.worker.prbs_buffer
+        assert dialog.control_buffer is dialog.worker.control_buffer
+        qtbot.waitUntil(lambda: dialog.last_result is not None and dialog.thread is None, timeout=20000)
+    data, (t, control) = dialog.last_result["data"], dialog.control_buffer.snapshot()
+    assert len(t) > 5 and data["control_time"] == t.tolist() and data["pwm_level"] == control["pwm"].tolist()
+
+
+def test_nidaq_plots_the_samples_that_are_saved(ni_dialog, qtbot):
+    window = ni_dialog(True)
+    data = finish_nidaq(window, qtbot)["data"]
+    t, control = window.control_buffer.snapshot()
+    assert len(t) == 101 and data["tt"] == t.tolist() and data["ut"] == control["u"].tolist()

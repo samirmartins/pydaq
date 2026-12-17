@@ -196,20 +196,16 @@ def test_control_dialogs_use_realtime_plot_widget(qtbot):
     assert isinstance(pid_dlg.plot_widget, RealtimePlotWidget)
     pid_dlg.unit = "Temperature (C)"
     pid_dlg.init_plot()
-    pid_dlg.time_var = [0.0, 0.1, 0.2]
-    pid_dlg.system_values = [0.0, 1.0, 2.0]
-    pid_dlg.setpoints = [2.0, 2.0, 2.0]
-    pid_dlg.errors = [2.0, 1.0, 0.0]
-    pid_dlg._update_plot()
+    for t, output in ((0.0, 0.0), (0.1, 1.0), (0.2, 2.0)):
+        pid_dlg.buffer.append_sample(t, {"output": output, "error": 2.0 - output, "setpoint": 2.0, "control": 0.0})
+    pid_dlg._update_plot_gui_safe()
     assert len(pid_dlg.plot_widget.curve("output").getData()[0]) == 3
 
     ddc_ard = Data_Driven_Control_Window_Dialog()
     qtbot.addWidget(ddc_ard)
     assert isinstance(ddc_ard.plot_prbs, RealtimePlotWidget)
     assert isinstance(ddc_ard.plot_ctl, RealtimePlotWidget)
-    ddc_ard.plot_data["tc"] = [0.0, 0.1]
-    ddc_ard.plot_data["uc"] = [0.0, 5.0]
-    ddc_ard.plot_data["yc"] = [0.0, 2.5]
+    ddc_ard.prbs_buffer.append_chunk([0.0, 0.1], {"requested": [0.0, 5.0], "u": [0.0, 5.0], "y": [0.0, 2.5]})
     ddc_ard._dirty = True
     ddc_ard._draw()
     assert len(ddc_ard.plot_prbs.curve("u").getData()[0]) == 2
@@ -219,10 +215,7 @@ def test_control_dialogs_use_realtime_plot_widget(qtbot):
     qtbot.addWidget(ddc_ni)
     assert isinstance(ddc_ni.plot_prbs, RealtimePlotWidget)
     assert isinstance(ddc_ni.plot_ctl, RealtimePlotWidget)
-    ddc_ni.dp["tt"] = [0.0, 0.1]
-    ddc_ni.dp["rr"] = [1.0, 1.0]
-    ddc_ni.dp["yt"] = [0.5, 0.9]
-    ddc_ni.dp["ut"] = [2.0, 1.2]
+    ddc_ni.control_buffer.append_chunk([0.0, 0.1], {"r": [1.0, 1.0], "y": [0.5, 0.9], "u": [2.0, 1.2]})
     ddc_ni._dirty = True
     ddc_ni.draw()
     assert len(ddc_ni.plot_ctl.curve("y").getData()[0]) == 2

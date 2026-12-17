@@ -3,6 +3,7 @@ import warnings
 import time
 import threading
 from pydaq.utils.base import get_default_desktop_path, Base
+from pydaq.utils.streaming import GrowableChannelBuffer, StopEvent
 from PySide6.QtWidgets import QDialog, QSizePolicy
 from PySide6.QtGui import *
 from PySide6.QtCore import *
@@ -44,15 +45,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.plot_widget.setMinimumHeight(400)
 
         self.k = 0
-        self.system_values = []
-        self.errors = []
-        self.setpoints = []
-        self.controls = []
-        self.time_var = []
+        self.buffer = GrowableChannelBuffer(["output", "error", "setpoint", "control"])
         self.elapsed_time = 0.0
+        self._stop_event = StopEvent()
         
-        self.lock = threading.Lock()
-        self._last_drawn_count = 0
+        self._last_drawn_version = 0
         self.plot_timer = QTimer(self)
         self.plot_timer.setInterval(33)
         self.plot_timer.timeout.connect(self._update_plot_gui_safe)
@@ -66,6 +63,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         if self.paused:
             self.plot_running = False
             self.control_running = False
+            self._stop_event.set()
             self.plot_timer.stop()
             # saves the time accumulated so far
             self.elapsed_time += time.perf_counter() - self.t0
@@ -76,10 +74,10 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.pushButton_startstop.setText("STOP")
             self.start_threaded_control()
             
-    def _join_threads(self, timeout=None):
+    def _join_threads(self):
         thread = getattr(self, "control_thread", None)
         if thread is not None and thread.is_alive() and thread is not threading.current_thread():
-            thread.join(timeout=timeout)
+            thread.join()
 
     def go_back(self): #def to save and go back
         if hasattr(self, "_already_closed") and self._already_closed:
@@ -87,17 +85,19 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         
         self.plot_running = False
         self.control_running = False
+        self._stop_event.set()
         self.plot_timer.stop()
         self._already_closed = True
-        self._join_threads(timeout=2.0)
+        self._join_threads()  # the board is released only after the loop stops using it
 
-        if getattr(self, "save", False) and self.time_var: #save if wanted and if there is data
+        if getattr(self, "save", False) and self.buffer.count > 0: #save if wanted and if there is data
             print("\n[PYDAQ] Saving data ...")
-            self._save_data(self.time_var, "time.dat") # Saving time_var and data
-            self._save_data(self.system_values, "output.dat")
-            self._save_data(self.errors, "error.dat")
-            self._save_data(self.setpoints, "setpoint.dat")
-            self._save_data(self.controls, "controls.dat")
+            time_var, data = self.buffer.to_lists()
+            self._save_data(time_var, "time.dat") # Saving time_var and data
+            self._save_data(data["output"], "output.dat")
+            self._save_data(data["error"], "error.dat")
+            self._save_data(data["setpoint"], "setpoint.dat")
+            self._save_data(data["control"], "controls.dat")
             print("\n[PYDAQ] Data saved ...")
 
         kp = getattr(self, "kp", None)
@@ -235,11 +235,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
  # Inicializate variables and start controling 
     def start_control(self):
         try:
-            # Initialize lists
-            self.system_values = []
-            self.errors = []
-            self.setpoints = []
-            self.controls = []
+            self.buffer.clear()
 
             self.pid = PIDControl(
                 self.kp, self.ki, self.kd, self.setpoint,
@@ -264,6 +260,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.ts = self.period
         self.k = 1
 
+        self._stop_event = StopEvent()
         self.control_thread = threading.Thread(target=self.control_loop_task, daemon=True)
         self.control_thread.start()
         self.plot_timer.start(33)
@@ -287,17 +284,14 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
                 time_now = (time.perf_counter() - self.t0) + self.elapsed_time
 
-                with self.lock:
-                    self.time_var.append(time_now)
-                    self.system_values.append(outputs)
-                    self.errors.append(errors)
-                    self.setpoints.append(setpoints)
-                    self.controls.append(controls)
+                self.buffer.append_sample(
+                    time_now, {"output": outputs, "error": errors, "setpoint": setpoints, "control": controls}
+                )
 
                 target_time = st_worker + (self.k + 1) * self.ts
                 wait_time = target_time - time.perf_counter()
                 if wait_time > 0:
-                    time.sleep(wait_time)
+                    self._stop_event.sleep(wait_time)
                 else:
                     warnings.warn(
                         "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
@@ -324,13 +318,6 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                     print("\n[PYDAQ] Control Thread finished. No data cycles acquired.")
             else:
                 print("\n[PYDAQ] Control Thread finished before acquisition started (Configuration blocked).")
-
-    def _update_plot(self):
-        if len(self.time_var) == 0:
-            return
-        self.plot_widget.update_curve("output", self.time_var, self.system_values)
-        self.plot_widget.update_curve("setpoint", self.time_var, self.setpoints)
-        self.plot_widget.update_curve("error", self.time_var, self.errors)
 
     def check_start(self):
         if self.simulate == True:
@@ -395,18 +382,14 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
     def init_plot(self):
         self.plot_widget.set_panel_ylabel("output", self.unit)
         self.plot_widget.clear_data()
-        self._last_drawn_count = 0
+        self._last_drawn_version = self.buffer.version
 
     def _update_plot_gui_safe(self):
-        with self.lock:
-            n = len(self.time_var)
-            if n == 0 or n == self._last_drawn_count:
-                return
-            t_snap = list(self.time_var)
-            y_snap = list(self.system_values)
-            sp_snap = list(self.setpoints)
-            err_snap = list(self.errors)
-            self._last_drawn_count = n
-        self.plot_widget.update_curve("output", t_snap, y_snap)
-        self.plot_widget.update_curve("setpoint", t_snap, sp_snap)
-        self.plot_widget.update_curve("error", t_snap, err_snap)
+        version = self.buffer.version
+        if version == self._last_drawn_version:
+            return
+        self._last_drawn_version = version
+        t, data = self.buffer.snapshot()
+        self.plot_widget.update_curve("output", t, data["output"])
+        self.plot_widget.update_curve("setpoint", t, data["setpoint"])
+        self.plot_widget.update_curve("error", t, data["error"])

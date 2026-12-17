@@ -488,6 +488,18 @@ class GetModel(Base):
             self.identification_error = "no data was collected"
             return
 
+        if self.save:  # Adjusting data, since no last data is acquired by arduino
+            print("\n[PYDAQ] Saving data ...")
+            # Saving time_var and data
+            sliced_time_var = self.time_var[:-1]
+            sliced_input = self.inp_read[:-1]
+            sliced_output = self.out_read[1:]
+
+            self._save_data(sliced_time_var, "time.dat")
+            self._save_data(sliced_input, "input.dat")
+            self._save_data(sliced_output, "output.dat")
+            print("\n[PYDAQ] Data saved ...")
+
         # Plot at the end if requested
         if self.plot_mode == 'end' and len(self.time_var) > 0:
             self._start_updatable_plot(title_str=self.title)
@@ -504,18 +516,6 @@ class GetModel(Base):
                 y2_label="Input"
             )
             self._show_final_plot()
-
-        if self.save:  # Adjusting data, since no last data is acquired by arduino
-            print("\n[PYDAQ] Saving data ...")
-            # Saving time_var and data
-            sliced_time_var = self.time_var[:-1]
-            sliced_input = self.inp_read[:-1]
-            sliced_output = self.out_read[1:]
-
-            self._save_data(sliced_time_var, "time.dat")
-            self._save_data(sliced_input, "input.dat")
-            self._save_data(sliced_output, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
 
         self._try_identify(self.inp_read[:-1], self.out_read[1:])
 
@@ -694,6 +694,14 @@ class GetModel(Base):
             self.identification_error = "no data was collected"
             return
         
+        if self.save:
+            print("\n[PYDAQ] Saving data ...")
+            # Saving time_var and data
+            self._save_data(self.time_var, "time.dat")
+            self._save_data(self.inp_read, "input.dat")
+            self._save_data(self.out_read, "output.dat")
+            print("\n[PYDAQ] Data saved ...")
+
         # Plot at the end if requested
         if self.plot_mode == 'end' and len(self.time_var) > 0:
             self._start_updatable_plot(title_str=self.title)
@@ -710,14 +718,6 @@ class GetModel(Base):
                 y2_label="Input"
             )
             self._show_final_plot()
-
-        if self.save:
-            print("\n[PYDAQ] Saving data ...")
-            # Saving time_var and data
-            self._save_data(self.time_var, "time.dat")
-            self._save_data(self.inp_read, "input.dat")
-            self._save_data(self.out_read, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
 
         self._try_identify(self.inp_read, self.out_read)
 
