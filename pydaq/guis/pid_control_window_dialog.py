@@ -30,12 +30,13 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.pushButton_close.clicked.connect(self.go_back)
         self.pushButton_apply.clicked.connect(self.apply_parameters)
         self.comboBox_TypeDialog.currentIndexChanged.connect(self.on_type_combo_changed)
+        self.simulate = True  # No hardware is assigned until check_board runs.
         self.paused = False
         self.pid = None
         self.control_running = False
 
         self.path = get_default_desktop_path() # Defining default path
-        self.plot_widget = RealtimePlotWidget(parent=self, theme="dark")
+        self.plot_widget = RealtimePlotWidget(parent=self)
         self.plot_widget.add_panel("output", ylabel="Voltage (V)")
         self.plot_widget.add_panel("error", ylabel="Error", xlabel="Time (s)", link_x_to="output")
         self.plot_widget.add_curve("output", "output", label="Output", color="#4EA8DE")

@@ -300,3 +300,25 @@ def test_workbench_plot_keeps_legend_outside_data(qtbot, monkeypatch):
     assert panel.getAxis("left").labelText == "Voltage (V)"
     assert panel.legend.sceneBoundingRect().bottom() <= panel.vb.sceneBoundingRect().top()
     assert len(panel.legend.items) == 2
+
+
+def test_workbench_validation_plots_and_live_controllers(qtbot, monkeypatch):
+    from pydaq.guis import realtime_plot as plots
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+    from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+
+    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
+    for cls in (PID_Control_Window_Dialog, Data_Driven_Control_Window_Dialog,
+                Data_Driven_Control_NIDAQ_Window_Dialog):
+        dialog = cls()
+        qtbot.addWidget(dialog)
+        charts = dialog.findChildren(RealtimePlotWidget)
+        assert charts and all(chart._theme_name == "workbench" for chart in charts)
+        dialog.close()
+    monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
+    values = np.arange(8)
+    win = plots.show_model_results_window(values, values, [values], [values], ["ERR"], [0])
+    qtbot.addWidget(win)
+    assert win.plot_layout.backgroundBrush().color().name() == "#ffffff"
+    assert win.plot_layout.getItem(2, 0).getAxis("bottom").labelText == "Lag"
