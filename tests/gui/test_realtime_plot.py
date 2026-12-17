@@ -281,3 +281,22 @@ def test_pyqtgraph_uses_pyside6_when_pyqt6_is_also_installed(tmp_path):
     code = "from pydaq.guis.realtime_plot import pg; print(pg.Qt.QT_LIB)"
     process = subprocess.Popen([sys.executable, "-c", code], env=env, stdout=subprocess.PIPE, text=True)
     assert process.communicate(timeout=25)[0].strip() == "PySide6"
+
+
+def test_workbench_plot_keeps_legend_outside_data(qtbot, monkeypatch):
+    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
+    widget = RealtimePlotWidget()
+    qtbot.addWidget(widget)
+    panel = widget.add_panel("y", ylabel="Voltage (V)", xlabel="Time (s)")
+    signal = widget.add_curve("y", "output", label="A0")
+    target = widget.add_curve("y", "ref", label="Reference", dashed=True)
+    widget.resize(800, 500)
+    widget.show()
+    widget.update_curve("output", [0, 1], [1, 2])
+    assert widget.curve("output") is signal
+    assert signal.opts["pen"].color().name() == "#007574"
+    assert target.opts["pen"].color().name() == "#ba501c"
+    assert signal.opts["pen"].widthF() == 1
+    assert panel.getAxis("left").labelText == "Voltage (V)"
+    assert panel.legend.sceneBoundingRect().bottom() <= panel.vb.sceneBoundingRect().top()
+    assert len(panel.legend.items) == 2
