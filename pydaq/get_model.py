@@ -6,9 +6,8 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 import sysidentpy.metrics as metrics
-import threading
-import queue
 
 from pydaq.utils.signals import Signal
 from math import floor
@@ -205,7 +204,7 @@ class GetModel(Base):
         # Thread controls
         self.acquisition_running = False
         self.plot_closed_by_user = False
-        self.plot_ready_event = threading.Event()
+        self._session = None
 
         # Error flags
         self.error_path = False
@@ -236,10 +235,8 @@ class GetModel(Base):
         # Number of necessary cycles
         self.cycles = None
 
-    def _acquisition_worker_arduino(self, data_queue, signal_to_send, sent_data_bytes):
+    def _acquisition_worker_arduino(self, buffer, stop_event, signal_to_send, sent_data_bytes):
         """Worker to send signal and acquire data with Arduino."""
-        self.plot_ready_event.wait()
-
         st_worker = None
 
         try:
@@ -248,15 +245,12 @@ class GetModel(Base):
             if not self._verify_arduino_firmware():
                 self.ser.close()
                 warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
-                return 
-                
-            # --- WARM-UP SECTION ---
+                return
+
             self.ser.write(b"0\n")
             self.ser.reset_input_buffer()
             _ = self.ser.readline()
-            # --- END WARM-UP SECTION ---
 
-            # Start the clock AFTER serial is open
             st_worker = time.perf_counter()
             num_cycles_performed = 0
 
@@ -264,17 +258,16 @@ class GetModel(Base):
             idx = int(self.channels[0].replace("A", ""))
 
             for k in range(self.cycles):
-                if not self.acquisition_running:
+                if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                # Send signal
-                val_to_send = sent_data_bytes[k] # It directly retrieves the calculated Duty Cycle (e.g., "255")
+                val_to_send = sent_data_bytes[k]
                 msg = f"{pin_num}:{val_to_send}\n"
                 self.ser.write(msg.encode())
 
                 self.ser.reset_input_buffer()
                 self.ser.readline()
-                
+
                 try:
                     raw = self.ser.readline()
                     values = list(map(int, raw.decode("utf-8").strip().split(",")))
@@ -284,10 +277,8 @@ class GetModel(Base):
                     else:
                         time_now = time.perf_counter() - st_worker
                         sent_value = signal_to_send[k]
-
                         value = values[idx] * self.ard_vpb
-                        data_queue.put((time_now, sent_value, value))
-                    
+                        buffer.append_sample(time_now, {"inp": sent_value, "out": value})
                         num_cycles_performed += 1
 
                 except (ValueError, UnicodeDecodeError):
@@ -301,15 +292,13 @@ class GetModel(Base):
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
         finally:
-            if hasattr(self, 'ser') and self.ser.is_open:
+            if hasattr(self, "ser") and self.ser.is_open:
                 try:
                     stop_msg = f"{pin_num}:0\n"
                     self.ser.write(stop_msg.encode())
-                except:
+                except Exception:
                     pass
                 self.ser.close()
-            data_queue.put(None)
-            # PROTECTION: Only calculates the time if the acquisition has actually started.
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:
@@ -319,16 +308,14 @@ class GetModel(Base):
                         f"Total time: {total_acquisition_duration:.5f}s | "
                         f"Cycles processed: {num_cycles_performed} | "
                         f"Avg per cycle: {avg:.5f}s"
-                    )       
+                    )
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
 
-    def _acquisition_worker_nidaq(self, data_queue, signal_to_send):
+    def _acquisition_worker_nidaq(self, buffer, stop_event, signal_to_send):
         """Worker to send signal and acquire data with NI-DAQ."""
-        self.plot_ready_event.wait()
-
         task_ao = None
         task_ai = None
         st_worker = None
@@ -337,34 +324,28 @@ class GetModel(Base):
         try:
             task_ao = nidaqmx.Task()
             task_ai = nidaqmx.Task()
-            
+
             ao_str = f"{self.device}/{self.ao_channels[0]}"
             ai_str = f"{self.device}/{self.channels[0]}"
 
-            task_ao.ao_channels.add_ao_voltage_chan(ao_str, min_val=self.ao_min, max_val=self.ao_max) 
-            task_ai.ai_channels.add_ai_voltage_chan(ai_str, terminal_config=self.terminal) 
-            
-            # Zero the output before starting
-            task_ao.write(self.ao_min)
+            task_ao.ao_channels.add_ao_voltage_chan(ao_str, min_val=self.ao_min, max_val=self.ao_max)
+            task_ai.ai_channels.add_ai_voltage_chan(ai_str, terminal_config=self.terminal)
 
-            # Start the clock AFTER hardware setup
+            task_ao.write(self.ao_min)
             st_worker = time.perf_counter()
 
             for k in range(self.cycles):
-                if not self.acquisition_running:
+                if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                # Send signal and read response
                 sent_value = signal_to_send[k]
                 task_ao.write(sent_value)
                 read_value = task_ai.read()
-                
-                time_now = time.perf_counter() - st_worker
 
-                data_queue.put((time_now, sent_value, read_value)) 
+                time_now = time.perf_counter() - st_worker
+                buffer.append_sample(time_now, {"inp": sent_value, "out": read_value})
 
                 num_cycles_performed += 1
-                # Wait to maintain the sampling period
                 wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
 
                 if wait_time > 0:
@@ -374,7 +355,6 @@ class GetModel(Base):
         except Exception as err:
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
-            # Ensure tasks are safely closed
             if task_ao is not None:
                 try:
                     task_ao.write(float(np.clip(0.0, self.ao_min, self.ao_max)))
@@ -390,8 +370,6 @@ class GetModel(Base):
                 except Exception:
                     pass
 
-            data_queue.put(None) # Signal the end of acquisition
-            # PROTECTION: Only calculates the time if the acquisition has actually started.
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:
@@ -401,7 +379,7 @@ class GetModel(Base):
                         f"Total time: {total_acquisition_duration:.5f}s | "
                         f"Cycles processed: {num_cycles_performed} | "
                         f"Avg per cycle: {avg:.5f}s"
-                    )       
+                    )
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
@@ -409,87 +387,69 @@ class GetModel(Base):
 
     def _orchestrate_acquisition(self, worker_target, worker_args):
         """General-purpose orchestrator for data acquisition and plotting."""
-        
-        self.time_var = [] 
-        self.inp_read = [] 
-        self.out_read = [] 
+        self.time_var = []
+        self.inp_read = []
+        self.out_read = []
 
-        data_queue = queue.Queue()
         self.acquisition_running = True
         self.plot_closed_by_user = False
-        self.plot_ready_event.clear()
 
-        print ("\n[PYDAQ] Starting Get Model...")
-        acquisition_thread = threading.Thread(
-            target=worker_target,
-            args=(data_queue, *worker_args),
-            daemon=True
-        )
-        acquisition_thread.start()
+        print("\n[PYDAQ] Starting Get Model...")
+        capacity = max(64, min((self.cycles or 64) + 16, 16384))
+        buffer = GrowableChannelBuffer(["inp", "out"], initial_capacity=capacity)
 
-        if self.plot_mode == 'realtime':
+        if self.plot_mode == "realtime":
             self._start_updatable_plot(title_str=self.title)
             self._connect_plot_close(self._on_plot_close)
-            time.sleep(0.5)
-            self.plot_ready_event.set()
-        else:
-            self.plot_ready_event.set()
-        
-        plot_update_interval = max(self.ts * 0.9, 0.05)
-            
-        last_plot_update_time = time.perf_counter()
 
-        while not self.plot_closed_by_user and (self.acquisition_running or not data_queue.empty()):
-            try:
-                item = data_queue.get(timeout=0.01)
-                if item is None:
-                    break # Worker has finished
-                
-                timestamp, input_val, output_val = item 
-                self.time_var.append(timestamp) 
-                self.inp_read.append(input_val) 
-                self.out_read.append(output_val) 
+        is_arduino = "Arduino" in (self.title or "")
 
-                now = time.perf_counter()
-                if self.plot_mode == 'realtime' and (now - last_plot_update_time >= plot_update_interval or not self.acquisition_running):
-                    # Apply alignment only for Arduino acquisitions
-                    if 'Arduino' in self.title:
-                        aligned_time = self.time_var[:-1]
-                        aligned_out = self.out_read[1:]
-                        aligned_in = self.inp_read[:-1]
+        def _on_plot(t_arr, d_map):
+            if is_arduino and t_arr.size >= 2:
+                aligned_time = t_arr[:-1]
+                aligned_out = d_map["out"][1:]
+                aligned_in = d_map["inp"][:-1]
+            else:
+                aligned_time = t_arr
+                aligned_out = d_map["out"]
+                aligned_in = d_map["inp"]
+            self._update_plot(
+                aligned_time,
+                aligned_out,
+                y2_values=aligned_in,
+                y1_label="Output",
+                y2_label="Input",
+            )
 
-                        self._update_plot(       
-                            aligned_time,
-                            aligned_out,
-                            y2_values=aligned_in,
-                            y1_label="Output",
-                            y2_label="Input"
-                        )
-                    else:
-                        aligned_time = self.time_var
-                        aligned_out = self.out_read
-                        aligned_in = self.inp_read
+        def _pump_events():
+            if self.fig is not None:
+                self.fig.process_events()
 
-                        self._update_plot(       
-                            aligned_time,
-                            aligned_out,
-                            y2_values=aligned_in,
-                            y1_label="Output",
-                            y2_label="Input"
-                        )
-                    last_plot_update_time = now
-            except queue.Empty:
-                if not acquisition_thread.is_alive() and data_queue.empty():
-                    break
-                continue
-        
-        acquisition_thread.join()
+        session = AcquisitionSession(
+            worker_fn=lambda buf, stop_ev: worker_target(buf, stop_ev, *worker_args),
+            plot_mode=self.plot_mode,
+            on_plot=_on_plot if self.plot_mode == "realtime" else None,
+            process_events=_pump_events if self.plot_mode == "realtime" else None,
+            plot_interval_s=max(min(self.ts * 0.9, 0.1), 0.033),
+        )
+        self._session = session
+        try:
+            session.run(buffer)
+        finally:
+            self._session = None
+            self.acquisition_running = False
+
+        self.time_var, d_lists = buffer.to_lists()
+        self.inp_read = d_lists["inp"]
+        self.out_read = d_lists["out"]
 
     def _on_plot_close(self, event):
-        """Event handler for Matplotlib figure closure."""
+        """Event handler for plot window closure."""
         print("\n[PYDAQ] Plot window closed by user. Initiating shutdown...")
         self.acquisition_running = False
         self.plot_closed_by_user = True
+        if self._session is not None:
+            self._session.request_stop()
 
     def get_model_arduino(self):
 
