@@ -16,6 +16,11 @@ CHANGES
 - Raised minimum Python version to 3.10 (`>=3.10`) and pruned unused dependencies.
 - Resolved 80+ bugs across acquisition, identification, PID, LQR, DDC, digital filters, and GUI dialogs, including UART pin protection (`D0`/`D1`) and PWM clamping.
 - Expanded `examples/` to 23 didactic Jupyter notebooks (6 offline simulation + 16 hardware + GUI) with automated CI verification (800+ tests across Linux and Windows).
+- New Arduino firmware and serial protocol (500000 baud, binary frames timed by the board). The firmware must be uploaded again: boards with the v0.0.7 firmware are no longer recognized.
+- Hardware-timed acquisition and signal generation on NI-DAQ, with software timing for devices without an output clock (e.g. USB-6008).
+- Lost Arduino samples are reported and no longer shift `time.dat`.
+- Benchmarking reports separate limits for open loop (acquisition) and closed loop (control).
+- NI-DAQ outputs return to 0 V after Send Data, Step Response and Get Model, with a warning if that fails.
 - Updated documentation, publications (JOSS 2023, SBAI 2025, CBA 2026), and automated GitHub Pages deployment on `main`.
 
 v0.0.7 - v0.0.7.1
