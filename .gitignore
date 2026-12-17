@@ -153,3 +153,8 @@ features.txt
 run.py
 # Documentation environment
 .venv-docs/
+
+# Packaged desktop binaries
+*.AppImage
+*.exe
+*.AppDir/

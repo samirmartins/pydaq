@@ -1,0 +1,83 @@
+name: release-binaries
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: pydaq-linux-x86_64
+            pattern: dist/PYDAQ-*-linux-*.AppImage
+          - os: windows-latest
+            artifact: pydaq-windows-x86_64
+            pattern: dist/PYDAQ-*-windows-*.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            pydaq
+            scripts
+            pyproject.toml
+            LICENSE
+            README.md
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install Qt system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+
+      - name: Install PYDAQ and PyInstaller
+        run: pip install . pyinstaller
+
+      - name: Build desktop binary
+        run: python scripts/build_app.py
+
+      - name: Verify binary output
+        shell: python
+        run: |
+          from pathlib import Path
+
+          files = list(Path(".").glob("${{ matrix.pattern }}"))
+          assert len(files) == 1, f"Expected 1 binary matching ${{ matrix.pattern }}, found {files}"
+          size_mb = files[0].stat().st_size / (1024 * 1024)
+          print(f"Verified {files[0]} ({size_mb:.1f} MB)")
+          assert size_mb > 5.0, "Binary unexpectedly small"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.pattern }}
+          if-no-files-found: error
+
+  attach-to-release:
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-assets
+          merge-multiple: true
+
+      - name: Upload binaries to published GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" dist-assets/* --clobber --repo "${{ github.repository }}"
