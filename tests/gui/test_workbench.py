@@ -229,3 +229,31 @@ def test_invalid_save_folder_has_actionable_feedback(desk):
     assert not desk.actions.isEnabled()
     desk.form.no_save_radio.click()
     assert desk.actions.isEnabled()
+
+
+def test_ddc_refresh_clears_disconnected_port(desk, monkeypatch):
+    from pydaq.guis import data_driven_control_arduino_widget as ddc
+
+    desk.buttons.button(6).click()
+    combo = desk.form.comboBox_arduino
+    assert combo.currentData()
+    monkeypatch.setattr(ddc, "list_serial_ports",
+                        lambda: [SimpleNamespace(device="COM20", description="Uno")])
+    desk.form.reload_devices.click()
+    assert combo.currentIndex() == -1
+    assert not desk.actions.isEnabled()
+
+
+def test_active_run_prevents_close_and_reentry(desk, qtbot):
+    desk.family.setCurrentIndex(1)
+    calls = []
+
+    def run():
+        calls.append("running")
+        desk.execute(run)
+        assert not desk.window.close()
+        assert desk.window.isVisible()
+
+    desk.execute(run)
+    assert calls == ["running"]
+    assert desk.window.close()
