@@ -1,8 +1,11 @@
+import sys
 import webbrowser
+from types import SimpleNamespace
 
 import pytest
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 
+import pydaq
 from pydaq import pydaq_global
 
 
@@ -45,7 +48,8 @@ def test_missing_driver_warning_shows_once(window, monkeypatch, errors, driver, 
     assert len(errors) == warnings
 
 
-def test_last_acquisition_is_returned_to_the_caller(monkeypatch):
+@pytest.mark.parametrize("entry", ["legacy", "python", "terminal"])
+def test_launcher_returns_data_only_to_python_callers(entry, monkeypatch):
     result = object()
 
     def run_and_close(*args):
@@ -56,7 +60,61 @@ def test_last_acquisition_is_returned_to_the_caller(monkeypatch):
         return 0
 
     monkeypatch.setattr(QtWidgets.QApplication, "exec", run_and_close)
-    assert pydaq_global.PydaqGui() is result
+    if entry == "terminal":
+        assert pydaq._main() is None
+    else:
+        launch = pydaq_global.PydaqGui if entry == "legacy" else pydaq.gui
+        assert launch() is result
+
+
+@pytest.mark.parametrize("host", ["qt", "ipython"])
+def test_hosted_gui_reuses_the_running_loop_and_window(host, qapp, monkeypatch):
+    def nested_loop(*args):
+        pytest.fail("The host already runs the Qt event loop")
+
+    monkeypatch.setattr(QtWidgets.QApplication, "exec", nested_loop)
+    if host == "ipython":
+        shell = SimpleNamespace(active_eventloop="qt6")
+        monkeypatch.setitem(sys.modules, "IPython", SimpleNamespace(get_ipython=lambda: shell))
+        window = pydaq.gui()
+    else:
+        loop = QtCore.QEventLoop()
+        windows = []
+
+        def launch():
+            try:
+                windows.append(pydaq.gui())
+            finally:
+                loop.quit()
+
+        QtCore.QTimer.singleShot(0, launch)
+        loop.exec()
+        window = windows[0]
+
+    assert window.isVisible()
+    assert pydaq.gui() is window
+    assert qapp._pydaq_window
+    window.close()
+    assert not qapp._pydaq_window
+
+
+def test_foreign_qt_binding_launches_in_a_separate_process(monkeypatch):
+    import os
+    import subprocess
+
+    def launch(command, *, env):
+        assert command[0] == sys.executable
+        assert env["MPLBACKEND"] == "Agg"
+        assert env["QT_API"] == "pyside6"
+        return process
+
+    process = object()
+    monkeypatch.setitem(sys.modules, "PyQt5.QtCore", SimpleNamespace())
+    monkeypatch.setenv("MPLBACKEND", "module://matplotlib_inline.backend_inline")
+    monkeypatch.setenv("QT_API", "pyqt5")
+    monkeypatch.setattr(subprocess, "Popen", launch)
+    assert pydaq.gui() is process
+    assert os.environ["QT_API"] == "pyqt5"
 
 
 def test_each_experiment_returns_to_main_window(window):

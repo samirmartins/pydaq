@@ -498,14 +498,14 @@ def _show_window_blocking(win: QtWidgets.QMainWindow) -> None:
     app = QtWidgets.QApplication.instance()
     if app is not None:
         app.processEvents()
-    if _is_jupyter_notebook() and not getattr(app, "_pydaq_gui_active", False):
+    if _is_jupyter_notebook() and not getattr(app, "_pydaq_window", None):
         _display_in_jupyter(win)
         return
     if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
         return
     if app is None or QtCore.QAbstractEventDispatcher.instance() is None:
         return
-    if not getattr(app, "_pydaq_gui_active", False) and not getattr(win, "_is_closed", False):
+    if not getattr(app, "_pydaq_window", None) and not getattr(win, "_is_closed", False):
         loop = QtCore.QEventLoop()
         if hasattr(win, "closed"):
             win.closed.connect(loop.quit)
