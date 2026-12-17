@@ -235,8 +235,14 @@ static void handleCommand(char *cmd) {
     Serial.println(F(",UNO"));
 #elif defined(ARDUINO_AVR_NANO)
     Serial.println(F(",NANO"));
+#elif defined(ARDUINO_AVR_MEGA2560)
+    Serial.println(F(",MEGA2560"));
+#elif defined(ARDUINO_AVR_MEGA)
+    Serial.println(F(",MEGA1280"));
+#elif defined(ARDUINO_AVR_LEONARDO)
+    Serial.println(F(",LEONARDO"));
 #else
-    Serial.println(F(",MEGA"));
+    Serial.println(F(",UNKNOWN"));
 #endif
     return;
   }

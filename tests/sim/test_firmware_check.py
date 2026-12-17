@@ -379,3 +379,9 @@ def test_old_board_cannot_supply_measurement_time(arduino):
     with pytest.raises(RuntimeError, match="PYDAQ3"):
         negotiate_timing(arduino, [0])
     assert not any(m.startswith("S:") for m in arduino.sent)
+
+
+def test_timing_reply_identifies_the_supported_avr_targets():
+    sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text()
+    for board in ["UNO", "NANO", "MEGA2560", "MEGA1280", "LEONARDO"]:
+        assert f'F(",{board}")' in sketch
