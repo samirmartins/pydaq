@@ -165,6 +165,9 @@ class LQRControl(Base):
         target = start + (k + 1) * self.ts
         if target > time.perf_counter():
             precise_sleep_until(target, stop_event=stop_event)
+        elif self.timing:
+            self.timing.overruns += 1
+            warnings.warn("[PYDAQ] Host missed an LQR deadline. Check the measured cycle intervals.")
         else:
             warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
 
@@ -256,6 +259,7 @@ class LQRControl(Base):
                     # CSV Multichannel write
                     msg = "W:" + ",".join(msg_parts) + "\n"
                     self.ser.write(msg.encode())
+                    parser.commands_sent += 1
 
                     # Package data dynamically mapping channel names
                     sample = {}

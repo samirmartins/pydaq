@@ -80,7 +80,8 @@ def test_slow_hardware_is_reported(experiment, monkeypatch, arduino, nidaq, cloc
         fakes._real_sleep(0.02)  # leaves the consumer waiting on an empty queue
 
     intercept(monkeypatch, board, kind, arduino, stall)
-    with pytest.warns(UserWarning, match="CANNOT trust"):
+    message = "Host" if board == "arduino" and kind != "send" else "CANNOT trust"
+    with pytest.warns(UserWarning, match=message):
         run()
     assert count() == 5
 

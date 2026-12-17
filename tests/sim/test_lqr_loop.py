@@ -221,3 +221,13 @@ def test_simulation_is_saved_before_the_final_plot(monkeypatch, lqr, tmp_path):
     monkeypatch.setattr(control, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
     control.simulate_lqr()
     assert saved == [True]
+
+
+def test_lqr_tracks_confirmed_outputs_separately(lqr, tmp_path):
+    import json
+    control = lqr("arduino")
+    run(control, "arduino")
+    meta = json.loads((tmp_path / "timing.json").read_text())
+    assert meta["commands_sent"] == 51
+    assert meta["commands_confirmed"] == 50  # the final write has no next poll
+    assert meta["round_trip_us"]["p99"] >= 0

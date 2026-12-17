@@ -151,3 +151,24 @@ def test_output_and_confirmed_input_clocks(kind, arduino, clock, tmp_path, monke
     run()
     assert np.loadtxt(tmp_path / "time.dat")[0] == .100008
     assert np.loadtxt(tmp_path / "input_time.dat")[0] == .0001
+
+
+def test_step_keeps_actuation_across_lost_transition(arduino, clock, tmp_path, monkeypatch):
+    follow_input(arduino, monkeypatch)
+    obj, run, _ = experiment("step", "arduino")
+    obj.path, obj.save = str(tmp_path), True
+    arduino.lost = range(20, 30)
+    with pytest.warns(UserWarning, match="dropped"):
+        run()
+    assert np.loadtxt(tmp_path / "time.dat")[19] == 3
+    assert np.loadtxt(tmp_path / "input_time.dat")[19] == 2.5001
+    assert np.loadtxt(tmp_path / "input.dat")[19] == 5
+    assert np.loadtxt(tmp_path / "output.dat")[19] == 5
+
+
+def test_step_exports_applied_duty_instead_of_unreachable_command(arduino, clock, tmp_path, monkeypatch):
+    follow_input(arduino, monkeypatch)
+    obj, run, _ = experiment("step", "arduino")
+    obj.path, obj.save, obj.step_min, obj.step_max = str(tmp_path), True, -1, 8
+    run()
+    np.testing.assert_array_equal(np.unique(np.loadtxt(tmp_path / "input.dat")), [0, 5])
