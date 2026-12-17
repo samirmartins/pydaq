@@ -7,6 +7,7 @@ compatible with headless/offscreen CI environments.
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from typing import Callable, Mapping, Sequence
@@ -66,6 +67,43 @@ _STYLE = {
     "title": "#16325F",
     "grid": "#BFCDD7",
 }
+
+
+class _ReadableAxis(pg.AxisItem):
+    """Left axis that widens its tick step so short panels keep at least two numbers apart."""
+
+    MIN_PIXELS = 20
+    EDGE_PIXELS = 8  # pyqtgraph hides numbers that would cross the ends of the axis
+
+    def tickSpacing(self, minVal, maxVal, size):
+        levels = super().tickSpacing(minVal, maxVal, size)
+        low, high = sorted((minVal, maxVal))
+        if not levels or not size or high == low:
+            return levels
+        needed = self.MIN_PIXELS * (high - low) / size
+        edge = self.EDGE_PIXELS * (high - low) / size
+
+        def shown(step, offset):
+            return math.floor((high - edge - offset) / step) - math.ceil((low + edge - offset) / step) + 1
+
+        if levels[0][0] >= needed and shown(*levels[0]) >= 2:
+            return levels
+        power = 10 ** math.floor(math.log10(levels[0][0]))
+        best = None  # the widest step that still shows two numbers, if none reaches the spacing
+        for step in (s * power for s in (1, 2, 2.5, 5, 10, 20, 25, 50, 100)):
+            if step < levels[0][0]:
+                continue
+            for offset in (0, step / 2):  # round values first, then halfway values such as -2.5 and 2.5
+                if shown(step, offset) >= 2:
+                    if step >= needed:
+                        return [(step, offset)]
+                    best = [(step, offset)]
+                    break
+        return best or levels
+
+    def tickStrings(self, values, scale, spacing):
+        # Halfway ticks need one more decimal than the step suggests (2.5 with a step of 5).
+        return [f"{round(value * scale, 9):.10g}" for value in values]
 
 
 def _style_axes(plot_item, style):
@@ -140,7 +178,8 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         legend = pg.LegendItem(labelTextColor=fg, colCount=3, verSpacing=0)
         self.ci.addItem(legend, row=self._row_count, col=0)
         self._row_count += 1
-        plot_item = self.addPlot(row=self._row_count, col=0)
+        plot_item = self.addPlot(row=self._row_count, col=0, axisItems={"left": _ReadableAxis("left")})
+        plot_item.getAxis("left").setWidth(64)  # aligned panels, room for numbers and the label
         self._row_count += 1
 
         if title:

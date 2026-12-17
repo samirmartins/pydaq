@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PySide6 import QtGui
 
 from PySide6 import QtWidgets
 
@@ -360,3 +361,33 @@ def test_benchmark_error_bars_match_the_measurement(qtbot, monkeypatch):
     items = win.plot_widget.panel("main").items
     bars = next(item for item in items if isinstance(item, pg.ErrorBarItem))
     assert bars.opts["pen"] == win.plot_widget.curve("avg").opts["pen"]
+
+
+def test_short_panels_keep_y_ticks_readable_and_aligned(qtbot):
+    window = RealtimePlotWindow(size=(1000, 600))
+    qtbot.addWidget(window)
+    t = np.linspace(0, 1000, 5000)
+    for index in range(4):
+        name = f"p{index}"
+        window.plot_widget.add_panel(name, ylabel="Voltage (V)", xlabel="Time (s)", link_x_to="p0" if index else None)
+        window.plot_widget.add_curve(name, name)
+        window.plot_widget.curve(name).setData(t, 4.5 * np.sin(t * (index + 1)))
+    window.show()
+    qtbot.waitExposed(window)
+    qtbot.waitUntil(lambda: window.plot_widget.panel("p3").vb.viewRange()[1][1] > 4)
+    widths = set()
+    image = QtGui.QImage(10, 10, QtGui.QImage.Format_ARGB32)
+    for index in range(4):
+        axis = window.plot_widget.panel(f"p{index}").getAxis("left")
+        painter = QtGui.QPainter(image)
+        specs = axis.generateDrawSpecs(painter)[2]
+        painter.end()
+        labels = sorted(rect.center().y() for rect, _, _ in specs)
+        low, high = axis.range
+        for rect, _, text in specs:  # each number sits at its own value
+            value = high - (rect.center().y() - axis.geometry().top()) * (high - low) / axis.height()
+            assert abs(float(text) - value) < (high - low) / axis.height() * 3, (text, value)
+        assert len(labels) >= 2, (index, axis.height())
+        assert min(b - a for a, b in zip(labels, labels[1:])) >= 18, (index, labels)
+        widths.add(axis.width())
+    assert len(widths) == 1
