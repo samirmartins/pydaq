@@ -6,7 +6,6 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 from pydaq.utils.arduino_protocol import (
-    BinaryFrameParser,
     OutputSchedule,
     encode_start_stream,
     encode_stop,
@@ -262,17 +261,17 @@ class GetModel(Base):
             fs = 1.0 / self.ts
             period_us = stream_period_us(self.ts, 1)
             idx = int(self.channels[0].replace("A", ""))
-            frame_len = 8  # 1 channel binary frame
-            parser = BinaryFrameParser(
+            parser = self._board_time(self.channels[:1], period_us,
                 vref=self.ard_ai_max - self.ard_ai_min,
                 adc_max=(2**self.arduino_ai_bits) - 1,
             )
 
-            self.ser.write(encode_stop())
+            frame_len = parser.size
             self.ser.reset_input_buffer()
             u_arr = np.asarray(signal_to_send, dtype=np.float64)
             duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
             changes = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
+            transitions = set(changes)
             schedule = OutputSchedule((k, {pin_num: int(duty_arr[k])}) for k in changes)
             self.ser.write(schedule.next_commands(0))
             self.ser.write(encode_start_stream(period_us, [idx]))
@@ -291,6 +290,7 @@ class GetModel(Base):
                 raw = self.ser.read(want_bytes)
                 if not raw:
                     empty_reads += 1
+                    parser.timeouts += 1
                     if empty_reads >= 5:
                         warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
                         break
@@ -311,7 +311,7 @@ class GetModel(Base):
                 frames = [f for f in frames if f[0] < self.cycles]
                 samples = np.array([f[0] for f in frames], dtype=int)
                 out_chunk = np.array([f[1][idx] for f in frames], dtype=np.float64)
-                buffer.append_chunk(samples * (period_us * 1e-6), {"inp": u_arr[samples], "out": out_chunk})
+                buffer.append_chunk(self.timing.excitation(frames, u_arr, transitions), {"inp": u_arr[samples], "out": out_chunk})
                 num_cycles_performed = min(last + 1, self.cycles)
                 self.ser.write(schedule.next_commands(num_cycles_performed))
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
@@ -457,13 +457,16 @@ class GetModel(Base):
             self._start_updatable_plot(title_str=self.title)
             self._connect_plot_close(self._on_plot_close)
 
-        is_arduino = "Arduino" in (self.title or "")
+        self.timing = None
+        is_arduino = worker_target == self._acquisition_worker_arduino
 
         def _on_plot(t_arr, d_map):
-            if is_arduino and t_arr.size >= 2:
-                aligned_time = t_arr[:-1]
+            if is_arduino:
+                if t_arr.size < 2:
+                    return
+                aligned_time = t_arr[1:]
                 aligned_out = d_map["out"][1:]
-                aligned_in = d_map["inp"][:-1]
+                aligned_in, _ = self.timing.pairs(len(t_arr))
             else:
                 aligned_time = t_arr
                 aligned_out = d_map["out"]
@@ -520,7 +523,7 @@ class GetModel(Base):
         stream_period_us(self.ts, 1)
 
         self._check_path()
-        self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
+        self.cycles = int(np.floor(self.session_duration * 1e6 / round(self.ts * 1e6))) + 1
 
         signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
         signal_finale = signal_generator.prbs_final(
@@ -544,13 +547,12 @@ class GetModel(Base):
             self.identification_error = "no data was collected"
             return
 
-        if self.save:  # Adjusting data, since no last data is acquired by arduino
-            print("\n[PYDAQ] Saving data ...")
-            # Saving time_var and data
-            sliced_time_var = self.time_var[:-1]
-            sliced_input = self.inp_read[:-1]
-            sliced_output = self.out_read[1:]
-
+        sliced_input, stamps = self.timing.pairs(len(self.time_var))
+        sliced_time_var = self.time_var[1:]
+        sliced_output = self.out_read[1:]
+        if self.save:
+            self.timing.save(self.path)
+            self._save_data(stamps, "input_time.dat")
             self._save_data(sliced_time_var, "time.dat")
             self._save_data(sliced_input, "input.dat")
             self._save_data(sliced_output, "output.dat")
@@ -560,9 +562,9 @@ class GetModel(Base):
         if self.plot_mode == 'end' and len(self.time_var) > 0:
             self._start_updatable_plot(title_str=self.title)
             
-            aligned_time = self.time_var[:-1]
+            aligned_time = sliced_time_var
             aligned_out = self.out_read[1:]
-            aligned_in = self.inp_read[:-1]
+            aligned_in = sliced_input
 
             self._update_plot(
                 aligned_time,
@@ -573,7 +575,11 @@ class GetModel(Base):
             )
             self._show_final_plot()
 
-        self._try_identify(self.inp_read[:-1], self.out_read[1:])
+        if not self.timing.valid:
+            self.identification_error = "Irregular Arduino sampling or unconfirmed excitation. Identification skipped."
+            warnings.warn(self.identification_error)
+            return
+        self._try_identify(sliced_input, sliced_output)
 
     def _try_identify(self, inp, out):
         """Identify the model; a failure is reported, since the data was already collected and saved."""
@@ -591,7 +597,8 @@ class GetModel(Base):
         self.n_terms = None
 
         # adapts the time at which data starts to be saved to obtain the model
-        time_save = int(self.start_save_time / self.ts)
+        time_save = (np.searchsorted(self.time_var[1:], self.start_save_time)
+                     if getattr(self, "timing", None) else int(self.start_save_time / self.ts))
 
         print(f"\n[PYDAQ] Identifying model...")
         data_x = np.array(inp)

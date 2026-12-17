@@ -142,7 +142,7 @@ def test_transport_delay_is_not_a_timing_error(arduino, nidaq, clock, monkeypatc
     assert state["samples"] == 201 and not [w for w in caught if "CANNOT trust" in str(w.message)]
 
 
-@pytest.mark.parametrize("kind", ["step"])
+@pytest.mark.parametrize("kind", ["step", "model"])
 def test_output_and_confirmed_input_clocks(kind, arduino, clock, tmp_path, monkeypatch):
     follow_input(arduino, monkeypatch)
     obj, run, _ = experiment(kind, "arduino")
