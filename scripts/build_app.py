@@ -66,7 +66,8 @@ def write_launcher(build_dir: Path) -> Path:
         '"""PyInstaller entry point for the PYDAQ desktop application."""\n'
         "import os\n\n"
         'os.environ["QT_API"] = "pyside6"\n'
-        'os.environ["PYQTGRAPH_QT_LIB"] = "PySide6"\n\n'
+        'os.environ["PYQTGRAPH_QT_LIB"] = "PySide6"\n'
+        'os.environ["MPLBACKEND"] = "Agg"\n\n'
         "from pydaq.pydaq_global import PydaqGui\n\n"
         'if __name__ == "__main__":\n'
         "    PydaqGui()\n",
@@ -125,6 +126,10 @@ def build_pyinstaller_args(
         "pydaq",
         "--collect-submodules",
         "nidaqmx",
+        "--collect-submodules",
+        "sysidentpy",
+        "--collect-submodules",
+        "pyncbt",
         "--hidden-import",
         "serial.tools.list_ports",
         "--exclude-module",
@@ -133,8 +138,6 @@ def build_pyinstaller_args(
         "PyQt6",
         "--exclude-module",
         "PySide2",
-        "--exclude-module",
-        "matplotlib",
         "--exclude-module",
         "tkinter",
     ]
@@ -179,6 +182,7 @@ def build_appdir(
         'HERE="$(dirname "$(readlink -f "${0}")")"\n'
         'export QT_API="pyside6"\n'
         'export PYQTGRAPH_QT_LIB="PySide6"\n'
+        'export MPLBACKEND="Agg"\n'
         'exec "$HERE/usr/bin/pydaq" "$@"\n',
         encoding="utf-8",
     )
