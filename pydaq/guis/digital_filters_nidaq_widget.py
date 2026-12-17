@@ -153,5 +153,5 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
             
     
     def design_iir(self, text):
-        self.rs.setDisabled(text == 'Chebyshev Type I')
-        self.rp.setDisabled(text == 'Chebyshev Type II')
+        self.rs.setDisabled(text in ('Chebyshev Type I', 'Butterworth'))
+        self.rp.setDisabled(text in ('Chebyshev Type II', 'Butterworth'))
