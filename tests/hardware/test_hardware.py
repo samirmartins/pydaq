@@ -5,12 +5,15 @@ Loopback wiring: Arduino D9 -> RC filter -> A0; NI-DAQ ao0 -> ai0.
 """
 
 import os
+import warnings
 
+import numpy as np
 import pytest
 from nidaqmx.constants import TerminalConfiguration
 
 from pydaq.get_data import GetData
 from pydaq.guis.realtime_plot import close_all_plot_windows
+from pydaq.pid_control import PIDControl
 from pydaq.send_data import SendData
 from pydaq.step_response import StepResponse
 from pydaq.utils.base import Base
@@ -44,6 +47,18 @@ def test_nidaq_info(cls):
     assert obj.device_names and obj.device_categories and obj.device_type
 
 
+def _no_warnings(run):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        return run()
+
+
+def _acquire(board, ts, duration, **options):
+    data = GetData(ts=ts, session_duration=duration, plot_mode="no", save=False, **options)
+    _no_warnings(getattr(data, f"get_data_{board}"))
+    return data.data[data.channels[0]], data.time_var[data.channels[0]]
+
+
 def _step_to_5v(board, tmp_path, **channels):
     step = StepResponse(step_time=0, step_max=5, ts=0.1, session_duration=2, **channels)
     step.path = str(tmp_path)
@@ -59,3 +74,50 @@ def test_arduino_loopback(tmp_path):
 def test_nidaq_loopback(tmp_path):
     out = _step_to_5v("nidaq", tmp_path, device=DEVICE, terminal="RSE")
     assert out == pytest.approx(5, abs=0.25)
+
+
+def test_arduino_streams_at_1_khz_without_losses():
+    values, times = _acquire("arduino", 0.001, 2, com=COM, channels=["A0"])
+    assert len(values) == 2001
+    np.testing.assert_allclose(times, np.arange(2001) * 0.001, atol=1e-9)
+
+
+def test_arduino_falling_step(tmp_path):
+    step = StepResponse(
+        com=COM, ao_channels=["D9"], ai_channels=["A0"], step_min=5, step_max=0, step_time=1, ts=0.02,
+        session_duration=2, plot_mode="no", save=False,
+    )
+    step.step_response_arduino()
+    assert step.output["A0"][40] == pytest.approx(5, abs=0.25)
+    assert step.output["A0"][-1] == pytest.approx(0, abs=0.25)
+
+
+def test_arduino_pid_reads_and_writes():
+    pid = PIDControl(Kp=0.5, Ki=5, Kd=0, setpoint=2.5, period=0.05)
+    pid.channels, pid.ao_channels, pid.com_port = ["A0"], ["D9"], COM
+    assert pid.pid_control_arduino()
+    try:
+        _no_warnings(lambda: [pid.update_plot_arduino() for _ in range(200)])
+        assert pid.feedback_value == pytest.approx(2.5, abs=0.25)
+    finally:
+        pid.ser.write(b"0\n")
+        pid.ser.close()
+
+
+def test_nidaq_acquires_at_10_khz():
+    values, _ = _acquire("nidaq", 0.0001, 1, device=DEVICE, terminal="RSE", channels=["ai0"])
+    assert len(values) == 10001
+
+
+def test_nidaq_output_returns_to_zero(tmp_path):
+    """Run with a USB-6008 and with a device whose outputs are hardware-timed."""
+    _step_to_5v("nidaq", tmp_path, device=DEVICE, terminal="RSE")
+    values, _ = _acquire("nidaq", 0.01, 0.5, device=DEVICE, terminal="RSE", channels=["ai0"])
+    assert values[-1] == pytest.approx(0, abs=0.1)
+
+
+def test_nidaq_sends_the_whole_signal():
+    sender = SendData(data=np.full(200, 3.0), device=DEVICE, channels=["ao0"], ts=0.005, plot_mode="no")
+    sender.send_data_nidaq()
+    assert len(sender.sent_data_history["ao0"]) == 200
+
