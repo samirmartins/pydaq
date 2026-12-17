@@ -121,3 +121,15 @@ def test_firmware_widget_timer_parent_and_close_event_guards_running_worker(widg
     ev_idle = QCloseEvent()
     widget.closeEvent(ev_idle)
     assert ev_idle.isAccepted() and not widget.smooth_timer.isActive()
+
+
+def test_workbench_replacement_port_needs_confirmation(widget, monkeypatch):
+    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
+    replacement = SimpleNamespace(device="COM9", description="Uno")
+    monkeypatch.setattr("pydaq.guis.gui_helpers.list_serial_ports", lambda: [replacement])
+    for _ in range(2):
+        widget.reload_devices.click()
+        assert widget.device_combo.currentData() == "COM9"
+        assert not widget.upload_button.isEnabled()
+    widget.device_combo.activated.emit(0)
+    assert widget.upload_button.isEnabled()
