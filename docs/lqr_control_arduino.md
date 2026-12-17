@@ -45,7 +45,7 @@ Select **LQR Control** in the left rail, choose **Arduino** in the device family
 ![LQR Control Arduino — interface preview](img/lqr_control_arduino_gui.png)
 
 - **Operating mode**: hardware or **Simulation**, plus the input channels and PWM output pins.
-- **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq).
+- **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq). The editor keeps **Apply matrices** disabled while Q is not symmetric positive semidefinite, R is not positive definite, or no LQR gain exists for (A, B).
 - **Plot and recording**: plots and the folder for saved data.
 
 The footer button reads **Start hardware** or **Start simulation**.
