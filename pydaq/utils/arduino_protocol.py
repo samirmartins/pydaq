@@ -186,7 +186,11 @@ class BinaryFrameParser:
         self.last_seq = None
 
     def feed(self, chunk: bytes | bytearray | memoryview) -> list[tuple[int, dict[int, float]]]:
-        """Feed raw serial bytes and return all complete, valid ``(seq, {ch: volts})`` frames."""
+        """Feed raw serial bytes and return all complete, valid ``(seq, {ch: volts})`` frames.
+
+        ``seq`` is the 16-bit counter of the board extended to keep growing after
+        65535, so ``seq * ts`` is the time of the sample even if frames are lost.
+        """
         if chunk:
             self._buf.extend(chunk)
 
@@ -237,6 +241,7 @@ class BinaryFrameParser:
                 delta = (seq - self.last_seq) & 0xFFFF
                 if delta > 1:
                     self.dropped_frames += delta - 1
+                seq = self.last_seq + delta
             self.last_seq = seq
             self.frames_received += 1
 

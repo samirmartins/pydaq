@@ -174,6 +174,13 @@ class Base:
                 "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
             )
 
+    @staticmethod
+    def _warn_dropped_frames(parser):
+        if parser.dropped_frames > 0:
+            warnings.warn(
+                f"[PYDAQ] {parser.dropped_frames} Arduino frame(s) dropped during acquisition. Consider increasing ts."
+            )
+
     def _start_updatable_plot(self, title_str="Data Acquisition"):
         """Start an interactive pyqtgraph real-time plot window."""
         from pydaq.guis.realtime_plot import RealtimePlotWindow

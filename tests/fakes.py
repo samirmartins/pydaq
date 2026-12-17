@@ -56,6 +56,7 @@ class FakeArduino:
         self.plant = plant
         self.frame = None       # forces every reading (e.g. wrong firmware)
         self.bad = {}           # {reading number: bytes} to corrupt frames
+        self.lost = ()          # numbers of the stream frames that never reach the computer
         self.fail_open = False
         self.legacy_firmware = False
         self.sent, self.duty, self.reads = [], {}, 0
@@ -107,9 +108,12 @@ class FakeArduino:
 
         self.reads += 1
         if self.reads in self.bad:
+            self._seq = (self._seq + 1) & 0xFFFF  # the board counts it, but it arrives corrupted
             return self.bad[self.reads]
         if self.frame is not None:
             return self.frame
+        while self._stream_mask and self._seq in self.lost:
+            self._seq += 1
         if self._stream_mask and self.plant:
             self.plant.latch({p: v / 255 * 5 for p, v in self.duty.items()})
         counts = self._current_counts()

@@ -171,7 +171,8 @@ class StepResponse(Base):
                     break
 
                 if not step_applied and num_cycles_performed >= step_idx:
-                    _send_duty(self.step_max)
+                    current_u = float(self.step_max)
+                    _send_duty(current_u)
                     step_applied = True
 
                 remaining = self.cycles - num_cycles_performed
@@ -199,21 +200,16 @@ class StepResponse(Base):
                 if not frames:
                     continue
 
-                if len(frames) > remaining:
-                    frames = frames[:remaining]
-
-                n_got = len(frames)
-                start = num_cycles_performed
-                end = start + n_got
-                t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
-                chunk_data = {"__input__": u_wave[start:end]}
+                last = frames[-1][0]
+                frames = [f for f in frames if f[0] < self.cycles]
+                t_chunk = np.array([f[0] for f in frames], dtype=np.float64) * self.ts
+                chunk_data = {"__input__": np.full(len(frames), current_u)}
                 for ch, idx in zip(channels, ch_indices):
                     chunk_data[ch] = np.array([f[1][idx] for f in frames], dtype=np.float64)
                 buffer.append_chunk(t_chunk, chunk_data)
-                num_cycles_performed = end
-
+                num_cycles_performed = min(last + 1, self.cycles)
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
-
+            self._warn_dropped_frames(parser)
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
         finally:

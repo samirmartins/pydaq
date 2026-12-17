@@ -44,7 +44,7 @@ def test_bad_frame_is_skipped(get_arduino, arduino):
     arduino.bad = {3: bytes(corrupted)}  # read 1=handshake, 2=frame0, 3=corrupted frame1
     with pytest.warns(UserWarning, match="checksum"):
         get_arduino.get_data_arduino()
-    assert len(get_arduino.data["A0"]) == 11
+    np.testing.assert_allclose(get_arduino.time_var["A0"], np.delete(np.arange(11), 1) * 0.1)
 
 
 def test_nidaq_high_rate_10khz_hardware_timed_chunks(get_nidaq, nidaq):
