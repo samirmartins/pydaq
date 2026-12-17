@@ -881,20 +881,22 @@ def test_desktop_separates_canvas_inputs_and_summary(desk, qtbot):
 
 def test_help_opens_the_guide_of_the_current_route(desk, monkeypatch):
     import webbrowser
-    from pathlib import Path
     from pydaq.guis.workbench import OPERATIONS
 
-    docs = Path(__file__).resolve().parents[2] / "docs"
+    guides = {
+        "get": "get_data", "send": "send_data", "step": "step_response",
+        "model": "get_model", "pid": "pid_control", "lqr": "lqr_control",
+        "ddc": "data_driven_control",
+    }
     opened = []
     monkeypatch.setattr(webbrowser, "open", opened.append)
     for board, suffix in enumerate(("arduino", "nidaq")):
         desk.family.setCurrentIndex(board)
-        for index, _ in enumerate(OPERATIONS):
+        for index, op in enumerate(OPERATIONS):
             desk.buttons.button(index).click()
             desk.help_button.click()
-            page = opened[-1].removeprefix("https://pydaq.org/").rstrip("/")
-            assert page.endswith("_" + suffix) and (docs / f"{page}.md").is_file(), opened[-1]
-    assert len(set(opened)) == 2 * len(OPERATIONS)
+            assert opened == [f"https://pydaq.org/{guides[op.key]}_{suffix}/"]
+            opened.clear()
 
 
 def test_every_serial_list_labels_ports_alike(qtbot, monkeypatch):
