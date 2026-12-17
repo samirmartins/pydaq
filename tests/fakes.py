@@ -61,6 +61,9 @@ class FakeArduino:
         self.late_output = False
         self.fail_open = False
         self.legacy_firmware = False
+        self.timing_supported = True
+        self.session = self.event = None
+        self.jitter = {}
         self.sent, self.duty, self.reads = [], {}, 0
         self.is_open, self.timeout, self.write_timeout = False, None, None
         self.baudrate = 500000
@@ -121,12 +124,24 @@ class FakeArduino:
         while self._stream_mask and self._seq in self.lost:
             self._tick()
             self._seq += 1
+        event = self.event
         if self._stream_mask:
             self._tick()
         counts = self._current_counts()
         chs = mask_to_channels(mask)
         frame = build_binary_frame(mask, self._seq, [counts[c] for c in chs], self.late_output)
-        self._seq = (self._seq + 1) & 0xFFFF
+        if self.session is not None:
+            import struct
+            import binascii
+            tick = 10000 + self._seq * self._stream_period_us + self.jitter.get(self._seq, 0)
+            index, stamp = event or (0, 0)
+            payload = struct.pack("<BHIIIBI", mask | 128 | (64 if self.late_output else 0),
+                                  self._seq & 65535, self.session, tick & 0xffffffff, index,
+                                  int(event is not None), stamp & 0xffffffff)
+            payload += b"".join(struct.pack("<H", 60*i) for i in range(1, len(chs)))
+            payload += frame[5:-1]
+            frame = b"\xaa\x55" + payload + struct.pack(">H", binascii.crc_hqx(payload, 65535))
+        self._seq += 1
         return frame
 
     def _tick(self):
@@ -135,6 +150,7 @@ class FakeArduino:
             self._execute(self._cable.popleft()[1])
         while self._queue and self._queue[0][0] <= self._seq:
             sample, pin, value = self._queue.popleft()
+            self.event = (sample, self._seq * self._stream_period_us + 10100)
             self.late_output |= sample < self._seq
             self.duty[pin] = value
         if self.plant:
@@ -158,6 +174,13 @@ class FakeArduino:
                 self._execute(text)
 
     def _execute(self, text):
+        if text.startswith("T:"):
+            if self.timing_supported:
+                self.session = int(text[2:])
+                self.event = None
+                self._seq = 0
+                self._pending_lines.append(f"PYDAQ3,{self.session},UNO\n".encode())
+            return
         if text == "V":
             if self.frame is not None:
                 self._pending_lines.append(self.frame)
@@ -167,6 +190,7 @@ class FakeArduino:
                 self._pending_lines.append(b"0,0,0,0,0,0\r\n")
             return
         if text == "0":
+            self.session = None
             self._stream_mask = 0
             self.duty.clear()
             self._rx_buf.clear()
@@ -197,6 +221,9 @@ class FakeArduino:
                 self._apply_pairs(pairs_s)
             else:
                 mask_s = body
+            if "," in mask_s:
+                mask_s, request = mask_s.split(",")
+                self._seq = int(request)
             mask = int(mask_s) & 0x3F
             if mask:
                 self._rx_buf.extend(self._make_v2_frame(mask))

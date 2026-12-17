@@ -134,13 +134,14 @@ def test_workbench_replacement_port_needs_confirmation(widget, monkeypatch):
     assert widget.upload_button.isEnabled()
 
 
-@pytest.mark.parametrize("reply, ready", [(b"PYDAQ2.1\n", True), (b"old\n", False)])
+@pytest.mark.parametrize("reply, ready", [(b"PYDAQ2.1\n", True), (b"old\n", False), (b"PYDAQ2.1\n", False)])
 def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, monkeypatch, reply, ready):
     from unittest.mock import MagicMock
     from pydaq.utils.arduino_protocol import BAUD_RATE_V2, HANDSHAKE_CMD
 
     port = MagicMock()
-    port.readline.return_value = reply
+    monkeypatch.setattr("secrets.randbits", lambda bits: 123)
+    port.readline.side_effect = [reply, b"PYDAQ3,123,UNO" if ready else b""] + [b""] * 20
     connect = MagicMock(return_value=port)
     monkeypatch.setattr("serial.Serial", connect)
     widget.reload_devices.click()
@@ -152,9 +153,9 @@ def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, mon
         assert not widget.cancel_button.isEnabled()
     assert signal.args == ["COM1", ready]
     connect.assert_called_once_with("COM1", BAUD_RATE_V2, timeout=1, write_timeout=1)
-    port.write.assert_called_with(HANDSHAKE_CMD)
+    port.write.assert_called_with(b"T:123\n" if reply.startswith(b"PYDAQ") else HANDSHAKE_CMD)
     port.close.assert_called_once()
-    assert ("verified" if ready else "not detected") in widget.context.text()
+    assert ("verified" if ready else "PYDAQ3" if reply.startswith(b"PYDAQ") else "not detected") in widget.context.text()
     assert widget.upload_button.isEnabled() and widget.cancel_button.isEnabled()
 
 
