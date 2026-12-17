@@ -63,7 +63,7 @@ def pid(qtbot, monkeypatch, arduino, nidaq, tmp_path):
 
 @pytest.mark.parametrize("simulate", [False, True], ids=["hardware", "simulated"])
 @pytest.mark.parametrize("board", PID)
-def test_pid_session(pid, errors, load, board, simulate):
+def test_pid_session(pid, errors, load, board, simulate, tmp_path):
     widget = pid(board)
     if simulate:
         press(widget, "simulate_radio_group")
@@ -75,6 +75,9 @@ def test_pid_session(pid, errors, load, board, simulate):
     dialog = widget.opened[0]
     assert not errors and (dialog.kp, dialog.ki, dialog.index) == (0.4, 0.2, 3)
     assert len(load("output.dat")) == len(load("controls.dat")) >= 6
+    if simulate:
+        import json
+        assert json.loads((tmp_path / "timing.json").read_text())["source"] == "simulation"
     assert widget.doubleSpinBox_setpoint.value() == 2
 
 
@@ -444,3 +447,11 @@ def test_pid_start_uses_edited_spinboxes_without_clicking_confirm(pid, errors, m
     widget.doubleSpinBox_kd.setValue(0.35)
     widget.pushButton_start.click()
     assert not errors and seen["gains"] == pytest.approx((4.25, 1.75, 0.35))
+
+
+def test_old_firmware_blocks_pid_before_opening_dialog(pid, arduino, errors):
+    arduino.timing_supported = False
+    widget = pid("arduino")
+    widget.pushButton_start.clicked.emit()
+    assert not widget.opened and "PYDAQ3" in errors[0] and not arduino.is_open
+    assert not any(m.startswith("P:") for m in arduino.sent)

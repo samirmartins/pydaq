@@ -188,7 +188,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
             # 5. GUI-Level Firmware Verification
             try:
                 l._open_serial()
-                firmware_ok = l._verify_arduino_firmware()
+                firmware_ok = l._verify_timed_firmware()
                 l.ser.close() 
             except Exception:
                 firmware_ok = False
@@ -213,7 +213,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
             if "Dimension mismatch" in err_msg:
                 error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
             elif "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware.")
+                error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload PYDAQ3.")
             elif "Matrices are not defined" in err_msg:
                 error_w.ui.confirm.setText("Missing configuration: LQR Matrices (A, B, Q, R) must be defined before running.")
             elif "Trajectory File Mismatch" in err_msg:

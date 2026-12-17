@@ -407,6 +407,18 @@ class Base:
         self.timing = BoardTime(parser, channels, requested, period)
         return parser
 
+    def _verify_timed_firmware(self):
+        """Check measurement capability before the GUI starts a hardware session."""
+        from .arduino_protocol import negotiate_timing
+        if not self._verify_arduino_firmware():
+            return False
+        negotiate_timing(self.ser, [0])
+        return True
+
+    def _save_simulation_clock(self):
+        from pathlib import Path
+        (Path(self.path) / "timing.json").write_text('{"source": "simulation", "unit": "s"}\n')
+
     def _verify_arduino_firmware(self):
         """Verify that the PyDAQ v2 firmware (PYDAQ2.1 @ 500000 baud) is running on the board.
 

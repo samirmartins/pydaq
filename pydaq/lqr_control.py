@@ -632,6 +632,7 @@ class LQRControl(Base):
             output_dict = {f"y{i+1}": history_y[:, i].tolist() for i in range(n_outputs)}
 
             self._save_data(time_arr, "time.dat")
+            self._save_simulation_clock()
             self._save_data(state_dict, "states.dat")
             self._save_data(error_dict, "error.dat") 
             self._save_data(input_dict, "control.dat")

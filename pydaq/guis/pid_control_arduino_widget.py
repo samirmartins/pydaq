@@ -136,7 +136,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
                 tester.com_port = self.com_port
                 try:
                     tester._open_serial()
-                    firmware_ok = tester._verify_arduino_firmware()
+                    firmware_ok = tester._verify_timed_firmware()
                     tester.ser.close()
                 except Exception:
                     firmware_ok = False
@@ -180,7 +180,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
 
             # Dynamic GUI Message routing
             if "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware.")
+                error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload PYDAQ3.")
             else:
                 error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
             error_w.exec()
