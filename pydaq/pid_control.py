@@ -2,7 +2,7 @@ import re
 import time
 import numpy as np
 import scipy.signal as signal
-from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
+from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 import warnings
@@ -105,7 +105,7 @@ class PIDControl(Base):
             
             return False # Return early to prevent further execution if firmware is not detected
         
-        self._parser = BinaryFrameParser(
+        self._parser = self._board_time(self.channels[:1],
             vref=self.ard_ao_max - self.ard_ao_min,
             adc_max=(2**self.arduino_ai_bits) - 1,
         )
@@ -120,7 +120,8 @@ class PIDControl(Base):
             return (0.0, 0.0, self.setpoint, 0.0)
 
         idx = int(self.channels[0].replace("A", ""))
-        raw, frames = poll(self.ser, self._parser, encode_poll([idx]), 8)
+        raw, frames = poll(self.ser, self._parser, encode_poll([idx]))
+        self.measurement_time = self.timing.extend(frames)[0] if frames else None
         if frames:
             self.feedback_value = frames[-1][1][idx]
         else:
@@ -140,7 +141,7 @@ class PIDControl(Base):
 
         # Extracts the pin number (e.g., 'D8' -> '8') and formats it
         pin_num = self.ao_channels[0].replace("D", "")
-        msg = f"{pin_num}:{duty}\n"
+        msg = f"W:{pin_num}:{duty}\n"
 
         self.ser.write(msg.encode())
 

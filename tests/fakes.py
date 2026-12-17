@@ -212,6 +212,8 @@ class FakeArduino:
             assert len(self._queue) <= 128, "the board only keeps 128 output changes"
             return
         if text.startswith("W:"):
+            if self.session is not None:
+                self.event = (self._seq - 1, 10100 + (self._seq - 1) * self._stream_period_us)
             self._apply_pairs(text[2:])
             return
         if text.startswith("P:"):
@@ -224,6 +226,8 @@ class FakeArduino:
             if "," in mask_s:
                 mask_s, request = mask_s.split(",")
                 self._seq = int(request)
+                if "|" in body:
+                    self.event = (self._seq, 9996 + self._seq * self._stream_period_us)
             mask = int(mask_s) & 0x3F
             if mask:
                 self._rx_buf.extend(self._make_v2_frame(mask))

@@ -58,7 +58,7 @@ def test_loop_reaches_setpoint(loop, board):
 @pytest.mark.parametrize("setpoint, volts, duty", [(100, 5, 255), (-100, 0, 0)])
 def test_arduino_saturation(loop, arduino, setpoint, volts, duty):
     _, step = loop("arduino", setpoint)
-    assert step()[3] == volts and arduino.sent[-1] == f"9:{duty}"
+    assert step()[3] == volts and arduino.sent[-1].removeprefix("W:") == f"9:{duty}"
 
 
 @pytest.mark.parametrize("setpoint, volts", [(100, 5), (-100, 0)])
@@ -260,3 +260,19 @@ def test_pause_waits_for_inflight_cycle(slow_pid, monkeypatch):
     dialog.go_back()
     times, _ = dialog.buffer.to_lists()
     assert len(times) == 101 and all(a < b for a, b in zip(times, times[1:]))
+
+
+def test_pid_distinguishes_stale_feedback_from_measurements(arduino, clock):
+    control = pid(1)
+    control.channels, control.ao_channels = ["A0"], ["D9"]
+    control.pid_control_arduino()
+    arduino.jitter = {2: 36}
+    control.update_plot_arduino()
+    assert control.measurement_time == 0
+    arduino.frame = b""
+    with pytest.warns(UserWarning, match="Invalid frame"):
+        control.update_plot_arduino()
+    assert control.measurement_time is None
+    arduino.frame = None
+    control.update_plot_arduino()
+    assert control.measurement_time == .002036

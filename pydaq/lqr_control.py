@@ -4,7 +4,7 @@ import numpy as np
 
 import serial
 import serial.tools.list_ports
-from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
+from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.nidaq_engine import SingleSampleIO
@@ -201,11 +201,7 @@ class LQRControl(Base):
             # Wake up the Arduino and prepare v2 binary poll
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
             poll_cmd = encode_poll(ch_indices)
-            frame_len = 6 + 2 * len(ch_indices)
-            parser = BinaryFrameParser()
-
-            self.ser.write(b"0\n")
-            self.ser.reset_input_buffer()
+            parser = self._board_time(self.channels)
 
             num_cycles_performed = 0
             st_worker = time.perf_counter()
@@ -214,13 +210,13 @@ class LQRControl(Base):
                 if stop_event.is_set() or not self.acquisition_running:
                     break
                 try:
-                    raw, frames = poll(self.ser, parser, poll_cmd, frame_len)
+                    raw, frames = poll(self.ser, parser, poll_cmd)
                     if not frames:
                         warnings.warn(f"[PYDAQ] Data parsing error: Invalid binary frame from Arduino: {raw}")
                         self._wait_for_next_cycle(st_worker, k, stop_event)
                         continue
 
-                    time_now = time.perf_counter() - st_worker
+                    time_now = self.timing.extend(frames)[0]
                     volts = frames[-1][1]
                     x = np.array([volts[idx] for idx in ch_indices], dtype=np.float64).reshape(-1, 1)
 
@@ -258,7 +254,7 @@ class LQRControl(Base):
                         msg_parts.append(f"{pin_num}:{duty}")
 
                     # CSV Multichannel write
-                    msg = ",".join(msg_parts) + "\n"
+                    msg = "W:" + ",".join(msg_parts) + "\n"
                     self.ser.write(msg.encode())
 
                     # Package data dynamically mapping channel names
@@ -309,6 +305,7 @@ class LQRControl(Base):
             return
 
         self._check_path()
+        self.timing = None
         self._calculate_lqr_gain()
         self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
 
@@ -376,6 +373,10 @@ class LQRControl(Base):
         if self.save and self.time_var:
             print("\n[PYDAQ] Saving data ...")
             self._save_data(self.time_var, "time.dat")
+            if self.timing:
+                self.timing.save(self.path)
+                if len(self.channels) > 1:
+                    self._save_data(self.timing.columns(len(self.time_var)), "states_time.dat")
             self._save_data(self.state_h, "states.dat")
             if save_error:
                 self._save_data(self.error_h, "error.dat")

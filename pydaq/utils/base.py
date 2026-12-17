@@ -390,8 +390,13 @@ class Base:
     def _board_time(self, channels, period=None, **scale):
         from .arduino_protocol import negotiate_timing
         from .streaming import BoardTime
-        parser = negotiate_timing(self.ser, channels, **scale)
-        self.timing = BoardTime(parser, channels, self.ts, period)
+        try:
+            parser = negotiate_timing(self.ser, channels, **scale)
+        except Exception:
+            self.ser.close()
+            raise
+        requested = self.ts if hasattr(self, "ts") else self.period
+        self.timing = BoardTime(parser, channels, requested, period)
         return parser
 
     def _verify_arduino_firmware(self):

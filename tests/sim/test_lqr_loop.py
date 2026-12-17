@@ -68,6 +68,10 @@ def test_two_states_with_trajectory(lqr, load, nidaq, board):
     )
     run(control, board)
     np.testing.assert_allclose(load("states.dat")[-1], [2, 1], atol=0.1)
+    if board == "arduino":
+        times = load("states_time.dat")
+        np.testing.assert_allclose(times[:, 0], load("time.dat"))
+        np.testing.assert_allclose(times[:, 1] - times[:, 0], .000060)
     np.testing.assert_allclose(load("output.dat")[-1], [2, 1, 3], atol=0.2)
 
 
@@ -95,6 +99,7 @@ def test_bad_frame_is_skipped(lqr, arduino):
     """Bad frames are dropped, but the schedule and the trajectory keep following the clock (B54)."""
     trajectory = np.arange(51).reshape(-1, 1) * 0.1  # the reference is the time itself
     control = lqr("arduino", x_ref=trajectory, u_eq=np.full((51, 1), 0.4))
+    arduino._stream_period_us = 100000
     arduino.bad = {10: b"x\r\n", 12: b"1,2\r\n"}
     with pytest.warns(UserWarning, match="Data parsing error"):
         run(control, "arduino")
