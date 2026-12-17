@@ -8,13 +8,15 @@ from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 from scipy import signal as scipy_signal
 from .realtime_plot import RealtimePlotWidget
+from pydaq.utils.arduino_protocol import BAUD_RATE_V2, BinaryFrameParser, encode_poll
 from pydaq.utils.base import Base
 from pydaq.utils.signals import Signal as PydaqSignal
 from pydaq.utils.streaming import GrowableChannelBuffer
+from pydaq.utils.timing import precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_window_dialog import Ui_Dialog_Plot_Data_Driven_Window
 
-ARDUINO_BAUD_RATE = 115200
+ARDUINO_BAUD_RATE = BAUD_RATE_V2
 ARDUINO_ADC_MIN = 0.0
 ARDUINO_ADC_MAX = 5.0
 ARDUINO_SAFE_OUTPUT = 0.0
@@ -24,7 +26,7 @@ from .ddc_matrix_inputs import install_matrix_inputs
 class ExperimentWorker(QObject):
     state=Signal(str);status=Signal(str);progress=Signal(int);collection_sample=Signal(object);control_sample=Signal(object);designed=Signal(object);error=Signal(str);finished=Signal(object)
     def __init__(self,cfg):
-        super().__init__();self.cfg=cfg;self.stop_event=threading.Event();self.ser=None;self.overruns=0
+        super().__init__();self.cfg=cfg;self.stop_event=threading.Event();self.ser=None;self.overruns=0;self._parser=BinaryFrameParser()
         self.prbs_buffer=GrowableChannelBuffer(['requested','u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u','raw','pwm']);self.valid_frames=0;self.invalid_frames=0;self.timeouts=0;self.last_raw_adc=None;self.last_frame=b'';self._setpoint=float(cfg['setpoint']);self._setpoint_lock=threading.Lock()
     def request_stop(self):self.stop_event.set()
     def update_setpoint(self, value):
@@ -63,39 +65,31 @@ class ExperimentWorker(QObject):
         return voltage
 
     def _exchange(self, voltage):
-        """Send one PWM command and read its acknowledgement and ADC frame."""
+        """Send one atomic P:<mask>|<pin>:<duty> command and read 1 binary frame."""
         if self.stop_event.is_set():
             raise RuntimeError('Experiment stopped.')
 
         voltage = float(np.clip(voltage, self.cfg['u_min'], self.cfg['u_max']))
         duty = int(np.clip(round(255 * voltage / 5.0), 0, 255))
-        message = f"{self.cfg['pwm_pin']}:{duty}\n"
+        ai_idx = int(self.cfg['ai_index'])
+        cmd = encode_poll([ai_idx], {int(self.cfg['pwm_pin']): duty})
 
-        self.ser.write(message.encode())
-        self.ser.flush()
-        self.ser.reset_input_buffer()
-
-        acknowledgement = self.ser.readline()
-        raw_frame = self.ser.readline()
+        self.ser.write(cmd)
+        raw_frame = self.ser.read(8)
 
         if not raw_frame:
             self.timeouts += 1
             raise TimeoutError('Arduino did not return the analog frame.')
 
-        fields = raw_frame.decode('utf-8', errors='ignore').strip().split(',')
-        if len(fields) < 6:
+        frames = self._parser.feed(raw_frame)
+        if not frames:
             self.invalid_frames += 1
-            raise ValueError(
-                f"Incomplete Arduino frame: {raw_frame!r}; "
-                f"acknowledgement: {acknowledgement!r}"
-            )
+            self.ser.reset_input_buffer()
+            self._parser.reset()
+            raise ValueError(f"Incomplete / Invalid Arduino binary frame: {raw_frame!r}")
 
-        try:
-            raw_adc = int(fields[self.cfg['ai_index']])
-        except (ValueError, IndexError) as exc:
-            self.invalid_frames += 1
-            raise ValueError(f"Invalid Arduino ADC frame: {raw_frame!r}") from exc
-
+        volts = frames[-1][1][ai_idx]
+        raw_adc = int(round(volts * 1023.0 / 5.0))
         self.valid_frames += 1
         self.last_raw_adc = raw_adc
         self.last_frame = raw_frame
@@ -107,8 +101,8 @@ class ExperimentWorker(QObject):
         )
         return voltage, float(measured), raw_adc, raw_frame
     def _wait(self,target):
-        delay=target-time.perf_counter()
-        if delay>0:time.sleep(delay)
+        if target > time.perf_counter():
+            precise_sleep_until(target, stop_event=self.stop_event)
         else:
             self.overruns+=1
             QThread.yieldCurrentThread()
