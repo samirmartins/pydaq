@@ -7,6 +7,7 @@ import serial.tools.list_ports
 from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
+from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.timing import precise_sleep_until
 
 import warnings
@@ -432,11 +433,8 @@ class LQRControl(Base):
 
             task_ai.ai_channels.add_ai_voltage_chan(ai_str, terminal_config=self.terminal)
             task_ao.ao_channels.add_ao_voltage_chan(ao_str, min_val=0, max_val=5)
-            task_ai.start()
-            task_ao.start()
-
             n_ai = len(self.channels)
-            n_ao = len(self.ao_channels)
+            io = SingleSampleIO(task_ai, n_ai, task_ao, n_ao)
 
             C_mat = np.array(self.C) if self.C is not None else np.eye(n_ai)
             n_outputs = C_mat.shape[0]
@@ -457,9 +455,7 @@ class LQRControl(Base):
                     break
 
                 # Multichannel Read
-                y_raw = task_ai.read()
-                y_list = y_raw if n_ai > 1 else [y_raw]
-                x = np.array(y_list).reshape(-1, 1)
+                x = io.read().reshape(-1, 1)
 
                 if traj_x:
                     idx_x = min(k, x_ref_mat.shape[0] - 1)
@@ -481,7 +477,7 @@ class LQRControl(Base):
                 y = C_mat @ x + D_mat @ u
 
                 u_out = [np.clip(float(u.flat[i]), 0, 5) for i in range(n_ao)]
-                task_ao.write(u_out if n_ao > 1 else u_out[0])
+                io.write(u_out)
 
                 time_now = time.perf_counter() - st_worker
                 

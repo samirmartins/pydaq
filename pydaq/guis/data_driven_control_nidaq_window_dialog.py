@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QSpinBox, QDoub
 from scipy import signal as ss
 from .realtime_plot import RealtimePlotWidget
 from pydaq.utils.base import NIDAQ_AVAILABLE,is_nidaq_available,nidaqmx,TerminalConfiguration
+from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.signals import Signal as PydaqSignal
 from pydaq.utils.streaming import GrowableChannelBuffer
 from pydaq.utils.timing import precise_sleep_until
@@ -49,13 +50,13 @@ class Worker(QObject):
   try:
    c=self.c;simstate=self.sim() if c['simulate'] else None
    if not c['simulate']:
-    ao=nidaqmx.Task();ai=nidaqmx.Task();ao.ao_channels.add_ao_voltage_chan(c['ao'],min_val=c['umin'],max_val=c['umax']);ai.ai_channels.add_ai_voltage_chan(c['ai'],terminal_config={'Diff':TerminalConfiguration.DIFF,'RSE':TerminalConfiguration.RSE,'NRSE':TerminalConfiguration.NRSE}[c['terminal']]);ao.write(SAFE)
+    ao=nidaqmx.Task();ai=nidaqmx.Task();ao.ao_channels.add_ao_voltage_chan(c['ao'],min_val=c['umin'],max_val=c['umax']);ai.ai_channels.add_ai_voltage_chan(c['ai'],terminal_config={'Diff':TerminalConfiguration.DIFF,'RSE':TerminalConfiguration.RSE,'NRSE':TerminalConfiguration.NRSE}[c['terminal']]);io=SingleSampleIO(ai,1,ao);io.write(SAFE)
    self.state.emit('COLLECTING');g=PydaqSignal(c['bits'],c['seed'],c['tb']);p=np.asarray(g.prbs_final(cycles=c['cycles'],ao_max=c['vmax']-c['vmin'])).ravel();p=np.resize(p,c['cycles'])+c['vmin'];start=time.perf_counter();last_pct=-1;last_ui=0.0
    for k,u in enumerate(p):
     if self.stop.is_set():raise ExperimentStopped
     u=float(np.clip(u,c['umin'],c['umax']));
     if c['simulate']:y=self.simstep(u,simstate)
-    else:ao.write(u);y=float(ai.read())
+    else:io.write(u);y=float(io.read()[0])
     t=time.perf_counter()-start;self.prbs_buffer.append_sample(t,{'u':u,'y':y})
     now_ui=time.monotonic()
     if k==0 or k==c['cycles']-1 or now_ui-last_ui>=0.02:last_ui=now_ui;self.sample.emit((k+1,c['cycles'],t,u,y))
@@ -70,7 +71,7 @@ class Worker(QObject):
    for k in range(n):
     if self.stop.is_set():break
     if c['simulate']:y=self.simstep(u,simstate)
-    else:ao.write(u);y=float(ai.read())
+    else:io.write(u);y=float(io.read()[0])
     sp=self.current_setpoint();raw=ctrl.update(sp-y);u=float(np.clip(raw,c['umin'],c['umax']));t=time.perf_counter()-start;self.control_buffer.append_sample(t,{'r':sp,'y':y,'u':u})
     now_ui=time.monotonic()
     if k==0 or k==n-1 or now_ui-last_ui>=0.02:last_ui=now_ui;self.ctl.emit((k+1,n,t,sp,y,u,self.over))
