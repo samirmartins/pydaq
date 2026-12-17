@@ -1,4 +1,8 @@
-"""Pure-Python Arduino v2 binary protocol encoder and streaming frame parser.
+"""Arduino PYDAQ3 measured frames and the legacy v2 binary protocol.
+
+PYDAQ3 uses T:<nonce> after V. The reply echoes the nonce and board type.
+Frames carry the session, scan clock, channel offsets and output event,
+protected by CRC-16. See docs/arduino_firmware.md for the wire layout.
 
 Protocol v2 (``PYDAQ2.1`` @ 500000 baud)
 --------------------------------------
@@ -125,7 +129,7 @@ def min_stream_period_us(n_channels, profile="acquisition", board="UNO"):
     wire_us = measurement_size(n_channels) * 10 * 1e6 / BAUD_RATE_V2
     minimum = math.ceil(STREAM_MARGIN * max(wire_us, n_channels * ADC_READ_US))
     if board == "UNO":
-        minimum = max(minimum, (900, 1000, 1100, 1200, 1350, 1500)[n_channels - 1])
+        minimum = max(minimum, (900, 1000, 1100, 1200, 1500, 1500)[n_channels - 1])
     else:
         minimum = max(minimum, math.ceil(2 * wire_us))
     return minimum + {"acquisition": 0, "step": 50, "prbs": 100}[profile]
@@ -257,7 +261,7 @@ class BinaryFrameParser:
         """Feed raw serial bytes and return all complete, valid ``(seq, {ch: volts})`` frames.
 
         ``seq`` is the 16-bit counter of the board extended to keep growing after
-        65535, so ``seq * ts`` is the time of the sample even if frames are lost.
+        65535, so ``seq * ts`` represents only the nominal sample schedule.
         """
         if chunk:
             self._buf.extend(chunk)

@@ -297,3 +297,20 @@ def test_poll_rejects_old_request_and_ambiguous_pause(arduino, monkeypatch):
     with pytest.raises(TimeoutError, match="Ambiguous"):
         protocol.poll(arduino, parser, encode_poll([0], {9: 255}))
     assert len(arduino.sent) == writes
+
+
+@pytest.mark.parametrize("n", range(1, 7))
+def test_admission_uses_each_profile_and_the_negotiated_target(n):
+    pure = min_stream_period_us(n)
+    step = min_stream_period_us(n, "step")
+    model = min_stream_period_us(n, "prbs")
+    assert pure < step < model
+    if n == 5:
+        assert pure > 1350  # CRC and sequence gap in the Uno endurance run
+    for target in ("UNO", "MEGA2560", "NANO", "LEONARDO"):
+        for profile in ("acquisition", "step", "prbs"):
+            us = min_stream_period_us(n, profile, target)
+            with pytest.raises(ValueError, match="too short"):
+                stream_period_us((us-1)/1e6, n, profile, target)
+            for extra in (0, 1):
+                assert stream_period_us((us+extra)/1e6, n, profile, target) == us+extra

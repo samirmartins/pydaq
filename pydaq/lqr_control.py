@@ -201,7 +201,7 @@ class LQRControl(Base):
                 traj_x = False
                 traj_u = False
 
-            # Wake up the Arduino and prepare v2 binary poll
+            # Wake up the Arduino and prepare timed binary poll
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
             poll_cmd = encode_poll(ch_indices)
             parser = self._board_time(self.channels)
