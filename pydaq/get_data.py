@@ -197,7 +197,7 @@ class GetData(Base):
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
 
     def _acquisition_worker_arduino(self, buffer, stop_event, filt, filt_buffer):
-        """Acquire hardware-timed Arduino v2 binary frames on a worker thread."""
+        """Acquire hardware-timed Arduino PYDAQ3 binary frames on a worker thread."""
         num_cycles_performed = 0
         st_worker = None
         warned_checksum = False
@@ -237,15 +237,6 @@ class GetData(Base):
                 waiting = getattr(self.ser, "in_waiting", 0) or 0
                 want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
                 raw = self.ser.read(want_bytes)
-                if not raw:
-                    empty_reads += 1
-                    parser.timeouts += 1
-                    if empty_reads >= 5:
-                        warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
-                        break
-                    continue
-                empty_reads = 0
-
                 frames = parser.feed(raw)
                 if parser.checksum_errors > 0 and not warned_checksum:
                     warned_checksum = True
@@ -254,7 +245,13 @@ class GetData(Base):
                     )
 
                 if not frames:
+                    empty_reads += 1
+                    if empty_reads >= 5:
+                        parser.timeouts += 1
+                        warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
+                        break
                     continue
+                empty_reads = 0
 
                 last = frames[-1][0]
                 frames = [f for f in frames if f[0] < self.cycles]

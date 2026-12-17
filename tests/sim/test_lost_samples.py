@@ -208,3 +208,20 @@ def test_disconnect_preserves_partial_record_without_automatic_analysis(arduino,
     meta = json.loads((tmp_path / "timing.json").read_text())
     assert not meta["complete"] and not meta["valid"] and not called
     assert 0 < np.loadtxt(tmp_path / "time.dat").size < obj.cycles
+
+
+@pytest.mark.parametrize("kind", ["get", "step", "model"])
+def test_persistent_nonempty_noise_stops_the_stream(arduino, clock, monkeypatch, kind):
+    obj, run, _ = experiment(kind, "arduino")
+    attempts = []
+
+    def noise(size):
+        attempts.append(size)
+        if len(attempts) > 5:
+            raise RuntimeError("unbounded serial read")
+        return b"x" * size
+
+    monkeypatch.setattr(arduino, "read", noise)
+    with pytest.warns(UserWarning, match="Timeout waiting"):
+        run()
+    assert len(attempts) == 5 and not arduino.is_open and "0" in arduino.sent
