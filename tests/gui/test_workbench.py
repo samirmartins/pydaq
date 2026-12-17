@@ -108,3 +108,30 @@ def test_refresh_preserves_multiple_selected_inputs(desk):
     assert len(selected) == 2
     form.reload_devices.click()
     assert form.get_selected_channels() == selected
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_workbench_acquisition_once(arduino, nidaq, clock, desk, board, tmp_path, load, errors):
+    desk.family.setCurrentIndex(board)
+    form = desk.form
+    form.Ts_in.setValue(0.1)
+    form.sesh_dur_in.setValue(1)
+    form.channel_actions[1].setChecked(True)
+    form.path_line_edit.setText(str(tmp_path))
+    results = []
+    form.signals.returned.connect(lambda data: results.append((data, desk.family.isEnabled())))
+    form.start_get_data.click()
+    assert not errors
+    assert results == [(desk.window.fetched_object, False)]
+    assert desk.family.isEnabled()
+    assert load("data.dat").shape == (11, 2)
+    form.no_save_radio.click()
+    form.start_get_data.click()
+    assert len(results) == 2 and "memory" in desk.status.text()
+
+
+def test_output_file_and_channels_are_visible_in_summary(desk):
+    desk.buttons.button(1).click()
+    desk.form.path_line_edit.setText("/tmp/signal.dat")
+    assert "signal.dat" in desk.summary.text()
+    assert desk.form.channel_combo.accessibleName() == "Output channels"

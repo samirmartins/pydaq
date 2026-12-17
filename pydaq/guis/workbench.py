@@ -67,7 +67,7 @@ def row(*controls):
     return box
 
 
-def acquisition(form):
+def experiment(form, key):
     body = W.QWidget()
     grid = W.QGridLayout(body)
     grid.setSpacing(12)
@@ -83,27 +83,52 @@ def acquisition(form):
         grid.addWidget(caption, index, col)
         grid.addWidget(editor, index + 1, col)
 
-    section(0, "Analog inputs")
-    field(1, 0, "Channels", form.channel_combo)
+    section(0, "Analog inputs" if key == "get" else "Signal routing")
+    if key == "send":
+        field(1, 0, "Output channels", form.channel_combo)
+    elif key == "get":
+        field(1, 0, "Channels", form.channel_combo)
+    else:
+        field(1, 0, "Input channels", form.ai_channel_combo)
+        field(1, 1, "Output channels", form.ao_channel_combo)
     if hasattr(form, "terminal_config_combo"):
-        field(1, 1, "Terminal configuration", form.terminal_config_combo)
-    section(3, "Sampling")
-    field(4, 0, "Sample period (s)", form.Ts_in)
-    field(4, 1, "Session duration (s)", form.sesh_dur_in)
-    grid.addWidget(W.QLabel("Digital filter"), 6, 0)
-    off = form.no_radio if hasattr(form, "no_radio") else form.No_radio
-    off.setText("Off")
-    form.yes_radio.setText("Configure…")
-    grid.addLayout(row(off, form.yes_radio), 6, 1)
-    section(7, "Output")
-    grid.addWidget(W.QLabel("Plot data"), 8, 0)
-    grid.addLayout(row(form.yes_rt_plot_radio, form.yes_ate_plot_radio, form.no_plot_radio), 8, 1)
-    grid.addWidget(W.QLabel("Save data"), 9, 0)
-    grid.addLayout(row(form.yes_save_radio, form.no_save_radio), 9, 1)
+        field(1 if key == "get" else 3, 1, "Terminal configuration", form.terminal_config_combo)
+    if key == "model":
+        field(3, 0, "Excitation", form.inp_signal_combo)
+        form.config_signal_button.setText("Configure signal")
+        form.system_settings_button.setText("Advanced settings")
+        grid.addLayout(row(form.config_signal_button, form.system_settings_button), 5, 0, 1, 2)
+        field(8, 0, "Start saving at (s)", form.save_time_in)
+    if key == "step":
+        field(3, 0, "Step time (s)", form.step_on_s_in)
+        if hasattr(form, "step_range_min_in"):
+            field(5, 0, "Initial voltage (V)", form.step_range_min_in)
+            field(5, 1, "Final voltage (V)", form.step_range_max_in)
+        grid.addWidget(W.QLabel("Estimate PID parameters"), 11, 0)
+        grid.addLayout(row(form.yes_pid_radio, form.no_pid_radio, form.PID_comboBox), 11, 1)
+    if key == "send" and hasattr(form, "out_range_min_in"):
+        field(3, 0, "Minimum voltage (V)", form.out_range_min_in)
+        field(3, 1, "Maximum voltage (V)", form.out_range_max_in)
+    section(7, "Sampling")
+    field(8, 1 if key == "model" else 0, "Sample period (s)", form.Ts_in)
+    if key != "send":
+        field(12 if key == "model" else 8, 1, "Session duration (s)", form.sesh_dur_in)
+    if key == "get":
+        grid.addWidget(W.QLabel("Digital filter"), 10, 0)
+        off = form.no_radio if hasattr(form, "no_radio") else form.No_radio
+        off.setText("Off")
+        form.yes_radio.setText("Configure…")
+        grid.addLayout(row(off, form.yes_radio), 10, 1)
+    section(14, "Signal file" if key == "send" else "Output")
+    grid.addWidget(W.QLabel("Plot data"), 15, 0)
+    grid.addLayout(row(form.yes_rt_plot_radio, form.yes_ate_plot_radio, form.no_plot_radio), 15, 1)
+    if key != "send":
+        grid.addWidget(W.QLabel("Save data"), 16, 0)
+        grid.addLayout(row(form.yes_save_radio, form.no_save_radio), 16, 1)
     form.path_folder_browse.setText("Browse")
-    form.path_line_edit.setAccessibleName("Save folder")
-    grid.addLayout(row(form.path_line_edit, form.path_folder_browse), 10, 0, 1, 2)
-    grid.addWidget(form.label_warning, 11, 0, 1, 2)
+    form.path_line_edit.setAccessibleName("Signal file" if key == "send" else "Save folder")
+    grid.addLayout(row(form.path_line_edit, form.path_folder_browse), 17, 0, 1, 2)
+    grid.addWidget(form.label_warning, 18, 0, 1, 2)
     return body
 
 
@@ -220,9 +245,16 @@ class Workbench(W.QWidget):
                       if b.objectName().startswith("start_") or b.objectName() == "pushButton_start")
         action.setText("Start acquisition" if op.key == "get" else op.title)
         self.actions.addWidget(action)
+        if op.key in ("pid", "ddc"):
+            signal, run = action.clicked, form.show_graph_window
+        else:
+            suffix = "LQR_Control" if op.key == "lqr" else action.objectName()[6:]
+            signal, run = action.released, getattr(form, "start_func_" + suffix)
+        signal.disconnect(run)
+        signal.connect(lambda: self.execute(run))
         scroll = W.QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setWidget(acquisition(form) if op.key == "get" else form)
+        scroll.setWidget(experiment(form, op.key) if op.group == "Experiments" else form)
         self.forms.addWidget(scroll)
         for control in [form.device_combo] + scroll.findChildren(W.QWidget):
             if isinstance(control, W.QComboBox):
@@ -233,6 +265,24 @@ class Workbench(W.QWidget):
                 control.toggled.connect(self.sync)
             elif isinstance(control, W.QLineEdit):
                 control.textChanged.connect(self.sync)
+
+    def execute(self, run):
+        if not self.actions.isEnabled():
+            return
+        previous = self.window.fetched_object
+        for area in (self.rail, self.family, self.devices, self.actions):
+            area.setEnabled(False)
+        self.status.setText("Running   /   " + self.op.title)
+        try:
+            run()
+        finally:
+            for area in (self.rail, self.family, self.devices, self.actions):
+                area.setEnabled(True)
+            self.sync()
+        result = self.window.fetched_object
+        if self.op.key == "get" and result is not previous:
+            self.status.setText("Acquisition complete   /   " + (
+                f"Saved to {result.path}" if result.save else "Data in memory only"))
 
     def benchmark(self):
         (self.window.actionArduino_1, self.window.actionNIDAQ_1)[self.family.currentIndex()].trigger()
@@ -279,6 +329,8 @@ class Workbench(W.QWidget):
             lines.append(f"Duration   {f.sesh_dur_in.value():g} s")
         if self.op.key == "get":
             lines.append("Filter   " + (f.filter or "Off"))
+        if self.op.key == "send":
+            lines.append("Signal file   " + f.path_line_edit.text())
         if hasattr(f, "yes_save_radio"):
             lines.append("Save to   " + f.path_line_edit.text() if f.yes_save_radio.isChecked() else "Save data   Off")
         self.summary.setText("\n\n".join(lines))
