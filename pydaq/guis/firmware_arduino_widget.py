@@ -214,7 +214,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
     def __init__(self, *args):
         super(FirmwareUploadWidget, self).__init__(*args)
         self.setupUi(self)
-        from .presentation import style_dialog
+        from .presentation import editor_layout, style_dialog
         style_dialog(self)
         self.setWindowTitle("PyDAQ - Firmware Manager")
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
@@ -249,6 +249,15 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         self.device_combo.activated.connect(self._confirm_port)
         # Initial port scan
         self.update_com_ports()
+        editor_layout(self, "Board setup   /   Arduino", [self.upload_button], "", 920, 540)
+        self.device_combo.currentIndexChanged.connect(self._target)
+        self.board_combo.currentIndexChanged.connect(self._target)
+        self._target()
+
+    def _target(self):
+        port = self.device_combo.currentData() or "No port selected"
+        self.context.setText(f"UPLOAD TARGET\n\n{port}\n\n{self.board_combo.currentText()}\n\n"
+                             "Check the board and bootloader before uploading.")
 
     def update_com_ports(self):
         """Refreshes the list of available COM ports."""

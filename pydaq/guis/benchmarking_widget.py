@@ -102,9 +102,13 @@ class BenchmarkingWidget(QWidget, Ui_Form):
     def __init__(self, com=None, *args):
         super(BenchmarkingWidget, self).__init__()
         self.setupUi(self)
-        from .presentation import style_dialog
+        from .presentation import editor_layout, style_dialog
         style_dialog(self)
         self.setWindowTitle("Arduino Benchmarking")
+        editor_layout(self, "Benchmarking   /   Arduino",
+                      [self.close_button, self.cancel_button, self.start_button],
+                      "TIMING REPORT\n\nCompare the measured period and jitter with the requested rate. "
+                      "Cancel stops the active benchmark.", 980, 630)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.close_button.released.connect(self.close_window)
         self.start_button.released.connect(self.start_benchmark_async)
@@ -424,9 +428,13 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
     def __init__(self, nidaq_channel="Dev2/ai0", *args):
         super().__init__(*args)
         self.setupUi(self)
-        from .presentation import style_dialog
+        from .presentation import editor_layout, style_dialog
         style_dialog(self)
         self.setWindowTitle("NI-DAQ Benchmarking")
+        editor_layout(self, "Benchmarking   /   NI-DAQ",
+                      [self.close_button, self.cancel_button, self.start_button],
+                      "TIMING REPORT\n\nCompare the measured period and jitter with the requested rate. "
+                      "Cancel stops the active benchmark.", 980, 630)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.close_button.released.connect(self.close_window)
         self.start_button.released.connect(self.start_benchmark_async)

@@ -15,7 +15,7 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
     def __init__(self, *args):
         super(Digital_Filters_NIDAQ_Widget, self).__init__()
         self.setupUi(self)
-        from .presentation import style_dialog
+        from .presentation import editor_layout, style_dialog
         style_dialog(self)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.signals = GuiSignals()
@@ -32,6 +32,10 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
         self.typebox_iir.currentTextChanged.connect(self.bandstop_ui_iir)
         self.save_button.clicked.connect(self.send_data)
         self.designbox_iir.currentTextChanged.connect(self.design_iir)
+        self.save_button.setText("Apply filter")
+        editor_layout(self, "Get data   /   Digital filter", [self.save_button],
+                      "CUTOFF FREQUENCIES\n\nUse hertz. Both limits must be below half the sampling rate. "
+                      "For a band, enter the lower cutoff first.", 900, 710)
         
     # Function to send the variables to get data window
     def send_data(self):
