@@ -255,13 +255,11 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
 
     @Slot()
     def refresh_ports(self):
-        from .gui_helpers import list_serial_ports
+        from .gui_helpers import list_serial_ports, restore_device
 
         current=self.combo_serial.currentData();self.combo_serial.clear()
         for p in list_serial_ports():self.combo_serial.addItem(f'{p.device} - {p.description}',p.device)
-        if current:
-            i=self.combo_serial.findData(current)
-            if i>=0:self.combo_serial.setCurrentIndex(i)
+        restore_device(self.combo_serial, current)
     def _recalculate(self):
         # Cycles and PRBS amplitude are derived internally from Ts, duration,
         # minimum voltage and maximum voltage. No duplicate UI fields are needed.
@@ -354,8 +352,8 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
             self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "Arduino"))
         self._incoming['simulate']=bool(simulate)
         if hardware_id:
-            i=self.combo_serial.findData(hardware_id)
-            if i>=0:self.combo_serial.setCurrentIndex(i)
+            from .gui_helpers import restore_device
+            restore_device(self.combo_serial, hardware_id)
         if ao:self.combo_pwm.setCurrentText(str(ao[0]));
         if ai:self.combo_ai.setCurrentText(str(ai[0]));
     def set_parameters(self,rho,beta,numerator,denominator,setpoint,unit,equationvu,equationuv,period,path,save,u_data_path=None,y_data_path=None,r_data_path=None,t_data_path=None,num_M=None,den_M=None,l=20,**kwargs):
