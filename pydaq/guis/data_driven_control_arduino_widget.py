@@ -15,7 +15,7 @@ from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_data_driven_control_Arduino_widget import Ui_Arduino_Data_Driven_Control
 from ..guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 from ..data_driven_control import DataDrivenControl
-from .gui_helpers import list_serial_ports
+from .gui_helpers import list_serial_ports, port_label
 
 
 def load_vector_file(path, field_name):
@@ -182,9 +182,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.com_ports = []
 
         for port in ports:
-            description = port.description or "Serial device"
-            display_text = f"{port.device} - {description}"
-            self.comboBox_arduino.addItem(display_text, port.device)
+            self.comboBox_arduino.addItem(port_label(port), port.device)
             self.com_ports.append(port.device)
 
         from .gui_helpers import restore_device

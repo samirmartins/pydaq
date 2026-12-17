@@ -22,7 +22,7 @@ import serial
 import serial.tools.list_ports
 import warnings
 
-from .gui_helpers import list_serial_ports, restore_device
+from .gui_helpers import list_serial_ports, port_label, restore_device
 from .realtime_plot import RealtimePlotWindow
 
 ard_vpb = 1
@@ -125,8 +125,7 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         self.device_box.clear()
 
         for p in ports:
-            text = f"{p.device} - {p.description}"
-            self.device_box.addItem(text, p.device)
+            self.device_box.addItem(port_label(p), p.device)
         #self.device_box.addItems([p.device for p in ports])
         restore_device(self.device_box, selected)
 

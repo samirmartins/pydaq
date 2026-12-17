@@ -69,6 +69,12 @@ def list_serial_ports():
     return ports
 
 
+def port_label(port):
+    """Name a serial port by its description, adding the device path when it is missing."""
+    desc = port.description or port.device
+    return desc if port.device in desc else f"{desc} ({port.device})"
+
+
 def update_com_ports_combo(combo):
     """Refresh a combo box with the available serial ports, preserving selection.
 
@@ -78,9 +84,7 @@ def update_com_ports_combo(combo):
 
     combo.clear()
     for port in list_serial_ports():
-        desc = port.description or port.device
-        label = desc if port.device in desc else f"{desc} ({port.device})"
-        combo.addItem(label, port.device)
+        combo.addItem(port_label(port), port.device)
     restore_device(combo, selected)
 
 
