@@ -231,3 +231,32 @@ def test_pid_releases_the_board_only_after_the_loop_ends(slow_pid, monkeypatch):
     assert reading.wait(1)
     slow_pid.go_back()
     assert running == [False]
+
+
+def test_pause_waits_for_inflight_cycle(slow_pid, monkeypatch):
+    dialog = slow_pid
+    dialog.stopstart()
+    dialog.control_thread.join()
+    entered, finish = threading.Event(), threading.Event()
+    read = dialog.pid.update_plot_arduino
+
+    def wait_for_pause():
+        entered.set()
+        assert finish.wait(2)
+        return read()
+
+    monkeypatch.setattr(dialog.pid, "update_plot_arduino", wait_for_pause)
+    for _ in range(100):
+        entered.clear()
+        finish.clear()
+        elapsed = dialog.elapsed_time
+        dialog.stopstart()
+        assert entered.wait(1)
+        dialog.stopstart()
+        snapshot = dialog.elapsed_time
+        finish.set()
+        dialog.control_thread.join(1)
+        assert snapshot == elapsed < dialog.elapsed_time
+    dialog.go_back()
+    times, _ = dialog.buffer.to_lists()
+    assert len(times) == 101 and all(a < b for a, b in zip(times, times[1:]))

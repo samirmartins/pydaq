@@ -97,8 +97,6 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.control_running = False
             self._stop_event.set()
             self.plot_timer.stop()
-            # saves the time accumulated so far
-            self.elapsed_time += time.perf_counter() - self.t0
         else:
             self.plot_running = True
             self.control_running = True
@@ -345,6 +343,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             # PROTECTION: Only calculates the time if the acquisition has actually started.
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
+                self.elapsed_time += total_acquisition_duration
                 if self.k > 0:
                     avg = total_acquisition_duration / self.k
                     print(
