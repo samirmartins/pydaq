@@ -715,3 +715,22 @@ def test_decimal_comma_cannot_turn_a_fraction_into_a_larger_period(desk, qtbot):
     field.lineEdit().insert("0,125")
     qtbot.keyClick(field, Qt.Key_Return)
     assert field.value() == 0.125
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_filter_magnitude_stays_above_grid_in_unscaled_hertz(desk, board):
+    desk.family.setCurrentIndex(board)
+    desk.form.Ts_in.setValue(0.0001)
+    desk.form.yes_radio.click()
+    editor = desk.form.filterWindow
+    plot = editor.response._panels["filter"]
+    for kind in ("FIR", "IIR"):
+        editor.type_filter.setCurrentText(kind)
+        curve = editor.response._curves["gain"]
+        assert curve.opts["pen"].widthF() >= 2.5
+        assert curve.opts["pen"].color().lightnessF() < 0.2
+        assert curve.curve.opts["antialias"]
+        assert not plot.getAxis("bottom").autoSIPrefix
+        for side in ("left", "bottom"):
+            assert plot.getAxis(side).zValue() < plot.vb.zValue()
+    editor.cancel_button.click()
