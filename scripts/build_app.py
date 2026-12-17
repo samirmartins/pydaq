@@ -141,6 +141,10 @@ def build_pyinstaller_args(
         "--exclude-module",
         "tkinter",
     ]
+    if not is_windows:
+        conda_expat = Path(sys.prefix) / "lib" / "libexpat.so.1"
+        if conda_expat.is_file():
+            args.extend(["--add-binary", f"{conda_expat}{sep}."])
     return args
 
 
