@@ -1,0 +1,262 @@
+"""Pure-Python Arduino v2 binary protocol encoder and streaming frame parser.
+
+Protocol v2 (``PYDAQ2`` @ 500000 baud)
+--------------------------------------
+PC -> Arduino (short ASCII lines terminated by ``\\n``, zero dynamic String):
+  - ``V\\n``                         -> Handshake; replies ``PYDAQ2\\n``
+  - ``S:<period_us>,<ai_mask>\\n``   -> Start hardware-timed binary stream
+  - ``W:<pin>:<val>,...\\n``         -> Update digital/PWM outputs (D2..D13)
+  - ``P:<ai_mask>[|<pin>:<val>,...]\\n`` -> Closed-loop round-trip: actuate then read 1 binary frame
+  - ``0\\n``                         -> Stop stream and set D2..D13 LOW
+
+Arduino -> PC (binary frame):
+  - Byte 0:      0xAA (sync 1)
+  - Byte 1:      0x55 (sync 2)
+  - Byte 2:      ai_mask (uint8, bits 0..5 = A0..A5; N = popcount(ai_mask))
+  - Bytes 3..4:  seq (uint16 little-endian, 0..65535 wrap-around)
+  - Bytes 5..:   N x uint16 little-endian ADC counts (0..1023)
+  - Last byte:   checksum (XOR of bytes 2 .. last sample byte)
+"""
+
+from __future__ import annotations
+
+import struct
+import time
+from typing import Mapping, Sequence
+
+BAUD_RATE_V2 = 500000
+HANDSHAKE_CMD = b"V\n"
+HANDSHAKE_REPLY = b"PYDAQ2"
+SYNC_BYTE_1 = 0xAA
+SYNC_BYTE_2 = 0x55
+SYNC_HEADER = bytes((SYNC_BYTE_1, SYNC_BYTE_2))
+
+ADC_MAX = 1023.0
+ADC_VREF = 5.0
+MAX_ANALOG_CHANNELS = 6
+MIN_DIGITAL_PIN = 2
+MAX_DIGITAL_PIN = 13
+
+
+def _parse_analog_channel(ch: int | str) -> int:
+    if isinstance(ch, str):
+        s = ch.strip().upper()
+        if s.startswith("A"):
+            s = s[1:]
+        idx = int(s)
+    elif isinstance(ch, int) and not isinstance(ch, bool):
+        idx = ch
+    else:
+        raise ValueError(f"[PYDAQ] Invalid analog channel: {ch!r}")
+    if not (0 <= idx < MAX_ANALOG_CHANNELS):
+        raise ValueError(
+            f"[PYDAQ] Analog channel out of range (0..{MAX_ANALOG_CHANNELS - 1}): {ch!r}"
+        )
+    return idx
+
+
+def _parse_digital_pin(pin: int | str) -> int:
+    if isinstance(pin, str):
+        s = pin.strip().upper()
+        if s.startswith("D"):
+            s = s[1:]
+        idx = int(s)
+    elif isinstance(pin, int) and not isinstance(pin, bool):
+        idx = pin
+    else:
+        raise ValueError(f"[PYDAQ] Invalid digital pin: {pin!r}")
+    if not (MIN_DIGITAL_PIN <= idx <= MAX_DIGITAL_PIN):
+        raise ValueError(
+            f"[PYDAQ] Digital pin {idx} is invalid or reserved (allowed: D2..D13; D0/D1 are UART)."
+        )
+    return idx
+
+
+def channels_to_mask(channels: Sequence[int | str]) -> int:
+    """Convert analog channel indices/names (e.g. [0, 2] or ['A0', 'A2']) into a 6-bit mask."""
+    if not channels:
+        raise ValueError("[PYDAQ] At least one analog channel must be specified.")
+    mask = 0
+    for ch in channels:
+        mask |= 1 << _parse_analog_channel(ch)
+    return mask
+
+
+def mask_to_channels(mask: int) -> tuple[int, ...]:
+    """Decode a 6-bit channel bitmask into sorted analog channel indices."""
+    m = int(mask) & 0x3F
+    return tuple(i for i in range(MAX_ANALOG_CHANNELS) if (m >> i) & 1)
+
+
+def encode_handshake() -> bytes:
+    """Return the v2 firmware handshake command."""
+    return HANDSHAKE_CMD
+
+
+def encode_stop() -> bytes:
+    """Return the stop-stream and zero-outputs command."""
+    return b"0\n"
+
+
+def encode_start_stream(period_us: int, channels: Sequence[int | str]) -> bytes:
+    """Encode ``S:<period_us>,<ai_mask>\\n`` to start hardware-timed streaming."""
+    period = int(period_us)
+    if period < 1:
+        raise ValueError(f"[PYDAQ] period_us must be >= 1, got {period_us!r}.")
+    mask = channels_to_mask(channels)
+    return f"S:{period},{mask}\n".encode("ascii")
+
+
+def _format_pin_pairs(
+    pin_values: Mapping[int | str, int | float] | Sequence[tuple[int | str, int | float]],
+) -> str:
+    items = pin_values.items() if isinstance(pin_values, Mapping) else pin_values
+    parts: list[str] = []
+    for raw_pin, raw_val in items:
+        pin = _parse_digital_pin(raw_pin)
+        val = max(0, min(255, int(round(raw_val))))
+        parts.append(f"{pin}:{val}")
+    return ",".join(parts)
+
+
+def encode_actuate(
+    pin_values: Mapping[int | str, int | float] | Sequence[tuple[int | str, int | float]],
+) -> bytes:
+    """Encode ``W:<pin>:<val>,...\\n`` with UART protection and 0..255 clamping."""
+    pairs = _format_pin_pairs(pin_values)
+    if not pairs:
+        raise ValueError("[PYDAQ] encode_actuate requires at least one pin:value pair.")
+    return f"W:{pairs}\n".encode("ascii")
+
+
+def encode_poll(
+    channels: Sequence[int | str],
+    pin_values: Mapping[int | str, int | float] | Sequence[tuple[int | str, int | float]] | None = None,
+) -> bytes:
+    """Encode ``P:<ai_mask>[|<pin>:<val>,...]\\n`` for low-latency closed-loop round-trip."""
+    mask = channels_to_mask(channels)
+    if pin_values:
+        pairs = _format_pin_pairs(pin_values)
+        if pairs:
+            return f"P:{mask}|{pairs}\n".encode("ascii")
+    return f"P:{mask}\n".encode("ascii")
+
+
+def _xor_checksum(data: bytes | bytearray | memoryview) -> int:
+    cs = 0
+    for b in data:
+        cs ^= b
+    return cs
+
+
+def build_binary_frame(mask: int, seq: int, counts: Sequence[int]) -> bytes:
+    """Build a valid v2 binary frame (used by tests and simulated hardware)."""
+    m = int(mask) & 0x3F
+    chs = mask_to_channels(m)
+    if len(counts) != len(chs):
+        raise ValueError(
+            f"[PYDAQ] Count length ({len(counts)}) does not match mask channels ({len(chs)})."
+        )
+    header = struct.pack("<BH", m, int(seq) & 0xFFFF)
+    samples = struct.pack(f"<{len(chs)}H", *(max(0, min(65535, int(c))) for c in counts))
+    payload = header + samples
+    return SYNC_HEADER + payload + bytes((_xor_checksum(payload),))
+
+
+class BinaryFrameParser:
+    """Incremental parser for Arduino v2 binary telemetry frames.
+
+    Handles arbitrary chunk splits, leading/interleaved garbage bytes, invalid
+    masks, checksum mismatches, and 16-bit sequence wrap-around drop tracking.
+    """
+
+    def __init__(self, vref: float = ADC_VREF, adc_max: float = ADC_MAX) -> None:
+        self._buf = bytearray()
+        self._scale = float(vref) / float(adc_max)
+        self.frames_received: int = 0
+        self.dropped_frames: int = 0
+        self.checksum_errors: int = 0
+        self.last_seq: int | None = None
+
+    def reset(self) -> None:
+        self._buf.clear()
+        self.frames_received = 0
+        self.dropped_frames = 0
+        self.checksum_errors = 0
+        self.last_seq = None
+
+    def feed(self, chunk: bytes | bytearray | memoryview) -> list[tuple[int, dict[int, float]]]:
+        """Feed raw serial bytes and return all complete, valid ``(seq, {ch: volts})`` frames."""
+        if chunk:
+            self._buf.extend(chunk)
+
+        frames: list[tuple[int, dict[int, float]]] = []
+        buf = self._buf
+
+        while True:
+            idx = buf.find(SYNC_HEADER)
+            if idx < 0:
+                # Keep trailing 0xAA in case 0x55 arrives in the next chunk
+                if buf and buf[-1] == SYNC_BYTE_1:
+                    del buf[:-1]
+                else:
+                    buf.clear()
+                break
+
+            if idx > 0:
+                del buf[:idx]
+
+            # Need at least sync(2) + mask(1) + seq(2) + checksum(1) = 6 bytes
+            if len(buf) < 6:
+                break
+
+            mask = buf[2]
+            if mask == 0 or (mask & ~0x3F):
+                # Invalid mask: skip first sync byte and resync
+                del buf[:1]
+                continue
+
+            chs = mask_to_channels(mask)
+            frame_len = 6 + 2 * len(chs)
+            if len(buf) < frame_len:
+                break
+
+            cs = 0
+            for i in range(2, frame_len - 1):
+                cs ^= buf[i]
+            if cs != buf[frame_len - 1]:
+                self.checksum_errors += 1
+                del buf[:1]
+                continue
+
+            seq = struct.unpack_from("<H", buf, 3)[0]
+            counts = struct.unpack_from(f"<{len(chs)}H", buf, 5)
+            del buf[:frame_len]
+
+            if self.last_seq is not None:
+                delta = (seq - self.last_seq) & 0xFFFF
+                if delta > 1:
+                    self.dropped_frames += delta - 1
+            self.last_seq = seq
+            self.frames_received += 1
+
+            volts = {ch: c * self._scale for ch, c in zip(chs, counts)}
+            frames.append((seq, volts))
+
+        return frames
+
+
+def verify_firmware_v2(ser, attempts: int = 3, delay_s: float = 0.05) -> bool:
+    """Send ``V\\n`` handshake and return ``True`` if Arduino replies ``PYDAQ2``."""
+    for _ in range(max(1, attempts)):
+        try:
+            ser.reset_input_buffer()
+        except Exception:
+            pass
+        ser.write(HANDSHAKE_CMD)
+        line = ser.readline()
+        if line and HANDSHAKE_REPLY in line:
+            return True
+        if delay_s > 0:
+            time.sleep(delay_s)
+    return False

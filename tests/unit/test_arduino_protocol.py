@@ -1,0 +1,182 @@
+"""TDD unit tests for pydaq.utils.arduino_protocol (binary v2 framing & commands)."""
+
+import pytest
+
+from pydaq.utils.arduino_protocol import (
+    ADC_MAX,
+    ADC_VREF,
+    BAUD_RATE_V2,
+    HANDSHAKE_CMD,
+    HANDSHAKE_REPLY,
+    BinaryFrameParser,
+    build_binary_frame,
+    channels_to_mask,
+    encode_actuate,
+    encode_handshake,
+    encode_poll,
+    encode_start_stream,
+    encode_stop,
+    mask_to_channels,
+    verify_firmware_v2,
+)
+
+
+def test_constants_and_channel_masks():
+    assert BAUD_RATE_V2 == 500000
+    assert encode_handshake() == HANDSHAKE_CMD == b"V\n"
+    assert HANDSHAKE_REPLY == b"PYDAQ2"
+    assert encode_stop() == b"0\n"
+
+    assert channels_to_mask([0]) == 0b000001
+    assert channels_to_mask(["A0", "A2", "A5"]) == 0b100101
+    assert channels_to_mask([0, 1, 2, 3, 4, 5]) == 0b111111
+    assert mask_to_channels(0b100101) == (0, 2, 5)
+
+    with pytest.raises(ValueError):
+        channels_to_mask([])
+    with pytest.raises(ValueError):
+        channels_to_mask([6])
+    with pytest.raises(ValueError):
+        channels_to_mask(["A9"])
+    with pytest.raises(ValueError):
+        channels_to_mask([-1])
+
+
+def test_command_encoders_and_uart_pin_protection():
+    assert encode_start_stream(500, [0, 2]) == b"S:500,5\n"
+    with pytest.raises(ValueError):
+        encode_start_stream(0, [0])
+
+    assert encode_actuate({9: 128, 10: 300, 3: -5}) == b"W:9:128,10:255,3:0\n"
+    assert encode_actuate({"D9": 64}) == b"W:9:64\n"
+
+    # Must reject UART pins D0 and D1 and out-of-range pins
+    for bad_pin in (0, 1, 14, -1):
+        with pytest.raises(ValueError):
+            encode_actuate({bad_pin: 100})
+
+    assert encode_poll([0]) == b"P:1\n"
+    assert encode_poll([0, 1], {9: 200}) == b"P:3|9:200\n"
+
+
+@pytest.mark.parametrize(
+    "channels,counts",
+    [
+        ([0], [512]),
+        ([0, 2], [0, 1023]),
+        ([0, 1, 2, 3, 4, 5], [100, 200, 300, 400, 500, 1023]),
+    ],
+)
+def test_binary_frame_round_trip(channels, counts):
+    mask = channels_to_mask(channels)
+    frame = build_binary_frame(mask, seq=42, counts=counts)
+    # 2 sync + 1 mask + 2 seq + 2*N samples + 1 checksum
+    assert len(frame) == 6 + 2 * len(channels)
+
+    parser = BinaryFrameParser()
+    out = parser.feed(frame)
+    assert len(out) == 1
+    seq, volts = out[0]
+    assert seq == 42
+    assert set(volts.keys()) == set(channels)
+    for ch, c in zip(channels, counts):
+        assert volts[ch] == pytest.approx(c * ADC_VREF / ADC_MAX)
+    assert parser.frames_received == 1
+    assert parser.dropped_frames == 0
+    assert parser.checksum_errors == 0
+
+
+def test_parser_handles_partial_chunks_and_garbage_resync():
+    mask = channels_to_mask([0, 3])
+    f1 = build_binary_frame(mask, seq=1, counts=[256, 768])
+    f2 = build_binary_frame(mask, seq=2, counts=[512, 1023])
+    stream = b"\x00\xffnoise\xaa\x00" + f1 + b"junk" + f2
+
+    parser = BinaryFrameParser()
+    collected = []
+    # Feed 1 byte at a time to stress state machine
+    for i in range(len(stream)):
+        collected.extend(parser.feed(stream[i : i + 1]))
+
+    assert len(collected) == 2
+    assert collected[0][0] == 1
+    assert collected[1][0] == 2
+    assert collected[1][1][3] == pytest.approx(5.0)
+    assert parser.dropped_frames == 0
+
+
+def test_parser_detects_checksum_error_and_recovers_next_frame():
+    mask = channels_to_mask([0])
+    good1 = build_binary_frame(mask, seq=10, counts=[100])
+    corrupted = bytearray(build_binary_frame(mask, seq=11, counts=[200]))
+    corrupted[-1] ^= 0xFF  # corrupt checksum
+    good2 = build_binary_frame(mask, seq=12, counts=[300])
+
+    parser = BinaryFrameParser()
+    out = parser.feed(good1 + bytes(corrupted) + good2)
+
+    assert [s for s, _ in out] == [10, 12]
+    assert parser.checksum_errors == 1
+    # Sequence jumped from 10 to 12 -> 1 dropped frame detected
+    assert parser.dropped_frames == 1
+
+
+def test_parser_sequence_wraparound_65535_to_0():
+    mask = channels_to_mask([0])
+    f1 = build_binary_frame(mask, seq=65535, counts=[100])
+    f2 = build_binary_frame(mask, seq=0, counts=[200])
+    f3 = build_binary_frame(mask, seq=3, counts=[300])  # missed seq 1 and 2
+
+    parser = BinaryFrameParser()
+    out = parser.feed(f1 + f2 + f3)
+    assert [s for s, _ in out] == [65535, 0, 3]
+    assert parser.dropped_frames == 2
+
+    parser.reset()
+    assert parser.frames_received == 0
+    assert parser.dropped_frames == 0
+    assert parser.checksum_errors == 0
+
+
+def test_parser_rejects_invalid_mask_and_resyncs():
+    # Craft fake sync with mask=0 followed by valid frame
+    bad_mask = bytes([0xAA, 0x55, 0x00, 0x01, 0x00, 0x00])
+    good = build_binary_frame(channels_to_mask([1]), seq=5, counts=[512])
+    parser = BinaryFrameParser()
+    out = parser.feed(bad_mask + good)
+    assert len(out) == 1
+    assert out[0][0] == 5
+    assert 1 in out[0][1]
+
+
+def test_verify_firmware_v2_and_validation_edges():
+    class _FakeSer:
+        def __init__(self, replies):
+            self.replies = list(replies)
+            self.writes = []
+
+        def reset_input_buffer(self):
+            pass
+
+        def write(self, data):
+            self.writes.append(data)
+
+        def readline(self):
+            return self.replies.pop(0) if self.replies else b""
+
+    ok_ser = _FakeSer([b"", b"PYDAQ2\r\n"])
+    assert verify_firmware_v2(ok_ser, attempts=3, delay_s=0.0) is True
+    assert ok_ser.writes == [b"V\n", b"V\n"]
+
+    old_ser = _FakeSer([b"1023,512,0,0,0,0\r\n", b""])
+    assert verify_firmware_v2(old_ser, attempts=2, delay_s=0.0) is False
+
+    with pytest.raises(ValueError):
+        encode_actuate({})
+    with pytest.raises(ValueError):
+        build_binary_frame(channels_to_mask([0, 1]), seq=0, counts=[100])
+    with pytest.raises(ValueError):
+        channels_to_mask([True])
+    with pytest.raises(ValueError):
+        encode_actuate({True: 10})
+
