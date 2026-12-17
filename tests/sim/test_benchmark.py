@@ -134,3 +134,34 @@ def test_cancel_button_stops_the_benchmark(widget, qtbot, monkeypatch):
     text = widget.value_beench.toPlainText()
     assert "cancelled" in text and "Target Ts" not in text  # the interrupted period is not a result
     assert not plots and not widget.cancel_button.isEnabled()
+
+
+def test_open_loop_hardware_timed_benchmark(widget, arduino, nidaq):
+    """Open-loop mode must benchmark hardware-timed streaming (Arduino S: / NI-DAQ buffered AI)."""
+    widget.inicialize_benchmarking(
+        duration_s=0.1,
+        mode="open_loop",
+        open_loop_rates=[500, 1000],
+    )
+    text = widget.value_beench.toPlainText()
+    assert "Max safe Open-Loop rate" in text
+    if isinstance(widget, benchmarking_widget.BenchmarkingWidget):
+        assert any(cmd.startswith("S:") for cmd in arduino.sent)
+    else:
+        assert any(t.timing.configured for t in nidaq.tasks)
+
+
+def test_both_modes_report_open_and_closed_loop_summaries(widget, monkeypatch):
+    """mode='both' must report both Open-Loop and Closed-Loop max safe rates."""
+    monkeypatch.setattr(benchmarking_widget, "_show_benchmark_plot", lambda *a: None)
+    widget.inicialize_benchmarking(
+        period_s=[0.02],
+        duration_s=0.15,
+        allowed_delay_percent=100,
+        mode="both",
+        open_loop_rates=[500],
+    )
+    text = widget.value_beench.toPlainText()
+    assert "Max safe Open-Loop rate" in text
+    assert "Max safe Closed-Loop rate" in text
+
