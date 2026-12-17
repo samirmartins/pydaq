@@ -12,6 +12,8 @@ The benchmark measures the two ways PYDAQ exchanges data with a board:
 * **Open loop:** the board times the samples and sends them in blocks, as in Get Data, Digital Filters, Step Response and Get Model. A rate is approved only if every sample arrives and the measured rate is at most 5% below the requested one.
 * **Closed loop:** in every cycle the computer reads one input and writes one output, as in PID, LQR and Data-Driven Control. A period is approved if few cycles are late and the variation between cycles is at most 25% of the period.
 
+Open it from **Benchmarking** under **Tools** in the left rail. It tests the device family selected at the top of the window.
+
 At the end, the benchmark reports the highest safe rate for each case. Use the open-loop result to choose the sample period for acquisition and the closed-loop result for control.
 
 !!! warning

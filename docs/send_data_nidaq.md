@@ -22,15 +22,15 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **Send Data** tab,
-to be able to define parameters and start to send data.
+Select **Send data** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
 ![Send data NI-DAQ — interface preview](img/send_data_nidaq_gui.png)
 
-The user is now able to select desired device, analog output channel and sample period. Also,
-the user will determine whether the data will or not be plotted. The data that will be sent should be in
-the output range defined, formatted as one data per line and saved as a .dat file. After
-configuration is done, the user only needs to click on **SEND DATA** button to start the process.
+- **Signal routing**: analog output channels and the minimum and maximum voltage.
+- **Sampling**: sample period.
+- **Signal file**: plot option and the `.dat` file, one value per line, inside the output range.
+
+Select **Send data** in the footer to start.
 
 ## Sending data using command line
 

@@ -22,15 +22,15 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **Get Data** tab,
-to define parameters and start acquiring data.
+PYDAQ opens on **Get data**. Choose **NI-DAQ** in the device family list at the top and select the device (use **Refresh** if it is missing).
 
 ![Get data NI-DAQ — interface preview](img/get_data_nidaq.png)
 
-The user is now able to select the desired device, channel, terminal configuration
-(Differential, RSE and NRSE), sample period and session duration. Also,
-the user will determine whether the data will be plotted and saved or not, as well as the path to
-save data.
+- **Analog inputs**: channels and terminal configuration (Differential, RSE or NRSE).
+- **Sampling**: sample period, session duration and the optional **Digital filter**.
+- **Output**: plot in real time, at the end or not at all, and the folder for saved data.
+
+The panel on the right summarizes the session. **Start acquisition** in the footer is enabled once the settings are valid.
 
 ## Data Acquisition using command line
 

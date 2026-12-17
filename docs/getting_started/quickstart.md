@@ -14,7 +14,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-The desktop window presents Arduino and NI-DAQ workflows. Select the hardware family or explore a simulation in a supported controller tab.
+The window opens on **Get data**. Pick the device family and device at the top and an experiment or controller in the left rail. Controllers also run in **Simulation** without a board.
 
 ## 2. Choose your experiment
 

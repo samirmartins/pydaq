@@ -24,15 +24,15 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running the code, the GUI will appear. Navigate to the "Data-Driven Control" screen, where the experiment and control-session parameters can be configured.
+Select **Data-driven** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device. The form groups the settings under **Operating mode**, **Reference and timing**, **Controller structure** and **Recording**. The footer button reads **Open hardware** or **Open simulation**.
 
 ![Data-driven control NI-DAQ — interface preview](img/data_driven_control_nidaq_gui.png)
 
 ## Parameters
 
-- **Simulate**: When this option is enabled, the user can enter a mathematical model of the plant and simulate the complete experiment, from data collection to real-time control.
+- **Simulation**: When this option is selected, the user can enter a mathematical model of the plant and simulate the complete experiment, from data collection to real-time control.
 
-- **Device**: Select the NI-DAQ device connected to the computer and recognized by NI-DAQmx.
+- **Device**: The device chosen at the top of the window. It must be recognized by NI-DAQmx.
 
 - **Terminal Configuration**: Select the analog-input terminal configuration supported by the device and wiring. The available options are Differential (`Diff`), Referenced Single-Ended (`RSE`), and Non-Referenced Single-Ended (`NRSE`).
 
@@ -46,7 +46,7 @@ After running the code, the GUI will appear. Navigate to the "Data-Driven Contro
 
 - **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
 
-- **NCbT Data Files**: If data from a previous experiment are already available and the objective is only to validate or prepare the controller-estimation configuration, load the corresponding data files.
+- **NCbT Data Files**: To estimate the controller from an earlier experiment, load its data files. **Review structure** checks them against the configured structure.
 
   - **`u`**: Input signal applied to the plant.
   - **`y`**: Measured plant output.
@@ -59,41 +59,49 @@ After running the code, the GUI will appear. Navigate to the "Data-Driven Contro
 
 ## Simulated System
 
-When the "Simulate" option is enabled, the software does not require a physical device. Instead, the user can enter the transfer function of the plant, and PYDAQ will simulate the system response and reproduces all stages of the Data-Driven Control workflow.
+When **Simulation** is selected, the software does not require a physical device. Instead, the user can enter the transfer function of the plant, and PYDAQ will simulate the system response and reproduces all stages of the Data-Driven Control workflow.
 
 This mode is useful for testing the control strategy before applying it to a physical system.
 
 ## Data-Driven Control
 
-After configuring the parameters and starting the Data-Driven Control experiment, a new window will open with three tabs:
+The footer button opens the cycle window. **Start complete cycle** runs three phases in order, each on its own tab:
 
-- **PRBS Experiment**;
-- **NCbT**;
-- **Real-Time Control**.
+- **01 PRBS collection**;
+- **02 NCbT estimation**;
+- **03 Closed-loop control**.
 
-### PRBS Experiment
+**Stop** ends the cycle and **Close** returns to the main window.
 
-The "PRBS Experiment" tab is used to configure and monitor the open-loop data-collection phase.
+<span id="prbs-experiment"></span>
 
-The PRBS signal applied to the simulated or physical plant can be configured in this tab, together with the experiment duration and the minimum and maximum voltage limits. The PRBS parameters are similar to those available in the "Get Model" functionality of PYDAQ.
+### PRBS collection
+
+This phase configures and monitors the open-loop data collection.
+
+The PRBS signal applied to the simulated or physical plant is configured here, together with the experiment duration and the minimum and maximum voltage limits. The PRBS parameters are the same as in **Get model**.
 
 During the experiment, the graph on the right displays the applied excitation signal and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
 
 ![Data-driven control PRBS — interface preview](img/data_driven_control_PRBS.png)
 
-### NCbT
+<span id="ncbt"></span>
 
-The "NCbT" tab allows the user to review the controller-estimation parameters configured in the initial Data-Driven Control screen.
+### NCbT estimation
 
-This tab displays the controller basis, reference model, instrument length, and other NCbT settings. The user can also configure the minimum and maximum control limits to ensure that the signal applied to the board and the connected plant remains within a safe operating range.
+This phase shows the estimation settings chosen in the main window.
 
-After the PRBS collection is complete, PYDAQ uses the collected open-loop input and output data to estimate the controller parameters. The resulting \(\rho\) vector is displayed in this tab.
+It lists the controller basis, reference model, instrument length, and other NCbT settings. The user can also configure the minimum and maximum control limits to ensure that the signal applied to the board and the connected plant remains within a safe operating range.
+
+After the PRBS collection is complete, PYDAQ uses the collected open-loop input and output data to estimate the controller parameters. The resulting \(\rho\) vector is listed here.
 
 ![Data-driven control NCbT NI-DAQ — interface preview](img/data_driven_control_NCbT_nidaq.png)
 
-### Real-Time Control
+<span id="real-time-control"></span>
 
-After the controller parameters have been estimated, PYDAQ automatically constructs the controller and starts the closed-loop control phase.
+### Closed-loop control
+
+After estimation, PYDAQ builds the controller and starts the closed loop.
 
 The setpoint can be changed while the experiment is running. The graph in the upper-right area compares the controlled-system output with the selected setpoint. The graph in the lower-right area displays the control action applied.
 
@@ -115,13 +123,13 @@ It is possible to open the Data-Driven Control execution window directly from Py
 import sys
 
 from PySide6.QtWidgets import QApplication
-from pydaq.guis.data_driven_control_nidaq_window import (
-    Data_Driven_Control_NIDAQ_Window,
+from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+    Data_Driven_Control_NIDAQ_Window_Dialog,
 )
 
 
 app = QApplication(sys.argv)
-plot_window = Data_Driven_Control_NIDAQ_Window()
+plot_window = Data_Driven_Control_NIDAQ_Window_Dialog()
 
 
 # 1. Hardware configuration
@@ -219,7 +227,7 @@ The example uses a 20-second PRBS experiment from `0 V` to `4 V`, followed by a 
 
 ##### `exec()`
 
-Opens the Data-Driven Control execution window. Select **Start Complete Cycle** to run:
+Opens the Data-Driven Control execution window. Select **Start complete cycle** to run:
 
 ```text
 PRBS collection

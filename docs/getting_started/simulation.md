@@ -28,7 +28,7 @@ Expected: the output approaches the unit reference (approximately 0.96 after 100
 
 ## Explore additional controllers
 
-- [PID control](../pid_control_arduino.md): enable **Simulate**, enter the plant transfer function and select the gains.
-- [LQR control](../lqr_control_arduino.md): enable **Simulate**, supply discrete state-space matrices A, B, C, D and weights Q, R. Select a reference or regulator configuration.
+- [PID control](../pid_control_arduino.md): select **Simulation**, enter the plant transfer function and select the gains.
+- [LQR control](../lqr_control_arduino.md): select **Simulation**, supply discrete state-space matrices A, B, C, D and weights Q, R. Select a reference or regulator configuration.
 - [Data-driven control](../data_driven_control_arduino.md): study fixed-structure controllers and NCbT; the interface supports a simulated plant. Validate controller behavior before relying on a hardware or closed-loop tuning workflow.
 - [Offline examples](../jupyter_notebooks.md#offline-control-and-filtering-examples): compare filter and controller calculations without opening hardware.
