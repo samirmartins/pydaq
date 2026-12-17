@@ -107,6 +107,7 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
 
     def open_firmware_upload_arduino(self):
         self.firmware_upload = FirmwareUploadWidget()
+        self.workbench.bind_firmware(self.firmware_upload)
         self.firmware_upload.show()
 
     def open_benchmarking_nidaq(self):

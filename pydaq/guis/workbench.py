@@ -63,8 +63,8 @@ QFrame#rail, #rail QPushButton { background: #122E50; color: white; border: none
 #rail QLabel { color: #B8D2DF; font-size: 11px; letter-spacing: 1px; font-weight: bold; }
 #heading { font-size: 23px; font-weight: bold; }
 #section { font-size: 18px; font-weight: bold; border-top: 1px solid #CBD7DF; padding-top: 12px; }
-#summary, #footer { background: #F0F5F7; }
-#summary { padding: 22px; border-radius: 6px; }
+#session, #session QWidget, #footer { background: #F0F5F7; }
+#session { border-radius: 6px; }
 #footer { border-top: 1px solid #CBD7DF; }
 #footer QPushButton { color: white; background: #007574; padding: 10px 24px; }
 #footer QPushButton:disabled { background: #546A7B; }
@@ -310,11 +310,23 @@ class Workbench(C.QObject):
         self.devices = W.QStackedWidget()
         self.actions = W.QStackedWidget()
         self.forms = W.QStackedWidget()
+        self.session = W.QFrame(objectName="session")
+        self.session.setFixedWidth(310)
+        session_layout = W.QVBoxLayout(self.session)
+        session_layout.setContentsMargins(18, 20, 18, 18)
+        scroll = W.QScrollArea()
+        scroll.setWidgetResizable(True)
         self.summary = W.QLabel(objectName="summary")
         self.summary.setWordWrap(True)
-        self.summary.setSizePolicy(W.QSizePolicy.Fixed, W.QSizePolicy.Ignored)
+        self.summary.setSizePolicy(W.QSizePolicy.Ignored, W.QSizePolicy.Preferred)
         self.summary.setAlignment(C.Qt.AlignTop)
-        self.summary.setFixedWidth(310)
+        scroll.setWidget(self.summary)
+        session_layout.addWidget(scroll, 1)
+        self.verified_port = None
+        self.board_setup = W.QPushButton()
+        self.board_setup.clicked.connect(self.setup)
+        self.board_setup.setMinimumHeight(32)
+        session_layout.addWidget(self.board_setup)
         self.status = W.QLabel()
         self.status.setTextFormat(C.Qt.PlainText)
         self.status.setSizePolicy(W.QSizePolicy.Ignored, W.QSizePolicy.Preferred)
@@ -326,7 +338,7 @@ class Workbench(C.QObject):
         header.setStretch(0, 1)
         header.setContentsMargins(24, 16, 24, 16)
         layout.addLayout(header, 0, 1)
-        content = row(self.forms, self.summary)
+        content = row(self.forms, self.session)
         content.setSpacing(22)
         content.setContentsMargins(16, 10, 24, 22)
         layout.addLayout(content, 1, 1)
@@ -374,7 +386,8 @@ class Workbench(C.QObject):
         device.setLayout(row(form.device_combo, form.reload_devices))
         device.layout().setContentsMargins(0, 0, 0, 0)
         self.devices.addWidget(device)
-        form.reload_devices.clicked.connect(self.sync)
+        form.device_combo.currentIndexChanged.connect(self.invalidate_board)
+        form.reload_devices.clicked.connect(self.invalidate_board)
         if op.key == "lqr":
             form.insert_matrices.clicked.connect(lambda: form.Matrices.dataEntered.connect(self.sync))
         if op.key == "get":
@@ -426,7 +439,10 @@ class Workbench(C.QObject):
         if not self.actions.isEnabled():
             return
         previous = self.window.fetched_object
-        for area in (self.rail, self.family, self.devices, self.actions):
+        arduino_acquisition = self.op.key == "get" and not self.family.currentIndex()
+        if arduino_acquisition:
+            self.verified_port = None
+        for area in (self.rail, self.family, self.devices, self.actions, self.board_setup):
             area.setEnabled(False)
         self.status.setText("Running   /   " + self.status.text())
         # PID and step-response read isEnabled() to select parameters.
@@ -439,10 +455,12 @@ class Workbench(C.QObject):
             run()
         finally:
             page.setAttribute(C.Qt.WA_TransparentForMouseEvents, False)
-            for area in (self.rail, self.family, self.devices, self.actions):
+            for area in (self.rail, self.family, self.devices, self.actions, self.board_setup):
                 area.setEnabled(True)
+            result = self.window.fetched_object
+            if arduino_acquisition and result is not previous:
+                self.verified_port = result.com_port
             self.sync()
-        result = self.window.fetched_object
         if self.op.key == "get" and result is not previous:
             self.status.setText("Acquisition complete   /   " + (
                 f"Saved to {result.path}" if result.save else "Data in memory only"))
@@ -469,7 +487,9 @@ class Workbench(C.QObject):
                     tool.raise_()
                     return True
         if event.type() == C.QEvent.Resize and obj is self.body:
-            self.summary.setHidden(obj.width() < 1150 or obj.height() < 650)
+            compact = obj.width() < 1150 or obj.height() < 650
+            self.session.setHidden(compact)
+            self.summary.setHidden(compact)
             self.rail.setFixedWidth(210 if obj.width() >= 1050 else 170)
         if event.type() == C.QEvent.Close and obj is getattr(self.form, "filterWindow", None):
             if not obj.property("accepted") and not self.filter_active:
@@ -496,6 +516,52 @@ class Workbench(C.QObject):
             return
         (self.window.actionArduino_3, self.window.actionNIDAQ_3)[self.family.currentIndex()].trigger()
 
+    def bind_firmware(self, editor):
+        editor.setWindowModality(C.Qt.ApplicationModal)
+        if self.family.currentIndex():
+            return
+        port = self.form.device_combo.currentData()
+        index = editor.device_combo.findData(port)
+        editor.device_combo.setCurrentIndex(index)
+        if index < 0:
+            editor.device_combo.setProperty("selectionLost", True)
+            self.invalidate_board()
+        editor.target_invalidated.connect(self.invalidate_board)
+        editor.firmware_checked.connect(self.firmware_checked)
+
+    def invalidate_board(self):
+        self.verified_port = None
+        self.sync()
+
+    def firmware_checked(self, port, ready):
+        combo = self.form.device_combo
+        if ready and not combo.currentData():
+            self.form.reload_devices.click()
+            combo.setCurrentIndex(combo.findData(port))
+        self.verified_port = port if ready and combo.currentData() == port else None
+        self.sync()
+
+    def update_board_action(self, simulation):
+        self.board_setup.setHidden(simulation)
+        if self.family.currentIndex():
+            text, background = "NI-DAQmx drivers ↗", "#234969"
+            hint = "Open the NI-DAQmx driver download page"
+        else:
+            port = self.form.device_combo.currentData()
+            ready = port and port == self.verified_port
+            state = "Verified" if ready else "Check firmware" if port else "No port"
+            text = f"Board setup   ·   {state}"
+            background = "#116448" if ready else "#864309"
+            hint = "Check or upload Arduino firmware. Verified refers to the last successful check."
+        if text != self.board_setup.text():
+            self.board_setup.setText(text)
+            self.board_setup.setToolTip(hint)
+            self.board_setup.setStyleSheet(
+                f"QPushButton {{ background: {background}; color: white; border: 2px solid {background}; }}"
+                "QPushButton:hover, QPushButton:focus { border-color: #102338; }"
+                "QPushButton:disabled { background: #465C70; border-color: #465C70; }"
+            )
+
     def navigate(self):
         board = self.family.currentIndex()
         (self.window.radioButton, self.window.radioButton_2)[board].setChecked(True)
@@ -514,6 +580,7 @@ class Workbench(C.QObject):
                 label.hide()
         simulation = hasattr(f, "yes_simulate_radio") and f.yes_simulate_radio.isChecked()
         self.devices.setHidden(simulation)
+        self.update_board_action(simulation)
         if self.op.group == "Control":
             mode = "simulation" if simulation else "hardware"
             verb = "Open" if self.op.key == "ddc" else "Start"
