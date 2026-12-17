@@ -47,6 +47,10 @@ Quick reference for common PYDAQ errors and how to fix them.
 | Error Reference | GUI Message | Terminal Message | Module | How to Fix |
 |----------------|------------|-----------------|--------|------------|
 | Firmware Not Detected | Firmware not detected on this board. Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code. | [PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu... | ALL Arduino | Upload the correct firmware via the Arduino menu. |
+| Lost Samples | — | [PYDAQ] {n} Arduino frame(s) dropped during acquisition. Consider increasing ts. | Get Data, Step Response, Get Model | The board or the cable cannot keep the sample period. Increase it; `time.dat` is still correct. |
+| Invalid Frame | — | [PYDAQ] Invalid frame from Arduino: {frame}. Keeping the last valid reading. | PID, Data-Driven Control | One reading was lost. If it repeats, check the cable or increase the sample period. |
+| Output May Still Be On | — | [PYDAQ] Hardware error: could not set {channels} to 0 V, so the output may still be on. | Send Data, Step Response, Get Model (NI-DAQ) | Disconnect the load and check the device before the next experiment. |
+| Unsynchronized Start | — | [PYDAQ] The input and the output are not synchronized. | Step Response, Get Model (NI-DAQ) | The device does not share the start trigger, so the recorded input may be shifted in time. |
 | NI-DAQmx Driver Missing | NI-DAQmx drivers not found. | [PYDAQ] NI-DAQmx drivers not found. Cannot start hardware acquisition. | ALL NI-DAQ | Install NI-DAQmx drivers (NI-MAX). |
 
 ---

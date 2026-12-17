@@ -15,8 +15,29 @@ You only need to upload this code to your Arduino once, and it will work seamles
 * **One Firmware for Everything:** A single `.ino` file handles all data acquisition and control routines simultaneously.
 * **Multi-Channel Support:** It supports reading from up to 6 Analog Inputs (`A0` to `A5`) and writing to up to 12 Digital/PWM Outputs (`D2` to `D13`) at the same time. Serial RX/TX pins `D0` and `D1` are protected by the firmware to preserve USB communication; PWM requires PWM-capable pins (`D3`, `D5`, `D6`, `D9`, `D10`, `D11` on Arduino Uno).
 * **Dynamic Configuration:** You **do not** need to edit the C++ code to change pins. Channel selection is handled dynamically within your Python script or the PYDAQ GUI.
-* **Universal Protocol:** Uses a lightweight, high-speed serial communication protocol based on comma-separated values to ensure fast data rates and low latency.
+* **Hardware-Timed Sampling:** The board times the samples itself and sends them as numbered binary frames with a checksum, at 500000 baud. PYDAQ uses the number of each frame to compute its time, so a lost frame is reported and never shifts `time.dat`.
 * **Default Specifications:** Operates with a 10-bit ADC resolution (0 to 1023) mapping to a 0 V to 5 V input/output range.
+
+> **⚠️ Updating from v0.0.7 or earlier:** version 0.0.8 uses a new serial protocol. Upload the firmware again, otherwise PYDAQ reports that the firmware was not detected.
+
+## Serial Protocol
+
+Commands sent to the board are text lines ending in `\n`:
+
+| Command | Action |
+|---|---|
+| `V` | Replies `PYDAQ2` |
+| `S:<period_us>,<mask>` | Streams the analog inputs of the mask (bit 0 = `A0` … bit 5 = `A5`), one frame per period |
+| `W:<pin>:<value>,...` or `<pin>:<value>,...` | Sets the outputs `D2` to `D13` (0 to 255) |
+| `P:<mask>\|<pin>:<value>,...` | Sets the outputs (optional) and returns one frame |
+| `0` | Stops the stream and turns all outputs off |
+
+Each frame sent by the board is `AA 55`, the mask (1 byte), the sample number (2 bytes), one 2-byte reading per input and a checksum (XOR of the bytes after `AA 55`). Numbers are little-endian.
+
+## Sampling Limits
+
+* Each analog input takes about 56 µs to read on an Arduino Uno. If the board cannot keep the requested period, it skips samples and PYDAQ reports how many were lost. Use [Benchmarking](benchmarking.md) to find the limit of your board.
+* In **Step Response** and **Get Model**, the computer sends the output changes, which reach the board a few milliseconds later. Use a sample period of 5 ms or more, or 20 ms or more if the board has a slow USB adapter (about 16 ms of delay), so that this delay does not distort the model.
 
 ## How to Upload the Firmware
 
