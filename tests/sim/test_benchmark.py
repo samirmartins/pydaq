@@ -1,5 +1,7 @@
 """Short real-time runs: the benchmarks measure the clock itself."""
 
+import threading
+
 import pytest
 
 from pydaq.guis import benchmarking_widget
@@ -91,3 +93,30 @@ def test_benchmark_async_qthread_runs_and_cancels_cleanly(widget, qtbot):
     widget.start_benchmark_async(period_s=[0.05], duration_s=10.0, allowed_delay_percent=100)
     widget.close_window()
     assert not widget._worker.isRunning()
+
+
+def test_benchmark_failure_is_reported_and_start_is_available_again(qtbot, arduino, monkeypatch):
+    """A board unplugged during the run makes close() fail."""
+    window = benchmarking_widget.BenchmarkingWidget()
+    qtbot.addWidget(window)
+    monkeypatch.setattr(benchmarking_widget, "_show_benchmark_plot", lambda *args: None)
+
+    def unplugged():
+        arduino.is_open = False
+        raise OSError("device unplugged")
+
+    monkeypatch.setattr(arduino, "close", unplugged)
+    window.start_benchmark_async(period_s=[0.02], duration_s=0.1)
+    qtbot.waitUntil(window.start_button.isEnabled, timeout=5000)
+    assert "device unplugged" in window.value_beench.toPlainText()
+
+
+def test_benchmark_thread_does_not_read_the_interface(widget, qtbot, monkeypatch):
+    threads = []
+    current_data = widget.device_box.currentData
+    monkeypatch.setattr(
+        widget.device_box, "currentData", lambda: (threads.append(threading.current_thread()), current_data())[1]
+    )
+    widget.start_benchmark_async(period_s=[0.02], duration_s=0.1, allowed_delay_percent=100)
+    qtbot.waitUntil(widget.start_button.isEnabled, timeout=5000)
+    assert threads == [threading.main_thread()]

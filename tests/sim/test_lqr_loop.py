@@ -122,7 +122,7 @@ def test_nidaq_without_driver(lqr, no_nidaq, errors, nidaq):
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_closing_the_plot_stops_control(lqr, monkeypatch, board):
+def test_closing_the_plot_stops_control(lqr, monkeypatch, board, wait_for_close):
     control = lqr(board, session_duration=1000, plot_mode="realtime", save=False)
     monkeypatch.setattr(control, "_update_plot_lqr", lambda *a, **k: control._on_plot_close(None))
     run(control, board)

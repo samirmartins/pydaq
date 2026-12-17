@@ -93,7 +93,7 @@ def test_nidaq_without_driver(get_nidaq, no_nidaq, errors, nidaq):
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_closing_the_plot_stops_acquisition(get_arduino, get_nidaq, monkeypatch, tmp_path, board):
+def test_closing_the_plot_stops_acquisition(get_arduino, get_nidaq, monkeypatch, tmp_path, board, wait_for_close):
     data = get_arduino if board == "arduino" else get_nidaq(["ai0"])
     data.plot_mode, data.session_duration = "realtime", 1000
     monkeypatch.setattr(data, "_update_plot", lambda *a, **k: data._on_plot_close(None))

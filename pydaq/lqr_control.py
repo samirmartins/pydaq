@@ -157,11 +157,11 @@ class LQRControl(Base):
         if self._session is not None:
             self._session.request_stop()
 
-    def _wait_for_next_cycle(self, start, k):
+    def _wait_for_next_cycle(self, start, k, stop_event):
         """Sleep until cycle k + 1 is due, whether or not cycle k had valid data."""
         wait_time = (start + (k + 1) * self.ts) - time.perf_counter()
         if wait_time > 0:
-            time.sleep(wait_time)
+            stop_event.sleep(wait_time)
         else:
             warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
 
@@ -217,11 +217,11 @@ class LQRControl(Base):
                         values = list(map(int, raw.decode("utf-8").strip().split(",")))
                         if len(values) < 6:
                             warnings.warn(f"[PYDAQ] Data parsing error: Incomplete universal frame from Arduino: {raw}")
-                            self._wait_for_next_cycle(st_worker, k)
+                            self._wait_for_next_cycle(st_worker, k, stop_event)
                             continue
                     except (ValueError, UnicodeDecodeError):
                         warnings.warn(f"[PYDAQ] Data parsing error...")
-                        self._wait_for_next_cycle(st_worker, k)
+                        self._wait_for_next_cycle(st_worker, k, stop_event)
                         continue
 
                     time_now = time.perf_counter() - st_worker
@@ -283,11 +283,11 @@ class LQRControl(Base):
 
                 except (ValueError, UnicodeDecodeError, IndexError):
                     warnings.warn(f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}")
-                    self._wait_for_next_cycle(st_worker, k)
+                    self._wait_for_next_cycle(st_worker, k, stop_event)
                     continue
                 
                 num_cycles_performed += 1
-                self._wait_for_next_cycle(st_worker, k)
+                self._wait_for_next_cycle(st_worker, k, stop_event)
 
         except serial.SerialException as err:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {err}")
@@ -507,7 +507,7 @@ class LQRControl(Base):
                 num_cycles_performed += 1
                 wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
                 if wait_time > 0:
-                    time.sleep(wait_time)
+                    stop_event.sleep(wait_time)
                 else:
                     warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
         except Exception as err:

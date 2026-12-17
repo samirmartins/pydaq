@@ -135,7 +135,7 @@ class GetData(Base):
 
                 wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
                 if wait_time > 0:
-                    time.sleep(wait_time)
+                    stop_event.sleep(wait_time)
                 else:
                     warnings.warn(
                         "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
@@ -217,7 +217,7 @@ class GetData(Base):
 
                 wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
                 if wait_time > 0:
-                    time.sleep(wait_time)
+                    stop_event.sleep(wait_time)
                 else:
                     warnings.warn(
                         "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"

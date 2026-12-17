@@ -13,6 +13,7 @@ from pydaq.utils.streaming import (
     AcquisitionSession,
     GrowableChannelBuffer,
     StatefulDigitalFilter,
+    StopEvent,
 )
 
 
@@ -200,5 +201,19 @@ def test_acquisition_session_captures_worker_exception_cleanly():
         raise RuntimeError("boom")
 
     session = AcquisitionSession(crashing_worker, plot_mode="no")
-    session.run(buf)
+    with pytest.warns(UserWarning, match="RuntimeError: boom"):
+        session.run(buf)
     assert isinstance(session.worker_error, RuntimeError) and "boom" in str(session.worker_error)
+
+
+def test_stop_event_sleep_keeps_the_time_and_wakes_up_when_set():
+    event = StopEvent()
+    for seconds in (0.002, 0.1):
+        start = time.perf_counter()
+        event.sleep(seconds)
+        assert seconds <= time.perf_counter() - start < seconds + 0.1
+
+    threading.Timer(0.05, event.set).start()
+    start = time.perf_counter()
+    event.sleep(5.0)
+    assert time.perf_counter() - start < 1.0

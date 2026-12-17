@@ -120,7 +120,14 @@ def clock(monkeypatch):
     virtual = fakes.Clock()
     monkeypatch.setattr(time, "sleep", virtual.sleep)
     monkeypatch.setattr(time, "perf_counter", virtual.perf_counter)
+    monkeypatch.setattr("pydaq.utils.streaming.StopEvent.sleep", lambda self, seconds: virtual.sleep(seconds))
     return virtual
+
+
+@pytest.fixture
+def wait_for_close(monkeypatch, clock):
+    """Hold the worker between samples until the plot is closed, so it cannot end the session first."""
+    monkeypatch.setattr("pydaq.utils.streaming.StopEvent.sleep", lambda self, seconds: self.wait(10))
 
 
 @pytest.fixture
