@@ -133,10 +133,10 @@ def experiment(form, key):
     return body
 
 
-class Workbench(W.QWidget):
+class Workbench(C.QObject):
     def __init__(self, window):
-        super().__init__()
-        self.setAttribute(C.Qt.WA_StyledBackground)
+        super().__init__(window)
+        self.body = W.QWidget()
         self.window = window
         old = window.takeCentralWidget()
         old.setParent(window)
@@ -146,10 +146,10 @@ class Workbench(W.QWidget):
         window.setStyleSheet("")
         window.setMinimumSize(0, 0)
         window.setMaximumSize(16777215, 16777215)
-        window.setCentralWidget(self)
+        window.setCentralWidget(self.body)
         window.resize(1360, 800)
-        self.setStyleSheet(STYLE)
-        layout = W.QGridLayout(self)
+        self.body.setStyleSheet(STYLE)
+        layout = W.QGridLayout(self.body)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         rail = W.QFrame(objectName="rail")
@@ -217,6 +217,7 @@ class Workbench(W.QWidget):
         self.buttons.idClicked.connect(self.navigate)
         self.family.currentIndexChanged.connect(self.navigate)
         self.navigate()
+        self.body.installEventFilter(self)
 
     def add_form(self, op, form):
         for control in [form] + form.findChildren(W.QWidget):
@@ -298,6 +299,9 @@ class Workbench(W.QWidget):
         dialog.show()
 
     def eventFilter(self, obj, event):
+        if event.type() == C.QEvent.Resize and obj is self.body:
+            self.summary.setHidden(obj.width() < 1150 or obj.height() < 650)
+            self.rail.setFixedWidth(210 if obj.width() >= 1050 else 170)
         if event.type() == C.QEvent.Close and obj is getattr(self.form, "filterWindow", None):
             if not obj.property("accepted") and not self.filter_active:
                 off = self.form.no_radio if hasattr(self.form, "no_radio") else self.form.No_radio
@@ -367,8 +371,3 @@ class Workbench(W.QWidget):
         if hasattr(f, "yes_save_radio"):
             lines.append("Save to   " + f.path_line_edit.text() if f.yes_save_radio.isChecked() else "Save data   Off")
         self.summary.setText("\n\n".join(lines))
-
-    def resizeEvent(self, event):
-        self.summary.setHidden(self.width() < 1150 or self.height() < 650)
-        self.rail.setFixedWidth(210 if self.width() >= 1050 else 170)
-        super().resizeEvent(event)
