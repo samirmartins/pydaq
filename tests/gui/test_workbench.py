@@ -864,3 +864,21 @@ def test_desktop_separates_canvas_inputs_and_summary(desk, qtbot):
     assert editor.palette().window().color().lightnessF() < .93
     assert editor.context.palette().window().color().lightnessF() < .88
     assert editor.board_combo.palette().base().color().lightnessF() > .97
+
+
+def test_help_opens_the_guide_of_the_current_route(desk, monkeypatch):
+    import webbrowser
+    from pathlib import Path
+    from pydaq.guis.workbench import OPERATIONS
+
+    docs = Path(__file__).resolve().parents[2] / "docs"
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    for board, suffix in enumerate(("arduino", "nidaq")):
+        desk.family.setCurrentIndex(board)
+        for index, _ in enumerate(OPERATIONS):
+            desk.buttons.button(index).click()
+            desk.help_button.click()
+            page = opened[-1].removeprefix("https://pydaq.org/").rstrip("/")
+            assert page.endswith("_" + suffix) and (docs / f"{page}.md").is_file(), opened[-1]
+    assert len(set(opened)) == 2 * len(OPERATIONS)

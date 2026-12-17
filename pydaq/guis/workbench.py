@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from html import escape
+import webbrowser
 
 from PySide6 import QtGui as G
 from PySide6.QtSvg import QSvgRenderer
@@ -26,6 +27,8 @@ class Operation:
 
 
 IO = ("inputs", "outputs")
+GUIDES = {"get": "get_data", "send": "send_data", "step": "step_response", "model": "get_model",
+          "pid": "pid_control", "lqr": "lqr_control", "ddc": "data_driven_control"}
 OPERATIONS = (
     Operation("get", "Get data", "Experiments", ("get_ino_placeholder", "get_nidaq_placeholder"), ("inputs",)),
     Operation("send", "Send data", "Experiments", ("send_ino_placeholder", "send_nidaq_placeholder"), ("outputs",)),
@@ -329,9 +332,10 @@ class Workbench(C.QObject):
         self.status.setTextFormat(C.Qt.PlainText)
         self.status.setSizePolicy(W.QSizePolicy.Ignored, W.QSizePolicy.Preferred)
         self.status.setWordWrap(True)
-        help_button = W.QPushButton("Help")
-        help_button.clicked.connect(window.open_pydaq_website)
-        header = row(self.heading, self.family, self.devices, help_button)
+        self.help_button = W.QPushButton("Help")
+        self.help_button.setToolTip("Open the guide for this operation and board")
+        self.help_button.clicked.connect(self.help)
+        header = row(self.heading, self.family, self.devices, self.help_button)
         header.setSpacing(10)
         header.setStretch(0, 1)
         header.setContentsMargins(24, 16, 24, 16)
@@ -510,6 +514,10 @@ class Workbench(C.QObject):
         if self.reopen("benchmarking"):
             return
         (self.window.open_benchmarking_arduino, self.window.open_benchmarking_nidaq)[self.family.currentIndex()]()
+
+    def help(self):
+        board = ("arduino", "nidaq")[self.family.currentIndex()]
+        webbrowser.open(f"https://pydaq.org/{GUIDES[self.op.key]}_{board}/")
 
     def setup(self):
         if not self.family.currentIndex() and self.reopen("firmware_upload"):
