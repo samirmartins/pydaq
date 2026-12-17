@@ -246,6 +246,19 @@ class BinaryFrameParser:
         return frames
 
 
+def poll(ser, parser: BinaryFrameParser, command: bytes, frame_len: int):
+    """Send a ``P:`` command and return ``(raw, frames)``.
+
+    Whatever is left on the line belongs to an earlier answer and is discarded,
+    so noise or a late frame never shifts the following readings.
+    """
+    ser.reset_input_buffer()
+    parser.reset()
+    ser.write(command)
+    raw = ser.read(frame_len)
+    return raw, parser.feed(raw)
+
+
 def verify_firmware_v2(ser, attempts: int = 10) -> bool:
     """Stop the board and return ``True`` if it answers ``PYDAQ2`` to the ``V\\n`` handshake.
 

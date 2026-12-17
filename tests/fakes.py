@@ -183,10 +183,7 @@ class FakeArduino:
             return self.frame
         if self._pending_lines:
             return self._pending_lines.popleft()
-        if self.frame is not None:
-            return self.frame
-        counts = self._current_counts()
-        return (",".join(map(str, counts)) + "\r\n").encode()
+        return b""  # like the firmware v2, says nothing by itself
 
 
 class _Channels:

@@ -288,11 +288,32 @@ def run_worker(cfg):
     "frame, message",
     [(b"", "did not return"), (b"1,2\r\n", "Incomplete"), (b"a,1,1,1,1,1\r\n", "Invalid Arduino")],
 )
-def test_bad_frames_abort_the_experiment(dialog, arduino, frame, message):
+def test_bad_frames_abort_the_experiment(dialog, arduino, monkeypatch, frame, message):
     cfg = config(dialog)
-    arduino.frame = frame
+    monkeypatch.setattr(arduino, "_make_v2_frame", lambda mask: frame)
     assert message in run_worker(cfg)[0]
     assert not arduino.is_open
+
+
+def test_experiment_needs_the_pydaq_firmware(dialog, arduino):
+    arduino.legacy_firmware = True
+    assert "Firmware not detected" in run_worker(config(dialog))[0]
+    assert not arduino.is_open
+
+
+def test_opening_the_board_does_not_wait_for_a_text_line(dialog, arduino, monkeypatch):
+    """The firmware v2 is silent: any reading without an answer costs the whole timeout."""
+    silent = []
+    readline = arduino.readline
+
+    def spy():
+        line = readline()
+        silent.append(line == b"")
+        return line
+
+    monkeypatch.setattr(arduino, "readline", spy)
+    ExperimentWorker(config(dialog))._open()
+    assert silent == [False]
 
 
 def test_constant_output_is_not_identified(dialog, arduino):
@@ -398,8 +419,8 @@ def test_closing_the_dialog_stops_the_experiment(active_dialog, qtbot):
         wait_thread(qtbot, thread)
 
 
-def test_failed_cycle_shows_the_error(dialog, qtbot, errors, arduino):
-    arduino.frame = b""
+def test_failed_cycle_shows_the_error(dialog, qtbot, errors, arduino, monkeypatch):
+    monkeypatch.setattr(arduino, "_make_v2_frame", lambda mask: b"")
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
     assert finish(dialog, qtbot)["ok"] is False
     assert "did not return" in errors[0] and dialog.button_start.isEnabled()
