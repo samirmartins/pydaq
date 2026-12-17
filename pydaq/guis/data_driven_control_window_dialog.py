@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 from scipy import signal as scipy_signal
 from .realtime_plot import RealtimePlotWidget
-from pydaq.utils.arduino_protocol import BAUD_RATE_V2, BinaryFrameParser, encode_poll
+from pydaq.utils.arduino_protocol import BAUD_RATE_V2, BinaryFrameParser, encode_poll, poll, verify_firmware_v2
 from pydaq.utils.base import Base
 from pydaq.utils.signals import Signal as PydaqSignal
 from pydaq.utils.streaming import GrowableChannelBuffer
@@ -45,14 +45,11 @@ class ExperimentWorker(QObject):
             timeout=max(0.20, 5 * self.cfg['Ts']),
             write_timeout=max(0.20, 5 * self.cfg['Ts']),
         )
-        time.sleep(2.0)
-        self.ser.reset_input_buffer()
-        self.ser.reset_output_buffer()
-        # Same warm-up command used by PYDAQ GetModel.
-        self.ser.write(b"0\n")
-        self.ser.flush()
-        self.ser.reset_input_buffer()
-        _ = self.ser.readline()
+        if not verify_firmware_v2(self.ser):
+            raise RuntimeError(
+                "PyDAQ Firmware not detected on this board! Please go to the top menu and click on "
+                "'Arduino - Upload Firmware' to upload the correct code."
+            )
 
     def _send_only(self, voltage):
         """Send an output without waiting for an acquisition frame."""
@@ -74,18 +71,14 @@ class ExperimentWorker(QObject):
         ai_idx = int(self.cfg['ai_index'])
         cmd = encode_poll([ai_idx], {int(self.cfg['pwm_pin']): duty})
 
-        self.ser.write(cmd)
-        raw_frame = self.ser.read(8)
+        raw_frame, frames = poll(self.ser, self._parser, cmd, 8)
 
         if not raw_frame:
             self.timeouts += 1
             raise TimeoutError('Arduino did not return the analog frame.')
 
-        frames = self._parser.feed(raw_frame)
         if not frames:
             self.invalid_frames += 1
-            self.ser.reset_input_buffer()
-            self._parser.reset()
             raise ValueError(f"Incomplete / Invalid Arduino binary frame: {raw_frame!r}")
 
         volts = frames[-1][1][ai_idx]

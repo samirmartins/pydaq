@@ -227,7 +227,7 @@ def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino
 
     raw_writes.clear()
     ExperimentWorker({"simulate": False, "port": "COM1", "baud": 115200, "Ts": 0.1, "setpoint": 0.0})._open()
-    assert raw_writes == [b"0\n"]
+    assert raw_writes == [b"0\n", b"V\n"]
 
 
 def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):

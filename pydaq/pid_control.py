@@ -2,7 +2,7 @@ import re
 import time
 import numpy as np
 import scipy.signal as signal
-from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll
+from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
 from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
 import warnings
 
@@ -119,19 +119,11 @@ class PIDControl(Base):
             return (0.0, 0.0, self.setpoint, 0.0)
 
         idx = int(self.channels[0].replace("A", ""))
-        parser = getattr(self, "_parser", None)
-        if parser is None:
-            parser = BinaryFrameParser()
-            self._parser = parser
-
-        try:
-            self.ser.write(encode_poll([idx]))
-            raw = self.ser.read(8)
-            frames = parser.feed(raw)
-            if frames:
-                self.feedback_value = frames[-1][1][idx]
-        except Exception:
-            pass
+        raw, frames = poll(self.ser, self._parser, encode_poll([idx]), 8)
+        if frames:
+            self.feedback_value = frames[-1][1][idx]
+        else:
+            warnings.warn(f"[PYDAQ] Invalid frame from Arduino: {raw}. Keeping the last valid reading.")
 
         # --- PID Calculations ---
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)

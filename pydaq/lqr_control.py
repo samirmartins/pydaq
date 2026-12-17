@@ -4,7 +4,7 @@ import numpy as np
 
 import serial
 import serial.tools.list_ports
-from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll
+from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import precise_sleep_until
@@ -213,13 +213,9 @@ class LQRControl(Base):
                 if stop_event.is_set() or not self.acquisition_running:
                     break
                 try:
-                    self.ser.write(poll_cmd)
-                    raw = self.ser.read(frame_len)
-                    frames = parser.feed(raw)
+                    raw, frames = poll(self.ser, parser, poll_cmd, frame_len)
                     if not frames:
                         warnings.warn(f"[PYDAQ] Data parsing error: Invalid binary frame from Arduino: {raw}")
-                        self.ser.reset_input_buffer()
-                        parser.reset()
                         self._wait_for_next_cycle(st_worker, k, stop_event)
                         continue
 
