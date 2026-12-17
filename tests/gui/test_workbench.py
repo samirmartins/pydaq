@@ -88,14 +88,15 @@ def test_all_routes_keep_their_original_controls(desk, qtbot):
             assert desk.actions.currentWidget().isVisible()
             assert not any(label.isVisible() and label.text() == "Device:"
                            for label in f.findChildren(QtWidgets.QLabel))
+            ready = op.key != "lqr"  # LQR waits for matrices
             if hasattr(f, "yes_simulate_radio"):
                 f.yes_simulate_radio.click()
-                assert desk.actions.isEnabled()
-                assert "Simulation" in desk.status.text()
+                assert desk.actions.isEnabled() == ready
+                assert ("Simulation" in desk.status.text()) == ready
                 f.no_simulate_radio.click()
             assert f.device_combo.isVisible()
             if board:
-                assert desk.actions.isEnabled()
+                assert desk.actions.isEnabled() == ready
 
 
 def test_refresh_preserves_multiple_selected_inputs(desk):
@@ -404,6 +405,19 @@ def test_ncbt_summary_tracks_invalid_and_repaired_coefficients(desk, board):
         assert not desk.actions.isEnabled()
         item.setText(original)
         assert desk.actions.isEnabled()
+
+
+def test_lqr_start_waits_for_matrices(desk, qtbot):
+    desk.buttons.button(5).click()
+    f = desk.form
+    f.yes_simulate_radio.click()
+    assert not desk.actions.isEnabled()
+    assert desk.status.text() == "Define the system and LQR matrices."
+    f.insert_matrices.click()
+    qtbot.waitUntil(f.Matrices.isVisible)
+    f.Matrices.select_button.click()
+    assert f.A is not None and desk.actions.isEnabled()
+    assert "Simulation" in desk.status.text()
 
 
 def test_lqr_summary_distinguishes_free_and_pwm_simulation(desk):
