@@ -10,7 +10,7 @@ import serial
 
 from pydaq.utils.arduino_protocol import (
     BAUD_RATE_V2,
-    BinaryFrameParser,
+    negotiate_timing,
     encode_poll,
     encode_start_stream,
     encode_stop,
@@ -49,6 +49,9 @@ class StreamCheck:
     corrupted: int = 0
     measured_hz: float | None = None
     error: str = ""
+    host_hz: float | None = None
+    p99_us: float | None = None
+    max_us: float | None = None
 
     @property
     def ok(self) -> bool:
@@ -58,6 +61,7 @@ class StreamCheck:
             and self.lost == 0
             and self.corrupted == 0
             and keeps_rate(self.measured_hz, self.rate_hz)
+            and keeps_rate(self.host_hz, self.rate_hz)
         )
 
 
@@ -89,7 +93,7 @@ def _stream_ladder(check, periods, stop_event, log, first_limit):
             return None
         checks.append(result)
         if result.ok:
-            return StreamResult(tuple(checks), ts=period, limit=first_limit if len(checks) == 1 else "this computer")
+            return StreamResult(tuple(checks), ts=period, limit=first_limit if len(checks) == 1 else ("verified rate" if first_limit == "timed stream" else "this computer"))
     return StreamResult(tuple(checks), ts=None, limit=None)
 
 
@@ -103,10 +107,11 @@ def _longer_periods(first, count):
 def _arduino_stream(ser, channels, period, duration_s, stop_event):
     period_us = round(period * 1e6)
     rate = 1e6 / period_us
-    frame_len = 6 + 2 * len(channels)
     expected = max(2, round(rate * duration_s))
-    parser = BinaryFrameParser()
+    parser = negotiate_timing(ser, channels)
+    frame_len = parser.size
     received, arrivals = 0, []
+    ticks = []
     ser.reset_input_buffer()
     ser.write(encode_start_stream(period_us, channels))
     deadline = time.perf_counter() + 1.5 * duration_s + 0.2
@@ -118,24 +123,37 @@ def _arduino_stream(ser, channels, period, duration_s, stop_event):
             raw = ser.read(max(frame_len * chunk, getattr(ser, "in_waiting", 0) or 0))
             if not raw:
                 break
-            received += len(parser.feed(raw))
+            frames = parser.feed(raw)
+            received += len(frames)
+            ticks.extend(min(f.times) for f in frames)
             arrivals.append((time.perf_counter(), received))
     finally:
         ser.write(encode_stop())
         time.sleep(0.05)  # frames still on the USB cable would look like losses at the next period
+    dt = np.diff(ticks)
+    actual = 1e6 / dt.mean() if dt.size else None
+    error = ""
+    if parser.rejected or parser.overflow or parser.late_outputs:
+        error = "Invalid Arduino frames or output queue"
+    elif actual is None or abs(actual / rate - 1) > .01:
+        error = "Board rate outside 1% tolerance"
+    elif np.any(np.abs(dt - period_us) > max(16, period_us * .1)):
+        error = "Irregular sampling"
     return StreamCheck(
         rate_hz=rate,
         expected=expected,
         received=received,
         lost=parser.dropped_frames,
         corrupted=parser.checksum_errors,
-        measured_hz=measured_rate(arrivals),
+        measured_hz=actual, host_hz=measured_rate(arrivals), error=error,
+        p99_us=float(np.percentile(dt, 99)) if dt.size else None,
+        max_us=float(dt.max()) if dt.size else None,
     )
 
 
 def _arduino_cycle(ser, channels, pin):
-    parser = BinaryFrameParser()
-    frame_len = 6 + 2 * len(channels)
+    parser = negotiate_timing(ser, channels)
+    frame_len = parser.size
     load = ControlLoad(len(channels))
     duty = [0]  # the output found in one cycle is written in the next, as in the control loops
 
@@ -160,13 +178,17 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
     try:
         if not verify_firmware_v2(ser):
             raise BenchmarkError(FIRMWARE_MISSING.removeprefix("[PYDAQ] "))
-        periods = _longer_periods(min_stream_period_us(n_inputs) * 1e-6, STREAM_TRIES)
+        if stop_event.is_set():
+            return None
+        board = negotiate_timing(ser, channels).board
+        periods = _longer_periods(min_stream_period_us(n_inputs, board=board) * 1e-6, STREAM_TRIES)
         stream = _stream_ladder(
             lambda period: _arduino_stream(ser, channels, period, stream_s, stop_event),
-            periods, stop_event, log, first_limit="serial link",
+            periods, stop_event, log, first_limit="timed stream",
         )
         if stream is None:
             return None
+        ser.reset_input_buffer()
         log("Control: measuring the round trip...")
         control = benchmark_control(_arduino_cycle(ser, channels, pin), stop_event, probe_s, check_s)
         if control is None:
@@ -178,6 +200,8 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             stream=stream,
             control=control,
         )
+    except RuntimeError as err:
+        raise BenchmarkError(str(err)) from err
     finally:
         try:
             ser.write(encode_stop())

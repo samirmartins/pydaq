@@ -259,13 +259,14 @@ class GetModel(Base):
                 return
 
             fs = 1.0 / self.ts
-            period_us = stream_period_us(self.ts, 1)
+            period_us = stream_period_us(self.ts, 1, "prbs")
             idx = int(self.channels[0].replace("A", ""))
             parser = self._board_time(self.channels[:1], period_us,
                 vref=self.ard_ai_max - self.ard_ai_min,
                 adc_max=(2**self.arduino_ai_bits) - 1,
             )
 
+            stream_period_us(self.ts, 1, "prbs", parser.board)
             frame_len = parser.size
             self.ser.reset_input_buffer()
             u_arr = np.asarray(signal_to_send, dtype=np.float64)
@@ -520,7 +521,7 @@ class GetModel(Base):
             self.ao_channels = self.output_channels
         elif self._default_ao_channels and self.ao_channels == ['ao0']:
             self.ao_channels = ['D9']
-        stream_period_us(self.ts, 1)
+        stream_period_us(self.ts, 1, "prbs")
 
         self._check_path()
         self.cycles = int(np.floor(self.session_duration * 1e6 / round(self.ts * 1e6))) + 1

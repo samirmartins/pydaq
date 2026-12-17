@@ -23,7 +23,8 @@ CONTEXT = ("WHAT IT MEASURES\n\n"
            "output in every cycle.\n\n"
            "It takes about 10 seconds. Cancel stops it.")
 LIMITS = {
-    "serial link": "limited by the serial link",
+    "timed stream": "timed acquisition only",
+    "verified rate": "fastest passing acquisition test",
     "board": "limited by the board",
     "this computer": "limited by this computer",
     "fastest rate tried": "fastest rate tried, the driver does not report the maximum",
@@ -51,7 +52,7 @@ def _stream_failure(check):
         return f"{check.lost + check.corrupted} samples lost"
     if check.received < check.expected:
         return f"{check.expected - check.received} samples missing"
-    return f"arrived at {format_rate(check.measured_hz)}"
+    return f"arrived at {format_rate(check.host_hz or check.measured_hz)}"
 
 
 def report_text(result):
@@ -69,6 +70,10 @@ def report_text(result):
     for check in stream.checks:
         verdict = "passed" if check.ok else f"failed: {_stream_failure(check)}"
         lines.append(f"  {format_rate(check.rate_hz):<12}{f'{check.received}/{check.expected}':<16}{verdict}")
+        if check.p99_us is not None:
+            lines.append(f"    ADC {format_rate(check.measured_hz)}, interval p99 {check.p99_us:g} µs, max {check.max_us:g} µs")
+            if check.host_hz:
+                lines.append(f"    Host delivery {format_rate(check.host_hz)}")
     lines.append(f"  Shortest Ts: {format_period(stream.ts)}" if stream.ts else "  Shortest Ts: not reached")
 
     rt = control.round_trip
