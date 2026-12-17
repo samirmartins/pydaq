@@ -56,12 +56,18 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
         self.period = period
         panel = QVBoxLayout()
         self.layout().removeWidget(self.context)
-        self.context.setFixedWidth(310)
+        self.context.setFixedWidth(350)
         panel.addWidget(self.context, 1)
         self.response = RealtimePlotWidget(parent=self)
-        self.response.add_panel("filter", ylabel="Gain", xlabel="Frequency (Hz)")
-        self.response.add_curve("filter", "gain", label="Magnitude")
-        self.response.setFixedSize(310, 260)
+        plot = self.response.add_panel("filter", ylabel="Gain", xlabel="Frequency (Hz)")
+        for side in ("left", "bottom"):
+            axis = plot.getAxis(side)
+            axis.setZValue(plot.vb.zValue() - 1)
+            axis.setStyle(maxTickLevel=1)
+        plot.getAxis("bottom").enableAutoSIPrefix(False)
+        curve = self.response.add_curve("filter", "gain", label="Magnitude", color="#005754", width=2.5)
+        curve.setData([], [], antialias=True)
+        self.response.setFixedSize(350, 300)
         panel.addWidget(self.response)
         self.layout().addLayout(panel, 1, 1)
         for field in self.editor_scroll.findChildren(QLineEdit):
