@@ -5,9 +5,7 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
-
-import threading
-import queue
+from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 
 import warnings
 from scipy.linalg import solve_discrete_are
@@ -99,10 +97,10 @@ class LQRControl(Base):
         # Legends
         self.legend = ["Output", "Input"]
 
-        # Threading control flags and events
+        # Threading control flags
         self.acquisition_running = False
-        self.plot_closed_by_user = False # See if its will be used after later check
-        self.plot_ready_event = threading.Event()
+        self.plot_closed_by_user = False
+        self._session = None
 
         self.channels = [ai_channel]        # default single channel
         self.ao_channels = [ao_channel]     # default single channel
@@ -152,10 +150,12 @@ class LQRControl(Base):
 
     # Handler for plot window closure
     def _on_plot_close(self, event):
-        """..."""
+        """Event handler for plot window closure."""
         print("\n[PYDAQ] Plot window closed by user. Initiating shutdown...")
         self.acquisition_running = False
         self.plot_closed_by_user = True
+        if self._session is not None:
+            self._session.request_stop()
 
     def _wait_for_next_cycle(self, start, k):
         """Sleep until cycle k + 1 is due, whether or not cycle k had valid data."""
@@ -165,9 +165,7 @@ class LQRControl(Base):
         else:
             warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
 
-    def _lqr_control_worker_arduino(self, data_queue):
-        self.plot_ready_event.wait()
-
+    def _lqr_control_worker_arduino(self, buffer, stop_event):
         n_ai = len(self.channels)
         n_ao = len(self.ao_channels)
 
@@ -273,11 +271,15 @@ class LQRControl(Base):
                     self.ser.write(msg.encode())
 
                     # Package data dynamically mapping channel names
-                    x_dict = {ch: float(x[i][0]) for i, ch in enumerate(self.channels)}
-                    e_dict = {ch: float(e[i][0]) for i, ch in enumerate(self.channels)}
-                    u_dict = {ch: u_to_plot[i] for i, ch in enumerate(self.ao_channels)}
-                    y_dict = {f"y{i+1}": float(y[i][0]) for i in range(n_outputs)}
-                    data_queue.put((time_now, x_dict, e_dict, u_dict, y_dict))
+                    sample = {}
+                    for i, ch in enumerate(self.channels):
+                        sample[f"x:{ch}"] = float(x[i][0])
+                        sample[f"e:{ch}"] = float(e[i][0])
+                    for i, ch in enumerate(self.ao_channels):
+                        sample[f"u:{ch}"] = float(u_to_plot[i])
+                    for i in range(n_outputs):
+                        sample[f"y:y{i+1}"] = float(y[i][0])
+                    buffer.append_sample(time_now, sample)
 
                 except (ValueError, UnicodeDecodeError, IndexError):
                     warnings.warn(f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}")
@@ -300,7 +302,6 @@ class LQRControl(Base):
                 except:
                     pass
                 self.ser.close()
-            data_queue.put(None)
             if st_worker is not None:
                 total_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:
@@ -321,85 +322,65 @@ class LQRControl(Base):
         self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
 
         n_outputs = np.array(self.C).shape[0] if self.C is not None else len(self.channels)
+        out_keys = [f"y{i+1}" for i in range(n_outputs)]
+        buf_keys = (
+            [f"x:{ch}" for ch in self.channels]
+            + [f"e:{ch}" for ch in self.channels]
+            + [f"u:{ch}" for ch in self.ao_channels]
+            + [f"y:{k}" for k in out_keys]
+        )
+
         self.time_var = []
         self.state_h = {ch: [] for ch in self.channels}
         self.error_h = {ch: [] for ch in self.channels}
         self.input_h = {ch: [] for ch in self.ao_channels}
-        self.output_h = {f"y{i+1}": [] for i in range(n_outputs)}
+        self.output_h = {k: [] for k in out_keys}
 
-        data_queue = queue.Queue()
         self.acquisition_running = True
         self.plot_closed_by_user = False
-        self.plot_ready_event.clear()
 
         print("\n[PYDAQ] Running LQR Control ...")
-        acquisition_thread = threading.Thread(
-            target=worker,
-            args=(data_queue,),
-            daemon=True,
-        )
-        acquisition_thread.start()
+        capacity = max(64, min(self.cycles + 16, 16384))
+        buffer = GrowableChannelBuffer(buf_keys, initial_capacity=capacity)
 
         if self.plot_mode == "realtime":
             self.title = realtime_title
             self._start_updatable_plot_lqr(title_str=self.title, show_pwm_axis=show_pwm_axis)
             if self.fig is not None:
                 self._connect_plot_close(self._on_plot_close)
-                time.sleep(0.5)
-            self.plot_ready_event.set()
-        else:
-            self.plot_ready_event.set()
 
-        plot_update_interval = max(self.ts * 0.9, 0.05)
-        last_plot_update_time = time.perf_counter()
+        def _on_plot(t_arr, d_map):
+            self._update_plot_lqr(
+                time_values=t_arr,
+                y_values={k: d_map[f"y:{k}"] for k in out_keys},
+                x_state_values={ch: d_map[f"x:{ch}"] for ch in self.channels},
+                e_values={ch: d_map[f"e:{ch}"] for ch in self.channels},
+                u_values={ch: d_map[f"u:{ch}"] for ch in self.ao_channels},
+            )
 
-        def append_sample(sample):
-            t, x_dict, e_dict, u_dict, y_dict = sample
-            self.time_var.append(t)
-            for ch_key, val in x_dict.items():
-                self.state_h[ch_key].append(val)
-            for ch_key, val in e_dict.items():
-                self.error_h[ch_key].append(val)
-            for ch_key, val in u_dict.items():
-                self.input_h[ch_key].append(val)
-            for ch_key, val in y_dict.items():
-                self.output_h[ch_key].append(val)
+        def _pump_events():
+            if self.fig is not None:
+                self.fig.process_events()
 
-        while not self.plot_closed_by_user and (self.acquisition_running or not data_queue.empty()):
-            try:
-                item = data_queue.get(timeout=0.01)
+        session = AcquisitionSession(
+            worker_fn=worker,
+            plot_mode=self.plot_mode,
+            on_plot=_on_plot if self.plot_mode == "realtime" else None,
+            process_events=_pump_events if self.plot_mode == "realtime" else None,
+            plot_interval_s=max(min(self.ts * 0.9, 0.1), 0.033),
+        )
+        self._session = session
+        try:
+            session.run(buffer)
+        finally:
+            self._session = None
+            self.acquisition_running = False
 
-                if item is None:
-                    self.acquisition_running = False
-                    while not data_queue.empty():
-                        remaining_item = data_queue.get_nowait()
-                        if remaining_item is not None:
-                            append_sample(remaining_item)
-                    break
-
-                append_sample(item)
-
-                now = time.perf_counter()
-                if self.plot_mode == "realtime" and (
-                    now - last_plot_update_time >= plot_update_interval
-                    or not self.acquisition_running
-                ):
-                    self._update_plot_lqr(
-                        time_values=self.time_var,
-                        y_values=self.output_h,
-                        x_state_values=self.state_h,
-                        e_values=self.error_h,
-                        u_values=self.input_h,
-                    )
-                    last_plot_update_time = now
-
-            except queue.Empty:
-                if self.plot_mode == "realtime" and not self.plot_closed_by_user:
-                    if self.fig is not None:
-                        self.fig.process_events()
-                    time.sleep(0.01)
-
-        acquisition_thread.join()
+        self.time_var, d_lists = buffer.to_lists()
+        self.state_h = {ch: d_lists[f"x:{ch}"] for ch in self.channels}
+        self.error_h = {ch: d_lists[f"e:{ch}"] for ch in self.channels}
+        self.input_h = {ch: d_lists[f"u:{ch}"] for ch in self.ao_channels}
+        self.output_h = {k: d_lists[f"y:{k}"] for k in out_keys}
 
         if self.plot_mode == "end" and self.time_var:
             self.title = final_title
@@ -446,8 +427,7 @@ class LQRControl(Base):
             save_error=True,
         )
 
-    def _lqr_control_worker_nidaq(self, data_queue):
-        self.plot_ready_event.wait()
+    def _lqr_control_worker_nidaq(self, buffer, stop_event):
         st_worker = None
         num_cycles_performed = 0
         n_ao = len(self.ao_channels)
@@ -514,11 +494,15 @@ class LQRControl(Base):
                 time_now = time.perf_counter() - st_worker
                 
                 # Package data
-                x_dict = {ch: float(x[i][0]) for i, ch in enumerate(self.channels)}
-                e_dict = {ch: float(e[i][0]) for i, ch in enumerate(self.channels)}
-                u_dict = {ch: u_out[i] for i, ch in enumerate(self.ao_channels)}
-                y_dict = {f"y{i+1}": float(y[i][0]) for i in range(n_outputs)}
-                data_queue.put((time_now, x_dict, e_dict, u_dict, y_dict))
+                sample = {}
+                for i, ch in enumerate(self.channels):
+                    sample[f"x:{ch}"] = float(x[i][0])
+                    sample[f"e:{ch}"] = float(e[i][0])
+                for i, ch in enumerate(self.ao_channels):
+                    sample[f"u:{ch}"] = float(u_out[i])
+                for i in range(n_outputs):
+                    sample[f"y:y{i+1}"] = float(y[i][0])
+                buffer.append_sample(time_now, sample)
 
                 num_cycles_performed += 1
                 wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
@@ -547,7 +531,6 @@ class LQRControl(Base):
                     task_ai.close()
                 except Exception:
                     pass
-            data_queue.put(None)
             if st_worker is not None:
                 total_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:
