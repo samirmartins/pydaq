@@ -51,3 +51,28 @@ def test_capabilities_do_not_depend_on_the_board_name():
     assert "outputs" in send.blocked(inputs_only)
     assert "terminal" not in inputs_only and "firmware" not in inputs_only
     assert not Operation("file", "Replay", "Tools", (), ()).blocked({})
+
+
+@pytest.fixture
+def desk(qtbot, monkeypatch):
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    window.show()
+    return window.workbench
+
+
+def test_revisit_preserves_form_and_summary(desk, qtbot):
+    form = desk.window.get_ino_placeholder
+    form.Ts_in.setValue(0.02)
+    assert "50 Hz" in desk.summary.text()
+    desk.family.setCurrentIndex(1)
+    assert desk.form is desk.window.get_nidaq_placeholder
+    desk.family.setCurrentIndex(0)
+    assert desk.form is form and form.Ts_in.value() == 0.02
+    desk.window.resize(800, 540)
+    qtbot.waitUntil(desk.summary.isHidden)
+    assert form.start_get_data.isVisible()
+    assert form.device_combo.isVisible()

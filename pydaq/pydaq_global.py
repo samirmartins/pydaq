@@ -36,6 +36,10 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow, Ui_PydaqGlobal):
         # NIDAQ WARNING CONTROL
         self.nidaq_warning_shown = False
         self.radioButton_2.toggled.connect(self._check_nidaq_on_click)
+        from .guis.presentation import workbench_enabled
+        if workbench_enabled():
+            from .guis.workbench import Workbench
+            self.workbench = Workbench(self)
 
     def fetch_object(self, fetched_obj):
         self.fetched_object = fetched_obj

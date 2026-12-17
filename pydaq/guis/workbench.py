@@ -1,6 +1,7 @@
 """Native desktop navigation. Forms retain their own signals and experiment state."""
 
 from dataclasses import dataclass
+from PySide6 import QtCore as C, QtWidgets as W
 
 
 @dataclass(frozen=True)
@@ -28,3 +29,248 @@ OPERATIONS = (
     Operation("lqr", "LQR control", "Control", ("lqr_arduino_placeholder", "lqr_nidaq_placeholder"), IO),
     Operation("ddc", "Data-driven", "Control", ("data_driven_arduino_placeholder", "data_driven_nidaq_placeholder"), IO),
 )
+
+
+STYLE = """
+QWidget { color: #16325F; background: white; font-size: 14px; }
+QLabel { background: transparent; }
+QPushButton, QComboBox, QAbstractSpinBox, QLineEdit {
+    border: 1px solid #8096AB; border-radius: 4px; padding: 6px 9px; min-height: 20px;
+}
+QPushButton { font-weight: 600; }
+QPushButton:hover { background: #E7F0F4; }
+QWidget:disabled { color: #667684; }
+QPushButton:focus, QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus,
+QRadioButton:focus, QCheckBox:focus { border: 2px solid #007574; }
+QRadioButton, QCheckBox { padding: 5px; spacing: 6px; }
+QFrame#rail, #rail QPushButton { background: #122E50; color: white; border: none; }
+#rail QPushButton { text-align: left; padding: 8px 14px; font-weight: 400; }
+#rail QPushButton:hover, #rail QPushButton:checked { background: #214C6A; }
+#rail QPushButton:focus, #rail QPushButton:checked { border-left: 4px solid #55DDD0; }
+#rail QLabel { color: #B8D2DF; font-size: 11px; letter-spacing: 1px; font-weight: bold; }
+#heading { font-size: 23px; font-weight: bold; }
+#section { font-size: 18px; font-weight: bold; border-top: 1px solid #CBD7DF; padding-top: 12px; }
+#summary, #footer { background: #F0F5F7; }
+#summary { padding: 22px; border-radius: 6px; }
+#footer { border-top: 1px solid #CBD7DF; }
+#footer QPushButton { color: white; background: #007574; padding: 10px 24px; }
+#footer QPushButton:disabled { background: #546A7B; }
+#footer QPushButton:focus { border: 2px solid #16325F; }
+QScrollArea { border: none; }
+"""
+
+
+def row(*controls):
+    box = W.QHBoxLayout()
+    for control in controls:
+        box.addWidget(control)
+    return box
+
+
+def acquisition(form):
+    body = W.QWidget()
+    grid = W.QGridLayout(body)
+    grid.setSpacing(12)
+    grid.setAlignment(C.Qt.AlignTop)
+
+    def section(index, title):
+        grid.addWidget(W.QLabel(title, objectName="section"), index, 0, 1, 2)
+
+    def field(index, col, label, editor):
+        caption = W.QLabel(label)
+        caption.setBuddy(editor)
+        editor.setAccessibleName(label)
+        grid.addWidget(caption, index, col)
+        grid.addWidget(editor, index + 1, col)
+
+    section(0, "Analog inputs")
+    field(1, 0, "Channels", form.channel_combo)
+    if hasattr(form, "terminal_config_combo"):
+        field(1, 1, "Terminal configuration", form.terminal_config_combo)
+    section(3, "Sampling")
+    field(4, 0, "Sample period (s)", form.Ts_in)
+    field(4, 1, "Session duration (s)", form.sesh_dur_in)
+    grid.addWidget(W.QLabel("Digital filter"), 6, 0)
+    off = form.no_radio if hasattr(form, "no_radio") else form.No_radio
+    off.setText("Off")
+    form.yes_radio.setText("Configure…")
+    grid.addLayout(row(off, form.yes_radio), 6, 1)
+    section(7, "Output")
+    grid.addWidget(W.QLabel("Plot data"), 8, 0)
+    grid.addLayout(row(form.yes_rt_plot_radio, form.yes_ate_plot_radio, form.no_plot_radio), 8, 1)
+    grid.addWidget(W.QLabel("Save data"), 9, 0)
+    grid.addLayout(row(form.yes_save_radio, form.no_save_radio), 9, 1)
+    form.path_folder_browse.setText("Browse")
+    form.path_line_edit.setAccessibleName("Save folder")
+    grid.addLayout(row(form.path_line_edit, form.path_folder_browse), 10, 0, 1, 2)
+    grid.addWidget(form.label_warning, 11, 0, 1, 2)
+    return body
+
+
+class Workbench(W.QWidget):
+    def __init__(self, window):
+        super().__init__()
+        self.window = window
+        old = window.takeCentralWidget()
+        old.setParent(window)
+        old.hide()
+        window.menuBar().hide()
+        window.setStyleSheet("")
+        window.setMinimumSize(0, 0)
+        window.setMaximumSize(16777215, 16777215)
+        window.setCentralWidget(self)
+        window.resize(1360, 800)
+        self.setStyleSheet(STYLE)
+        layout = W.QGridLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        rail = W.QFrame(objectName="rail")
+        nav = W.QVBoxLayout(rail)
+        nav.setContentsMargins(14, 16, 14, 16)
+        logo = W.QPushButton(window.logo.icon(), "")
+        logo.setIconSize(C.QSize(142, 54))
+        logo.setAccessibleName("PYDAQ website")
+        logo.clicked.connect(window.open_pydaq_website)
+        nav.addWidget(logo)
+        self.buttons = W.QButtonGroup(self)
+        group = None
+        for index, op in enumerate(OPERATIONS):
+            if group != op.group:
+                group = op.group
+                nav.addSpacing(14)
+                nav.addWidget(W.QLabel("   " + group.upper()))
+            button = W.QPushButton(op.title, checkable=True)
+            self.buttons.addButton(button, index)
+            nav.addWidget(button)
+        nav.addSpacing(14)
+        nav.addWidget(W.QLabel("   TOOLS"))
+        for title, callback in (("Benchmarking", self.benchmark), ("Board setup", self.setup),
+                                ("Documentation", window.open_pydaq_website)):
+            button = W.QPushButton(title)
+            button.clicked.connect(callback)
+            nav.addWidget(button)
+        nav.addStretch()
+        self.rail = W.QScrollArea()
+        self.rail.setWidgetResizable(True)
+        self.rail.setWidget(rail)
+        layout.addWidget(self.rail, 0, 0, 3, 1)
+        self.heading = W.QLabel(objectName="heading")
+        self.family = W.QComboBox()
+        self.family.addItems(["Arduino", "NI-DAQ"])
+        self.family.setAccessibleName("Device family")
+        self.devices = W.QStackedWidget()
+        self.actions = W.QStackedWidget()
+        self.forms = W.QStackedWidget()
+        self.summary = W.QLabel(objectName="summary")
+        self.summary.setWordWrap(True)
+        self.summary.setAlignment(C.Qt.AlignTop)
+        self.summary.setFixedWidth(310)
+        self.status = W.QLabel()
+        self.status.setWordWrap(True)
+        header = row(self.heading, self.family, self.devices)
+        header.setStretch(0, 1)
+        header.setContentsMargins(24, 16, 24, 16)
+        layout.addLayout(header, 0, 1)
+        content = row(self.forms, self.summary)
+        content.setContentsMargins(16, 10, 24, 22)
+        layout.addLayout(content, 1, 1)
+        layout.setRowStretch(1, 1)
+        footer = W.QFrame(objectName="footer")
+        bottom = W.QHBoxLayout(footer)
+        bottom.setContentsMargins(24, 12, 24, 12)
+        bottom.addWidget(self.status, 1)
+        bottom.addWidget(self.actions)
+        layout.addWidget(footer, 2, 1)
+        for op in OPERATIONS:
+            for name in op.forms:
+                self.add_form(op, getattr(window, name))
+        self.buttons.button(0).setChecked(True)
+        self.buttons.idClicked.connect(self.navigate)
+        self.family.currentIndexChanged.connect(self.navigate)
+        self.navigate()
+
+    def add_form(self, op, form):
+        for control in [form] + form.findChildren(W.QWidget):
+            control.setStyleSheet("")
+            if isinstance(control, (W.QPushButton, W.QComboBox, W.QAbstractSpinBox, W.QLineEdit)):
+                control.setMinimumSize(0, 0)
+                control.setMaximumSize(16777215, 16777215)
+        device = W.QWidget()
+        if not hasattr(form, "device_combo"):
+            form.device_combo = form.comboBox_arduino
+        form.reload_devices.setIcon(W.QPushButton().icon())
+        form.reload_devices.setText("Refresh")
+        form.device_combo.setAccessibleName("Device")
+        form.device_combo.setPlaceholderText("Select device")
+        form.device_combo.setMinimumWidth(150)
+        device.setLayout(row(form.device_combo, form.reload_devices))
+        device.layout().setContentsMargins(0, 0, 0, 0)
+        self.devices.addWidget(device)
+        action = next(b for b in form.findChildren(W.QPushButton)
+                      if b.objectName().startswith("start_") or b.objectName() == "pushButton_start")
+        action.setText("Start acquisition" if op.key == "get" else op.title)
+        self.actions.addWidget(action)
+        scroll = W.QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(acquisition(form) if op.key == "get" else form)
+        self.forms.addWidget(scroll)
+        for control in [form.device_combo] + scroll.findChildren(W.QWidget):
+            if isinstance(control, W.QComboBox):
+                control.currentTextChanged.connect(self.sync)
+            elif isinstance(control, W.QAbstractSpinBox):
+                control.valueChanged.connect(self.sync)
+            elif isinstance(control, W.QAbstractButton):
+                control.toggled.connect(self.sync)
+            elif isinstance(control, W.QLineEdit):
+                control.textChanged.connect(self.sync)
+
+    def benchmark(self):
+        (self.window.actionArduino_1, self.window.actionNIDAQ_1)[self.family.currentIndex()].trigger()
+
+    def setup(self):
+        (self.window.actionArduino_3, self.window.actionNIDAQ_3)[self.family.currentIndex()].trigger()
+
+    def navigate(self):
+        board = self.family.currentIndex()
+        (self.window.radioButton, self.window.radioButton_2)[board].setChecked(True)
+        index = self.buttons.checkedId()
+        self.op = OPERATIONS[index]
+        self.form = getattr(self.window, self.op.forms[board])
+        self.heading.setText("Acquisition" if not index else self.op.title)
+        for stack in (self.forms, self.devices, self.actions):
+            stack.setCurrentIndex(index * 2 + board)
+        self.sync()
+
+    def sync(self):
+        f = self.form
+        simulation = hasattr(f, "yes_simulate_radio") and f.yes_simulate_radio.isChecked()
+        self.devices.setHidden(simulation)
+        device = "Simulation" if simulation else f.device_combo.currentText()
+        channels = {}
+        for key, name in (("inputs", "ai_channel_combo"), ("outputs", "ao_channel_combo")):
+            combo = getattr(f, name, None)
+            if hasattr(f, "channel_combo") and key in self.op.requires:
+                combo = f.channel_combo
+            if combo is not None:
+                channels[key] = combo.currentText()
+        error = "" if simulation else self.op.blocked(channels) if device else "Select a device or refresh the list."
+        self.actions.setEnabled(not error)
+        self.status.setText(error or f"{self.family.currentText()}   /   {device}")
+        lines = ["SESSION SUMMARY", device or "No device selected"]
+        if not simulation:
+            lines.extend(f"{key.title()}   {value}" for key, value in channels.items())
+        period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
+        if period and period.value():
+            lines += [f"Requested rate   {1 / period.value():g} Hz", f"Sample spacing   {period.value()*1000:g} ms"]
+        if hasattr(f, "sesh_dur_in"):
+            lines.append(f"Duration   {f.sesh_dur_in.value():g} s")
+        if self.op.key == "get":
+            lines.append("Filter   " + (f.filter or "Off"))
+        if hasattr(f, "yes_save_radio"):
+            lines.append("Save to   " + f.path_line_edit.text() if f.yes_save_radio.isChecked() else "Save data   Off")
+        self.summary.setText("\n\n".join(lines))
+
+    def resizeEvent(self, event):
+        self.summary.setHidden(self.width() < 1150 or self.height() < 650)
+        self.rail.setFixedWidth(210 if self.width() >= 1050 else 170)
+        super().resizeEvent(event)
