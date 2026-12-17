@@ -160,7 +160,7 @@ def build_appdir(
 
     usr_bin = appdir / "usr" / "bin"
     usr_bin.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(bundle_dir, usr_bin)
+    shutil.copytree(bundle_dir, usr_bin, symlinks=True)
 
     # Icon (both .DirIcon and pydaq.png for desktop integration)
     shutil.copy2(icon_path, appdir / "pydaq.png")
