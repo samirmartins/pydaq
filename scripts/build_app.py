@@ -93,7 +93,8 @@ def build_pyinstaller_args(
 
     arduino_ino = root / "pydaq" / "arduino_code" / "arduino_code.ino"
     icon_win = root / "pydaq" / "uis" / "imgs" / "favicon.ico"
-    icon_linux = root / "pydaq" / "uis" / "imgs" / "logo.png"
+    app_icon = root / "logo" / "png" / "app-icon.png"
+    icon_linux = app_icon if app_icon.is_file() else root / "pydaq" / "uis" / "imgs" / "logo.png"
     icon_path = icon_win if is_windows else icon_linux
 
     app_name = f"PYDAQ-v{version}-windows-{arch}" if is_windows else "pydaq"
@@ -271,7 +272,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if opts.platform.startswith("linux") and not opts.skip_appimage:
         bundle_dir = dist_dir / "pydaq"
-        icon_path = root / "pydaq" / "uis" / "imgs" / "logo.png"
+        app_icon = root / "logo" / "png" / "app-icon.png"
+        icon_path = app_icon if app_icon.is_file() else root / "pydaq" / "uis" / "imgs" / "logo.png"
         appdir = build_appdir(bundle_dir, icon_path, root / "build" / "PYDAQ.AppDir", version)
         out_appimage = dist_dir / f"PYDAQ-v{version}-linux-{opts.arch}.AppImage"
         package_appimage(appdir, out_appimage, root / "build" / "tools", opts.arch)
