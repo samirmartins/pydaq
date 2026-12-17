@@ -236,10 +236,9 @@ def dialog(qtbot, arduino, clock, tmp_path):
 def finish(window, qtbot):
     with qtbot.capture_exceptions():  # showing rho fails (B30), the cycle goes on
         window.button_start.click()
-        thread = window.thread
         keep = window.worker
-        qtbot.waitUntil(lambda: window.last_result is not None, timeout=20000)
-        wait_thread(qtbot, thread)
+        # QThread.isFinished() can precede the GUI slot that restores the controls.
+        qtbot.waitUntil(lambda: window.last_result is not None and window.thread is None, timeout=20000)
     return window.last_result
 
 
