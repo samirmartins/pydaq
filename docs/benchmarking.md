@@ -17,5 +17,5 @@ At the end, the benchmark reports the highest safe rate for each case. Use the o
 !!! warning
     The closed-loop test writes 0 V to `D9` (Arduino) or to the first analog output of the selected device (NI-DAQ). NI-DAQ devices without analog outputs are tested with readings only.
 
-<figure class="demo-media"><video controls preload="none" poster="/img/benchmarking.png" aria-label="Sampling and benchmarking — recorded demonstration"><source src="/img/benchmarking_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Sampling and benchmarking — recorded demonstration. <a href="/img/benchmarking_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/benchmarking.png" aria-label="Sampling and benchmarking — illustrative walkthrough"><source src="/img/benchmarking_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Sampling and benchmarking — illustrative walkthrough. <a href="/img/benchmarking_gif.mp4">Download video</a></figcaption></figure>
 

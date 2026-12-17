@@ -61,7 +61,7 @@ PydaqGui()
 
 After running this command, the graphical user interface opens. From the top menu bar, click **Arduino** and select **Firmware** to open the flashing interface.
 
-![Arduino firmware gui](img/arduino_firmware_gui.png)
+![Arduino firmware — interface preview](img/arduino_firmware_gui.png)
 
 > **⚠️ First-Time Setup Note:** If this is your first time using an Arduino on this computer, PYDAQ will need to download the essential core packages in the background. During this initial process, **Windows may show security prompts** asking for permission to install USB drivers or allow network access. Approve only verified driver installations that you intended to start.
 
@@ -77,7 +77,7 @@ After running this command, the graphical user interface opens. From the top men
    * Arduino Leonardo
 6. Click **Upload**. Wait for the progress bar to complete and the success message to appear.
 
-<figure class="demo-media"><video controls preload="none" poster="/img/arduino_firmware_gui.png" aria-label="Arduino unified firmware — recorded demonstration"><source src="/img/upload_firmware.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Arduino unified firmware — recorded demonstration. <a href="/img/upload_firmware.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/arduino_firmware_gui.png" aria-label="Arduino unified firmware — illustrative walkthrough"><source src="/img/upload_firmware.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Arduino unified firmware — illustrative walkthrough. <a href="/img/upload_firmware.mp4">Download video</a></figcaption></figure>
 
 ### Method 2: Manual Upload via Arduino IDE
 If you prefer the traditional method or are facing USB permission issues on your operating system:
