@@ -677,6 +677,6 @@ class Ui_NIDAQ_StepResponse_W(object):
         self.PID_comboBox.setItemText(2, QCoreApplication.translate("NIDAQ_StepResponse_W", u"PID", None))
 
         self.PID_comboBox.setCurrentText(QCoreApplication.translate("NIDAQ_StepResponse_W", u"PID", None))
-        self.start_step_response.setText(QCoreApplication.translate("NIDAQ_StepResponse_W", u"STEP RESPONSE", None))
+        self.start_step_response.setText(QCoreApplication.translate("NIDAQ_StepResponse_W", u"Step Response", None))
     # retranslateUi
 

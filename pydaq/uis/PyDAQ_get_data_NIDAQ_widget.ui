@@ -220,7 +220,7 @@ QPushButton#reload_devices:pressed{
          <string notr="true"/>
         </property>
         <property name="text">
-         <string> GET DATA </string>
+         <string> Data Acquisition </string>
         </property>
        </widget>
       </item>

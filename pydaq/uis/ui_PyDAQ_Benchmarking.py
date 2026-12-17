@@ -454,7 +454,7 @@ class Ui_Form(object):
 "The sampling period (Ts) is the time interval between two consecutive measurements. Its inverse (1/Ts) is the sampling frequency, which indicates how many samples are acquired per second.\n"
 "\n"
 "By measuring how your system behaves for different Ts values, you can determine the maximum sampling rate your computer can reliably sustain without delays or data loss. This information is crucial for applications that involve high-speed data acquisition or real-time signal processing, where maintaining a stable and predictable Ts ensures accuracy and prevents aliasing or missed events.", None))
-        self.label.setText(QCoreApplication.translate("Form", u"Benchmarking", None))
+        self.label.setText(QCoreApplication.translate("Form", u"Performance Benchmark", None))
         self.label_3.setText(QCoreApplication.translate("Form", u"Device: ", None))
         self.reload_devices.setText("")
     # retranslateUi

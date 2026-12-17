@@ -297,7 +297,7 @@ QPushButton#reload_devices:pressed{
          </size>
         </property>
         <property name="text">
-         <string>System identification:</string>
+         <string>System Identification:</string>
         </property>
        </widget>
       </item>
@@ -853,7 +853,7 @@ QPushButton#reload_devices:pressed{
          <string notr="true"/>
         </property>
         <property name="text">
-         <string> GET MODEL </string>
+         <string> System Identification </string>
         </property>
        </widget>
       </item>

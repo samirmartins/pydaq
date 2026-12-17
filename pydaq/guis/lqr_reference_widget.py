@@ -51,7 +51,7 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
         # Initial table setup
         self.update_sizes()
         self.select_button.setText("Apply reference")
-        editor_layout(self, "LQR control   /   Reference", [self.select_button],
+        editor_layout(self, "LQR Control   /   Reference", [self.select_button],
                       f"REFERENCE DATA\n\nX_ref     {n_states} columns\nU_eq     {n_inputs} columns\n\n"
                       "One row defines a fixed reference. Multiple rows define a trajectory. "
                       "Leave the U_eq file blank for zero input.", 1080)

@@ -1004,7 +1004,7 @@ QLabel::toolTip {
       </size>
      </property>
      <property name="text">
-      <string>DATA-DRIVEN CONTROL</string>
+      <string>Data-Driven Control</string>
      </property>
     </widget>
    </item>

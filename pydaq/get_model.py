@@ -448,7 +448,7 @@ class GetModel(Base):
         self.acquisition_running = True
         self.plot_closed_by_user = False
 
-        print("\n[PYDAQ] Starting Get Model...")
+        print("\n[PYDAQ] Starting System Identification...")
         capacity = max(64, min((self.cycles or 64) + 16, 16384))
         buffer = GrowableChannelBuffer(["inp", "out"], initial_capacity=capacity)
 
@@ -528,7 +528,7 @@ class GetModel(Base):
         # Convert Volts (ao_max/ao_min) to PWM Duty Cycle (0-255) for the unified firmware
         sent_data_bytes = [str(int(np.clip((v / 5.0) * 255, 0, 255))) for v in signal_finale]
         
-        self.title = f"PYDAQ - Data Collection for Model (Arduino)"
+        self.title = f"PYDAQ - System Identification — Data Collection (Arduino)"
         self._orchestrate_acquisition(self._acquisition_worker_arduino, (signal_finale, sent_data_bytes))
 
         self.acquired_model = None
@@ -734,7 +734,7 @@ class GetModel(Base):
             cycles=self.cycles, ao_max=self.ao_max, ao_min=self.ao_min
         )
         
-        self.title = f"PYDAQ - Data Collection for Model (NIDAQ)"
+        self.title = f"PYDAQ - System Identification — Data Collection (NIDAQ)"
         self._orchestrate_acquisition(self._acquisition_worker_nidaq, (signal_finale,))
 
         self.acquired_model = None

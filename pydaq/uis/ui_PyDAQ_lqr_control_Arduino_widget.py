@@ -846,7 +846,7 @@ class Ui_Arduino_LQR_Control(object):
 
     def retranslateUi(self, Arduino_LQR_Control):
         Arduino_LQR_Control.setWindowTitle(QCoreApplication.translate("Arduino_LQR_Control", u"Form", None))
-        self.start_lqr_control.setText(QCoreApplication.translate("Arduino_LQR_Control", u"LQR CONTROL", None))
+        self.start_lqr_control.setText(QCoreApplication.translate("Arduino_LQR_Control", u"LQR Control", None))
         self.yes_save_radio.setText(QCoreApplication.translate("Arduino_LQR_Control", u"Yes", None))
         self.no_save_radio.setText(QCoreApplication.translate("Arduino_LQR_Control", u"No", None))
         self.label_15.setText(QCoreApplication.translate("Arduino_LQR_Control", u"Sample period (s):", None))

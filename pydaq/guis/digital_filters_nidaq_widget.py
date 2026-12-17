@@ -41,7 +41,7 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
         self.designbox_iir.currentTextChanged.connect(self.design_iir)
         self.design_iir(self.designbox_iir.currentText())
         self.save_button.setText("Apply filter")
-        editor_layout(self, "Get data   /   Digital filter", [self.save_button],
+        editor_layout(self, "Data Acquisition   /   Digital filter", [self.save_button],
                       "CUTOFF FREQUENCIES\n\nUse hertz. Both limits must be below half the sampling rate. "
                       "For a band, enter the lower cutoff first.", 900, 710)
         

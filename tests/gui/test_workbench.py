@@ -78,6 +78,16 @@ def test_revisit_preserves_form_and_summary(desk, qtbot):
 def test_all_routes_keep_their_original_controls(desk, qtbot):
     from pydaq.guis.workbench import OPERATIONS
 
+    assert [op.title for op in OPERATIONS] == [
+        "Data Acquisition", "Signal Generation", "Step Response", "System Identification",
+        "PID Control", "LQR Control", "Data-Driven Control",
+    ]
+    tools = [button.text() for button in desk.rail.widget().findChildren(QtWidgets.QPushButton)
+             if button not in desk.buttons.buttons() and button.text()]
+    assert tools == ["Performance Benchmark", "Hardware Setup", "Documentation"]
+    for width in (1049, 1050):
+        desk.window.resize(width, 740)
+        assert desk.rail.horizontalScrollBar().maximum() == 0
     for board in range(2):
         desk.family.setCurrentIndex(board)
         for index, op in enumerate(OPERATIONS):
@@ -86,6 +96,9 @@ def test_all_routes_keep_their_original_controls(desk, qtbot):
             assert desk.form is f
             assert desk.heading.text() == desk.buttons.button(index).text() == op.title
             assert desk.actions.currentWidget().isVisible()
+            if op.key in ("get", "send", "step", "model"):
+                expected = "Start acquisition" if op.key == "get" else op.title
+                assert desk.actions.currentWidget().text() == expected
             assert not any(label.isVisible() and label.text() == "Device:"
                            for label in f.findChildren(QtWidgets.QLabel))
             ready = op.key != "lqr"  # LQR waits for matrices

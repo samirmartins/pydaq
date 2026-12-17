@@ -30,13 +30,13 @@ IO = ("inputs", "outputs")
 GUIDES = {"get": "get_data", "send": "send_data", "step": "step_response", "model": "get_model",
           "pid": "pid_control", "lqr": "lqr_control", "ddc": "data_driven_control"}
 OPERATIONS = (
-    Operation("get", "Get data", "Experiments", ("get_ino_placeholder", "get_nidaq_placeholder"), ("inputs",)),
-    Operation("send", "Send data", "Experiments", ("send_ino_placeholder", "send_nidaq_placeholder"), ("outputs",)),
-    Operation("step", "Step response", "Experiments", ("step_ino_placeholder", "step_nidaq_placeholder"), IO),
-    Operation("model", "Get model", "Experiments", ("getm_arduino_placeholder", "getm_nidaq_placeholder"), IO),
-    Operation("pid", "PID control", "Control", ("widget_3", "widget_4"), IO),
-    Operation("lqr", "LQR control", "Control", ("lqr_arduino_placeholder", "lqr_nidaq_placeholder"), IO),
-    Operation("ddc", "Data-driven", "Control", ("data_driven_arduino_placeholder", "data_driven_nidaq_placeholder"), IO),
+    Operation("get", "Data Acquisition", "Experiments", ("get_ino_placeholder", "get_nidaq_placeholder"), ("inputs",)),
+    Operation("send", "Signal Generation", "Experiments", ("send_ino_placeholder", "send_nidaq_placeholder"), ("outputs",)),
+    Operation("step", "Step Response", "Experiments", ("step_ino_placeholder", "step_nidaq_placeholder"), IO),
+    Operation("model", "System Identification", "Experiments", ("getm_arduino_placeholder", "getm_nidaq_placeholder"), IO),
+    Operation("pid", "PID Control", "Control", ("widget_3", "widget_4"), IO),
+    Operation("lqr", "LQR Control", "Control", ("lqr_arduino_placeholder", "lqr_nidaq_placeholder"), IO),
+    Operation("ddc", "Data-Driven Control", "Control", ("data_driven_arduino_placeholder", "data_driven_nidaq_placeholder"), IO),
 )
 
 
@@ -331,7 +331,7 @@ class Workbench(C.QObject):
             nav.addWidget(button)
         nav.addSpacing(14)
         nav.addWidget(W.QLabel("   TOOLS"))
-        tools = (("Benchmarking", self.benchmark), ("Board setup", self.setup),
+        tools = (("Performance Benchmark", self.benchmark), ("Hardware Setup", self.setup),
                                 ("Documentation", window.open_pydaq_website))
         for icon, (title, callback) in zip(ICONS[7:], tools):
             button = W.QPushButton(symbol(icon), title)
@@ -532,7 +532,11 @@ class Workbench(C.QObject):
             compact = obj.width() < 1150 or obj.height() < 650
             self.session.setHidden(compact)
             self.summary.setHidden(compact)
-            self.rail.setFixedWidth(210 if obj.width() >= 1050 else 170)
+            rail_size = self.rail.widget().minimumSizeHint()
+            width = rail_size.width() + 2 * self.rail.frameWidth()
+            if rail_size.height() > obj.height():
+                width += self.rail.verticalScrollBar().sizeHint().width()
+            self.rail.setFixedWidth(width)
         if event.type() == C.QEvent.Close and obj is getattr(self.form, "filterWindow", None):
             if not obj.property("accepted") and not self.filter_active:
                 off = self.form.no_radio if hasattr(self.form, "no_radio") else self.form.No_radio
@@ -596,7 +600,7 @@ class Workbench(C.QObject):
             port = self.form.device_combo.currentData()
             ready = port and port == self.verified_port
             state = "Verified" if ready else "Check firmware" if port else "No port"
-            text = f"Board setup   ·   {state}"
+            text = f"Hardware Setup   ·   {state}"
             background = "#116448" if ready else "#864309"
             hint = "Check or upload Arduino firmware. Verified refers to the last successful check."
         if text != self.board_setup.text():

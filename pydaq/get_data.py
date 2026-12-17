@@ -315,7 +315,7 @@ class GetData(Base):
         self._check_path()
         self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
 
-        print("\n[PYDAQ] Running Get Data...")
+        print("\n[PYDAQ] Running Data Acquisition...")
 
         capacity = max(64, min(self.cycles + 16, 16384))
         buffer = GrowableChannelBuffer(self.channels, initial_capacity=capacity)
@@ -416,7 +416,7 @@ class GetData(Base):
         return self._run_acquisition(
             self._acquisition_worker_nidaq,
             realtime_title=f"PYDAQ - Data Acquisition. {self.device}, {self.channels}",
-            end_title=f"PYDAQ - Final Acquisition: {self.device}, {self.channels}",
+            end_title=f"PYDAQ - Final Data Acquisition: {self.device}, {self.channels}",
             filter_coefs=filter_coefs,
         )
 
@@ -428,6 +428,6 @@ class GetData(Base):
         return self._run_acquisition(
             self._acquisition_worker_arduino,
             realtime_title=f"PYDAQ - Data Acquisition. Arduino, Port: {self.com_port}",
-            end_title=f"PYDAQ - Final Acquisition: Arduino, Port: {self.com_port}",
+            end_title=f"PYDAQ - Final Data Acquisition: Arduino, Port: {self.com_port}",
             filter_coefs=filter_coefs,
         )

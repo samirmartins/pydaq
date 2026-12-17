@@ -868,6 +868,6 @@ class Ui_Arduino_PID_Control(object):
         self.label_ki.setText(QCoreApplication.translate("Arduino_PID_Control", u"Ki:", None))
         self.reload_devices.setText("")
         self.label_ao_channel.setText(QCoreApplication.translate("Arduino_PID_Control", u"AO channels:", None))
-        self.pushButton_start.setText(QCoreApplication.translate("Arduino_PID_Control", u"PID CONTROL", None))
+        self.pushButton_start.setText(QCoreApplication.translate("Arduino_PID_Control", u"PID Control", None))
     # retranslateUi
 

@@ -1251,7 +1251,7 @@ class Ui_NIDAQ_Data_Driven_Control(object):
         self.pushButton_start.setText(
             QCoreApplication.translate(
                 "NIDAQ_Data_Driven_Control",
-                u"DATA-DRIVEN CONTROL",
+                u"Data-Driven Control",
                 None
             )
         )

@@ -1206,7 +1206,7 @@ class Ui_Arduino_Data_Driven_Control(object):
         self.pushButton_start.setText(
             QCoreApplication.translate(
                 "Arduino_Data_Driven_Control",
-                u"DATA-DRIVEN CONTROL",
+                u"Data-Driven Control",
                 None
             )
         )
