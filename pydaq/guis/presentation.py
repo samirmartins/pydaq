@@ -35,6 +35,14 @@ class _DecimalValidator(QValidator):
         return self.parent().fixup(text.replace(",", "."))
 
 
+def _compact_decimal(field, value):
+    """Show only the decimals a value needs; the field keeps its full precision."""
+    text = f"{value:.{field.decimals()}f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return "0" if text == "-0" else text
+
+
 def normalize_decimal_cell(item):
     """Accept a pasted decimal comma in a single numeric cell, never in a vector."""
     text = item.text()
@@ -47,6 +55,8 @@ def numeric_format(widget):
     widget.setLocale(QLocale.c())
     for field in widget.findChildren(QDoubleSpinBox):
         field.lineEdit().setValidator(_DecimalValidator(field))
+        field.textFromValue = lambda value, field=field: _compact_decimal(field, value)
+        field.setValue(field.value())  # redraw with the compact text
     for table in widget.findChildren(QTableWidget):
         table.itemChanged.connect(normalize_decimal_cell)
 
