@@ -148,13 +148,13 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
 
  def makeplots(self):
   # NI-DAQ: measured analog output and control voltage; no PWM plot.
-  self.plot_prbs = RealtimePlotWidget(parent=self, theme='dark')
+  self.plot_prbs = RealtimePlotWidget(parent=self)
   self.plot_prbs.add_panel('prbs', ylabel='Voltage (V)', xlabel='Time (s)')
   self.plot_prbs.add_curve('prbs', 'u', label='Input u', color='#33aaff')
   self.plot_prbs.add_curve('prbs', 'y', label='Output y', color='#ff5555')
   self.prbs_plot_layout.addWidget(self.plot_prbs)
 
-  self.plot_ctl = RealtimePlotWidget(parent=self, theme='dark')
+  self.plot_ctl = RealtimePlotWidget(parent=self)
   self.plot_ctl.add_panel('y', ylabel='Voltage (V)')
   self.plot_ctl.add_panel('u', ylabel='Control u (V)', xlabel='Time (s)', link_x_to='y')
   self.plot_ctl.add_curve('y', 'r', label='Reference', color='#66ff66', dashed=True)

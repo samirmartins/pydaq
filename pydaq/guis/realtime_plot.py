@@ -561,7 +561,13 @@ def show_model_results_window(
     central.setStyleSheet("background-color: #2B2B2B; color: #E5E7EB;")
     h_layout = QtWidgets.QHBoxLayout(central)
 
-    style = _THEME_STYLES["dark"]
+    bench = workbench_enabled()
+    if bench:
+        central.setStyleSheet("background: white; color: #16325F;")
+        data_color = _INK.get(data_color, data_color)
+        model_color = _INK.get(model_color, model_color)
+        linewidth = 1
+    style = _THEME_STYLES["workbench" if bench else "dark"]
     fg = style["foreground"]
 
     glw = pg.GraphicsLayoutWidget(parent=central)
@@ -578,9 +584,14 @@ def show_model_results_window(
         plot_item.showGrid(x=True, y=True, alpha=style["grid_alpha"])
 
     # Row 0: Free-run simulation spanning both plot columns
-    p_main = glw.addPlot(row=0, col=0, colspan=2)
+    p_main = glw.addPlot(row=int(bench), col=0, colspan=2)
     _style_plot(p_main, title_main, xlabel_main, ylabel_main)
-    p_main.addLegend(offset=(10, 10), labelTextColor=fg)
+    if bench:
+        legend = pg.LegendItem(labelTextColor=fg, colCount=2)
+        glw.addItem(legend, row=0, col=0, colspan=2)
+        p_main.legend = legend
+    else:
+        p_main.addLegend(offset=(10, 10), labelTextColor=fg)
     y_arr = np.asarray(y, dtype=np.float64).ravel()
     yhat_arr = np.asarray(yhat, dtype=np.float64).ravel()
     p_main.plot(
@@ -597,10 +608,10 @@ def show_model_results_window(
     )
 
     # Row 1, col 0: Residual autocorrelation
-    p_res = glw.addPlot(row=1, col=0)
+    p_res = glw.addPlot(row=1 + int(bench), col=0)
     _style_plot(p_res, title_residuals, "Lag", ylabel_residuals)
     res_vals = np.asarray(residuals[0], dtype=np.float64).ravel()
-    p_res.plot(np.arange(res_vals.size), res_vals, pen=pg.mkPen(color=data_color, width=1.5))
+    p_res.plot(np.arange(res_vals.size), res_vals, pen=pg.mkPen(color=data_color, width=1 if bench else 1.5))
     if len(residuals) >= 3:
         lo, hi = sorted((float(residuals[1]), float(residuals[2])))
         band = pg.LinearRegionItem(
@@ -614,10 +625,10 @@ def show_model_results_window(
     p_res.setYRange(-1.0, 1.0)
 
     # Row 1, col 1: Cross-correlation
-    p_cc = glw.addPlot(row=1, col=1)
+    p_cc = glw.addPlot(row=1 + int(bench), col=1)
     _style_plot(p_cc, title_cross_corr, "Lag", ylabel_cross_corr)
     cc_vals = np.asarray(cross_corr[0], dtype=np.float64).ravel()
-    p_cc.plot(np.arange(cc_vals.size), cc_vals, pen=pg.mkPen(color=data_color, width=1.5))
+    p_cc.plot(np.arange(cc_vals.size), cc_vals, pen=pg.mkPen(color=data_color, width=1 if bench else 1.5))
     if len(cross_corr) >= 3:
         lo, hi = sorted((float(cross_corr[1]), float(cross_corr[2])))
         band_cc = pg.LinearRegionItem(
@@ -641,6 +652,8 @@ def show_model_results_window(
         "QTableWidget { background-color: #353535; color: #E5E7EB; gridline-color: #555; }"
         "QHeaderView::section { background-color: #404040; color: white; font-weight: bold; padding: 4px; }"
     )
+    if bench:
+        table.setStyleSheet("QHeaderView::section { background: #E7F0F4; color: #16325F; padding: 5px; }")
     for row_idx, (m_name, m_val) in enumerate(zip(metrics_namelist, metrics_vallist)):
         table.setItem(row_idx, 0, QtWidgets.QTableWidgetItem(str(m_name)))
         table.setItem(row_idx, 1, QtWidgets.QTableWidgetItem(str(m_val)))
