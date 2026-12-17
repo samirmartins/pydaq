@@ -47,7 +47,8 @@ Quick reference for common PYDAQ errors and how to fix them.
 | Error Reference | GUI Message | Terminal Message | Module | How to Fix |
 |----------------|------------|-----------------|--------|------------|
 | Firmware Not Detected | Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware. | [PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup... | ALL Arduino | Upload the firmware via **Tools → Hardware Setup** with Arduino selected. |
-| Lost Samples | — | [PYDAQ] {n} Arduino frame(s) dropped during acquisition. Consider increasing ts. | Data Acquisition, Step Response, System Identification | The board or the cable cannot keep the sample period. Increase it; `time.dat` is still correct. |
+| Timing protocol | PYDAQ3 required | PYDAQ3 required for measured time | Arduino acquisition and control | Upload the matching [firmware](arduino_firmware.md) and check the board again. |
+| Lost Samples | — | [PYDAQ] {n} Arduino frame(s) dropped during acquisition. Consider increasing ts. | Data Acquisition, Step Response, System Identification | Inspect the gaps in `time.dat` and the counters in `timing.json`. Increase Ts and repeat. A gap alone cannot identify the cause. |
 | Late Output | — | [PYDAQ] The Arduino received an output change too late, so the saved input may be shifted in time. Consider increasing ts. | Step Response, System Identification (Arduino) | Increase the sample period and repeat the experiment. |
 | Invalid Frame | — | [PYDAQ] Invalid frame from Arduino: {frame}. Keeping the last valid reading. | PID Control, Data-Driven Control | One reading was lost. If it repeats, check the cable or increase the sample period. |
 | Output May Still Be On | — | [PYDAQ] Hardware error: could not set {channels} to 0 V, so the output may still be on. | Signal Generation, Step Response, System Identification (NI-DAQ) | Disconnect the load and check the device before the next experiment. |

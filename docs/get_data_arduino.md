@@ -103,6 +103,8 @@ The following recording shows the experiment:
 
 The selected input channels contain time-stamped measurements. Check the voltage units, sampling period and recorded file when saving is enabled.
 
+Each column of `time.dat` belongs to the same channel in `data.dat`. Check the [board clock and sample quality](arduino_firmware.md#reading-a-recording) before estimating a sample rate.
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)

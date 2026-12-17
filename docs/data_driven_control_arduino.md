@@ -246,6 +246,8 @@ PRBS collection
 
 Inspect the excitation data, tuned coefficients and tracking response. Confirm the controller basis, reference model, and simulation or device configuration before relying on the result.
 
+On Arduino, `collection_time.dat` and `control_time.dat` each start at their phase’s first ADC reading. The two origins are recorded separately in `timing.json`.
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)

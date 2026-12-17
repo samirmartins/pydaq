@@ -38,6 +38,10 @@ Importing `pydaq` alone does not load Qt. The return value depends on the sessio
 
 Existing scripts using `from pydaq.pydaq_global import PydaqGui` and `PydaqGui()` remain supported.
 
+## Arduino time series
+
+Use `time_var` for raw measurements. Step and identification objects retain the original requested waveform in memory. For confirmed pairs, read `time.dat`, `output.dat`, `input.dat` and `input_time.dat` together. See [recording conventions](../arduino_firmware.md#reading-a-recording).
+
 ## Technical guides
 
 - [Data Acquisition](../get_data_arduino.md) · [NI-DAQ](../get_data_nidaq.md)

@@ -15,31 +15,43 @@ You only need to upload this code to your Arduino once, and it will work seamles
 * **One Firmware for Everything:** A single `.ino` file handles all data acquisition and control routines simultaneously.
 * **Multi-Channel Support:** It supports reading from up to 6 Analog Inputs (`A0` to `A5`) and writing to up to 12 Digital/PWM Outputs (`D2` to `D13`) at the same time. Serial RX/TX pins `D0` and `D1` are protected by the firmware to preserve USB communication; PWM requires PWM-capable pins (`D3`, `D5`, `D6`, `D9`, `D10`, `D11` on Arduino Uno).
 * **Dynamic Configuration:** You **do not** need to edit the C++ code to change pins. Channel selection is handled dynamically within your Python script or the PYDAQ GUI.
-* **Hardware-Timed Sampling:** The board times the samples itself and sends them as numbered binary frames with a checksum, at 500000 baud. PYDAQ uses the number of each frame to compute its time, so a lost frame is reported and never shifts `time.dat`.
+* **Hardware-Timed Sampling:** The board times the samples itself and sends them as numbered binary frames with a checksum, at 500000 baud. PYDAQ3 records the board clock at each analog input. Frame numbers detect gaps.
 * **Default Specifications:** Operates with a 10-bit ADC resolution (0 to 1023) mapping to a 0 V to 5 V input/output range.
 
-> **⚠️ Updating from v0.0.7 or earlier:** version 0.0.8 uses a new serial protocol. Upload the firmware again, otherwise PYDAQ reports that the firmware was not detected.
+**Upgrading from PYDAQ2.1 or earlier** — Select **Tools → Hardware Setup**, upload the bundled sketch for your board, then select **Check firmware**. Acquisition and feedback control require PYDAQ3. Signal Generation can still use PYDAQ2.1. There is no automatic upload.
+
+## Reading a recording
+
+`time.dat` contains seconds since the first valid ADC scan. Each column follows the requested channel order. The board scans inputs in ascending pin order. For example, if A0 precedes A2 by 60 µs, selecting A2 then A0 gives a first row of `0.000060 0.000000`. Gaps are retained.
+
+The timestamp is a `micros()` reading immediately before `analogRead()`. The clock has a 4 µs step on the supported 16 MHz AVR targets. The exact ADC aperture and oscillator accuracy require independent calibration.
+
+`timing.json` records firmware, board, channels, clock origin, requested and programmed periods, interval statistics, communication errors and validity. Inspect it before fitting a model. An older file without this sidecar has unknown timing provenance.
+
+Step Response and System Identification omit the initial unexcited scan. `time.dat` follows **output.dat**. `input.dat` gives the equivalent command in volts at that scan. `input_time.dat` dates the last confirmed PWM update, repeated while held. The timestamp refers to completion of the pin writes. Electrical settling depends on the circuit. A command before the first received scan can have negative time. Unknown pairs use `NaN`.
 
 ## Serial Protocol
 
-Commands sent to the board are text lines ending in `\n`:
+Commands are newline-terminated ASCII at 500000 baud. Use `0` before opening another session.
 
 | Command | Action |
 |---|---|
-| `V` | Replies `PYDAQ2.1` |
-| `S:<period_us>,<mask>` | Streams the analog inputs of the mask (bit 0 = `A0` … bit 5 = `A5`), one frame per period |
-| `W:<pin>:<value>,...` or `<pin>:<value>,...` | Sets the outputs `D2` to `D13` (0 to 255) |
-| `Q:<sample>,<pin>:<value>,...` | Sets the outputs right after the given sample of the stream is read. The board keeps up to 128 pin changes waiting |
-| `P:<mask>\|<pin>:<value>,...` | Sets the outputs (optional) and returns one frame |
-| `0` | Stops the stream and turns all outputs off |
+| `V` | Legacy presence check, replies `PYDAQ2.1` |
+| `T:<nonce>` | Clear outputs, warm the ADC and select measured frames. Replies `PYDAQ3,<nonce>,<board>` |
+| `S:<period_us>,<mask>` | Start streaming A0–A5 according to bits 0–5 |
+| `W:<pin>:<value>,...` | Write D2–D13 with values from 0 to 255 |
+| `Q:<sample>,<pin>:<value>,...` | Apply after a scan. The queue holds 128 pin changes |
+| `P:<mask>,<request>\|<pin>:<value>,...` | Optionally actuate, then scan and echo the request number |
+| `0` | Stop streaming, clear the queue, switch off outputs and return to legacy mode |
 
-Each frame sent by the board is `AA 55`, the mask (1 byte), the sample number (2 bytes), one 2-byte reading per input and a checksum (XOR of the bytes after `AA 55`). Numbers are little-endian. Bit 6 of the mask is set once a `Q` change was applied late.
+A PYDAQ3 frame has **22 + 4N bytes** for N inputs. After `AA 55`, the fields are mask (bit 7 marks PYDAQ3, bit 6 reports late output), sequence or request (16 bits), session nonce, first tick, applied command index (32 bits each), flags (bit 0 confirms an event, bit 1 signals overflow), event tick (32 bits), N−1 offsets and N ADC readings (16 bits each). Fields are little-endian. CRC-16/CCITT with initial value 0xFFFF covers the payload and is sent high byte first. Legacy clients that skip `T` retain XOR frames.
 
 ## Sampling Limits
 
-* Each analog input takes about 56 µs to read on an Arduino Uno. If the board cannot keep the requested period, it skips samples and PYDAQ reports how many were lost. Use [Performance Benchmark](benchmarking.md) to find the limit of your board.
-* In **Step Response** and **System Identification**, PYDAQ sends the output changes in advance and the board applies each one at its exact sample, so the delay of the USB cable does not affect the model. PYDAQ warns if a change arrives too late.
-* Each change is applied after the inputs are read, about 56 µs per input later. This only matters for sample periods below 1 ms.
+At 8N1 the wire alone takes 20 µs per byte. The host also allows for sequential conversions and firmware work. On Uno the acquisition floors for one through six inputs are 900, 1000, 1100, 1200, 1350 and 1500 µs. Other targets use a conservative bandwidth estimate. Step and PRBS add 50 and 100 µs respectively as engineering margins. These are admission checks. Run [Performance Benchmark](benchmarking.md) and verify each actual experiment, especially with frequent output changes.
+
+Sampling periods are rounded to whole microseconds. A deviation greater than 10% or 16 µs, whichever is larger, invalidates uniform streaming analysis. Missing or corrupt frames and late or unconfirmed changes also prevent automatic analysis. Use a longer period and repeat.
+
 * Outputs between 0 V and 5 V are PWM signals (490 Hz or 980 Hz on an Arduino Uno). Use a low-pass filter, and a sample period longer than the PWM period, when the experiment needs intermediate voltages.
 
 ## How to Upload the Firmware
