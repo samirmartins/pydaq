@@ -5,6 +5,7 @@ def style_dialog(dialog):
     """Apply the compact palette locally so host applications keep their own style."""
     from PySide6.QtWidgets import QWidget
 
+    dialog.setStyleSheet("")
     for widget in dialog.findChildren(QWidget):
         if widget.styleSheet():
             widget.setStyleSheet("")
@@ -25,3 +26,55 @@ def style_dialog(dialog):
         QWidget:disabled { color: #64748B; background: #EDF2F5; }
         QWidget:focus { border: 2px solid #007574; }
     """)
+
+
+def editor_layout(dialog, title, actions, context, width=990, height=650):
+    """Give an existing Qt form a workbench header, context and fixed actions."""
+    from PySide6 import QtCore as C, QtWidgets as W
+
+    body = W.QWidget()
+    body.setLayout(dialog.layout())
+    body.setStyleSheet(dialog.styleSheet())
+    dialog.setMinimumSize(0, 0)
+    dialog.setMaximumSize(16777215, 16777215)
+    layout = W.QGridLayout(dialog)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(0)
+    header = W.QLabel("PYDAQ     /     " + title)
+    header.setStyleSheet("background:#16325F; color:white; font-size:18px; font-weight:bold; padding:16px 22px;")
+    layout.addWidget(header, 0, 0, 1, 2)
+    dialog.editor_scroll = W.QScrollArea()
+    dialog.editor_scroll.setWidgetResizable(True)
+    dialog.editor_scroll.setFrameShape(W.QFrame.NoFrame)
+    dialog.editor_scroll.setWidget(body)
+    layout.addWidget(dialog.editor_scroll, 1, 0)
+    dialog.context = W.QLabel(context)
+    dialog.context.setTextFormat(C.Qt.PlainText)
+    dialog.context.setWordWrap(True)
+    dialog.context.setAlignment(C.Qt.AlignTop)
+    dialog.context.setStyleSheet("background:#F0F5F7; padding:20px; color:#16325F; font-size:14px;")
+    dialog.context.setFixedWidth(252)
+    dialog.context.setSizePolicy(W.QSizePolicy.Fixed, W.QSizePolicy.Ignored)
+    layout.addWidget(dialog.context, 1, 1)
+    layout.setRowStretch(1, 1)
+    footer = W.QFrame()
+    footer.setStyleSheet("QFrame {background:#E7F0F4;}")
+    buttons = W.QHBoxLayout(footer)
+    buttons.setContentsMargins(18, 12, 18, 12)
+    buttons.addStretch()
+    if not actions:
+        apply = W.QPushButton("Apply", objectName="applySettings")
+        apply.clicked.connect(dialog.accept)
+        actions = [apply]
+    if len(actions) == 1:
+        dialog.cancel_button = W.QPushButton("Cancel")
+        dialog.cancel_button.clicked.connect(dialog.reject if isinstance(dialog, W.QDialog) else dialog.close)
+        buttons.addWidget(dialog.cancel_button)
+    for button in actions:
+        button.setMaximumSize(16777215, 16777215)
+        button.setMinimumHeight(34)
+        button.setMinimumWidth(104)
+        buttons.addWidget(button)
+    actions[-1].setStyleSheet("QPushButton:enabled {background:#007574;color:white;font-weight:bold;padding:6px 14px;}")
+    layout.addWidget(footer, 2, 0, 1, 2)
+    dialog.resize(width, height)

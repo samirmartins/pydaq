@@ -314,3 +314,13 @@ def test_controller_configuration_is_distinct_from_start(desk, qtbot):
         assert desk.form.pushButton_confirm.text() == (
             "Review structure" if board else "Estimate controller"
         )
+
+
+def test_board_setup_displays_the_actual_target(desk, qtbot):
+    desk.setup()
+    editor = desk.window.firmware_upload
+    qtbot.addWidget(editor)
+    editor.board_combo.setCurrentIndex(3)
+    assert "Old Bootloader" in editor.context.text()
+    qtbot.waitUntil(lambda: editor.board_combo.palette().window().color().name() == "#ffffff", timeout=1000)
+    assert editor.device_combo.currentData() in editor.context.text()
