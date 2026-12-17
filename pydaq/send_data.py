@@ -6,7 +6,9 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.nidaq_engine import configure_ao_finite
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
+from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
 
 
 class SendData(Base):
@@ -120,34 +122,70 @@ class SendData(Base):
 
             n_channels = len(self.channels)
             cycles = self.data.shape[0]
+            fs = 1.0 / self.ts
+            hw_timed = configure_ao_finite(task, fs=fs, n_samples=cycles)
             st_worker = time.perf_counter()
 
-            for k in range(cycles):
-                if stop_event.is_set() or not self.sending_running:
-                    break
+            if hw_timed:
+                arr = np.asarray(self.data, dtype=np.float64)
+                payload = arr.ravel() if n_channels == 1 else arr.T
+                task.write(payload, auto_start=False)
+                task.start()
 
-                if n_channels == 1:
-                    current_val = self.data[k] if self.data.ndim == 1 else self.data[k][0]
-                    task.write(current_val)
-                    vals = {self.channels[0]: float(current_val)}
-                else:
-                    current_vals = self.data[k].tolist()
-                    task.write(current_vals)
-                    vals = {ch: float(current_vals[i]) for i, ch in enumerate(self.channels)}
+                while num_cycles_performed < cycles:
+                    if stop_event.is_set() or not self.sending_running:
+                        break
+                    remaining = cycles - num_cycles_performed
+                    chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                    end = num_cycles_performed + chunk_n
+                    t_chunk = np.arange(num_cycles_performed, end, dtype=np.float64) * self.ts
+                    if n_channels == 1:
+                        vals = {self.channels[0]: payload[num_cycles_performed:end]}
+                    else:
+                        vals = {
+                            ch: payload[i, num_cycles_performed:end]
+                            for i, ch in enumerate(self.channels)
+                        }
+                    buffer.append_chunk(t_chunk, vals)
+                    num_cycles_performed = end
+                    rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
+                    if rem > 0:
+                        stop_event.sleep(rem)
+            else:
+                if cycles >= 2:
+                    warnings.warn(
+                        "[PYDAQ] Hardware-timed AO is not supported on this NI-DAQ device (e.g. USB-6008). Falling back to software-paced AO."
+                    )
+                for k in range(cycles):
+                    if stop_event.is_set() or not self.sending_running:
+                        break
 
-                time_now = time.perf_counter() - st_worker
-                buffer.append_sample(time_now, vals)
+                    if n_channels == 1:
+                        current_val = self.data[k] if self.data.ndim == 1 else self.data[k][0]
+                        task.write(current_val)
+                        vals = {self.channels[0]: float(current_val)}
+                    else:
+                        current_vals = self.data[k].tolist()
+                        task.write(current_vals)
+                        vals = {ch: float(current_vals[i]) for i, ch in enumerate(self.channels)}
 
-                num_cycles_performed += 1
-                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
-                if wait_time > 0:
-                    stop_event.sleep(wait_time)
-                else:
-                    warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+                    time_now = time.perf_counter() - st_worker
+                    buffer.append_sample(time_now, vals)
+
+                    num_cycles_performed += 1
+                    target = st_worker + (k + 1) * self.ts
+                    if target > time.perf_counter():
+                        precise_sleep_until(target, stop_event=stop_event)
+                    else:
+                        warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
         except Exception as err:
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task is not None:
+                try:
+                    task.stop()
+                except Exception:
+                    pass
                 try:
                     safe_val = float(np.clip(0.0, float(self.ao_min), float(self.ao_max)))
                     if len(self.channels) == 1:
@@ -324,9 +362,9 @@ class SendData(Base):
                 }
                 buffer.append_sample(time_now, plot_vals)
 
-                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
-                if wait_time > 0:
-                    stop_event.sleep(wait_time)
+                target = st_worker + (k + 1) * self.ts
+                if target > time.perf_counter():
+                    precise_sleep_until(target, stop_event=stop_event)
                 else:
                     warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
         except serial.SerialException as e:
