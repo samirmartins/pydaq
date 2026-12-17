@@ -44,26 +44,26 @@ pip install pydaq
   <div class="experiment-heading">
     <h2 id="capabilities">Experiment guides</h2>
     <p id="documentation-map" class="home-links">
-      <strong>Board setup</strong>
+      <strong>Hardware Setup</strong>
       <a id="arduino" href="getting_started/arduino/">Arduino</a>
       <a id="ni-daq" href="getting_started/nidaq/">NI-DAQ</a>
     </p>
   </div>
   <ul class="experiments">
     <li id="data-acquisition">
-      <strong>Data acquisition</strong>
-      <a href="get_data_arduino/" aria-label="Data acquisition with Arduino">Arduino</a>
-      <a href="get_data_nidaq/" aria-label="Data acquisition with NI-DAQ">NI-DAQ</a>
+      <strong>Data Acquisition</strong>
+      <a href="get_data_arduino/" aria-label="Data Acquisition with Arduino">Arduino</a>
+      <a href="get_data_nidaq/" aria-label="Data Acquisition with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="signal-generation">
-      <strong>Signal generation</strong>
-      <a href="send_data_arduino/" aria-label="Signal generation with Arduino">Arduino</a>
-      <a href="send_data_nidaq/" aria-label="Signal generation with NI-DAQ">NI-DAQ</a>
+      <strong>Signal Generation</strong>
+      <a href="send_data_arduino/" aria-label="Signal Generation with Arduino">Arduino</a>
+      <a href="send_data_nidaq/" aria-label="Signal Generation with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="step-response-experiments">
-      <strong>Step response</strong>
-      <a href="step_response_arduino/" aria-label="Step response with Arduino">Arduino</a>
-      <a href="step_response_nidaq/" aria-label="Step response with NI-DAQ">NI-DAQ</a>
+      <strong>Step Response</strong>
+      <a href="step_response_arduino/" aria-label="Step Response with Arduino">Arduino</a>
+      <a href="step_response_nidaq/" aria-label="Step Response with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="digital-filtering">
       <strong>Digital filtering</strong>
@@ -71,24 +71,24 @@ pip install pydaq
       <a href="digital_filters_nidaq/" aria-label="Digital filtering with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="system-identification">
-      <strong>System identification</strong>
-      <a href="get_model_arduino/" aria-label="System identification with Arduino">Arduino</a>
-      <a href="get_model_nidaq/" aria-label="System identification with NI-DAQ">NI-DAQ</a>
+      <strong>System Identification</strong>
+      <a href="get_model_arduino/" aria-label="System Identification with Arduino">Arduino</a>
+      <a href="get_model_nidaq/" aria-label="System Identification with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="pid-control">
-      <strong>PID control</strong>
-      <a href="pid_control_arduino/" aria-label="PID control with Arduino">Arduino</a>
-      <a href="pid_control_nidaq/" aria-label="PID control with NI-DAQ">NI-DAQ</a>
+      <strong>PID Control</strong>
+      <a href="pid_control_arduino/" aria-label="PID Control with Arduino">Arduino</a>
+      <a href="pid_control_nidaq/" aria-label="PID Control with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="lqr-control">
-      <strong>LQR control</strong>
-      <a href="lqr_control_arduino/" aria-label="LQR control with Arduino">Arduino</a>
-      <a href="lqr_control_nidaq/" aria-label="LQR control with NI-DAQ">NI-DAQ</a>
+      <strong>LQR Control</strong>
+      <a href="lqr_control_arduino/" aria-label="LQR Control with Arduino">Arduino</a>
+      <a href="lqr_control_nidaq/" aria-label="LQR Control with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="data-driven-control">
-      <strong>Data-driven control</strong>
-      <a href="data_driven_control_arduino/" aria-label="Data-driven control with Arduino">Arduino</a>
-      <a href="data_driven_control_nidaq/" aria-label="Data-driven control with NI-DAQ">NI-DAQ</a>
+      <strong>Data-Driven Control</strong>
+      <a href="data_driven_control_arduino/" aria-label="Data-Driven Control with Arduino">Arduino</a>
+      <a href="data_driven_control_nidaq/" aria-label="Data-Driven Control with NI-DAQ">NI-DAQ</a>
     </li>
   </ul>
 </section>
@@ -110,8 +110,8 @@ PydaqGui()
 
 </div>
 <figure id="screenshots">
-  <a href="step_response_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino step response settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
-  <figcaption><strong>Fig. 2</strong> <a href="step_response_arduino/">Interface preview · Arduino step response</a></figcaption>
+  <a href="step_response_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino Step Response settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
+  <figcaption><strong>Fig. 2</strong> <a href="step_response_arduino/">Interface preview · Arduino Step Response</a></figcaption>
 </figure>
 </section>
 
@@ -128,7 +128,7 @@ PydaqGui()
     <h2>Lab resources</h2>
     <ul>
       <li id="arduino-firmware"><a href="arduino_firmware/">Arduino firmware</a></li>
-      <li id="benchmarking"><a href="benchmarking/">Sampling benchmarks</a></li>
+      <li id="benchmarking"><a href="benchmarking/">Performance Benchmark</a></li>
       <li id="error-dictionary"><a href="error_dictionary/">Error dictionary</a></li>
     </ul>
   </div>

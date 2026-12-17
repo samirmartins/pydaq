@@ -1,10 +1,10 @@
 ---
-title: Signal generation with Arduino
+title: Signal Generation with Arduino
 description: Send user-defined signals through Arduino digital outputs using the graphical
   interface or Python acquisition workflow.
 ---
 
-# Sending Data with Arduino Boards
+# Signal Generation with Arduino Boards { #sending-data-with-arduino-boards }
 
 **Before you start:** [Configure Arduino](getting_started/arduino.md). Physical acquisition or output requires a connected device.
 
@@ -16,7 +16,7 @@ at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_
 **NOTE 3**: since digital output ports are used, the output will be
 0V if data < 2.5 and 5V otherwise.
 
-## Sending Data using Graphical User Interface (GUI)
+## Signal Generation using Graphical User Interface (GUI) { #sending-data-using-graphical-user-interface-gui }
 
 Using the GUI to send data requires only two lines of code:
 
@@ -27,17 +27,17 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-Select **Send data** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
+Select **Signal Generation** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![Send data Arduino — interface preview](img/send_data_arduino_gui.png)
+![Signal Generation Arduino — interface preview](img/send_data_arduino_gui.png)
 
 - **Signal routing**: digital output pins (`D2` to `D13`).
 - **Sampling**: sample period.
 - **Signal file**: plot option and the `.dat` file, one value per line. Values above 2.5 V set the pin to 5 V; the others set it to 0 V.
 
-Select **Send data** in the footer to start.
+Select **Signal Generation** in the footer to start.
 
-## Sending data using command line
+## Signal Generation using command line { #sending-data-using-command-line }
 
 It will be presented how to use SendData (and send_data_arduino) to
 send a signal using an Arduino board.
@@ -75,11 +75,11 @@ s.send_data_arduino()
 
 If you choose to plot you can see the data sent on screen, as shown below:
 
-![Sending data arduino](img/sending_data_arduino.png)
+![Signal Generation arduino](img/sending_data_arduino.png)
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_arduino.png" aria-label="Signal generation with Arduino — illustrative walkthrough"><source src="/img/senddata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal generation with Arduino — illustrative walkthrough. <a href="/img/senddata_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_arduino.png" aria-label="Signal Generation with Arduino — illustrative walkthrough"><source src="/img/senddata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal Generation with Arduino — illustrative walkthrough. <a href="/img/senddata_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

@@ -20,7 +20,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-In **Get data**, set **Digital filter** to **Configure…** to open the filter window. Closing it without applying the settings leaves the filter **Off**.
+In **Data Acquisition**, set **Digital filter** to **Configure…** to open the filter window. Closing it without applying the settings leaves the filter **Off**.
 
 ![Digital filter window — interface preview](img/digital_filter_window.png)
 

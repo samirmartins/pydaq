@@ -1,16 +1,16 @@
 ---
-title: System identification with NI-DAQ
+title: System Identification with NI-DAQ
 description: Estimate black-box dynamic models from NI-DAQ input-output measurements
   using the SysIdentPy integration.
 ---
 
-# Model Acquisition with NI-DAQ Boards
+# System Identification with NI-DAQ Boards { #model-acquisition-with-ni-daq-boards }
 
 **Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
 
 **NOTE**: before working with PYDAQ, device driver should be installed and working correctly as a DAQ (Data Acquisition) device
 
-## Obtaining the model using Graphical User Interface (GUI)
+## System Identification using Graphical User Interface (GUI) { #obtaining-the-model-using-graphical-user-interface-gui }
 
 Using the GUI to estimate a model requires only two lines of code:
 
@@ -19,9 +19,9 @@ from pydaq.pydaq_global import PydaqGui
 
 PydaqGui()
 ```
-Select **Get model** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
+Select **System Identification** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
-![Get model NI-DAQ — interface preview](img/get_model_nidaq.jpg)
+![System Identification NI-DAQ — interface preview](img/get_model_nidaq.jpg)
 
 ## Parameters
 
@@ -39,9 +39,9 @@ For more information: [Nonlinear System Identification: Theory and Practice with
 ### Advanced Settings
 The library used for obtaining mathematical models is [SysIdentPy](https://sysidentpy.org). It is a Python module for System Identification using NARMAX models, built on top of NumPy and distributed under the 3-Clause BSD license. **Advanced settings** sets its model order, estimator and validation split. Read more about this in the [SysIdentPy documentation](https://sysidentpy.org/).
 
-Select **Get model** in the footer to collect data and estimate the model.
+Select **System Identification** in the footer to collect data and estimate the model.
 
-## Run Get model from the command line
+## Run System Identification from the command line { #run-get-model-from-the-command-line }
 ```python
 # Importing PYDAQ
 from pydaq.get_model import GetModel
@@ -106,12 +106,12 @@ g.get_model_nidaq()
 
 If the user chooses to plot, this screen will appear:
 
-![Get model signal](img/get_model_signal.jpg)
+![System Identification signal](img/get_model_signal.jpg)
 
 At the end of the session, PYDAQ shows the validation results and the model equation.
 
 
-<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System identification with NI-DAQ — illustrative walkthrough"><source src="/img/Getmodel_NIDAQ_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System identification with NI-DAQ — illustrative walkthrough. <a href="/img/Getmodel_NIDAQ_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System Identification with NI-DAQ — illustrative walkthrough"><source src="/img/Getmodel_NIDAQ_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System Identification with NI-DAQ — illustrative walkthrough. <a href="/img/Getmodel_NIDAQ_gif.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

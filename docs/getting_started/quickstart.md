@@ -14,14 +14,14 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-The window opens on **Get data**. Pick the device family and device at the top and an experiment or controller in the left rail. Controllers also run in **Simulation** without a board.
+The window opens on **Data Acquisition**. Pick the device family and device at the top and an experiment or controller in the left rail. Controllers also run in **Simulation** without a board.
 
 ## 2. Choose your experiment
 
 | If you have… | Start here | Expected result |
 | --- | --- | --- |
-| An Arduino | [Configure Arduino](arduino.md) → [Get Data](../get_data_arduino.md) | Voltage samples plotted against time |
-| An NI-DAQ device | [Configure NI-DAQ](nidaq.md) → [Get Data](../get_data_nidaq.md) | Samples from selected analog input channels |
+| An Arduino | [Configure Arduino](arduino.md) → [Data Acquisition](../get_data_arduino.md) | Voltage samples plotted against time |
+| An NI-DAQ device | [Configure NI-DAQ](nidaq.md) → [Data Acquisition](../get_data_nidaq.md) | Samples from selected analog input channels |
 | No board | [Simulation](simulation.md) | Feedback controller response on a mathematical plant |
 
 ## 3. Record and inspect data
@@ -32,4 +32,4 @@ For acquisition, select the input channels, sample period and duration. Choose r
 
 ## 4. Continue the workflow
 
-Explore the [notebook gallery](../jupyter_notebooks.md), [system identification](../get_model_arduino.md), [PID](../pid_control_arduino.md) or [sampling benchmark](../benchmarking.md). See the [error dictionary](../error_dictionary.md) if the interface reports a configuration or communication problem.
+Explore the [notebook gallery](../jupyter_notebooks.md), [System Identification](../get_model_arduino.md), [PID Control](../pid_control_arduino.md) or [Performance Benchmark](../benchmarking.md). See the [error dictionary](../error_dictionary.md) if the interface reports a configuration or communication problem.

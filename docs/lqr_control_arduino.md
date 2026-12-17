@@ -1,5 +1,5 @@
 ---
-title: LQR control with Arduino
+title: LQR Control with Arduino
 description: Configure discrete state-space matrices and tuning weights to study LQR
   control with supported Arduino channels.
 ---
@@ -41,9 +41,9 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-Select **LQR control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
+Select **LQR Control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![LQR control Arduino — interface preview](img/lqr_control_arduino_gui.png)
+![LQR Control Arduino — interface preview](img/lqr_control_arduino_gui.png)
 
 - **Operating mode**: hardware or **Simulation**, plus the input channels and PWM output pins.
 - **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq).
@@ -97,7 +97,7 @@ l.lqr_control_arduino()
 
 If you choose to plot, you can see the system states and the control effort sent on screen, as shown below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_arduino_gui.png" aria-label="LQR control with Arduino — illustrative walkthrough"><source src="/img/lqrcontrol_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR control with Arduino — illustrative walkthrough. <a href="/img/lqrcontrol_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_arduino_gui.png" aria-label="LQR Control with Arduino — illustrative walkthrough"><source src="/img/lqrcontrol_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR Control with Arduino — illustrative walkthrough. <a href="/img/lqrcontrol_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

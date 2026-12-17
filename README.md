@@ -36,19 +36,19 @@ PYDAQ supports the following experimental workflows:
 
 | Capability | Description |
 | :--- | :--- |
-| Data acquisition | Acquire, plot, and save single- or multi-channel data from Arduino or NI-DAQ boards |
-| Signal generation | Send user-defined 1D or 2D multi-channel input signals (analog, digital, and PWM) |
-| Step-response experiments | Run automatic step-response tests with Ziegler-Nichols PID gain estimation |
+| Data Acquisition | Acquire, plot, and save single- or multi-channel data from Arduino or NI-DAQ boards |
+| Signal Generation | Send user-defined 1D or 2D multi-channel input signals (analog, digital, and PWM) |
+| Step Response | Run automatic step-response tests with Ziegler-Nichols PID gain estimation |
 | PRBS-based experiments | Generate excitation signals for system identification workflows |
-| System identification | Estimate linear and nonlinear NARX/ARX models from experimental data using [SysIdentPy](https://www.sysidentpy.org) |
+| System Identification | Estimate linear and nonlinear NARX/ARX models from experimental data using [SysIdentPy](https://www.sysidentpy.org) |
 | Digital filtering | Apply FIR and IIR filters directly to acquired data in real time |
-| PID control | Run real-time or simulated P, PI, PD, and PID control with anti-windup and sensor calibration |
-| LQR control | Simulate or implement Linear Quadratic Regulator control with reference and trajectory tracking |
-| Data-driven control | Estimate fixed-structure controllers directly from data using NCbT ([pyncbt](https://pypi.org/project/pyncbt/)) |
+| PID Control | Run real-time or simulated P, PI, PD, and PID control with anti-windup and sensor calibration |
+| LQR Control | Simulate or implement Linear Quadratic Regulator control with reference and trajectory tracking |
+| Data-Driven Control | Estimate fixed-structure controllers directly from data using NCbT ([pyncbt](https://pypi.org/project/pyncbt/)) |
 | Cross-platform Arduino firmware | One-click automated Arduino firmware upload on Windows and Linux (on-demand `arduino-cli`) |
-| Benchmarking | Estimate the maximum reliable sampling frequency supported by the local system |
+| Performance Benchmark | Estimate the maximum reliable sampling frequency supported by the local system |
 
-Further details about benchmarking are available in the [benchmarking documentation](https://pydaq.org/benchmarking/).
+Further details about benchmarking are available in the [Performance Benchmark documentation](https://pydaq.org/benchmarking/).
 
 ---
 

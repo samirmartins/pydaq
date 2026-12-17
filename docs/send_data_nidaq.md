@@ -1,17 +1,17 @@
 ---
-title: Signal generation with NI-DAQ
+title: Signal Generation with NI-DAQ
 description: Configure NI-DAQ output channels and sample period to send user-defined
   signals from PYDAQ.
 ---
 
-# Sending Data with NI-DAQ Boards
+# Signal Generation with NI-DAQ Boards { #sending-data-with-ni-daq-boards }
 
 **Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
 
 **NOTE**: before working with PYDAQ, device driver should be installed and working correctly as a DAQ (Data Acquisition)
 device
 
-## Sending Data using Graphical User Interface (GUI)
+## Signal Generation using Graphical User Interface (GUI) { #sending-data-using-graphical-user-interface-gui }
 
 Using the GUI to send data requires only two lines of code:
 
@@ -22,17 +22,17 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-Select **Send data** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
+Select **Signal Generation** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
-![Send data NI-DAQ — interface preview](img/send_data_nidaq_gui.png)
+![Signal Generation NI-DAQ — interface preview](img/send_data_nidaq_gui.png)
 
 - **Signal routing**: analog output channels and the minimum and maximum voltage.
 - **Sampling**: sample period.
 - **Signal file**: plot option and the `.dat` file, one value per line, inside the output range.
 
-Select **Send data** in the footer to start.
+Select **Signal Generation** in the footer to start.
 
-## Sending data using command line
+## Signal Generation using command line { #sending-data-using-command-line }
 
 It will be presented how to use SendData (and send_data_nidaq) to send a signal using an NI-DAQ board.
 
@@ -70,11 +70,11 @@ s.send_data_nidaq()
 
 If you choose to plot you can see the data sent on screen, as shown below:
 
-![Sending data nidaq](img/sending_data_nidaq.png)
+![Signal Generation nidaq](img/sending_data_nidaq.png)
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_nidaq.png" aria-label="Signal generation with NI-DAQ — illustrative walkthrough"><source src="/img/senddata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal generation with NI-DAQ — illustrative walkthrough. <a href="/img/senddata_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_nidaq.png" aria-label="Signal Generation with NI-DAQ — illustrative walkthrough"><source src="/img/senddata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal Generation with NI-DAQ — illustrative walkthrough. <a href="/img/senddata_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

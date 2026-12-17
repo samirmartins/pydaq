@@ -19,6 +19,6 @@ description: Prepare your National Instruments data acquisition device, install 
 
 ## First experiment
 
-Follow [Data acquisition with NI-DAQ](../get_data_nidaq.md). Use a known signal within the configured and rated input ranges. Confirm that measurements and timestamps are plausible before connecting an output or running a closed-loop experiment.
+Follow [Data Acquisition with NI-DAQ](../get_data_nidaq.md). Use a known signal within the configured and rated input ranges. Confirm that measurements and timestamps are plausible before connecting an output or running a closed-loop experiment.
 
-Next: [signal generation](../send_data_nidaq.md), [step response](../step_response_nidaq.md), [system identification](../get_model_nidaq.md) or [sampling benchmark](../benchmarking.md).
+Next: [Signal Generation](../send_data_nidaq.md), [Step Response](../step_response_nidaq.md), [System Identification](../get_model_nidaq.md) or [Performance Benchmark](../benchmarking.md).

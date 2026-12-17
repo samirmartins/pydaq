@@ -1,5 +1,5 @@
 ---
-title: PID control with NI-DAQ
+title: PID Control with NI-DAQ
 description: Set up a simulated or physical PID control experiment with NI-DAQ, including
   reference and controller gains.
 ---
@@ -20,9 +20,9 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-Select **PID control** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
+Select **PID Control** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
-![PID control NI-DAQ — interface preview](img/pid_control_nidaq_gui.png)
+![PID Control NI-DAQ — interface preview](img/pid_control_nidaq_gui.png)
 
 ## Parameters
 
@@ -47,7 +47,7 @@ A disturbance input can also be simulated during real-time control. It acts as a
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_nidaq_gui.png" aria-label="PID control with NI-DAQ — illustrative walkthrough"><source src="/img/pidcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with NI-DAQ — illustrative walkthrough. <a href="/img/pidcontrol_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_nidaq_gui.png" aria-label="PID Control with NI-DAQ — illustrative walkthrough"><source src="/img/pidcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID Control with NI-DAQ — illustrative walkthrough. <a href="/img/pidcontrol_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## PID Control with NI-DAQ (GUI via code)
 

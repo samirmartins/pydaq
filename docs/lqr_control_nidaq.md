@@ -1,5 +1,5 @@
 ---
-title: LQR control with NI-DAQ
+title: LQR Control with NI-DAQ
 description: Configure discrete state-space and cost matrices for simulated or hardware
   linear quadratic regulator experiments.
 ---
@@ -39,9 +39,9 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-Select **LQR control** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
+Select **LQR Control** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
-![LQR control NI-DAQ — interface preview](img/lqr_control_nidaq_gui.png)
+![LQR Control NI-DAQ — interface preview](img/lqr_control_nidaq_gui.png)
 
 - **Operating mode**: hardware or **Simulation**, plus the input and output channels and terminal configuration.
 - **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq).
@@ -96,7 +96,7 @@ l.lqr_control_nidaq()
 
 If you choose to plot, you can see the system states and the control effort sent on screen, as shown below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_nidaq_gui.png" aria-label="LQR control with NI-DAQ — illustrative walkthrough"><source src="/img/lqrcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR control with NI-DAQ — illustrative walkthrough. <a href="/img/lqrcontrol_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_nidaq_gui.png" aria-label="LQR Control with NI-DAQ — illustrative walkthrough"><source src="/img/lqrcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR Control with NI-DAQ — illustrative walkthrough. <a href="/img/lqrcontrol_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

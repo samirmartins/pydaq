@@ -1,5 +1,5 @@
 ---
-title: PID control with Arduino
+title: PID Control with Arduino
 description: Configure P, PI, PD and PID control in simulation or with an Arduino
   single-input single-output experiment.
 ---
@@ -32,9 +32,9 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-Select **PID control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
+Select **PID Control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![PID control Arduino — interface preview](img/pid_control_arduino_gui.png)
+![PID Control Arduino — interface preview](img/pid_control_arduino_gui.png)
 
 ## Parameters
 
@@ -59,7 +59,7 @@ A disturbance input can also be simulated during real-time control. It acts as a
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_arduino_gui.png" aria-label="PID control with Arduino — illustrative walkthrough"><source src="/img/pidcontrol_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID control with Arduino — illustrative walkthrough. <a href="/img/pidcontrol_arduino_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_arduino_gui.png" aria-label="PID Control with Arduino — illustrative walkthrough"><source src="/img/pidcontrol_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID Control with Arduino — illustrative walkthrough. <a href="/img/pidcontrol_arduino_gif.mp4">Download video</a></figcaption></figure>
 
 ## PID Control with Arduino (GUI via code)
 
