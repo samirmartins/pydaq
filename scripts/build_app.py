@@ -64,9 +64,9 @@ def write_launcher(build_dir: Path) -> Path:
     launcher = build_dir / "pydaq_launcher.py"
     launcher.write_text(
         '"""PyInstaller entry point for the PYDAQ desktop application."""\n'
-        "import pydaq\n\n"
+        "from pydaq.pydaq_global import PydaqGui\n\n"
         'if __name__ == "__main__":\n'
-        "    pydaq._main()\n",
+        "    PydaqGui()\n",
         encoding="utf-8",
     )
     return launcher
@@ -100,6 +100,8 @@ def build_pyinstaller_args(
         app_name,
         "--noconfirm",
         "--clean",
+        "--paths",
+        str(root),
         "--distpath",
         str(dist_dir),
         "--workpath",
