@@ -21,6 +21,9 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
         self.setupUi(self)
         from .presentation import editor_layout, style_dialog
         style_dialog(self)
+        for field in (self.cutoff_fir, self.cutoff_iir, self.fc1_line, self.fc2_line,
+                      self.fc1_line_iir, self.fc2_line_iir, self.rp, self.rs):
+            field.textChanged.connect(self._normalize_decimal)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.signals = GuiSignals()
         self.iir_widget.hide()
@@ -42,6 +45,13 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
                       "CUTOFF FREQUENCIES\n\nUse hertz. Both limits must be below half the sampling rate. "
                       "For a band, enter the lower cutoff first.", 900, 710)
         
+    def _normalize_decimal(self, text):
+        if "," in text:
+            field = self.sender()
+            cursor = field.cursorPosition()
+            field.setText(text.replace(",", "."))
+            field.setCursorPosition(cursor)
+
     def enable_preview(self, period):
         self.period = period
         panel = QVBoxLayout()

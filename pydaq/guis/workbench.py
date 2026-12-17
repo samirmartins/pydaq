@@ -7,6 +7,8 @@ from PySide6 import QtGui as G
 from PySide6.QtSvg import QSvgRenderer
 from PySide6 import QtCore as C, QtWidgets as W
 
+from .presentation import numeric_format
+
 
 @dataclass(frozen=True)
 class Operation:
@@ -263,6 +265,7 @@ class Workbench(C.QObject):
         super().__init__(window)
         self.body = W.QWidget()
         self.window = window
+        window.setLocale(C.QLocale.c())
         window.setCentralWidget(self.body)
         window.resize(1360, 800)
         self.body.setStyleSheet(STYLE)
@@ -405,6 +408,7 @@ class Workbench(C.QObject):
             form.pushButton_confirm.clicked.connect(
                 lambda: C.QTimer.singleShot(0, scroll, lambda: scroll.ensureWidgetVisible(form.frame_equation))
             )
+        numeric_format(scroll)
         self.forms.addWidget(scroll)
         for control in [form.device_combo] + scroll.findChildren(W.QWidget):
             if isinstance(control, W.QTableWidget):
