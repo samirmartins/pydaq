@@ -178,7 +178,8 @@ def test_pid_actions_remain_outside_scroll_area(qtbot, monkeypatch):
     assert not dialog.scrollArea.isAncestorOf(dialog.pushButton_startstop)
     assert not dialog.scrollArea.isAncestorOf(dialog.pushButton_close)
     assert dialog.height() <= 540
-    assert dialog.frame_image.x() > dialog.scrollArea.x()
+    assert dialog.frame_image.x() < dialog.scrollArea.x()
+    assert dialog.frame_image.width() > dialog.scrollArea.width()
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -550,3 +551,15 @@ def test_short_spectrum_explains_recovery_in_the_gui(desk, errors):
                              data_filtered={"A0": [1]})
     helpers.plot_frequency_response(f, getdata_obj=result)
     assert errors and "two samples" in errors[-1]
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_pid_equation_is_revealed_after_preview(desk, board, qtbot):
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(4).click()
+    desk.window.resize(960, 540)
+    f = desk.form
+    f.comboBox_type.setCurrentIndex(3)
+    f.pushButton_confirm.click()
+    equation = f.image_layout.itemAt(0).widget()
+    qtbot.waitUntil(lambda: not equation.visibleRegion().isEmpty(), timeout=500)
