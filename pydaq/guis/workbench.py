@@ -204,8 +204,24 @@ def experiment(form, key):
     grid.addWidget(form.label_warning, 18, 0, 1, 2)
     for button in (form.yes_rt_plot_radio, form.yes_ate_plot_radio, form.no_plot_radio):
         button.setProperty("segment", True)
+    form.yes_rt_plot_radio.setText("Real time")
     form.no_plot_radio.setText("Off")
     return body
+
+
+# Control forms keep their generated labels; these give them the experiment names.
+CONTROL_LABELS = {
+    "AI channels": "Input channels", "AO channels": "Output channels",
+    "Sampling period (s)": "Sample period (s)", "Terminal config.": "Terminal configuration",
+    "Terminal Config.": "Terminal configuration", "Real Time": "Real time", "Path": "Save folder",
+    "Reference State": "Reference state", "num_M": "Numerator", "den_M": "Denominator",
+    "l": "Instrument length", "State Error (e)": "State error (e)", "Control Effort (u)": "Control effort (u)",
+}
+
+
+def segmented(*buttons):
+    for button in buttons:
+        button.setProperty("segment", True)
 
 
 def control_form(form, key, ni):
@@ -219,8 +235,25 @@ def control_form(form, key, ni):
     for button in form.findChildren(W.QPushButton):
         if button.text().strip() == "BROWSE":
             button.setText("Browse")
-    form.label_simulate.setText("Simulation")
-    form.label_simulate.setBuddy(form.yes_simulate_radio)
+    for widget in form.findChildren(W.QLabel) + form.findChildren(W.QRadioButton) + form.findChildren(W.QCheckBox):
+        text = widget.text().strip()
+        if text and not text.startswith("<"):
+            text = text.rstrip(":?").strip()
+            widget.setText(CONTROL_LABELS.get(text, text))
+    form.label_simulate.setText("Mode")
+    form.label_simulate.setBuddy(form.no_simulate_radio)
+    form.no_simulate_radio.setText("Hardware")
+    form.yes_simulate_radio.setText("Simulation")
+    segmented(form.no_simulate_radio, form.yes_simulate_radio)
+    # Hardware comes first, as in the session frame.
+    modes = form.yes_simulate_radio.parentWidget().layout()
+    if isinstance(modes, W.QGridLayout):
+        first = modes.getItemPosition(modes.indexOf(form.yes_simulate_radio))
+        second = modes.getItemPosition(modes.indexOf(form.no_simulate_radio))
+        modes.addWidget(form.no_simulate_radio, *first)
+        modes.addWidget(form.yes_simulate_radio, *second)
+    else:
+        modes.insertWidget(modes.indexOf(form.yes_simulate_radio), form.no_simulate_radio)
     form.label_ai_channel.setBuddy(form.ai_channel_combo)
     form.label_ao_channel.setBuddy(form.ao_channel_combo)
     form.path_line_edit.setAccessibleName("Save folder")
@@ -231,6 +264,8 @@ def control_form(form, key, ni):
         caption.setBuddy(form.insert_matrices)
         form.Ts_in.setAccessibleName("Sample period (s)")
         form.sesh_dur_in.setAccessibleName("Session duration (s)")
+        form.no_plot_radio.setText("Off")
+        segmented(form.yes_rt_plot_radio, form.yes_ate_plot_radio, form.no_plot_radio)
     else:
         form.doubleSpinBox_period.setAccessibleName("Sample period (s)")
         form.doubleSpinBox_setpoint.setAccessibleName("Setpoint")
@@ -258,6 +293,9 @@ def control_form(form, key, ni):
         grid.addItem(item, r + sum(start <= r for start in sections), col, height, width, item.alignment())
     for offset, (start, title) in enumerate(sorted(sections.items())):
         grid.addWidget(W.QLabel(title, objectName="section"), start + offset, 0, 1, -1)
+    if key == "lqr":
+        # As in the experiments, the timing warning closes the form instead of splitting the plot choices.
+        grid.addWidget(form.label_warning, grid.rowCount(), 0, 1, -1)
     return form
 
 

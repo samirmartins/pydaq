@@ -929,3 +929,31 @@ def test_numbers_show_only_the_decimals_they_need(desk, qtbot):
     period.lineEdit().setText("0.25")
     period.interpretText()
     assert period.value() == 0.25 and period.cleanText() == "0.25"
+
+
+def test_control_forms_use_the_experiment_vocabulary(desk):
+    old = {"AI channels", "AO channels", "Sampling period (s)", "Terminal config.", "Terminal Config.",
+           "Real Time", "num_M", "den_M", "Simulation?", "State Error (e)", "Control Effort (u)"}
+    for board in range(2):
+        desk.family.setCurrentIndex(board)
+        for index in range(4):
+            desk.buttons.button(index).click()
+            plots = (desk.form.yes_rt_plot_radio, desk.form.yes_ate_plot_radio, desk.form.no_plot_radio)
+            assert [b.text() for b in plots] == ["Real time", "At the end", "Off"]
+        for index in (4, 5, 6):
+            desk.buttons.button(index).click()
+            f = desk.form
+            widgets = f.findChildren(QtWidgets.QLabel) + f.findChildren(QtWidgets.QAbstractButton)
+            texts = [w.text().strip() for w in widgets
+                     if w.isVisible() and w.text().strip() and not w.text().startswith("<")]
+            assert not [t for t in texts if t.endswith((":", "?")) or t in old], (board, desk.op.key, texts)
+            assert {"Input channels", "Output channels", "Mode"} <= set(texts), (board, desk.op.key)
+            assert f.label_simulate.text() == "Mode"
+            assert (f.no_simulate_radio.text(), f.yes_simulate_radio.text()) == ("Hardware", "Simulation")
+            assert f.no_simulate_radio.x() < f.yes_simulate_radio.x()
+            assert f.no_simulate_radio.property("segment") and f.yes_simulate_radio.property("segment")
+            if desk.op.key == "lqr":
+                plots = (f.yes_rt_plot_radio, f.yes_ate_plot_radio, f.no_plot_radio)
+                assert [b.text() for b in plots] == ["Real time", "At the end", "Off"]
+                assert all(b.property("segment") for b in plots)
+                assert f.label_warning.parentWidget() is f.label_simulate.parentWidget()
