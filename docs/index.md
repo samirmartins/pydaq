@@ -110,7 +110,7 @@ PydaqGui()
 
 </div>
 <figure id="screenshots">
-  <a href="step_response_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino step response settings in the PYDAQ interface preview" width="2040" height="1200" loading="lazy"></a>
+  <a href="step_response_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino step response settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
   <figcaption><strong>Fig. 2</strong> <a href="step_response_arduino/">Interface preview · Arduino step response</a></figcaption>
 </figure>
 </section>
