@@ -9,9 +9,8 @@ from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 from .error_window_gui import Error_window
 from ..get_data import GetData
 
-from scipy.signal import butter, firwin, cheby1, cheby2, ellip
 
-from .gui_helpers import GuiSignals, apply_filter_config, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
 
 class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W): 
     def __init__(self, *args):
@@ -134,54 +133,11 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
 
             try:
                 if not self.no_radio.isChecked():
+                    filter_coefs = design_filter(self, fs)
                     if self.filter == 'FIR':
-                        # FIR filter configuration
-                        fc_fir = self.cutofffir
-                        numtaps_fir = self.orderfir
-                        window_fir = self.design
-                        type_fir = self.type
-                    
-                        # Normalize window names for scipy
-                        window_map = {
-                            'Blackman': 'blackman', 'Hamming': 'hamming',
-                            'Hann': 'hann', 'Bartlett-Hann': 'barthann',
-                            'Kaiser': ('kaiser', 5.0),
-                            'Gauss': ('gaussian', max(1.0, numtaps_fir / 6.0)),
-                        }
-                        window_fir = window_map.get(window_fir, window_fir)
-
-                        if type_fir in ['highpass', 'bandstop'] and numtaps_fir % 2 == 0:
-                            warnings.warn(
-                                f"[PYDAQ] FIR {type_fir} filter requires an odd order; "
-                                f"adjusting order from {numtaps_fir} to {numtaps_fir + 1}."
-                            )
-                            numtaps_fir += 1
-
-                        if type_fir in ['bandstop', 'bandpass']:
-                            filter_coefs = firwin(numtaps_fir, [self.fc1/(0.5*fs), self.fc2/(0.5*fs)], 
-                                                  window=window_fir, pass_zero=type_fir)
-                        else:
-                            filter_coefs = firwin(numtaps_fir, fc_fir/(0.5*fs), 
-                                                  window=window_fir, pass_zero=type_fir)
-                        self.fir_coeff = filter_coefs # Store for frequency_response
-
-                    elif self.filter == 'IIR':
-                        # IIR filter configuration
-                        if self.type_irr in ['bandpass', 'bandstop']:
-                            wn_iir = [self.fc1_iir / (0.5 * fs), self.fc2_iir / (0.5 * fs)]
-                        else:
-                            wn_iir = self.cutoffiir / (0.5 * fs)
-
-                        if self.design_iir == 'Chebyshev Type I':
-                            self.b, self.a = cheby1(self.orderiir, self.rp, wn_iir, btype=self.type_irr)
-                        elif self.design_iir == 'Chebyshev Type II':
-                            self.b, self.a = cheby2(self.orderiir, self.rs, wn_iir, btype=self.type_irr)
-                        elif self.design_iir == 'Butterworth':
-                            self.b, self.a = butter(self.orderiir, wn_iir, btype=self.type_irr)
-                        elif self.design_iir == 'Elliptic':
-                            self.b, self.a = ellip(self.orderiir, self.rp, self.rs, wn_iir, btype=self.type_irr)
-                    
-                        filter_coefs = (self.b, self.a)
+                        self.fir_coeff = filter_coefs
+                    else:
+                        self.b, self.a = filter_coefs
             except ValueError as e:
                 warnings.warn(f"[PYDAQ] Invalid filter settings: {e}")
                 show_error(

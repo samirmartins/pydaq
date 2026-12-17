@@ -396,6 +396,7 @@ class Workbench(C.QObject):
     def configure_filter(self, form):
         dialog = form.filterWindow
         dialog.hide()
+        dialog.enable_preview(form.Ts_in.value())
         dialog.setWindowModality(C.Qt.ApplicationModal)
         dialog.installEventFilter(self)
         dialog.dataEntered.connect(lambda _: dialog.setProperty("accepted", True))
