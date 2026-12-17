@@ -12,12 +12,12 @@ description: Estimate black-box dynamic models from NI-DAQ input-output measurem
 
 ## System Identification using Graphical User Interface (GUI) { #obtaining-the-model-using-graphical-user-interface-gui }
 
-Using the GUI to estimate a model requires only two lines of code:
+Run `pydaq` in your terminal or open the interface from Python:
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-PydaqGui()
+pydaq.gui()
 ```
 Select **System Identification** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 

@@ -39,10 +39,22 @@ The package uses `numpy`, `scipy`, `pyqtgraph`, `pyserial`, `nidaqmx`, `PySide6-
 
 ## Open the interface
 
-```python
-from pydaq.pydaq_global import PydaqGui
+Run the following command in the environment where you installed PYDAQ:
 
-PydaqGui()
+```console
+pydaq
 ```
 
-Run the code in a Python session or script on a desktop environment. See the [quickstart](quickstart.md), [Arduino setup](arduino.md), [NI-DAQ setup](nidaq.md) or [offline simulation](simulation.md).
+From Python, use the same environment and run:
+
+```python
+import pydaq
+
+pydaq.gui()
+```
+
+Both options require a graphical desktop. If your terminal cannot find `pydaq`, activate the environment and check `python -m pip show pydaq`.
+
+In Spyder or Jupyter, see [how the launch function handles Qt sessions](../reference/index.md#desktop-interface).
+
+See the [quickstart](quickstart.md), [Arduino setup](arduino.md), [NI-DAQ setup](nidaq.md) or [offline simulation](simulation.md).

@@ -6,12 +6,12 @@ description: Launch the PYDAQ interface, choose Arduino, NI-DAQ or simulation, a
 
 ## 1. Install and launch
 
-Follow [Installation and compatibility](installation.md), then run:
+Follow [Installation and compatibility](installation.md), then run `pydaq` in your terminal. From Python, use the following instead:
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-PydaqGui()
+pydaq.gui()
 ```
 
 The window opens on **Data Acquisition**. Pick the device family and device at the top and an experiment or controller in the left rail. Controllers also run in **Simulation** without a board.

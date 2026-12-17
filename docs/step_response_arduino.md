@@ -18,13 +18,12 @@ at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_
 
 ## Step Response using Graphical User Interface (GUI)
 
-Using the GUI for step response requires only two lines of code:
+Run `pydaq` in your terminal or open the interface from Python:
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-# Launch the interface
-PydaqGui()
+pydaq.gui()
 ```
 
 Select **Step Response** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.

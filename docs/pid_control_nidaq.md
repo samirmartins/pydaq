@@ -12,12 +12,12 @@ description: Set up a simulated or physical PID control experiment with NI-DAQ, 
 
 ## Controlling using Graphical User Interface (GUI)
 
-Using the GUI to perform PID control is very straightforward and requires only two lines of code:
+Run `pydaq` in your terminal or open the interface from Python:
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-PydaqGui()
+pydaq.gui()
 ```
 
 Select **PID Control** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.

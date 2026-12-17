@@ -73,14 +73,18 @@ PYDAQ requires **Python 3.10 or newer** (`>=3.10`, tested on Python 3.10 and 3.1
 
 ## Graphical user interface
 
-All main workflows are available from a single graphical interface.
+After installation, run this command in your terminal:
 
-Launch the GUI with:
+```console
+pydaq
+```
+
+Or open the same interface from Python:
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-PydaqGui()
+pydaq.gui()
 ```
 
 More details are available in the [documentation](https://pydaq.org) and in the [23 Jupyter notebook examples](examples/README.md) (including 6 offline simulation notebooks that require no hardware).

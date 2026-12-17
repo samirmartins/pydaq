@@ -12,12 +12,12 @@ description: Design FIR and IIR filters in the PYDAQ graphical interface for rea
 
 ## Filtering using Graphical User Interface (GUI)
 
-Using the digital filters through the GUI is very simple, and with just two lines of code, you can open the GUI:
+To configure digital filters, run `pydaq` in your terminal or open the interface from Python:
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-PydaqGui()
+pydaq.gui()
 ```
 
 In **Data Acquisition**, set **Digital filter** to **Configure…** to open the filter window. Closing it without applying the settings leaves the filter **Off**.

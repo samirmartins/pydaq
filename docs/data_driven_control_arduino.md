@@ -24,12 +24,12 @@ self.ard_ai_min = 0
 
 ## Controlling using the Graphical User Interface (GUI)
 
-Using the GUI to perform Data-Driven Control using the method Non-iterative Correlation-based Tuning (NCbT) is straightforward and requires only two lines of code:
+For Non-iterative Correlation-based Tuning (NCbT), run `pydaq` in your terminal or open the interface from Python:
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-PydaqGui()
+pydaq.gui()
 ```
 
 Select **Data-Driven Control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port. The form groups the settings under **Operating mode**, **Reference and timing**, **Controller structure** and **Recording**. The footer button reads **Open hardware** or **Open simulation**.

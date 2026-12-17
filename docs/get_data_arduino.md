@@ -24,13 +24,12 @@ self.ard_ai_min = 0
 
 ## Data Acquisition using Graphical User Interface (GUI)
 
-Using the GUI to acquire data requires only two lines of code:
+Run `pydaq` in your terminal or open the interface from Python:
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-# Launch the interface
-PydaqGui()
+pydaq.gui()
 ```
 
 PYDAQ opens on **Data Acquisition**. Choose **Arduino** in the device family list at the top and select the serial port (use **Refresh** if it is missing).
