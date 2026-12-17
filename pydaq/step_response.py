@@ -11,6 +11,7 @@ from pydaq.utils.arduino_protocol import (
     OutputSchedule,
     encode_start_stream,
     encode_stop,
+    stream_period_us,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
@@ -141,7 +142,7 @@ class StepResponse(Base):
                 return
 
             fs = 1.0 / self.ts
-            period_us = max(100, int(round(self.ts * 1e6)))
+            period_us = stream_period_us(self.ts, len(channels))
             ch_indices = [int(ch.replace("A", "")) for ch in channels]
             frame_len = 6 + 2 * len(ch_indices)
             parser = BinaryFrameParser()
@@ -201,7 +202,7 @@ class StepResponse(Base):
                 chunk_data = {"__input__": u_wave[samples]}
                 for ch, idx in zip(channels, ch_indices):
                     chunk_data[ch] = np.array([f[1][idx] for f in frames], dtype=np.float64)
-                buffer.append_chunk(samples * self.ts, chunk_data)
+                buffer.append_chunk(samples * (period_us * 1e-6), chunk_data)
                 num_cycles_performed = min(last + 1, self.cycles)
                 self.ser.write(schedule.next_commands(num_cycles_performed))
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
@@ -320,7 +321,8 @@ class StepResponse(Base):
             raise ValueError("[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO).")
         if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
             raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
-        
+        stream_period_us(self.ts, len(self.channels))
+
         self._run_step_session(
             self._step_response_worker_arduino,
             realtime_title=f"PYDAQ - Step Response (Arduino), Port: {self.com_port}.",

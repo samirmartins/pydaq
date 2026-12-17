@@ -20,6 +20,8 @@ from pydaq.utils.arduino_protocol import (
     encode_start_stream,
     encode_stop,
     mask_to_channels,
+    min_stream_period_us,
+    stream_period_us,
     verify_firmware_v2,
 )
 
@@ -228,3 +230,26 @@ def test_parser_reports_outputs_applied_late():
     parser.reset()
     assert parser.late_outputs is False
 
+
+
+def test_stream_period_is_the_whole_microseconds_the_board_counts():
+    assert stream_period_us(0.001, 1) == 1000
+    assert stream_period_us(0.00123456, 1) == 1235
+
+
+@pytest.mark.parametrize("n_channels", range(1, 7))
+def test_minimum_period_leaves_time_to_send_each_frame(n_channels):
+    send_us = (6 + 2 * n_channels) * 10 / BAUD_RATE_V2 * 1e6  # 8N1: 10 bits per byte
+    assert min_stream_period_us(n_channels) > send_us
+
+
+def test_ts_faster_than_the_serial_link_is_refused():
+    with pytest.raises(ValueError, match="too short.*1 Arduino channel"):
+        stream_period_us(0.00001, 1)
+
+
+def test_more_channels_need_a_longer_period():
+    ts = min_stream_period_us(1) * 1e-6
+    assert stream_period_us(ts, 1) == min_stream_period_us(1)
+    with pytest.raises(ValueError, match="too short"):
+        stream_period_us(ts, 6)

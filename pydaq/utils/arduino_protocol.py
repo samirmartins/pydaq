@@ -22,6 +22,7 @@ Arduino -> PC (binary frame):
 
 from __future__ import annotations
 
+import math
 import struct
 from collections import deque
 from typing import Mapping, Sequence
@@ -41,6 +42,8 @@ ADC_VREF = 5.0
 MAX_ANALOG_CHANNELS = 6
 MIN_DIGITAL_PIN = 2
 MAX_DIGITAL_PIN = 13
+ADC_READ_US = 56  # one analogRead with the firmware's ADC prescaler of 64
+STREAM_MARGIN = 1.5  # spare time for the board's loop and the commands it receives
 
 
 def _parse_analog_channel(ch: int | str) -> int:
@@ -110,6 +113,24 @@ def encode_start_stream(period_us: int, channels: Sequence[int | str]) -> bytes:
         raise ValueError(f"[PYDAQ] period_us must be >= 1, got {period_us!r}.")
     mask = channels_to_mask(channels)
     return f"S:{period},{mask}\n".encode("ascii")
+
+
+def min_stream_period_us(n_channels: int) -> int:
+    """Shortest stream period the board can keep without skipping samples."""
+    send_us = (6 + 2 * n_channels) * 10 * 1e6 / BAUD_RATE_V2  # 8N1: 10 bits per byte
+    return math.ceil(STREAM_MARGIN * max(send_us, n_channels * ADC_READ_US))
+
+
+def stream_period_us(ts: float, n_channels: int) -> int:
+    """Return the period, in whole microseconds, that the board runs for ``ts``."""
+    period = int(round(ts * 1e6))
+    minimum = min_stream_period_us(n_channels)
+    if period < minimum:
+        raise ValueError(
+            f"[PYDAQ] ts = {ts:g} s is too short for {n_channels} Arduino channel(s): "
+            f"use ts >= {minimum * 1e-6:g} s, or the board skips samples."
+        )
+    return period
 
 
 def _format_pin_pairs(
