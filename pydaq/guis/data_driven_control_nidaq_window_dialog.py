@@ -6,6 +6,7 @@ from scipy import signal as ss
 from .realtime_plot import RealtimePlotWidget
 from pydaq.utils.base import NIDAQ_AVAILABLE,is_nidaq_available,nidaqmx,TerminalConfiguration
 from pydaq.utils.signals import Signal as PydaqSignal
+from pydaq.utils.streaming import GrowableChannelBuffer
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_nidaq_window_dialog import Ui_Dialog_Plot_Data_Driven_NIDAQ_Window
 SAFE=0.0
@@ -85,7 +86,7 @@ class Worker(QObject):
     except Exception:pass
 class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_NIDAQ_Window):
  def __init__(self,parent=None):
-  super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self._dirty=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.dp={k:[] for k in ['tc','uc','yc','tt','rr','yt','ut']};self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(100)
+  super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self._dirty=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.dp={k:[] for k in ['tc','uc','yc','tt','rr','yt','ut']};self._prbs_buf=GrowableChannelBuffer(['u','y']);self._ctl_buf=GrowableChannelBuffer(['r','y','u']);self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(100)
  def _style_numeric_controls(self):
   # Explicit local QSS overrides the global PYDAQ style for these controls.
   # Separate up/down subcontrols occupy the upper and lower half.
@@ -181,6 +182,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   try:c=self.cfg()
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
   for k in self.dp:self.dp[k]=[]
+  self._prbs_buf.clear();self._ctl_buf.clear()
   self._dirty=True
   self.worker=Worker(c);self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self.done);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.thread.start()
  @Slot(str)
@@ -188,8 +190,8 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  @Slot(object)
  def show_rho(self,r):self.edit_rho.setPlainText(np.array2string(r))
  def state(self,s):self.label_state.setText(s);self.tabs.setCurrentWidget(self.tab_prbs if s=='COLLECTING' else self.tab_ncbt if s=='DESIGNING' else self.tab_control)
- def sample(self,v):k,n,t,u,y=v;self.dp['tc'].append(t);self.dp['uc'].append(u);self.dp['yc'].append(y);self._dirty=True
- def control(self,v):k,n,t,r,y,u,o=v;self.dp['tt'].append(t);self.dp['rr'].append(r);self.dp['yt'].append(y);self.dp['ut'].append(u);self._dirty=True;self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_overruns.setText(str(o))
+ def sample(self,v):k,n,t,u,y=v;self.dp['tc'].append(t);self.dp['uc'].append(u);self.dp['yc'].append(y);self._prbs_buf.append_sample(t,{'u':u,'y':y});self._dirty=True
+ def control(self,v):k,n,t,r,y,u,o=v;self.dp['tt'].append(t);self.dp['rr'].append(r);self.dp['yt'].append(y);self.dp['ut'].append(u);self._ctl_buf.append_sample(t,{'r':r,'y':y,'u':u});self._dirty=True;self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_overruns.setText(str(o))
  def stop(self):
   if self.worker:self.worker.halt()
  def done(self,r):
@@ -208,11 +210,22 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   if not self._dirty:
    return
   self._dirty = False
-  self.plot_prbs.update_curve('u', self.dp['tc'], self.dp['uc'])
-  self.plot_prbs.update_curve('y', self.dp['tc'], self.dp['yc'])
-  self.plot_ctl.update_curve('r', self.dp['tt'], self.dp['rr'])
-  self.plot_ctl.update_curve('y', self.dp['tt'], self.dp['yt'])
-  self.plot_ctl.update_curve('u', self.dp['tt'], self.dp['ut'])
+  if self._prbs_buf.count > 0:
+   tc, p_map = self._prbs_buf.snapshot()
+   self.plot_prbs.update_curve('u', tc, p_map['u'])
+   self.plot_prbs.update_curve('y', tc, p_map['y'])
+  else:
+   self.plot_prbs.update_curve('u', self.dp['tc'], self.dp['uc'])
+   self.plot_prbs.update_curve('y', self.dp['tc'], self.dp['yc'])
+  if self._ctl_buf.count > 0:
+   tt, c_map = self._ctl_buf.snapshot()
+   self.plot_ctl.update_curve('r', tt, c_map['r'])
+   self.plot_ctl.update_curve('y', tt, c_map['y'])
+   self.plot_ctl.update_curve('u', tt, c_map['u'])
+  else:
+   self.plot_ctl.update_curve('r', self.dp['tt'], self.dp['rr'])
+   self.plot_ctl.update_curve('y', self.dp['tt'], self.dp['yt'])
+   self.plot_ctl.update_curve('u', self.dp['tt'], self.dp['ut'])
 
  @Slot()
  def _thread_finished(self):

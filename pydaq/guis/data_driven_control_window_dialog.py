@@ -10,6 +10,7 @@ from scipy import signal as scipy_signal
 from .realtime_plot import RealtimePlotWidget
 from pydaq.utils.base import Base
 from pydaq.utils.signals import Signal as PydaqSignal
+from pydaq.utils.streaming import GrowableChannelBuffer
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_window_dialog import Ui_Dialog_Plot_Data_Driven_Window
 
@@ -242,6 +243,8 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         self.plot_ctl.add_curve('u', 'u', label='Control u', color='#33aaff', width=1.8, step_mode=True)
         self.control_plot_layout.addWidget(self.plot_ctl)
         self.plot_data={'tc':[],'uc':[],'yc':[],'tt':[],'rr':[],'yt':[],'ut':[],'pwm':[]}
+        self._prbs_buf = GrowableChannelBuffer(['u', 'y'])
+        self._ctl_buf = GrowableChannelBuffer(['r', 'y', 'u'])
     def _connect(self):
         self.button_refresh.clicked.connect(self.refresh_ports);self.button_start.clicked.connect(self.start_complete_cycle);self.button_stop.clicked.connect(self.stop_cycle);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.button_apply_setpoint.clicked.connect(self.apply_setpoint)
         for w in [self.spin_ts,self.spin_collection_time,self.spin_vmin,self.spin_vmax]:w.valueChanged.connect(self._recalculate)
@@ -287,6 +290,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         try:cfg=self._cfg()
         except Exception as exc:QMessageBox.warning(self,'Invalid configuration',str(exc));return
         for k in self.plot_data:self.plot_data[k]=[]
+        self._prbs_buf.clear();self._ctl_buf.clear()
         self._dirty=True
         self.worker=ExperimentWorker(cfg);self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self._state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.collection_sample.connect(self._col_sample);self.worker.control_sample.connect(self._ctl_sample);self.worker.designed.connect(self._designed);self.worker.error.connect(self._worker_error);self.worker.finished.connect(self._finished);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater)
         self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.thread.start()
@@ -302,10 +306,10 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         elif state=='CONTROLLING':self.tabs.setCurrentWidget(self.tab_control)
     @Slot(object)
     def _col_sample(self,item):
-        k,n,t,u,y,cycle,over,raw_adc,valid,invalid,timeouts=item;self.label_collection_sample.setText(f'{k} / {n}');self.label_collection_u.setText(f'{u:.4f} V');self.label_collection_y.setText(f'{y:.4f} V' + (f' | ADC {raw_adc}' if raw_adc is not None else ''));self.label_cycle_time.setText(f'{cycle:.5f} s | valid {valid}, invalid {invalid}, timeout {timeouts}');self.plot_data['tc'].append(t);self.plot_data['uc'].append(u);self.plot_data['yc'].append(y);self._dirty=True
+        k,n,t,u,y,cycle,over,raw_adc,valid,invalid,timeouts=item;self.label_collection_sample.setText(f'{k} / {n}');self.label_collection_u.setText(f'{u:.4f} V');self.label_collection_y.setText(f'{y:.4f} V' + (f' | ADC {raw_adc}' if raw_adc is not None else ''));self.label_cycle_time.setText(f'{cycle:.5f} s | valid {valid}, invalid {invalid}, timeout {timeouts}');self.plot_data['tc'].append(t);self.plot_data['uc'].append(u);self.plot_data['yc'].append(y);self._prbs_buf.append_sample(t, {'u': u, 'y': y});self._dirty=True
     @Slot(object)
     def _ctl_sample(self,item):
-        k,n,t,r,y,u,raw,sat,over,pwm_level=item;self.label_control_sample.setText(f'{k} / {n}');self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_raw_u.setText(f'{raw:.4f} V');self.label_saturation.setText('Yes' if sat else 'No');self.label_overruns.setText(str(over));self.plot_data['tt'].append(t);self.plot_data['rr'].append(r);self.plot_data['yt'].append(y);self.plot_data['ut'].append(u);self.plot_data['pwm'].append(pwm_level);self._dirty=True
+        k,n,t,r,y,u,raw,sat,over,pwm_level=item;self.label_control_sample.setText(f'{k} / {n}');self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_raw_u.setText(f'{raw:.4f} V');self.label_saturation.setText('Yes' if sat else 'No');self.label_overruns.setText(str(over));self.plot_data['tt'].append(t);self.plot_data['rr'].append(r);self.plot_data['yt'].append(y);self.plot_data['ut'].append(u);self.plot_data['pwm'].append(pwm_level);self._ctl_buf.append_sample(t, {'r': r, 'y': y, 'u': u});self._dirty=True
     @Slot(object)
     def _designed(self,item):
         rho,n,elapsed=item;self.edit_rho.setText(np.array2string(rho,precision=10,separator=', '));self.label_samples_used.setText(str(n));self.label_estimation_time.setText(f'{elapsed:.5f} s');self.label_design_status.setText('Valid');self.rho=rho
@@ -329,11 +333,22 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         if not self._dirty:
             return
         self._dirty = False
-        self.plot_prbs.update_curve('u', self.plot_data['tc'], self.plot_data['uc'])
-        self.plot_prbs.update_curve('y', self.plot_data['tc'], self.plot_data['yc'])
-        self.plot_ctl.update_curve('r', self.plot_data['tt'], self.plot_data['rr'])
-        self.plot_ctl.update_curve('y', self.plot_data['tt'], self.plot_data['yt'])
-        self.plot_ctl.update_curve('u', self.plot_data['tt'], self.plot_data['ut'])
+        if self._prbs_buf.count > 0:
+            tc, p_map = self._prbs_buf.snapshot()
+            self.plot_prbs.update_curve('u', tc, p_map['u'])
+            self.plot_prbs.update_curve('y', tc, p_map['y'])
+        else:
+            self.plot_prbs.update_curve('u', self.plot_data['tc'], self.plot_data['uc'])
+            self.plot_prbs.update_curve('y', self.plot_data['tc'], self.plot_data['yc'])
+        if self._ctl_buf.count > 0:
+            tt, c_map = self._ctl_buf.snapshot()
+            self.plot_ctl.update_curve('r', tt, c_map['r'])
+            self.plot_ctl.update_curve('y', tt, c_map['y'])
+            self.plot_ctl.update_curve('u', tt, c_map['u'])
+        else:
+            self.plot_ctl.update_curve('r', self.plot_data['tt'], self.plot_data['rr'])
+            self.plot_ctl.update_curve('y', self.plot_data['tt'], self.plot_data['yt'])
+            self.plot_ctl.update_curve('u', self.plot_data['tt'], self.plot_data['ut'])
     @Slot()
     def browse(self):
         p=QFileDialog.getExistingDirectory(self,'Choose output directory',self.edit_path.text() or str(Path.home()/'Desktop'))
