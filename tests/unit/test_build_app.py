@@ -47,6 +47,7 @@ def test_build_pyinstaller_args_windows_and_linux(tmp_path):
     assert "--onefile" in win_args
     assert "--windowed" in win_args
     assert "PyQt5" in win_args and "--exclude-module" in win_args
+    assert "matplotlib" not in win_args  # required transitively by sysidentpy
     assert "PYDAQ-v0.0.8-windows-x86_64" in win_args
     assert "--paths" in win_args and str(REPO_ROOT) in win_args
     assert any("arduino_code.ino;pydaq/arduino_code" in a for a in win_args)
