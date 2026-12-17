@@ -484,6 +484,9 @@ class Workbench(C.QObject):
         if self.op.key == "pid":
             lines.append("Controller   " + f.comboBox_type.currentText())
         elif self.op.key == "lqr":
+            if simulation and hasattr(f, "Arduino_PWM_radio"):
+                mode = "PWM (0–5 V)" if f.Arduino_PWM_radio.isChecked() else "Free output"
+                lines.append("Output   " + mode)
             lines.append("Matrices required" if f.A is None else f"States   {f.n_states}")
             lines.append("Reference   " + ("On" if f.yes_reference_radio.isChecked() else "Off"))
         elif self.op.key == "ddc":

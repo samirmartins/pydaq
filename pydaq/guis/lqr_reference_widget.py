@@ -56,6 +56,32 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
                       "One row defines a fixed reference. Multiple rows define a trajectory. "
                       "Leave the U_eq file blank for zero input.", 1080)
 
+        self.reference_help = self.context.text()
+        self.tabWidget_refs.currentChanged.connect(self.review_files)
+        for field in (self.path_x_ref, self.path_u_eq):
+            field.editingFinished.connect(self.review_files)
+            field.textChanged.connect(lambda: self.context.setText(self.reference_help))
+
+    def review_files(self):
+        """Preview dimensions on completed edits. Apply still reads the current files."""
+        self.context.setText(self.reference_help)
+        if self.tabWidget_refs.currentIndex() != 1 or not self.path_x_ref.text():
+            return
+        lines = ["REFERENCE DATA", ""]
+        try:
+            for label, field, columns in (("X_ref", self.path_x_ref, self.n_states),
+                                          ("U_eq", self.path_u_eq, self.n_inputs)):
+                _, trajectory, rows = self.process_file(field.text(), columns)
+                kind = f"{rows} rows" if trajectory else "Fixed" if field.text() else "Zero input"
+                lines.append(f"{label}     {kind}")
+                if label == "X_ref":
+                    state_rows = rows
+            if min(state_rows, rows) > 1 and state_rows != rows:
+                lines.append("\nDifferent trajectory lengths. Check the two files.")
+        except (OSError, ValueError) as exc:
+            lines.append(f"{label}\n{exc}")
+        self.context.setText("\n".join(lines))
+
     def update_sizes(self):
         """
         Updates the reference tables based on fixed system dimensions.
@@ -118,6 +144,7 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
         path, _ = QFileDialog.getOpenFileName(self, "Select Reference File", "", "Data Files (*.dat *.txt);;All Files (*)")
         if path:
             line_edit.setText(path)
+            self.review_files()
 
     # --- NEW: Process file method ---
     def process_file(self, path, expected_cols):
