@@ -30,7 +30,7 @@ PydaqGui()
 After running this command, the graphical user interface opens. Select the **Arduino** option and navigate to the **Step Response** tab,
 to be able to define parameters and start to acquire data.
 
-![Step response arduino gui](img/step_response_arduino_gui.png)
+![Step response Arduino — interface preview](img/step_response_arduino_gui.png)
 
 The user is now able to select desired Arduino and sample period, as well as
 the session duration and the time when the step will be on.
@@ -86,7 +86,7 @@ If you choose to plot you can see the data sent on screen, as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/step_response_arduino.png" aria-label="Step response with Arduino — recorded demonstration"><source src="/img/stepresponse_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step response with Arduino — recorded demonstration. <a href="/img/stepresponse_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/step_response_arduino.png" aria-label="Step response with Arduino — illustrative walkthrough"><source src="/img/stepresponse_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step response with Arduino — illustrative walkthrough. <a href="/img/stepresponse_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
