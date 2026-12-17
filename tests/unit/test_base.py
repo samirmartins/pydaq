@@ -228,8 +228,9 @@ def test_import_does_not_probe_nidaq_driver(monkeypatch, errors):
     assert obj.device_names == []
 
 
-def test_utils_import_without_pyside6(monkeypatch):
-    """Core utility modules must not require PySide6 at import time."""
+def test_package_and_utils_import_without_pyside6(monkeypatch):
+    """Importing the package and core utilities must not launch or load Qt."""
+    import pydaq
     from pydaq.utils import signals as signals_module
 
     for name in list(sys.modules):
@@ -238,6 +239,7 @@ def test_utils_import_without_pyside6(monkeypatch):
     monkeypatch.setitem(sys.modules, "PySide6", None)
 
     for label, mod_file in [
+        ("_no_qt_pydaq", pydaq.__file__),
         ("pydaq.utils._no_qt_base", base_module.__file__),
         ("pydaq.utils._no_qt_signals", signals_module.__file__),
     ]:

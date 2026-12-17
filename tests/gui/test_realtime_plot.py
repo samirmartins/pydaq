@@ -269,7 +269,7 @@ def test_jupyter_shows_the_plot_in_the_cell(qapp, jupyter, window):
 
 
 def test_gui_opened_from_jupyter_keeps_its_windows(qapp, jupyter, monkeypatch):
-    monkeypatch.setattr(qapp, "_pydaq_gui_active", True, raising=False)
+    monkeypatch.setattr(qapp, "_pydaq_window", True, raising=False)
     win = RealtimePlotWindow()
     win.show_blocking()
     assert not jupyter and not win._is_closed

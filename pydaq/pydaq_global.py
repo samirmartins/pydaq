@@ -1,6 +1,6 @@
 import sys
 
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 from PySide6.QtGui import QIcon
 from .uis import resources_1_rc  # noqa: F401
 from .guis.workbench import Workbench
@@ -109,15 +109,34 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
             )
             self.nidaq_warning_shown = True
 
+    def closeEvent(self, event):
+        super().closeEvent(event)
+        app = QtWidgets.QApplication.instance()
+        if event.isAccepted() and getattr(app, "_pydaq_window", None) is self:
+            app._pydaq_window = None
+
 
 def PydaqGui():
-    if not QtWidgets.QApplication.instance():
-        app = QtWidgets.QApplication(sys.argv)
-    else:
-        app = QtWidgets.QApplication.instance()
+    """Run standalone or let the existing Qt host dispatch window events."""
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
+    window = getattr(app, "_pydaq_window", None)
+    if window is not None:
+        window.raise_()
+        window.activateWindow()
+        return window
+
+    # IPython's input hook can be between Qt iterations while a cell runs.
+    get_ipython = getattr(sys.modules.get("IPython"), "get_ipython", None)
+    shell = get_ipython() if get_ipython else None
+    hosted = app.thread().loopLevel() > 0 or getattr(shell, "active_eventloop", None) in ("qt", "qt5", "qt6")
     window = PYDAQ_Global_GUI()
+    if hosted:
+        window.setAttribute(QtCore.Qt.WA_QuitOnClose, False)
+        window.setAttribute(QtCore.Qt.WA_DeleteOnClose)
     window.show()
-    app._pydaq_gui_active = True
+    app._pydaq_window = window  # Keep the window alive even for a bare pydaq.gui() call.
+    if hosted:
+        return window
 
     try:
         app.exec()
@@ -125,4 +144,4 @@ def PydaqGui():
     except SystemExit:
         print("")
     finally:
-        app._pydaq_gui_active = False
+        app._pydaq_window = None
