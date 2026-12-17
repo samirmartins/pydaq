@@ -1025,3 +1025,11 @@ def test_control_forms_use_the_experiment_vocabulary(desk):
                 assert [b.text() for b in plots] == ["Real time", "At the end", "Off"]
                 assert all(b.property("segment") for b in plots)
                 assert f.label_warning.parentWidget() is f.label_simulate.parentWidget()
+
+
+def test_ni_signal_generation_summary_reports_hardware_timing_with_fallback(desk):
+    desk.family.setCurrentIndex(1)
+    desk.buttons.button(1).click()
+    text = desk.summary.text()
+    assert "Hardware-timed AO (software fallback if unsupported)" in text
+    assert "Software timing" not in text
