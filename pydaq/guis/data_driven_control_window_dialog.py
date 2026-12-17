@@ -220,16 +220,16 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     def _make_plots(self):
         self.plot_prbs = RealtimePlotWidget(parent=self, theme='dark')
         self.plot_prbs.add_panel('prbs', ylabel='Voltage (V)', xlabel='Time (s)')
-        self.plot_prbs.add_curve('prbs', 'u', label='Input u', color='#33aaff', width=1.8)
-        self.plot_prbs.add_curve('prbs', 'y', label='Output y', color='#ff5555', width=1.8)
+        self.plot_prbs.add_curve('prbs', 'u', label='Input u', color='#33aaff')
+        self.plot_prbs.add_curve('prbs', 'y', label='Output y', color='#ff5555')
         self.prbs_plot_layout.addWidget(self.plot_prbs)
 
         self.plot_ctl = RealtimePlotWidget(parent=self, theme='dark')
         self.plot_ctl.add_panel('y', ylabel='Voltage (V)')
         self.plot_ctl.add_panel('u', ylabel='Control u (V)', xlabel='Time (s)', secondary_ylabel='PWM', secondary_scale=51.0, link_x_to='y')
-        self.plot_ctl.add_curve('y', 'r', label='Reference', color='#66ff66', width=1.8, dashed=True)
-        self.plot_ctl.add_curve('y', 'y', label='Measurement', color='#ff5555', width=1.8)
-        self.plot_ctl.add_curve('u', 'u', label='Control u', color='#33aaff', width=1.8, step_mode=True)
+        self.plot_ctl.add_curve('y', 'r', label='Reference', color='#66ff66', dashed=True)
+        self.plot_ctl.add_curve('y', 'y', label='Measurement', color='#ff5555')
+        self.plot_ctl.add_curve('u', 'u', label='Control u', color='#33aaff', step_mode=True)
         self.control_plot_layout.addWidget(self.plot_ctl)
         # Replaced by the buffers of the worker, which fills them, when an experiment starts
         self.prbs_buffer = GrowableChannelBuffer(['requested', 'u', 'y'])

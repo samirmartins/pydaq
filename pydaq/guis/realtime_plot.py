@@ -193,7 +193,7 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         curve_id: str,
         label: str = "",
         color: str | None = None,
-        width: float = 2.0,
+        width: float = 1.0,  # Qt draws thicker lines up to 20 times slower
         dashed: bool = False,
         step_mode: bool = False,
     ) -> pg.PlotDataItem:
@@ -209,7 +209,8 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         pen_style = QtCore.Qt.PenStyle.DashLine if dashed else QtCore.Qt.PenStyle.SolidLine
         pen = pg.mkPen(color=color, width=width, style=pen_style)
 
-        kwargs = {"pen": pen, "name": label or curve_id}
+        # One minimum and one maximum per pixel look the same as all the samples
+        kwargs = {"pen": pen, "name": label or curve_id, "autoDownsampleFactor": 1.0}
         if step_mode:
             kwargs["stepMode"] = "right"
 
