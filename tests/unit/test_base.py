@@ -68,17 +68,17 @@ def test_metric_names_from_instance(base):
 @pytest.mark.parametrize(
     "lines, expected",
     [
-        ([b"1,2,3,4,5,6\n"], True),
-        ([b"", b"1,2\n", b"x,2,3,4,5,6\n", b"9,2,3,4,5,6\n"], True),
-        ([b"hello\n"] * 10, False),
-        ([b"1,2,3,4,5\n"] * 10, False),
+        ([b"PYDAQ2\r\n"], True),
+        ([b"", b"noise\n", b"PYDAQ2\n"], True),
+        ([b"hello\n"] * 15, False),
+        ([b"1,2,3,4,5,6\n"] * 15, False),  # legacy v0.0.7 firmware rejected
     ],
 )
 def test_firmware_check(base, arduino, lines, expected):
     arduino.bad = dict(enumerate(lines, start=1))
     base.ser, arduino.timeout = arduino, 7
     assert base._verify_arduino_firmware() is expected
-    assert arduino.timeout == 7 and arduino.sent == ["0"]
+    assert arduino.timeout == 7 and arduino.sent[0] == "0" and "V" in arduino.sent
 
 
 def test_firmware_check_without_port(base):
@@ -88,7 +88,7 @@ def test_firmware_check_without_port(base):
 def test_open_serial_uses_pydaq_settings(base, arduino):
     base.com_port = "COM7"
     base._open_serial()
-    assert arduino.is_open and (arduino.port, arduino.baudrate, arduino.dtr) == ("COM7", 115200, True)
+    assert arduino.is_open and (arduino.port, arduino.baudrate, arduino.dtr) == ("COM7", 500000, True)
     assert arduino.timeout == 1.0 and arduino.write_timeout == 1.0
 
 
