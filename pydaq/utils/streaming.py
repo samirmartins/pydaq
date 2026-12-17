@@ -305,6 +305,30 @@ class BoardTime:
                 self.events.append((f.applied, f.applied_us))
         return np.array([min(f.times) for f in frames], dtype=float) / 1e6
 
+    def excitation(self, frames, waveform, changes):
+        """Resolve the command in force at each ADC scan, even across lost frames."""
+        times = self.extend(frames)
+        for frame in frames:
+            index = frame.applied
+            if index is None or index not in changes or index >= frame.seq or self.parser.overflow:
+                self.confirmed &= frame.seq == 0
+                self.indices.append(-1)
+                self.actions.append(-1)
+            else:
+                self.indices.append(index)
+                self.actions.append(frame.applied_us)
+                if frame.seq - 1 in changes and index != frame.seq - 1:
+                    self.confirmed = False
+        self.waveform = waveform
+        return times
+
+    def pairs(self, count):
+        # Keep every measured output after the initial unexcited scan.
+        idx = np.asarray(self.indices[:count])[1:]
+        values = np.where(idx >= 0, self.waveform[idx], np.nan)
+        stamps = np.where(idx >= 0, np.asarray(self.actions[:count])[1:] / 1e6, np.nan)
+        return values.tolist(), stamps.tolist()
+
     def columns(self, count):
         if any(len(v) < count for v in self.ticks.values()):
             raise ValueError("Missing channel times")

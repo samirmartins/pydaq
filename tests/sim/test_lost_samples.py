@@ -131,7 +131,7 @@ def test_transport_delay_is_not_a_timing_error(arduino, nidaq, clock, monkeypatc
         data = real(*args, **kwargs)
         if state["start"] is None:
             state["start"] = clock.now
-        state["samples"] += len(data) // 8 if board == "arduino" else len(data)
+        state["samples"] += len(data) // 26 if board == "arduino" else len(data)
         clock.now = max(clock.now, state["start"] + state["samples"] * obj.ts + 0.016)
         return data
 
@@ -140,3 +140,14 @@ def test_transport_delay_is_not_a_timing_error(arduino, nidaq, clock, monkeypatc
         warnings.simplefilter("always")
         run()
     assert state["samples"] == 201 and not [w for w in caught if "CANNOT trust" in str(w.message)]
+
+
+@pytest.mark.parametrize("kind", ["step"])
+def test_output_and_confirmed_input_clocks(kind, arduino, clock, tmp_path, monkeypatch):
+    follow_input(arduino, monkeypatch)
+    obj, run, _ = experiment(kind, "arduino")
+    obj.path, obj.save = str(tmp_path), True
+    arduino.jitter = {1: 8}
+    run()
+    assert np.loadtxt(tmp_path / "time.dat")[0] == .100008
+    assert np.loadtxt(tmp_path / "input_time.dat")[0] == .0001

@@ -7,7 +7,6 @@ import serial.tools.list_ports
 from scipy.signal import savgol_filter
 
 from pydaq.utils.arduino_protocol import (
-    BinaryFrameParser,
     OutputSchedule,
     encode_start_stream,
     encode_stop,
@@ -144,10 +143,10 @@ class StepResponse(Base):
             fs = 1.0 / self.ts
             period_us = stream_period_us(self.ts, len(channels))
             ch_indices = [int(ch.replace("A", "")) for ch in channels]
-            frame_len = 6 + 2 * len(ch_indices)
-            parser = BinaryFrameParser()
+            parser = self._board_time(channels, period_us)
+            frame_len = parser.size
 
-            after_step = np.arange(self.cycles, dtype=np.float64) * self.ts >= float(self.step_time)
+            after_step = np.arange(self.cycles, dtype=np.float64) * period_us >= float(self.step_time) * 1e6
             u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
             step_idx = int(np.count_nonzero(~after_step))
 
@@ -160,7 +159,6 @@ class StepResponse(Base):
                 changes.append((step_idx, _pins(self.step_max)))
             schedule = OutputSchedule(changes)
 
-            self.ser.write(encode_stop())
             self.ser.reset_input_buffer()
             self.ser.write(schedule.next_commands(0))
             self.ser.write(encode_start_stream(period_us, ch_indices))
@@ -180,6 +178,7 @@ class StepResponse(Base):
                 raw = self.ser.read(want_bytes)
                 if not raw:
                     empty_reads += 1
+                    parser.timeouts += 1
                     if empty_reads >= 5:
                         warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
                         break
@@ -202,7 +201,7 @@ class StepResponse(Base):
                 chunk_data = {"__input__": u_wave[samples]}
                 for ch, idx in zip(channels, ch_indices):
                     chunk_data[ch] = np.array([f[1][idx] for f in frames], dtype=np.float64)
-                buffer.append_chunk(samples * (period_us * 1e-6), chunk_data)
+                buffer.append_chunk(self.timing.excitation(frames, u_wave, dict(changes)), chunk_data)
                 num_cycles_performed = min(last + 1, self.cycles)
                 self.ser.write(schedule.next_commands(num_cycles_performed))
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
@@ -243,7 +242,9 @@ class StepResponse(Base):
         self.plot_closed_by_user = False
 
         self._check_path()
-        self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
+        self.timing = None
+        period = round(self.ts * 1e6) / 1e6 if align_arduino else self.ts
+        self.cycles = int(np.floor(self.session_duration / period)) + 1
 
         print("\n[PYDAQ] Running Step Response...")
         capacity = max(64, min(self.cycles + 16, 16384))
@@ -257,11 +258,16 @@ class StepResponse(Base):
         def _on_plot(t_arr, d_map):
             inp_arr = d_map["__input__"]
             time_rt, output_rt, input_rt = {}, {}, {}
+            if align_arduino:
+                if len(t_arr) < 2:
+                    return
+                clocks = self.timing.columns(len(t_arr))
+                applied, _ = self.timing.pairs(len(t_arr))
             for ch in self.channels:
                 out_arr = d_map[ch]
                 if align_arduino and t_arr.size >= 2:
-                    time_rt[ch] = t_arr[:-1]
-                    input_rt[ch] = inp_arr[:-1]
+                    time_rt[ch] = clocks[ch][1:]
+                    input_rt[ch] = applied
                     output_rt[ch] = out_arr[1:]
                 else:
                     time_rt[ch] = t_arr
@@ -297,8 +303,11 @@ class StepResponse(Base):
 
         t_list, d_lists = buffer.to_lists()
         inp_list = d_lists["__input__"]
+        if self.timing:
+            self.time_var = self.timing.columns(len(t_list))
         for ch in self.channels:
-            self.time_var[ch] = list(t_list)
+            if not self.timing:
+                self.time_var[ch] = list(t_list)
             self.input[ch] = list(inp_list)
             self.output[ch] = d_lists[ch]
     
@@ -329,20 +338,27 @@ class StepResponse(Base):
             align_arduino=True,
         )
 
-        # The first output and the last input are discarded, so one sample is not enough
-        if self.save and any(len(t) > 1 for t in self.time_var.values()):
-            print("\n[PYDAQ] Saving data ...")
-
-            time_save = {ch: self.time_var[ch][0:-1] for ch in self.channels}
-            input_save = {ch: self.input[ch][0:-1] for ch in self.channels}
-            output_save = {ch: self.output[ch][1:] for ch in self.channels}
-            
+        count = len(self.time_var[self.channels[0]])
+        if self.calculate_pid:
+            self.pid_parameters = {}
+        if count < 2:
+            return
+        applied, stamps = self.timing.pairs(count)
+        time_save = {ch: self.time_var[ch][1:] for ch in self.channels}
+        input_save = {ch: applied for ch in self.channels}
+        output_save = {ch: self.output[ch][1:] for ch in self.channels}
+        if self.save:
+            self.timing.save(self.path)
+            self._save_data(stamps, "input_time.dat")
             self._save_data(time_save, "time.dat")
             self._save_data(input_save, "input.dat")
             self._save_data(output_save, "output.dat")
             print("\n[PYDAQ] Data saved ...")
 
-        if self.calculate_pid:
+        transition = next((stamp for index, stamp in self.timing.events if index > 0 or self.step_time == 0), None)
+        if self.calculate_pid and (not self.timing.valid or transition is None):
+            warnings.warn("PID tuning disabled: irregular sampling or unconfirmed step.")
+        elif self.calculate_pid:
 
             # === NEW: dict to store pid per channel ===
             self.pid_parameters = {}
@@ -357,9 +373,9 @@ class StepResponse(Base):
                 channel_name=ch  
 
                 Kp, Ki, Kd, tangent_plot = self.get_parameters(
-                    self.time_var[ch][0:-1],     # === MODIFIED ===
+                    time_save[ch],     # === MODIFIED ===
                     self.output[ch][1:],         # === MODIFIED ===
-                    self.step_time,
+                    transition / 1e6,
                     self.sintony_type,
                     self.step_min,
                     self.step_max,
@@ -377,25 +393,20 @@ class StepResponse(Base):
                     zn_win.plot_widget.add_curve("main", "out", label=f"System Output - {ch}", color="#4EA8DE")
                     zn_win.plot_widget.add_curve("main", "inp", label=f"Step Input - ({self.ao_channels[0]})", color="#FF9F1C")
                     zn_win.plot_widget.add_curve("main", "tan", label=f"Tangent Line - {ch}", color="#E71D36", dashed=True)
-                    zn_win.plot_widget.update_curve("out", self.time_var[ch][0:-1], self.output[ch][1:])
-                    zn_win.plot_widget.update_curve("inp", self.time_var[ch][0:-1], self.input[ch][0:-1])
-                    zn_win.plot_widget.update_curve("tan", self.time_var[ch][0:-1], tangent_plot)
+                    zn_win.plot_widget.update_curve("out", time_save[ch], self.output[ch][1:])
+                    zn_win.plot_widget.update_curve("inp", time_save[ch], applied)
+                    zn_win.plot_widget.update_curve("tan", time_save[ch], tangent_plot)
                     zn_win.show()
                     zn_win.process_events()
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
 
-            # Synchronizes the samples, discarding the first output and the last input/time.
-            time_aligned = {ch: self.time_var[ch][0:-1] for ch in self.channels}
-            output_aligned = {ch: self.output[ch][1:] for ch in self.channels}
-            input_aligned = {ch: self.input[ch][0:-1] for ch in self.channels}
-
             self.title = f"PYDAQ - Final Step Response: Arduino, Port: {self.com_port}"
             self._start_updatable_plot(title_str=self.title)
             self._update_plot(
-                time_aligned,
-                output_aligned,
-                y2_values=input_aligned,
+                time_save,
+                output_save,
+                y2_values=input_save,
                 y1_label="Output",
                 y2_label="Input",
                 channel_names=self.channels,        # Ex: ["A0", "A1"]

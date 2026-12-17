@@ -112,13 +112,17 @@ def test_multichannel(step, arduino, nidaq, load, board, ai, ao, pins):
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_outputs_are_turned_off(step, arduino, nidaq, board):
-    from pydaq.utils.arduino_protocol import build_binary_frame, channels_to_mask
-
     obj = step(board)
     if board == "arduino":
-        bad_frame = bytearray(build_binary_frame(channels_to_mask([0]), seq=5, counts=[512]))
-        bad_frame[-1] ^= 0xFF
-        arduino.bad = {5: bytes(bad_frame)}
+        build = arduino._make_v2_frame
+
+        def corrupt(mask):
+            frame = bytearray(build(mask))
+            if arduino._seq == 5:
+                frame[-1] ^= 0xff
+            return frame
+
+        arduino._make_v2_frame = corrupt
         with pytest.warns(UserWarning, match="checksum"):
             run(obj, board)
         assert arduino.sent[-1] == "9:0" and not arduino.is_open
