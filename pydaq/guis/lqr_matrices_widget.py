@@ -14,6 +14,8 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
     def __init__(self, simulate=False, *args):
         super(Select_LQR_Matrices_Widget, self).__init__()
         self.setupUi(self)
+        from .presentation import style_dialog
+        style_dialog(self)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.simulate_mode = simulate
 

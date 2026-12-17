@@ -9,6 +9,8 @@ class PRBSConfig_W(QDialog):
         super().__init__(parent)
         self.ui = Ui_PRBS_Info()
         self.ui.setupUi(self)
+        from .presentation import style_dialog
+        style_dialog(self)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         
     def close_dialog(self):
