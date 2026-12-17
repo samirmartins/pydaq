@@ -109,6 +109,8 @@ class FakeArduino:
         if self.reads in self.bad:
             return self.bad[self.reads]
         counts = self._current_counts()
+        if self._stream_mask and self.plant:
+            self.plant.latch({p: v / 255 * 5 for p, v in self.duty.items()})
         chs = mask_to_channels(mask)
         frame = build_binary_frame(mask, self._seq, [counts[c] for c in chs])
         self._seq = (self._seq + 1) & 0xFFFF
@@ -120,7 +122,7 @@ class FakeArduino:
                 continue
             pin, value = map(int, pair.split(":"))
             self.duty[pin] = value
-        if self.plant:
+        if self.plant and not self._stream_mask:
             self.plant.latch({p: v / 255 * 5 for p, v in self.duty.items()})
 
     def write(self, msg):
