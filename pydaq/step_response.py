@@ -453,8 +453,8 @@ class StepResponse(Base):
                     task_ao.triggers.start_trigger.cfg_dig_edge_start_trig(
                         f"/{self.device}/ai/StartTrigger"
                     )
-                except Exception:
-                    pass
+                except Exception as err:
+                    warnings.warn(f"[PYDAQ] The input and the output are not synchronized. Details: {err}")
                 ao_payload = u_wave if n_ao == 1 else np.tile(u_wave, (n_ao, 1))
                 task_ao.write(ao_payload, auto_start=False)
                 task_ao.start()
