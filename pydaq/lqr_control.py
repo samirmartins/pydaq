@@ -283,6 +283,8 @@ class LQRControl(Base):
         except serial.SerialException as err:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {err}")
         finally:
+            if self.timing:
+                self.timing.complete = buffer.count == self.cycles
             if hasattr(self, 'ser') and self.ser.is_open:
                 try:
                     stop_parts = []

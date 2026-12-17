@@ -110,6 +110,8 @@ class ExperimentWorker(QObject):
             precise_sleep_until(target, stop_event=self.stop_event)
         else:
             self.overruns+=1
+            if self.clocks:
+                self.clock.overruns += 1
             QThread.yieldCurrentThread()
     def _make_simulator(self):
         # Plant coefficients are already discrete-time q^-1 coefficients.
@@ -225,6 +227,8 @@ class ExperimentWorker(QObject):
             try:
                 if self.ser and self.ser.is_open:self._send_only(self.cfg['safe']);self.ser.close()
             except Exception:pass
+            if self.clocks and not result["ok"]:
+                self.clock.complete = False
             result["clocks"] = self.clocks
             self.finished.emit(result)
     def data(self):
