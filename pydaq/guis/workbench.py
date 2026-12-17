@@ -249,6 +249,7 @@ class Workbench(C.QObject):
         self.family.currentIndexChanged.connect(self.navigate)
         self.navigate()
         self.body.installEventFilter(self)
+        self.window.installEventFilter(self)
 
     def add_form(self, op, form):
         for control in [form] + form.findChildren(W.QWidget):
@@ -259,7 +260,7 @@ class Workbench(C.QObject):
         device = W.QWidget()
         if not hasattr(form, "device_combo"):
             form.device_combo = form.comboBox_arduino
-        form.reload_devices.setIcon(W.QPushButton().icon())
+        form.reload_devices.setIcon(G.QIcon())
         form.reload_devices.setText("Refresh")
         form.device_combo.setAccessibleName("Device")
         form.device_combo.setPlaceholderText("Select device")
@@ -310,10 +311,17 @@ class Workbench(C.QObject):
         previous = self.window.fetched_object
         for area in (self.rail, self.family, self.devices, self.actions):
             area.setEnabled(False)
-        self.status.setText("Running   /   " + self.op.title)
+        self.status.setText("Running   /   " + self.status.text())
+        # PID and step-response read isEnabled() to select parameters.
+        # Block interaction without changing the state of those controls.
+        page = self.forms.currentWidget()
+        page.setAttribute(C.Qt.WA_TransparentForMouseEvents)
+        self.window.setFocus()
+
         try:
             run()
         finally:
+            page.setAttribute(C.Qt.WA_TransparentForMouseEvents, False)
             for area in (self.rail, self.family, self.devices, self.actions):
                 area.setEnabled(True)
             self.sync()
@@ -332,6 +340,9 @@ class Workbench(C.QObject):
         dialog.show()
 
     def eventFilter(self, obj, event):
+        if obj is self.window and event.type() == C.QEvent.Close and not self.family.isEnabled():
+            event.ignore()
+            return True
         if event.type() == C.QEvent.Resize and obj is self.body:
             self.summary.setHidden(obj.width() < 1150 or obj.height() < 650)
             self.rail.setFixedWidth(210 if obj.width() >= 1050 else 170)
