@@ -7,6 +7,8 @@ class Error_window(QDialog):
         super().__init__(parent)
         self.ui = Ui_error_window_dialog()
         self.ui.setupUi(self)
+        from .presentation import style_dialog
+        style_dialog(self)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.ui.confirm.released.connect(self.close_dialog)
 

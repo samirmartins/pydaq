@@ -9,6 +9,8 @@ class SysIdentConfig_W(QDialog):
         super().__init__(parent)
         self.ui = Ui_Arduino_GetModel_W()
         self.ui.setupUi(self)
+        from .presentation import style_dialog
+        style_dialog(self)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
     def close_dialog(self):
         self.close()
