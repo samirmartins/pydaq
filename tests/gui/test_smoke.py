@@ -18,6 +18,7 @@ WINDOWS = [
     for module in MODULES
     for value in vars(module).values()
     if isinstance(value, type) and issubclass(value, QWidget) and value.__module__ == module.__name__
+    and not value.__name__.startswith("_")  # private classes are parts of a window, not windows
 ] + [PYDAQ_Global_GUI]
 
 

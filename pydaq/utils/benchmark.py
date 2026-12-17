@@ -124,6 +124,7 @@ def run_at_period(cycle, ts, duration_s, stop_event):
 class ControlResult:
     round_trip: RoundTrip
     checks: tuple  # PeriodCheck of each period tried, the last one decides
+    latencies: np.ndarray  # round trip of each cycle, in seconds
 
     @property
     def ts(self):
@@ -151,4 +152,4 @@ def benchmark_control(cycle, stop_event, probe_s=2.0, check_s=2.0, tries=3, max_
         if check.ok:
             break
         ts = nice_period(ts * 1.01)
-    return ControlResult(round_trip, tuple(checks))
+    return ControlResult(round_trip, tuple(checks), latencies)
