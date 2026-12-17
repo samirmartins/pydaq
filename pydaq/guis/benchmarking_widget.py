@@ -8,9 +8,11 @@ from pydaq.utils.arduino_protocol import (
     encode_poll,
     encode_start_stream,
     encode_stop,
+    poll,
+    verify_firmware_v2,
 )
 from pydaq.utils.base import is_nidaq_available, TerminalConfiguration, nidaqmx, System
-from pydaq.utils.nidaq_engine import configure_ai_continuous, read_ai_chunk
+from pydaq.utils.nidaq_engine import SingleSampleIO, configure_ai_continuous, read_ai_chunk
 from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
 import threading
 import numpy as np
@@ -24,6 +26,18 @@ from .gui_helpers import list_serial_ports
 from .realtime_plot import RealtimePlotWindow
 
 ard_vpb = 1
+
+RATE_TOLERANCE = 0.05  # accepted difference between the measured and the requested rate
+
+
+def _measured_rate(arrivals):
+    """Samples per second between the first and the last ``(time, total samples)``, or None."""
+    (t0, n0), (t1, n1) = arrivals[0], arrivals[-1]
+    return (n1 - n0) / (t1 - t0) if t1 > t0 else None
+
+
+def _keeps_rate(measured, requested):
+    return measured is None or measured >= requested * (1 - RATE_TOLERANCE)
 
 
 class _BenchmarkThread(QThread):
@@ -190,6 +204,7 @@ class BenchmarkingWidget(QWidget, Ui_Form):
             self.ser.reset_input_buffer()
             self.ser.write(encode_start_stream(period_us, [0]))
             got = 0
+            arrivals = []
             t0 = time.perf_counter()
             deadline = t0 + max(duration_s, 0.2)
             while got < target_frames and time.perf_counter() < deadline and not stop_event.is_set():
@@ -199,16 +214,24 @@ class BenchmarkingWidget(QWidget, Ui_Form):
                     break
                 frames = parser.feed(raw)
                 got += len(frames)
+                arrivals.append((time.perf_counter(), got))
             try:
                 self.ser.write(encode_stop())
             except Exception:
                 pass
+            time.sleep(0.05)  # frames still on the USB cable would look like losses at the next rate
             if stop_event.is_set():
                 break
-            ok = got >= target_frames and parser.dropped_frames == 0 and parser.checksum_errors == 0
+            measured = _measured_rate(arrivals) if arrivals else None
+            ok = (
+                got >= target_frames
+                and parser.dropped_frames == 0
+                and parser.checksum_errors == 0
+                and _keeps_rate(measured, float(rate_hz))
+            )
             status = "✅ OK" if ok else "⚠️ FAIL"
             log_cb(
-                f"Open-Loop {rate_hz:7.1f} Hz | Frames: {got}/{target_frames} | "
+                f"Open-Loop {rate_hz:7.1f} Hz | Measured: {measured or 0:7.1f} Hz | Frames: {got}/{target_frames} | "
                 f"Dropped: {parser.dropped_frames} | Checksum err: {parser.checksum_errors} | {status}"
             )
             if ok:
@@ -251,6 +274,15 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         results = []
 
         try:
+            if not verify_firmware_v2(self.ser):
+                message = (
+                    "PyDAQ Firmware not detected on this board! Please go to the top menu and click on "
+                    "'Arduino - Upload Firmware' to upload the correct code."
+                )
+                warnings.warn(f"[PYDAQ] {message}")
+                log_cb(f"❌ {message}\n")
+                return []
+
             if mode in ("open_loop", "both"):
                 rates = [50, 100, 250, 500, 1000, 2000, 4000] if open_loop_rates is None else list(open_loop_rates)
                 self._run_arduino_open_loop(rates, duration_s, stop_event, log_cb)
@@ -275,12 +307,9 @@ class BenchmarkingWidget(QWidget, Ui_Form):
                         if now >= next_sample_time:
                             t0 = now
                             try:
-                                self.ser.write(poll_cmd)
-                                raw = self.ser.read(8)
-                                frames = parser.feed(raw)
+                                _, frames = poll(self.ser, parser, poll_cmd, 8)
                                 if not frames:
                                     continue
-                                _ = frames[-1][1][0]
                             except Exception as e:
                                 print("Serial read error:", e)
                                 continue
@@ -491,6 +520,12 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
                 [r[2] for r in results],
             )
 
+    def _first_analog_output(self):
+        """Return the first AO channel of the board that owns the selected AI channel, or None."""
+        name = self.nidaq_channel.split("/")[0]
+        outputs = [ch.name for dev in System.local().devices if dev.name == name for ch in dev.ao_physical_chans]
+        return outputs[0] if outputs else None
+
     def _run_nidaq_open_loop(self, open_loop_rates, duration_s, stop_event, log_cb):
         log_cb("\n--- Open-Loop (Hardware-Timed Buffered AI) ---\n")
         best_open_hz = None
@@ -500,6 +535,7 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
             hw_task = None
             ok = False
             got = 0
+            arrivals = []
             target_samples = max(2, int(round(float(rate_hz) * min(duration_s, 1.0))))
             try:
                 hw_task = nidaqmx.Task()
@@ -510,7 +546,12 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
                         chunk_n = compute_chunk_size(float(rate_hz), chunk_s=0.03, remaining=target_samples - got)
                         arr = read_ai_chunk(hw_task, chunk_n, 1)
                         got += arr.shape[1]
-                    ok = (not stop_event.is_set()) and got >= target_samples
+                        arrivals.append((time.perf_counter(), got))
+                    ok = (
+                        not stop_event.is_set()
+                        and got >= target_samples
+                        and _keeps_rate(_measured_rate(arrivals), float(rate_hz))
+                    )
             except Exception as err:
                 log_cb(f"Open-Loop {rate_hz:8.1f} Hz | ⚠️ FAIL ({err})")
                 ok = False
@@ -527,7 +568,11 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
             if stop_event.is_set():
                 break
             status = "✅ OK" if ok else "⚠️ FAIL"
-            log_cb(f"Open-Loop {rate_hz:8.1f} Hz | Samples: {got}/{target_samples} | {status}")
+            measured = _measured_rate(arrivals) if arrivals else None
+            log_cb(
+                f"Open-Loop {rate_hz:8.1f} Hz | Measured: {measured or 0:8.1f} Hz | "
+                f"Samples: {got}/{target_samples} | {status}"
+            )
             if ok:
                 best_open_hz = float(rate_hz)
 
@@ -573,18 +618,26 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         if mode == "both":
             log_cb("\n--- Closed-Loop (Low-Latency Round-Trip) ---\n")
 
-        self.task = None
+        self.task = task_ao = None
+        ao_channel = self._first_analog_output()
         try:
             self.task = nidaqmx.Task()
             self.task.ai_channels.add_ai_voltage_chan(self.nidaq_channel)
+            if ao_channel is None:
+                log_cb("This device has no analog output: only the reading is measured.")
+            else:
+                task_ao = nidaqmx.Task()
+                task_ao.ao_channels.add_ao_voltage_chan(ao_channel, min_val=0.0, max_val=5.0)
+            io = SingleSampleIO(self.task, 1, task_ao)
             print(f"✅ NI-DAQ channel {self.nidaq_channel} initialized successfully.")
         except Exception as e:
-            if self.task is not None:
-                try:
-                    self.task.close()
-                except Exception:
-                    pass
-                self.task = None
+            for task in (self.task, task_ao):
+                if task is not None:
+                    try:
+                        task.close()
+                    except Exception:
+                        pass
+            self.task = None
             print(f"❌ Could not initialize NI-DAQ task: {e}")
             return []
 
@@ -604,9 +657,11 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
                     if now >= next_sample_time:
                         t0 = now
                         try:
-                            _ = self.task.read()
+                            io.read()
+                            if task_ao is not None:
+                                io.write(0.0)
                         except Exception as e:
-                            print("NI-DAQ read error:", e)
+                            print("NI-DAQ communication error:", e)
                             continue
                         t1 = time.perf_counter()
                         sample_times.append(t1)
@@ -653,6 +708,8 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
                     best_stable_period = Ts
                     min_period_recommended = avg_cycle * 1.2
         finally:
+            if task_ao:
+                task_ao.close()
             if self.task:
                 self.task.close()
                 self.task = None
