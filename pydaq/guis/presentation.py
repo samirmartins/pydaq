@@ -5,7 +5,8 @@ def style_dialog(dialog):
     """Apply the compact palette locally so host applications keep their own style."""
     from PySide6.QtWidgets import QWidget
 
-    dialog.setStyleSheet("")
+    # Resolve the generated form style before replacing it in an active Qt session.
+    dialog.ensurePolished()
     for widget in dialog.findChildren(QWidget):
         if widget.styleSheet():
             widget.setStyleSheet("")

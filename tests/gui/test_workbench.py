@@ -356,7 +356,7 @@ def test_cancel_prbs_does_not_apply_changes(desk, monkeypatch):
     assert desk.form.signal_bits == before
 
 
-def test_error_details_are_selectable_and_not_the_close_button(qtbot):
+def test_error_details_are_selectable_and_not_the_close_button(qtbot, desk):
     from pydaq.guis.error_window_gui import Error_window
 
     dialog = Error_window()
@@ -365,6 +365,8 @@ def test_error_details_are_selectable_and_not_the_close_button(qtbot):
     dialog.ui.confirm.setText(message)
     dialog.show()
     assert dialog.details.toPlainText() == message
+    assert dialog.details.palette().text().color().name() == "#16325f"
+    assert dialog.palette().window().color().name() == "#ffffff"
     assert dialog.dismiss.isVisible()
     assert dialog.width() < 900
     dialog.dismiss.click()
@@ -430,3 +432,16 @@ def test_lqr_file_review_uses_selected_dimensions_without_applying(qtbot, tmp_pa
         assert "Different trajectory lengths" in editor.context.text()
         editor.tabWidget_refs.setCurrentIndex(0)
         assert "Different trajectory lengths" not in editor.context.text()
+
+
+def test_chebyshev_disabled_fields_keep_the_workbench_palette(qtbot, desk):
+    from pydaq.guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
+
+    editor = Digital_Filters_NIDAQ_Widget()
+    qtbot.addWidget(editor)
+    editor.show()
+    editor.type_filter.setCurrentText("IIR")
+    for name, field in [("Chebyshev Type I", editor.rs), ("Chebyshev Type II", editor.rp)]:
+        editor.designbox_iir.setCurrentText(name)
+        assert not field.isEnabled()
+        assert field.palette().base().color().name() == "#edf2f5"

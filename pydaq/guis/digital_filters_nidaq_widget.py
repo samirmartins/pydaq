@@ -32,6 +32,7 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
         self.typebox_iir.currentTextChanged.connect(self.bandstop_ui_iir)
         self.save_button.clicked.connect(self.send_data)
         self.designbox_iir.currentTextChanged.connect(self.design_iir)
+        self.design_iir(self.designbox_iir.currentText())
         self.save_button.setText("Apply filter")
         editor_layout(self, "Get data   /   Digital filter", [self.save_button],
                       "CUTOFF FREQUENCIES\n\nUse hertz. Both limits must be below half the sampling rate. "
@@ -96,31 +97,5 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
             
     
     def design_iir(self, text):
-            if text == 'Chebyshev Type I':
-                self.rs.setDisabled(True)
-                self.rs.setStyleSheet("""
-            QLineEdit:disabled {
-                background-color: #404040;
-                color: #555555;
-                    }
-                """)
-            else:
-                self.rs.setDisabled(False)
-                self.rs.setStyleSheet("")
-
-            if text == 'Chebyshev Type II':
-                self.rp.setDisabled(True)
-                self.rp.setStyleSheet("""
-            QLineEdit:disabled {
-                background-color: #404040;
-                color: #555555;
-                    }
-                """)
-            else:
-                self.rp.setDisabled(False)
-                self.rp.setStyleSheet("")
-    
-
-    
-            
-
+        self.rs.setDisabled(text == 'Chebyshev Type I')
+        self.rp.setDisabled(text == 'Chebyshev Type II')
