@@ -5,17 +5,22 @@
   </picture>
 </p>
 
+<div align="center">
+
 [![PyPI version](https://img.shields.io/pypi/v/pydaq?color=007574)](https://pypi.org/project/pydaq/)
 [![License](https://img.shields.io/pypi/l/pydaq?color=007574)](https://opensource.org/licenses/BSD-3-Clause)
 [![python](https://img.shields.io/pypi/pyversions/pydaq?color=007574)](https://pypi.org/project/pydaq/)
 [![status](https://img.shields.io/pypi/status/pydaq?color=007574)](https://pypi.org/project/pydaq/)
 [![tests](https://github.com/samirmartins/pydaq/actions/workflows/tests.yml/badge.svg)](https://github.com/samirmartins/pydaq/actions/workflows/tests.yml)
+[![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/samirmartins/pydaq/badges/coverage.json)](https://github.com/samirmartins/pydaq/actions/workflows/tests.yml)
 [![contributors](https://img.shields.io/github/contributors/samirmartins/pydaq?color=007574)](https://github.com/samirmartins/pydaq/graphs/contributors)
 [![downloads](https://static.pepy.tech/badge/pydaq/month)](https://pepy.tech/projects/pydaq)
 [![openissues](https://img.shields.io/github/issues/samirmartins/pydaq?color=007574)](https://github.com/samirmartins/pydaq/issues)
 [![issuesclosed](https://img.shields.io/github/issues-closed-raw/samirmartins/pydaq?color=007574)](https://github.com/samirmartins/pydaq/issues)
 [![forks](https://img.shields.io/github/forks/samirmartins/pydaq?color=007574&style=social)](https://github.com/samirmartins/pydaq/network/members)
 [![stars](https://img.shields.io/github/stars/samirmartins/pydaq?color=007574&style=social)](https://github.com/samirmartins/pydaq/stargazers)
+
+</div>
 
 # PYDAQ - Data Acquisition and Experimental Analysis with Python ([www.pydaq.org](https://www.pydaq.org))
 
