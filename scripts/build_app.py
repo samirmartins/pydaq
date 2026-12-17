@@ -122,6 +122,16 @@ def build_pyinstaller_args(
         "pydaq",
         "--hidden-import",
         "serial.tools.list_ports",
+        "--exclude-module",
+        "PyQt5",
+        "--exclude-module",
+        "PyQt6",
+        "--exclude-module",
+        "PySide2",
+        "--exclude-module",
+        "matplotlib",
+        "--exclude-module",
+        "tkinter",
     ]
     return args
 
