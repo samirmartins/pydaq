@@ -66,6 +66,9 @@ def list_serial_ports():
     return ports
 
 
+from .presentation import workbench_enabled
+
+
 def update_com_ports_combo(combo):
     """Refresh a combo box with the available serial ports, preserving selection.
 
@@ -79,7 +82,8 @@ def update_com_ports_combo(combo):
         label = desc if port.device in desc else f"{desc} ({port.device})"
         combo.addItem(label, port.device)
     index_current = combo.findData(selected)
-    if index_current != -1:
+    if index_current != -1 or (workbench_enabled() and (selected is not None or combo.property("selectionLost"))):
+        combo.setProperty("selectionLost", index_current == -1)
         combo.setCurrentIndex(index_current)
 
 
@@ -97,7 +101,8 @@ def populate_nidaq_info(widget, nidaq_available, nidaqmx_module):
         for device in widget.local_system.devices:
             widget.device_names.append(device.name)
             widget.device_categories.append(device.product_category)
-            widget.device_type.append(device.product_type)
+            label = f"{device.product_type} ({device.name})" if workbench_enabled() else device.product_type
+            widget.device_type.append(label)
     except (OSError, Exception):
         widget.device_names = []
         widget.device_categories = []
@@ -106,10 +111,17 @@ def populate_nidaq_info(widget, nidaq_available, nidaqmx_module):
 
 def reload_nidaq_devices(widget):
     """Refresh a widget's NI-DAQ device combo box without triggering spurious channel updates."""
+    combo = widget.device_combo
+    index = combo.currentIndex()
+    selected = widget.device_names[index] if index >= 0 else None
     widget._nidaq_info()
     widget.device_combo.currentIndexChanged.disconnect(widget.update_channels)
     widget.device_combo.clear()
-    widget.device_combo.addItems(widget.device_type)
+    combo.addItems(widget.device_type)
+    if workbench_enabled() and (selected is not None or combo.property("selectionLost")):
+        found = selected in widget.device_names
+        combo.setProperty("selectionLost", not found)
+        combo.setCurrentIndex(widget.device_names.index(selected) if found else -1)
     widget.device_combo.currentIndexChanged.connect(widget.update_channels)
     widget.update_channels()
 
