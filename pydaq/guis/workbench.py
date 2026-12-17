@@ -100,6 +100,41 @@ def row(*controls):
     return box
 
 
+def step_preview(form):
+    """Draw the requested command only. No samples are acquired or simulated."""
+    label = W.QLabel(objectName="stepPreview")
+    label.setAlignment(C.Qt.AlignCenter)
+
+    def refresh():
+        start, end = 0, 5
+        if hasattr(form, "step_range_min_in"):
+            start, end = form.step_range_min_in.value(), form.step_range_max_in.value()
+        moment, duration = form.step_on_s_in.value(), form.sesh_dur_in.value()
+        if duration <= 0 or moment > duration:
+            label.setText("Requested step outside session duration")
+            label.setAccessibleName(label.text())
+            return
+        title = f"Requested step: {start:g} → {end:g} V at {moment:g} s"
+        label.setAccessibleName(title)
+        image = G.QPixmap(320, 90)
+        image.fill(G.QColor("#F0F5F7"))
+        painter = G.QPainter(image)
+        painter.setPen(G.QColor("#16325F"))
+        painter.drawText(12, 20, title)
+        x = round(14 + 292 * moment / duration)
+        y1, y2 = (72, 36) if start < end else (36, 72) if start > end else (54, 54)
+        painter.setPen(G.QPen(G.QColor("#007574"), 2))
+        painter.drawPolyline([C.QPoint(14, y1), C.QPoint(x, y1), C.QPoint(x, y2), C.QPoint(306, y2)])
+        painter.end()
+        label.setPixmap(image)
+
+    for name in ("step_on_s_in", "sesh_dur_in", "step_range_min_in", "step_range_max_in"):
+        if hasattr(form, name):
+            getattr(form, name).valueChanged.connect(refresh)
+    refresh()
+    return label
+
+
 def experiment(form, key):
     body = W.QWidget()
     grid = W.QGridLayout(body)
@@ -134,6 +169,7 @@ def experiment(form, key):
         field(8, 0, "Start saving at (s)", form.save_time_in)
     if key == "step":
         field(3, 0, "Step time (s)", form.step_on_s_in)
+        grid.addWidget(step_preview(form), 12, 0, 1, 2)
         if hasattr(form, "step_range_min_in"):
             field(5, 0, "Initial voltage (V)", form.step_range_min_in)
             field(5, 1, "Final voltage (V)", form.step_range_max_in)
@@ -487,6 +523,9 @@ class Workbench(C.QObject):
             if combo is not None:
                 channels[key] = combo.currentText()
         error = "" if simulation else self.op.blocked(channels) if device else "Select a device or refresh the list."
+        if device and not simulation and hasattr(f, "channel_actions") and not f.channel_actions:
+            error = f"No physical {self.op.requires[0]} available. Check the device or refresh the list."
+            channels.clear()
         if self.op.key == "ddc":
             try:
                 f.plainTextEdit_beta.beta()
@@ -538,6 +577,9 @@ class Workbench(C.QObject):
             paths = [key for key in "uyrt" if getattr(f, f"lineEdit_{key}_data_path").text().strip()]
             if paths:
                 lines.append("Files selected   " + ", ".join(paths))
+                if not self.family.currentIndex() and "u" in paths and "y" in paths:
+                    lines.append("Method   " + ("Closed loop" if "r" in paths else "Open loop"))
+                    lines.append("Time   " + ("File t" if "t" in paths else "Sample period"))
                 for key in "uy":
                     if key not in paths:
                         lines.append(f"Missing {key} for paired data")
@@ -551,6 +593,9 @@ class Workbench(C.QObject):
             lines.append("Excitation   " + f.inp_signal_combo.currentText())
             lines.append(f"Bits   {f.signal_bits}   /   Seed   {f.signal_seed}")
             lines.append("Estimator   " + f.estimator)
+            lines.append(f"Validation   {f.perc_value:g}%")
+            if f.yes_save_radio.isChecked():
+                lines.append(f"Save from   {f.save_time_in.value():g} s")
         if not simulation:
             lines.extend(f"{key.title()}   {value}" for key, value in channels.items())
         if period and period.value():
@@ -560,6 +605,11 @@ class Workbench(C.QObject):
         if self.op.key == "get":
             lines.append("Filter   " + ((f.filter or "Configure") if f.yes_radio.isChecked() else "Off"))
         if self.op.key == "send":
+            if hasattr(f, "out_range_min_in"):
+                lines.append(f"Output range   {f.out_range_min_in.value():g} to {f.out_range_max_in.value():g} V")
+                lines.append("Software timing")
+            else:
+                lines.append("Digital output   5 V above 2.5 V, otherwise 0 V")
             lines.append("Signal file   " + f.path_line_edit.text())
         if hasattr(f, "yes_save_radio"):
             lines.append("Save to   " + f.path_line_edit.text() if f.yes_save_radio.isChecked() else "Save data   Off")
