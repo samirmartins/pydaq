@@ -90,6 +90,8 @@ plugins:
 
 extra_css:
   - stylesheets/extra.css
+extra_javascript:
+  - javascripts/animate.js
 
 extra:
   social:

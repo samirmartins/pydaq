@@ -1,6 +1,7 @@
 """Browser gates for the built Zensical artifact. No hardware or network access."""
 import functools
 import os
+import re
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -51,6 +52,7 @@ def test_home_task_paths(browser, server, width, scheme):
         expect(link).to_have_attribute('href', route)
         expect(link).to_be_in_viewport(ratio=1)
     demo = hero.locator('a[href="img/pydaq_overview.gif"] img')
+    expect(demo).to_have_attribute('src', re.compile(r'pydaq_overview\.gif$'))
     box = demo.bounding_box()
     assert box and abs(box['height'] - box['width'] * 768 / 1088) < 1
     if box['y'] < hero.locator('.hero-actions').bounding_box()['y']:

@@ -50,7 +50,7 @@ def test_home_entry_points():
                   'jupyter_notebooks/#hardware-experiments-arduino-ni-daq',
                   'getting_started/installation/#open-the-interface'):
         assert home.select_one(f'a[href="{route}"]'), route
-    assert home.select_one('.pydaq-hero a[href="img/pydaq_overview.gif"] img[src="img/pydaq_overview.gif"]')
+    assert home.select_one('.pydaq-hero a[href="img/pydaq_overview.gif"] img[data-animated="img/pydaq_overview.gif"]')
 
 
 def test_metadata_and_headings():
@@ -161,9 +161,11 @@ def test_brand_assets():
 
 
 def image_size(path):
-    head = path.read_bytes()[:24]
+    head = path.read_bytes()[:30]
     if head.startswith(b'\x89PNG'):
         return int.from_bytes(head[16:20], 'big'), int.from_bytes(head[20:24], 'big')
+    if head[8:16] == b'WEBPVP8 ':
+        return int.from_bytes(head[26:28], 'little') & 0x3FFF, int.from_bytes(head[28:30], 'little') & 0x3FFF
     assert head.startswith(b'GIF'), path
     return int.from_bytes(head[6:8], 'little'), int.from_bytes(head[8:10], 'little')
 
@@ -173,7 +175,13 @@ def test_bancada_previews():
     _, readme = page(ROOT / 'README.md')
     _, home = page(DOCS / 'index.md')
     assert readme.select_one(f'img[src="docs/{overview}"]')
-    assert home.select_one(f'.pydaq-hero a[href="{overview}"] img[src="{overview}"]')
+    # A light first frame paints first; the script swaps in the animation after load.
+    hero = home.select_one(f'.pydaq-hero a[href="{overview}"] img[data-animated="{overview}"]')
+    poster = DOCS / hero['src']
+    # Same shape as the animation and sharp at the figure's 635 px maximum width.
+    (width, height), (gif_width, gif_height) = image_size(poster), image_size(DOCS / overview)
+    assert poster.suffix == '.webp' and width * gif_height == height * gif_width and width >= 635
+    assert poster.stat().st_size < (DOCS / overview).stat().st_size / 5
     for path in DOCS.glob('*.md'):
         _, soup = page(path)
         for image in soup.select('img[width][height]'):
