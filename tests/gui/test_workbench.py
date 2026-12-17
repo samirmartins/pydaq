@@ -882,3 +882,26 @@ def test_help_opens_the_guide_of_the_current_route(desk, monkeypatch):
             page = opened[-1].removeprefix("https://pydaq.org/").rstrip("/")
             assert page.endswith("_" + suffix) and (docs / f"{page}.md").is_file(), opened[-1]
     assert len(set(opened)) == 2 * len(OPERATIONS)
+
+
+def test_every_serial_list_labels_ports_alike(qtbot, monkeypatch):
+    from pydaq.guis import benchmarking_widget, data_driven_control_arduino_widget as ddc
+    from pydaq.guis.benchmarking_widget import BenchmarkingWidget
+    from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+
+    ports = [SimpleNamespace(device="/dev/ttyACM0", description="ttyACM0"),
+             SimpleNamespace(device="COM3", description="Arduino Uno (COM3)"),
+             SimpleNamespace(device="COM4", description="")]
+    for module in (helpers, benchmarking_widget, ddc):
+        monkeypatch.setattr(module, "list_serial_ports", lambda: ports)
+    expected = ["ttyACM0 (/dev/ttyACM0)", "Arduino Uno (COM3)", "COM4"]
+    reference = QtWidgets.QComboBox()
+    qtbot.addWidget(reference)
+    helpers.update_com_ports_combo(reference)
+    widgets = [BenchmarkingWidget(), ddc.Data_Driven_Control_Arduino_Widget(), Data_Driven_Control_Window_Dialog()]
+    for widget in widgets:
+        qtbot.addWidget(widget)
+    combos = [reference, widgets[0].device_box, widgets[1].comboBox_arduino, widgets[2].combo_serial]
+    for combo in combos:
+        assert [combo.itemText(i) for i in range(combo.count())] == expected
+        assert [combo.itemData(i) for i in range(combo.count())] == [p.device for p in ports]

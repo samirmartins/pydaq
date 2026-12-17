@@ -249,10 +249,10 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
 
     @Slot()
     def refresh_ports(self):
-        from .gui_helpers import list_serial_ports, restore_device
+        from .gui_helpers import list_serial_ports, port_label, restore_device
 
         current=self.combo_serial.currentData();self.combo_serial.clear()
-        for p in list_serial_ports():self.combo_serial.addItem(f'{p.device} - {p.description}',p.device)
+        for p in list_serial_ports():self.combo_serial.addItem(port_label(p),p.device)
         restore_device(self.combo_serial, current)
     def _recalculate(self):
         # Cycles and PRBS amplitude are derived internally from Ts, duration,
