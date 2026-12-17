@@ -261,7 +261,7 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
         y2 = np.loadtxt(os.path.join(base_path, "data.dat"))
 
     if x.size < 2 or x.shape[0] < 2:
-        print("⚠️ Insufficient data to plot frequency response.")
+        show_error("The frequency response needs at least two samples. Increase the session duration.")
         return
 
     if x.ndim == 1:

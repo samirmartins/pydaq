@@ -540,3 +540,13 @@ def test_summary_tracks_device_recovery_save_path_and_timing(desk):
     assert "Missing y" in desk.summary.text()
     desk.form.lineEdit_y_data_path.setText("response.dat")
     assert "Missing y" not in desk.summary.text()
+
+
+def test_short_spectrum_explains_recovery_in_the_gui(desk, errors):
+    f = desk.form
+    f.fr = True
+    f.filter = "FIR"
+    result = SimpleNamespace(channels=["A0"], time_var={"A0": [0.0]}, data={"A0": [1]},
+                             data_filtered={"A0": [1]})
+    helpers.plot_frequency_response(f, getdata_obj=result)
+    assert errors and "two samples" in errors[-1]
