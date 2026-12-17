@@ -314,6 +314,16 @@ class Workbench(C.QObject):
             if isinstance(control, (W.QPushButton, W.QComboBox, W.QAbstractSpinBox, W.QLineEdit)):
                 control.setMinimumSize(0, 0)
                 control.setMaximumSize(16777215, 16777215)
+        if hasattr(form, "label_warning"):
+            warning = form.label_warning
+            warning.setText("Real-time plots can affect timing. Select At the end for faster sampling.")
+            warning.setWordWrap(True)
+            warning.setMinimumSize(0, 0)
+            warning.setMaximumSize(16777215, 16777215)
+            warning.setStyleSheet("color:#85390F; background:#FFF2E9; padding:6px;")
+        if op.key == "model":
+            form.system_settings_button.released.connect(self.sync)
+            form.config_signal_button.released.connect(self.sync)
         device = W.QWidget()
         if not hasattr(form, "device_combo"):
             form.device_combo = form.comboBox_arduino
@@ -493,6 +503,11 @@ class Workbench(C.QObject):
         self.actions.setEnabled(not error)
         self.status.setText(error or f"{self.family.currentText()}   /   {device}")
         lines = []
+        if not device:
+            lines.append("Reconnect the device and select Refresh.")
+            lines.append("Check the cable, port and device driver.")
+            if self.op.group == "Control":
+                lines.append("Simulation is available without a board.")
         if simulation:
             lines.append("Hardware inactive")
             if not error and hasattr(f, "lineEdit_numerator"):
@@ -516,10 +531,22 @@ class Workbench(C.QObject):
             lines.append("Reference   " + ("On" if f.yes_reference_radio.isChecked() else "Off"))
         elif self.op.key == "ddc":
             lines.append(f"Instrument length   {f.spinBox_l.value()}")
+            paths = [key for key in "uyrt" if getattr(f, f"lineEdit_{key}_data_path").text().strip()]
+            if paths:
+                lines.append("Files selected   " + ", ".join(paths))
+                for key in "uy":
+                    if key not in paths:
+                        lines.append(f"Missing {key} for paired data")
         elif self.op.key == "step":
             lines.append(f"Step time   {f.step_on_s_in.value():g} s")
+            if hasattr(f, "step_range_min_in"):
+                lines.append(f"Step   {f.step_range_min_in.value():g} → {f.step_range_max_in.value():g} V")
+            else:
+                lines.append("Step   0 → 5 V")
         elif self.op.key == "model":
             lines.append("Excitation   " + f.inp_signal_combo.currentText())
+            lines.append(f"Bits   {f.signal_bits}   /   Seed   {f.signal_seed}")
+            lines.append("Estimator   " + f.estimator)
         if not simulation:
             lines.extend(f"{key.title()}   {value}" for key, value in channels.items())
         if period and period.value():
