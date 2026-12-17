@@ -518,3 +518,25 @@ def test_filter_preview_uses_session_period_and_discards_invalid_curve(desk, boa
     assert "50 Hz" in editor.context.text()
     editor.cancel_button.click()
     assert f.filter is None
+
+
+def test_summary_tracks_device_recovery_save_path_and_timing(desk):
+    f = desk.form
+    f.device_combo.setCurrentIndex(-1)
+    assert "Refresh" in desk.summary.text()
+    f.device_combo.setCurrentIndex(0)
+    f.yes_rt_plot_radio.click()
+    assert "Real-time" in f.label_warning.text()
+    desk.family.setCurrentIndex(1)
+    desk.buttons.button(2).click()
+    desk.form.step_range_min_in.setValue(3)
+    desk.form.step_range_max_in.setValue(1)
+    assert "3 → 1 V" in desk.summary.text()
+    desk.buttons.button(3).click()
+    assert desk.form.estimator in desk.summary.text()
+    desk.buttons.button(6).click()
+    desk.form.lineEdit_u_data_path.setText("drive.dat")
+    desk.form.lineEdit_y_data_path.clear()
+    assert "Missing y" in desk.summary.text()
+    desk.form.lineEdit_y_data_path.setText("response.dat")
+    assert "Missing y" not in desk.summary.text()
