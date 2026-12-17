@@ -28,6 +28,7 @@ jobs:
           sparse-checkout: |
             pydaq
             scripts
+            logo/png/app-icon.png
             pyproject.toml
             LICENSE
             README.md
