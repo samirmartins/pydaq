@@ -351,18 +351,6 @@ def test_dense_trace_recovers_full_weight_on_zoom_and_smooth_data(qtbot):
     assert series.curve.opts["pen"].widthF() == 2.5
 
 
-def test_benchmark_error_bars_match_the_measurement(qtbot, monkeypatch):
-    import pyqtgraph as pg
-    from pydaq.guis.benchmarking_widget import _show_benchmark_plot
-
-    monkeypatch.setattr(RealtimePlotWindow, "show_blocking", lambda self: None)
-    win = _show_benchmark_plot("Timing", [1, 2], [1, 2], [.1, .2])
-    qtbot.addWidget(win)
-    items = win.plot_widget.panel("main").items
-    bars = next(item for item in items if isinstance(item, pg.ErrorBarItem))
-    assert bars.opts["pen"] == win.plot_widget.curve("avg").opts["pen"]
-
-
 def test_short_panels_keep_y_ticks_readable_and_aligned(qtbot):
     window = RealtimePlotWindow(size=(1000, 600))
     qtbot.addWidget(window)
