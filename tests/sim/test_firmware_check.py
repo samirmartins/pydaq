@@ -259,3 +259,96 @@ def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
     gm.get_model_arduino()
     duties_gm = [int(m.split(":")[1]) for m in arduino.sent if ":" in m]
     assert duties_gm and all(0 <= d <= 255 for d in duties_gm) and 0 in duties_gm and 255 in duties_gm
+
+
+def test_firmware_v2_spec_no_string_500k_baud_prescaler_64_and_micros_timing():
+    """Firmware v2 must run at 500000 baud, use ADC prescaler 64, avoid String, and preserve PWM timers."""
+    sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
+    assert "Serial.begin(500000)" in sketch
+    assert "PYDAQ2" in sketch
+    assert "ADCSRA" in sketch
+    assert "0x06" in sketch  # prescaler 64
+    assert "micros()" in sketch
+    assert "0xAA" in sketch and "0x55" in sketch
+    # Zero dynamic String allocations anywhere in non-comment code
+    code_lines = [
+        line.split("//", 1)[0]
+        for line in sketch.splitlines()
+        if not line.strip().startswith("*") and not line.strip().startswith("/*")
+    ]
+    assert all("String " not in line and "String(" not in line for line in code_lines)
+
+
+def test_fake_arduino_v2_binary_streaming_and_poll(arduino):
+    """FakeArduino v2 must support V handshake, S binary streaming, W actuation, and P round-trip."""
+    from fakes import constant
+    from pydaq.utils.arduino_protocol import (
+        BinaryFrameParser,
+        encode_actuate,
+        encode_handshake,
+        encode_poll,
+        encode_start_stream,
+        encode_stop,
+        verify_firmware_v2,
+    )
+
+    arduino.plant = constant(ch0=2.5, ch2=4.0)
+    arduino.open()
+
+    assert verify_firmware_v2(arduino, attempts=2, delay_s=0.0) is True
+
+    # Streaming mode
+    arduino.write(encode_start_stream(500, [0, 2]))
+    raw = arduino.read(30)
+    parser = BinaryFrameParser()
+    frames = parser.feed(raw)
+    assert len(frames) >= 1
+    _seq, volts = frames[0]
+    assert volts[0] == pytest.approx(2.5, abs=0.02)
+    assert volts[2] == pytest.approx(4.0, abs=0.02)
+
+    # Actuate without stopping stream
+    arduino.write(encode_actuate({9: 128}))
+    assert arduino.duty[9] == 128
+
+    # Stop stream
+    arduino.write(encode_stop())
+    assert arduino.duty == {}
+
+    # Closed-loop poll
+    parser.reset()
+    arduino.write(encode_poll([0, 2], {9: 200}))
+    assert arduino.duty[9] == 200
+    poll_frames = parser.feed(arduino.read(arduino.in_waiting or 20))
+    assert len(poll_frames) == 1
+    assert poll_frames[0][1][0] == pytest.approx(2.5, abs=0.02)
+    assert poll_frames[0][1][2] == pytest.approx(4.0, abs=0.02)
+
+
+def test_fake_task_hardware_timed_chunks_and_usb6008_fallback(nidaq):
+    """FakeTask must support hardware-timed chunked reads and simulate USB-6008 AO error."""
+    import nidaqmx
+    from nidaqmx.constants import AcquisitionType
+    from nidaqmx.errors import DaqError
+    from fakes import constant
+
+    nidaq.plant = constant(ch0=1.5, ch1=3.0)
+
+    with nidaqmx.Task() as task:
+        task.ai_channels.add_ai_voltage_chan("Dev1/ai0,Dev1/ai1")
+        task.timing.cfg_samp_clk_timing(rate=10000.0, sample_mode=AcquisitionType.CONTINUOUS, samps_per_chan=2000)
+        task.start()
+        chunk = task.read(number_of_samples_per_channel=10)
+        assert len(chunk) == 2
+        assert len(chunk[0]) == 10
+        assert chunk[0][0] == pytest.approx(1.5)
+        assert chunk[1][0] == pytest.approx(3.0)
+        task.stop()
+
+    # Simulate NI USB-6008 (AO does not support hardware-timed clock)
+    nidaq.ao_hw_timed = False
+    with nidaqmx.Task() as ao_task:
+        ao_task.ao_channels.add_ao_voltage_chan("Dev1/ao0")
+        with pytest.raises(DaqError):
+            ao_task.timing.cfg_samp_clk_timing(rate=1000.0, sample_mode=AcquisitionType.FINITE, samps_per_chan=100)
+

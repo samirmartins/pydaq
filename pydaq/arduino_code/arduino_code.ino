@@ -1,74 +1,209 @@
-/* * Code that should be loaded in arduino in order to acquire and send data
- * Author:    Samir Angelo Milani Martins
+/*
+ * PyDAQ Firmware v2 (PYDAQ2) — High-Speed Hardware-Timed Binary Protocol
+ * Author: Samir Angelo Milani Martins
  * - https://www.samirmartins.com.br
  * - https://www.github.com/samirmartins/
+ *
+ * Features:
+ * - 500000 baud (0.0% UART clock error at 16 MHz on ATmega328P)
+ * - ADC prescaler 64 on AVR (~56 us per analogRead, 2x faster)
+ * - Drift-free micros() accumulator timing (preserves all 6 PWM pins D3/5/6/9/10/11)
+ * - Zero dynamic String allocations (fixed char buffer)
+ * - UART pin protection (D0/D1 never touched; D2..D13 constrained to 0..255)
+ *
+ * Commands (PC -> Arduino, terminated by '\n'):
+ *   V                        -> Handshake: replies "PYDAQ2\n"
+ *   S:<period_us>,<ai_mask>  -> Start hardware-timed binary streaming
+ *   W:<pin>:<val>,...        -> Update digital/PWM outputs (D2..D13)
+ *   <pin>:<val>,...          -> Legacy alias for W:
+ *   P:<ai_mask>[|<pin>:<val>,...] -> Actuate (optional) and return 1 binary frame
+ *   0                        -> Stop streaming and set D2..D13 LOW
+ *
+ * Binary Frame (Arduino -> PC):
+ *   [0xAA][0x55][ai_mask][seq_lo][seq_hi][adc0_lo][adc0_hi]...[xor_checksum]
  */
 
-/* * Multichannel Arduino DAQ firmware
- * Stream-based, PyDAQ compatible (bidirectional)
- *
- * Compatible with:
- * - Multichannel get_data (CSV streaming)
- * - Multichannel send_data (CSV digital frame)
- * - Multichannel step_response
- * - PID and LQR control (PWM support)
- */
+#include <Arduino.h>
+
+static const uint8_t ANALOG_PINS[6] = {A0, A1, A2, A3, A4, A5};
+static const uint8_t CMD_BUF_SIZE = 64;
+
+static char cmdBuf[CMD_BUF_SIZE];
+static uint8_t cmdLen = 0;
+
+static bool streaming = false;
+static uint8_t streamMask = 0;
+static uint32_t periodUs = 1000;
+static uint32_t nextTick = 0;
+static uint16_t seq = 0;
+
+static void stopAndZeroOutputs() {
+  streaming = false;
+  // Stop command: Turn off usable actuator pins (D2 to D13), preserving UART RX/TX (D0/D1)
+  for (int i = 2; i <= 13; i++) {
+    pinMode(i, OUTPUT);
+    digitalWrite(i, LOW);
+  }
+}
+
+static void applyPinPairs(const char *pairs) {
+  const char *p = pairs;
+  while (*p != '\0') {
+    while (*p == ' ' || *p == ',') {
+      p++;
+    }
+    if (*p == '\0') {
+      break;
+    }
+
+    char *colon = strchr(p, ':');
+    if (colon == nullptr) {
+      break;
+    }
+    int pin = atoi(p);
+    int val = atoi(colon + 1);
+
+    if (pin >= 2 && pin <= 13) {
+      val = constrain(val, 0, 255);
+      pinMode(pin, OUTPUT);
+      analogWrite(pin, val);
+    }
+
+    const char *comma = strchr(colon + 1, ',');
+    if (comma == nullptr) {
+      break;
+    }
+    p = comma + 1;
+  }
+}
+
+static void sendBinaryFrame(uint8_t mask) {
+  uint8_t frame[18];
+  uint8_t pos = 0;
+
+  frame[pos++] = 0xAA;
+  frame[pos++] = 0x55;
+  frame[pos++] = mask;
+  frame[pos++] = (uint8_t)(seq & 0xFF);
+  frame[pos++] = (uint8_t)((seq >> 8) & 0xFF);
+
+  for (uint8_t ch = 0; ch < 6; ch++) {
+    if ((mask >> ch) & 0x01) {
+      uint16_t raw = (uint16_t)analogRead(ANALOG_PINS[ch]);
+      frame[pos++] = (uint8_t)(raw & 0xFF);
+      frame[pos++] = (uint8_t)((raw >> 8) & 0xFF);
+    }
+  }
+
+  uint8_t cs = 0;
+  for (uint8_t i = 2; i < pos; i++) {
+    cs ^= frame[i];
+  }
+  frame[pos++] = cs;
+
+  Serial.write(frame, pos);
+  seq++;
+}
+
+static void handleCommand(char *cmd) {
+  // Trim leading whitespace
+  while (*cmd == ' ' || *cmd == '\t') {
+    cmd++;
+  }
+  if (*cmd == '\0') {
+    return;
+  }
+
+  if (cmd[0] == 'V' && cmd[1] == '\0') {
+    Serial.println(F("PYDAQ2"));
+    return;
+  }
+
+  if (cmd[0] == '0' && cmd[1] == '\0') {
+    stopAndZeroOutputs();
+    return;
+  }
+
+  if (cmd[0] == 'S' && cmd[1] == ':') {
+    const char *comma = strchr(cmd + 2, ',');
+    if (comma != nullptr) {
+      long pUs = atol(cmd + 2);
+      int mask = atoi(comma + 1) & 0x3F;
+      if (pUs < 100) {
+        pUs = 100;
+      }
+      periodUs = (uint32_t)pUs;
+      streamMask = (uint8_t)mask;
+      seq = 0;
+      nextTick = micros();
+      streaming = (streamMask != 0);
+    }
+    return;
+  }
+
+  if (cmd[0] == 'W' && cmd[1] == ':') {
+    applyPinPairs(cmd + 2);
+    return;
+  }
+
+  if (cmd[0] == 'P' && cmd[1] == ':') {
+    const char *pipe = strchr(cmd + 2, '|');
+    uint8_t mask = (uint8_t)(atoi(cmd + 2) & 0x3F);
+    if (pipe != nullptr) {
+      applyPinPairs(pipe + 1);
+    }
+    if (mask != 0) {
+      sendBinaryFrame(mask);
+    }
+    return;
+  }
+
+  // Fallback for direct "<pin>:<val>,..." actuation commands
+  if (strchr(cmd, ':') != nullptr) {
+    applyPinPairs(cmd);
+  }
+}
+
+static void pollSerialCommands() {
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+    if (c == '\r' || c == '\n') {
+      if (cmdLen > 0) {
+        cmdBuf[cmdLen] = '\0';
+        handleCommand(cmdBuf);
+        cmdLen = 0;
+      }
+    } else if (cmdLen < (CMD_BUF_SIZE - 1)) {
+      cmdBuf[cmdLen++] = c;
+    } else {
+      // Discard overly long malformed command until newline
+      cmdLen = 0;
+    }
+  }
+}
 
 void setup() {
-  // Baud rate must match the one configured in Python (e.g., 115200 or 9600)
-  Serial.begin(115200);
+  Serial.begin(500000);
   Serial.setTimeout(10);
+
+#if defined(__AVR__) && defined(ADCSRA)
+  // ADC prescaler = 64 (250 kHz ADC clock @ 16 MHz -> ~56 us per analogRead)
+  ADCSRA = (ADCSRA & ~0x07) | 0x06;
+#endif
 }
 
 void loop() {
-  
-  // 1. Continuous Analog Reading (A0 to A5) - Maximum speed streaming
-  String out = "";
-  out += String(analogRead(A0)) + ",";
-  out += String(analogRead(A1)) + ",";
-  out += String(analogRead(A2)) + ",";
-  out += String(analogRead(A3)) + ",";
-  out += String(analogRead(A4)) + ",";
-  out += String(analogRead(A5));
-  
-  Serial.println(out);
-  
-  // 2. Parse Incoming Control Commands
-  // Expected format: "8:255,9:128\n" (Pin:Value) OR "0\n" (Stop/Warmup)
-  if (Serial.available() > 0) {
-    String command = Serial.readStringUntil('\n');
-    command.trim();
-    
-    if (command == "0") {
-       // Stop command: Turn off usable actuator pins (D2 to D13), preserving UART RX/TX (D0/D1)
-       for (int i = 2; i <= 13; i++) {
-          pinMode(i, OUTPUT);
-          digitalWrite(i, LOW);
-       }
-    } else {
-       int startIndex = 0;
-       while (startIndex < command.length()) {
-          int commaIndex = command.indexOf(',', startIndex);
-          if (commaIndex == -1) {
-             commaIndex = command.length();
-          }
-          
-          String pair = command.substring(startIndex, commaIndex);
-          int colonIndex = pair.indexOf(':');
-          
-          if (colonIndex != -1) {
-             int pin = pair.substring(0, colonIndex).toInt();
-             int val = pair.substring(colonIndex + 1).toInt();
+  pollSerialCommands();
 
-             if (pin >= 2 && pin <= 13) {
-                val = constrain(val, 0, 255);
-                // Dynamically configure the pin and actuate (PWM or Digital)
-                pinMode(pin, OUTPUT);
-                analogWrite(pin, val);
-             }
-          }
-          startIndex = commaIndex + 1;
-       }
+  if (streaming) {
+    uint32_t now = micros();
+    if ((int32_t)(now - nextTick) >= 0) {
+      nextTick += periodUs;
+      // Prevent runaway catch-up burst if host paused or periodUs is very small
+      if ((int32_t)(now - nextTick) > (int32_t)(periodUs * 2)) {
+        nextTick = now + periodUs;
+      }
+      sendBinaryFrame(streamMask);
     }
   }
 }
