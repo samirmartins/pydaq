@@ -245,12 +245,25 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         self.upload_button.released.connect(self.start_upload)
         self.reload_devices.released.connect(self.update_com_ports)
         
+        self.device_combo.setProperty("confirmPort", True)
+        self.device_combo.activated.connect(self._confirm_port)
         # Initial port scan
         self.update_com_ports()
 
     def update_com_ports(self):
         """Refreshes the list of available COM ports."""
         update_com_ports_combo(self.device_combo)
+        if self.device_combo.property("selectionLost"):
+            # Keep the discovered port visible, but require explicit selection for upload.
+            self.device_combo.setCurrentIndex(0)
+            self.upload_button.setEnabled(False)
+            self.upload_button.setToolTip("Select the new port before uploading.")
+
+    def _confirm_port(self):
+        if self.device_combo.property("selectionLost"):
+            self.device_combo.setProperty("selectionLost", False)
+            self.upload_button.setToolTip("")
+            self.upload_button.setEnabled(True)
 
     def start_upload(self):
         """Initializes the background upload process."""

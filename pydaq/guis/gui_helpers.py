@@ -72,7 +72,7 @@ def update_com_ports_combo(combo):
 
     The port device is stored as item data, since boards may share the same description.
     """
-    selected = combo.currentData()
+    selected = None if combo.property("selectionLost") and combo.property("confirmPort") else combo.currentData()
 
     combo.clear()
     for port in list_serial_ports():
