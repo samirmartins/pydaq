@@ -40,3 +40,14 @@ def test_ni_refresh_uses_device_identity(qtbot, monkeypatch):
     devices.pop(0)
     helpers.reload_nidaq_devices(form)
     assert combo.currentIndex() == -1
+
+
+def test_capabilities_do_not_depend_on_the_board_name():
+    from pydaq.guis.workbench import Operation, OPERATIONS
+
+    inputs_only = {"inputs": ("ai0", "ai1")}
+    get, send = OPERATIONS[:2]
+    assert not get.blocked(inputs_only)
+    assert "outputs" in send.blocked(inputs_only)
+    assert "terminal" not in inputs_only and "firmware" not in inputs_only
+    assert not Operation("file", "Replay", "Tools", (), ()).blocked({})
