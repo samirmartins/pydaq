@@ -6,8 +6,15 @@ import serial
 import serial.tools.list_ports
 from scipy.signal import savgol_filter
 
+from pydaq.utils.arduino_protocol import (
+    BinaryFrameParser,
+    encode_start_stream,
+    encode_stop,
+)
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
+from pydaq.utils.timing import compute_chunk_size
 
 
 # Controller types by name; the position is the numeric code sent by the GUI
@@ -120,67 +127,105 @@ class StepResponse(Base):
             self._session.request_stop()
 
     def _step_response_worker_arduino(self, buffer, stop_event):
-
+        """Acquire hardware-timed Arduino v2 binary stream during step excitation."""
         channels = self.channels
         num_cycles_performed = 0
         st_worker = None
+        warned_checksum = False
         try:
             self._open_serial()
             if not self._verify_arduino_firmware():
                 self.ser.close()
                 warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
                 return
-            self.ser.write(b"0\n")
-            self.ser.reset_input_buffer()
-            _ = self.ser.readline()
 
-            st_worker = time.perf_counter()
-            self.st_worker = st_worker
+            fs = 1.0 / self.ts
+            period_us = max(100, int(round(self.ts * 1e6)))
+            ch_indices = [int(ch.replace("A", "")) for ch in channels]
+            frame_len = 6 + 2 * len(ch_indices)
+            parser = BinaryFrameParser()
 
-            for k in range(self.cycles):
-                if stop_event.is_set() or not self.acquisition_running:
-                    break
+            u_wave = np.where(
+                (np.arange(self.cycles, dtype=np.float64) * self.ts) >= float(self.step_time),
+                float(self.step_max),
+                float(self.step_min),
+            )
+            step_indices = np.flatnonzero(u_wave >= float(self.step_max)) if self.step_max != self.step_min else np.array([], dtype=int)
+            step_idx = int(step_indices[0]) if step_indices.size > 0 else self.cycles
 
-                if k * self.ts >= float(self.step_time):
-                    sent_val = float(self.step_max)
-                else:
-                    sent_val = float(self.step_min)
-
-                duty_val = int(np.clip((sent_val / 5.0) * 255, 0, 255))
+            def _send_duty(val):
+                duty_val = int(np.clip((float(val) / 5.0) * 255, 0, 255))
                 msg = ",".join(f"{ch.replace('D', '')}:{duty_val}" for ch in self.ao_channels) + "\n"
                 self.ser.write(msg.encode())
 
-                try:
-                    self.ser.reset_input_buffer()
-                    self.ser.readline()
+            self.ser.write(encode_stop())
+            self.ser.reset_input_buffer()
+            self.ser.write(encode_start_stream(period_us, ch_indices))
 
-                    raw = self.ser.readline()
-                    values = list(map(int, raw.decode("utf-8").strip().split(",")))
+            current_u = float(u_wave[0]) if self.cycles > 0 else float(self.step_min)
+            _send_duty(current_u)
+            step_applied = step_idx == 0
 
-                    if len(values) < 6:
-                        warnings.warn("[PYDAQ] Data parsing error: Incomplete universal frame received. Please ensure the correct PyDAQ firmware is running.")
-                    else:
-                        time_now = time.perf_counter() - st_worker
-                        sample = {"__input__": sent_val}
-                        for ch in channels:
-                            sample[ch] = values[int(ch.replace("A", ""))] * self.ard_vpb
-                        buffer.append_sample(time_now, sample)
-                        num_cycles_performed += 1
+            st_worker = time.perf_counter()
+            self.st_worker = st_worker
+            empty_reads = 0
 
-                except (ValueError, UnicodeDecodeError):
-                    warnings.warn(f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}")
+            while num_cycles_performed < self.cycles:
+                if stop_event.is_set() or not self.acquisition_running:
+                    break
 
-                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
-                if wait_time > 0:
-                    stop_event.sleep(wait_time)
-                else:
-                    warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+                if not step_applied and num_cycles_performed >= step_idx:
+                    _send_duty(self.step_max)
+                    step_applied = True
+
+                remaining = self.cycles - num_cycles_performed
+                if not step_applied:
+                    remaining = min(remaining, step_idx - num_cycles_performed)
+                chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                waiting = getattr(self.ser, "in_waiting", 0) or 0
+                want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
+                raw = self.ser.read(want_bytes)
+                if not raw:
+                    empty_reads += 1
+                    if empty_reads >= 5:
+                        warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
+                        break
+                    continue
+                empty_reads = 0
+
+                frames = parser.feed(raw)
+                if parser.checksum_errors > 0 and not warned_checksum:
+                    warned_checksum = True
+                    warnings.warn(
+                        "[PYDAQ] Data parsing error: Corrupted binary frame received from Arduino (checksum mismatch)."
+                    )
+
+                if not frames:
+                    continue
+
+                if len(frames) > remaining:
+                    frames = frames[:remaining]
+
+                n_got = len(frames)
+                start = num_cycles_performed
+                end = start + n_got
+                t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
+                chunk_data = {"__input__": u_wave[start:end]}
+                for ch, idx in zip(channels, ch_indices):
+                    chunk_data[ch] = np.array([f[1][idx] for f in frames], dtype=np.float64)
+                buffer.append_chunk(t_chunk, chunk_data)
+                num_cycles_performed = end
+
+                rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
+                if rem > 0:
+                    stop_event.sleep(rem)
 
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
         finally:
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
+                    self.ser.write(encode_stop())
                     stop_msg = ",".join(f"{ch.replace('D', '')}:0" for ch in self.ao_channels) + "\n"
                     self.ser.write(stop_msg.encode())
                 except Exception:
@@ -402,42 +447,118 @@ class StepResponse(Base):
 
             n_ai = len(self.channels)
             n_ao = len(self.ao_channels)
+            fs = 1.0 / self.ts
+
+            u_wave = np.where(
+                (np.arange(self.cycles, dtype=np.float64) * self.ts) >= float(self.step_time),
+                float(self.step_max),
+                float(self.step_min),
+            )
+            step_indices = np.flatnonzero(u_wave >= float(self.step_max)) if self.step_max != self.step_min else np.array([], dtype=int)
+            step_idx = int(step_indices[0]) if step_indices.size > 0 else self.cycles
+
+            ai_hw = configure_ai_continuous(task_ai, fs=fs)
+            ao_hw = configure_ao_finite(task_ao, fs=fs, n_samples=self.cycles)
 
             st_worker = time.perf_counter()
-            for k in range(self.cycles):
-                if stop_event.is_set() or not self.acquisition_running:
-                    break
 
-                if k * self.ts >= float(self.step_time):
-                    sent_val = self.step_max
-                else:
-                    sent_val = self.step_min
+            if ai_hw and ao_hw:
+                try:
+                    task_ao.triggers.start_trigger.cfg_dig_edge_start_trig(
+                        f"/{self.device}/ai/StartTrigger"
+                    )
+                except Exception:
+                    pass
+                ao_payload = u_wave if n_ao == 1 else np.tile(u_wave, (n_ao, 1))
+                task_ao.write(ao_payload, auto_start=False)
+                task_ao.start()
+                task_ai.start()
 
-                if n_ao == 1:
-                    task_ao.write(sent_val)
-                else:
-                    task_ao.write([sent_val] * n_ao)
+                while num_cycles_performed < self.cycles:
+                    if stop_event.is_set() or not self.acquisition_running:
+                        break
+                    remaining = self.cycles - num_cycles_performed
+                    chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                    arr = read_ai_chunk(task_ai, chunk_n, n_ai)
+                    n_got = arr.shape[1]
+                    start = num_cycles_performed
+                    end = start + n_got
+                    t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
+                    chunk_data = {"__input__": u_wave[start:end]}
+                    for i, ch in enumerate(self.channels):
+                        chunk_data[ch] = arr[i]
+                    buffer.append_chunk(t_chunk, chunk_data)
+                    num_cycles_performed = end
+                    rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
+                    if rem > 0:
+                        stop_event.sleep(rem)
+            elif ai_hw:
+                # USB-6008 / USB-6009 path: hardware-timed AI + transition-only AO writes
+                def _write_ao(val):
+                    task_ao.write(float(val) if n_ao == 1 else [float(val)] * n_ao)
 
-                temp = task_ai.read()
-                if n_ai == 1:
-                    temp = [temp]
+                _write_ao(u_wave[0] if self.cycles > 0 else self.step_min)
+                step_applied = step_idx == 0
+                task_ai.start()
 
-                time_now = time.perf_counter() - st_worker
-                num_cycles_performed += 1
-                sample = {"__input__": sent_val}
-                for i, ch in enumerate(self.channels):
-                    sample[ch] = temp[i]
-                buffer.append_sample(time_now, sample)
+                while num_cycles_performed < self.cycles:
+                    if stop_event.is_set() or not self.acquisition_running:
+                        break
+                    if not step_applied and num_cycles_performed >= step_idx:
+                        _write_ao(self.step_max)
+                        step_applied = True
+                    remaining = self.cycles - num_cycles_performed
+                    if not step_applied:
+                        remaining = min(remaining, step_idx - num_cycles_performed)
+                    chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                    arr = read_ai_chunk(task_ai, chunk_n, n_ai)
+                    n_got = arr.shape[1]
+                    start = num_cycles_performed
+                    end = start + n_got
+                    t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
+                    chunk_data = {"__input__": u_wave[start:end]}
+                    for i, ch in enumerate(self.channels):
+                        chunk_data[ch] = arr[i]
+                    buffer.append_chunk(t_chunk, chunk_data)
+                    num_cycles_performed = end
+                    rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
+                    if rem > 0:
+                        stop_event.sleep(rem)
+            else:
+                for k in range(self.cycles):
+                    if stop_event.is_set() or not self.acquisition_running:
+                        break
 
-                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
-                if wait_time > 0:
-                    stop_event.sleep(wait_time)
-                else:
-                    warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+                    sent_val = float(u_wave[k])
+                    if n_ao == 1:
+                        task_ao.write(sent_val)
+                    else:
+                        task_ao.write([sent_val] * n_ao)
+
+                    temp = task_ai.read()
+                    if n_ai == 1:
+                        temp = [temp]
+
+                    time_now = time.perf_counter() - st_worker
+                    num_cycles_performed += 1
+                    sample = {"__input__": sent_val}
+                    for i, ch in enumerate(self.channels):
+                        sample[ch] = temp[i]
+                    buffer.append_sample(time_now, sample)
+
+                    wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
+                    if wait_time > 0:
+                        stop_event.sleep(wait_time)
+                    else:
+                        warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
         except Exception as err:
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task_ao is not None:
+                try:
+                    task_ao.stop()
+                except Exception:
+                    pass
                 try:
                     safe_val = float(np.clip(0.0, float(self.step_min), float(self.step_max)))
                     if n_ao == 1:
@@ -452,6 +573,10 @@ class StepResponse(Base):
                     pass
 
             if task_ai is not None:
+                try:
+                    task_ai.stop()
+                except Exception:
+                    pass
                 try:
                     task_ai.close()
                 except Exception:

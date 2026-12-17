@@ -104,15 +104,22 @@ def test_multichannel(step, arduino, nidaq, load, board, ai, ao, pins):
     run(obj, board)
     np.testing.assert_allclose([obj.output[c][-1] for c in ai], [5, 2], atol=0.05)
     assert load("output.dat").shape[1] == 2
-    assert ("9:255,10:255" in arduino.sent) if board == "arduino" else ([5, 5] in nidaq.written)
+    if board == "arduino":
+        assert "9:255,10:255" in arduino.sent
+    else:
+        assert np.allclose(np.asarray(nidaq.written[0])[:, -1], [5.0, 5.0])
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_outputs_are_turned_off(step, arduino, nidaq, board):
+    from pydaq.utils.arduino_protocol import build_binary_frame, channels_to_mask
+
     obj = step(board)
     if board == "arduino":
-        arduino.bad = {10: b"x\r\n"}
-        with pytest.warns(UserWarning, match="Invalid multichannel read"):
+        bad_frame = bytearray(build_binary_frame(channels_to_mask([0]), seq=5, counts=[512]))
+        bad_frame[-1] ^= 0xFF
+        arduino.bad = {5: bytes(bad_frame)}
+        with pytest.warns(UserWarning, match="checksum"):
             run(obj, board)
         assert arduino.sent[-1] == "9:0" and not arduino.is_open
     else:
@@ -120,10 +127,15 @@ def test_outputs_are_turned_off(step, arduino, nidaq, board):
         assert nidaq.written[-1] == 0 and nidaq.closed == 2
 
 
-def test_incomplete_frame(step, arduino):
-    arduino.bad = {10: b"1,2\r\n"}
-    with pytest.warns(UserWarning, match="Incomplete"):
-        run(step("arduino"), "arduino")
+def test_nidaq_usb6008_ai_buffered_ao_step_fallback(step, nidaq):
+    """On USB-6008 (ao_hw_timed=False), StepResponse keeps AI hardware-timed and writes AO transitions."""
+    nidaq.ao_hw_timed = False
+    obj = step("nidaq", plot_mode="no")
+    run(obj, "nidaq")
+    ai_task = [t for t in nidaq.tasks if t.ai_channels.names][-1]
+    assert ai_task.timing.configured is True
+    assert len(obj.output["ai0"]) == 51
+    assert nidaq.written[0] == 0.0 and 5.0 in nidaq.written and nidaq.written[-1] == 0.0
 
 
 def test_wrong_firmware(step, arduino):
