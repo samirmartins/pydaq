@@ -282,6 +282,7 @@ class BoardTime:
         self.events = []
         self.actions = array("q")
         self.indices = array("q")
+        self.first_pair = 1
         self.overruns = 0
 
     @property
@@ -307,6 +308,8 @@ class BoardTime:
 
     def excitation(self, frames, waveform, changes):
         """Resolve the command in force at each ADC scan, even across lost frames."""
+        if frames and not self.indices:
+            self.first_pair = int(frames[0].seq == 0)
         times = self.extend(frames)
         for frame in frames:
             index = frame.applied
@@ -324,10 +327,10 @@ class BoardTime:
 
     def pairs(self, count):
         # Keep every measured output after the initial unexcited scan.
-        idx = np.asarray(self.indices[:count])[1:]
+        idx = np.asarray(self.indices[:count])[self.first_pair:]
         duty = np.clip(self.waveform[idx] / 5 * 255, 0, 255).astype(int)
         values = np.where(idx >= 0, duty * 5 / 255, np.nan)
-        stamps = np.where(idx >= 0, np.asarray(self.actions[:count])[1:] / 1e6, np.nan)
+        stamps = np.where(idx >= 0, np.asarray(self.actions[:count])[self.first_pair:] / 1e6, np.nan)
         return values.tolist(), stamps.tolist()
 
     def columns(self, count):

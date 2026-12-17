@@ -282,3 +282,18 @@ def test_board_clock_is_independent_of_sequence_and_transport():
 def test_refuse_unsustainable_frame_rates(n, us):
     with pytest.raises(ValueError, match="Hz"):
         stream_period_us(us / 1e6, n)
+
+
+def test_poll_rejects_old_request_and_ambiguous_pause(arduino, monkeypatch):
+    from pydaq.utils import arduino_protocol as protocol
+    parser = protocol.negotiate_timing(arduino, [0])
+    first, frames = protocol.poll(arduino, parser, encode_poll([0]))
+    assert frames[0].seq == 0
+    monkeypatch.setattr(arduino, "read", lambda size: first)
+    assert not protocol.poll(arduino, parser, encode_poll([0]))[1]
+    assert parser.rejected == 1
+    monkeypatch.setattr(protocol.time, "monotonic", lambda: parser.last_host + 4300)
+    writes = len(arduino.sent)
+    with pytest.raises(TimeoutError, match="Ambiguous"):
+        protocol.poll(arduino, parser, encode_poll([0], {9: 255}))
+    assert len(arduino.sent) == writes

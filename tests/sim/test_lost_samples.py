@@ -172,3 +172,16 @@ def test_step_exports_applied_duty_instead_of_unreachable_command(arduino, clock
     obj.path, obj.save, obj.step_min, obj.step_max = str(tmp_path), True, -1, 8
     run()
     np.testing.assert_array_equal(np.unique(np.loadtxt(tmp_path / "input.dat")), [0, 5])
+
+
+@pytest.mark.parametrize("kind", ["step", "model"])
+def test_first_received_frame_already_has_a_confirmed_input(kind, arduino, clock, tmp_path, monkeypatch):
+    follow_input(arduino, monkeypatch)
+    arduino.lost = [0]
+    obj, run, _ = experiment(kind, "arduino")
+    obj.path, obj.save = str(tmp_path), True
+    with pytest.warns(UserWarning, match="dropped"):
+        run()
+    assert len(np.loadtxt(tmp_path / "output.dat")) == 50
+    assert np.loadtxt(tmp_path / "time.dat")[0] == 0
+    assert np.loadtxt(tmp_path / "input_time.dat")[0] == pytest.approx(-.0999)
