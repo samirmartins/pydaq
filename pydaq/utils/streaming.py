@@ -267,3 +267,67 @@ class AcquisitionSession:
         ):
             t_snap, d_snap = buffer.snapshot()
             self._on_plot(t_snap, d_snap)
+
+
+class BoardTime:
+    """One origin for the scan, independent measured clocks for each ADC channel."""
+
+    def __init__(self, parser, channels, requested, period=None):
+        from array import array
+        self.parser = parser
+        self.requested = requested
+        self.period = period
+        self.ticks = {ch: array("q") for ch in channels}
+        self.regular = self.confirmed = True
+        self.events = []
+        self.actions = array("q")
+        self.indices = array("q")
+        self.overruns = 0
+
+    @property
+    def valid(self):
+        p = self.parser
+        return self.regular and self.confirmed and not (
+            p.dropped_frames or p.checksum_errors or p.rejected or p.late_outputs or p.overflow or p.timeouts
+        )
+
+    def extend(self, frames):
+        for f in frames:
+            if len(f.times) != len(self.ticks):
+                raise ValueError("Missing ADC timestamp")
+            for column, tick in zip(self.ticks.values(), f.times):
+                if column and tick <= column[-1]:
+                    raise ValueError("Non-increasing ADC clock")
+                if column and self.period and abs(tick - column[-1] - self.period) > max(16, self.period * .1):
+                    self.regular = False
+                column.append(tick)
+            if f.applied is not None and (not self.events or self.events[-1][0] != f.applied):
+                self.events.append((f.applied, f.applied_us))
+        return np.array([min(f.times) for f in frames], dtype=float) / 1e6
+
+    def columns(self, count):
+        if any(len(v) < count for v in self.ticks.values()):
+            raise ValueError("Missing channel times")
+        return {ch: (np.asarray(v[:count]) / 1e6).tolist() for ch, v in self.ticks.items()}
+
+    def save(self, path, phase=None):
+        import json
+        from pathlib import Path
+        p = self.parser
+        stats = {}
+        for ch, ticks in self.ticks.items():
+            dt = np.diff(ticks)
+            stats[ch] = dict(zip(("min", "median", "p99", "max"), np.percentile(dt, [0, 50, 99, 100]).tolist())) if len(dt) else {}
+        record = dict(protocol="PYDAQ3", board=p.board, session=p.session, channels=list(self.ticks),
+                      unit="s", resolution_us=4, origin_us=p.origin, source="micros before analogRead",
+                      requested_s=self.requested, programmed_us=self.period, intervals_us=stats,
+                      dropped=p.dropped_frames, rejected=p.rejected, crc_errors=p.checksum_errors,
+                      timeouts=p.timeouts, late=p.late_outputs, queue_full=p.overflow, pauses=p.pauses,
+                      regular=self.regular, confirmed=self.confirmed, valid=self.valid,
+                      output_events_us=self.events, host_overruns=self.overruns)
+        target = Path(path) / "timing.json"
+        if phase:
+            phases = json.loads(target.read_text()) if phase == "control" and target.exists() else {}
+            phases[phase] = record
+            record = phases
+        target.write_text(json.dumps(record, indent=2) + "\n")

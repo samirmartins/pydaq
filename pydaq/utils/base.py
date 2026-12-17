@@ -279,6 +279,8 @@ class Base:
         Handles multi-channel dicts (saves as matrices) and lists (saves as 1D arrays).
         Outputs a space-separated .dat file containing only numerical values.
         """
+        if name.endswith("time.dat") and isinstance(data, dict) and len({len(v) for v in data.values()}) > 1:
+            raise ValueError("Unequal timestamp column lengths")
         full_path = os.path.join(self.path, name)
         try:
             os.makedirs(self.path, exist_ok=True)
@@ -384,6 +386,13 @@ class Base:
 
         self.fig.update_lqr(time_values, y_values, x_state_values, e_values, u_values)
         self.fig.process_events()
+
+    def _board_time(self, channels, period=None, **scale):
+        from .arduino_protocol import negotiate_timing
+        from .streaming import BoardTime
+        parser = negotiate_timing(self.ser, channels, **scale)
+        self.timing = BoardTime(parser, channels, self.ts, period)
+        return parser
 
     def _verify_arduino_firmware(self):
         """Verify that the PyDAQ v2 firmware (PYDAQ2.1 @ 500000 baud) is running on the board.
