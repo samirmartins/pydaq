@@ -343,11 +343,26 @@ def test_invalid_dialog_settings(dialog, errors, change, message):
     assert message in errors[0] and dialog.worker is None
 
 
-def test_dialog_buttons(dialog, qtbot, errors):
+@pytest.fixture
+def active_dialog(dialog, monkeypatch):
+    """Pause after the first control sample so the GUI can request a stop."""
+    wait = ExperimentWorker._wait
+
+    def wait_for_stop(worker, target):
+        if len(worker.t_ctl) == 1:
+            worker.stop_event.wait(timeout=5)
+        else:
+            wait(worker, target)
+
+    monkeypatch.setattr(ExperimentWorker, "_wait", wait_for_stop)
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+    return dialog
+
+
+def test_dialog_buttons(active_dialog, qtbot, errors):
+    dialog = active_dialog
     dialog.apply_setpoint()
     assert "next run" in dialog.label_status.text()
-    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
-    dialog.spin_control_time.setValue(3600)
     with qtbot.capture_exceptions():  # B30
         dialog.button_start.click()
         thread = dialog.thread
@@ -360,13 +375,13 @@ def test_dialog_buttons(dialog, qtbot, errors):
     dialog.refresh_ports()
     dialog.browse()
     dialog.stop_cycle()
+    assert keep.stop_event.is_set()
     qtbot.waitUntil(lambda: dialog.last_result is not None)
     wait_thread(qtbot, thread)
 
 
-def test_closing_the_dialog_stops_the_experiment(dialog, qtbot):
-    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
-    dialog.spin_control_time.setValue(3600)
+def test_closing_the_dialog_stops_the_experiment(active_dialog, qtbot):
+    dialog = active_dialog
     with qtbot.capture_exceptions():  # B30
         dialog.button_start.click()
         qtbot.waitUntil(lambda: dialog.plot_data["tt"] != [], timeout=20000)
