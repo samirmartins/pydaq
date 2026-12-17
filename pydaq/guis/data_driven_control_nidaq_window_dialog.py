@@ -170,10 +170,18 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   self.control_plot_layout.addWidget(self.plot_ctl)
 
  def refresh(self):
-  self.combo_device.clear();
+  from .gui_helpers import restore_device
+  old = self.combo_device.currentData()
+  ai, ao = self.combo_ai.currentText(), self.combo_ao.currentText()
+  self.combo_device.clear()
   if is_nidaq_available():
    for d in nidaqmx.system.System.local().devices:self.combo_device.addItem(f'{d.product_type} ({d.name})',d.name)
+  restore_device(self.combo_device, old)
   self.channels()
+  if old and old == self.combo_device.currentData():
+   for combo, channel in ((self.combo_ai, ai), (self.combo_ao, ao)):
+    if channel:
+     combo.setCurrentIndex(combo.findText(channel))
  def channels(self):
   self.combo_ai.clear();self.combo_ao.clear();n=self.combo_device.currentData()
   if NIDAQ_AVAILABLE and n:
@@ -184,8 +192,8 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
       self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "NI-DAQ"))
   self.cfg0=dict(device=device,ai=ai,ao=ao,terminal=terminal,Ts=Ts,sp=sp,beta=beta,numM=numM,denM=denM,l=l,simulate=simulate,pn=pn,pd=pd)
   if device:
-   idx=self.combo_device.findData(device)
-   if idx>=0:self.combo_device.setCurrentIndex(idx)
+   from .gui_helpers import restore_device
+   restore_device(self.combo_device, device)
   if ai:self.combo_ai.setCurrentText(str(ai))
   if ao:self.combo_ao.setCurrentText(str(ao))
   self.edit_path.setText(path);self.check_save.setChecked(save);self.spin_ts.setValue(Ts);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
@@ -195,7 +203,10 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   if self.worker is not None:self.worker.update_setpoint(value)
  def start(self):
   if self.thread is not None:return
-  try:c=self.cfg()
+  try:
+   c=self.cfg()
+   if not c.get("simulate") and not all(c.get(key) for key in ("device", "ai", "ao")):
+    raise ValueError("Select the NI-DAQ device and both physical channels.")
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
   self.worker=Worker(c);self.prbs_buffer=self.worker.prbs_buffer;self.control_buffer=self.worker.control_buffer;self._dirty=True
   self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self.done);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()

@@ -273,3 +273,23 @@ def test_benchmark_waits_for_worker_before_closing(desk, qtbot, board):
     finally:
         tool._worker = None
     assert tool.close()
+
+
+def test_live_selectors_do_not_follow_a_replacement_device(monkeypatch, qtbot, nidaq):
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+    from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+
+    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
+    ar = Data_Driven_Control_Window_Dialog()
+    ni = Data_Driven_Control_NIDAQ_Window_Dialog()
+    qtbot.addWidget(ar)
+    qtbot.addWidget(ni)
+    monkeypatch.setattr(helpers, "list_serial_ports",
+                        lambda: [SimpleNamespace(device="COM8", description="Uno")])
+    nidaq.devices[:] = [type(nidaq.devices[0])("Dev8")]
+    for _ in range(2):
+        ar.refresh_ports()
+        ni.refresh()
+        assert ar.combo_serial.currentIndex() == -1
+        assert ni.combo_device.currentIndex() == -1
+        assert not ni.combo_ao.currentText()

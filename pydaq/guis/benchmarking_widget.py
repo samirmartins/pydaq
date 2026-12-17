@@ -22,7 +22,7 @@ import serial
 import serial.tools.list_ports
 import warnings
 
-from .gui_helpers import list_serial_ports
+from .gui_helpers import list_serial_ports, restore_device
 from .realtime_plot import RealtimePlotWindow
 
 ard_vpb = 1
@@ -117,17 +117,14 @@ class BenchmarkingWidget(QWidget, Ui_Form):
     def update_com_ports(self):  
         ports = list_serial_ports()
         #self.com_ports = [i.description for i in serial.tools.list_ports.comports()]
-        selected = self.device_box.currentText()
+        selected = self.device_box.currentData()
         self.device_box.clear()
 
         for p in ports:
             text = f"{p.device} - {p.description}"
             self.device_box.addItem(text, p.device)
         #self.device_box.addItems([p.device for p in ports])
-        index_current = self.device_box.findText(selected)
-
-        if index_current != -1:
-            self.device_box.setCurrentIndex(index_current)
+        restore_device(self.device_box, selected)
 
     def cancel_benchmark(self):
         self.cancel_button.setEnabled(False)
@@ -444,11 +441,12 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
 
     def update_nidaq_devices(self):
         
-        selected = self.device_box.currentText()
+        selected = self.device_box.currentData()
         self.device_box.clear()
 
         # --- SAFETY LOCK ---
         if not is_nidaq_available():
+            restore_device(self.device_box, selected)
             return
 
         system = System.local()
@@ -457,9 +455,7 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
                 text = f"{chan.name} - {dev.product_type}"
                 self.device_box.addItem(text, chan.name)
 
-        index_current = self.device_box.findText(selected)
-        if index_current != -1:
-            self.device_box.setCurrentIndex(index_current)
+        restore_device(self.device_box, selected)
             
 
     def cancel_benchmark(self):

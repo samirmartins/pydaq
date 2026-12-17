@@ -79,6 +79,11 @@ def update_com_ports_combo(combo):
         desc = port.description or port.device
         label = desc if port.device in desc else f"{desc} ({port.device})"
         combo.addItem(label, port.device)
+    restore_device(combo, selected)
+
+
+def restore_device(combo, selected):
+    """Keep a hardware selection by ID, including across repeated refreshes."""
     index_current = combo.findData(selected)
     if index_current != -1 or (workbench_enabled() and (selected is not None or combo.property("selectionLost"))):
         combo.setProperty("selectionLost", index_current == -1)

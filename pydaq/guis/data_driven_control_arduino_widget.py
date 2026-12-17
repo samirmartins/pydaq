@@ -187,11 +187,8 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             self.comboBox_arduino.addItem(display_text, port.device)
             self.com_ports.append(port.device)
 
-        if selected_device:
-            index_current = self.comboBox_arduino.findData(selected_device)
-            if index_current >= 0:
-                self.comboBox_arduino.setCurrentIndex(index_current)
-
+        from .gui_helpers import restore_device
+        restore_device(self.comboBox_arduino, selected_device)
         self.comboBox_arduino.blockSignals(False)
 
     def on_simulate_change(self):
