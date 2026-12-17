@@ -377,8 +377,8 @@ class GetModel(Base):
                     task_ao.triggers.start_trigger.cfg_dig_edge_start_trig(
                         f"/{self.device}/ai/StartTrigger"
                     )
-                except Exception:
-                    pass
+                except Exception as err:
+                    warnings.warn(f"[PYDAQ] The input and the output are not synchronized. Details: {err}")
                 task_ao.write(u_arr, auto_start=False)
                 task_ao.start()
                 task_ai.start()

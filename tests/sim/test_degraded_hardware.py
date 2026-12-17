@@ -260,3 +260,16 @@ def test_unexpected_worker_error_is_reported(arduino, clock):
     data.channels = ["A9"]
     with pytest.warns(UserWarning, match="IndexError|out of range"):
         assert data.get_data_arduino() is False
+
+
+@pytest.mark.parametrize("kind", ["step", "model"])
+def test_unsynchronized_start_is_reported(nidaq, clock, monkeypatch, kind):
+    """Without the shared trigger the input and the output are shifted in time."""
+
+    def fail(*args, **kwargs):
+        raise OSError("trigger not supported")
+
+    nidaq.plant = Plant(0.9, 0.5, inputs=(0,))
+    monkeypatch.setattr(fakes._FakeStartTrigger, "cfg_dig_edge_start_trig", fail)
+    with pytest.warns(UserWarning, match="not synchronized.*trigger not supported"):
+        output_experiment(kind)()
