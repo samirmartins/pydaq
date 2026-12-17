@@ -88,7 +88,7 @@ def test_dialog_applies_new_parameters_and_pauses(pid, qtbot):
         assert (dialog.pid.Kp, dialog.pid.setpoint, dialog.pid.disturbe) == (0.7, 1, 0.1)
         previous = dialog.control_thread
         dialog.stopstart()
-        assert dialog.pushButton_startstop.text() == "START"
+        assert dialog.pushButton_startstop.text() == "Start"
         dialog.stopstart()
         samples = dialog.buffer.count
         qtbot.waitUntil(lambda: dialog.buffer.count > samples)

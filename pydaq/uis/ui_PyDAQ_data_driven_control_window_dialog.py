@@ -134,7 +134,7 @@ class Ui_Dialog_Plot_Data_Driven_Window(object):
         dialog.setObjectName('Dialog_Plot_Data_Driven_Window');dialog.resize(1180,820);dialog.setMinimumSize(QSize(980,680));dialog.setStyleSheet(STYLE)
         self.mainLayout=QVBoxLayout(dialog)
         self.header=QHBoxLayout();self.label_state_title=QLabel('State:');self.label_state=QLabel('IDLE');self.label_state.setStyleSheet('font-weight:bold;color:#7fff7f;')
-        self.label_status=QLabel('Configure the experiment and press START COMPLETE CYCLE.');self.header.addWidget(self.label_state_title);self.header.addWidget(self.label_state);self.header.addWidget(self.label_status,1);self.mainLayout.addLayout(self.header)
+        self.label_status=QLabel('Configure the experiment and press Start complete cycle.');self.header.addWidget(self.label_state_title);self.header.addWidget(self.label_state);self.header.addWidget(self.label_status,1);self.mainLayout.addLayout(self.header)
         self.progressBar=QProgressBar();self.progressBar.setRange(0,100);self.progressBar.setValue(0);self.mainLayout.addWidget(self.progressBar)
         self.tabs=QTabWidget();self.mainLayout.addWidget(self.tabs,1)
 

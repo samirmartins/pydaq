@@ -61,11 +61,36 @@ def numeric_format(widget):
         table.itemChanged.connect(normalize_decimal_cell)
 
 
+# Generated dialog labels renamed to the workbench vocabulary.
+DIALOG_LABELS = {
+    "Controler type": "Controller type", "Fillter": "Filter", "True": "On", "False": "Off",
+    "AI channels": "Input channels", "AO channels": "Output channels",
+    "Sampling period (s)": "Sample period (s)", "BROWSE": "Browse", "TextLabel": "",
+    "Percentage of data for validation": "Validation data (%)",
+    "File path for X_ref (Mandatory)": "X_ref file", "File path for U_eq (Optional - Default 0)": "U_eq file (optional)",
+}
+
+
+def plain_wording(dialog):
+    """Drop trailing colons and question marks, and write upper-case buttons in sentence case."""
+    from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton, QRadioButton
+
+    for widget in dialog.findChildren(QLabel) + dialog.findChildren(QRadioButton) + dialog.findChildren(QCheckBox):
+        text = widget.text().strip()
+        if text and not text.startswith("<") and "\n" not in text:
+            text = text.rstrip(":?").strip()
+            widget.setText(DIALOG_LABELS.get(text, text))
+    for button in dialog.findChildren(QPushButton):
+        text = DIALOG_LABELS.get(button.text().strip(), button.text().strip())
+        button.setText(text.capitalize() if text.isupper() and len(text) > 1 else text)
+
+
 def style_dialog(dialog):
     """Apply the compact palette locally so host applications keep their own style."""
     from PySide6.QtWidgets import QWidget
 
     numeric_format(dialog)
+    plain_wording(dialog)
     # Resolve the generated form style before replacing it in an active Qt session.
     dialog.ensurePolished()
     for widget in dialog.findChildren(QWidget):

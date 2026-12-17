@@ -98,6 +98,10 @@ def _show_benchmark_plot(title, ts_values, avg_values, jitter_values):
     win.show_blocking()
     return win
 
+BENCHMARK_INTRO = ("Measures the sample periods this computer sustains with the selected board. "
+                   "Use the result to choose a sample period without delays or lost samples.")
+
+
 class BenchmarkingWidget(QWidget, Ui_Form):
     def __init__(self, com=None, *args):
         super(BenchmarkingWidget, self).__init__()
@@ -105,6 +109,10 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         from .presentation import editor_layout, style_dialog
         style_dialog(self)
         self.setWindowTitle("Arduino Benchmarking")
+        self.label_2.setText(BENCHMARK_INTRO)
+        self.reload_devices.setIcon(QIcon())
+        self.reload_devices.setText("Refresh")
+        self.reload_devices.setMaximumSize(16777215, 16777215)
         editor_layout(self, "Benchmarking   /   Arduino",
                       [self.close_button, self.cancel_button, self.start_button],
                       "TIMING REPORT\n\nCompare the measured period and jitter with the requested rate. "
@@ -429,6 +437,10 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
         from .presentation import editor_layout, style_dialog
         style_dialog(self)
         self.setWindowTitle("NI-DAQ Benchmarking")
+        self.label_2.setText(BENCHMARK_INTRO)
+        self.reload_devices.setIcon(QIcon())
+        self.reload_devices.setText("Refresh")
+        self.reload_devices.setMaximumSize(16777215, 16777215)
         editor_layout(self, "Benchmarking   /   NI-DAQ",
                       [self.close_button, self.cancel_button, self.start_button],
                       "TIMING REPORT\n\nCompare the measured period and jitter with the requested rate. "

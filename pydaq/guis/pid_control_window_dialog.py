@@ -107,7 +107,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.start_threaded_control()
 
     def _update_pause_action(self):
-        self.pushButton_startstop.setText("START" if self.paused else "STOP")
+        self.pushButton_startstop.setText("Start" if self.paused else "Stop")
         self.pause_hint.setText("Paused. Start resumes the loop." if self.paused else
                                 "Stop pauses the loop. Close ends the session.")
         self.pushButton_startstop.setStyleSheet(
@@ -387,10 +387,10 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.doubleSpinBox_KdDialog.setValue(self.kd)
         self.doubleSpinBox_SetpointDialog.setValue(self.setpoint)
         if self.save == True:
-            self.pushButton_close.setText("SAVE AND CLOSE")
+            self.pushButton_close.setText("Save and close")
             self.pushButton_close.setMinimumWidth(180)
         else:
-            self.pushButton_close.setText("CLOSE")
+            self.pushButton_close.setText("Close")
             self.pushButton_close.setMinimumWidth(100)
 
     def check_board(self, board, hardware_id, ao, ai, terminal, simulate):
