@@ -8,6 +8,7 @@ from pydaq.utils.arduino_protocol import (
     BAUD_RATE_V2,
     HANDSHAKE_CMD,
     HANDSHAKE_REPLY,
+    HANDSHAKE_TIMEOUT_S,
     BinaryFrameParser,
     build_binary_frame,
     channels_to_mask,
@@ -149,28 +150,42 @@ def test_parser_rejects_invalid_mask_and_resyncs():
     assert 1 in out[0][1]
 
 
-def test_verify_firmware_v2_and_validation_edges():
-    class _FakeSer:
-        def __init__(self, replies):
-            self.replies = list(replies)
-            self.writes = []
+class _FakeSer:
+    timeout = 7
 
-        def reset_input_buffer(self):
-            pass
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.writes = []
 
-        def write(self, data):
-            self.writes.append(data)
+    def reset_input_buffer(self):
+        pass
 
-        def readline(self):
-            return self.replies.pop(0) if self.replies else b""
+    reset_output_buffer = reset_input_buffer
 
+    def write(self, data):
+        self.writes.append(data)
+
+    def readline(self):
+        return self.replies.pop(0) if self.replies else b""
+
+
+def test_verify_firmware_v2():
     ok_ser = _FakeSer([b"", b"PYDAQ2\r\n"])
-    assert verify_firmware_v2(ok_ser, attempts=3, delay_s=0.0) is True
-    assert ok_ser.writes == [b"V\n", b"V\n"]
+    assert verify_firmware_v2(ok_ser) is True
+    assert ok_ser.writes == [b"0\n", b"V\n", b"V\n"] and ok_ser.timeout == 7
 
     old_ser = _FakeSer([b"1023,512,0,0,0,0\r\n", b""])
-    assert verify_firmware_v2(old_ser, attempts=2, delay_s=0.0) is False
+    assert verify_firmware_v2(old_ser) is False
 
+
+def test_verify_firmware_v2_waits_for_a_board_that_is_still_booting():
+    """Opening the port resets most boards, and the bootloader takes up to about 2 s."""
+    silent_seconds = 4.0
+    booting = _FakeSer([b""] * int(silent_seconds / HANDSHAKE_TIMEOUT_S) + [b"PYDAQ2\r\n"])
+    assert verify_firmware_v2(booting) is True
+
+
+def test_validation_edges():
     with pytest.raises(ValueError):
         encode_actuate({})
     with pytest.raises(ValueError):

@@ -361,29 +361,10 @@ class Base:
         Sends ``0\\n`` to stop any active stream and zero actuator outputs, then
         performs the ``V\\n -> PYDAQ2`` handshake.
         """
-        from pydaq.utils.arduino_protocol import HANDSHAKE_CMD, HANDSHAKE_REPLY, encode_stop
+        from pydaq.utils.arduino_protocol import verify_firmware_v2
 
         try:
-            self.ser.reset_input_buffer()
-            self.ser.reset_output_buffer()
-            self.ser.write(encode_stop())
-
-            original_timeout = self.ser.timeout
-            self.ser.timeout = 0.5
-
-            try:
-                for _ in range(3):
-                    self.ser.write(HANDSHAKE_CMD)
-                    for _ in range(5):
-                        line = self.ser.readline()
-                        if not line:
-                            break
-                        if HANDSHAKE_REPLY in line:
-                            return True
-                return False
-            finally:
-                self.ser.timeout = original_timeout
-
+            return verify_firmware_v2(self.ser)
         except Exception:
             return False
 

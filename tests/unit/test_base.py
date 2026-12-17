@@ -70,8 +70,8 @@ def test_metric_names_from_instance(base):
     [
         ([b"PYDAQ2\r\n"], True),
         ([b"", b"noise\n", b"PYDAQ2\n"], True),
-        ([b"hello\n"] * 15, False),
-        ([b"1,2,3,4,5,6\n"] * 15, False),  # legacy v0.0.7 firmware rejected
+        ([b"hello\n"] * 50, False),
+        ([b"1,2,3,4,5,6\n"] * 50, False),  # legacy v0.0.7 firmware rejected
     ],
 )
 def test_firmware_check(base, arduino, lines, expected):
