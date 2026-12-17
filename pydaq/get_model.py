@@ -324,9 +324,7 @@ class GetModel(Base):
                 buffer.append_chunk(t_chunk, {"inp": u_arr[start:end], "out": out_chunk})
                 num_cycles_performed = end
 
-                rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
-                if rem > 0:
-                    stop_event.sleep(rem)
+                self._pace_chunks(st_worker, num_cycles_performed, stop_event)
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
         finally:
@@ -400,9 +398,7 @@ class GetModel(Base):
                     t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
                     buffer.append_chunk(t_chunk, {"inp": u_arr[start:end], "out": arr[0]})
                     num_cycles_performed = end
-                    rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
-                    if rem > 0:
-                        stop_event.sleep(rem)
+                    self._pace_chunks(st_worker, num_cycles_performed, stop_event)
             else:
                 # USB-6008 / USB-6009 fallback: precise software-paced AO + AI
                 task_ao.write(self.ao_min)
