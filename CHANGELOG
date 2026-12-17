@@ -18,6 +18,7 @@ CHANGES
 - Expanded `examples/` to 23 didactic Jupyter notebooks (6 offline simulation + 16 hardware + GUI) with automated CI verification (800+ tests across Linux and Windows).
 - New Arduino firmware and serial protocol (500000 baud, binary frames timed by the board). The firmware must be uploaded again: boards with the v0.0.7 firmware are no longer recognized.
 - Hardware-timed acquisition and signal generation on NI-DAQ, with software timing for devices without an output clock (e.g. USB-6008).
+- The Arduino applies the output changes of Step Response and Get Model at their exact samples, so the USB delay no longer distorts the identified model.
 - Lost Arduino samples are reported and no longer shift `time.dat`.
 - Benchmarking reports separate limits for open loop (acquisition) and closed loop (control).
 - NI-DAQ outputs return to 0 V after Send Data, Step Response and Get Model, with a warning if that fails.

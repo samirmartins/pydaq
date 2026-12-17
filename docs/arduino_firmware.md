@@ -26,18 +26,21 @@ Commands sent to the board are text lines ending in `\n`:
 
 | Command | Action |
 |---|---|
-| `V` | Replies `PYDAQ2` |
+| `V` | Replies `PYDAQ2.1` |
 | `S:<period_us>,<mask>` | Streams the analog inputs of the mask (bit 0 = `A0` … bit 5 = `A5`), one frame per period |
 | `W:<pin>:<value>,...` or `<pin>:<value>,...` | Sets the outputs `D2` to `D13` (0 to 255) |
+| `Q:<sample>,<pin>:<value>,...` | Sets the outputs right after the given sample of the stream is read. The board keeps up to 128 pin changes waiting |
 | `P:<mask>\|<pin>:<value>,...` | Sets the outputs (optional) and returns one frame |
 | `0` | Stops the stream and turns all outputs off |
 
-Each frame sent by the board is `AA 55`, the mask (1 byte), the sample number (2 bytes), one 2-byte reading per input and a checksum (XOR of the bytes after `AA 55`). Numbers are little-endian.
+Each frame sent by the board is `AA 55`, the mask (1 byte), the sample number (2 bytes), one 2-byte reading per input and a checksum (XOR of the bytes after `AA 55`). Numbers are little-endian. Bit 6 of the mask is set once a `Q` change was applied late.
 
 ## Sampling Limits
 
 * Each analog input takes about 56 µs to read on an Arduino Uno. If the board cannot keep the requested period, it skips samples and PYDAQ reports how many were lost. Use [Benchmarking](benchmarking.md) to find the limit of your board.
-* In **Step Response** and **Get Model**, the computer sends the output changes, which reach the board a few milliseconds later. Use a sample period of 5 ms or more, or 20 ms or more if the board has a slow USB adapter (about 16 ms of delay), so that this delay does not distort the model.
+* In **Step Response** and **Get Model**, PYDAQ sends the output changes in advance and the board applies each one at its exact sample, so the delay of the USB cable does not affect the model. PYDAQ warns if a change arrives too late.
+* Each change is applied after the inputs are read, about 56 µs per input later. This only matters for sample periods below 1 ms.
+* Outputs between 0 V and 5 V are PWM signals (490 Hz or 980 Hz on an Arduino Uno). Use a low-pass filter, and a sample period longer than the PWM period, when the experiment needs intermediate voltages.
 
 ## How to Upload the Firmware
 
