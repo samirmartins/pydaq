@@ -6,8 +6,6 @@ import serial
 import serial.tools.list_ports
 
 from pydaq.utils.arduino_protocol import (
-    BinaryFrameParser,
-    channels_to_mask,
     encode_start_stream,
     encode_stop,
     stream_period_us,
@@ -216,13 +214,12 @@ class GetData(Base):
             fs = 1.0 / self.ts
             period_us = stream_period_us(self.ts, len(self.channels))
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
-            mask = channels_to_mask(ch_indices)
-            frame_len = 6 + 2 * len(ch_indices)
-            parser = BinaryFrameParser(
+            parser = self._board_time(self.channels, period_us,
                 vref=self.ard_ai_max - self.ard_ai_min,
                 adc_max=(2**self.arduino_ai_bits) - 1,
             )
 
+            frame_len = parser.size
             self.ser.reset_input_buffer()
             self.ser.write(encode_start_stream(period_us, ch_indices))
 
@@ -241,6 +238,7 @@ class GetData(Base):
                 raw = self.ser.read(want_bytes)
                 if not raw:
                     empty_reads += 1
+                    parser.timeouts += 1
                     if empty_reads >= 5:
                         warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
                         break
@@ -259,12 +257,12 @@ class GetData(Base):
 
                 last = frames[-1][0]
                 frames = [f for f in frames if f[0] < self.cycles]
-                t_chunk = np.array([f[0] for f in frames], dtype=np.float64) * (period_us * 1e-6)
+                t_chunk = self.timing.extend(frames)
                 ch_data = {
                     ch: np.array([f[1][idx] for f in frames], dtype=np.float64)
                     for ch, idx in zip(self.channels, ch_indices)
                 }
-                if filt is not None and filt_buffer is not None:
+                if filt is not None and filt_buffer is not None and self.timing.valid:
                     filt_vals = {ch: filt.filter_chunk(ch, ch_data[ch]) for ch in self.channels}
                     filt_buffer.append_chunk(t_chunk, filt_vals)
                 buffer.append_chunk(t_chunk, ch_data)
@@ -314,7 +312,9 @@ class GetData(Base):
         self.plot_closed_by_user = False
 
         self._check_path()
-        self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
+        self.timing = None
+        period = round(self.ts * 1e6) / 1e6 if worker_method == self._acquisition_worker_arduino else self.ts
+        self.cycles = int(np.floor(self.session_duration / period)) + 1
 
         print("\n[PYDAQ] Running Data Acquisition...")
 
@@ -330,11 +330,12 @@ class GetData(Base):
             self._connect_plot_close(self._on_plot_close)
 
         def _on_plot(t_arr, d_map):
-            x_dict = {ch: t_arr for ch in self.channels}
+            x_dict = self.timing.columns(len(t_arr)) if self.timing else {ch: t_arr for ch in self.channels}
             y2_dict = None
             if filt_buffer is not None and filt_buffer.count > 0:
                 _, f_map = filt_buffer.snapshot()
-                y2_dict = f_map
+                if not self.timing or self.timing.valid:
+                    y2_dict = {ch: values[:len(t_arr)] for ch, values in f_map.items()}
             self._update_plot(
                 x_dict,
                 d_map,
@@ -363,12 +364,19 @@ class GetData(Base):
             self.acquisition_running = False
 
         self.time_var, self.data = buffer.to_dict_lists()
+        if self.timing:
+            self.time_var = self.timing.columns(buffer.count)
+            if has_filter and not self.timing.valid:
+                warnings.warn("Irregular Arduino data. Uniform filtering disabled for this recording.")
+                filt_buffer = None
         if filt_buffer is not None and filt_buffer.count > 0:
             _, self.data_filtered = filt_buffer.to_dict_lists()
 
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
             self._save_data(self.time_var, "time.dat")
+            if self.timing:
+                self.timing.save(self.path)
             self._save_data(self.data, "data.dat")
             if any(self.data_filtered.values()):
                 self._save_data(self.data_filtered, "data_filtered.dat")
