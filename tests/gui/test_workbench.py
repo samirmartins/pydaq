@@ -293,3 +293,13 @@ def test_live_selectors_do_not_follow_a_replacement_device(monkeypatch, qtbot, n
         assert ar.combo_serial.currentIndex() == -1
         assert ni.combo_device.currentIndex() == -1
         assert not ni.combo_ao.currentText()
+
+
+def test_sampling_ruler_tracks_requested_period_and_rejects_zero(desk):
+    desk.family.setCurrentIndex(1)
+    desk.form.Ts_in.setValue(0.01)
+    assert "100 ms" in desk.summary.text()
+    desk.form.Ts_in.setValue(0)
+    assert not desk.actions.isEnabled()
+    assert "period" in desk.status.text()
+    assert "100 ms" not in desk.summary.text()
