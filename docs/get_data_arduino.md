@@ -36,7 +36,7 @@ PydaqGui()
 After running this command, the graphical user interface opens. Select the **Arduino** option and navigate to the **Get Data** tab,
 to be able to define parameters and start to acquire data.
 
-![Get data arduino](img/get_data_arduino.png)
+![Get data Arduino — interface preview](img/get_data_arduino.png)
 
 The user is now able to select desired device, sample period and session duration. Also,
 the user will determine whether the data will be plotted or saved, as well as the path to
@@ -97,7 +97,7 @@ Data will also be saved as depicted below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_arduino.png" aria-label="Data acquisition with Arduino — recorded demonstration"><source src="/img/getdata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with Arduino — recorded demonstration. <a href="/img/getdata_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_arduino.png" aria-label="Data acquisition with Arduino — illustrative walkthrough"><source src="/img/getdata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with Arduino — illustrative walkthrough. <a href="/img/getdata_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
