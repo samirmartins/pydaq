@@ -5,8 +5,15 @@ import warnings
 import numpy as np
 import serial
 import serial.tools.list_ports
+from pydaq.utils.arduino_protocol import (
+    BinaryFrameParser,
+    encode_start_stream,
+    encode_stop,
+)
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
+from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
+from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
 import sysidentpy.metrics as metrics
 
 from pydaq.utils.signals import Signal
@@ -236,8 +243,11 @@ class GetModel(Base):
         self.cycles = None
 
     def _acquisition_worker_arduino(self, buffer, stop_event, signal_to_send, sent_data_bytes):
-        """Worker to send signal and acquire data with Arduino."""
+        """Worker to send PRBS signal and acquire hardware-timed binary data with Arduino v2."""
         st_worker = None
+        num_cycles_performed = 0
+        warned_checksum = False
+        pin_num = self.ao_channels[0].replace("D", "")
 
         try:
             self._open_serial()
@@ -247,53 +257,82 @@ class GetModel(Base):
                 warnings.warn("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
                 return
 
-            self.ser.write(b"0\n")
+            fs = 1.0 / self.ts
+            period_us = max(100, int(round(self.ts * 1e6)))
+            idx = int(self.channels[0].replace("A", ""))
+            frame_len = 8  # 1 channel binary frame
+            parser = BinaryFrameParser(
+                vref=self.ard_ai_max - self.ard_ai_min,
+                adc_max=(2**self.arduino_ai_bits) - 1,
+            )
+
+            self.ser.write(encode_stop())
             self.ser.reset_input_buffer()
-            _ = self.ser.readline()
+            self.ser.write(encode_start_stream(period_us, [idx]))
 
             st_worker = time.perf_counter()
-            num_cycles_performed = 0
+            u_arr = np.asarray(signal_to_send, dtype=np.float64)
+            duty_arr = np.asarray(sent_data_bytes, dtype=int)
+            last_duty = None
+            empty_reads = 0
 
-            pin_num = self.ao_channels[0].replace("D", "")
-            idx = int(self.channels[0].replace("A", ""))
-
-            for k in range(self.cycles):
+            while num_cycles_performed < self.cycles:
                 if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                val_to_send = sent_data_bytes[k]
-                msg = f"{pin_num}:{val_to_send}\n"
-                self.ser.write(msg.encode())
+                # Find next PRBS transition so duty changes happen at exact sample boundaries
+                cur_duty = int(duty_arr[num_cycles_performed])
+                if cur_duty != last_duty:
+                    self.ser.write(f"{pin_num}:{cur_duty}\n".encode())
+                    last_duty = cur_duty
 
-                self.ser.reset_input_buffer()
-                self.ser.readline()
+                run_end = num_cycles_performed + 1
+                while run_end < self.cycles and int(duty_arr[run_end]) == cur_duty:
+                    run_end += 1
 
-                try:
-                    raw = self.ser.readline()
-                    values = list(map(int, raw.decode("utf-8").strip().split(",")))
+                remaining = run_end - num_cycles_performed
+                chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                waiting = getattr(self.ser, "in_waiting", 0) or 0
+                want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
+                raw = self.ser.read(want_bytes)
+                if not raw:
+                    empty_reads += 1
+                    if empty_reads >= 5:
+                        warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
+                        break
+                    continue
+                empty_reads = 0
 
-                    if len(values) < 6:
-                        warnings.warn("[PYDAQ] Data parsing error: Incomplete universal frame received. Please ensure the correct PyDAQ firmware is running.")
-                    else:
-                        time_now = time.perf_counter() - st_worker
-                        sent_value = signal_to_send[k]
-                        value = values[idx] * self.ard_vpb
-                        buffer.append_sample(time_now, {"inp": sent_value, "out": value})
-                        num_cycles_performed += 1
+                frames = parser.feed(raw)
+                if parser.checksum_errors > 0 and not warned_checksum:
+                    warned_checksum = True
+                    warnings.warn(
+                        "[PYDAQ] Data parsing error: Corrupted binary frame received from Arduino (checksum mismatch)."
+                    )
 
-                except (ValueError, UnicodeDecodeError):
-                    warnings.warn(f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}")
+                if not frames:
+                    continue
 
-                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
-                if wait_time > 0:
-                    stop_event.sleep(wait_time)
-                else:
-                    warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+                if len(frames) > remaining:
+                    frames = frames[:remaining]
+
+                n_got = len(frames)
+                start = num_cycles_performed
+                end = start + n_got
+                t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
+                out_chunk = np.array([f[1][idx] for f in frames], dtype=np.float64)
+                buffer.append_chunk(t_chunk, {"inp": u_arr[start:end], "out": out_chunk})
+                num_cycles_performed = end
+
+                rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
+                if rem > 0:
+                    stop_event.sleep(rem)
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
         finally:
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
+                    self.ser.write(encode_stop())
                     stop_msg = f"{pin_num}:0\n"
                     self.ser.write(stop_msg.encode())
                 except Exception:
@@ -315,7 +354,7 @@ class GetModel(Base):
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
 
     def _acquisition_worker_nidaq(self, buffer, stop_event, signal_to_send):
-        """Worker to send signal and acquire data with NI-DAQ."""
+        """Worker to send PRBS signal and acquire hardware-timed data with NI-DAQ."""
         task_ao = None
         task_ai = None
         st_worker = None
@@ -331,31 +370,67 @@ class GetModel(Base):
             task_ao.ao_channels.add_ao_voltage_chan(ao_str, min_val=self.ao_min, max_val=self.ao_max)
             task_ai.ai_channels.add_ai_voltage_chan(ai_str, terminal_config=self.terminal)
 
-            task_ao.write(self.ao_min)
+            fs = 1.0 / self.ts
+            u_arr = np.asarray(signal_to_send, dtype=np.float64)[: self.cycles]
+            ai_hw = configure_ai_continuous(task_ai, fs=fs)
+            ao_hw = configure_ao_finite(task_ao, fs=fs, n_samples=self.cycles)
+
             st_worker = time.perf_counter()
 
-            for k in range(self.cycles):
-                if stop_event.is_set() or not self.acquisition_running:
-                    break
+            if ai_hw and ao_hw:
+                try:
+                    task_ao.triggers.start_trigger.cfg_dig_edge_start_trig(
+                        f"/{self.device}/ai/StartTrigger"
+                    )
+                except Exception:
+                    pass
+                task_ao.write(u_arr, auto_start=False)
+                task_ao.start()
+                task_ai.start()
 
-                sent_value = signal_to_send[k]
-                task_ao.write(sent_value)
-                read_value = task_ai.read()
+                while num_cycles_performed < self.cycles:
+                    if stop_event.is_set() or not self.acquisition_running:
+                        break
+                    remaining = self.cycles - num_cycles_performed
+                    chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                    arr = read_ai_chunk(task_ai, chunk_n, 1)
+                    n_got = arr.shape[1]
+                    start = num_cycles_performed
+                    end = start + n_got
+                    t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
+                    buffer.append_chunk(t_chunk, {"inp": u_arr[start:end], "out": arr[0]})
+                    num_cycles_performed = end
+                    rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
+                    if rem > 0:
+                        stop_event.sleep(rem)
+            else:
+                # USB-6008 / USB-6009 fallback: precise software-paced AO + AI
+                task_ao.write(self.ao_min)
+                for k in range(self.cycles):
+                    if stop_event.is_set() or not self.acquisition_running:
+                        break
 
-                time_now = time.perf_counter() - st_worker
-                buffer.append_sample(time_now, {"inp": sent_value, "out": read_value})
+                    sent_value = float(u_arr[k])
+                    task_ao.write(sent_value)
+                    read_value = task_ai.read()
 
-                num_cycles_performed += 1
-                wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
+                    time_now = time.perf_counter() - st_worker
+                    buffer.append_sample(time_now, {"inp": sent_value, "out": read_value})
 
-                if wait_time > 0:
-                    stop_event.sleep(wait_time)
-                else:
-                    warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+                    num_cycles_performed += 1
+                    target = st_worker + (k + 1) * self.ts
+                    if target > time.perf_counter():
+                        precise_sleep_until(target, stop_event=stop_event)
+                    else:
+                        warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
         except Exception as err:
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task_ao is not None:
+                try:
+                    task_ao.stop()
+                except Exception:
+                    pass
                 try:
                     task_ao.write(float(np.clip(0.0, self.ao_min, self.ao_max)))
                 except Exception:
@@ -365,6 +440,10 @@ class GetModel(Base):
                 except Exception:
                     pass
             if task_ai is not None:
+                try:
+                    task_ai.stop()
+                except Exception:
+                    pass
                 try:
                     task_ai.close()
                 except Exception:
