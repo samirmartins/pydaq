@@ -354,3 +354,29 @@ def test_cancel_prbs_does_not_apply_changes(desk, monkeypatch):
     monkeypatch.setattr(PRBSConfig_W, "exec", cancel)
     desk.form.open_sig_config()
     assert desk.form.signal_bits == before
+
+
+def test_error_details_are_selectable_and_not_the_close_button(qtbot):
+    from pydaq.guis.error_window_gui import Error_window
+
+    dialog = Error_window()
+    qtbot.addWidget(dialog)
+    message = "No device selected. " * 40
+    dialog.ui.confirm.setText(message)
+    dialog.show()
+    assert dialog.details.toPlainText() == message
+    assert dialog.dismiss.isVisible()
+    assert dialog.width() < 900
+    dialog.dismiss.click()
+    assert not dialog.isVisible()
+
+
+def test_model_equation_is_readable_and_scrollable(monkeypatch, qtbot):
+    from pydaq.guis import realtime_plot as plots
+
+    monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
+    win = plots.show_equation_window(["y"] * 40, ["<i>y</i>"] * 40)
+    qtbot.addWidget(win)
+    win.show()
+    assert isinstance(win.centralWidget(), QtWidgets.QScrollArea)
+    assert win.centralWidget().verticalScrollBar().maximum() > 0
