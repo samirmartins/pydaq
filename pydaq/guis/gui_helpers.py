@@ -1,4 +1,5 @@
 import os
+import warnings
 
 import numpy as np
 import serial.tools.list_ports
@@ -209,6 +210,37 @@ def apply_filter_config(widget, data):
     widget.type_irr = data["type_iir"]
     widget.rp = float(data["rp"])
     widget.rs = float(data["rs"])
+
+
+def design_filter(config, fs, *, preview=False):
+    """Use the same coefficients for the editor, Arduino and NI-DAQ."""
+    fir = config.filter == "FIR"
+    kind = config.type if fir else config.type_irr
+    order = config.orderfir if fir else config.orderiir
+    if preview and not 1 <= order <= (8192 if fir else 32):
+        raise ValueError("Order outside the interactive preview range.")
+    if kind in ("bandpass", "bandstop"):
+        cutoff = [config.fc1, config.fc2] if fir else [config.fc1_iir, config.fc2_iir]
+    else:
+        cutoff = config.cutofffir if fir else config.cutoffiir
+    wn = np.asarray(cutoff) / (0.5 * fs)
+    if fir:
+        windows = {"Blackman": "blackman", "Hamming": "hamming", "Hann": "hann",
+                   "Bartlett-Hann": "barthann", "Kaiser": ("kaiser", 5.0),
+                   "Gauss": ("gaussian", max(1.0, order / 6.0))}
+        if kind in ("highpass", "bandstop") and order % 2 == 0:
+            if not preview:
+                warnings.warn(f"[PYDAQ] FIR {kind} filter requires an odd order; "
+                              f"adjusting order from {order} to {order + 1}.")
+            order += 1
+        return signal.firwin(order, wn, window=windows.get(config.design, config.design), pass_zero=kind)
+    if config.design_iir == "Chebyshev Type I":
+        return signal.cheby1(order, config.rp, wn, btype=kind)
+    if config.design_iir == "Chebyshev Type II":
+        return signal.cheby2(order, config.rs, wn, btype=kind)
+    if config.design_iir == "Butterworth":
+        return signal.butter(order, wn, btype=kind)
+    return signal.ellip(order, config.rp, config.rs, wn, btype=kind)
 
 
 def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_obj=None):

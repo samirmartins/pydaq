@@ -6,15 +6,13 @@ from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QAction
 from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
 
-from scipy.signal import firwin
 
 from ..uis.ui_PyDAQ_get_data_NIDAQ_widget import Ui_NIDAQ_GetData_W
 from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 
 from ..get_data import GetData
 
-from scipy.signal import butter, firwin, cheby1, cheby2, ellip
-from .gui_helpers import GuiSignals, apply_filter_config, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
 
 class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def __init__(self, *args):
@@ -162,77 +160,11 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             try:
                 if not self.No_radio.isChecked():
                     fs = 1 / float(self.Ts_in.value())
+                    filter_coefs = design_filter(self, fs)
                     if self.filter == 'FIR':
-                    
-                        fc_fir = self.cutofffir
-                        numtaps_fir = self.orderfir
-                        window_fir = self.design
-                        type_fir = self.type
-                    
-                        if window_fir == 'Blackman':
-                            window_fir = 'blackman'
-                        
-                        elif window_fir == 'Hamming':
-                            window_fir = 'hamming'
-                    
-                        elif window_fir == 'Hann':
-                            window_fir = 'hann'
-                        
-                        elif window_fir == 'Bartlett-Hann':
-                            window_fir = 'barthann'
-                        
-                        elif window_fir == 'Kaiser':
-                            window_fir = ('kaiser', 5.0)
-                        
-                        elif window_fir == 'Gauss':
-                            window_fir = ('gaussian', max(1.0, numtaps_fir / 6.0))
-                        
-                        if type_fir in ['highpass', 'bandstop'] and numtaps_fir % 2 == 0:
-                            warnings.warn(
-                                f"[PYDAQ] FIR {type_fir} filter requires an odd order; "
-                                f"adjusting order from {numtaps_fir} to {numtaps_fir + 1}."
-                            )
-                            numtaps_fir += 1
-
-                        if type_fir == 'bandstop':
-                            fc1 = self.fc1
-                            fc2 = self.fc2
-                            self.fir_coeff = firwin(numtaps_fir, [fc1/(0.5*fs), fc2/(0.5*fs)], window=window_fir, pass_zero='bandstop')
-
-                        elif type_fir == 'bandpass':
-                            fc1 = self.fc1
-                            fc2 = self.fc2
-                            self.fir_coeff = firwin(numtaps_fir, [fc1/(0.5*fs), fc2/(0.5*fs)], window=window_fir, pass_zero='bandpass')
-
-                        else:
-                            self.fir_coeff = firwin(numtaps_fir, fc_fir/(0.5*fs), window=window_fir, pass_zero=type_fir)
-                        filter_coefs = self.fir_coeff
-                
-                    elif self.filter == 'IIR':
-                        # Create the project of IIR filter
-                        fc_iir = self.cutoffiir
-                        numtaps_iir = self.orderiir
-                        window_iir = self.design_iir
-                        type_iir = self.type_irr
-                        rp = self.rp 
-                        rs = self.rs
-                        if type_iir in ['bandpass', 'bandstop']:
-                            wn_iir = [self.fc1_iir / (0.5 * fs), self.fc2_iir / (0.5 * fs)]
-                        else:
-                            wn_iir = fc_iir / (0.5 * fs)
-                    
-                        if window_iir == 'Chebyshev Type I':
-                            self.b, self.a = cheby1(numtaps_iir, rp, wn_iir, btype=type_iir)
-                        
-                        elif window_iir == 'Chebyshev Type II':
-                            self.b, self.a = cheby2(numtaps_iir, rs, wn_iir, btype=type_iir)
-                        
-                        elif window_iir == 'Butterworth':
-                            self.b, self.a = butter(numtaps_iir, wn_iir, btype=type_iir)
-                        
-                        elif window_iir == 'Elliptic':
-                            self.b, self.a = ellip(numtaps_iir, rp, rs, wn_iir, btype=type_iir)
-                        filter_coefs = (self.b, self.a)
+                        self.fir_coeff = filter_coefs
+                    else:
+                        self.b, self.a = filter_coefs
             except ValueError as e:
                 warnings.warn(f"[PYDAQ] Invalid filter settings: {e}")
                 show_error(

@@ -6,7 +6,11 @@ from pydaq.utils.base import NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, Sy
 from PySide6.QtWidgets import QWidget
 
 
-from .gui_helpers import GuiSignals
+from types import SimpleNamespace
+from scipy.signal import freqz
+from PySide6.QtWidgets import QComboBox, QLineEdit, QVBoxLayout
+from .gui_helpers import GuiSignals, apply_filter_config, design_filter
+from .realtime_plot import RealtimePlotWidget
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QIcon
 
@@ -38,9 +42,45 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
                       "CUTOFF FREQUENCIES\n\nUse hertz. Both limits must be below half the sampling rate. "
                       "For a band, enter the lower cutoff first.", 900, 710)
         
-    # Function to send the variables to get data window
-    def send_data(self):
-        data = {
+    def enable_preview(self, period):
+        self.period = period
+        panel = QVBoxLayout()
+        self.layout().removeWidget(self.context)
+        self.context.setFixedWidth(310)
+        panel.addWidget(self.context, 1)
+        self.response = RealtimePlotWidget(parent=self)
+        self.response.add_panel("filter", ylabel="Gain", xlabel="Frequency (Hz)")
+        self.response.add_curve("filter", "gain", label="Magnitude")
+        self.response.setFixedSize(310, 260)
+        panel.addWidget(self.response)
+        self.layout().addLayout(panel, 1, 1)
+        for field in self.editor_scroll.findChildren(QLineEdit):
+            field.textChanged.connect(self.preview)
+        for combo in self.editor_scroll.findChildren(QComboBox):
+            combo.currentTextChanged.connect(self.preview)
+        self.preview()
+
+    def preview(self):
+        if self.period <= 0:
+            self.context.setText("Set a positive sample period to preview the filter.")
+            return
+        fs = 1 / self.period
+        config = SimpleNamespace()
+        try:
+            apply_filter_config(config, self.settings())
+            coeffs = design_filter(config, fs, preview=True)
+            b, a = (coeffs, 1) if config.filter == "FIR" else coeffs
+            x, gain = freqz(b, a, worN=512, fs=fs)
+        except (ValueError, OverflowError, FloatingPointError) as exc:
+            self.response.update_curve("gain", [], [])
+            self.context.setText(f"Check settings below {fs / 2:g} Hz.\n\n{exc}")
+            return
+        self.response.update_curve("gain", x, abs(gain))
+        size = f"{len(b)} taps" if config.filter == "FIR" else config.design_iir
+        self.context.setText(f"FILTER RESPONSE\n\n{config.filter}   /   {size}\n\nNyquist frequency   {fs / 2:g} Hz")
+
+    def settings(self):
+        return {
             "numtaps_fir": self.order_fir.text(),
             "Cutoff": self.cutoff_fir.text(),
             "design": self.design_box.currentText(),
@@ -59,7 +99,8 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
             'Fc2_iir': self.fc2_line_iir.text(),
         }
         
-        self.dataEntered.emit(data)
+    def send_data(self):
+        self.dataEntered.emit(self.settings())
         self.close()
 
     def check_filter(self, text):

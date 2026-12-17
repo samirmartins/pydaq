@@ -493,3 +493,28 @@ def test_firmware_progress_keeps_target_and_current_phase(desk, qtbot, monkeypat
     editor.upload_finished(False, "Test error")
     assert "Upload failed" in editor.context.text()
     assert editor.device_combo.isEnabled()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_filter_preview_uses_session_period_and_discards_invalid_curve(desk, board):
+    import numpy as np
+    from scipy.signal import butter, freqz
+
+    desk.family.setCurrentIndex(board)
+    f = desk.form
+    f.Ts_in.setValue(0.01)
+    f.yes_radio.click()
+    editor = f.filterWindow
+    editor.type_filter.setCurrentText("IIR")
+    editor.designbox_iir.setCurrentText("Butterworth")
+    editor.typebox_iir.setCurrentText("lowpass")
+    editor.cutoff_iir.setText("10")
+    curve = editor.response._curves["gain"]
+    x, y = curve.getData()
+    _, expected = freqz(*butter(2, 0.2), worN=x, fs=100)
+    np.testing.assert_allclose(y, abs(expected), atol=1e-10)
+    editor.cutoff_iir.setText("51")
+    assert curve.getData()[0] is None
+    assert "50 Hz" in editor.context.text()
+    editor.cancel_button.click()
+    assert f.filter is None
