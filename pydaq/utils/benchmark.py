@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 
 import numpy as np
 
+from pydaq.utils.timing import precise_sleep_until
+
 MARGIN = 1.5  # recommended control period over the 99th percentile of the round trip
 MAX_LATE = 0.01  # fraction of late cycles accepted at the recommended control period
 RATE_TOLERANCE = 0.05  # accepted difference between the measured and the requested stream rate
+# Control loops are timed by the computer: below this the operating system decides, not the board.
+MIN_CONTROL_PERIOD = 0.001
 
 
 def nice_period(seconds: float) -> float:
@@ -44,7 +49,7 @@ def summarize_round_trip(latencies) -> RoundTrip:
 
 def recommend_control_period(round_trip: RoundTrip) -> float:
     """Shortest period the computer can keep, with room for its slow cycles."""
-    return nice_period(round_trip.p99 * MARGIN)
+    return max(MIN_CONTROL_PERIOD, nice_period(round_trip.p99 * MARGIN))
 
 
 @dataclass(frozen=True)
@@ -86,3 +91,64 @@ def measured_rate(arrivals):
 
 def keeps_rate(measured, requested) -> bool:
     return measured is None or measured >= requested * (1 - RATE_TOLERANCE)
+
+
+def measure_round_trip(cycle, duration_s, stop_event, max_cycles=2000):
+    """Run ``cycle`` back to back and return how long each one took, or None if cancelled."""
+    latencies = []
+    end = time.perf_counter() + duration_s
+    while time.perf_counter() < end and len(latencies) < max_cycles:
+        if stop_event.is_set():
+            return None
+        t0 = time.perf_counter()
+        cycle()
+        latencies.append(time.perf_counter() - t0)
+    return None if stop_event.is_set() else np.asarray(latencies)
+
+
+def run_at_period(cycle, ts, duration_s, stop_event):
+    """Run ``cycle`` every ``ts`` seconds, as the control loops do, or return None if cancelled."""
+    starts, ends = [], []
+    t0 = time.perf_counter()
+    for k in range(max(10, round(duration_s / ts))):
+        if not precise_sleep_until(t0 + k * ts, stop_event=stop_event):
+            return None
+        start = time.perf_counter()
+        cycle()
+        starts.append(start - t0)
+        ends.append(time.perf_counter() - t0)
+    return None if stop_event.is_set() else evaluate_schedule(starts, ends, ts)
+
+
+@dataclass(frozen=True)
+class ControlResult:
+    round_trip: RoundTrip
+    checks: tuple  # PeriodCheck of each period tried, the last one decides
+
+    @property
+    def ts(self):
+        """Shortest period checked without late cycles, or None."""
+        return self.checks[-1].ts if self.checks and self.checks[-1].ok else None
+
+
+def benchmark_control(cycle, stop_event, probe_s=2.0, check_s=2.0, tries=3, max_cycles=2000):
+    """Measure the round trip of ``cycle``, then confirm the period it recommends.
+
+    A period with late cycles is replaced by the next 1, 2 or 5 x 10^n value, up to ``tries`` times.
+    Returns None if cancelled.
+    """
+    latencies = measure_round_trip(cycle, probe_s, stop_event, max_cycles)
+    if latencies is None:
+        return None
+    round_trip = summarize_round_trip(latencies)
+    ts = recommend_control_period(round_trip)
+    checks = []
+    for _ in range(tries):
+        check = run_at_period(cycle, ts, check_s, stop_event)
+        if check is None:
+            return None
+        checks.append(check)
+        if check.ok:
+            break
+        ts = nice_period(ts * 1.01)
+    return ControlResult(round_trip, tuple(checks))

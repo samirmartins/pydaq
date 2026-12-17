@@ -39,6 +39,10 @@ def test_recommended_period_leaves_room_over_the_slow_cycles():
     assert recommend_control_period(summarize_round_trip(latencies)) == 0.005
 
 
+def test_control_period_is_never_shorter_than_the_computer_can_time():
+    assert recommend_control_period(summarize_round_trip(np.full(100, 1e-5))) == 0.001
+
+
 def test_cycles_that_end_on_time_pass():
     starts = np.arange(100) * 0.01 + 0.0001
     check = evaluate_schedule(starts, starts + 0.002, ts=0.01)
