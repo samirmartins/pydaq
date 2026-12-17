@@ -70,8 +70,10 @@ def intercept(monkeypatch, board, kind, arduino, before):
 @pytest.mark.parametrize("plot_mode", ["no", "realtime"])
 @pytest.mark.parametrize("board", BOARDS)
 @pytest.mark.parametrize("kind", KINDS)
-def test_slow_hardware_is_reported(experiment, monkeypatch, arduino, clock, kind, board, plot_mode):
+def test_slow_hardware_is_reported(experiment, monkeypatch, arduino, nidaq, clock, kind, board, plot_mode):
     obj, run, count = experiment(kind, board, plot_mode)
+    if kind == "send":
+        nidaq.ao_hw_timed = False  # otherwise the only write happens before the signal starts
 
     def stall(*args):
         clock.now += 1.0  # ten sample periods
@@ -202,6 +204,42 @@ def test_nidaq_shutdown_writes_clamped_safe_value(tmp_path, nidaq, clock):
         model = GetModel(ao_min=ao_min, ao_max=5.0, ts=0.1, session_duration=0, save=False, plot_mode="no")
         model.get_model_nidaq()
         assert nidaq.written[-1] == pytest.approx(safe)
+
+
+def output_experiment(kind, **limits):
+    common = dict(ts=0.1, plot_mode="no")
+    if kind == "send":
+        return SendData(data=[[2.0, 3.0]] * 3, channels=["ao0", "ao1"], **common).send_data_nidaq
+    if kind == "step":
+        return StepResponse(ao_channels=["ao0", "ao1"], step_time=0.1, session_duration=0.4, save=False, **common).step_response_nidaq
+    model = GetModel(ao_min=-1, session_duration=3, start_save_time=0, save=False, degree=1, out_lag=1, inp_lag=1, **common)
+    return model.get_model_nidaq
+
+
+@pytest.mark.parametrize("hw_timed", [True, False])
+@pytest.mark.parametrize("kind", ["send", "step", "model"])
+def test_nidaq_outputs_return_to_zero(nidaq, clock, kind, hw_timed):
+    """A buffered task refuses a single sample, so the output would stay on after the experiment."""
+    nidaq.plant, nidaq.ao_hw_timed = Plant(0.9, 0.5, inputs=(0,)), hw_timed
+    output_experiment(kind)()
+    assert nidaq.ao_now and set(nidaq.ao_now.values()) == {0.0}
+    assert nidaq.closed == len(nidaq.tasks)
+
+
+@pytest.mark.parametrize("kind", ["send", "step", "model"])
+def test_failure_to_return_to_zero_is_reported(nidaq, clock, monkeypatch, kind):
+    nidaq.plant = Plant(0.9, 0.5, inputs=(0,))
+    real = fakes.FakeTask.write
+
+    def write(task, value, **kwargs):
+        if not np.any(value):
+            raise OSError("unplugged")
+        return real(task, value, **kwargs)
+
+    monkeypatch.setattr(fakes.FakeTask, "write", write)
+    with pytest.warns(UserWarning, match="may still be on.*unplugged"):
+        output_experiment(kind)()
+    assert nidaq.closed == len(nidaq.tasks)
 
 
 def test_fake_arduino_follows_the_firmware_commands(arduino):

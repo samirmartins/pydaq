@@ -124,7 +124,7 @@ def test_outputs_are_turned_off(step, arduino, nidaq, board):
         assert arduino.sent[-1] == "9:0" and not arduino.is_open
     else:
         run(obj, board)
-        assert nidaq.written[-1] == 0 and nidaq.closed == 2
+        assert nidaq.written[-1] == 0 and nidaq.closed == len(nidaq.tasks)
 
 
 def test_nidaq_usb6008_ai_buffered_ao_step_fallback(step, nidaq):

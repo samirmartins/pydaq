@@ -6,7 +6,7 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
-from pydaq.utils.nidaq_engine import configure_ao_finite
+from pydaq.utils.nidaq_engine import configure_ao_finite, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
 
@@ -131,6 +131,7 @@ class SendData(Base):
                 payload = arr.ravel() if n_channels == 1 else arr.T
                 task.write(payload, auto_start=False)
                 task.start()
+                st_worker = time.perf_counter()  # the waveform only starts now
 
                 while num_cycles_performed < cycles:
                     if stop_event.is_set() or not self.sending_running:
@@ -186,22 +187,7 @@ class SendData(Base):
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task is not None:
-                try:
-                    task.stop()
-                except Exception:
-                    pass
-                try:
-                    safe_val = float(np.clip(0.0, float(self.ao_min), float(self.ao_max)))
-                    if len(self.channels) == 1:
-                        task.write(safe_val)
-                    else:
-                        task.write([safe_val] * len(self.channels))
-                except Exception:
-                    pass
-                try:
-                    task.close()
-                except Exception:
-                    pass
+                release_ao(task, [f"{self.device}/{ch}" for ch in self.channels], self.ao_min, self.ao_max)
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:

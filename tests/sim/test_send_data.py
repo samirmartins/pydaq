@@ -77,9 +77,9 @@ def test_busy_port(send, arduino):
 def test_nidaq_writes_the_signal(send, nidaq, mode):
     obj = send([1, 2.5, 4], channels=["ao0"], plot_mode=mode)
     obj.send_data_nidaq()
-    assert nidaq.tasks[-1].timing.configured is True
+    assert nidaq.tasks[0].timing.configured is True
     np.testing.assert_allclose(nidaq.written[0], [1.0, 2.5, 4.0])
-    assert nidaq.written[-1] == 0.0 and nidaq.closed == 1
+    assert nidaq.written[-1] == 0.0 and nidaq.closed == len(nidaq.tasks)
     assert obj.sent_data_history["ao0"] == [1.0, 2.5, 4.0]
 
 
@@ -89,8 +89,8 @@ def test_nidaq_usb6008_fallback_software_paced(send, nidaq):
     obj = send([1, 2.5, 4], channels=["ao0"], plot_mode="no")
     with pytest.warns(UserWarning, match="USB-6008|software-paced"):
         obj.send_data_nidaq()
-    assert nidaq.tasks[-1].timing.configured is False
-    assert nidaq.written == [1, 2.5, 4, 0] and nidaq.closed == 1
+    assert nidaq.tasks[0].timing.configured is False
+    assert nidaq.written == [1, 2.5, 4, 0] and nidaq.closed == len(nidaq.tasks)
     assert obj.sent_data_history["ao0"] == [1.0, 2.5, 4.0]
 
 
@@ -149,3 +149,20 @@ def test_arduino_serial_error_clears_sending_running(send, arduino):
     with pytest.warns(UserWarning, match="Hardware error"):
         obj.send_data_arduino()
     assert obj.sending_running is False
+
+
+def test_nidaq_plays_the_whole_signal_before_stopping(send, nidaq, monkeypatch, clock):
+    """Preparing the board takes time, and that time must not be taken from the last samples."""
+    import fakes
+
+    moments = {}
+
+    def start(task):
+        clock.now += 0.25  # two and a half sample periods
+        moments["start"] = clock.now
+
+    monkeypatch.setattr(fakes.FakeTask, "start", start)
+    monkeypatch.setattr(fakes.FakeTask, "stop", lambda task: moments.setdefault("stop", clock.now))
+    obj = send([1, 2, 3, 4], channels=["ao0"], plot_mode="no")
+    obj.send_data_nidaq()
+    assert moments["stop"] - moments["start"] >= 0.4 - 1e-9
