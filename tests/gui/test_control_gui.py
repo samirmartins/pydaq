@@ -281,18 +281,20 @@ def test_lqr_nidaq_without_driver(lqr, no_driver, qtbot, errors):
     assert not raised and "NI-DAQmx" in errors[0]
 
 
-def test_pid_and_lqr_arduino_use_port_device(pid, lqr, equal_boards, arduino, clock):
-    """PID and LQR must open the device of the selected item, not port.name (B43)."""
-    pid_widget = pid("arduino")
-    lqr_widget = lqr("arduino")
-    pid_widget.comboBox_arduino.setCurrentIndex(1)
-    lqr_widget.device_combo.setCurrentIndex(1)
+# Keep the LQR fixture's virtual clock out of the real-time PID plot thread.
+def test_pid_arduino_uses_port_device(pid, equal_boards):
+    widget = pid("arduino")
+    widget.comboBox_arduino.setCurrentIndex(1)
     equal_boards.insert(0, equal_boards[0])  # another board plugged in after the scan
+    widget.pushButton_start.clicked.emit()
+    assert widget.com_port == "/dev/ttyACM2"
 
-    pid_widget.pushButton_start.clicked.emit()
-    assert pid_widget.com_port == "/dev/ttyACM2"
 
-    start(lqr_widget)
+def test_lqr_arduino_uses_port_device(lqr, equal_boards, arduino):
+    widget = lqr("arduino")
+    widget.device_combo.setCurrentIndex(1)
+    equal_boards.insert(0, equal_boards[0])
+    start(widget)
     assert arduino.port == "/dev/ttyACM2"
 
 
