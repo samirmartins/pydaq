@@ -7,7 +7,7 @@ import numpy as np
 import scipy.signal as signal
 import ast
 
-from pydaq.utils.arduino_protocol import BinaryFrameParser, encode_poll, poll
+from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.base import Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_engine import SingleSampleIO
 
@@ -614,7 +614,7 @@ class DataDrivenControl(Base):
             self.control_running = False
             return False
 
-        self._parser = BinaryFrameParser(
+        self._parser = self._board_time(self.channels[:1],
             vref=self.ard_ao_max - self.ard_ao_min,
             adc_max=(2**self.arduino_ai_bits) - 1,
         )
@@ -625,14 +625,15 @@ class DataDrivenControl(Base):
 
     def update_plot_arduino(self):
         """
-        Read Arduino data via v2 binary poll, compute one data-driven control sample,
+        Read Arduino data via timed binary poll, compute one data-driven control sample,
         send PWM, and return values for plotting.
         """
         if not hasattr(self, "ser") or not self.ser.is_open:
             return (0.0, 0.0, self.setpoint, 0.0)
 
         idx = int(self.channels[0].replace("A", ""))
-        raw, frames = poll(self.ser, self._parser, encode_poll([idx]), 8)
+        raw, frames = poll(self.ser, self._parser, encode_poll([idx]))
+        self.measurement_time = self.timing.extend(frames)[0] if frames else None
         if frames:
             self.feedback_value = frames[-1][1][idx]
         else:
@@ -653,7 +654,7 @@ class DataDrivenControl(Base):
         duty = int((self.control / self.ard_ao_max) * 255)
 
         pin_num = self.ao_channels[0].replace("D", "")
-        msg = f"{pin_num}:{duty}\n"
+        msg = f"W:{pin_num}:{duty}\n"
 
         self.ser.write(msg.encode())
 

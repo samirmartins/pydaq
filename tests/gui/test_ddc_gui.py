@@ -219,6 +219,7 @@ def wait_thread(qtbot, thread):
 
 @pytest.fixture
 def dialog(qtbot, arduino, clock, tmp_path):
+    arduino._stream_period_us = 10000
     arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=2)
     window = ArduinoDialog()
     qtbot.addWidget(window)
@@ -255,6 +256,7 @@ def test_estimated_rho_is_shown(dialog, qtbot):
 
 @pytest.mark.parametrize("simulate", [True, False], ids=["simulated", "hardware"])
 def test_complete_cycle(dialog, qtbot, errors, arduino, tmp_path, simulate):
+    arduino.jitter = {1: 8}
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, simulate)
     dialog.check_save.setChecked(True)
     result = finish(dialog, qtbot)
@@ -265,6 +267,8 @@ def test_complete_cycle(dialog, qtbot, errors, arduino, tmp_path, simulate):
     assert len(np.loadtxt(tmp_path / "control_action.dat")) == 101
     assert bool(arduino.sent) is not simulate
     if not simulate:
+        assert np.loadtxt(tmp_path / "collection_time.dat")[1] == .010008
+        assert np.loadtxt(tmp_path / "control_time.dat")[0] == 0
         assert arduino.sent[-1] == "9:0" and not arduino.is_open
     dialog._draw()
 
