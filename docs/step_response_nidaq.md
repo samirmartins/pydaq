@@ -1,10 +1,10 @@
 ---
-title: Step response with NI-DAQ
+title: Step Response with NI-DAQ
 description: Configure a step input and acquire a measured response using NI-DAQ channels
   and the PYDAQ interface.
 ---
 
-# Step response with NI-DAQ boards
+# Step Response with NI-DAQ boards
 
 **Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
 
@@ -22,15 +22,15 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-Select **Step response** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
+Select **Step Response** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
-![Step response NI-DAQ — interface preview](img/step_response_nidaq_gui.png)
+![Step Response NI-DAQ — interface preview](img/step_response_nidaq_gui.png)
 
 - **Signal routing**: input and output channels, terminal configuration, step time, initial and final voltage, and **Estimate PID parameters** (P, PI or PID).
 - **Sampling**: sample period and session duration.
 - **Output**: plot option and the folder for saved data.
 
-A preview below the form draws the requested step. Select **Step response** in the footer to start.
+A preview below the form draws the requested step. Select **Step Response** in the footer to start.
 
 **NOTE 2:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if **Estimate PID parameters** is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
 
@@ -79,11 +79,11 @@ s.step_response_nidaq()
 
 If you choose to plot you can see the data sent on screen, as shown below:
 
-![Step response nidaq](img/step_response_nidaq.png)
+![Step Response nidaq](img/step_response_nidaq.png)
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/step_response_nidaq.png" aria-label="Step response with NI-DAQ — illustrative walkthrough"><source src="/img/stepresponse_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step response with NI-DAQ — illustrative walkthrough. <a href="/img/stepresponse_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/step_response_nidaq.png" aria-label="Step Response with NI-DAQ — illustrative walkthrough"><source src="/img/stepresponse_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step Response with NI-DAQ — illustrative walkthrough. <a href="/img/stepresponse_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

@@ -21,7 +21,7 @@ All notebooks in `simulation/` run out of the box on any Python environment with
 
 ## Hardware Experiments (Arduino & NI-DAQ)
 
-> **Arduino users:** Flash [arduino_code.ino](../pydaq/arduino_code/arduino_code.ino) first (or use **Tools → Board setup** inside `PydaqGui`). Never use `D0` or `D1` (reserved for UART); PWM pins on Arduino Uno are `D3`, `D5`, `D6`, `D9`, `D10`, and `D11`.
+> **Arduino users:** Flash [arduino_code.ino](../pydaq/arduino_code/arduino_code.ino) first (or use **Tools → Hardware Setup** inside `PydaqGui`). Never use `D0` or `D1` (reserved for UART); PWM pins on Arduino Uno are `D3`, `D5`, `D6`, `D9`, `D10`, and `D11`.
 
 | Topic | Level | Arduino | NI-DAQ |
 | --- | --- | --- | --- |

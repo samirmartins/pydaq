@@ -14,8 +14,8 @@ Quick reference for common PYDAQ errors and how to fix them.
 
 | Error Reference | GUI Message | Terminal Message | Module | How to Fix |
 |----------------|------------|-----------------|--------|------------|
-| Empty Save Path | Missing configuration: Please ensure device, channels, and save path are properly defined. | [PYDAQ] Missing configuration: Empty save path. | All (except Send Data) | Define a valid save path before running. |
-| Empty Data Path | Missing configuration: Please ensure device, channels, and save path are properly defined. | [PYDAQ] Missing configuration: Empty data path. | Send Data | Provide a valid data file path. |
+| Empty Save Path | Missing configuration: Please ensure device, channels, and save path are properly defined. | [PYDAQ] Missing configuration: Empty save path. | All (except Signal Generation) | Define a valid save path before running. |
+| Empty Data Path | Missing configuration: Please ensure device, channels, and save path are properly defined. | [PYDAQ] Missing configuration: Empty data path. | Signal Generation | Provide a valid data file path. |
 | Invalid COM Port | Missing configuration: Please ensure device, channels, and save path are properly defined. | [PYDAQ] Missing configuration: No valid COM port selected. | ALL Arduino | Select the correct COM port and ensure the device is connected. |
 
 ---
@@ -24,9 +24,9 @@ Quick reference for common PYDAQ errors and how to fix them.
 
 | Error Reference | GUI Message | Terminal Message | Module | How to Fix |
 |----------------|------------|-----------------|--------|------------|
-| Channel Not Defined | Dimension mismatch: Number of selected channels incorrect. | [PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined. | Get Model | Select at least one input and output channel. |
+| Channel Not Defined | Dimension mismatch: Number of selected channels incorrect. | [PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined. | System Identification | Select at least one input and output channel. |
 | Invalid Channel Format | Dimension mismatch: Number of selected channels incorrect. | [PYDAQ] Dimension mismatch: Invalid channel format selected. | PID Control | Ensure the channel format follows the device standard. |
-| Channel Dimension Mismatch | Dimension mismatch: Number of selected channels incorrect. | [PYDAQ] Dimension mismatch: The number of selected channels does not match the data structure. | Send Data | Ensure selected AI and AO channels match data dimensions. |
+| Channel Dimension Mismatch | Dimension mismatch: Number of selected channels incorrect. | [PYDAQ] Dimension mismatch: The number of selected channels does not match the data structure. | Signal Generation | Ensure selected AI and AO channels match data dimensions. |
 | PID Tuning Mismatch | Dimension mismatch: Number of selected channels incorrect. | [PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI channel and 1 AO channel (SISO). | Step Response | Select exactly one AI and one AO channel when "Calculate PID" is enabled. |
 | LQR Matrix Dimension Mismatch | Dimension mismatch: Number of selected channels or matrix dimensions are incorrect. | [PYDAQ] Dimension mismatch: Matrix A must be {n_states}x{n_states} / Matrix B must be {n_states}x{n_inputs}. | LQR Control | Verify A and B matrices dimensions follow state-space rules for the selected AI/AO channels. |
 | LQR Reference Dimension Mismatch | Dimension mismatch: Number of selected channels or matrix dimensions are incorrect. | [PYDAQ] Dimension mismatch: Reference X_ref must have {n_states} columns / U_eq must have {n_inputs} columns. | LQR Control | Ensure reference state and input vectors match the dimensions of matrices A and B. |
@@ -46,12 +46,12 @@ Quick reference for common PYDAQ errors and how to fix them.
 
 | Error Reference | GUI Message | Terminal Message | Module | How to Fix |
 |----------------|------------|-----------------|--------|------------|
-| Firmware Not Detected | Firmware not detected on this board. Open Tools > Board setup to upload the firmware. | [PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Board setup... | ALL Arduino | Upload the firmware via **Tools → Board setup** with Arduino selected. |
-| Lost Samples | — | [PYDAQ] {n} Arduino frame(s) dropped during acquisition. Consider increasing ts. | Get Data, Step Response, Get Model | The board or the cable cannot keep the sample period. Increase it; `time.dat` is still correct. |
-| Late Output | — | [PYDAQ] The Arduino received an output change too late, so the saved input may be shifted in time. Consider increasing ts. | Step Response, Get Model (Arduino) | Increase the sample period and repeat the experiment. |
-| Invalid Frame | — | [PYDAQ] Invalid frame from Arduino: {frame}. Keeping the last valid reading. | PID, Data-Driven Control | One reading was lost. If it repeats, check the cable or increase the sample period. |
-| Output May Still Be On | — | [PYDAQ] Hardware error: could not set {channels} to 0 V, so the output may still be on. | Send Data, Step Response, Get Model (NI-DAQ) | Disconnect the load and check the device before the next experiment. |
-| Unsynchronized Start | — | [PYDAQ] The input and the output are not synchronized. | Step Response, Get Model (NI-DAQ) | The device does not share the start trigger, so the recorded input may be shifted in time. |
+| Firmware Not Detected | Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware. | [PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup... | ALL Arduino | Upload the firmware via **Tools → Hardware Setup** with Arduino selected. |
+| Lost Samples | — | [PYDAQ] {n} Arduino frame(s) dropped during acquisition. Consider increasing ts. | Data Acquisition, Step Response, System Identification | The board or the cable cannot keep the sample period. Increase it; `time.dat` is still correct. |
+| Late Output | — | [PYDAQ] The Arduino received an output change too late, so the saved input may be shifted in time. Consider increasing ts. | Step Response, System Identification (Arduino) | Increase the sample period and repeat the experiment. |
+| Invalid Frame | — | [PYDAQ] Invalid frame from Arduino: {frame}. Keeping the last valid reading. | PID Control, Data-Driven Control | One reading was lost. If it repeats, check the cable or increase the sample period. |
+| Output May Still Be On | — | [PYDAQ] Hardware error: could not set {channels} to 0 V, so the output may still be on. | Signal Generation, Step Response, System Identification (NI-DAQ) | Disconnect the load and check the device before the next experiment. |
+| Unsynchronized Start | — | [PYDAQ] The input and the output are not synchronized. | Step Response, System Identification (NI-DAQ) | The device does not share the start trigger, so the recorded input may be shifted in time. |
 | NI-DAQmx Driver Missing | NI-DAQmx drivers not found. | [PYDAQ] NI-DAQmx drivers not found. Cannot start hardware acquisition. | ALL NI-DAQ | Install NI-DAQmx drivers (NI-MAX). |
 
 ---
@@ -61,7 +61,7 @@ Quick reference for common PYDAQ errors and how to fix them.
 | Error Reference | GUI Message | Terminal Message | Module | How to Fix |
 |----------------|------------|-----------------|--------|------------|
 | Trajectory File Mismatch | Trajectory File Mismatch: Session duration must match the uploaded trajectory file. | [PYDAQ] Trajectory File Mismatch: Session duration must be exactly {expected}s to match the uploaded trajectory file. | LQR Control | Ensure the GUI session duration matches the (number of rows * sample period) of the uploaded file. |
-| Invalid File Format | Missing configuration: Unsupported file format. | [PYDAQ] Missing configuration: Unsupported file format. | Send Data | Use a supported format (e.g., CSV). |
+| Invalid File Format | Missing configuration: Unsupported file format. | [PYDAQ] Missing configuration: Unsupported file format. | Signal Generation | Use a supported format (e.g., CSV). |
 
 ---
 

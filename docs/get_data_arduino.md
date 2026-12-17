@@ -1,5 +1,5 @@
 ---
-title: Data acquisition with Arduino
+title: Data Acquisition with Arduino
 description: Configure Arduino analog channels, sample period and session duration
   to acquire, plot and save measurements.
 ---
@@ -33,9 +33,9 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-PYDAQ opens on **Get data**. Choose **Arduino** in the device family list at the top and select the serial port (use **Refresh** if it is missing).
+PYDAQ opens on **Data Acquisition**. Choose **Arduino** in the device family list at the top and select the serial port (use **Refresh** if it is missing).
 
-![Get data Arduino — interface preview](img/get_data_arduino.png)
+![Data Acquisition Arduino — interface preview](img/get_data_arduino.png)
 
 - **Analog inputs**: channels to read (`A0` to `A5`).
 - **Sampling**: sample period, session duration and the optional **Digital filter**.
@@ -98,7 +98,7 @@ Data will also be saved as depicted below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_arduino.png" aria-label="Data acquisition with Arduino — illustrative walkthrough"><source src="/img/getdata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with Arduino — illustrative walkthrough. <a href="/img/getdata_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_arduino.png" aria-label="Data Acquisition with Arduino — illustrative walkthrough"><source src="/img/getdata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data Acquisition with Arduino — illustrative walkthrough. <a href="/img/getdata_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

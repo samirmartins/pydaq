@@ -1,5 +1,5 @@
 ---
-title: Data acquisition with NI-DAQ
+title: Data Acquisition with NI-DAQ
 description: Select NI-DAQ input channels and terminal configuration to acquire, visualize
   and save experimental data.
 ---
@@ -22,9 +22,9 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-PYDAQ opens on **Get data**. Choose **NI-DAQ** in the device family list at the top and select the device (use **Refresh** if it is missing).
+PYDAQ opens on **Data Acquisition**. Choose **NI-DAQ** in the device family list at the top and select the device (use **Refresh** if it is missing).
 
-![Get data NI-DAQ — interface preview](img/get_data_nidaq.png)
+![Data Acquisition NI-DAQ — interface preview](img/get_data_nidaq.png)
 
 - **Analog inputs**: channels and terminal configuration (Differential, RSE or NRSE).
 - **Sampling**: sample period, session duration and the optional **Digital filter**.
@@ -89,7 +89,7 @@ Data will also be saved as depicted as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_nidaq.png" aria-label="Data acquisition with NI-DAQ — illustrative walkthrough"><source src="/img/getdata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data acquisition with NI-DAQ — illustrative walkthrough. <a href="/img/getdata_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_nidaq.png" aria-label="Data Acquisition with NI-DAQ — illustrative walkthrough"><source src="/img/getdata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data Acquisition with NI-DAQ — illustrative walkthrough. <a href="/img/getdata_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

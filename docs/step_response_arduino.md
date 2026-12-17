@@ -1,10 +1,10 @@
 ---
-title: Step response with Arduino
+title: Step Response with Arduino
 description: Run an Arduino step-response experiment, inspect the measured output
   and save the discrete-time data.
 ---
 
-# Step response with Arduino boards
+# Step Response with Arduino boards
 
 **Before you start:** [Configure Arduino](getting_started/arduino.md). Physical acquisition or output requires a connected device.
 
@@ -27,15 +27,15 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-Select **Step response** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
+Select **Step Response** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![Step response Arduino — interface preview](img/step_response_arduino_gui.png)
+![Step Response Arduino — interface preview](img/step_response_arduino_gui.png)
 
 - **Signal routing**: input channels, output pins, step time and **Estimate PID parameters** (P, PI or PID).
 - **Sampling**: sample period and session duration.
 - **Output**: plot option and the folder for saved data.
 
-A preview below the form draws the requested 0 to 5 V step. Select **Step response** in the footer to start.
+A preview below the form draws the requested 0 to 5 V step. Select **Step Response** in the footer to start.
 
 **NOTE 4:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if **Estimate PID parameters** is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
 
@@ -81,11 +81,11 @@ s.step_response_arduino()
 
 If you choose to plot you can see the data sent on screen, as shown below:
 
-![Step response arduino](img/step_response_arduino.png)
+![Step Response arduino](img/step_response_arduino.png)
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/step_response_arduino.png" aria-label="Step response with Arduino — illustrative walkthrough"><source src="/img/stepresponse_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step response with Arduino — illustrative walkthrough. <a href="/img/stepresponse_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/step_response_arduino.png" aria-label="Step Response with Arduino — illustrative walkthrough"><source src="/img/stepresponse_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step Response with Arduino — illustrative walkthrough. <a href="/img/stepresponse_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

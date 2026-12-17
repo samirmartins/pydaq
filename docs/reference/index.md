@@ -22,9 +22,9 @@ The `device` and `terminal` arguments identify the NI device and terminal mode; 
 
 ## Technical guides
 
-- [Acquisition](../get_data_arduino.md) · [NI-DAQ](../get_data_nidaq.md)
-- [Signal generation](../send_data_arduino.md) · [NI-DAQ](../send_data_nidaq.md)
-- [Step response](../step_response_arduino.md) · [NI-DAQ](../step_response_nidaq.md)
-- [Identification](../get_model_arduino.md) · [NI-DAQ](../get_model_nidaq.md)
-- [PID](../pid_control_arduino.md) · [LQR](../lqr_control_arduino.md) · [Data-driven control](../data_driven_control_arduino.md)
-- [Sampling and benchmarking](../benchmarking.md) · [Firmware](../arduino_firmware.md) · [Errors](../error_dictionary.md)
+- [Data Acquisition](../get_data_arduino.md) · [NI-DAQ](../get_data_nidaq.md)
+- [Signal Generation](../send_data_arduino.md) · [NI-DAQ](../send_data_nidaq.md)
+- [Step Response](../step_response_arduino.md) · [NI-DAQ](../step_response_nidaq.md)
+- [System Identification](../get_model_arduino.md) · [NI-DAQ](../get_model_nidaq.md)
+- [PID Control](../pid_control_arduino.md) · [LQR Control](../lqr_control_arduino.md) · [Data-Driven Control](../data_driven_control_arduino.md)
+- [Performance Benchmark](../benchmarking.md) · [Firmware](../arduino_firmware.md) · [Errors](../error_dictionary.md)

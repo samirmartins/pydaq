@@ -1,17 +1,17 @@
 ---
-title: System identification with Arduino
+title: System Identification with Arduino
 description: Use PRBS excitation and SysIdentPy to estimate and validate dynamic models
   from Arduino experimental data.
 ---
 
-# Model Acquisition with Arduino
+# System Identification with Arduino { #model-acquisition-with-arduino }
 
 **Before you start:** [Configure Arduino](getting_started/arduino.md). Physical acquisition or output requires a connected device.
 
 **NOTE 1**: before using PYDAQ with an Arduino board, make sure the board is recognized by your operating system as a USB/serial device. If the COM port does not appear in PYDAQ, install the required USB driver for your board, such as the Arduino IDE drivers or the CH340/CH341 driver for compatible boards, and reconnect the device.
 
 **NOTE 2**: to acquire/send data with an Arduino board, the unified firmware provided here (located
-at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. This firmware handles communication via serial. To maintain theoretical rigor in System Identification, the Get Model module operates strictly as a Single-Input Single-Output (SISO) system. Therefore, you must select exactly one analog input channel (e.g., A0) and one digital PWM output channel (e.g., D3).
+at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. This firmware handles communication via serial. To maintain theoretical rigor in System Identification, the System Identification module operates strictly as a Single-Input Single-Output (SISO) system. Therefore, you must select exactly one analog input channel (e.g., A0) and one digital PWM output channel (e.g., D3).
 
 **NOTE 3:** PYDAQ is programmed to use 10 bits as an ADC resolution, and 0 V and 5 V as the input range.
 To change this, the user can alter the following variables:
@@ -22,7 +22,7 @@ self.ard_ai_max = 5
 self.ard_ai_min = 0
 ```
 
-## Obtaining the model using Graphical User Interface (GUI)
+## System Identification using Graphical User Interface (GUI) { #obtaining-the-model-using-graphical-user-interface-gui }
 
 Using the GUI to estimate a model requires only two lines of code:
 
@@ -31,9 +31,9 @@ from pydaq.pydaq_global import PydaqGui
 
 PydaqGui()
 ```
-Select **Get model** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
+Select **System Identification** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![Get model Arduino — interface preview](img/get_model_arduino.jpg)
+![System Identification Arduino — interface preview](img/get_model_arduino.jpg)
 
 ## Parameters
 
@@ -51,9 +51,9 @@ For more information: [Nonlinear System Identification: Theory and Practice with
 ### Advanced Settings
 The library used for obtaining mathematical models is [SysIdentPy](https://sysidentpy.org). It is a Python module for System Identification using NARMAX models, built on top of NumPy and distributed under the 3-Clause BSD license. **Advanced settings** sets its model order, estimator and validation split. Read more about this in the [SysIdentPy documentation](https://sysidentpy.org/).
 
-Select **Get model** in the footer to collect data and estimate the model.
+Select **System Identification** in the footer to collect data and estimate the model.
 
-## Run Get model from the command line
+## Run System Identification from the command line { #run-get-model-from-the-command-line }
 ```python
 # Importing PYDAQ
 from pydaq.get_model import GetModel
@@ -113,7 +113,7 @@ g.get_model_arduino()
 
 If the user chooses to plot, this screen will appear:
 
-![Get model signal](img/get_model_signal.jpg)
+![System Identification signal](img/get_model_signal.jpg)
 
 At the end of the session, PYDAQ shows the validation results and the model equation.
 
@@ -121,7 +121,7 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System identification with Arduino — illustrative walkthrough"><source src="/img/getmodel_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System identification with Arduino — illustrative walkthrough. <a href="/img/getmodel_arduino_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System Identification with Arduino — illustrative walkthrough"><source src="/img/getmodel_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System Identification with Arduino — illustrative walkthrough. <a href="/img/getmodel_arduino_gif.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
