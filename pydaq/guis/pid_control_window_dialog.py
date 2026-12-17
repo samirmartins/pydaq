@@ -4,6 +4,7 @@ import time
 import threading
 from pydaq.utils.base import get_default_desktop_path, Base
 from pydaq.utils.streaming import GrowableChannelBuffer, StopEvent
+from pydaq.utils.timing import precise_sleep_until
 from PySide6.QtWidgets import QDialog, QSizePolicy
 from PySide6.QtGui import *
 from PySide6.QtCore import *
@@ -289,9 +290,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 )
 
                 target_time = st_worker + (self.k + 1) * self.ts
-                wait_time = target_time - time.perf_counter()
-                if wait_time > 0:
-                    self._stop_event.sleep(wait_time)
+                if target_time > time.perf_counter():
+                    precise_sleep_until(target_time, stop_event=self._stop_event)
                 else:
                     warnings.warn(
                         "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
