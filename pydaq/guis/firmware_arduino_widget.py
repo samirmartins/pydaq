@@ -224,11 +224,17 @@ class FirmwareCheckWorker(QThread):
         self.message = "Firmware not detected. Check the model before uploading."
 
     def run(self):
-        from pydaq.utils.arduino_protocol import BAUD_RATE_V2, verify_firmware_v2
+        from pydaq.utils.arduino_protocol import BAUD_RATE_V2, verify_firmware_v2, negotiate_timing
 
         try:
             with closing(serial.Serial(self.port, BAUD_RATE_V2, timeout=1, write_timeout=1)) as connection:
                 ready = verify_firmware_v2(connection)
+                if ready:
+                    try:
+                        negotiate_timing(connection, [0])
+                    except RuntimeError as exc:
+                        self.message = str(exc)
+                        return
         except OSError as exc:
             self.message = f"Cannot communicate. Close other serial tools and retry.\n\n{exc}"
             return

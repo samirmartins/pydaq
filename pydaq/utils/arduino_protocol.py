@@ -440,3 +440,16 @@ class MeasurementParser:
             frames.append(Measurement(seq, volts, tuple(self.elapsed + times[c] for c in self.channels),
                                       self.event, self.event_time))
         return frames
+
+
+def negotiate_timing(ser, channels, **scale):
+    """After the legacy presence check, require an echoed fresh session nonce."""
+    import secrets
+    session = secrets.randbits(32)
+    ser.write(f"T:{session}\n".encode())
+    reply = ser.readline().strip().split(b",")
+    if len(reply) != 3 or reply[:2] != [b"PYDAQ3", str(session).encode()]:
+        raise RuntimeError("PYDAQ3 required for measured time. Upload firmware in Tools > Hardware Setup.")
+    parser = MeasurementParser(session, channels, **scale)
+    parser.board = reply[2].decode("ascii")
+    return parser

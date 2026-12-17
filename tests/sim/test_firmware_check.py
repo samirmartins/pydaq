@@ -370,3 +370,12 @@ def test_firmware_accepts_a_command_for_every_pin():
     longest = "P:63|" + ",".join(f"{pin}:255" for pin in range(2, 14))
     size = int(re.search(r"CMD_BUF_SIZE = (\d+)", _sketch()).group(1))
     assert len(longest) < size <= 255  # the length is kept in a uint8_t
+
+
+def test_old_board_cannot_supply_measurement_time(arduino):
+    from pydaq.utils.arduino_protocol import negotiate_timing, verify_firmware_v2
+    arduino.timing_supported = False
+    assert verify_firmware_v2(arduino)
+    with pytest.raises(RuntimeError, match="PYDAQ3"):
+        negotiate_timing(arduino, [0])
+    assert not any(m.startswith("S:") for m in arduino.sent)
