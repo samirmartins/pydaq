@@ -25,7 +25,7 @@ PydaqGui()
 After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **Send Data** tab,
 to be able to define parameters and start to send data.
 
-![Send data nidaq gui](img/send_data_nidaq_gui.png)
+![Send data NI-DAQ — interface preview](img/send_data_nidaq_gui.png)
 
 The user is now able to select desired device, analog output channel and sample period. Also,
 the user will determine whether the data will or not be plotted. The data that will be sent should be in
@@ -74,7 +74,7 @@ If you choose to plot you can see the data sent on screen, as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_nidaq.png" aria-label="Signal generation with NI-DAQ — recorded demonstration"><source src="/img/senddata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal generation with NI-DAQ — recorded demonstration. <a href="/img/senddata_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_nidaq.png" aria-label="Signal generation with NI-DAQ — illustrative walkthrough"><source src="/img/senddata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal generation with NI-DAQ — illustrative walkthrough. <a href="/img/senddata_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

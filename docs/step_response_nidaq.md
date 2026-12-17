@@ -25,7 +25,7 @@ PydaqGui()
 After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **Step Response** tab,
 to be able to define parameters and start to acquire data.
 
-![Step response nidaq gui](img/step_response_nidaq_gui.png)
+![Step response NI-DAQ — interface preview](img/step_response_nidaq_gui.png)
 
 The user is now able to select desired NI-DAQ device, analog input and
 analog output channel, as well as analog input terminal configuration.
@@ -86,7 +86,7 @@ If you choose to plot you can see the data sent on screen, as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/step_response_nidaq.png" aria-label="Step response with NI-DAQ — recorded demonstration"><source src="/img/stepresponse_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step response with NI-DAQ — recorded demonstration. <a href="/img/stepresponse_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/step_response_nidaq.png" aria-label="Step response with NI-DAQ — illustrative walkthrough"><source src="/img/stepresponse_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step response with NI-DAQ — illustrative walkthrough. <a href="/img/stepresponse_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
