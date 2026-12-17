@@ -219,6 +219,10 @@ class StepResponse(Base):
                 rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
                 if rem > 0:
                     stop_event.sleep(rem)
+                elif rem < -self.ts:
+                    warnings.warn(
+                        "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
+                    )
 
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
@@ -492,6 +496,10 @@ class StepResponse(Base):
                     rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
                     if rem > 0:
                         stop_event.sleep(rem)
+                    elif rem < -self.ts:
+                        warnings.warn(
+                            "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
+                        )
             elif ai_hw:
                 # USB-6008 / USB-6009 path: hardware-timed AI + transition-only AO writes
                 def _write_ao(val):
@@ -524,6 +532,10 @@ class StepResponse(Base):
                     rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
                     if rem > 0:
                         stop_event.sleep(rem)
+                    elif rem < -self.ts:
+                        warnings.warn(
+                            "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
+                        )
             else:
                 for k in range(self.cycles):
                     if stop_event.is_set() or not self.acquisition_running:

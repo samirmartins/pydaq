@@ -151,6 +151,10 @@ class SendData(Base):
                     rem = (num_cycles_performed * self.ts) - (time.perf_counter() - st_worker)
                     if rem > 0:
                         stop_event.sleep(rem)
+                    elif rem < -self.ts:
+                        warnings.warn(
+                            "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
+                        )
             else:
                 if cycles >= 2:
                     warnings.warn(
