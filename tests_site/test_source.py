@@ -160,13 +160,27 @@ def test_brand_assets():
         assert (DOCS / 'img' / filename).read_bytes() == source.read_bytes(), filename
 
 
+def image_size(path):
+    head = path.read_bytes()[:24]
+    if head.startswith(b'\x89PNG'):
+        return int.from_bytes(head[16:20], 'big'), int.from_bytes(head[20:24], 'big')
+    assert head.startswith(b'GIF'), path
+    return int.from_bytes(head[6:8], 'little'), int.from_bytes(head[8:10], 'little')
+
+
 def test_bancada_previews():
-    readme = (ROOT / 'README.md').read_text(encoding='utf-8')
-    assert 'docs/img/pydaq_overview.gif' in readme
-    assert (DOCS / 'img/pydaq_overview.gif').is_file()
+    overview = 'img/pydaq_overview.gif'
+    _, readme = page(ROOT / 'README.md')
+    _, home = page(DOCS / 'index.md')
+    assert readme.select_one(f'img[src="docs/{overview}"]')
+    assert home.select_one(f'.pydaq-hero a[href="{overview}"] img[src="{overview}"]')
     for path in DOCS.glob('*.md'):
         _, soup = page(path)
+        for image in soup.select('img[width][height]'):
+            declared = int(image['width']), int(image['height'])
+            assert image_size(DOCS / image['src']) == declared, (path, image['src'])
         for video in soup.select('video'):
             assert 'illustrative' in video['aria-label'].lower(), path
             assert video.has_attr('controls') and video.get('preload') == 'none', path
+            assert (DOCS / video['poster'].lstrip('/')).is_file(), path
             assert video.select_one('source')['src'] == video.parent.select_one('a')['href'], path
