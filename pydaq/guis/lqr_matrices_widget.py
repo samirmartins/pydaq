@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.linalg import LinAlgError, solve_discrete_are
 from ..uis.ui_PYDAQ_lqr_matrices_widget import Ui_Select_LQR_Matrices_Widget
 from PySide6.QtWidgets import QWidget, QTableWidgetItem, QHeaderView
 from PySide6.QtCore import Signal
@@ -54,6 +55,8 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
         self._review()
 
     def _review(self):
+        problem = self._lqr_problem()
+        self.select_button.setEnabled(problem is None)
         dimensions = []
         for key in "ABQRCD":
             table = getattr(self, "table" + key)
@@ -67,7 +70,29 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
                         self.context.setText(f"CHECK COEFFICIENT\n\n{key}[{row+1}, {col+1}]\n\n"
                                              "Enter a number. Blank or invalid cells are read as zero.")
                         return
+        if problem:
+            self.context.setText("CHECK MATRICES\n\n" + problem)
+            return
         self.context.setText("DIMENSIONS\n\n" + "\n\n".join(dimensions))
+
+    def _lqr_problem(self):
+        """Return why the LQR gain cannot be computed, or None when it can."""
+        A, B, Q, R = (self.read_matrix(getattr(self, "table" + key)) for key in "ABQR")
+        if not np.allclose(Q, Q.T):
+            return "Q must be symmetric."
+        if np.linalg.eigvalsh(Q).min() < -1e-12:
+            return "Q must be positive semidefinite."
+        if not np.allclose(R, R.T):
+            return "R must be symmetric."
+        if np.linalg.eigvalsh(R).min() <= 1e-12:
+            return "R must be positive definite."
+        try:
+            P = solve_discrete_are(A, B, Q, R)
+        except (LinAlgError, ValueError):
+            P = None
+        if P is None or not np.all(np.isfinite(P)):
+            return "No LQR solution for these matrices. Check that (A, B) is stabilizable."
+        return None
 
     def update_sizes(self):
 
