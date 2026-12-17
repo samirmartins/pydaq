@@ -1,8 +1,6 @@
-img/PID_Flow_v2.png
 img/acquired_data_arduino.png
 img/acquired_data_nidaq.png
 img/arduino_firmware_gui.png
-img/bancada.jpg
 img/benchmarking.png
 img/data.png
 img/data_driven_control_NCbT_arduino.png
@@ -12,7 +10,6 @@ img/data_driven_control_arduino_gui.png
 img/data_driven_control_beta_function.png
 img/data_driven_control_nidaq_gui.png
 img/data_driven_control_real-time.png
-img/digital_filter_new.png
 img/digital_filter_window.png
 img/favicon.ico
 img/get_data_arduino.png
@@ -21,18 +18,15 @@ img/get_model_arduino.jpg
 img/get_model_nidaq.jpg
 img/get_model_signal.jpg
 img/inform.png
-img/jitter.png
 img/logo.png
 img/lqr_control_arduino_gui.png
 img/lqr_control_nidaq_gui.png
-img/new_gif.gif
 img/pid_control_arduino_gui.png
 img/pid_control_nidaq_gui.png
 img/send_data_arduino_gui.png
 img/send_data_nidaq_gui.png
 img/sending_data_arduino.png
 img/sending_data_nidaq.png
-img/sent_data.png
 img/step_response_arduino.png
 img/step_response_arduino_gui.png
 img/step_response_nidaq.png
