@@ -60,12 +60,8 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
         panel.addWidget(self.context, 1)
         self.response = RealtimePlotWidget(parent=self)
         plot = self.response.add_panel("filter", ylabel="Gain", xlabel="Frequency (Hz)")
-        for side in ("left", "bottom"):
-            axis = plot.getAxis(side)
-            axis.setZValue(plot.vb.zValue() - 1)
-            axis.setStyle(maxTickLevel=1)
         plot.getAxis("bottom").enableAutoSIPrefix(False)
-        curve = self.response.add_curve("filter", "gain", label="Magnitude", color="#005754", width=2.5)
+        curve = self.response.add_curve("filter", "gain", label="Magnitude")
         curve.setData([], [], antialias=True)
         self.response.setFixedSize(350, 300)
         panel.addWidget(self.response)
