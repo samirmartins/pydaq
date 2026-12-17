@@ -83,6 +83,7 @@ def report_text(result):
         verdict = "passed" if check.ok else "failed"
         lines.append(f"  {format_period(check.ts):<12}{check.late:<8.1%}{format_period(check.jitter):<20}{verdict}")
     lines.append(f"  Shortest Ts: {format_period(control.ts)}" if control.ts else "  Shortest Ts: not reached")
+    lines.append("  Measured without the real-time plot, which adds load. Near this Ts, leave some margin.")
     return "\n".join(lines)
 
 

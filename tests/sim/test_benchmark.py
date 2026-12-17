@@ -45,6 +45,7 @@ def test_the_answers_come_first(widget, qtbot):
     assert widget.histogram.isVisible()
     report = widget.value_beench.toPlainText()
     assert "Acquisition" in report and "Control" in report and "Round trip" in report
+    assert "without the real-time plot" in report  # the plot adds load that the check does not have
     widget.copy_button.click()
     assert QApplication.clipboard().text() == report
 
