@@ -33,7 +33,7 @@ def test_build_pyinstaller_args_windows_and_linux(tmp_path):
     mod = _load_build_app()
     launcher = mod.write_launcher(tmp_path / "build")
     assert launcher.is_file()
-    assert "pydaq._main()" in launcher.read_text(encoding="utf-8")
+    assert "PydaqGui()" in launcher.read_text(encoding="utf-8")
 
     win_args = mod.build_pyinstaller_args(
         REPO_ROOT,
@@ -47,6 +47,7 @@ def test_build_pyinstaller_args_windows_and_linux(tmp_path):
     assert "--onefile" in win_args
     assert "--windowed" in win_args
     assert "PYDAQ-v0.0.8-windows-x86_64" in win_args
+    assert "--paths" in win_args and str(REPO_ROOT) in win_args
     assert any("arduino_code.ino;pydaq/arduino_code" in a for a in win_args)
     assert any("favicon.ico" in a for a in win_args)
 
@@ -62,6 +63,7 @@ def test_build_pyinstaller_args_windows_and_linux(tmp_path):
     assert "--onedir" in linux_args
     assert "--windowed" in linux_args
     assert "pydaq" in linux_args
+    assert "--paths" in linux_args and str(REPO_ROOT) in linux_args
     assert any("arduino_code.ino:pydaq/arduino_code" in a for a in linux_args)
     assert any("logo.png" in a for a in linux_args)
 

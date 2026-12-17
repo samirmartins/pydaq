@@ -58,6 +58,20 @@ jobs:
           print(f"Verified {files[0]} ({size_mb:.1f} MB)")
           assert size_mb > 5.0, "Binary unexpectedly small"
 
+      - name: Smoke-test Linux AppImage startup
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set +e
+          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen timeout 8 ./dist/PYDAQ-*-linux-*.AppImage
+          rc=$?
+          set -e
+          echo "AppImage smoke exit code: $rc"
+          if [ "$rc" -ne 124 ] && [ "$rc" -ne 0 ]; then
+            echo "AppImage failed to launch cleanly!"
+            exit "$rc"
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
