@@ -76,3 +76,35 @@ def test_revisit_preserves_form_and_summary(desk, qtbot):
     qtbot.waitUntil(desk.summary.isHidden)
     assert form.start_get_data.isVisible()
     assert form.device_combo.isVisible()
+
+
+def test_all_routes_keep_their_original_controls(desk, qtbot):
+    from pydaq.guis.workbench import OPERATIONS
+
+    for board in range(2):
+        desk.family.setCurrentIndex(board)
+        for index, op in enumerate(OPERATIONS):
+            desk.buttons.button(index).click()
+            f = getattr(desk.window, op.forms[board])
+            assert desk.form is f
+            assert desk.actions.currentWidget().isVisible()
+            assert not any(label.isVisible() and label.text() == "Device:"
+                           for label in f.findChildren(QtWidgets.QLabel))
+            if hasattr(f, "yes_simulate_radio"):
+                f.yes_simulate_radio.click()
+                assert desk.actions.isEnabled()
+                assert "Simulation" in desk.status.text()
+                f.no_simulate_radio.click()
+            assert f.device_combo.isVisible()
+            if board:
+                assert desk.actions.isEnabled()
+
+
+def test_refresh_preserves_multiple_selected_inputs(desk):
+    desk.family.setCurrentIndex(1)
+    form = desk.form
+    form.channel_actions[1].setChecked(True)
+    selected = form.get_selected_channels()
+    assert len(selected) == 2
+    form.reload_devices.click()
+    assert form.get_selected_channels() == selected
