@@ -102,6 +102,8 @@ class BenchmarkingWidget(QWidget, Ui_Form):
     def __init__(self, com=None, *args):
         super(BenchmarkingWidget, self).__init__()
         self.setupUi(self)
+        from .presentation import style_dialog
+        style_dialog(self)
         self.setWindowTitle("Arduino Benchmarking")
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.close_button.released.connect(self.close_window)
@@ -422,6 +424,8 @@ class BenchmarkingNIWidget(QWidget, Ui_Form):
     def __init__(self, nidaq_channel="Dev2/ai0", *args):
         super().__init__(*args)
         self.setupUi(self)
+        from .presentation import style_dialog
+        style_dialog(self)
         self.setWindowTitle("NI-DAQ Benchmarking")
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.close_button.released.connect(self.close_window)

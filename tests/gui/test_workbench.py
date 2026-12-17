@@ -135,3 +135,37 @@ def test_output_file_and_channels_are_visible_in_summary(desk):
     desk.form.path_line_edit.setText("/tmp/signal.dat")
     assert "signal.dat" in desk.summary.text()
     assert desk.form.channel_combo.accessibleName() == "Output channels"
+
+
+def test_cancel_filter_keeps_prior_choice(desk, qtbot):
+    form = desk.form
+    form.yes_radio.click()
+    dialog = form.filterWindow
+    qtbot.addWidget(dialog)
+    dialog.close()
+    assert form.no_radio.isChecked()
+    form.yes_radio.click()
+    dialog = form.filterWindow
+    qtbot.addWidget(dialog)
+    dialog.type_filter.setCurrentText("IIR")
+    dialog.save_button.click()
+    assert "IIR" in desk.summary.text()
+    form.no_radio.click()
+    assert "IIR" not in desk.summary.text()
+    form.yes_radio.click()
+    qtbot.addWidget(form.filterWindow)
+    form.filterWindow.close()
+    assert form.no_radio.isChecked()
+
+
+@pytest.mark.parametrize("route", ["benchmark", "setup"])
+def test_tools_reuse_active_window(desk, qtbot, route):
+    open_tool = getattr(desk, route)
+    open_tool()
+    name = "benchmarking" if route == "benchmark" else "firmware_upload"
+    tool = getattr(desk.window, name)
+    qtbot.addWidget(tool)
+    open_tool()
+    assert getattr(desk.window, name) is tool
+    assert "#007574" in tool.styleSheet()
+    tool.close()
