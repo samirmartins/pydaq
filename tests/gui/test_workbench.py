@@ -370,8 +370,8 @@ def test_error_details_are_selectable_and_not_the_close_button(qtbot, desk):
     dialog.ui.confirm.setText(message)
     dialog.show()
     assert dialog.details.toPlainText() == message
-    assert dialog.details.palette().text().color().name() == "#16325f"
-    assert dialog.palette().window().color().name() == "#ffffff"
+    assert contrast(dialog.details.palette().text(), dialog.details.palette().base()) >= 7
+    assert dialog.palette().window().color().lightnessF() < 0.93
     assert dialog.dismiss.isVisible()
     assert dialog.width() < 900
     dialog.dismiss.click()
@@ -449,7 +449,8 @@ def test_chebyshev_disabled_fields_keep_the_workbench_palette(qtbot, desk):
     for name, field in [("Chebyshev Type I", editor.rs), ("Chebyshev Type II", editor.rp)]:
         editor.designbox_iir.setCurrentText(name)
         assert not field.isEnabled()
-        assert field.palette().base().color().name() == "#edf2f5"
+        assert field.palette().base().color().lightnessF() < 0.9
+        assert contrast(field.palette().text(), field.palette().base()) >= 4.5
 
 
 @pytest.mark.parametrize("board", [0, 1])
@@ -583,6 +584,8 @@ def test_command_preview_distinguishes_physical_output_and_prediction(desk):
     preview = desk.forms.currentWidget().findChild(QtWidgets.QLabel, "stepPreview")
     assert preview.accessibleName() == "Requested step: 4 → 1 V at 2 s"
     assert not preview.pixmap().isNull()
+    step = preview.pixmap().toImage()
+    assert all(step.pixelColor(50, y).name() == "#005452" for y in (35, 36, 37))
     f.step_on_s_in.setValue(9)
     assert "outside" in preview.text()
     desk.buttons.button(3).click()
@@ -815,3 +818,34 @@ def test_verified_port_fills_an_empty_session_only(desk, qtbot, monkeypatch):
     assert "Verified" in desk.board_setup.text()
     editor.firmware_checked.emit("COM1", True)
     assert desk.form.device_combo.currentData() == "COM2"
+
+
+def contrast(foreground, background):
+    def luminance(brush):
+        rgb = brush.color().getRgbF()[:3]
+        linear = [c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in rgb]
+        return sum(c * weight for c, weight in zip(linear, (.2126, .7152, .0722)))
+
+    dark, light = sorted(map(luminance, (foreground, background)))
+    return (light + .05) / (dark + .05)
+
+
+def test_desktop_separates_canvas_inputs_and_summary(desk, qtbot):
+    for board in (0, 1):
+        desk.family.setCurrentIndex(board)
+        for index in range(7):
+            desk.buttons.button(index).click()
+            palette = desk.forms.currentWidget().palette()
+            assert palette.window().color().lightnessF() < .93
+            assert contrast(palette.windowText(), palette.window()) >= 7
+            assert desk.family.palette().base().color().lightnessF() > .97
+            assert desk.summary.palette().window().color().lightnessF() < .88
+            action = desk.board_setup.palette()
+            assert contrast(action.buttonText(), action.button()) >= 4.5
+    desk.family.setCurrentIndex(0)
+    desk.setup()
+    editor = desk.window.firmware_upload
+    qtbot.addWidget(editor)
+    assert editor.palette().window().color().lightnessF() < .93
+    assert editor.context.palette().window().color().lightnessF() < .88
+    assert editor.board_combo.palette().base().color().lightnessF() > .97
