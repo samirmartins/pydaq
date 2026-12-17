@@ -207,3 +207,20 @@ def test_data_is_saved_before_the_final_plot(monkeypatch, model, tmp_path, board
     monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
     run(obj, board)
     assert saved == [True]
+
+
+def test_prbs_limits_uart_bursts_and_keeps_commands_whole(model, arduino, monkeypatch):
+    bursts = []
+    write = arduino.write
+
+    def capture(data):
+        if data.startswith(b"Q:"):
+            bursts.append(data)
+        write(data)
+
+    monkeypatch.setattr(arduino, "write", capture)
+    obj = model("arduino", var_tb=1, session_duration=4, ts=.002, save=False)
+    monkeypatch.setattr(obj, "_try_identify", lambda *args: None)
+    run(obj, "arduino")
+    assert bursts and all(len(batch) <= 48 and batch.endswith(b"\n") for batch in bursts)
+    assert obj.timing.valid

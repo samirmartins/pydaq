@@ -274,7 +274,20 @@ class GetModel(Base):
             changes = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
             transitions = set(changes)
             schedule = OutputSchedule((k, {pin_num: int(duty_arr[k])}) for k in changes)
-            self.ser.write(schedule.next_commands(0))
+            def enqueue(next_sample):
+                # Keep whole commands below the AVR RX buffer size, leaving
+                # time for the ADC scan and USB bridge between bursts.
+                batch = bytearray()
+                for line in schedule.next_commands(next_sample).splitlines(keepends=True):
+                    if batch and len(batch) + len(line) > 48:
+                        self.ser.write(bytes(batch))
+                        time.sleep(.002)
+                        batch.clear()
+                    batch.extend(line)
+                if batch:
+                    self.ser.write(bytes(batch))
+
+            enqueue(0)
             self.ser.write(encode_start_stream(period_us, [idx]))
 
             st_worker = time.perf_counter()
@@ -311,7 +324,7 @@ class GetModel(Base):
                 out_chunk = np.array([f[1][idx] for f in frames], dtype=np.float64)
                 buffer.append_chunk(self.timing.excitation(frames, u_arr, transitions), {"inp": u_arr[samples], "out": out_chunk})
                 num_cycles_performed = min(last + 1, self.cycles)
-                self.ser.write(schedule.next_commands(num_cycles_performed))
+                enqueue(num_cycles_performed)
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
             self._warn_stream_problems(parser)
         except serial.SerialException as e:
