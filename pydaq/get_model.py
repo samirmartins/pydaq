@@ -10,6 +10,7 @@ from pydaq.utils.arduino_protocol import (
     OutputSchedule,
     encode_start_stream,
     encode_stop,
+    stream_period_us,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
@@ -259,7 +260,7 @@ class GetModel(Base):
                 return
 
             fs = 1.0 / self.ts
-            period_us = max(100, int(round(self.ts * 1e6)))
+            period_us = stream_period_us(self.ts, 1)
             idx = int(self.channels[0].replace("A", ""))
             frame_len = 8  # 1 channel binary frame
             parser = BinaryFrameParser(
@@ -310,7 +311,7 @@ class GetModel(Base):
                 frames = [f for f in frames if f[0] < self.cycles]
                 samples = np.array([f[0] for f in frames], dtype=int)
                 out_chunk = np.array([f[1][idx] for f in frames], dtype=np.float64)
-                buffer.append_chunk(samples * self.ts, {"inp": u_arr[samples], "out": out_chunk})
+                buffer.append_chunk(samples * (period_us * 1e-6), {"inp": u_arr[samples], "out": out_chunk})
                 num_cycles_performed = min(last + 1, self.cycles)
                 self.ser.write(schedule.next_commands(num_cycles_performed))
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
@@ -516,6 +517,7 @@ class GetModel(Base):
             self.ao_channels = self.output_channels
         elif self._default_ao_channels and self.ao_channels == ['ao0']:
             self.ao_channels = ['D9']
+        stream_period_us(self.ts, 1)
 
         self._check_path()
         self.cycles = int(np.floor(self.session_duration / self.ts)) + 1

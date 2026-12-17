@@ -45,6 +45,25 @@ def test_losing_the_last_frames_ends_the_experiment(arduino, clock, kind):
     assert times()[-1] == pytest.approx(4.8)
 
 
+@pytest.mark.parametrize("kind", ["get", "step", "model"])
+def test_time_follows_the_period_the_board_runs(arduino, clock, monkeypatch, kind):
+    """The board counts whole microseconds, so the saved time uses its period, not the typed ts."""
+    follow_input(arduino, monkeypatch)
+    obj, run, times = experiment(kind, "arduino", ts=0.00123456, duration=0.1)
+    run()
+    assert "S:1235,1" in arduino.sent
+    np.testing.assert_allclose(times(), np.arange(len(times())) * 0.001235, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("kind", ["get", "step", "model"])
+def test_ts_faster_than_the_serial_link_is_refused(arduino, clock, kind):
+    """A ts the board cannot keep up with would save times at which nothing was sampled."""
+    obj, run, _ = experiment(kind, "arduino", ts=0.00001, duration=0.1)
+    with pytest.raises(ValueError, match="too short"):
+        run()
+    assert not any(cmd.startswith("S:") for cmd in arduino.sent)
+
+
 def recorded(kind, obj):
     """Input and measured output, aligned the way they are saved."""
     if kind == "step":

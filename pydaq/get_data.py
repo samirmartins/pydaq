@@ -10,6 +10,7 @@ from pydaq.utils.arduino_protocol import (
     channels_to_mask,
     encode_start_stream,
     encode_stop,
+    stream_period_us,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_engine import configure_ai_continuous, read_ai_chunk
@@ -213,7 +214,7 @@ class GetData(Base):
                 return
 
             fs = 1.0 / self.ts
-            period_us = max(100, int(round(self.ts * 1e6)))
+            period_us = stream_period_us(self.ts, len(self.channels))
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
             mask = channels_to_mask(ch_indices)
             frame_len = 6 + 2 * len(ch_indices)
@@ -258,7 +259,7 @@ class GetData(Base):
 
                 last = frames[-1][0]
                 frames = [f for f in frames if f[0] < self.cycles]
-                t_chunk = np.array([f[0] for f in frames], dtype=np.float64) * self.ts
+                t_chunk = np.array([f[0] for f in frames], dtype=np.float64) * (period_us * 1e-6)
                 ch_data = {
                     ch: np.array([f[1][idx] for f in frames], dtype=np.float64)
                     for ch, idx in zip(self.channels, ch_indices)
@@ -424,6 +425,7 @@ class GetData(Base):
         """Acquire data from Arduino using the unified streaming session."""
         if self._default_channels and self.channels == ["ai0"]:
             self.channels = ["A0"]
+        stream_period_us(self.ts, len(self.channels))
 
         return self._run_acquisition(
             self._acquisition_worker_arduino,
