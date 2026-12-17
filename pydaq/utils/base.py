@@ -4,6 +4,7 @@ import operator
 import os
 import serial
 import serial.tools.list_ports
+import time
 import warnings
 
 
@@ -158,6 +159,20 @@ class Base:
 
         if not self.ser.isOpen():  # Open port if not openned
             self.ser.open()  # Opening port
+
+    def _pace_chunks(self, start, n_samples, stop_event):
+        """Wait for the end of the samples already read from a board that keeps its own time.
+
+        Samples always arrive a few milliseconds late, which does not change their
+        time. Only a computer that falls well behind deserves a warning.
+        """
+        ahead = start + n_samples * self.ts - time.perf_counter()
+        if ahead > 0:
+            stop_event.sleep(ahead)
+        elif ahead < -max(self.ts, 0.5):
+            warnings.warn(
+                "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
+            )
 
     def _start_updatable_plot(self, title_str="Data Acquisition"):
         """Start an interactive pyqtgraph real-time plot window."""
