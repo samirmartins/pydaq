@@ -298,16 +298,23 @@ class FakeTask:
         return out
 
     def write(self, value, **kwargs):
-        board.written.append(value)
         arr = np.asarray(value, dtype=float)
+        per_channel = arr.shape[-1] if arr.ndim == 2 or len(self.ao_channels.names) == 1 and arr.ndim else 1
+        if self.timing.configured and per_channel < 2:
+            from nidaqmx.errors import DaqError
+
+            raise DaqError("Generation cannot be started because the selected buffer size is too small.", -200609)
+        board.written.append(value)
         if self.timing.configured and (arr.ndim == 2 or (arr.ndim == 1 and len(self.ao_channels.names) == 1 and arr.size > 1)):
             # Buffered hardware-timed AO write
             self._ao_buffer = arr
             board._active_ao_wave = arr
             board._active_ao_names = list(self.ao_channels.names)
             board._active_ao_cursor = 0
+            board.ao_now.update(zip(self.ao_channels.names, np.atleast_2d(arr)[:, -1].tolist()))
             return arr.shape[-1]
         values = np.atleast_1d(arr)
+        board.ao_now.update(zip(self.ao_channels.names, values.tolist()))
         if board.plant:
             board.plant.latch({_index(n): float(v) for n, v in zip(self.ao_channels.names, values)})
         return 1
@@ -350,6 +357,7 @@ class Board:
         self.plant, self.written, self.tasks, self.closed = None, [], [], 0
         self.devices = [FakeDevice("Dev1")]
         self.ao_hw_timed = True
+        self.ao_now = {}  # voltage each analog output holds
         self._active_ao_wave = None
         self._active_ao_names = None
         self._active_ao_cursor = 0

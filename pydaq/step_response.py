@@ -12,7 +12,7 @@ from pydaq.utils.arduino_protocol import (
     encode_stop,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
-from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk
+from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import compute_chunk_size
 
@@ -567,22 +567,7 @@ class StepResponse(Base):
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task_ao is not None:
-                try:
-                    task_ao.stop()
-                except Exception:
-                    pass
-                try:
-                    safe_val = float(np.clip(0.0, float(self.step_min), float(self.step_max)))
-                    if n_ao == 1:
-                        task_ao.write(safe_val)
-                    else:
-                        task_ao.write([safe_val] * n_ao)
-                except Exception:
-                    pass
-                try:
-                    task_ao.close()
-                except Exception:
-                    pass
+                release_ao(task_ao, [f"{self.device}/{ch}" for ch in self.ao_channels], self.step_min, self.step_max)
 
             if task_ai is not None:
                 try:

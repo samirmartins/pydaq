@@ -11,7 +11,7 @@ from pydaq.utils.arduino_protocol import (
     encode_stop,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx
-from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk
+from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
 import sysidentpy.metrics as metrics
@@ -427,18 +427,7 @@ class GetModel(Base):
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task_ao is not None:
-                try:
-                    task_ao.stop()
-                except Exception:
-                    pass
-                try:
-                    task_ao.write(float(np.clip(0.0, self.ao_min, self.ao_max)))
-                except Exception:
-                    pass
-                try:
-                    task_ao.close()
-                except Exception:
-                    pass
+                release_ao(task_ao, [f"{self.device}/{ch}" for ch in self.ao_channels[:1]], self.ao_min, self.ao_max)
             if task_ai is not None:
                 try:
                     task_ai.stop()

@@ -6,12 +6,16 @@ remains lightweight and importable in headless environments.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 try:
+    import nidaqmx
     from nidaqmx.constants import AcquisitionType
     from nidaqmx.errors import DaqError
 except Exception:  # pragma: no cover - nidaqmx absent
+    nidaqmx = None
     AcquisitionType = None
     DaqError = Exception
 
@@ -62,6 +66,30 @@ def configure_ao_finite(
         return True
     except DaqError:
         return False
+
+
+def release_ao(task, channels, min_val: float, max_val: float) -> None:
+    """Close an AO task and leave its outputs at 0 V, or at the limit closest to it.
+
+    The final value needs a task of its own: one configured for a buffered
+    waveform refuses to write a single sample.
+    """
+    for action in (task.stop, task.close):
+        try:
+            action()
+        except Exception:
+            pass
+    low, high = sorted((float(min_val), float(max_val)))
+    safe = min(max(0.0, low), high)
+    try:
+        with nidaqmx.Task() as final:
+            final.ao_channels.add_ao_voltage_chan(",".join(channels), min_val=low, max_val=high)
+            final.write(safe if len(channels) == 1 else [safe] * len(channels))
+    except Exception as err:
+        warnings.warn(
+            f"[PYDAQ] Hardware error: could not set {', '.join(channels)} to {safe:g} V, "
+            f"so the output may still be on. Details: {err}"
+        )
 
 
 def read_ai_chunk(
