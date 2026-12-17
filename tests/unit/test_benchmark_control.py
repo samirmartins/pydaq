@@ -7,10 +7,16 @@ import pytest
 
 from pydaq.utils import benchmark
 from pydaq.utils.benchmark import PeriodCheck, benchmark_control, run_at_period
+from pydaq.utils.timing import precise_sleep_until
+
+
+def _wait(seconds):
+    """Spend ``seconds`` even on Python 3.10/Windows, where ``time.sleep`` ticks at ~16 ms."""
+    precise_sleep_until(time.perf_counter() + seconds)
 
 
 def test_a_one_millisecond_cycle_gets_a_period_that_it_keeps():
-    result = benchmark_control(lambda: time.sleep(0.001), threading.Event(), probe_s=0.2, check_s=0.2)
+    result = benchmark_control(lambda: _wait(0.001), threading.Event(), probe_s=0.2, check_s=0.2)
     assert result.round_trip.median >= 0.001
     assert result.ts in (0.002, 0.005, 0.01)
     assert result.checks[-1].ok and result.checks[-1].ts == result.ts
@@ -82,5 +88,5 @@ def test_the_search_gives_up_after_its_time_budget(monkeypatch):
 
 def test_a_check_that_can_no_longer_pass_ends_early():
     started = time.perf_counter()
-    check = run_at_period(lambda: time.sleep(0.002), 0.001, 10.0, threading.Event())
+    check = run_at_period(lambda: _wait(0.002), 0.001, 10.0, threading.Event())
     assert not check.ok and time.perf_counter() - started < 1
