@@ -566,7 +566,7 @@ class Workbench(C.QObject):
         index = self.buttons.checkedId()
         self.op = OPERATIONS[index]
         self.form = getattr(self.window, self.op.forms[board])
-        self.heading.setText("Acquisition" if not index else self.op.title)
+        self.heading.setText(self.op.title)
         for stack in (self.forms, self.devices, self.actions):
             stack.setCurrentIndex(index * 2 + board)
         self.sync()
