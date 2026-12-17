@@ -180,6 +180,7 @@ def test_acquisition_session_stops_immediately_on_plot_close_and_pumps_during_sl
 
     def pump():
         nonlocal events_pumped
+        assert not session.stop_event.is_set(), "Plot closed during the last update"
         events_pumped += 1
 
     session = AcquisitionSession(
