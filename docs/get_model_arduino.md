@@ -34,7 +34,7 @@ PydaqGui()
 After running this command, the graphical user interface opens. In the **Get Model**
 screen the user is able to define parameters and start the experiment to estimate the model.
 
-![Get model arduino](img/get_model_arduino.jpg)
+![Get model Arduino — interface preview](img/get_model_arduino.jpg)
 
 ## Parameters
 
@@ -126,9 +126,11 @@ If the user chooses to plot, this screen will appear:
 
 At the end of the user-defined time, screens with the results will be shown as depicted below.
 
-## Example GIF
+<span id="example-gif"></span>
 
-<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System identification with Arduino — recorded demonstration"><source src="/img/getmodel_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System identification with Arduino — recorded demonstration. <a href="/img/getmodel_arduino_gif.mp4">Download video</a></figcaption></figure>
+## Interface walkthrough
+
+<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System identification with Arduino — illustrative walkthrough"><source src="/img/getmodel_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System identification with Arduino — illustrative walkthrough. <a href="/img/getmodel_arduino_gif.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
