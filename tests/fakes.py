@@ -50,15 +50,22 @@ def first_order(K=1.0, a=0.8, pin=9, ch=0):
 
 
 class FakeArduino:
-    """Stands in for serial.Serial and behaves like the PyDAQ firmware."""
+    """Stands in for serial.Serial and behaves like the PyDAQ v2 (and legacy) firmware."""
 
     def __init__(self, plant=None):
         self.plant = plant
-        self.frame = None      # forces every reading (e.g. wrong firmware)
-        self.bad = {}          # {reading number: bytes} to corrupt frames
+        self.frame = None       # forces every reading (e.g. wrong firmware)
+        self.bad = {}           # {reading number: bytes} to corrupt frames
         self.fail_open = False
+        self.legacy_firmware = False
         self.sent, self.duty, self.reads = [], {}, 0
-        self.is_open, self.timeout = False, None
+        self.is_open, self.timeout, self.write_timeout = False, None, None
+        self.baudrate = 500000
+        self._rx_buf = bytearray()
+        self._stream_mask = 0
+        self._stream_period_us = 1000
+        self._seq = 0
+        self._pending_lines = deque()
 
     def __call__(self, *args, **kwargs):
         if args:
@@ -76,21 +83,39 @@ class FakeArduino:
 
     def close(self):
         self.is_open = False
+        self._stream_mask = 0
 
     def reset_input_buffer(self):
-        pass
+        self._rx_buf.clear()
+        self._pending_lines.clear()
 
     flush = reset_input_buffer
-
     reset_output_buffer = reset_input_buffer
 
-    def write(self, msg):
-        text = msg.decode().strip()
-        self.sent.append(text)
-        if text == "0":
-            self.duty.clear()
-            return
-        for pair in text.split(","):
+    @property
+    def in_waiting(self):
+        return len(self._rx_buf)
+
+    def _current_counts(self):
+        counts = [0] * 6
+        for ch, volts in (self.plant.read() if self.plant else {}).items():
+            counts[ch] = int(round(min(max(volts, 0), 5) / 5 * 1023))
+        return counts
+
+    def _make_v2_frame(self, mask):
+        from pydaq.utils.arduino_protocol import build_binary_frame, mask_to_channels
+
+        self.reads += 1
+        if self.reads in self.bad:
+            return self.bad[self.reads]
+        counts = self._current_counts()
+        chs = mask_to_channels(mask)
+        frame = build_binary_frame(mask, self._seq, [counts[c] for c in chs])
+        self._seq = (self._seq + 1) & 0xFFFF
+        return frame
+
+    def _apply_pairs(self, pairs_str):
+        for pair in pairs_str.split(","):
             if ":" not in pair:
                 continue
             pin, value = map(int, pair.split(":"))
@@ -98,15 +123,63 @@ class FakeArduino:
         if self.plant:
             self.plant.latch({p: v / 255 * 5 for p, v in self.duty.items()})
 
+    def write(self, msg):
+        text = msg.decode().strip()
+        self.sent.append(text)
+        if text == "V":
+            if self.frame is not None:
+                self._pending_lines.append(self.frame)
+            elif not self.legacy_firmware:
+                self._pending_lines.append(b"PYDAQ2\r\n")
+            else:
+                self._pending_lines.append(b"0,0,0,0,0,0\r\n")
+            return
+        if text == "0":
+            self._stream_mask = 0
+            self.duty.clear()
+            self._rx_buf.clear()
+            return
+        if text.startswith("S:"):
+            parts = text[2:].split(",")
+            self._stream_period_us = int(parts[0])
+            self._stream_mask = int(parts[1]) & 0x3F
+            self._seq = 0
+            return
+        if text.startswith("W:"):
+            self._apply_pairs(text[2:])
+            return
+        if text.startswith("P:"):
+            body = text[2:]
+            if "|" in body:
+                mask_s, pairs_s = body.split("|", 1)
+                self._apply_pairs(pairs_s)
+            else:
+                mask_s = body
+            mask = int(mask_s) & 0x3F
+            if mask:
+                self._rx_buf.extend(self._make_v2_frame(mask))
+            return
+        self._apply_pairs(text)
+
+    def read(self, size=1):
+        size = max(1, int(size))
+        if self._stream_mask and len(self._rx_buf) < size:
+            # Generate enough streaming frames to satisfy requested bytes
+            while len(self._rx_buf) < size:
+                self._rx_buf.extend(self._make_v2_frame(self._stream_mask))
+        out = bytes(self._rx_buf[:size])
+        del self._rx_buf[:size]
+        return out
+
     def readline(self):
+        if self._pending_lines:
+            return self._pending_lines.popleft()
         self.reads += 1
         if self.reads in self.bad:
             return self.bad[self.reads]
         if self.frame is not None:
             return self.frame
-        counts = [0] * 6
-        for ch, volts in (self.plant.read() if self.plant else {}).items():
-            counts[ch] = int(round(min(max(volts, 0), 5) / 5 * 1023))
+        counts = self._current_counts()
         return (",".join(map(str, counts)) + "\r\n").encode()
 
 
@@ -125,23 +198,123 @@ def _index(name):
     return int(name.rsplit("/", 1)[-1][2:])
 
 
+class _FakeTiming:
+    def __init__(self, task):
+        self._task = task
+        self.rate = None
+        self.sample_mode = None
+        self.samps_per_chan = None
+        self.configured = False
+
+    def cfg_samp_clk_timing(self, rate, source="", active_edge=None, sample_mode=None, samps_per_chan=1000):
+        if self._task.ao_channels.names and not board.ao_hw_timed:
+            from nidaqmx.errors import DaqError
+
+            raise DaqError(
+                "Requested value is not a supported value for this property (AO hardware timing unsupported).",
+                -200077,
+            )
+        self.rate = float(rate)
+        self.sample_mode = sample_mode
+        self.samps_per_chan = int(samps_per_chan)
+        self.configured = True
+
+
+class _FakeStartTrigger:
+    def __init__(self):
+        self.source = None
+
+    def cfg_dig_edge_start_trig(self, trigger_source, trigger_edge=None):
+        self.source = trigger_source
+
+
 class FakeTask:
     def __init__(self, *args):
         self.ai_channels, self.ao_channels = _Channels(), _Channels()
+        self.timing = _FakeTiming(self)
+        self.triggers = SimpleNamespace(start_trigger=_FakeStartTrigger())
+        self.started = False
+        self._ao_buffer = None
+        self._ao_cursor = 0
         board.tasks.append(self)
 
-    def read(self):
-        state = board.plant.read() if board.plant else {}
-        values = [float(state.get(_index(n), 0.0)) for n in self.ai_channels.names]
-        return values[0] if len(values) == 1 else values
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        self.started = False
+
+    def is_task_done(self):
+        return True
+
+    def read(self, number_of_samples_per_channel=None, timeout=10.0):
+        if number_of_samples_per_channel is None:
+            state = board.plant.read() if board.plant else {}
+            values = [float(state.get(_index(n), 0.0)) for n in self.ai_channels.names]
+            return values[0] if len(values) == 1 else values
+
+        n = int(number_of_samples_per_channel)
+        n_ch = len(self.ai_channels.names)
+        # If an AO task on this board buffered a waveform, step the plant per sample
+        ao_wave = getattr(board, "_active_ao_wave", None)
+        ao_names = getattr(board, "_active_ao_names", None)
+        if n_ch == 1:
+            ch_idx = _index(self.ai_channels.names[0])
+            out = []
+            for _ in range(n):
+                if ao_wave is not None and board._active_ao_cursor < ao_wave.shape[-1]:
+                    cur = board._active_ao_cursor
+                    board._active_ao_cursor += 1
+                    if board.plant and ao_names:
+                        if ao_wave.ndim == 1:
+                            board.plant.latch({_index(ao_names[0]): float(ao_wave[cur])})
+                        else:
+                            board.plant.latch(
+                                {_index(name): float(ao_wave[i, cur]) for i, name in enumerate(ao_names)}
+                            )
+                state = board.plant.read() if board.plant else {}
+                out.append(float(state.get(ch_idx, 0.0)))
+            return out
+
+        out = [[] for _ in range(n_ch)]
+        ch_indices = [_index(name) for name in self.ai_channels.names]
+        for _ in range(n):
+            if ao_wave is not None and board._active_ao_cursor < ao_wave.shape[-1]:
+                cur = board._active_ao_cursor
+                board._active_ao_cursor += 1
+                if board.plant and ao_names:
+                    if ao_wave.ndim == 1:
+                        board.plant.latch({_index(ao_names[0]): float(ao_wave[cur])})
+                    else:
+                        board.plant.latch(
+                            {_index(name): float(ao_wave[i, cur]) for i, name in enumerate(ao_names)}
+                        )
+            state = board.plant.read() if board.plant else {}
+            for i, ci in enumerate(ch_indices):
+                out[i].append(float(state.get(ci, 0.0)))
+        return out
 
     def write(self, value, **kwargs):
         board.written.append(value)
-        values = np.atleast_1d(value)
+        arr = np.asarray(value, dtype=float)
+        if self.timing.configured and (arr.ndim == 2 or (arr.ndim == 1 and len(self.ao_channels.names) == 1 and arr.size > 1)):
+            # Buffered hardware-timed AO write
+            self._ao_buffer = arr
+            board._active_ao_wave = arr
+            board._active_ao_names = list(self.ao_channels.names)
+            board._active_ao_cursor = 0
+            return arr.shape[-1]
+        values = np.atleast_1d(arr)
         if board.plant:
-            board.plant.latch({_index(n): v for n, v in zip(self.ao_channels.names, values)})
+            board.plant.latch({_index(n): float(v) for n, v in zip(self.ao_channels.names, values)})
+        return 1
 
     def close(self):
+        self.started = False
+        if self._ao_buffer is not None and getattr(board, "_active_ao_wave", None) is self._ao_buffer:
+            board._active_ao_wave = None
+            board._active_ao_names = None
+            board._active_ao_cursor = 0
         board.closed += 1
 
     def __enter__(self):
@@ -173,6 +346,10 @@ class Board:
     def reset(self):
         self.plant, self.written, self.tasks, self.closed = None, [], [], 0
         self.devices = [FakeDevice("Dev1")]
+        self.ao_hw_timed = True
+        self._active_ao_wave = None
+        self._active_ao_names = None
+        self._active_ao_cursor = 0
 
 
 board = Board()
