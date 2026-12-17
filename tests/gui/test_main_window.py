@@ -59,3 +59,12 @@ def test_last_acquisition_is_returned_to_the_caller(monkeypatch):
 
     monkeypatch.setattr(QtWidgets.QApplication, "exec", run_and_close)
     assert pydaq_global.PydaqGui() is result
+
+
+def test_each_experiment_returns_to_main_window(window):
+    for name in ("get_ino", "get_nidaq", "send_ino", "send_nidaq",
+                 "step_ino", "step_nidaq", "lqr_arduino", "lqr_nidaq"):
+        form = getattr(window, name + "_placeholder")
+        result = object()
+        form.signals.returned.emit(result)
+        assert window.fetched_object is result
