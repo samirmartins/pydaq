@@ -203,6 +203,22 @@ def control_form(form, key, ni):
                 getattr(form, "label_" + gain).setBuddy(getattr(form, "doubleSpinBox_" + gain))
         else:
             form.pushButton_confirm.setText("Review structure" if ni else "Estimate controller")
+    grid = form.label_simulate.parentWidget().layout()
+    sections = {0: "Operating mode"}
+    if key == "lqr":
+        sections.update({5 if ni else 6: "System and reference", 9 if ni else 10: "Plot and recording"})
+    else:
+        sections[7 if ni else 6] = "Reference and timing"
+        sections[12 if ni else 10] = "Controller gains" if key == "pid" else "Controller structure"
+        sections[grid.getItemPosition(grid.indexOf(form.label_save))[0]] = "Recording"
+
+    # Insert section rows without changing control ownership or signal connections.
+    for index in reversed(range(grid.count())):
+        r, col, height, width = grid.getItemPosition(index)
+        item = grid.takeAt(index)
+        grid.addItem(item, r + sum(start <= r for start in sections), col, height, width, item.alignment())
+    for offset, (start, title) in enumerate(sorted(sections.items())):
+        grid.addWidget(W.QLabel(title, objectName="section"), start + offset, 0, 1, -1)
     return form
 
 
@@ -483,6 +499,14 @@ class Workbench(C.QObject):
                               "Denominator   " + f.lineEdit_denominator.text()])
         if self.op.key == "pid":
             lines.append("Controller   " + f.comboBox_type.currentText())
+            terms = [f"{f.doubleSpinBox_kp.value():g}"]
+            if f.doubleSpinBox_ki.isEnabled():
+                terms.append(f"{f.doubleSpinBox_ki.value():g}/s")
+            if f.doubleSpinBox_kd.isEnabled():
+                terms.append(f"{f.doubleSpinBox_kd.value():g} s")
+            lines.append("C(s)   " + " + ".join(terms))
+            unit = f.lineEdit_unit.text() if f.comboBox_setpoint.currentIndex() == 2 else f.comboBox_setpoint.currentText()
+            lines.append(f"Setpoint   {f.doubleSpinBox_setpoint.value():g} {unit}")
         elif self.op.key == "lqr":
             if simulation and hasattr(f, "Arduino_PWM_radio"):
                 mode = "PWM (0–5 V)" if f.Arduino_PWM_radio.isChecked() else "Free output"

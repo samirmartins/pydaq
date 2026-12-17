@@ -79,3 +79,22 @@ def editor_layout(dialog, title, actions, context, width=990, height=650):
     actions[-1].setStyleSheet("QPushButton:enabled {background:#007574;color:white;font-weight:bold;padding:6px 14px;}")
     layout.addWidget(footer, 2, 0, 1, 2)
     dialog.resize(width, height)
+
+
+def style_cycle(dialog, board):
+    """Keep cycle navigation and status visible as the worker switches tabs."""
+    from PySide6.QtWidgets import QLabel
+
+    style_dialog(dialog)
+    dialog.setMinimumSize(760, 490)
+    dialog.resize(1160, 700)
+    dialog.cycle_heading = QLabel(f"Data-driven control   /   {board}")
+    dialog.cycle_heading.setStyleSheet("background:#16325F; color:white; font-size:18px; font-weight:bold; padding:10px;")
+    dialog.layout().insertWidget(0, dialog.cycle_heading)
+    dialog.windowTitleChanged.connect(dialog.cycle_heading.setText)
+    for page, title in ((dialog.tab_prbs, "01   PRBS collection"), (dialog.tab_ncbt, "02   NCbT estimation"),
+                        (dialog.tab_control, "03   Closed-loop control")):
+        dialog.tabs.setTabText(dialog.tabs.indexOf(page), title)
+    dialog.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 8px 14px; font-weight:bold; }")
+    dialog.button_start.setStyleSheet("QPushButton:enabled { background: #007574; color: white; padding: 7px; }")
+    dialog.button_stop.setStyleSheet("QPushButton:enabled { background: #983720; color: white; }")

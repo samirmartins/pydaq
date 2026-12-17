@@ -445,3 +445,33 @@ def test_chebyshev_disabled_fields_keep_the_workbench_palette(qtbot, desk):
         editor.designbox_iir.setCurrentText(name)
         assert not field.isEnabled()
         assert field.palette().base().color().name() == "#edf2f5"
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_control_sections_and_active_pid_terms(desk, board):
+    desk.family.setCurrentIndex(board)
+    for index, section in [(5, "System and reference"), (6, "Controller structure"), (4, "Controller gains")]:
+        desk.buttons.button(index).click()
+        assert section in [label.text() for label in desk.form.findChildren(QtWidgets.QLabel, "section")]
+    f = desk.form
+    f.comboBox_type.setCurrentText("PI")
+    f.doubleSpinBox_ki.setValue(0.72)
+    assert "0.72/s" in desk.summary.text()
+    f.comboBox_type.setCurrentText("PD")
+    assert "0.72/s" not in desk.summary.text()
+
+
+def test_cycle_navigation_identifies_board_and_current_stage(qtbot, desk):
+    from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+
+    for cls, board in [(Data_Driven_Control_Window_Dialog, "Arduino"),
+                       (Data_Driven_Control_NIDAQ_Window_Dialog, "NI-DAQ")]:
+        dialog = cls()
+        qtbot.addWidget(dialog)
+        assert board in dialog.cycle_heading.text()
+        change = getattr(dialog, "_state", None) or dialog.state
+        for index, state in enumerate(["COLLECTING", "DESIGNING", "CONTROLLING"]):
+            change(state)
+            assert dialog.tabs.currentIndex() == index
+            assert dialog.tabs.tabText(index).startswith(f"0{index + 1}")
