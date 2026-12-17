@@ -183,3 +183,22 @@ def test_pid_actions_remain_outside_scroll_area(qtbot, monkeypatch):
     assert not dialog.scrollArea.isAncestorOf(dialog.pushButton_close)
     assert dialog.height() <= 540
     assert dialog.frame_image.x() > dialog.scrollArea.x()
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_cycle_blocks_restart_until_thread_finishes(qtbot, monkeypatch, board):
+    from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+
+    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
+    cls = Data_Driven_Control_Window_Dialog if board == "arduino" else Data_Driven_Control_NIDAQ_Window_Dialog
+    dialog = cls()
+    qtbot.addWidget(dialog)
+    dialog.thread = SimpleNamespace(wait=lambda: True, isRunning=lambda: False)
+    dialog.button_start.setEnabled(False)
+    dialog.check_save.setChecked(False)
+    finish = dialog._finished if board == "arduino" else dialog.done
+    finish({})
+    assert not dialog.button_start.isEnabled()
+    dialog._thread_finished()
+    assert dialog.button_start.isEnabled()
