@@ -905,3 +905,27 @@ def test_every_serial_list_labels_ports_alike(qtbot, monkeypatch):
     for combo in combos:
         assert [combo.itemText(i) for i in range(combo.count())] == expected
         assert [combo.itemData(i) for i in range(combo.count())] == [p.device for p in ports]
+
+
+def test_numbers_show_only_the_decimals_they_need(desk, qtbot):
+    import re
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+    padded = re.compile(r"\.\d*0$")
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    fields = dialog.findChildren(QtWidgets.QDoubleSpinBox)
+    for board in range(2):
+        desk.family.setCurrentIndex(board)
+        for index in range(7):
+            desk.buttons.button(index).click()
+            fields += desk.forms.currentWidget().findChildren(QtWidgets.QDoubleSpinBox)
+    for field in fields:
+        assert not padded.search(field.cleanText()), (field.objectName(), field.text())
+    period = desk.window.get_ino_placeholder.Ts_in
+    for value, text in ((1, "1"), (0.02, "0.02"), (100, "100"), (0.125, "0.125")):
+        period.setValue(value)
+        assert period.cleanText() == text
+    period.lineEdit().setText("0.25")
+    period.interpretText()
+    assert period.value() == 0.25 and period.cleanText() == "0.25"
