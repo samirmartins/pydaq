@@ -4,7 +4,7 @@ This directory contains didactic Jupyter notebooks covering every major feature 
 
 ## Desktop GUI
 
-- [example_pydaq_gui.ipynb](example_pydaq_gui.ipynb) — Launch `PydaqGui()`, upload Arduino firmware automatically, run sampling benchmarks, and use every operation of the workbench.
+- [example_pydaq_gui.ipynb](example_pydaq_gui.ipynb) — Launch the interface with `pydaq.gui()`, upload Arduino firmware automatically, run sampling benchmarks, and use every operation of the workbench.
 
 ## Offline Simulation (No Hardware Required)
 
@@ -21,7 +21,7 @@ All notebooks in `simulation/` run out of the box on any Python environment with
 
 ## Hardware Experiments (Arduino & NI-DAQ)
 
-> **Arduino users:** Flash [arduino_code.ino](../pydaq/arduino_code/arduino_code.ino) first (or use **Tools → Hardware Setup** inside `PydaqGui`). Never use `D0` or `D1` (reserved for UART); PWM pins on Arduino Uno are `D3`, `D5`, `D6`, `D9`, `D10`, and `D11`.
+> **Arduino users:** Flash [arduino_code.ino](../pydaq/arduino_code/arduino_code.ino) first (or use **Tools → Hardware Setup** in the desktop interface). Never use `D0` or `D1` (reserved for UART); PWM pins on Arduino Uno are `D3`, `D5`, `D6`, `D9`, `D10`, and `D11`.
 
 | Topic | Level | Arduino | NI-DAQ |
 | --- | --- | --- | --- |

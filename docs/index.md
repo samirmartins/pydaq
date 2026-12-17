@@ -98,12 +98,12 @@ pip install pydaq
 
 ## Graphical user interface
 
-Open the desktop interface, select a device and experiment, configure the sample period, then visualize your results.
+Run `pydaq` in your terminal or open the desktop interface from Python. Select a device and experiment, then set the sample period.
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-PydaqGui()
+pydaq.gui()
 ```
 
 <p><a href="getting_started/installation/#open-the-interface">Open the interface</a></p>

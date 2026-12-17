@@ -20,6 +20,24 @@ The `device` and `terminal` arguments identify the NI device and terminal mode; 
 
 `PIDControl.update(feedback_value)` returns the control action and error; `DataDrivenController.update(error)` returns one scalar controller sample. See [offline examples](../jupyter_notebooks.md#offline-control-and-filtering-examples) for small reproducible calculations.
 
+## Desktop interface
+
+Run `pydaq` in a terminal or call the launcher from Python:
+
+```python
+import pydaq
+
+result = pydaq.gui()
+```
+
+Importing `pydaq` alone does not load Qt. The return value depends on the session.
+
+- **Standalone script:** execution resumes when the interface closes. The function returns the last acquisition, generation, step response or LQR object, or `None` if no object was returned.
+- **Active PySide6 event loop:** the function returns the window immediately. Use `result.fetched_object` to access the latest result. Calling `pydaq.gui()` again brings the same window forward.
+- **PyQt5, PyQt6 or PySide2 already loaded:** PYDAQ opens in a separate process to avoid mixing Qt bindings. The function returns a `subprocess.Popen` handle. Experiment objects stay in that process.
+
+Existing scripts using `from pydaq.pydaq_global import PydaqGui` and `PydaqGui()` remain supported.
+
 ## Technical guides
 
 - [Data Acquisition](../get_data_arduino.md) · [NI-DAQ](../get_data_nidaq.md)

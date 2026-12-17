@@ -32,13 +32,12 @@ Specifically, the regulator implements the following mathematical formulations:
 
 ## LQR Control using Graphical User Interface (GUI)
 
-Using the GUI for LQR control requires only two lines of code:
+Run `pydaq` in your terminal or open the interface from Python:
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-# Launch the interface
-PydaqGui()
+pydaq.gui()
 ```
 
 Select **LQR Control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.

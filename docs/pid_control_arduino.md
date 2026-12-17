@@ -24,12 +24,12 @@ self.ard_ai_min = 0
 
 ## Controlling using Graphical User Interface (GUI)
 
-Using the GUI to perform PID control is very straightforward and requires only two lines of code:
+Run `pydaq` in your terminal or open the interface from Python:
 
 ```python
-from pydaq.pydaq_global import PydaqGui
+import pydaq
 
-PydaqGui()
+pydaq.gui()
 ```
 
 Select **PID Control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
