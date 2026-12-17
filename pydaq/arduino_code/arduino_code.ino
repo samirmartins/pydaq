@@ -1,5 +1,5 @@
 /*
- * PyDAQ Firmware v2 (PYDAQ2.1) — High-Speed Hardware-Timed Binary Protocol
+ * PyDAQ Firmware PYDAQ3 (also supports PYDAQ2.1) — High-Speed Hardware-Timed Binary Protocol
  * Author: Samir Angelo Milani Martins
  * - https://www.samirmartins.com.br
  * - https://www.github.com/samirmartins/
@@ -26,6 +26,16 @@
  */
 
 #include <Arduino.h>
+#include <util/crc16.h>
+
+static uint32_t session, eventIndex, eventTick;
+static uint8_t flags;
+static bool timed;
+
+static void append(uint8_t *frame, uint8_t &pos, uint32_t value, uint8_t bytes = 4) {
+  memcpy(frame + pos, &value, bytes);
+  pos += bytes;
+}
 
 static const uint8_t ANALOG_PINS[6] = {A0, A1, A2, A3, A4, A5};
 static const uint8_t CMD_BUF_SIZE = 128; // fits a command with the 12 output pins
@@ -37,7 +47,7 @@ static bool streaming = false;
 static uint8_t streamMask = 0;
 static uint32_t periodUs = 1000;
 static uint32_t nextTick = 0;
-static uint16_t seq = 0;
+static uint32_t seq = 0;
 
 // Output changes waiting for their sample, in order
 struct OutputChange {
@@ -53,7 +63,8 @@ static uint8_t queueCount = 0;
 static bool outputLate = false;
 
 static void stopAndZeroOutputs() {
-  streaming = false;
+  streaming = timed = false;
+  flags = 0;
   queueCount = 0;
   outputLate = false;
   // Stop command: Turn off usable actuator pins (D2 to D13), preserving UART RX/TX (D0/D1)
@@ -70,6 +81,7 @@ static void setOutput(uint8_t pin, uint8_t val) {
 
 static void queueOutput(uint16_t sample, uint8_t pin, uint8_t val) {
   if (queueCount == OUTPUT_QUEUE_SIZE) {
+    flags |= 2;
     outputLate = true;
     return;
   }
@@ -91,6 +103,11 @@ static void applyDueOutputs() {
       outputLate = true;
     }
     setOutput(change.pin, change.val);
+    if (timed) {
+      eventTick = micros();
+      eventIndex = seq - late;
+      flags |= 1;
+    }
     queueHead = (queueHead + 1) % OUTPUT_QUEUE_SIZE;
     queueCount--;
   }
@@ -132,7 +149,7 @@ static void applyPinPairs(const char *pairs, bool queued = false, uint16_t sampl
 }
 
 static void sendBinaryFrame(uint8_t mask) {
-  uint8_t frame[18];
+  uint8_t frame[46];
   uint8_t pos = 0;
 
   frame[pos++] = 0xAA;
@@ -141,7 +158,31 @@ static void sendBinaryFrame(uint8_t mask) {
   frame[pos++] = (uint8_t)(seq & 0xFF);
   frame[pos++] = (uint8_t)((seq >> 8) & 0xFF);
 
-  for (uint8_t ch = 0; ch < 6; ch++) {
+  // Snapshot the output in effect BEFORE the ADC scan.
+  if (timed) {
+    frame[2] |= 0x80;
+    append(frame, pos, session);
+    pos += 4;
+    append(frame, pos, eventIndex);
+    append(frame, pos, flags, 1);
+    append(frame, pos, eventTick);
+    uint32_t first = 0;
+    uint16_t counts[6];
+    uint8_t n = 0;
+    for (uint8_t ch = 0; ch < 6; ++ch) {
+      if (!(mask & (1 << ch))) continue;
+      uint32_t tick = micros();
+      counts[n] = analogRead(ANALOG_PINS[ch]);
+      if (!n++) {
+        first = tick;
+        memcpy(frame + 9, &tick, 4);
+      } else {
+        append(frame, pos, tick - first, 2);
+      }
+    }
+    memcpy(frame + pos, counts, 2 * n);
+    pos += 2 * n;
+  } else for (uint8_t ch = 0; ch < 6; ch++) {
     if ((mask >> ch) & 0x01) {
       uint16_t raw = (uint16_t)analogRead(ANALOG_PINS[ch]);
       frame[pos++] = (uint8_t)(raw & 0xFF);
@@ -156,11 +197,18 @@ static void sendBinaryFrame(uint8_t mask) {
     frame[2] |= LATE_FLAG;
   }
 
+  if (timed) {
+    uint16_t crc = 0xffff;
+    for (uint8_t i = 2; i < pos; ++i) crc = _crc_xmodem_update(crc, frame[i]);
+    frame[pos++] = highByte(crc);
+    frame[pos++] = lowByte(crc);
+  } else {
   uint8_t cs = 0;
   for (uint8_t i = 2; i < pos; i++) {
     cs ^= frame[i];
   }
   frame[pos++] = cs;
+  }
 
   Serial.write(frame, pos);
   seq++;
@@ -172,6 +220,24 @@ static void handleCommand(char *cmd) {
     cmd++;
   }
   if (*cmd == '\0') {
+    return;
+  }
+
+  if (cmd[0] == 'T' && cmd[1] == ':' && !streaming) {
+    stopAndZeroOutputs();
+    session = strtoul(cmd + 2, nullptr, 10);
+    timed = true;
+    seq = eventIndex = eventTick = 0;
+    analogRead(A0); // warm up the ADC
+    Serial.print(F("PYDAQ3,"));
+    Serial.print(session);
+#if defined(ARDUINO_AVR_UNO)
+    Serial.println(F(",UNO"));
+#elif defined(ARDUINO_AVR_NANO)
+    Serial.println(F(",NANO"));
+#else
+    Serial.println(F(",MEGA"));
+#endif
     return;
   }
 
@@ -204,6 +270,11 @@ static void handleCommand(char *cmd) {
 
   if (cmd[0] == 'W' && cmd[1] == ':') {
     applyPinPairs(cmd + 2);
+    if (timed) {
+      eventIndex = seq - 1;
+      eventTick = micros();
+      flags |= 1;
+    }
     return;
   }
 
@@ -216,10 +287,20 @@ static void handleCommand(char *cmd) {
   }
 
   if (cmd[0] == 'P' && cmd[1] == ':') {
+    if (timed) {
+      const char *request = strchr(cmd + 2, ',');
+      if (!request) return;
+      seq = strtoul(request + 1, nullptr, 10);
+    }
     const char *pipe = strchr(cmd + 2, '|');
     uint8_t mask = (uint8_t)(atoi(cmd + 2) & 0x3F);
     if (pipe != nullptr) {
       applyPinPairs(pipe + 1);
+      if (timed) {
+        eventIndex = seq;
+        eventTick = micros();
+        flags |= 1;
+      }
     }
     if (mask != 0) {
       sendBinaryFrame(mask);
