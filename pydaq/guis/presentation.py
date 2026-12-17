@@ -91,6 +91,12 @@ def style_cycle(dialog, board):
     dialog.cycle_heading = QLabel(f"Data-driven control   /   {board}")
     dialog.cycle_heading.setStyleSheet("background:#16325F; color:white; font-size:18px; font-weight:bold; padding:10px;")
     dialog.layout().insertWidget(0, dialog.cycle_heading)
+    dialog.cycle_summary = QLabel()
+    dialog.cycle_summary.setStyleSheet("background:#E7F0F4; padding:6px;")
+    dialog.layout().insertWidget(dialog.layout().count() - 1, dialog.cycle_summary)
+    dialog.file_groups = ("Collection: tc, uc, yc   /   Control: tt, rr, yt, ut" if board == "NI-DAQ"
+                          else "Collection: time, input, output   /   Control: time, reference, measurement, action")
+    dialog.cycle_summary.setText(dialog.file_groups)
     dialog.windowTitleChanged.connect(dialog.cycle_heading.setText)
     for page, title in ((dialog.tab_prbs, "01   PRBS collection"), (dialog.tab_ncbt, "02   NCbT estimation"),
                         (dialog.tab_control, "03   Closed-loop control")):
@@ -98,3 +104,23 @@ def style_cycle(dialog, board):
     dialog.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 8px 14px; font-weight:bold; }")
     dialog.button_start.setStyleSheet("QPushButton:enabled { background: #007574; color: white; padding: 7px; }")
     dialog.button_stop.setStyleSheet("QPushButton:enabled { background: #983720; color: white; }")
+
+
+def finish_cycle(dialog, result, collection_key, control_key):
+    """Report only recorded samples and successful writes, including partial runs."""
+    from PySide6.QtWidgets import QMessageBox
+
+    data = result.get("data", {})
+    count = len(data.get(collection_key, ()))
+    controlled = len(data.get(control_key, ()))
+    destination = "Memory only"
+    path = dialog.edit_path.text().strip()
+    if dialog.check_save.isChecked() and path:
+        try:
+            dialog.save_data(path)
+        except (OSError, ValueError) as exc:
+            destination = "Save incomplete"
+            QMessageBox.critical(dialog, "Save data", str(exc))
+        else:
+            destination = "Saved"
+    dialog.cycle_summary.setText(f"Collection {count} samples   /   Control {controlled} samples   /   {destination}")
