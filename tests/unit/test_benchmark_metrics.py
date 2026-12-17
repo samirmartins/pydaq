@@ -39,8 +39,8 @@ def test_recommended_period_leaves_room_over_the_slow_cycles():
     assert recommend_control_period(summarize_round_trip(latencies)) == 0.005
 
 
-def test_control_period_is_never_shorter_than_the_computer_can_time():
-    assert recommend_control_period(summarize_round_trip(np.full(100, 1e-5))) == 0.001
+def test_a_fast_board_gets_a_period_below_one_millisecond():
+    assert recommend_control_period(summarize_round_trip(np.full(100, 1e-5))) == 2e-5
 
 
 def test_cycles_that_end_on_time_pass():

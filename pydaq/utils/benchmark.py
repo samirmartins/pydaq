@@ -13,8 +13,6 @@ from pydaq.utils.timing import precise_sleep_until
 MARGIN = 1.5  # recommended control period over the 99th percentile of the round trip
 MAX_LATE = 0.01  # fraction of late cycles accepted at the recommended control period
 RATE_TOLERANCE = 0.05  # accepted difference between the measured and the requested stream rate
-# Control loops are timed by the computer: below this the operating system decides, not the board.
-MIN_CONTROL_PERIOD = 0.001
 
 
 def nice_period(seconds: float) -> float:
@@ -49,7 +47,7 @@ def summarize_round_trip(latencies) -> RoundTrip:
 
 def recommend_control_period(round_trip: RoundTrip) -> float:
     """Shortest period the computer can keep, with room for its slow cycles."""
-    return max(MIN_CONTROL_PERIOD, nice_period(round_trip.p99 * MARGIN))
+    return nice_period(round_trip.p99 * MARGIN)
 
 
 @dataclass(frozen=True)
@@ -107,16 +105,24 @@ def measure_round_trip(cycle, duration_s, stop_event, max_cycles=2000):
 
 
 def run_at_period(cycle, ts, duration_s, stop_event):
-    """Run ``cycle`` every ``ts`` seconds, as the control loops do, or return None if cancelled."""
+    """Run ``cycle`` every ``ts`` seconds, as the control loops do, or return None if cancelled.
+
+    The run ends early once it has more late cycles than it may have, since it can no longer pass.
+    """
     starts, ends = [], []
+    cycles = max(10, round(duration_s / ts))
+    allowed_late, late = math.floor(MAX_LATE * cycles), 0
     t0 = time.perf_counter()
-    for k in range(max(10, round(duration_s / ts))):
+    for k in range(cycles):
         if not precise_sleep_until(t0 + k * ts, stop_event=stop_event):
             return None
         start = time.perf_counter()
         cycle()
         starts.append(start - t0)
         ends.append(time.perf_counter() - t0)
+        late += ends[-1] > (k + 1) * ts
+        if late > allowed_late:
+            break
     return None if stop_event.is_set() else evaluate_schedule(starts, ends, ts)
 
 
@@ -132,11 +138,11 @@ class ControlResult:
         return self.checks[-1].ts if self.checks and self.checks[-1].ok else None
 
 
-def benchmark_control(cycle, stop_event, probe_s=2.0, check_s=2.0, tries=3, max_cycles=2000):
+def benchmark_control(cycle, stop_event, probe_s=2.0, check_s=2.0, budget_s=10.0, max_cycles=2000):
     """Measure the round trip of ``cycle``, then confirm the period it recommends.
 
-    A period with late cycles is replaced by the next 1, 2 or 5 x 10^n value, up to ``tries`` times.
-    Returns None if cancelled.
+    A period with late cycles is replaced by the next 1, 2 or 5 x 10^n value until one passes or
+    the checks have taken ``budget_s`` seconds. Returns None if cancelled.
     """
     latencies = measure_round_trip(cycle, probe_s, stop_event, max_cycles)
     if latencies is None:
@@ -144,12 +150,13 @@ def benchmark_control(cycle, stop_event, probe_s=2.0, check_s=2.0, tries=3, max_
     round_trip = summarize_round_trip(latencies)
     ts = recommend_control_period(round_trip)
     checks = []
-    for _ in range(tries):
+    deadline = time.perf_counter() + budget_s
+    while True:
         check = run_at_period(cycle, ts, check_s, stop_event)
         if check is None:
             return None
         checks.append(check)
-        if check.ok:
+        if check.ok or time.perf_counter() >= deadline:
             break
         ts = nice_period(ts * 1.01)
     return ControlResult(round_trip, tuple(checks), latencies)
