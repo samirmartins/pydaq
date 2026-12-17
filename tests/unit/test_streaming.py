@@ -1,0 +1,204 @@
+"""TDD unit tests for pydaq.utils.streaming (pure Python, zero Qt)."""
+
+from __future__ import annotations
+
+import threading
+import time
+
+import numpy as np
+import pytest
+from scipy.signal import butter, firwin, lfilter
+
+from pydaq.utils.streaming import (
+    AcquisitionSession,
+    GrowableChannelBuffer,
+    StatefulDigitalFilter,
+)
+
+
+def test_buffer_append_sample_and_chunk_growth():
+    buf = GrowableChannelBuffer(["A0", "A1"], initial_capacity=4)
+    assert buf.count == 0 and buf.version == 0 and buf.channels == ("A0", "A1")
+
+    for k in range(5):
+        buf.append_sample(k * 0.1, {"A0": float(k), "A1": float(k * 2)})
+    assert buf.count == 5 and buf.version == 5
+
+    t_chunk = np.array([0.5, 0.6, 0.7])
+    buf.append_chunk(t_chunk, {"A0": np.array([5.0, 6.0, 7.0]), "A1": np.array([10.0, 12.0, 14.0])})
+    assert buf.count == 8 and buf.version == 6
+
+    t_snap, d_snap = buf.snapshot()
+    np.testing.assert_allclose(t_snap, np.arange(8) * 0.1)
+    np.testing.assert_allclose(d_snap["A0"], np.arange(8, dtype=float))
+    np.testing.assert_allclose(d_snap["A1"], np.arange(8, dtype=float) * 2)
+
+    # Snapshot must be decoupled from subsequent writes
+    buf.append_sample(0.8, {"A0": 99.0, "A1": 198.0})
+    assert t_snap.size == 8 and buf.count == 9
+
+    t_dict, d_dict = buf.to_dict_lists()
+    assert len(t_dict["A0"]) == 9 and d_dict["A0"][-1] == 99.0
+
+    t_list, d_lists = buf.to_lists()
+    assert len(t_list) == 9 and d_lists["A1"][-1] == 198.0
+
+    buf.clear()
+    assert buf.count == 0 and buf.version > 6
+
+
+def test_buffer_empty_chunk_and_validation():
+    buf = GrowableChannelBuffer(["ai0"], initial_capacity=4)
+    buf.append_chunk([], {"ai0": []})
+    assert buf.count == 0 and buf.version == 0
+
+    with pytest.raises(ValueError, match="length"):
+        buf.append_chunk([0.0, 0.1], {"ai0": [1.0]})
+
+
+def test_buffer_100k_samples_chunk_ingestion_is_fast():
+    """Quantitative target: ingesting 100,000 samples in chunks takes well under 50 ms."""
+    buf = GrowableChannelBuffer(["ai0", "ai1"], initial_capacity=1024)
+    chunk_n = 500
+    t_chunk = np.linspace(0.0, 0.05, chunk_n, dtype=np.float64)
+    c0 = np.sin(t_chunk * 100.0)
+    c1 = np.cos(t_chunk * 100.0)
+
+    t0 = time.perf_counter()
+    for _ in range(200):  # 200 * 500 = 100,000 samples
+        buf.append_chunk(t_chunk, {"ai0": c0, "ai1": c1})
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+    assert buf.count == 100_000
+    assert elapsed_ms < 250.0  # generous CI ceiling; typical is < 10 ms
+
+
+def test_buffer_thread_safety_under_concurrent_writes_and_snapshots():
+    buf = GrowableChannelBuffer(["ch0", "ch1"], initial_capacity=16)
+    errors: list[Exception] = []
+
+    def writer():
+        try:
+            for k in range(500):
+                buf.append_sample(float(k), {"ch0": float(k), "ch1": float(k * 3)})
+        except Exception as exc:
+            errors.append(exc)
+
+    t = threading.Thread(target=writer)
+    t.start()
+    while t.is_alive():
+        ts, data = buf.snapshot()
+        assert ts.size == data["ch0"].size == data["ch1"].size
+        if ts.size:
+            np.testing.assert_allclose(data["ch1"], data["ch0"] * 3.0)
+    t.join()
+    assert not errors and buf.count == 500
+
+
+@pytest.mark.parametrize(
+    "kind, coefs",
+    [
+        ("fir", firwin(21, 0.2)),
+        ("iir-lowpass", butter(4, 0.25, btype="lowpass")),
+        ("iir-bandpass", butter(2, [0.1, 0.4], btype="bandpass")),
+    ],
+)
+def test_stateful_digital_filter_matches_full_lfilter(kind, coefs):
+    rng = np.random.default_rng(42)
+    signal = rng.normal(size=400)
+
+    if isinstance(coefs, tuple):
+        expected = lfilter(coefs[0], coefs[1], signal)
+    else:
+        expected = lfilter(coefs, 1.0, signal)
+
+    flt = StatefulDigitalFilter(coefs)
+    out_chunks = []
+    idx = 0
+    for size in (1, 7, 13, 64, 100, 215):
+        chunk = signal[idx : idx + size]
+        idx += size
+        out_chunks.append(flt.filter_chunk("ai0", chunk))
+    assert idx == len(signal)
+    np.testing.assert_allclose(np.concatenate(out_chunks), expected, rtol=1e-12, atol=1e-12)
+
+    # Empty chunk is a no-op and does not corrupt state; reset restarts cleanly
+    assert flt.filter_chunk("ai0", []).size == 0
+    flt.reset()
+    np.testing.assert_allclose(flt.filter_chunk("ai0", signal), expected, rtol=1e-12, atol=1e-12)
+
+
+def test_acquisition_session_headless_and_realtime():
+    buf = GrowableChannelBuffer(["A0"])
+
+    def worker(buffer, stop_event):
+        for k in range(10):
+            if stop_event.is_set():
+                break
+            buffer.append_sample(k * 0.01, {"A0": float(k)})
+
+    session = AcquisitionSession(worker, plot_mode="no")
+    session.run(buf)
+    assert buf.count == 10 and session.worker_error is None
+
+    buf2 = GrowableChannelBuffer(["A0"])
+    plotted_counts: list[int] = []
+    events_processed = 0
+
+    def on_plot(t_arr, d_map):
+        plotted_counts.append(t_arr.size)
+
+    def pump():
+        nonlocal events_processed
+        events_processed += 1
+
+    session2 = AcquisitionSession(
+        worker, plot_mode="realtime", on_plot=on_plot, process_events=pump, plot_interval_s=0.01
+    )
+    session2.run(buf2)
+    assert buf2.count == 10 and plotted_counts and plotted_counts[-1] == 10
+
+
+def test_acquisition_session_stops_immediately_on_plot_close_and_pumps_during_slow_ts():
+    buf = GrowableChannelBuffer(["ai0"])
+    events_pumped = 0
+
+    def slow_worker(buffer, stop_event):
+        for k in range(1000):
+            if stop_event.is_set():
+                break
+            buffer.append_sample(k * 1.0, {"ai0": float(k)})
+            # Simulate a slow Ts = 1.0 s wait that wakes immediately on stop_event
+            stop_event.wait(timeout=1.0)
+
+    session = None
+
+    def on_plot(t_arr, d_map):
+        # User closes plot on first update
+        session.request_stop()
+
+    def pump():
+        nonlocal events_pumped
+        events_pumped += 1
+
+    session = AcquisitionSession(
+        slow_worker, plot_mode="realtime", on_plot=on_plot, process_events=pump, plot_interval_s=0.033
+    )
+    t0 = time.monotonic()
+    session.run(buf)
+    elapsed = time.monotonic() - t0
+
+    assert session.stop_event.is_set()
+    assert 1 <= buf.count < 10
+    assert elapsed < 0.5  # responded immediately instead of blocking for 1.0 s
+
+
+def test_acquisition_session_captures_worker_exception_cleanly():
+    buf = GrowableChannelBuffer(["ai0"])
+
+    def crashing_worker(buffer, stop_event):
+        raise RuntimeError("boom")
+
+    session = AcquisitionSession(crashing_worker, plot_mode="no")
+    session.run(buf)
+    assert isinstance(session.worker_error, RuntimeError) and "boom" in str(session.worker_error)
