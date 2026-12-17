@@ -90,7 +90,7 @@ More details are available in the [documentation](https://pydaq.org) and in the 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/img/new_gif.gif" alt="PYDAQ graphical interface" class="center" width="75%" height="75%">
+  <img src="docs/img/pydaq_overview.gif" alt="PYDAQ interface preview covering data acquisition, filtering, signal generation, identification and control" class="center" width="90%">
 </p>
 
 ---
