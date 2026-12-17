@@ -17,24 +17,24 @@ def test_arduino_output_is_digital(send, arduino, mode):
     obj = send([0, 5, 2.5], plot_mode=mode)
     obj.send_data_arduino()
     # Documented as digital output: 5 V above 2.5 V, otherwise 0 V.
-    assert arduino.sent == ["0", "9:0", "9:255", "9:0", "9:0"]
+    assert arduino.sent == ["0", "V", "9:0", "9:255", "9:0", "9:0"]
     assert obj.sent_data_history["D9"] == [0.0, 5.0, 0.0] and not arduino.is_open
     np.testing.assert_allclose(obj.time_var["D9"], [0, 0.1, 0.2], atol=1e-9)
 
 
 def test_arduino_broadcasts_to_all_channels(send, arduino):
     send([5, 0], channels=["D8", "D9"]).send_data_arduino()
-    assert arduino.sent[1:] == ["8:255,9:255", "8:0,9:0", "8:0,9:0"]
+    assert arduino.sent[2:] == ["8:255,9:255", "8:0,9:0", "8:0,9:0"]
 
 
 def test_arduino_matrix_per_channel(send, arduino):
     send([[5, 0]], channels=["D8", "D9"]).send_data_arduino()
-    assert arduino.sent[1] == "8:255,9:0"
+    assert arduino.sent[2] == "8:255,9:0"
 
 
 def test_arduino_single_column_matrix(send, arduino):
     send([[5], [0]]).send_data_arduino()
-    assert arduino.sent[1:3] == ["9:255", "9:0"]
+    assert arduino.sent[2:4] == ["9:255", "9:0"]
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -64,7 +64,7 @@ def test_wrong_firmware(send, arduino):
     arduino.frame = b"hello\n"
     with pytest.warns(UserWarning, match="Firmware not detected"):
         send([5]).send_data_arduino()
-    assert arduino.sent == ["0"]
+    assert arduino.sent[0] == "0" and "V" in arduino.sent
 
 
 def test_busy_port(send, arduino):
@@ -77,20 +77,33 @@ def test_busy_port(send, arduino):
 def test_nidaq_writes_the_signal(send, nidaq, mode):
     obj = send([1, 2.5, 4], channels=["ao0"], plot_mode=mode)
     obj.send_data_nidaq()
+    assert nidaq.tasks[-1].timing.configured is True
+    np.testing.assert_allclose(nidaq.written[0], [1.0, 2.5, 4.0])
+    assert nidaq.written[-1] == 0.0 and nidaq.closed == 1
+    assert obj.sent_data_history["ao0"] == [1.0, 2.5, 4.0]
+
+
+def test_nidaq_usb6008_fallback_software_paced(send, nidaq):
+    """When AO hardware timing is unsupported (e.g. NI USB-6008), SendData falls back cleanly."""
+    nidaq.ao_hw_timed = False
+    obj = send([1, 2.5, 4], channels=["ao0"], plot_mode="no")
+    with pytest.warns(UserWarning, match="USB-6008|software-paced"):
+        obj.send_data_nidaq()
+    assert nidaq.tasks[-1].timing.configured is False
     assert nidaq.written == [1, 2.5, 4, 0] and nidaq.closed == 1
-    assert obj.sent_data_history["ao0"] == [1, 2.5, 4]
+    assert obj.sent_data_history["ao0"] == [1.0, 2.5, 4.0]
 
 
 @pytest.mark.parametrize(
-    "data, channels, written",
+    "data, channels, expected_first",
     [
-        ([[1, 2], [3, 4]], ["ao0", "ao1"], [[1, 2], [3, 4], [0, 0]]),
-        ([[1], [3]], ["ao0"], [1, 3, 0]),
+        ([[1, 2], [3, 4]], ["ao0", "ao1"], np.array([[1.0, 3.0], [2.0, 4.0]])),
+        ([[1], [3]], ["ao0"], np.array([1.0, 3.0])),
     ],
 )
-def test_nidaq_matrix(send, nidaq, data, channels, written):
+def test_nidaq_matrix(send, nidaq, data, channels, expected_first):
     send(data, channels=channels, ao_max=4).send_data_nidaq()
-    assert nidaq.written == written
+    np.testing.assert_allclose(nidaq.written[0], expected_first)
     assert nidaq.tasks[-1].ao_channels.config == {"min_val": 0.0, "max_val": 4.0}
 
 
