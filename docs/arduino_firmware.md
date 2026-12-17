@@ -48,7 +48,7 @@ A PYDAQ3 frame has **22 + 4N bytes** for N inputs. After `AA 55`, the fields are
 
 ## Sampling Limits
 
-At 8N1 the wire alone takes 20 µs per byte. The host also allows for sequential conversions and firmware work. On Uno the acquisition floors for one through six inputs are 900, 1000, 1100, 1200, 1500 and 1500 µs. Other targets use a conservative bandwidth estimate. Step and PRBS add 50 and 100 µs respectively as engineering margins. These are admission checks. Run [Performance Benchmark](benchmarking.md) and verify each actual experiment, especially with frequent output changes.
+At 8N1 the wire alone takes 20 µs per byte. The host also allows for sequential conversions and firmware work. On Uno the acquisition floors for one through six inputs are 900, 1000, 1100, 1200, 1500 and 1500 µs. Other targets use a conservative bandwidth estimate. Step Response adds 50 µs. System Identification requires at least 3 ms to accommodate PRBS command traffic. These are admission checks. Run [Performance Benchmark](benchmarking.md) and verify each actual experiment, especially with frequent output changes.
 
 Sampling periods are rounded to whole microseconds. A deviation greater than 10% or 16 µs, whichever is larger, invalidates uniform streaming analysis. Missing or corrupt frames and late or unconfirmed changes also prevent automatic analysis. Use a longer period and repeat.
 

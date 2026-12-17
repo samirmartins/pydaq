@@ -219,8 +219,15 @@ def test_prbs_limits_uart_bursts_and_keeps_commands_whole(model, arduino, monkey
         write(data)
 
     monkeypatch.setattr(arduino, "write", capture)
-    obj = model("arduino", var_tb=1, session_duration=4, ts=.002, save=False)
+    obj = model("arduino", var_tb=1, session_duration=4, ts=.003, save=False)
     monkeypatch.setattr(obj, "_try_identify", lambda *args: None)
     run(obj, "arduino")
     assert bursts and all(len(batch) <= 48 and batch.endswith(b"\n") for batch in bursts)
     assert obj.timing.valid
+
+
+@pytest.mark.parametrize("period", [.001, .0015, .002])
+def test_reject_prbs_below_sustained_limit_before_opening_port(model, arduino, period):
+    with pytest.raises(ValueError, match="too short"):
+        model("arduino", ts=period).get_model_arduino()
+    assert not arduino.sent

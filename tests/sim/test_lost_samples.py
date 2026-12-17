@@ -49,10 +49,10 @@ def test_losing_the_last_frames_ends_the_experiment(arduino, clock, kind):
 def test_time_follows_the_period_the_board_runs(arduino, clock, monkeypatch, kind):
     """The board counts whole microseconds, so the saved time uses its period, not the typed ts."""
     follow_input(arduino, monkeypatch)
-    obj, run, times = experiment(kind, "arduino", ts=0.00123456, duration=0.1)
+    obj, run, times = experiment(kind, "arduino", ts=0.00523456, duration=0.1)
     run()
-    assert "S:1235,1" in arduino.sent
-    np.testing.assert_allclose(times(), np.arange(len(times())) * 0.001235, rtol=0, atol=1e-12)
+    assert "S:5235,1" in arduino.sent
+    np.testing.assert_allclose(times(), np.arange(len(times())) * 0.005235, rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize("kind", ["get", "step", "model"])
@@ -82,6 +82,8 @@ def follow_input(arduino, monkeypatch):
 def test_slow_usb_does_not_shift_the_input(arduino, clock, monkeypatch, kind, ts):
     """Commands take 16 ms to arrive, so the board itself must apply each change at its sample."""
     follow_input(arduino, monkeypatch)
+    if kind == "model" and ts == .001:
+        ts = .003
     arduino.command_delay = round(0.016 / ts)
     obj, run, _ = experiment(kind, "arduino", ts=ts, duration=600 * ts)
     run()
@@ -122,7 +124,8 @@ def test_output_applied_late_is_reported(arduino, clock, monkeypatch, kind):
 def test_transport_delay_is_not_a_timing_error(arduino, nidaq, clock, monkeypatch, kind, board):
     """USB delivers the samples about 16 ms later, but the board timed them correctly."""
     arduino.plant = nidaq.plant = fakes.first_order(pin=9 if board == "arduino" else 0)
-    obj, run, _ = experiment(kind, board, ts=0.001, duration=0.2)
+    period = .003 if kind == "model" and board == "arduino" else .001
+    obj, run, _ = experiment(kind, board, ts=period, duration=200 * period)
     target = arduino if board == "arduino" else fakes.FakeTask
     real, state = target.read, dict(samples=0, start=None)
 
