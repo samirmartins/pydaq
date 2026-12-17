@@ -169,6 +169,43 @@ def experiment(form, key):
     return body
 
 
+def control_form(form, key, ni):
+    """Keep generated field groups together so mode changes retain their behavior."""
+    for group in form.findChildren(W.QWidget):
+        if group.layout() and group.objectName().startswith("widget"):
+            group.layout().setContentsMargins(2, 3, 2, 3)
+            group.layout().setSpacing(8)
+        if isinstance(group, W.QFrame) and group.frameShape() == W.QFrame.VLine:
+            group.hide()
+    for button in form.findChildren(W.QPushButton):
+        if button.text().strip() == "BROWSE":
+            button.setText("Browse")
+    form.label_simulate.setText("Simulation")
+    form.label_simulate.setBuddy(form.yes_simulate_radio)
+    form.label_ai_channel.setBuddy(form.ai_channel_combo)
+    form.label_ao_channel.setBuddy(form.ao_channel_combo)
+    form.path_line_edit.setAccessibleName("Save folder")
+    if key == "lqr":
+        form.insert_matrices.setText("Edit matrices")
+        caption = form.label_10 if ni else form.label_14
+        caption.setText("System and LQR matrices")
+        caption.setBuddy(form.insert_matrices)
+        form.Ts_in.setAccessibleName("Sample period (s)")
+        form.sesh_dur_in.setAccessibleName("Session duration (s)")
+    else:
+        form.doubleSpinBox_period.setAccessibleName("Sample period (s)")
+        form.doubleSpinBox_setpoint.setAccessibleName("Setpoint")
+        if key == "pid":
+            form.pushButton_confirm.setText("Preview PID equation")
+            form.label_type.setText("Controller type")
+            form.label_type.setBuddy(form.comboBox_type)
+            for gain in ("kp", "ki", "kd"):
+                getattr(form, "label_" + gain).setBuddy(getattr(form, "doubleSpinBox_" + gain))
+        else:
+            form.pushButton_confirm.setText("Review structure" if ni else "Estimate controller")
+    return form
+
+
 class Workbench(C.QObject):
     def __init__(self, window):
         super().__init__(window)
@@ -306,7 +343,10 @@ class Workbench(C.QObject):
         signal.connect(lambda: self.execute(run))
         scroll = W.QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setWidget(experiment(form, op.key) if op.group == "Experiments" else form)
+        if op.group == "Experiments":
+            scroll.setWidget(experiment(form, op.key))
+        else:
+            scroll.setWidget(control_form(form, op.key, form is getattr(self.window, op.forms[1])))
         self.forms.addWidget(scroll)
         for control in [form.device_combo] + scroll.findChildren(W.QWidget):
             if isinstance(control, W.QComboBox):
@@ -409,6 +449,10 @@ class Workbench(C.QObject):
                 label.hide()
         simulation = hasattr(f, "yes_simulate_radio") and f.yes_simulate_radio.isChecked()
         self.devices.setHidden(simulation)
+        if self.op.group == "Control":
+            mode = "simulation" if simulation else "hardware"
+            verb = "Open" if self.op.key == "ddc" else "Start"
+            self.actions.currentWidget().setText(f"{verb} {mode}")
         device = "Simulation" if simulation else f.device_combo.currentText()
         channels = {}
         for key, name in (("inputs", "ai_channel_combo"), ("outputs", "ao_channel_combo")):

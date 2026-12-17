@@ -303,3 +303,20 @@ def test_sampling_ruler_tracks_requested_period_and_rejects_zero(desk):
     assert not desk.actions.isEnabled()
     assert "period" in desk.status.text()
     assert "100 ms" not in desk.summary.text()
+
+
+def test_controller_configuration_is_distinct_from_start(desk, qtbot):
+    desk.window.resize(1366, 768)
+    for board in (0, 1):
+        desk.family.setCurrentIndex(board)
+        desk.buttons.button(4).click()
+        desk.form.yes_simulate_radio.click()
+        assert desk.form.pushButton_confirm.text() == "Preview PID equation"
+        assert "simulation" in desk.actions.currentWidget().text().lower()
+        assert desk.form.label_type.buddy() is desk.form.comboBox_type
+        desk.buttons.button(5).click()
+        assert desk.form.insert_matrices.text() == "Edit matrices"
+        desk.buttons.button(6).click()
+        assert desk.form.pushButton_confirm.text() == (
+            "Review structure" if board else "Estimate controller"
+        )
