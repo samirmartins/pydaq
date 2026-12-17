@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from pydaq.guis import firmware_arduino_widget as firmware
+from pydaq.utils.arduino_protocol import HANDSHAKE_REPLY, OUTPUT_QUEUE_SIZE
 
 pytestmark = pytest.mark.usefixtures("native_cli", "bundled_files")
 
@@ -249,7 +250,7 @@ def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
         step_min=-2.0, step_max=8.0, save=False, plot_mode="no",
     )
     sr.step_response_arduino()
-    duties = [int(m.split(":")[1]) for m in arduino.sent if ":" in m and not m.startswith("S:")]
+    duties = [int(m.split(":")[-1]) for m in arduino.sent if ":" in m and not m.startswith("S:")]
     assert duties and all(0 <= d <= 255 for d in duties) and 0 in duties and 255 in duties
 
     arduino.sent.clear()
@@ -258,7 +259,7 @@ def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
         ao_min=-2.0, ao_max=8.0, save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1,
     )
     gm.get_model_arduino()
-    duties_gm = [int(m.split(":")[1]) for m in arduino.sent if ":" in m and not m.startswith("S:")]
+    duties_gm = [int(m.split(":")[-1]) for m in arduino.sent if ":" in m and not m.startswith("S:")]
     assert duties_gm and all(0 <= d <= 255 for d in duties_gm) and 0 in duties_gm and 255 in duties_gm
 
 
@@ -266,7 +267,8 @@ def test_firmware_v2_spec_no_string_500k_baud_prescaler_64_and_micros_timing():
     """Firmware v2 must run at 500000 baud, use ADC prescaler 64, avoid String, and preserve PWM timers."""
     sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
     assert "Serial.begin(500000)" in sketch
-    assert "PYDAQ2" in sketch
+    assert f'F("{HANDSHAKE_REPLY.decode()}")' in sketch
+    assert f"OUTPUT_QUEUE_SIZE = {OUTPUT_QUEUE_SIZE};" in sketch
     assert "ADCSRA" in sketch
     assert "0x06" in sketch  # prescaler 64
     assert "micros()" in sketch

@@ -189,7 +189,7 @@ def test_board_slower_than_the_rate_is_not_approved(widget, monkeypatch):
 
 
 def test_arduino_that_is_still_booting_is_waited_for(qtbot, arduino, monkeypatch):
-    answers = iter([b""] * 4 + [b"PYDAQ2\r\n"])
+    answers = iter([b""] * 4 + [b"PYDAQ2.1\r\n"])
     monkeypatch.setattr(arduino, "readline", lambda: next(answers))
     window = benchmarking_widget.BenchmarkingWidget()
     qtbot.addWidget(window)

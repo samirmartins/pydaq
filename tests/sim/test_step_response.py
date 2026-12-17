@@ -105,7 +105,7 @@ def test_multichannel(step, arduino, nidaq, load, board, ai, ao, pins):
     np.testing.assert_allclose([obj.output[c][-1] for c in ai], [5, 2], atol=0.05)
     assert load("output.dat").shape[1] == 2
     if board == "arduino":
-        assert "9:255,10:255" in arduino.sent
+        assert "Q:10,9:255,10:255" in arduino.sent
     else:
         assert np.allclose(np.asarray(nidaq.written[0])[:, -1], [5.0, 5.0])
 

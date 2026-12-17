@@ -271,7 +271,7 @@ class GetData(Base):
 
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
 
-            self._warn_dropped_frames(parser)
+            self._warn_stream_problems(parser)
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
             self.acquisition_running = False

@@ -68,8 +68,9 @@ def test_metric_names_from_instance(base):
 @pytest.mark.parametrize(
     "lines, expected",
     [
-        ([b"PYDAQ2\r\n"], True),
-        ([b"", b"noise\n", b"PYDAQ2\n"], True),
+        ([b"PYDAQ2.1\r\n"], True),
+        ([b"", b"noise\n", b"PYDAQ2.1\n"], True),
+        ([b"PYDAQ2\n"] * 50, False),  # development firmware, which cannot schedule outputs
         ([b"hello\n"] * 50, False),
         ([b"1,2,3,4,5,6\n"] * 50, False),  # legacy v0.0.7 firmware rejected
     ],

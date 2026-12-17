@@ -1,18 +1,20 @@
 """Pure-Python Arduino v2 binary protocol encoder and streaming frame parser.
 
-Protocol v2 (``PYDAQ2`` @ 500000 baud)
+Protocol v2 (``PYDAQ2.1`` @ 500000 baud)
 --------------------------------------
 PC -> Arduino (short ASCII lines terminated by ``\\n``, zero dynamic String):
-  - ``V\\n``                         -> Handshake; replies ``PYDAQ2\\n``
+  - ``V\\n``                         -> Handshake; replies ``PYDAQ2.1\\n``
   - ``S:<period_us>,<ai_mask>\\n``   -> Start hardware-timed binary stream
   - ``W:<pin>:<val>,...\\n``         -> Update digital/PWM outputs (D2..D13)
+  - ``Q:<sample>,<pin>:<val>,...\\n`` -> Same, but only right after that sample of the stream is read
   - ``P:<ai_mask>[|<pin>:<val>,...]\\n`` -> Closed-loop round-trip: actuate then read 1 binary frame
   - ``0\\n``                         -> Stop stream and set D2..D13 LOW
 
 Arduino -> PC (binary frame):
   - Byte 0:      0xAA (sync 1)
   - Byte 1:      0x55 (sync 2)
-  - Byte 2:      ai_mask (uint8, bits 0..5 = A0..A5; N = popcount(ai_mask))
+  - Byte 2:      ai_mask (uint8, bits 0..5 = A0..A5; N = popcount(ai_mask));
+                 bit 6 is set once a ``Q:`` change was applied late
   - Bytes 3..4:  seq (uint16 little-endian, 0..65535 wrap-around)
   - Bytes 5..:   N x uint16 little-endian ADC counts (0..1023)
   - Last byte:   checksum (XOR of bytes 2 .. last sample byte)
@@ -21,14 +23,17 @@ Arduino -> PC (binary frame):
 from __future__ import annotations
 
 import struct
+from collections import deque
 from typing import Mapping, Sequence
 
 BAUD_RATE_V2 = 500000
 HANDSHAKE_CMD = b"V\n"
-HANDSHAKE_REPLY = b"PYDAQ2"
+HANDSHAKE_REPLY = b"PYDAQ2.1"
 HANDSHAKE_TIMEOUT_S = 0.5
 SYNC_BYTE_1 = 0xAA
 SYNC_BYTE_2 = 0x55
+LATE_OUTPUT_FLAG = 0x40
+OUTPUT_QUEUE_SIZE = 128  # changes of one pin that the board can keep waiting
 SYNC_HEADER = bytes((SYNC_BYTE_1, SYNC_BYTE_2))
 
 ADC_MAX = 1023.0
@@ -149,7 +154,36 @@ def _xor_checksum(data: bytes | bytearray | memoryview) -> int:
     return cs
 
 
-def build_binary_frame(mask: int, seq: int, counts: Sequence[int]) -> bytes:
+class OutputSchedule:
+    """Send output changes ahead of time, so the board applies each one at an exact sample.
+
+    ``changes`` is a sequence of ``(sample, {pin: 0..255})`` in increasing order.
+    """
+
+    _MAX_AHEAD = 30000  # the board compares samples with a 16-bit counter
+
+    def __init__(self, changes) -> None:
+        self._waiting = deque(changes)
+        self._on_board: deque[tuple[int, int]] = deque()  # (sample, number of pins)
+
+    def next_commands(self, next_sample: int) -> bytes:
+        """Return the changes that fit in the board once samples before ``next_sample`` were received."""
+        while self._on_board and self._on_board[0][0] < next_sample:
+            self._on_board.popleft()
+        free = OUTPUT_QUEUE_SIZE - sum(pins for _, pins in self._on_board)
+        commands = b""
+        while self._waiting:
+            sample, pins = self._waiting[0]
+            if len(pins) > free or sample > next_sample + self._MAX_AHEAD:
+                break
+            commands += f"Q:{sample & 0xFFFF},{_format_pin_pairs(pins)}\n".encode("ascii")
+            free -= len(pins)
+            self._on_board.append((sample, len(pins)))
+            self._waiting.popleft()
+        return commands
+
+
+def build_binary_frame(mask: int, seq: int, counts: Sequence[int], late_outputs: bool = False) -> bytes:
     """Build a valid v2 binary frame (used by tests and simulated hardware)."""
     m = int(mask) & 0x3F
     chs = mask_to_channels(m)
@@ -157,7 +191,7 @@ def build_binary_frame(mask: int, seq: int, counts: Sequence[int]) -> bytes:
         raise ValueError(
             f"[PYDAQ] Count length ({len(counts)}) does not match mask channels ({len(chs)})."
         )
-    header = struct.pack("<BH", m, int(seq) & 0xFFFF)
+    header = struct.pack("<BH", m | (LATE_OUTPUT_FLAG if late_outputs else 0), int(seq) & 0xFFFF)
     samples = struct.pack(f"<{len(chs)}H", *(max(0, min(65535, int(c))) for c in counts))
     payload = header + samples
     return SYNC_HEADER + payload + bytes((_xor_checksum(payload),))
@@ -177,6 +211,7 @@ class BinaryFrameParser:
         self.dropped_frames: int = 0
         self.checksum_errors: int = 0
         self.last_seq: int | None = None
+        self.late_outputs: bool = False
 
     def reset(self) -> None:
         self._buf.clear()
@@ -184,6 +219,7 @@ class BinaryFrameParser:
         self.dropped_frames = 0
         self.checksum_errors = 0
         self.last_seq = None
+        self.late_outputs = False
 
     def feed(self, chunk: bytes | bytearray | memoryview) -> list[tuple[int, dict[int, float]]]:
         """Feed raw serial bytes and return all complete, valid ``(seq, {ch: volts})`` frames.
@@ -215,7 +251,7 @@ class BinaryFrameParser:
                 break
 
             mask = buf[2]
-            if mask == 0 or (mask & ~0x3F):
+            if not mask & 0x3F or mask & ~(0x3F | LATE_OUTPUT_FLAG):
                 # Invalid mask: skip first sync byte and resync
                 del buf[:1]
                 continue
@@ -243,6 +279,7 @@ class BinaryFrameParser:
                     self.dropped_frames += delta - 1
                 seq = self.last_seq + delta
             self.last_seq = seq
+            self.late_outputs |= bool(mask & LATE_OUTPUT_FLAG)
             self.frames_received += 1
 
             volts = {ch: c * self._scale for ch, c in zip(chs, counts)}
@@ -265,7 +302,7 @@ def poll(ser, parser: BinaryFrameParser, command: bytes, frame_len: int):
 
 
 def verify_firmware_v2(ser, attempts: int = 10) -> bool:
-    """Stop the board and return ``True`` if it answers ``PYDAQ2`` to the ``V\\n`` handshake.
+    """Stop the board and return ``True`` if it answers ``PYDAQ2.1`` to the ``V\\n`` handshake.
 
     Opening the port resets most boards, which stay silent while the bootloader
     runs, so the question is repeated for ``attempts * HANDSHAKE_TIMEOUT_S`` seconds.

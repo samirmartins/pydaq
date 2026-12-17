@@ -8,6 +8,7 @@ from scipy.signal import savgol_filter
 
 from pydaq.utils.arduino_protocol import (
     BinaryFrameParser,
+    OutputSchedule,
     encode_start_stream,
     encode_stop,
 )
@@ -149,18 +150,19 @@ class StepResponse(Base):
             u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
             step_idx = int(np.count_nonzero(~after_step))
 
-            def _send_duty(val):
-                duty_val = int(np.clip((float(val) / 5.0) * 255, 0, 255))
-                msg = ",".join(f"{ch.replace('D', '')}:{duty_val}" for ch in self.ao_channels) + "\n"
-                self.ser.write(msg.encode())
+            def _pins(volts):
+                duty = int(np.clip((float(volts) / 5.0) * 255, 0, 255))
+                return {ch: duty for ch in self.ao_channels}
+
+            changes = [(0, _pins(u_wave[0]))]
+            if 0 < step_idx < self.cycles:
+                changes.append((step_idx, _pins(self.step_max)))
+            schedule = OutputSchedule(changes)
 
             self.ser.write(encode_stop())
             self.ser.reset_input_buffer()
+            self.ser.write(schedule.next_commands(0))
             self.ser.write(encode_start_stream(period_us, ch_indices))
-
-            current_u = float(u_wave[0]) if self.cycles > 0 else float(self.step_min)
-            _send_duty(current_u)
-            step_applied = step_idx == 0
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker
@@ -170,14 +172,7 @@ class StepResponse(Base):
                 if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                if not step_applied and num_cycles_performed >= step_idx:
-                    current_u = float(self.step_max)
-                    _send_duty(current_u)
-                    step_applied = True
-
                 remaining = self.cycles - num_cycles_performed
-                if not step_applied:
-                    remaining = min(remaining, step_idx - num_cycles_performed)
                 chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
                 waiting = getattr(self.ser, "in_waiting", 0) or 0
                 want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
@@ -202,14 +197,15 @@ class StepResponse(Base):
 
                 last = frames[-1][0]
                 frames = [f for f in frames if f[0] < self.cycles]
-                t_chunk = np.array([f[0] for f in frames], dtype=np.float64) * self.ts
-                chunk_data = {"__input__": np.full(len(frames), current_u)}
+                samples = np.array([f[0] for f in frames], dtype=int)
+                chunk_data = {"__input__": u_wave[samples]}
                 for ch, idx in zip(channels, ch_indices):
                     chunk_data[ch] = np.array([f[1][idx] for f in frames], dtype=np.float64)
-                buffer.append_chunk(t_chunk, chunk_data)
+                buffer.append_chunk(samples * self.ts, chunk_data)
                 num_cycles_performed = min(last + 1, self.cycles)
+                self.ser.write(schedule.next_commands(num_cycles_performed))
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
-            self._warn_dropped_frames(parser)
+            self._warn_stream_problems(parser)
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
         finally:

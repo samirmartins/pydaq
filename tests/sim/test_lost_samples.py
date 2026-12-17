@@ -45,14 +45,57 @@ def test_losing_the_last_frames_ends_the_experiment(arduino, clock, kind):
     assert times()[-1] == pytest.approx(4.8)
 
 
-def test_input_holds_what_the_board_received_when_frames_are_lost(arduino, clock):
-    """The step is sent after the lost frames, so the samples before it still belong to the old input."""
-    arduino.plant, arduino.lost = fakes.first_order(a=0), range(20, 30)  # the step is due at sample 25
+def recorded(kind, obj):
+    """Input and measured output, aligned the way they are saved."""
+    if kind == "step":
+        return np.array(obj.input["A0"][:-1]), np.array(obj.output["A0"][1:])
+    return np.array(obj.inp_read[:-1]), np.array(obj.out_read[1:])
+
+
+def follow_input(arduino, monkeypatch):
+    """The plant repeats its input one sample later, and the identification is skipped."""
+    arduino.plant = fakes.first_order(a=0)
+    monkeypatch.setattr(GetModel, "_try_identify", lambda *args: None)
+
+
+@pytest.mark.parametrize("ts", [0.001, 0.005, 0.1])
+@pytest.mark.parametrize("kind", ["step", "model"])
+def test_slow_usb_does_not_shift_the_input(arduino, clock, monkeypatch, kind, ts):
+    """Commands take 16 ms to arrive, so the board itself must apply each change at its sample."""
+    follow_input(arduino, monkeypatch)
+    arduino.command_delay = round(0.016 / ts)
+    obj, run, _ = experiment(kind, "arduino", ts=ts, duration=600 * ts)
+    run()
+    applied, measured = recorded(kind, obj)
+    assert np.ptp(applied) == 5 and not arduino.late_output
+    np.testing.assert_allclose(applied, measured, atol=0.01)
+
+
+def test_input_is_right_when_frames_are_lost_around_the_step(arduino, clock, monkeypatch):
+    follow_input(arduino, monkeypatch)
+    arduino.lost = range(20, 30)  # the step is due at sample 25
     obj, run, _ = experiment("step", "arduino")
     with pytest.warns(UserWarning, match="dropped"):
         run()
-    applied, measured = np.array(obj.input["A0"][:-1]), np.array(obj.output["A0"][1:])
-    np.testing.assert_allclose(applied, measured, atol=0.01)
+    time, applied = np.array(obj.time_var["A0"]), np.array(obj.input["A0"])
+    np.testing.assert_array_equal(applied, np.where(time >= 2.5, 5, 0))
+    np.testing.assert_allclose(obj.output["A0"], np.where(time > 2.5, 5, 0), atol=0.01)
+
+
+@pytest.mark.parametrize("kind", ["step", "model"])
+def test_output_applied_late_is_reported(arduino, clock, monkeypatch, kind):
+    follow_input(arduino, monkeypatch)
+    obj, run, _ = experiment(kind, "arduino")
+    real = arduino.write
+
+    def write(message):
+        real(message)
+        if message.startswith(b"S:"):
+            arduino.late_output = True
+
+    monkeypatch.setattr(arduino, "write", write)
+    with pytest.warns(UserWarning, match="output change too late"):
+        run()
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

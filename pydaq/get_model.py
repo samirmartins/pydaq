@@ -7,6 +7,7 @@ import serial
 import serial.tools.list_ports
 from pydaq.utils.arduino_protocol import (
     BinaryFrameParser,
+    OutputSchedule,
     encode_start_stream,
     encode_stop,
 )
@@ -268,29 +269,21 @@ class GetModel(Base):
 
             self.ser.write(encode_stop())
             self.ser.reset_input_buffer()
+            u_arr = np.asarray(signal_to_send, dtype=np.float64)
+            duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
+            changes = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
+            schedule = OutputSchedule((k, {pin_num: int(duty_arr[k])}) for k in changes)
+            self.ser.write(schedule.next_commands(0))
             self.ser.write(encode_start_stream(period_us, [idx]))
 
             st_worker = time.perf_counter()
-            u_arr = np.asarray(signal_to_send, dtype=np.float64)
-            duty_arr = np.asarray(sent_data_bytes, dtype=int)
-            last_duty = None
             empty_reads = 0
 
             while num_cycles_performed < self.cycles:
                 if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                # Find next PRBS transition so duty changes happen at exact sample boundaries
-                cur_duty = int(duty_arr[num_cycles_performed])
-                if cur_duty != last_duty:
-                    self.ser.write(f"{pin_num}:{cur_duty}\n".encode())
-                    last_duty = cur_duty
-
-                run_end = num_cycles_performed + 1
-                while run_end < self.cycles and int(duty_arr[run_end]) == cur_duty:
-                    run_end += 1
-
-                remaining = run_end - num_cycles_performed
+                remaining = self.cycles - num_cycles_performed
                 chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
                 waiting = getattr(self.ser, "in_waiting", 0) or 0
                 want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
@@ -315,13 +308,13 @@ class GetModel(Base):
 
                 last = frames[-1][0]
                 frames = [f for f in frames if f[0] < self.cycles]
-                t_chunk = np.array([f[0] for f in frames], dtype=np.float64) * self.ts
+                samples = np.array([f[0] for f in frames], dtype=int)
                 out_chunk = np.array([f[1][idx] for f in frames], dtype=np.float64)
-                inp_chunk = np.full(len(frames), u_arr[num_cycles_performed])
-                buffer.append_chunk(t_chunk, {"inp": inp_chunk, "out": out_chunk})
+                buffer.append_chunk(samples * self.ts, {"inp": u_arr[samples], "out": out_chunk})
                 num_cycles_performed = min(last + 1, self.cycles)
+                self.ser.write(schedule.next_commands(num_cycles_performed))
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
-            self._warn_dropped_frames(parser)
+            self._warn_stream_problems(parser)
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
         finally:

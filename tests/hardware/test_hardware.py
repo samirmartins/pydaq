@@ -92,6 +92,17 @@ def test_arduino_falling_step(tmp_path):
     assert step.output["A0"][-1] == pytest.approx(0, abs=0.25)
 
 
+def test_arduino_step_lands_on_its_sample():
+    """Even through a slow USB adapter. The RC filter may delay the first visible change by a few samples."""
+    step = StepResponse(
+        com=COM, ao_channels=["D9"], ai_channels=["A0"], step_time=0.5, ts=0.001, session_duration=1,
+        plot_mode="no", save=False,
+    )
+    _no_warnings(step.step_response_arduino)
+    first = int(np.argmax(np.array(step.output["A0"]) > 0.05))
+    assert 501 <= first <= 510
+
+
 def test_arduino_pid_reads_and_writes():
     pid = PIDControl(Kp=0.5, Ki=5, Kd=0, setpoint=2.5, period=0.05)
     pid.channels, pid.ao_channels, pid.com_port = ["A0"], ["D9"], COM

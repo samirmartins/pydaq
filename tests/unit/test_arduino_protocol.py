@@ -9,6 +9,8 @@ from pydaq.utils.arduino_protocol import (
     HANDSHAKE_CMD,
     HANDSHAKE_REPLY,
     HANDSHAKE_TIMEOUT_S,
+    OUTPUT_QUEUE_SIZE,
+    OutputSchedule,
     BinaryFrameParser,
     build_binary_frame,
     channels_to_mask,
@@ -25,7 +27,7 @@ from pydaq.utils.arduino_protocol import (
 def test_constants_and_channel_masks():
     assert BAUD_RATE_V2 == 500000
     assert encode_handshake() == HANDSHAKE_CMD == b"V\n"
-    assert HANDSHAKE_REPLY == b"PYDAQ2"
+    assert HANDSHAKE_REPLY == b"PYDAQ2.1"
     assert encode_stop() == b"0\n"
 
     assert channels_to_mask([0]) == 0b000001
@@ -171,7 +173,7 @@ class _FakeSer:
 
 
 def test_verify_firmware_v2():
-    ok_ser = _FakeSer([b"", b"PYDAQ2\r\n"])
+    ok_ser = _FakeSer([b"", b"PYDAQ2.1\r\n"])
     assert verify_firmware_v2(ok_ser) is True
     assert ok_ser.writes == [b"0\n", b"V\n", b"V\n"] and ok_ser.timeout == 7
 
@@ -182,7 +184,7 @@ def test_verify_firmware_v2():
 def test_verify_firmware_v2_waits_for_a_board_that_is_still_booting():
     """Opening the port resets most boards, and the bootloader takes up to about 2 s."""
     silent_seconds = 4.0
-    booting = _FakeSer([b""] * int(silent_seconds / HANDSHAKE_TIMEOUT_S) + [b"PYDAQ2\r\n"])
+    booting = _FakeSer([b""] * int(silent_seconds / HANDSHAKE_TIMEOUT_S) + [b"PYDAQ2.1\r\n"])
     assert verify_firmware_v2(booting) is True
 
 
@@ -195,4 +197,34 @@ def test_validation_edges():
         channels_to_mask([True])
     with pytest.raises(ValueError):
         encode_actuate({True: 10})
+
+
+def test_schedule_sends_changes_before_they_are_due():
+    schedule = OutputSchedule([(0, {9: 0}), (50, {9: 255, "D10": 255})])
+    assert schedule.next_commands(0) == b"Q:0,9:0\nQ:50,9:255,10:255\n"
+    assert schedule.next_commands(60) == b""
+
+
+def test_schedule_never_overflows_the_board():
+    schedule = OutputSchedule([(k, {9: k % 2}) for k in range(1000)])
+    assert schedule.next_commands(0).count(b"Q:") == OUTPUT_QUEUE_SIZE
+    assert schedule.next_commands(0) == b""  # nothing was applied yet
+    assert schedule.next_commands(10).count(b"Q:") == 10
+
+
+def test_schedule_follows_the_16_bit_counter_of_the_board():
+    """A change too far ahead would look like one in the past."""
+    schedule = OutputSchedule([(70000, {9: 255})])
+    assert schedule.next_commands(0) == schedule.next_commands(30000) == b""
+    assert schedule.next_commands(60000) == f"Q:{70000 - 65536},9:255\n".encode()
+
+
+def test_parser_reports_outputs_applied_late():
+    parser = BinaryFrameParser()
+    parser.feed(build_binary_frame(1, seq=0, counts=[512]))
+    assert parser.late_outputs is False
+    (_, volts), = parser.feed(build_binary_frame(1, seq=1, counts=[512], late_outputs=True))
+    assert parser.late_outputs is True and volts[0] == pytest.approx(2.5, abs=0.01)
+    parser.reset()
+    assert parser.late_outputs is False
 

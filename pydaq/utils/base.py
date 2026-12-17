@@ -175,10 +175,15 @@ class Base:
             )
 
     @staticmethod
-    def _warn_dropped_frames(parser):
+    def _warn_stream_problems(parser):
         if parser.dropped_frames > 0:
             warnings.warn(
                 f"[PYDAQ] {parser.dropped_frames} Arduino frame(s) dropped during acquisition. Consider increasing ts."
+            )
+        if parser.late_outputs:
+            warnings.warn(
+                "[PYDAQ] The Arduino received an output change too late, so the saved input may be "
+                "shifted in time. Consider increasing ts."
             )
 
     def _start_updatable_plot(self, title_str="Data Acquisition"):
@@ -378,10 +383,10 @@ class Base:
         self.fig.process_events()
 
     def _verify_arduino_firmware(self):
-        """Verify that the PyDAQ v2 firmware (PYDAQ2 @ 500000 baud) is running on the board.
+        """Verify that the PyDAQ v2 firmware (PYDAQ2.1 @ 500000 baud) is running on the board.
 
         Sends ``0\\n`` to stop any active stream and zero actuator outputs, then
-        performs the ``V\\n -> PYDAQ2`` handshake.
+        performs the ``V\\n -> PYDAQ2.1`` handshake.
         """
         from pydaq.utils.arduino_protocol import verify_firmware_v2
 

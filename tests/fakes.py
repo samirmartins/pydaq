@@ -57,6 +57,8 @@ class FakeArduino:
         self.frame = None       # forces every reading (e.g. wrong firmware)
         self.bad = {}           # {reading number: bytes} to corrupt frames
         self.lost = ()          # numbers of the stream frames that never reach the computer
+        self.command_delay = 0  # samples that a command takes to reach a board that is streaming
+        self.late_output = False
         self.fail_open = False
         self.legacy_firmware = False
         self.sent, self.duty, self.reads = [], {}, 0
@@ -67,6 +69,8 @@ class FakeArduino:
         self._stream_period_us = 1000
         self._seq = 0
         self._pending_lines = deque()
+        self._queue = deque()   # (sample, pin, value) applied by the board itself
+        self._cable = deque()   # (sample of arrival, command)
 
     def __call__(self, *args, **kwargs):
         if args:
@@ -108,19 +112,33 @@ class FakeArduino:
 
         self.reads += 1
         if self.reads in self.bad:
+            if self._stream_mask:
+                self._tick()
             self._seq = (self._seq + 1) & 0xFFFF  # the board counts it, but it arrives corrupted
             return self.bad[self.reads]
         if self.frame is not None:
             return self.frame
         while self._stream_mask and self._seq in self.lost:
+            self._tick()
             self._seq += 1
-        if self._stream_mask and self.plant:
-            self.plant.latch({p: v / 255 * 5 for p, v in self.duty.items()})
+        if self._stream_mask:
+            self._tick()
         counts = self._current_counts()
         chs = mask_to_channels(mask)
-        frame = build_binary_frame(mask, self._seq, [counts[c] for c in chs])
+        frame = build_binary_frame(mask, self._seq, [counts[c] for c in chs], self.late_output)
         self._seq = (self._seq + 1) & 0xFFFF
         return frame
+
+    def _tick(self):
+        """One sample of the stream: commands that arrive, outputs that are due, then the plant."""
+        while self._cable and self._cable[0][0] <= self._seq:
+            self._execute(self._cable.popleft()[1])
+        while self._queue and self._queue[0][0] <= self._seq:
+            sample, pin, value = self._queue.popleft()
+            self.late_output |= sample < self._seq
+            self.duty[pin] = value
+        if self.plant:
+            self.plant.latch({p: v / 255 * 5 for p, v in self.duty.items()})
 
     def _apply_pairs(self, pairs_str):
         for pair in pairs_str.split(","):
@@ -132,13 +150,19 @@ class FakeArduino:
             self.plant.latch({p: v / 255 * 5 for p, v in self.duty.items()})
 
     def write(self, msg):
-        text = msg.decode().strip()
-        self.sent.append(text)
+        for text in msg.decode().split():
+            self.sent.append(text)
+            if self._stream_mask and self.command_delay and text != "0":
+                self._cable.append((self._seq + self.command_delay, text))
+            else:
+                self._execute(text)
+
+    def _execute(self, text):
         if text == "V":
             if self.frame is not None:
                 self._pending_lines.append(self.frame)
             elif not self.legacy_firmware:
-                self._pending_lines.append(b"PYDAQ2\r\n")
+                self._pending_lines.append(b"PYDAQ2.1\r\n")
             else:
                 self._pending_lines.append(b"0,0,0,0,0,0\r\n")
             return
@@ -146,12 +170,22 @@ class FakeArduino:
             self._stream_mask = 0
             self.duty.clear()
             self._rx_buf.clear()
+            self._queue.clear()
+            self.late_output = False
+            self._cable.clear()
             return
         if text.startswith("S:"):
             parts = text[2:].split(",")
             self._stream_period_us = int(parts[0])
             self._stream_mask = int(parts[1]) & 0x3F
             self._seq = 0
+            return
+        if text.startswith("Q:"):
+            sample, pairs = text[2:].split(",", 1)
+            for pair in pairs.split(","):
+                pin, value = map(int, pair.split(":"))
+                self._queue.append((int(sample), pin, value))
+            assert len(self._queue) <= 128, "the board only keeps 128 output changes"
             return
         if text.startswith("W:"):
             self._apply_pairs(text[2:])
