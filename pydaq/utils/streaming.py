@@ -278,7 +278,7 @@ class BoardTime:
         self.requested = requested
         self.period = period
         self.ticks = {ch: array("q") for ch in channels}
-        self.regular = self.confirmed = True
+        self.complete = self.regular = self.confirmed = True
         self.events = []
         self.actions = array("q")
         self.indices = array("q")
@@ -288,7 +288,7 @@ class BoardTime:
     @property
     def valid(self):
         p = self.parser
-        return self.regular and self.confirmed and not (
+        return self.complete and self.regular and self.confirmed and not (
             p.dropped_frames or p.checksum_errors or p.rejected or p.late_outputs or p.overflow or p.timeouts
         )
 
@@ -351,13 +351,14 @@ class BoardTime:
                       requested_s=self.requested, programmed_us=self.period, intervals_us=stats,
                       dropped=p.dropped_frames, rejected=p.rejected, crc_errors=p.checksum_errors,
                       timeouts=p.timeouts, late=p.late_outputs, queue_full=p.overflow, pauses=p.pauses,
-                      regular=self.regular, confirmed=self.confirmed, valid=self.valid,
+                      complete=self.complete, regular=self.regular, confirmed=self.confirmed, valid=self.valid,
                       output_events_us=self.events, host_overruns=self.overruns)
         if p.round_trips:
             record.update(commands_sent=p.commands_sent, commands_confirmed=len(self.events),
                           round_trip_us=dict(zip(("median", "p99", "max"),
                                                 np.percentile(p.round_trips, [50, 99, 100]).tolist())))
         target = Path(path) / "timing.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
         if phase:
             phases = json.loads(target.read_text()) if phase == "control" and target.exists() else {}
             phases[phase] = record

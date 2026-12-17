@@ -210,6 +210,8 @@ class StepResponse(Base):
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
         finally:
+            if self.timing:
+                self.timing.complete = buffer.count == self.cycles
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
                     self.ser.write(encode_stop())

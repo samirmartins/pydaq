@@ -185,3 +185,26 @@ def test_first_received_frame_already_has_a_confirmed_input(kind, arduino, clock
     assert len(np.loadtxt(tmp_path / "output.dat")) == 50
     assert np.loadtxt(tmp_path / "time.dat")[0] == 0
     assert np.loadtxt(tmp_path / "input_time.dat")[0] == pytest.approx(-.0999)
+
+
+@pytest.mark.parametrize("kind", ["get", "step", "model"])
+def test_disconnect_preserves_partial_record_without_automatic_analysis(arduino, clock, tmp_path, monkeypatch, kind):
+    import json
+    import serial
+    obj, run, _ = experiment(kind, "arduino")
+    obj.path, obj.save = str(tmp_path), True
+    read = arduino.read
+
+    def disconnect(size):
+        if arduino._seq >= 12:
+            raise serial.SerialException("Disconnected")
+        return read(size)
+
+    monkeypatch.setattr(arduino, "read", disconnect)
+    called = []
+    monkeypatch.setattr(GetModel, "_try_identify", lambda *args: called.append(True))
+    with pytest.warns(UserWarning, match="Disconnected"):
+        run()
+    meta = json.loads((tmp_path / "timing.json").read_text())
+    assert not meta["complete"] and not meta["valid"] and not called
+    assert 0 < np.loadtxt(tmp_path / "time.dat").size < obj.cycles
