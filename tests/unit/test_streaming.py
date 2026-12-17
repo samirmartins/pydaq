@@ -218,3 +218,20 @@ def test_stop_event_sleep_keeps_the_time_and_wakes_up_when_set():
     start = time.perf_counter()
     event.sleep(5.0)
     assert time.perf_counter() - start < 1.0
+
+
+def test_channel_time_retains_origin_across_blocks(tmp_path):
+    import json
+    from pydaq.utils.streaming import BoardTime
+    from pydaq.utils.arduino_protocol import MeasurementParser, Measurement
+    parser = MeasurementParser(33, [2, 0])
+    parser.board = "UNO"
+    parser.origin = 9000
+    recorder = BoardTime(parser, ["A2", "A0"], 0.0010004, 1000)
+    for i, tick in zip([0, 1, 3], [0, 1008, 3012]):
+        recorder.extend([Measurement(i, {}, (tick + 60, tick), None, None)])
+    assert recorder.columns(3)["A0"] == [0, .001008, .003012]
+    assert recorder.columns(3)["A2"] == [.000060, .001068, .003072]
+    assert not recorder.valid
+    recorder.save(tmp_path)
+    assert json.loads((tmp_path / "timing.json").read_text())["origin_us"] == 9000
