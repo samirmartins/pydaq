@@ -216,6 +216,13 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     send_values=Signal(str,float)
     def __init__(self,*args):
         super().__init__();self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self.worker=None;self.thread=None;self.last_result=None;self._close_requested=False;self._dirty=False;self._incoming={};self._make_plots();self._connect();self.refresh_ports();self._recalculate()
+        from .presentation import style_dialog, workbench_enabled
+        style_dialog(self)
+        if workbench_enabled():
+            self.setMinimumSize(760, 490)
+            self.resize(1160, 700)
+            self.button_start.setStyleSheet("background: #007574; color: white; padding: 7px;")
+            self.button_stop.setStyleSheet("QPushButton:enabled { background: #983720; color: white; }")
         self.timer=QTimer(self);self.timer.timeout.connect(self._draw);self.timer.start(100)
     def _make_plots(self):
         self.plot_prbs = RealtimePlotWidget(parent=self)
@@ -275,12 +282,12 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         return cfg
     @Slot()
     def start_complete_cycle(self):
-        if self.thread and self.thread.isRunning():return
+        if self.thread is not None:return
         try:cfg=self._cfg()
         except Exception as exc:QMessageBox.warning(self,'Invalid configuration',str(exc));return
         self.worker=ExperimentWorker(cfg);self.prbs_buffer=self.worker.prbs_buffer;self.control_buffer=self.worker.control_buffer;self._dirty=True
         self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self._state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.collection_sample.connect(self._col_sample);self.worker.control_sample.connect(self._ctl_sample);self.worker.designed.connect(self._designed);self.worker.error.connect(self._worker_error);self.worker.finished.connect(self._finished);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater)
-        self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.thread.start()
+        self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()
     @Slot()
     def stop_cycle(self):
         if self.worker:self.worker.request_stop()
@@ -307,7 +314,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
 
     @Slot(object)
     def _finished(self,result):
-        self.last_result=result;self.button_start.setEnabled(True);self.button_stop.setEnabled(False)
+        self.last_result=result;self.button_stop.setEnabled(False)
         if self.check_save.isChecked() and self.edit_path.text().strip():self.save_data(self.edit_path.text().strip())
 
     @Slot()
@@ -315,6 +322,8 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         self.thread.wait()  # finished is emitted before the thread deletes the worker
         self.worker=None
         self.thread=None
+        self.button_start.setEnabled(not self._close_requested)
+        self.button_refresh.setEnabled(True)
         if self._close_requested:
             QTimer.singleShot(0,self.close)
     def _draw(self):
@@ -340,6 +349,9 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         (Path(path)/'beta.txt').write_text(self.edit_beta.toPlainText(),encoding='utf-8')
     # Compatibility with the previous outer widget.
     def check_board(self,board,hardware_id,ao,ai,terminal,simulate):
+        from .presentation import workbench_enabled
+        if workbench_enabled():
+            self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "Arduino"))
         self._incoming['simulate']=bool(simulate)
         if hardware_id:
             i=self.combo_serial.findData(hardware_id)

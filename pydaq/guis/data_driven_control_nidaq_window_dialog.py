@@ -93,6 +93,13 @@ class Worker(QObject):
 class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_NIDAQ_Window):
  def __init__(self,parent=None):
   super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self._dirty=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.prbs_buffer=GrowableChannelBuffer(['u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u']);self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(100)
+  from .presentation import style_dialog, workbench_enabled
+  style_dialog(self)
+  if workbench_enabled():
+      self.setMinimumSize(760, 490)
+      self.resize(1160, 700)
+      self.button_start.setStyleSheet("background: #007574; color: white; padding: 7px;")
+      self.button_stop.setStyleSheet("QPushButton:enabled { background: #983720; color: white; }")
  def _style_numeric_controls(self):
   # Explicit local QSS overrides the global PYDAQ style for these controls.
   # Separate up/down subcontrols occupy the upper and lower half.
@@ -172,6 +179,9 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   if NIDAQ_AVAILABLE and n:
    d=nidaqmx.system.device.Device(n);self.combo_ai.addItems(d.ai_physical_chans.channel_names);self.combo_ao.addItems(d.ao_physical_chans.channel_names)
  def set_parameters(self,device,ai,ao,terminal,Ts,sp,beta,numM,denM,l,simulate,pn,pd,path='',save=False):
+  from .presentation import workbench_enabled
+  if workbench_enabled():
+      self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "NI-DAQ"))
   self.cfg0=dict(device=device,ai=ai,ao=ao,terminal=terminal,Ts=Ts,sp=sp,beta=beta,numM=numM,denM=denM,l=l,simulate=simulate,pn=pn,pd=pd)
   if device:
    idx=self.combo_device.findData(device)
@@ -184,11 +194,11 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  def _setpoint_changed(self,value):
   if self.worker is not None:self.worker.update_setpoint(value)
  def start(self):
-  if self.thread is not None and self.thread.isRunning():return
+  if self.thread is not None:return
   try:c=self.cfg()
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
   self.worker=Worker(c);self.prbs_buffer=self.worker.prbs_buffer;self.control_buffer=self.worker.control_buffer;self._dirty=True
-  self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self.done);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.thread.start()
+  self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self.done);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()
  @Slot(str)
  def worker_error(self,e):QMessageBox.critical(self,'NI-DAQ',e)
  @Slot(object)
@@ -199,7 +209,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  def stop(self):
   if self.worker:self.worker.halt()
  def done(self,r):
-  self.result=r;self.button_start.setEnabled(True);self.button_stop.setEnabled(False)
+  self.result=r;self.button_stop.setEnabled(False)
   if self.check_save.isChecked() and self.edit_path.text().strip():self.save_data(self.edit_path.text().strip())
  def save_data(self,path):
   from pathlib import Path
@@ -226,6 +236,8 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   self.thread.wait()  # finished is emitted before the thread deletes the worker
   self.worker=None
   self.thread=None
+  self.button_start.setEnabled(not self._close_requested)
+  self.button_refresh.setEnabled(True)
   if self._close_requested:
    QTimer.singleShot(0,self.close)
 
