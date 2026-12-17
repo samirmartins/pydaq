@@ -39,11 +39,15 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **LQR Control** tab to configure the parameters and start the control loop.
+Select **LQR control** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
 ![LQR control NI-DAQ — interface preview](img/lqr_control_nidaq_gui.png)
 
-The user is now able to select the desired NI-DAQ device, analog input and analog output channels, as well as the analog input terminal configuration (e.g., Differential, RSE, NRSE). The user can also input the system matrices and tuning weights (Q and R), and adjust the sample period. Also, the user will determine whether the data will be plotted or saved.
+- **Operating mode**: hardware or **Simulation**, plus the input and output channels and terminal configuration.
+- **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq).
+- **Plot and recording**: plots and the folder for saved data.
+
+The footer button reads **Start hardware** or **Start simulation**.
 
 ## LQR Control using command line
 

@@ -31,36 +31,27 @@ from pydaq.pydaq_global import PydaqGui
 
 PydaqGui()
 ```
-After running this command, the graphical user interface opens. In the **Get Model**
-screen the user is able to define parameters and start the experiment to estimate the model.
+Select **Get model** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
 ![Get model Arduino — interface preview](img/get_model_arduino.jpg)
 
 ## Parameters
 
- - **Device**: This option allows you to choose the Arduino you are going to use.
-
- - **Sample Period (s)**: The user can change the sample period, i.e., time (in seconds) between samples.
-
- - **Start saving data (s)**: Choose when the data will start being recorded to obtain the model.
-
- - **Session duration (s)**: The user can choose the session duration.
-
- - **Plot and Save data**: The user can choose whether to plot and save the data.
-
- - **Path**: Choose where data will be saved.
+- **Signal routing**: input and output channels, the **Excitation** signal, **Configure signal**, **Advanced settings** and the time to start saving data.
+- **Sampling**: sample period and session duration.
+- **Output**: plot option, save option and folder.
 
 ### Input Signal
 #### PRBS
 A pseudorandom binary sequence (PRBS) is a deterministic signal that alternates between two values and exhibits characteristics similar to white noise. The PRBS signal is inherently periodic, with a maximum period length of 2ⁿ–1, where n represents the order of the PRBS.
 For more information: [Nonlinear System Identification: Theory and Practice with SysIdentPy](https://sysidentpy.org/book/0%20-%20Preface/).
 
-In the **Config signal** button, the user can customize the signal parameters.
+**Configure signal** sets the PRBS bits, seed and `Tb_var`.
 
 ### Advanced Settings
-The library used for obtaining mathematical models is [SysIdentPy](https://sysidentpy.org). It is a Python module for System Identification using NARMAX models, built on top of NumPy and distributed under the 3-Clause BSD license. You can configure its parameters and customize the way the mathematical model is obtained. Read more about this in the [SysIdentPy documentation](https://sysidentpy.org/).
+The library used for obtaining mathematical models is [SysIdentPy](https://sysidentpy.org). It is a Python module for System Identification using NARMAX models, built on top of NumPy and distributed under the 3-Clause BSD license. **Advanced settings** sets its model order, estimator and validation split. Read more about this in the [SysIdentPy documentation](https://sysidentpy.org/).
 
-By pressing the **Get Model** button, the program will start and the model will be obtained.
+Select **Get model** in the footer to collect data and estimate the model.
 
 ## Run Get model from the command line
 ```python
@@ -124,7 +115,7 @@ If the user chooses to plot, this screen will appear:
 
 ![Get model signal](img/get_model_signal.jpg)
 
-At the end of the user-defined time, screens with the results will be shown as depicted below.
+At the end of the session, PYDAQ shows the validation results and the model equation.
 
 <span id="example-gif"></span>
 

@@ -22,20 +22,17 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running this command, the graphical user interface opens. Select the **NI-DAQ** option and navigate to the **Step Response** tab,
-to be able to define parameters and start to acquire data.
+Select **Step response** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
 ![Step response NI-DAQ — interface preview](img/step_response_nidaq_gui.png)
 
-The user is now able to select desired NI-DAQ device, analog input and
-analog output channel, as well as analog input terminal configuration.
-Step range and sample period can be adjusted along with session duration.
-Step will be applied in the defined time. Also, the user will define if
-the data will be plotted or saved.
+- **Signal routing**: input and output channels, terminal configuration, step time, initial and final voltage, and **Estimate PID parameters** (P, PI or PID).
+- **Sampling**: sample period and session duration.
+- **Output**: plot option and the folder for saved data.
 
-Additionally, the user can choose to **Calculate PID** tuning parameters (P, PI, or PID) based on the step response curve.
+A preview below the form draws the requested step. Select **Step response** in the footer to start.
 
-**NOTE 2:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if the **Calculate PID** option is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
+**NOTE 2:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if **Estimate PID parameters** is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
 
 ## Step Response using command line
 

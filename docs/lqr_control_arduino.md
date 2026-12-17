@@ -41,11 +41,15 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running this command, the graphical user interface opens. Select the **Arduino** option and navigate to the **LQR Control** tab to configure the parameters and start the control loop.
+Select **LQR control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
 ![LQR control Arduino — interface preview](img/lqr_control_arduino_gui.png)
 
-The user is now able to select the desired Arduino and sample period, as well as input the system matrices and tuning weights (Q and R). Also, the user will determine whether the data will be plotted or saved.
+- **Operating mode**: hardware or **Simulation**, plus the input channels and PWM output pins.
+- **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq).
+- **Plot and recording**: plots and the folder for saved data.
+
+The footer button reads **Start hardware** or **Start simulation**.
 
 ## LQR Control using command line
 

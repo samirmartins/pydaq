@@ -27,18 +27,15 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running this command, the graphical user interface opens. Select the **Arduino** option and navigate to the **Send Data** tab,
-to be able to define parameters and start to send the data.
+Select **Send data** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
 ![Send data Arduino — interface preview](img/send_data_arduino_gui.png)
 
-The user is now able to select desired Arduino and sample period. Also,
-the user will determine whether the data will or not be plotted. The data that
-will be sent should be in the range (0-5V).
+- **Signal routing**: digital output pins (`D2` to `D13`).
+- **Sampling**: sample period.
+- **Signal file**: plot option and the `.dat` file, one value per line. Values above 2.5 V set the pin to 5 V; the others set it to 0 V.
 
-Data should be formatted as one data
-per line and saved as a .dat file. After
-configuration is done, the user only needs to click on **SEND DATA** button to start the process.
+Select **Send data** in the footer to start.
 
 ## Sending data using command line
 

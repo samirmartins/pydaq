@@ -59,7 +59,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running this command, the graphical user interface opens. From the top menu bar, click **Arduino** and select **Firmware** to open the flashing interface.
+Choose **Arduino** in the device family list at the top, then select **Board setup** under **Tools** in the left rail to open the firmware manager.
 
 ![Arduino firmware — interface preview](img/arduino_firmware_gui.png)
 
@@ -68,14 +68,14 @@ After running this command, the graphical user interface opens. From the top men
 #### Execution Steps:
 1. Connect your Arduino to the computer via USB.
 2. Launch the PYDAQ GUI using `PydaqGui()`.
-3. On the top menu bar, click on **Arduino - Upload Firmware**.
-4. Select your board's COM port from the dropdown menu (use the reload button if it doesn't appear).
+3. Choose **Arduino** at the top and select **Board setup** under **Tools**.
+4. Select your board's COM port (use **Refresh** if it doesn't appear).
 5. Select your Arduino board model from the **Board** dropdown menu. The available boards are:
    * Arduino Uno
    * Arduino Mega
    * Arduino Nano
    * Arduino Leonardo
-6. Click **Upload**. Wait for the progress bar to complete and the success message to appear.
+6. Select **Upload** and wait for **Upload complete**.
 
 <figure class="demo-media"><video controls preload="none" poster="/img/arduino_firmware_gui.png" aria-label="Arduino unified firmware — illustrative walkthrough"><source src="/img/upload_firmware.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Arduino unified firmware — illustrative walkthrough. <a href="/img/upload_firmware.mp4">Download video</a></figcaption></figure>
 

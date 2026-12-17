@@ -27,18 +27,17 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running this command, the graphical user interface opens. Select the **Arduino** option and navigate to the **Step Response** tab,
-to be able to define parameters and start to acquire data.
+Select **Step response** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
 ![Step response Arduino — interface preview](img/step_response_arduino_gui.png)
 
-The user is now able to select desired Arduino and sample period, as well as
-the session duration and the time when the step will be on.
-Also, the user will determine whether the data will be plotted or saved.
+- **Signal routing**: input channels, output pins, step time and **Estimate PID parameters** (P, PI or PID).
+- **Sampling**: sample period and session duration.
+- **Output**: plot option and the folder for saved data.
 
-Additionally, the user can choose to **Calculate PID** tuning parameters (P, PI, or PID) based on the step response curve.
+A preview below the form draws the requested 0 to 5 V step. Select **Step response** in the footer to start.
 
-**NOTE 4:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if the **Calculate PID** option is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
+**NOTE 4:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if **Estimate PID parameters** is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
 
 ## Step Response using command line
 

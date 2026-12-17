@@ -33,14 +33,15 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running this command, the graphical user interface opens. Select the **Arduino** option and navigate to the **Get Data** tab,
-to be able to define parameters and start to acquire data.
+PYDAQ opens on **Get data**. Choose **Arduino** in the device family list at the top and select the serial port (use **Refresh** if it is missing).
 
 ![Get data Arduino — interface preview](img/get_data_arduino.png)
 
-The user is now able to select desired device, sample period and session duration. Also,
-the user will determine whether the data will be plotted or saved, as well as the path to
-save data.
+- **Analog inputs**: channels to read (`A0` to `A5`).
+- **Sampling**: sample period, session duration and the optional **Digital filter**.
+- **Output**: plot in real time, at the end or not at all, and the folder for saved data.
+
+The panel on the right summarizes the session. **Start acquisition** in the footer is enabled once the settings are valid.
 
 ## Data Acquisition using command line
 

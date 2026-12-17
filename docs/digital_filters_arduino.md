@@ -18,7 +18,7 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running the command, the GUI will appear. Navigate to the 'Get Data' screen, where you'll see a radio button to choose whether or not to apply the digital filters. When the 'Yes' option is selected, a new window will appear.
+In **Get data**, set **Digital filter** to **Configure…** to open the filter window. Closing it without applying the settings leaves the filter **Off**.
 
 ![Digital filter window — interface preview](img/digital_filter_window.png)
 

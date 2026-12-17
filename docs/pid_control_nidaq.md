@@ -20,43 +20,26 @@ from pydaq.pydaq_global import PydaqGui
 PydaqGui()
 ```
 
-After running the command, the GUI will appear. Navigate to the "PID Control" screen, where you can define the parameters and start the control session.
+Select **PID control** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
 ![PID control NI-DAQ — interface preview](img/pid_control_nidaq_gui.png)
 
 ## Parameters
 
-- **Simulate**: If this option is selected, you can enter a mathematical equation to simulate a system and apply PID control to it.
+- **Operating mode**: hardware or **Simulation**, plus the input and output channels and terminal configuration.
+- **Reference and timing**: sample period, setpoint, unit and an optional equation applied to the measurement.
+- **Controller gains**: controller type (P, PI, PD or PID) and the gains. **Preview PID equation** shows the resulting controller.
+- **Recording**: save option and folder.
 
-- **Device**: Select the NI-DAQ board connected to your system.
-
-- **AI channel and AO channel**: Specify the analog input (AI) and output (AO) channels used by your device.
-
-- **Terminal Configuration**: The user can change terminal configuration (Differential, RSE and NRSE).
-
-- **Setpoint**: Define the desired reference value for the system.
-
-- **Unit** *(optional)*: Define the unit of measurement for the setpoint (e.g., °C, rpm, volts).
-
-- **Equation** *(optional)*: Define a mathematical transformation for the measured input, if needed.
-
-- **Sampling period**: Time interval (in seconds) between each data sample.
-
-- **Controller type**: Choose among P, PI, PD, or PID controllers and configure their respective tuning parameters.
-
-- **Save data**: Choose whether to save the recorded data during the session.
-
-- **Path**: Define where the data files will be saved.
+The footer button reads **Start hardware** or **Start simulation**.
 
 ## Simulated System
 
-If you enable the **Simulate** option, the software will not require a physical device. Instead, you can input the transfer function or system equation, and PYDAQ will simulate its response using the defined controller parameters.
-
-This is useful for testing your control strategy before applying it to a real system.
+With **Simulation** selected, no device is required. Enter the plant transfer function and PYDAQ simulates the closed loop with the same controller.
 
 ## Real-Time Control
 
-After adjusting the parameters and starting the control, a new window will open to display the real-time control process. Within this window, you can also modify the PID parameters (**kp**, **ki**, **kd**) and the **setpoint** during execution.
+The control window plots the measurement and the error. Edit the gains, setpoint or disturbance and select **Apply changes**. **Stop** pauses the loop and **Save and close** ends the session.
 
 A disturbance input can also be simulated during real-time control. It acts as a negative signal added after the control signal, as illustrated in the figure below.
 
