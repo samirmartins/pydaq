@@ -136,6 +136,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self._save_data(time_var, "time.dat") # Saving time_var and data
             if getattr(self.pid, "timing", None):
                 self.pid.timing.save(self.path)
+            elif self.simulate:
+                self._save_simulation_clock()
             self._save_data(data["output"], "output.dat")
             self._save_data(data["error"], "error.dat")
             self._save_data(data["setpoint"], "setpoint.dat")

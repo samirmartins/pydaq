@@ -84,7 +84,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             # 4. GUI-Level Firmware Verification (Fail Fast)
             try:
                 s._open_serial()
-                firmware_ok = s._verify_arduino_firmware()
+                firmware_ok = s._verify_timed_firmware()
                 s.ser.close() # CRITICAL: Release the port for the actual acquisition thread!
             except Exception:
                 firmware_ok = False
@@ -128,7 +128,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             if "Dimension mismatch" in err_msg:
                 error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
             elif "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware.")
+                error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload PYDAQ3.")
             else:
                 error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
             
