@@ -11,6 +11,7 @@ from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_pid_control_window_dialog import Ui_Dialog_Plot_PID_Window
 from ..pid_control import PIDControl
 from .gui_helpers import show_error
+from .presentation import style_dialog, workbench_enabled
 from .realtime_plot import RealtimePlotWidget
 
 
@@ -24,6 +25,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
     def __init__(self, *args):
         super(PID_Control_Window_Dialog, self).__init__()
         self.setupUi(self)
+        style_dialog(self)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         self.setWindowTitle("PYDAQ - PID Control")
         self.pushButton_startstop.clicked.connect(self.stopstart)
@@ -45,6 +47,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.image_layout.addWidget(self.plot_widget)
         self.plot_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.plot_widget.setMinimumHeight(400)
+        if workbench_enabled():
+            self._layout_workbench()
 
         self.k = 0
         self.buffer = GrowableChannelBuffer(["output", "error", "setpoint", "control"])
@@ -57,6 +61,24 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.plot_timer.timeout.connect(self._update_plot_gui_safe)
         self.control_failed.connect(self._on_control_failed)
 
+
+    def _layout_workbench(self):
+        from PySide6.QtWidgets import QHBoxLayout, QLabel
+
+        self.resize(1140, 700)
+        self.mode_label = QLabel("PID control")
+        self.mode_label.setStyleSheet("font-size: 18px; font-weight: bold; padding: 8px;")
+        self.verticalLayout.insertWidget(0, self.mode_label)
+        self.verticalLayout.removeWidget(self.scrollArea)
+        content = QHBoxLayout()
+        self.verticalLayout.addLayout(content, 1)
+        content.addWidget(self.scrollArea, 2)
+        content.addWidget(self.frame_image, 3)
+        self.verticalLayout.addWidget(self.widget_3)
+        self.widget_image.setMinimumSize(0, 0)
+        self.plot_widget.setMinimumSize(300, 240)
+        self.widget_3.setMinimumWidth(0)
+        self.verticalLayout_3.addStretch()
 
     def stopstart(self):
         if self.paused:
@@ -357,6 +379,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
     def check_board(self, board, hardware_id, ao, ai, terminal, simulate):
         self.board = board
+        if hasattr(self, "mode_label"):
+            mode = "Simulation" if simulate else f"{board}   /   {hardware_id}"
+            self.mode_label.setText(f"PID control   ·   {mode}")
         self.simulate = simulate
         self.ao_channels = ao 
         self.channels = ai

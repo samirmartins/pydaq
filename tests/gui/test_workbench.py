@@ -169,3 +169,17 @@ def test_tools_reuse_active_window(desk, qtbot, route):
     assert getattr(desk.window, name) is tool
     assert "#007574" in tool.styleSheet()
     tool.close()
+
+
+def test_pid_actions_remain_outside_scroll_area(qtbot, monkeypatch):
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+    monkeypatch.setenv("PYDAQ_WORKBENCH", "1")
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    dialog.resize(960, 540)
+    dialog.show()
+    assert not dialog.scrollArea.isAncestorOf(dialog.pushButton_startstop)
+    assert not dialog.scrollArea.isAncestorOf(dialog.pushButton_close)
+    assert dialog.height() <= 540
+    assert dialog.frame_image.x() > dialog.scrollArea.x()
