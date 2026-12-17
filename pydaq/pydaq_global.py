@@ -1,7 +1,7 @@
 import sys
 
 from PySide6 import QtWidgets
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QIcon
 from .uis import resources_1_rc  # noqa: F401
 from .guis.workbench import Workbench
 from .guis.getdata_arduino_widget import GetData_Arduino_Widget
@@ -29,19 +29,9 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
     def __init__(self):
         super(PYDAQ_Global_GUI, self).__init__()
         self.setObjectName("PydaqGlobal")
-        self.setWindowTitle("PYDAQ Global")
+        self.setWindowTitle("PYDAQ")
         self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))
         self.logo = QtWidgets.QPushButton(QIcon(":/imgs/imgs/logo.png"), "", self, objectName="logo")
-        self.interface_radio = QtWidgets.QButtonGroup(self)
-        self.radioButton = QtWidgets.QRadioButton(self, objectName="radioButton")
-        self.radioButton_2 = QtWidgets.QRadioButton(self, objectName="radioButton_2")
-        for button in (self.radioButton, self.radioButton_2):
-            self.interface_radio.addButton(button)
-            button.hide()
-        self.radioButton.setChecked(True)
-        for name in ("actionArduino_3", "actionArduino_1", "actionNIDAQ_1",
-                     "actionNIDAQ_3", "actionDocumentation"):
-            setattr(self, name, QAction(self, objectName=name))
 
         # Preserve public form names without constructing the obsolete tab tree.
         forms = {
@@ -79,15 +69,8 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
         self.step_nidaq_placeholder.signals.returned.connect(self.fetch_object)
         self.lqr_arduino_placeholder.signals.returned.connect(self.fetch_object)
         self.lqr_nidaq_placeholder.signals.returned.connect(self.fetch_object)
-        self.actionArduino_3.triggered.connect(self.open_firmware_upload_arduino)
-        self.actionArduino_1.triggered.connect(self.open_benchmarking_arduino)
-        self.actionNIDAQ_1.triggered.connect(self.open_benchmarking_nidaq)
-        self.actionNIDAQ_3.triggered.connect(self.open_nidaq_drivers_website)
-        self.actionDocumentation.triggered.connect(self.open_pydaq_website)
 
-        # NIDAQ WARNING CONTROL
         self.nidaq_warning_shown = False
-        self.radioButton_2.toggled.connect(self._check_nidaq_on_click)
         self.workbench = Workbench(self)
 
     def fetch_object(self, fetched_obj):
@@ -114,9 +97,9 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
         self.benchmarking = BenchmarkingNIWidget()
         self.benchmarking.show()
 
-    def _check_nidaq_on_click(self, checked):
-        """The warning is triggered only if the user attempts to access the NIDAQ tab without the drivers."""
-        if checked and (not NIDAQ_AVAILABLE or not is_nidaq_available()) and not self.nidaq_warning_shown:
+    def check_nidaq_drivers(self):
+        """Warn once when NI-DAQ is selected without the drivers."""
+        if (not NIDAQ_AVAILABLE or not is_nidaq_available()) and not self.nidaq_warning_shown:
             QtWidgets.QMessageBox.warning(
                 self,
                 "Missing NI-DAQmx Drivers",
@@ -124,7 +107,6 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
                 "Arduino and Simulation features will work perfectly, but NI-DAQ hardware execution will be blocked.\n"
                 "Please install NI-MAX if you intend to use National Instruments hardware."
             )
-            # Marca como verdadeiro para não avisar de novo caso ele fique clicando nos botões
             self.nidaq_warning_shown = True
 
 

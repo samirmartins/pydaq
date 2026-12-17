@@ -14,36 +14,34 @@ def window(qtbot):
 
 
 @pytest.mark.parametrize(
-    "action, attribute, cls",
+    "board, tool, attribute, cls",
     [
-        ("actionArduino_3", "firmware_upload", "FirmwareUploadWidget"),
-        ("actionArduino_1", "benchmarking", "BenchmarkingWidget"),
-        ("actionNIDAQ_1", "benchmarking", "BenchmarkingNIWidget"),
+        (0, "setup", "firmware_upload", "FirmwareUploadWidget"),
+        (0, "benchmark", "benchmarking", "BenchmarkingWidget"),
+        (1, "benchmark", "benchmarking", "BenchmarkingNIWidget"),
     ],
 )
-def test_menu_opens_tool(window, action, attribute, cls):
-    getattr(window, action).trigger()
+def test_tools_open_for_the_selected_board(window, board, tool, attribute, cls):
+    window.workbench.family.setCurrentIndex(board)
+    getattr(window.workbench, tool)()
     assert type(getattr(window, attribute)).__name__ == cls
     getattr(window, attribute).close()
 
 
-@pytest.mark.parametrize(
-    "action, url",
-    [("actionDocumentation", "pydaq.org"), ("actionNIDAQ_3", "ni.com")],
-)
-def test_menu_opens_website(window, monkeypatch, action, url):
+def test_ni_setup_opens_the_driver_page(window, monkeypatch):
     opened = []
     monkeypatch.setattr(webbrowser, "open", opened.append)
-    getattr(window, action).trigger()
-    assert url in opened[0]
+    window.workbench.family.setCurrentIndex(1)
+    window.workbench.setup()
+    assert "ni.com" in opened[0]
 
 
 @pytest.mark.parametrize("driver, warnings", [(True, 0), (False, 1)])
 def test_missing_driver_warning_shows_once(window, monkeypatch, errors, driver, warnings):
     monkeypatch.setattr(pydaq_global, "NIDAQ_AVAILABLE", driver)
     for _ in range(2):
-        window.radioButton_2.setChecked(False)
-        window.radioButton_2.setChecked(True)
+        window.workbench.family.setCurrentIndex(0)
+        window.workbench.family.setCurrentIndex(1)
     assert len(errors) == warnings
 
 
@@ -70,11 +68,13 @@ def test_each_experiment_returns_to_main_window(window):
         assert window.fetched_object is result
 
 
-def test_workbench_is_the_only_shell(qtbot, monkeypatch):
-    monkeypatch.setenv("PYDAQ_WORKBENCH", "0")
+def test_workbench_is_the_only_shell(qtbot):
     main = pydaq_global.PYDAQ_Global_GUI()
     qtbot.addWidget(main)
     assert main.centralWidget() is main.workbench.body
     assert not main.findChildren(QtWidgets.QTabWidget)
     assert main.workbench.forms.count() == 14
+    assert main.windowTitle() == "PYDAQ"
+    assert not hasattr(main, "radioButton_2")
+    assert not main.actions()
     assert not main.logo.icon().isNull()
