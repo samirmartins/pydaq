@@ -7,6 +7,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QFileDialog, QLineEdit, QMenu
 from scipy import signal
 
+from .presentation import workbench_enabled
 from .error_window_gui import Error_window
 from .realtime_plot import RealtimePlotWindow
 
@@ -66,9 +67,6 @@ def list_serial_ports():
     return ports
 
 
-from .presentation import workbench_enabled
-
-
 def update_com_ports_combo(combo):
     """Refresh a combo box with the available serial ports, preserving selection.
 
@@ -114,6 +112,10 @@ def reload_nidaq_devices(widget):
     combo = widget.device_combo
     index = combo.currentIndex()
     selected = widget.device_names[index] if index >= 0 else None
+    checked = {}
+    if workbench_enabled() and selected:
+        for attr in ("channel_actions", "ai_actions", "ao_actions"):
+            checked[attr] = {a.text() for a in getattr(widget, attr, ()) if a.isChecked()}
     widget._nidaq_info()
     widget.device_combo.currentIndexChanged.disconnect(widget.update_channels)
     widget.device_combo.clear()
@@ -124,6 +126,16 @@ def reload_nidaq_devices(widget):
         combo.setCurrentIndex(widget.device_names.index(selected) if found else -1)
     widget.device_combo.currentIndexChanged.connect(widget.update_channels)
     widget.update_channels()
+    for attr, names in checked.items():
+        actions = getattr(widget, attr, ())
+        if names and names.issubset(a.text() for a in actions):
+            # Check retained channels before unchecking the default selection.
+            for action in actions:
+                if action.text() in names:
+                    action.setChecked(True)
+            for action in actions:
+                if action.text() not in names:
+                    action.setChecked(False)
 
 
 def setup_channel_selector(

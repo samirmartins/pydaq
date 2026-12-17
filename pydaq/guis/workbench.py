@@ -110,11 +110,13 @@ def acquisition(form):
 class Workbench(W.QWidget):
     def __init__(self, window):
         super().__init__()
+        self.setAttribute(C.Qt.WA_StyledBackground)
         self.window = window
         old = window.takeCentralWidget()
         old.setParent(window)
         old.hide()
         window.menuBar().hide()
+        window.statusBar().hide()
         window.setStyleSheet("")
         window.setMinimumSize(0, 0)
         window.setMaximumSize(16777215, 16777215)
@@ -172,6 +174,7 @@ class Workbench(W.QWidget):
         header.setContentsMargins(24, 16, 24, 16)
         layout.addLayout(header, 0, 1)
         content = row(self.forms, self.summary)
+        content.setSpacing(22)
         content.setContentsMargins(16, 10, 24, 22)
         layout.addLayout(content, 1, 1)
         layout.setRowStretch(1, 1)
@@ -206,6 +209,13 @@ class Workbench(W.QWidget):
         device.setLayout(row(form.device_combo, form.reload_devices))
         device.layout().setContentsMargins(0, 0, 0, 0)
         self.devices.addWidget(device)
+        form.reload_devices.clicked.connect(self.sync)
+        for label in form.findChildren(W.QLabel):
+            if label.text().strip() == "Device:":
+                label.setFixedSize(0, 0)
+                label.hide()
+        if hasattr(form, "yes_simulate_radio"):
+            form.simulate_radio_group.buttonClicked.connect(self.sync)
         action = next(b for b in form.findChildren(W.QPushButton)
                       if b.objectName().startswith("start_") or b.objectName() == "pushButton_start")
         action.setText("Start acquisition" if op.key == "get" else op.title)
@@ -243,6 +253,9 @@ class Workbench(W.QWidget):
 
     def sync(self):
         f = self.form
+        for label in f.findChildren(W.QLabel):
+            if label.text() == "Device:":
+                label.hide()
         simulation = hasattr(f, "yes_simulate_radio") and f.yes_simulate_radio.isChecked()
         self.devices.setHidden(simulation)
         device = "Simulation" if simulation else f.device_combo.currentText()
