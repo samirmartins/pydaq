@@ -40,7 +40,7 @@ def load_vector_file(path, field_name):
     return data
 
 from .ddc_matrix_inputs import install_matrix_inputs
-from .gui_helpers import locate_directory, show_error
+from .gui_helpers import ARDUINO_PWM_PINS, locate_directory, show_error
 
 class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control):
     """
@@ -133,7 +133,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
         # Available channels - Arduino logic
         self.available_ai_channels = [f"A{i}" for i in range(6)]
-        self.available_ao_channels = ["D3", "D5", "D6", "D9", "D10", "D11"]
+        self.available_ao_channels = list(ARDUINO_PWM_PINS)
 
         # Updating combo boxes for single channel selection
         self.ai_channel_combo.clear()

@@ -10,7 +10,7 @@ from .error_window_gui import Error_window
 from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
 from .realtime_plot import show_pid_equation_label
-from .gui_helpers import apply_pid_values, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
+from .gui_helpers import ARDUINO_PWM_PINS, apply_pid_values, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
 
 class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     def __init__(self, *args):
@@ -39,7 +39,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         self.kd = 0.0
         # Available channels (Arduino logic)
         self.available_ai_channels = [f"A{i}" for i in range(6)]
-        self.available_ao_channels = [f"D{i}" for i in range(2, 14)]
+        self.available_ao_channels = list(ARDUINO_PWM_PINS)
 
         # Updating combo boxes for single channel selection
         self.ai_channel_combo.clear()
