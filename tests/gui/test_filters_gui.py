@@ -58,7 +58,7 @@ def expected_taps(kind, window="hamming"):
 
 
 # Cutoffs below 5 Hz, the Nyquist frequency of the acquisition, so they stay valid once B35 is fixed.
-FIR = dict(order_fir="11", cutoff_fir="3", fc1_line="2", fc2_line="4")
+FIR = dict(order_fir="10", cutoff_fir="3", fc1_line="2", fc2_line="4")
 
 
 @pytest.mark.parametrize("kind", ["lowpass", "highpass", "bandpass", "bandstop"])
@@ -163,7 +163,7 @@ def test_iir_spectrum_names_the_channel(tab):
 @pytest.mark.parametrize("board", TABS)
 def test_cutoff_is_in_hertz(tab, load, board):
     start(tab(board, order_fir="11", cutoff_fir="1"))
-    np.testing.assert_allclose(load("filter_coeffs.dat"), firwin(11, 1, fs=1 / TS), atol=1e-6)
+    np.testing.assert_allclose(load("filter_coeffs.dat"), firwin(12, 1, fs=1 / TS), atol=1e-6)
 
 
 @pytest.mark.parametrize(
@@ -260,14 +260,20 @@ def test_iir_bandpass_and_bandstop_use_two_cutoffs(tab, qtbot, board, kind):
 
 
 @pytest.mark.parametrize("kind", ["highpass", "bandstop"])
-@pytest.mark.parametrize("board", TABS)
-def test_fir_even_order_is_adjusted_for_highpass_and_bandstop(tab, qtbot, load, board, kind):
-    """Even FIR order (e.g. default 10) must be incremented to odd for highpass/bandstop (B72)."""
-    widget = tab(board, type_box=kind, order_fir="10", cutoff_fir="3", fc1_line="2", fc2_line="4")
-    with qtbot.capture_exceptions() as raised, pytest.warns(UserWarning, match="odd"):
-        start(widget)
-    assert not raised and widget.received
-    assert len(load("filter_coeffs.dat")) == 11
+def test_fir_nyquist_passband_requires_even_order(qtbot, kind):
+    editor = digital_filters_nidaq_widget.Digital_Filters_NIDAQ_Widget()
+    qtbot.addWidget(editor)
+    editor.enable_preview(TS)
+    editor.fc1_line.setText("2")
+    editor.fc2_line.setText("4")
+    editor.type_box.setCurrentText(kind)
+    editor.order_fir.setText("51")
+    assert "even order" in editor.context.text()
+    assert editor.response.curve("gain").getData()[0] is None
+    assert not editor.save_button.isEnabled()
+    editor.order_fir.setText("50")
+    assert "51 taps" in editor.context.text()
+    assert editor.save_button.isEnabled()
 
 
 @pytest.mark.parametrize("kind", ["FIR", "IIR"])

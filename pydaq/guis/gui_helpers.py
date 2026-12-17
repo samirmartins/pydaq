@@ -1,5 +1,4 @@
 import os
-import warnings
 
 import numpy as np
 import serial.tools.list_ports
@@ -192,7 +191,7 @@ def apply_filter_config(widget, data):
     """Store digital filter parameters emitted by the filter configuration dialog."""
     widget.filter = data["filter"]
 
-    # FIR parameters
+    # The legacy signal key carries the order entered in the editor.
     widget.orderfir = int(data["numtaps_fir"])
     widget.cutofffir = float(data["Cutoff"])
     widget.fc1 = float(data["Fc1"])
@@ -212,11 +211,19 @@ def apply_filter_config(widget, data):
     widget.rs = float(data["rs"])
 
 
+class FirOrderError(ValueError):
+    """The requested order cannot realize the selected FIR response."""
+
+
 def design_filter(config, fs, *, preview=False):
     """Use the same coefficients for the editor, Arduino and NI-DAQ."""
     fir = config.filter == "FIR"
     kind = config.type if fir else config.type_irr
     order = config.orderfir if fir else config.orderiir
+    if fir and order < 1:
+        raise FirOrderError("Enter a positive FIR order.")
+    if fir and kind in ("highpass", "bandstop") and order % 2:
+        raise FirOrderError(f"FIR {kind} requires an even order to pass the Nyquist frequency.")
     if preview and not 1 <= order <= (8192 if fir else 32):
         raise ValueError("Order outside the interactive preview range.")
     if kind in ("bandpass", "bandstop"):
@@ -225,15 +232,11 @@ def design_filter(config, fs, *, preview=False):
         cutoff = config.cutofffir if fir else config.cutoffiir
     wn = np.asarray(cutoff) / (0.5 * fs)
     if fir:
+        numtaps = order + 1
         windows = {"Blackman": "blackman", "Hamming": "hamming", "Hann": "hann",
                    "Bartlett-Hann": "barthann", "Kaiser": ("kaiser", 5.0),
-                   "Gauss": ("gaussian", max(1.0, order / 6.0))}
-        if kind in ("highpass", "bandstop") and order % 2 == 0:
-            if not preview:
-                warnings.warn(f"[PYDAQ] FIR {kind} filter requires an odd order; "
-                              f"adjusting order from {order} to {order + 1}.")
-            order += 1
-        return signal.firwin(order, wn, window=windows.get(config.design, config.design), pass_zero=kind)
+                   "Gauss": ("gaussian", max(1.0, numtaps / 6.0))}
+        return signal.firwin(numtaps, wn, window=windows.get(config.design, config.design), pass_zero=kind)
     if config.design_iir == "Chebyshev Type I":
         return signal.cheby1(order, config.rp, wn, btype=kind)
     if config.design_iir == "Chebyshev Type II":

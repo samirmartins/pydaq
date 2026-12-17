@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QWidget
 from types import SimpleNamespace
 from scipy.signal import freqz
 from PySide6.QtWidgets import QComboBox, QLineEdit, QVBoxLayout
-from .gui_helpers import GuiSignals, apply_filter_config, design_filter
+from .gui_helpers import FirOrderError, GuiSignals, apply_filter_config, design_filter
 from .realtime_plot import RealtimePlotWidget
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QIcon
@@ -85,8 +85,11 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
             x, gain = freqz(b, a, worN=512, fs=fs)
         except (ValueError, OverflowError, FloatingPointError) as exc:
             self.response.update_curve("gain", [], [])
-            self.context.setText(f"Check settings below {fs / 2:g} Hz.\n\n{exc}")
+            order_error = isinstance(exc, FirOrderError)
+            self.save_button.setEnabled(not order_error)
+            self.context.setText(str(exc) if order_error else f"Check settings below {fs / 2:g} Hz.\n\n{exc}")
             return
+        self.save_button.setEnabled(True)
         self.response.update_curve("gain", x, abs(gain))
         size = f"{len(b)} taps" if config.filter == "FIR" else config.design_iir
         self.context.setText(f"FILTER RESPONSE\n\n{config.filter}   /   {size}\n\nNyquist frequency   {fs / 2:g} Hz")
