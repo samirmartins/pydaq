@@ -128,7 +128,7 @@ class StepResponse(Base):
             self._session.request_stop()
 
     def _step_response_worker_arduino(self, buffer, stop_event):
-        """Acquire hardware-timed Arduino v2 binary stream during step excitation."""
+        """Acquire hardware-timed Arduino PYDAQ3 binary stream during step excitation."""
         channels = self.channels
         num_cycles_performed = 0
         st_worker = None
@@ -177,15 +177,6 @@ class StepResponse(Base):
                 waiting = getattr(self.ser, "in_waiting", 0) or 0
                 want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
                 raw = self.ser.read(want_bytes)
-                if not raw:
-                    empty_reads += 1
-                    parser.timeouts += 1
-                    if empty_reads >= 5:
-                        warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
-                        break
-                    continue
-                empty_reads = 0
-
                 frames = parser.feed(raw)
                 if parser.checksum_errors > 0 and not warned_checksum:
                     warned_checksum = True
@@ -194,7 +185,13 @@ class StepResponse(Base):
                     )
 
                 if not frames:
+                    empty_reads += 1
+                    if empty_reads >= 5:
+                        parser.timeouts += 1
+                        warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
+                        break
                     continue
+                empty_reads = 0
 
                 last = frames[-1][0]
                 frames = [f for f in frames if f[0] < self.cycles]
