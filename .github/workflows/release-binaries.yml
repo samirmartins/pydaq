@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   release:
     types: [published]
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -72,6 +74,23 @@ jobs:
             echo "AppImage failed to launch cleanly!"
             exit "$rc"
           fi
+
+      - name: Smoke-test Windows exe startup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $exe = Get-ChildItem dist/PYDAQ-*-windows-*.exe | Select-Object -First 1
+          Start-Process $exe.FullName | Out-Null
+          # --onefile unpacks itself before Python starts, so it needs longer than the AppImage
+          Start-Sleep -Seconds 15
+          $procs = @(Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue)
+          if ($procs.Count -eq 0) { throw "The exe exited before 15 s." }
+          # With offscreen Qt the only window can be PyInstaller's "Unhandled exception" dialog
+          $dialog = $procs | Where-Object { $_.MainWindowTitle }
+          $procs | Stop-Process -Force
+          if ($dialog) { throw "The exe showed an error dialog: $($dialog.MainWindowTitle)" }
+          Write-Host "The exe was still running after 15 s."
 
       - uses: actions/upload-artifact@v4
         with:
