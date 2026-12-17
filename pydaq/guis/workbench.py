@@ -353,6 +353,7 @@ class Workbench(C.QObject):
         self.buttons.button(0).setChecked(True)
         self.buttons.idClicked.connect(self.navigate)
         self.family.currentIndexChanged.connect(self.navigate)
+        self.family.currentIndexChanged.connect(lambda board: board and window.check_nidaq_drivers())
         self.navigate()
         self.body.installEventFilter(self)
         self.window.installEventFilter(self)
@@ -507,12 +508,12 @@ class Workbench(C.QObject):
     def benchmark(self):
         if self.reopen("benchmarking"):
             return
-        (self.window.actionArduino_1, self.window.actionNIDAQ_1)[self.family.currentIndex()].trigger()
+        (self.window.open_benchmarking_arduino, self.window.open_benchmarking_nidaq)[self.family.currentIndex()]()
 
     def setup(self):
         if not self.family.currentIndex() and self.reopen("firmware_upload"):
             return
-        (self.window.actionArduino_3, self.window.actionNIDAQ_3)[self.family.currentIndex()].trigger()
+        (self.window.open_firmware_upload_arduino, self.window.open_nidaq_drivers_website)[self.family.currentIndex()]()
 
     def bind_firmware(self, editor):
         editor.setWindowModality(C.Qt.ApplicationModal)
@@ -562,7 +563,6 @@ class Workbench(C.QObject):
 
     def navigate(self):
         board = self.family.currentIndex()
-        (self.window.radioButton, self.window.radioButton_2)[board].setChecked(True)
         index = self.buttons.checkedId()
         self.op = OPERATIONS[index]
         self.form = getattr(self.window, self.op.forms[board])
