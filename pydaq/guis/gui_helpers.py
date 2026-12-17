@@ -313,7 +313,8 @@ def open_prbs_config_dialog(widget, dialog_cls):
         config.ui.prbs_tb_var_in.setValue(widget.signal_var_tb)
         config.ui.prbs_seed_in.setCursorPosition(len(str(widget.signal_seed)))
 
-        config.exec()
+        if config.exec() == 0:
+            return
 
         widget.signal_bits = config.ui.prbs_bits_in.value()
         seed_text = config.ui.prbs_seed_in.text().strip()
@@ -343,7 +344,8 @@ def open_sysident_config_dialog(widget, dialog_cls):
         if value_d == widget.estimator:
             config.ui.esti_sysid_in.setCurrentText(key_d)
 
-    config.exec()
+    if config.exec() == 0:
+        return
 
     widget.degree = config.ui.degree_sysid_in.value()
     widget.out_lag = config.ui.out_lag_sysid_in.value()

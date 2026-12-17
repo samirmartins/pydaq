@@ -9,8 +9,9 @@ class SysIdentConfig_W(QDialog):
         super().__init__(parent)
         self.ui = Ui_Arduino_GetModel_W()
         self.ui.setupUi(self)
-        from .presentation import style_dialog
+        from .presentation import editor_layout, style_dialog
         style_dialog(self)
+        editor_layout(self, "Get model   /   Estimator", [], "IDENTIFICATION\n\nConfigure model order, lag limits and the validation split.", 870, 530)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
     def close_dialog(self):
         self.close()
