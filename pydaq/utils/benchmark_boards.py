@@ -17,11 +17,13 @@ from pydaq.utils.arduino_protocol import (
     poll,
     verify_firmware_v2,
 )
-from pydaq.utils.base import FIRMWARE_MISSING
+from pydaq.utils.base import FIRMWARE_MISSING, System, is_nidaq_available, nidaqmx
 from pydaq.utils.benchmark import ControlResult, benchmark_control, keeps_rate, measured_rate, nice_period
+from pydaq.utils.nidaq_engine import DaqError, SingleSampleIO, configure_ai_continuous, read_ai_chunk
 from pydaq.utils.timing import compute_chunk_size
 
 STREAM_TRIES = 4  # periods tried for acquisition, from the fastest one
+NIDAQ_GUESSED_RATE = 50000.0  # first rate tried when the driver does not report the device's maximum
 
 
 class BenchmarkError(Exception):
@@ -170,3 +172,113 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
         except Exception:
             pass
         ser.close()
+
+
+def _driver_rate(device, name):
+    try:
+        return float(getattr(device, name))
+    except Exception:  # the property is missing, or the driver refuses it for this device
+        return None
+
+
+def _nidaq_max_rate(device, n_inputs):
+    """Fastest rate per input that the device samples, or None if the driver does not say."""
+    single = _driver_rate(device, "ai_max_single_chan_rate")
+    multi = _driver_rate(device, "ai_max_multi_chan_rate")
+    if n_inputs > 1 and multi is not None:
+        return min(single or multi, multi / n_inputs)
+    return single
+
+
+def _close(task):
+    if task is not None:
+        try:
+            task.close()
+        except Exception:
+            pass
+
+
+def _nidaq_stream(names, period, duration_s, stop_event):
+    rate = round(1 / period, 6)  # 1 / (1 / 25000) is not exactly 25000
+    expected = max(2, round(rate * duration_s))
+    received, arrivals, task = 0, [], None
+    try:
+        task = nidaqmx.Task()
+        task.ai_channels.add_ai_voltage_chan(",".join(names))
+        if not configure_ai_continuous(task, fs=rate):
+            return StreamCheck(rate_hz=rate, expected=expected, received=0, error="The device refused this rate.")
+        task.start()
+        deadline = time.perf_counter() + 1.5 * duration_s + 0.2
+        while received < expected and time.perf_counter() < deadline:
+            if stop_event.is_set():
+                return None
+            chunk = compute_chunk_size(rate, chunk_s=0.03, remaining=expected - received)
+            received += read_ai_chunk(task, chunk, len(names)).shape[1]
+            arrivals.append((time.perf_counter(), received))
+    except DaqError as err:  # for example, the buffer overflowed because this computer did not keep up
+        return StreamCheck(rate_hz=rate, expected=expected, received=received,
+                           measured_hz=measured_rate(arrivals), error=str(err))
+    finally:
+        _close(task)
+    return StreamCheck(rate_hz=rate, expected=expected, received=received, measured_hz=measured_rate(arrivals))
+
+
+def _nidaq_control(names, output, stop_event, probe_s, check_s):
+    task = task_ao = None
+    try:
+        task = nidaqmx.Task()
+        task.ai_channels.add_ai_voltage_chan(",".join(names))
+        if output is not None:
+            task_ao = nidaqmx.Task()
+            task_ao.ao_channels.add_ao_voltage_chan(output, min_val=0.0, max_val=5.0)
+        io = SingleSampleIO(task, len(names), task_ao)
+
+        def cycle():
+            io.read()
+            if task_ao is not None:
+                io.write(0.0)
+
+        return benchmark_control(cycle, stop_event, probe_s, check_s)
+    finally:
+        _close(task_ao)
+        _close(task)
+
+
+def benchmark_nidaq(channel, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0, check_s=2.0):
+    """Benchmark ``n_inputs`` inputs from ``channel`` and the first analog output, held at 0 V.
+
+    Returns None if cancelled.
+    """
+    if not is_nidaq_available():
+        raise BenchmarkError("NI-DAQmx driver not found. Install it from ni.com.")
+    device_name = channel.split("/")[0]
+    device = next((dev for dev in System.local().devices if dev.name == device_name), None)
+    if device is None:
+        raise BenchmarkError(f"{device_name} is not connected.")
+    physical = [chan.name for chan in device.ai_physical_chans]
+    first = physical.index(channel) if channel in physical else 0
+    names = physical[first:first + n_inputs]
+    if len(names) < n_inputs:
+        raise BenchmarkError(f"{device_name} has {len(names)} inputs from {channel}, not {n_inputs}.")
+    outputs = [chan.name for chan in device.ao_physical_chans]
+    output = outputs[0] if outputs else None
+
+    max_rate = _nidaq_max_rate(device, n_inputs)
+    periods = _longer_periods(1 / (max_rate or NIDAQ_GUESSED_RATE), STREAM_TRIES)
+    stream = _stream_ladder(
+        lambda period: _nidaq_stream(names, period, stream_s, stop_event),
+        periods, stop_event, log, first_limit="board" if max_rate else "fastest rate tried",
+    )
+    if stream is None:
+        return None
+    log("Control: measuring the round trip...")
+    control = _nidaq_control(names, output, stop_event, probe_s, check_s)
+    if control is None:
+        return None
+    return BenchmarkResult(
+        board=f"{device.product_type} ({device_name})",
+        inputs=tuple(names),
+        output=output,
+        stream=stream,
+        control=control,
+    )

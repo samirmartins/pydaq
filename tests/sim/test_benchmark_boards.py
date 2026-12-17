@@ -7,7 +7,7 @@ import pytest
 
 import fakes
 from pydaq.utils.arduino_protocol import min_stream_period_us
-from pydaq.utils.benchmark_boards import BenchmarkError, benchmark_arduino
+from pydaq.utils.benchmark_boards import BenchmarkError, benchmark_arduino, benchmark_nidaq
 
 FAST = dict(stream_s=0.2, probe_s=0.2, check_s=0.2)
 
@@ -68,3 +68,83 @@ def test_cancelling_gives_no_result_and_frees_the_port(arduino):
     stop = threading.Event()
     assert run_arduino(stop=stop, log=lambda message: stop.set()) is None
     assert not arduino.is_open and arduino.sent[-1] == "0"
+
+
+def run_nidaq(n_inputs=1, channel="Dev1/ai0"):
+    return benchmark_nidaq(channel, n_inputs, threading.Event(), lambda message: None, **FAST)
+
+
+def test_nidaq_stream_starts_at_the_rate_the_driver_reports(nidaq):
+    nidaq.devices[0].ai_max_single_chan_rate = 20000.0
+    result = run_nidaq()
+    assert nidaq.tasks[0].timing.rate == 20000
+    assert result.stream.ts == pytest.approx(5e-5) and result.stream.limit == "board"
+
+
+def test_nidaq_inputs_share_the_multichannel_rate(nidaq):
+    nidaq.devices[0].ai_max_single_chan_rate = 50000.0
+    nidaq.devices[0].ai_max_multi_chan_rate = 100000.0
+    result = run_nidaq(n_inputs=4)
+    assert nidaq.tasks[0].timing.rate == 25000
+    assert nidaq.tasks[0].ai_channels.names == [f"Dev1/ai{i}" for i in range(4)]
+    assert result.inputs == tuple(f"Dev1/ai{i}" for i in range(4))
+
+
+def test_nidaq_without_a_reported_rate_starts_at_a_safe_guess(nidaq):
+    result = run_nidaq()
+    assert result.stream.ts == pytest.approx(1 / 50000) and result.stream.limit == "fastest rate tried"
+
+
+def test_nidaq_rate_that_overflows_moves_to_a_lower_one(nidaq, monkeypatch):
+    from nidaqmx.errors import DaqError
+
+    nidaq.devices[0].ai_max_single_chan_rate = 20000.0
+    real = fakes.FakeTask.read
+
+    def read(self, *args, **kwargs):
+        if self.timing.rate == 20000:
+            raise DaqError("The application is not able to keep up with the hardware acquisition.", -200279)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(fakes.FakeTask, "read", read)
+    result = run_nidaq()
+    assert "keep up" in result.stream.checks[0].error
+    assert result.stream.ts == pytest.approx(1e-4) and result.stream.limit == "this computer"
+    assert nidaq.closed == len(nidaq.tasks)
+
+
+def test_nidaq_control_writes_zero_and_closes_every_task(nidaq):
+    result = run_nidaq()
+    assert result.output == "Dev1/ao0" and set(nidaq.written) == {0.0}
+    assert result.control.ts >= 0.001
+    assert nidaq.closed == len(nidaq.tasks)
+
+
+def test_nidaq_without_analog_output_only_reads(nidaq):
+    nidaq.devices[0].ao_physical_chans = type(nidaq.devices[0].ao_physical_chans)([])
+    result = run_nidaq()
+    assert result.output is None and not nidaq.written and result.control.ts is not None
+
+
+def test_nidaq_without_driver(nidaq, no_driver):
+    with pytest.raises(BenchmarkError, match="driver not found"):
+        run_nidaq()
+
+
+def test_nidaq_with_fewer_inputs_than_asked(nidaq):
+    with pytest.raises(BenchmarkError, match="has 2 inputs from Dev1/ai2"):
+        run_nidaq(n_inputs=3, channel="Dev1/ai2")
+    assert not nidaq.tasks
+
+
+def test_nidaq_task_is_closed_when_the_channel_fails(nidaq, monkeypatch):
+    real = fakes.FakeTask.__init__
+
+    def init(self, *args):
+        real(self, *args)
+        self.ai_channels.add_ai_voltage_chan = lambda *a, **k: (_ for _ in ()).throw(OSError("bad channel"))
+
+    monkeypatch.setattr(fakes.FakeTask, "__init__", init)
+    with pytest.raises(OSError, match="bad channel"):
+        run_nidaq()
+    assert nidaq.tasks and nidaq.closed == len(nidaq.tasks)
