@@ -92,7 +92,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
                     s.ser.close()
 
             if not firmware_ok:
-                raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
+                raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Board setup to upload the firmware.")
             
             # 5. Remaining Parameters
             s.ts = self.Ts_in.value()
@@ -128,7 +128,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             if "Dimension mismatch" in err_msg:
                 error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
             elif "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected on this board. Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
+                error_w.ui.confirm.setText("Firmware not detected on this board. Open Tools > Board setup to upload the firmware.")
             else:
                 error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
             

@@ -282,8 +282,7 @@ class BenchmarkingWidget(QWidget, Ui_Form):
         try:
             if not verify_firmware_v2(self.ser):
                 message = (
-                    "PyDAQ Firmware not detected on this board! Please go to the top menu and click on "
-                    "'Arduino - Upload Firmware' to upload the correct code."
+                    "PyDAQ Firmware not detected on this board! Open Tools > Board setup to upload the firmware."
                 )
                 warnings.warn(f"[PYDAQ] {message}")
                 log_cb(f"❌ {message}\n")

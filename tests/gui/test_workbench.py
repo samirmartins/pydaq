@@ -475,3 +475,21 @@ def test_cycle_navigation_identifies_board_and_current_stage(qtbot, desk):
             change(state)
             assert dialog.tabs.currentIndex() == index
             assert dialog.tabs.tabText(index).startswith(f"0{index + 1}")
+
+
+def test_firmware_progress_keeps_target_and_current_phase(desk, qtbot, monkeypatch):
+    from pydaq.guis.firmware_arduino_widget import FirmwareUploadWorker
+
+    monkeypatch.setattr(FirmwareUploadWorker, "start", lambda self: None)
+    monkeypatch.setattr(QtWidgets.QMessageBox, "critical", lambda *args: None)
+    desk.setup()
+    editor = desk.window.firmware_upload
+    qtbot.addWidget(editor)
+    editor.start_upload()
+    editor.worker.status_update.emit("Compiling PyDAQ firmware...")
+    assert "Compiling" in editor.context.text()
+    assert editor.device_combo.currentData() in editor.context.text()
+    assert not editor.device_combo.isEnabled()
+    editor.upload_finished(False, "Test error")
+    assert "Upload failed" in editor.context.text()
+    assert editor.device_combo.isEnabled()
