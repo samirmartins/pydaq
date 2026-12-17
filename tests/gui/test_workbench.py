@@ -120,6 +120,10 @@ def test_workbench_acquisition_once(arduino, nidaq, clock, desk, board, tmp_path
     form.start_get_data.click()
     assert not errors
     assert results == [(desk.window.fetched_object, False)]
+    if not board:
+        assert "Verified" in desk.board_setup.text()
+        form.reload_devices.click()
+        assert "Check firmware" in desk.board_setup.text()
     assert desk.family.isEnabled()
     assert load("data.dat").shape == (11, 2)
     form.no_save_radio.click()
@@ -734,3 +738,80 @@ def test_filter_magnitude_stays_above_grid_in_unscaled_hertz(desk, board):
         for side in ("left", "bottom"):
             assert plot.getAxis(side).zValue() < plot.vb.zValue()
     editor.cancel_button.click()
+
+
+def test_summary_opens_setup_on_exact_port_and_expires_verification(desk, qtbot, monkeypatch):
+    ports = [SimpleNamespace(device=p, description="Uno") for p in ("COM1", "COM2")]
+    monkeypatch.setattr(helpers, "list_serial_ports", lambda: ports)
+    f = desk.form
+    f.reload_devices.click()
+    f.device_combo.setCurrentIndex(1)
+    assert desk.board_setup.isVisible()
+    assert "Check firmware" in desk.board_setup.text()
+    desk.board_setup.click()
+    tool = desk.window.firmware_upload
+    qtbot.addWidget(tool)
+    assert tool.isModal()
+    assert tool.device_combo.currentData() == "COM2"
+    tool.firmware_checked.emit("COM1", True)
+    assert "Check firmware" in desk.board_setup.text()
+    tool.firmware_checked.emit("COM2", True)
+    assert "Verified" in desk.board_setup.text()
+    verified = desk.board_setup.palette().button().color()
+    tool.firmware_checked.emit("COM2", False)
+    assert "Check firmware" in desk.board_setup.text()
+    assert desk.board_setup.palette().button().color() != verified
+    tool.firmware_checked.emit("COM2", True)
+    tool.reload_devices.click()
+    assert "Check firmware" in desk.board_setup.text()
+    tool.firmware_checked.emit("COM2", True)
+    tool.close()
+    f.device_combo.setCurrentIndex(0)
+    f.device_combo.setCurrentIndex(1)
+    assert "Check firmware" in desk.board_setup.text()
+
+
+def test_missing_session_port_requires_explicit_choice(desk, qtbot, monkeypatch):
+    replacement = SimpleNamespace(device="COM9", description="Uno")
+    monkeypatch.setattr(helpers, "list_serial_ports", lambda: [replacement])
+    desk.setup()
+    editor = desk.window.firmware_upload
+    qtbot.addWidget(editor)
+    assert not editor.upload_button.isEnabled()
+    assert not editor.check_button.isEnabled()
+    editor.device_combo.setCurrentIndex(0)
+    editor.device_combo.activated.emit(0)
+    assert editor.check_button.isEnabled()
+    editor.close()
+    desk.form.device_combo.clear()
+    assert "No port" in desk.board_setup.text()
+
+
+def test_setup_action_respects_simulation_ni_and_running_session(desk, monkeypatch):
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    desk.execute(lambda: opened.append(desk.board_setup.isEnabled()))
+    assert opened == [False]
+    desk.family.setCurrentIndex(1)
+    assert "NI-DAQmx" in desk.board_setup.text()
+    desk.board_setup.click()
+    assert "ni.com" in opened[-1]
+    desk.buttons.button(4).click()
+    desk.form.yes_simulate_radio.click()
+    assert not desk.board_setup.isVisible()
+
+
+def test_verified_port_fills_an_empty_session_only(desk, qtbot, monkeypatch):
+    desk.form.device_combo.clear()
+    ports = [SimpleNamespace(device=p, description="Uno") for p in ("COM1", "COM2")]
+    monkeypatch.setattr(helpers, "list_serial_ports", lambda: ports)
+    desk.setup()
+    editor = desk.window.firmware_upload
+    qtbot.addWidget(editor)
+    editor.device_combo.setCurrentIndex(1)
+    editor.device_combo.activated.emit(1)
+    editor.firmware_checked.emit("COM2", True)
+    assert desk.form.device_combo.currentData() == "COM2"
+    assert "Verified" in desk.board_setup.text()
+    editor.firmware_checked.emit("COM1", True)
+    assert desk.form.device_combo.currentData() == "COM2"
