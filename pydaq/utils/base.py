@@ -169,10 +169,16 @@ class Base:
         Samples always arrive a few milliseconds late, which does not change their
         time. Only a computer that falls well behind deserves a warning.
         """
-        ahead = start + n_samples * self.ts - time.perf_counter()
+        timing = getattr(self, "timing", None)
+        period = timing.period / 1e6 if timing and timing.period else self.ts
+        ahead = start + n_samples * period - time.perf_counter()
         if ahead > 0:
             stop_event.sleep(ahead)
-        elif ahead < -max(self.ts, 0.5):
+        elif ahead < -max(period, 0.5):
+            if timing:
+                timing.overruns += 1
+                warnings.warn("[PYDAQ] Host is behind the Arduino stream. Check losses in timing.json.")
+                return
             warnings.warn(
                 "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
             )
@@ -183,6 +189,8 @@ class Base:
             warnings.warn(
                 f"[PYDAQ] {parser.dropped_frames} Arduino frame(s) dropped during acquisition. Consider increasing ts."
             )
+        if getattr(parser, "overflow", False):
+            warnings.warn("[PYDAQ] Arduino output queue overflow. Input history is incomplete.")
         if parser.late_outputs:
             warnings.warn(
                 "[PYDAQ] The Arduino received an output change too late, so the saved input may be "

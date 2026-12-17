@@ -325,7 +325,8 @@ class BoardTime:
     def pairs(self, count):
         # Keep every measured output after the initial unexcited scan.
         idx = np.asarray(self.indices[:count])[1:]
-        values = np.where(idx >= 0, self.waveform[idx], np.nan)
+        duty = np.clip(self.waveform[idx] / 5 * 255, 0, 255).astype(int)
+        values = np.where(idx >= 0, duty * 5 / 255, np.nan)
         stamps = np.where(idx >= 0, np.asarray(self.actions[:count])[1:] / 1e6, np.nan)
         return values.tolist(), stamps.tolist()
 
@@ -349,6 +350,10 @@ class BoardTime:
                       timeouts=p.timeouts, late=p.late_outputs, queue_full=p.overflow, pauses=p.pauses,
                       regular=self.regular, confirmed=self.confirmed, valid=self.valid,
                       output_events_us=self.events, host_overruns=self.overruns)
+        if p.round_trips:
+            record.update(commands_sent=p.commands_sent, commands_confirmed=len(self.events),
+                          round_trip_us=dict(zip(("median", "p99", "max"),
+                                                np.percentile(p.round_trips, [50, 99, 100]).tolist())))
         target = Path(path) / "timing.json"
         if phase:
             phases = json.loads(target.read_text()) if phase == "control" and target.exists() else {}

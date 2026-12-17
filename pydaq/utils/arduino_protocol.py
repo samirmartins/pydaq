@@ -335,8 +335,15 @@ def poll(ser, parser, command: bytes, frame_len=None):
         frame_len = parser.size
     else:
         parser.reset()
+    started = time.perf_counter_ns()
     ser.write(command)
     raw = ser.read(frame_len)
+    if isinstance(parser, MeasurementParser):
+        parser.round_trips.append((time.perf_counter_ns() - started) / 1000)
+        if sep:
+            parser.commands_sent += 1
+        if raw and len(raw) != frame_len:
+            parser.rejected += 1
     if not raw and isinstance(parser, MeasurementParser):
         parser.timeouts += 1
     return raw, parser.feed(raw)
@@ -393,6 +400,8 @@ class MeasurementParser:
         self.buf = bytearray()
         self.last_seq = self.tick = self.origin = self.last_host = None
         self.request = None
+        self.round_trips = []
+        self.commands_sent = 0
         self.elapsed = self.frames_received = self.dropped_frames = 0
         self.checksum_errors = self.rejected = self.timeouts = self.pauses = 0
         self.late_outputs = self.overflow = False
@@ -404,6 +413,7 @@ class MeasurementParser:
         frames = []
         now = time.monotonic()
         if self.last_host is not None and now - self.last_host >= 2**31 / 1e6:
+            self.timeouts += 1
             raise TimeoutError("Ambiguous Arduino clock after extended interruption")
         while len(buf) >= self.size:
             pos = buf.find(SYNC_HEADER)
@@ -440,7 +450,8 @@ class MeasurementParser:
                     self.rejected += 1
                     continue
                 if delta >= 32768 or dt >= 2**31 or dt <= self.last_offset:
-                    raise ValueError("Ambiguous Arduino sequence or clock discontinuity")
+                    self.rejected += 1
+                    raise RuntimeError("Ambiguous Arduino sequence or clock discontinuity")
                 seq = self.last_seq + delta
                 self.dropped_frames += delta - 1
                 self.elapsed += dt

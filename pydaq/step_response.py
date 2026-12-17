@@ -378,8 +378,8 @@ class StepResponse(Base):
                     self.output[ch][1:],         # === MODIFIED ===
                     transition / 1e6,
                     self.sintony_type,
-                    self.step_min,
-                    self.step_max,
+                    applied[0] if self.step_time > 0 else self.step_min,
+                    applied[-1],
                     channel_name     # === NEW: pass channel name for better error messages ===
                 )
 

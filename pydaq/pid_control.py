@@ -144,6 +144,7 @@ class PIDControl(Base):
         msg = f"W:{pin_num}:{duty}\n"
 
         self.ser.write(msg.encode())
+        self._parser.commands_sent += 1
 
         return (self.feedback_calibrated, self.error, self.setpoint, self.control)
 
