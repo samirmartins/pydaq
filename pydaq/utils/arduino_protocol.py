@@ -132,7 +132,9 @@ def min_stream_period_us(n_channels, profile="acquisition", board="UNO"):
         minimum = max(minimum, (900, 1000, 1100, 1200, 1500, 1500)[n_channels - 1])
     else:
         minimum = max(minimum, math.ceil(2 * wire_us))
-    return minimum + {"acquisition": 0, "step": 50, "prbs": 100}[profile]
+    if profile == "prbs":
+        return max(3000, minimum + 100)
+    return minimum + {"acquisition": 0, "step": 50}[profile]
 
 
 def stream_period_us(ts, n_channels, profile="acquisition", board="UNO"):
