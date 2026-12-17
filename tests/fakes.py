@@ -108,6 +108,8 @@ class FakeArduino:
         self.reads += 1
         if self.reads in self.bad:
             return self.bad[self.reads]
+        if self.frame is not None:
+            return self.frame
         if self._stream_mask and self.plant:
             self.plant.latch({p: v / 255 * 5 for p, v in self.duty.items()})
         counts = self._current_counts()
@@ -177,6 +179,8 @@ class FakeArduino:
         self.reads += 1
         if self.reads in self.bad:
             return self.bad[self.reads]
+        if self.frame is not None:
+            return self.frame
         if self._pending_lines:
             return self._pending_lines.popleft()
         if self.frame is not None:
