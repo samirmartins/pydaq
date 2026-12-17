@@ -8,10 +8,10 @@ from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 from scipy import signal as scipy_signal
 from .realtime_plot import RealtimePlotWidget
-from pydaq.utils.arduino_protocol import BAUD_RATE_V2, BinaryFrameParser, encode_poll, poll, verify_firmware_v2
+from pydaq.utils.arduino_protocol import BAUD_RATE_V2, negotiate_timing, encode_poll, poll, verify_firmware_v2
 from pydaq.utils.base import Base
 from pydaq.utils.signals import Signal as PydaqSignal
-from pydaq.utils.streaming import GrowableChannelBuffer
+from pydaq.utils.streaming import BoardTime, GrowableChannelBuffer
 from pydaq.utils.timing import precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_window_dialog import Ui_Dialog_Plot_Data_Driven_Window
@@ -26,7 +26,7 @@ from .ddc_matrix_inputs import install_matrix_inputs
 class ExperimentWorker(QObject):
     state=Signal(str);status=Signal(str);progress=Signal(int);collection_sample=Signal(object);control_sample=Signal(object);designed=Signal(object);error=Signal(str);finished=Signal(object)
     def __init__(self,cfg):
-        super().__init__();self.cfg=cfg;self.stop_event=threading.Event();self.ser=None;self.overruns=0;self._parser=BinaryFrameParser()
+        super().__init__();self.cfg=cfg;self.stop_event=threading.Event();self.ser=None;self.overruns=0;self.clocks = {}
         self.prbs_buffer=GrowableChannelBuffer(['requested','u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u','raw','pwm']);self.valid_frames=0;self.invalid_frames=0;self.timeouts=0;self.last_raw_adc=None;self.last_frame=b'';self._setpoint=float(cfg['setpoint']);self._setpoint_lock=threading.Lock()
     def request_stop(self):self.stop_event.set()
     def update_setpoint(self, value):
@@ -50,6 +50,13 @@ class ExperimentWorker(QObject):
                 "PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
             )
 
+    def _start_phase(self, phase):
+        if self.cfg["simulate"]:
+            return
+        channels = [f"A{self.cfg['ai_index']}"]
+        self._parser = negotiate_timing(self.ser, channels)
+        self.clock = self.clocks[phase] = BoardTime(self._parser, channels, self.cfg["Ts"])
+
     def _send_only(self, voltage):
         """Send an output without waiting for an acquisition frame."""
         voltage = float(np.clip(voltage, self.cfg['u_min'], self.cfg['u_max']))
@@ -70,7 +77,7 @@ class ExperimentWorker(QObject):
         ai_idx = int(self.cfg['ai_index'])
         cmd = encode_poll([ai_idx], {int(self.cfg['pwm_pin']): duty})
 
-        raw_frame, frames = poll(self.ser, self._parser, cmd, 8)
+        raw_frame, frames = poll(self.ser, self._parser, cmd)
 
         if not raw_frame:
             self.timeouts += 1
@@ -80,6 +87,9 @@ class ExperimentWorker(QObject):
             self.invalid_frames += 1
             raise ValueError(f"Incomplete / Invalid Arduino binary frame: {raw_frame!r}")
 
+        if frames[-1].applied != self._parser.request:
+            raise ValueError("Unconfirmed Arduino output")
+        self.measurement_time = self.clock.extend(frames)[0]
         volts = frames[-1][1][ai_idx]
         raw_adc = int(round(volts * 1023.0 / 5.0))
         self.valid_frames += 1
@@ -126,6 +136,7 @@ class ExperimentWorker(QObject):
             raise FloatingPointError('The simulated plant produced a non-finite output.')
         return value
     def _collect(self):
+        self._start_phase("collection")
         self._set_state('COLLECTING');self.status.emit('Applying PRBS and collecting open-loop data...')
         g=PydaqSignal(self.cfg['prbs_bits'],self.cfg['prbs_seed'],self.cfg['var_tb']);span=self.cfg['v_max']-self.cfg['v_min']
         prbs=np.asarray(g.prbs_final(cycles=self.cfg['cycles'],ao_max=span),dtype=float).reshape(-1)
@@ -141,7 +152,7 @@ class ExperimentWorker(QObject):
                 raw_adc = None
             else:
                 applied, measured, raw_adc, _ = self._exchange(requested)
-            elapsed = time.perf_counter() - start
+            elapsed = time.perf_counter() - start if sim else self.measurement_time
             self.prbs_buffer.append_sample(elapsed,{'requested':requested,'u':applied,'y':measured})
             now_ui=time.monotonic()
             if k==0 or k==self.cfg['cycles']-1 or now_ui-last_ui>=0.02:
@@ -152,6 +163,11 @@ class ExperimentWorker(QObject):
             self._wait(start+(k+1)*self.cfg['Ts'])
         self._send_only(self.cfg['safe'])
     def _design(self):
+        if self.clocks:
+            dt = np.diff(self.prbs_buffer.snapshot()[0])
+            if np.any(np.abs(dt - self.cfg["Ts"]) > max(16e-6, .1 * self.cfg["Ts"])):
+                self.clock.regular = False
+                raise ValueError("Irregular Arduino collection. Increase Ts before controller design.")
         self._set_state('DESIGNING');self.status.emit('Aligning data and estimating the NCbT controller...');tic=time.perf_counter()
         t,prbs=self.prbs_buffer.snapshot();u=prbs['u'];y=prbs['y']
         if u.size < max(20, 2 * self.cfg['l'] + 1):
@@ -170,6 +186,7 @@ class ExperimentWorker(QObject):
         controller=DataDrivenController(rho,self.cfg['beta']);controller.reset();elapsed=time.perf_counter()-tic
         self.designed.emit((rho,len(ua),elapsed));self.status.emit('Controller estimated successfully. Starting real-time control...');return rho,controller
     def _control(self,controller):
+        self._start_phase("control")
         self._set_state('CONTROLLING');self.progress.emit(0);cycles=int(np.floor(self.cfg['control_time']/self.cfg['Ts']))+1
         sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();next_control=self.cfg['safe'];last_pct=-1;last_ui=0.0
         for k in range(cycles):
@@ -182,7 +199,7 @@ class ExperimentWorker(QObject):
                 applied,measured,_,_=self._exchange(next_control)
             setpoint=self.current_setpoint()
             error=setpoint-measured
-            raw=float(controller.update(error));next_control=float(np.clip(raw,self.cfg['u_min'],self.cfg['u_max']));elapsed=time.perf_counter()-start
+            raw=float(controller.update(error));next_control=float(np.clip(raw,self.cfg['u_min'],self.cfg['u_max']));elapsed=time.perf_counter()-start if sim else self.measurement_time
             pwm_level=int(np.clip(round(255.0*applied/5.0),0,255))
             self.control_buffer.append_sample(elapsed,{'r':setpoint,'y':measured,'u':applied,'raw':raw,'pwm':pwm_level})
             now_ui=time.monotonic()
@@ -206,6 +223,7 @@ class ExperimentWorker(QObject):
             try:
                 if self.ser and self.ser.is_open:self._send_only(self.cfg['safe']);self.ser.close()
             except Exception:pass
+            result["clocks"] = self.clocks
             self.finished.emit(result)
     def data(self):
         tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()
@@ -340,6 +358,10 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         d=self.last_result.get('data',{})
         for name,values in d.items():np.savetxt(Path(path)/f'{name}.dat',np.asarray(values),delimiter=',')
         if self.last_result.get('rho') is not None:np.savetxt(Path(path)/'rho.dat',np.asarray(self.last_result['rho']),delimiter=',')
+        for phase, clock in self.last_result.get("clocks", {}).items():
+            clock.save(path, phase)
+        if self.last_result.get("ok") and not self.last_result.get("clocks"):
+            (Path(path) / "timing.json").write_text('{"source": "simulation"}')
         (Path(path)/'beta.txt').write_text(self.edit_beta.toPlainText(),encoding='utf-8')
     # Compatibility with the previous outer widget.
     def check_board(self,board,hardware_id,ao,ai,terminal,simulate):
