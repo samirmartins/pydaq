@@ -81,7 +81,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
                     s.ser.close()
 
             if not firmware_ok:
-                raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
+                raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Board setup to upload the firmware.")
 
             s.ts = self.Ts_in.value()
             if self.yes_rt_plot_radio.isChecked():
@@ -105,7 +105,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             if "Dimension mismatch" in err_msg:
                 error_w.ui.confirm.setText("Dimension mismatch: The number of selected channels does not match the data structure.")
             elif "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected on this board. Please go to the top menu and click on 'Arduino - Upload Firmware' to upload the correct code.")
+                error_w.ui.confirm.setText("Firmware not detected on this board. Open Tools > Board setup to upload the firmware.")
             else:
                 error_w.ui.confirm.setText("Missing configuration: Please ensure device, channel, and data path are properly defined.")
             

@@ -254,10 +254,13 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         self.board_combo.currentIndexChanged.connect(self._target)
         self._target()
 
-    def _target(self):
+    def _target(self, *_):
+        self._phase("Check the board and bootloader before uploading.")
+
+    def _phase(self, message):
         port = self.device_combo.currentData() or "No port selected"
         self.context.setText(f"UPLOAD TARGET\n\n{port}\n\n{self.board_combo.currentText()}\n\n"
-                             "Check the board and bootloader before uploading.")
+                             f"{message}")
 
     def update_com_ports(self):
         """Refreshes the list of available COM ports."""
@@ -294,6 +297,8 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
 
         # Lock UI and reset progress state
         self.upload_button.setEnabled(False)
+        self.device_combo.setEnabled(False)
+        self._phase("Preparing the upload...")
         self.reload_devices.setEnabled(False)
         if hasattr(self, 'board_combo'):
             self.board_combo.setEnabled(False) # Lock board selection during upload
@@ -307,6 +312,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
 
         # Setup and start background worker with the dynamic FQBN
         self.worker = FirmwareUploadWorker(com_port, fqbn=selected_fqbn)
+        self.worker.status_update.connect(self._phase)
         self.worker.step_reached.connect(self._on_step_reached)
         self.worker.finished_upload.connect(self.upload_finished)
         self.worker.start()
@@ -329,6 +335,8 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         """Finalizes the UI state based on success or failure."""
         self.smooth_timer.stop()
         self.upload_button.setEnabled(True)
+        self.device_combo.setEnabled(True)
+        self._phase("Upload complete." if success else "Upload failed. Check the board and port before retrying.")
         self.reload_devices.setEnabled(True)
         if hasattr(self, 'board_combo'):
             self.board_combo.setEnabled(True) # Unlock board selection after completion
