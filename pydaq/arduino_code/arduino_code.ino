@@ -1,5 +1,5 @@
 /*
- * PyDAQ Firmware v2 (PYDAQ2) — High-Speed Hardware-Timed Binary Protocol
+ * PyDAQ Firmware v2 (PYDAQ2.1) — High-Speed Hardware-Timed Binary Protocol
  * Author: Samir Angelo Milani Martins
  * - https://www.samirmartins.com.br
  * - https://www.github.com/samirmartins/
@@ -12,15 +12,17 @@
  * - UART pin protection (D0/D1 never touched; D2..D13 constrained to 0..255)
  *
  * Commands (PC -> Arduino, terminated by '\n'):
- *   V                        -> Handshake: replies "PYDAQ2\n"
+ *   V                        -> Handshake: replies "PYDAQ2.1\n"
  *   S:<period_us>,<ai_mask>  -> Start hardware-timed binary streaming
  *   W:<pin>:<val>,...        -> Update digital/PWM outputs (D2..D13)
  *   <pin>:<val>,...          -> Legacy alias for W:
+ *   Q:<sample>,<pin>:<val>,... -> Same, but only right after the given sample of the stream is read
  *   P:<ai_mask>[|<pin>:<val>,...] -> Actuate (optional) and return 1 binary frame
  *   0                        -> Stop streaming and set D2..D13 LOW
  *
  * Binary Frame (Arduino -> PC):
  *   [0xAA][0x55][ai_mask][seq_lo][seq_hi][adc0_lo][adc0_hi]...[xor_checksum]
+ *   Bit 6 of ai_mask is set once a Q: change was applied late or did not fit in the queue
  */
 
 #include <Arduino.h>
@@ -37,8 +39,23 @@ static uint32_t periodUs = 1000;
 static uint32_t nextTick = 0;
 static uint16_t seq = 0;
 
+// Output changes waiting for their sample, in order
+struct OutputChange {
+  uint16_t sample;
+  uint8_t pin;
+  uint8_t val;
+};
+static const uint8_t OUTPUT_QUEUE_SIZE = 128;
+static const uint8_t LATE_FLAG = 0x40;
+static OutputChange queue[OUTPUT_QUEUE_SIZE];
+static uint8_t queueHead = 0;
+static uint8_t queueCount = 0;
+static bool outputLate = false;
+
 static void stopAndZeroOutputs() {
   streaming = false;
+  queueCount = 0;
+  outputLate = false;
   // Stop command: Turn off usable actuator pins (D2 to D13), preserving UART RX/TX (D0/D1)
   for (int i = 2; i <= 13; i++) {
     pinMode(i, OUTPUT);
@@ -46,7 +63,41 @@ static void stopAndZeroOutputs() {
   }
 }
 
-static void applyPinPairs(const char *pairs) {
+static void setOutput(uint8_t pin, uint8_t val) {
+  pinMode(pin, OUTPUT);
+  analogWrite(pin, val);
+}
+
+static void queueOutput(uint16_t sample, uint8_t pin, uint8_t val) {
+  if (queueCount == OUTPUT_QUEUE_SIZE) {
+    outputLate = true;
+    return;
+  }
+  OutputChange &change = queue[(uint8_t)(queueHead + queueCount) % OUTPUT_QUEUE_SIZE];
+  change.sample = sample;
+  change.pin = pin;
+  change.val = val;
+  queueCount++;
+}
+
+static void applyDueOutputs() {
+  while (queueCount > 0) {
+    const OutputChange &change = queue[queueHead];
+    int16_t late = (int16_t)(seq - change.sample);
+    if (late < 0) {
+      return;
+    }
+    if (late > 0) {
+      outputLate = true;
+    }
+    setOutput(change.pin, change.val);
+    queueHead = (queueHead + 1) % OUTPUT_QUEUE_SIZE;
+    queueCount--;
+  }
+}
+
+// Set the outputs now or, if queued, right after the given sample is read
+static void applyPinPairs(const char *pairs, bool queued = false, uint16_t sample = 0) {
   const char *p = pairs;
   while (*p != '\0') {
     while (*p == ' ' || *p == ',') {
@@ -65,8 +116,11 @@ static void applyPinPairs(const char *pairs) {
 
     if (pin >= 2 && pin <= 13) {
       val = constrain(val, 0, 255);
-      pinMode(pin, OUTPUT);
-      analogWrite(pin, val);
+      if (queued) {
+        queueOutput(sample, pin, val);
+      } else {
+        setOutput(pin, val);
+      }
     }
 
     const char *comma = strchr(colon + 1, ',');
@@ -95,6 +149,13 @@ static void sendBinaryFrame(uint8_t mask) {
     }
   }
 
+  if (streaming) {
+    applyDueOutputs();
+  }
+  if (outputLate) {
+    frame[2] |= LATE_FLAG;
+  }
+
   uint8_t cs = 0;
   for (uint8_t i = 2; i < pos; i++) {
     cs ^= frame[i];
@@ -115,7 +176,7 @@ static void handleCommand(char *cmd) {
   }
 
   if (cmd[0] == 'V' && cmd[1] == '\0') {
-    Serial.println(F("PYDAQ2"));
+    Serial.println(F("PYDAQ2.1"));
     return;
   }
 
@@ -143,6 +204,14 @@ static void handleCommand(char *cmd) {
 
   if (cmd[0] == 'W' && cmd[1] == ':') {
     applyPinPairs(cmd + 2);
+    return;
+  }
+
+  if (cmd[0] == 'Q' && cmd[1] == ':') {
+    const char *comma = strchr(cmd + 2, ',');
+    if (comma != nullptr) {
+      applyPinPairs(comma + 1, true, (uint16_t)atol(cmd + 2));
+    }
     return;
   }
 

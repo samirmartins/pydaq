@@ -57,10 +57,11 @@ def test_excitation_is_the_prbs(model, arduino, nidaq, board):
     run(obj, board)
     prbs = Signal(obj.prbs_bits, obj.prbs_seed, obj.var_tb).prbs_final(201, 4)
     if board == "arduino":
-        # Transition-based writes (S: stream + pin:val on PRBS transitions + final 9:0)
-        sent_pins = [m for m in arduino.sent if ":" in m and not m.startswith("S:")]
-        assert sent_pins[0] == f"9:{int(prbs[0] / 5 * 255)}"
-        assert sent_pins[-1] == "9:0"
+        # One scheduled change per PRBS transition, and the output is turned off at the end
+        duty = [int(v / 5 * 255) for v in prbs]
+        changes = [k for k in range(201) if k == 0 or duty[k] != duty[k - 1]]
+        assert [m for m in arduino.sent if m.startswith("Q:")] == [f"Q:{k},9:{duty[k]}" for k in changes]
+        assert arduino.sent[-1] == "9:0"
         np.testing.assert_allclose(obj.inp_read, prbs)
     else:
         np.testing.assert_allclose(nidaq.written[0], prbs)
@@ -114,8 +115,7 @@ def test_gui_channel_lists_take_precedence(model, arduino):
     obj.input_channels, obj.output_channels = ["A0"], ["D9"]
     obj.channels, obj.ao_channels = ["A5"], ["D3"]
     run(obj, "arduino")
-    pin_cmds = [m for m in arduino.sent if ":" in m and not m.startswith("S:")]
-    assert pin_cmds and pin_cmds[0].startswith("9:")
+    assert "S:100000,1" in arduino.sent and any(m.startswith("Q:0,9:") for m in arduino.sent)
 
 
 def test_bad_frame_is_skipped(model, arduino):
