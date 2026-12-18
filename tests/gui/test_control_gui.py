@@ -455,3 +455,22 @@ def test_old_firmware_blocks_pid_before_opening_dialog(pid, arduino, errors):
     widget.pushButton_start.clicked.emit()
     assert not widget.opened and "PYDAQ3" in errors[0] and not arduino.is_open
     assert not any(m.startswith("P:") for m in arduino.sent)
+
+
+def test_ni_pid_keeps_pause_in_read_clock(pid, qtbot, tmp_path, load):
+    import json
+
+    def pause(dialog):
+        dialog.stopstart()
+        dialog.control_thread.join(1)
+        count = dialog.buffer.count
+        qtbot.wait(80)
+        dialog.stopstart()
+        qtbot.waitUntil(lambda: dialog.buffer.count > count + 2)
+
+    widget = pid("nidaq", during=pause)
+    widget.pushButton_start.clicked.emit()
+    times = load("time.dat")
+    assert np.all(np.diff(times) > 0) and max(np.diff(times)) >= .08
+    assert np.all(load("control_time.dat") >= times)
+    assert json.loads((tmp_path / "timing.json").read_text())["pauses"] == 1

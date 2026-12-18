@@ -209,6 +209,7 @@ class PIDControl(Base):
             return (0.0, 0.0, self.setpoint, 0.0)
         
         self.feedback_value = float(self._io.read()[0])
+        self.measurement_time = self._io.read_time
 
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)
         self.control_unit, self.error = self.update(self.feedback_calibrated)
@@ -218,6 +219,7 @@ class PIDControl(Base):
         self._clamp_control_with_anti_windup(0.0, 5.0)
 
         self._io.write(self.control)
+        self.control_time = self._io.write_time
 
         return (
             self.feedback_calibrated,
