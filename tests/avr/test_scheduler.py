@@ -556,6 +556,7 @@ def test_clock_scale_changes_hardware_period_and_export_without_changing_trigger
     obj._open_serial = lambda: setattr(obj, "ser", port)
     obj.get_data_arduino()
     meta = json.loads((tmp_path / "timing.json").read_text())
+    assert meta["baud"] == 500000
     assert meta["tick_us"] == port.tick_us and port.dt == 988
     np.testing.assert_allclose(np.diff(np.loadtxt(tmp_path / "time.dat")), 988 * port.tick_us / 1e6)
 
