@@ -32,3 +32,25 @@ def test_bad_block_never_creates_a_valid_nominal_timeline(bad):
         p.feed(bad)
     assert p.rejected or p.overflow or p.checksum_errors or p.dropped_frames
     assert p.frames_received == 2
+
+
+def test_speed_falls_back_and_checks_echo_crc(monkeypatch):
+    from pydaq.utils.arduino_blocks import negotiate_link
+    from types import SimpleNamespace
+    calls = []
+    def write(command):
+        calls.append((port.baudrate, command[:2]))
+    def read(size):
+        if port.baudrate == 2000000:
+            return bytes(size)
+        body = struct.pack("<IIIB", 42, len([b for b, c in calls if c == b"!E" and b == 1000000]), 0, 0)
+        return b"\xa5Z" + body + struct.pack(">H", crc_hqx(body, 65535))
+    port = SimpleNamespace(baudrate=500000, timeout=.05, write=write, read=read,
+                           reset_input_buffer=lambda: None, flush=lambda: None)
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    p = SimpleNamespace(session=42, board="MEGA2560")
+    assert negotiate_link(port, p) == 1000000
+    assert port.baudrate == 1000000 and port.timeout == .05
+    assert calls.count((500000, b"!U")) == 2
+    p.board = "LEONARDO"
+    assert negotiate_link(port, p) is None
