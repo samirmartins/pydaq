@@ -1,6 +1,7 @@
 """Optional S1 extension of the PYDAQ3 measurement protocol."""
 
 from binascii import crc_hqx
+import gc
 import time
 import struct
 
@@ -129,9 +130,15 @@ def enable(port, clock, outputs=()):
         clock.active = False
         clock.host_events = []
         port.timeout = .05
+        # A full collection scans every tracked object. It paused a 170 Hz Mega session for
+        # 23 ms. Collect now and keep the objects that already exist out of later scans.
+        gc.unfreeze()
+        gc.collect()
+        gc.freeze()
 
 
 def suspend(port, clock):
+    gc.unfreeze()
     if clock and getattr(clock, "active", False):
         port.write(b"\n0\n" if getattr(port, "pydaq4", False) else b"0\n")
         if getattr(port, "pydaq4", False):
