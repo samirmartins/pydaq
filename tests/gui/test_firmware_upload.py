@@ -45,11 +45,59 @@ def test_successful_upload_with_the_chosen_board(widget, qtbot, monkeypatch, err
     assert not widget.isVisible()
 
 
+def test_usb_model_tracks_selected_port_and_refresh(widget, monkeypatch):
+    ports = [SimpleNamespace(device="COM1", description="USB", vid=0x2341, pid=0x0043),
+             SimpleNamespace(device="COM2", description="USB", vid=0x2A03, pid=0x0042)]
+    monkeypatch.setattr("pydaq.guis.gui_helpers.list_serial_ports", lambda: ports)
+    widget.update_com_ports()
+    assert widget.board_combo.count() == 1 and widget.board_combo.currentText() == "Arduino Uno"
+    widget.select_port("COM2")
+    assert widget.board_combo.count() == 1 and widget.board_combo.currentText() == "Arduino Mega 2560"
+    ports[1].pid = 0x8036
+    widget.update_com_ports()
+    assert widget.board_combo.count() == 1 and widget.board_combo.currentText() == "Arduino Leonardo"
+
+
+@pytest.mark.parametrize("chip, baud, target", [
+    ("atmega2560", "115200", "arduino:avr:mega:cpu=atmega2560"),
+    ("atmega1280", "57600", "arduino:avr:mega:cpu=atmega1280"),
+    ("atmega328p", "57600", "arduino:avr:nano:cpu=atmega328old"),
+    ("atmega328p", "115200", None),
+    (None, None, None),
+])
+def test_generic_usb_requires_unique_signature_or_user_choice(widget, qtbot, monkeypatch, chip, baud, target):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if "-n" in command:
+            assert "-U" not in command and "-F" not in command
+            probe = command[command.index("-p") + 1], command[command.index("-b") + 1]
+            return SimpleNamespace(returncode=int(probe != (chip, baud)))
+        return SimpleNamespace(returncode=0, stdout="runtime.tools.avrdude.path=/tools/avr", stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert widget.board_combo.currentIndex() == -1
+    upload(widget, qtbot)
+    if target:
+        assert widget.board_combo.count() == 1 and widget.board_combo.currentData() == target
+        assert all(c[c.index("--fqbn") + 1] == target for c in calls[-2:])
+        assert calls[-1][1:4] == ["upload", "-p", "COM1"]
+    else:
+        assert all(c[1] != "upload" for c in calls)
+        assert widget.board_combo.currentIndex() == -1
+        assert widget.board_combo.count() == (2 if chip else 6)
+        widget.board_combo.setCurrentText("Arduino Nano (New Bootloader)")
+        upload(widget, qtbot)
+        assert calls[-1][1:6] == ["upload", "-p", "COM1", "--fqbn", "arduino:avr:nano"]
+
+
 def test_upload_uses_port_device(qtbot, monkeypatch, equal_boards):
     """Firmware upload must use the device of the selected item, not port.name (B43)."""
     window = FirmwareUploadWidget()
     qtbot.addWidget(window)
     window.device_combo.setCurrentIndex(1)
+    window.board_combo.setCurrentText("Arduino Uno")
     equal_boards.insert(0, equal_boards[0])  # another board plugged in after the scan
     calls = fake_cli(monkeypatch)
     upload(window, qtbot)
@@ -57,6 +105,7 @@ def test_upload_uses_port_device(qtbot, monkeypatch, equal_boards):
 
 
 def test_failed_upload_can_be_retried(widget, qtbot, monkeypatch, errors):
+    widget.board_combo.setCurrentText("Arduino Uno")
     fake_cli(monkeypatch, fail="compile")
     upload(widget, qtbot)
     assert widget.upload_button.text() == "Retry" and widget.progressBar.value() == 0
@@ -132,7 +181,7 @@ def test_single_port_after_refresh_is_ready_and_label_fits(widget, qtbot, monkey
     widget.show()
     qtbot.waitExposed(widget)
     assert not widget.upload_button.isEnabled()
-    ports.append(SimpleNamespace(device="COM9", description="Uno"))
+    ports.append(SimpleNamespace(device="COM9", description="Uno", vid=0x2341, pid=0x0043))
     widget.reload_devices.click()
     button = widget.upload_button
     assert widget.device_combo.currentData() == "COM9"
@@ -164,6 +213,8 @@ def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, mon
         assert not widget.upload_button.isEnabled()
         assert not widget.cancel_button.isEnabled()
     assert signal.args == ["COM1", ready]
+    if ready:
+        assert widget.board_combo.count() == 1 and widget.board_combo.currentText() == "Arduino Uno"
     connect.assert_called_once_with("COM1", BAUD_RATE_V2, timeout=1, write_timeout=1)
     port.write.assert_called_with(b"T:123\n" if reply.startswith(b"PYDAQ") else HANDSHAKE_CMD)
     port.close.assert_called_once()
@@ -188,6 +239,7 @@ def test_firmware_guidance_tracks_target_and_progress(widget, qtbot, monkeypatch
     assert "replaces" in widget.label_2.text()
     assert "reset" in widget.label_2.text()
     fake_cli(monkeypatch)
+    widget.board_combo.setCurrentText("Arduino Uno")
     upload(widget, qtbot)
     assert "Check firmware" in widget.context.text()
     widget.board_combo.setCurrentIndex(1)

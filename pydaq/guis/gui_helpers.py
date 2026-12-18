@@ -83,9 +83,11 @@ def update_com_ports_combo(combo):
     selected = combo.currentData()
 
     combo.clear()
-    for port in list_serial_ports():
+    ports = list_serial_ports()
+    for port in ports:
         combo.addItem(port_label(port), port.device)
     restore_device(combo, selected)
+    return ports
 
 
 def restore_device(combo, selected):

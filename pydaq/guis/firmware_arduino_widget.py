@@ -15,7 +15,9 @@ from pathlib import Path
 import serial
 from PySide6.QtWidgets import QWidget, QMessageBox, QPushButton
 from PySide6.QtGui import QIcon
-from PySide6.QtCore import QThread, Signal, QTimer
+from PySide6.QtCore import QThread, Signal, QTimer, QSignalBlocker
+
+from pydaq.utils.arduino_boards import BOARDS, NANO, probe_bootloader, usb_model
 
 # Import generated UI class
 from pydaq.uis.ui_PyDAQ_Firmware_Arduino import Ui_Firmware
@@ -104,8 +106,9 @@ class FirmwareUploadWorker(QThread):
     step_reached = Signal(int) # Signal to indicate a subprocess has finished
     status_update = Signal(str)
     finished_upload = Signal(bool, str)
+    models_found = Signal(tuple)
 
-    def __init__(self, com_port, fqbn="arduino:avr:uno"):
+    def __init__(self, com_port, fqbn=None):
         super().__init__()
         self.com_port = com_port
         self.fqbn = fqbn
@@ -177,6 +180,14 @@ class FirmwareUploadWorker(QThread):
                     return
             self.step_reached.emit(60)
 
+            if not self.fqbn:
+                self.status_update.emit("Detecting board model without writing to flash...")
+                models = probe_bootloader(cli_path, sketch_path, self.com_port, flags)
+                self.models_found.emit(models)
+                if len(models) != 1:
+                    return
+                self.fqbn = BOARDS[models[0]][1]
+
             # --- STEP 3: Compilation (Target: 85%) ---
             self.status_update.emit("Compiling PyDAQ firmware...")
             res_compile = subprocess.run([cli_path, "compile", "--fqbn", self.fqbn, sketch_path], capture_output=True, creationflags=flags)
@@ -217,6 +228,7 @@ class FirmwareCheckWorker(QThread):
 
     def __init__(self, port):
         super().__init__()
+        self.board = None
         self.port = port
         self.ready = False
         self.message = "Firmware not detected. Check the model before uploading."
@@ -229,7 +241,7 @@ class FirmwareCheckWorker(QThread):
                 ready = verify_firmware_v2(connection)
                 if ready:
                     try:
-                        negotiate_timing(connection, [0])
+                        board = negotiate_timing(connection, [0]).board
                     except RuntimeError as exc:
                         self.message = str(exc)
                         return
@@ -237,6 +249,7 @@ class FirmwareCheckWorker(QThread):
             self.message = f"Cannot communicate. Close other serial tools and retry.\n\n{exc}"
             return
         if ready:
+            self.board = board
             self.ready = True
             self.message = "Firmware verified. No upload needed."
 
@@ -254,20 +267,9 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         self.setWindowTitle("PyDAQ - Firmware Manager")
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
 
-        # --- NEW FEATURE: Supported Boards Dictionary ---
-        self.supported_boards = {
-            "Arduino Uno": "arduino:avr:uno",
-            "Arduino Mega 2560": "arduino:avr:mega:cpu=atmega2560",
-            "Arduino Mega (ATmega1280)": "arduino:avr:mega:cpu=atmega1280",
-            "Arduino Nano (Old Bootloader)": "arduino:avr:nano:cpu=atmega328old",
-            "Arduino Nano (New Bootloader)": "arduino:avr:nano",
-            "Arduino Leonardo": "arduino:avr:leonardo"
-        }
+        self.usb_models = {}
+        self.board_combo.setPlaceholderText("Auto-detect on upload or choose a model")
 
-        # Populate the board selection combobox if it exists in the UI
-        if hasattr(self, 'board_combo'):
-            self.board_combo.addItems(self.supported_boards.keys())
-        
         # Internal state for smooth progress animation
         self.current_display_value = 0
         self.target_step_value = 0
@@ -288,7 +290,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         self.label_2.setText(
             "1. Connect the board by USB and close any serial monitors.\n\n"
             "2. Check firmware first. This may reset the board and sets PYDAQ outputs to zero.\n\n"
-            "3. If needed, select the exact model and bootloader. Upload replaces the current sketch."
+            "3. Upload detects the model or asks you to choose. Upload replaces the current sketch."
         )
         self.label_2.setStyleSheet("font-size:15px;")
         self.label_device.setText("USB port")
@@ -307,9 +309,31 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         for field in (self.device_combo, self.board_combo, self.reload_devices, self.check_button):
             field.setMinimumHeight(32)
         self.check_button.clicked.connect(self.check_firmware)
-        self.device_combo.currentIndexChanged.connect(self._target)
+        self.device_combo.currentIndexChanged.connect(self._port_changed)
         self.board_combo.currentIndexChanged.connect(self._target)
         self.update_com_ports()
+
+    def _show_models(self, models):
+        with QSignalBlocker(self.board_combo):
+            self.board_combo.clear()
+            for key in models or BOARDS:
+                self.board_combo.addItem(*BOARDS[key])
+            self.board_combo.setCurrentIndex(0 if len(models) == 1 else -1)
+
+    def _port_changed(self):
+        model = self.usb_models.get(self.device_combo.currentData())
+        self._show_models((model,) if model else ())
+        self._target()
+
+    def _models_found(self, models):
+        self._show_models(models)
+        if len(models) == 1:
+            return
+        self.smooth_timer.stop()
+        self._set_busy(False)
+        self._target()
+        self._phase("No firmware written. Select the board model and bootloader, then click Upload firmware.")
+        self.board_combo.showPopup()
 
     def _target(self, *_):
         self.progressBar.setValue(0)
@@ -326,20 +350,24 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
 
     def _phase(self, message):
         port = self.device_combo.currentData() or "No port selected"
-        self.context.setText(f"UPLOAD TARGET\n\n{port}\n\n{self.board_combo.currentText()}\n\n"
+        model = self.board_combo.currentText() or self.board_combo.placeholderText()
+        self.context.setText(f"UPLOAD TARGET\n\n{port}\n\n{model}\n\n"
                              f"{message}")
 
     def update_com_ports(self):
         self.target_invalidated.emit()
         previous = self.device_combo.currentData()
-        update_com_ports_combo(self.device_combo)
+        with QSignalBlocker(self.device_combo):
+            ports = update_com_ports_combo(self.device_combo)
+            self.usb_models = {p.device: usb_model(p) for p in ports}
         self.select_port(previous)
 
     def select_port(self, port):
         """Use the sole port or an exact match. Leave ambiguous choices blank."""
         combo = self.device_combo
-        combo.setCurrentIndex(0 if combo.count() == 1 else combo.findData(port))
-        self._target()
+        with QSignalBlocker(combo):
+            combo.setCurrentIndex(0 if combo.count() == 1 else combo.findData(port))
+        self._port_changed()
 
     def _set_busy(self, busy):
         for control in (self.upload_button, self.check_button, self.cancel_button,
@@ -357,6 +385,10 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
 
     def _check_finished(self):
         self._set_busy(False)
+        if self.worker.board == "NANO":
+            self._show_models(NANO)
+        elif self.worker.board in BOARDS:
+            self._show_models((self.worker.board,))
         self._phase(self.worker.message)
         self.firmware_checked.emit(self.worker.port, self.worker.ready)
 
@@ -374,7 +406,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
 
         if not self.upload_button.isEnabled():
             return
-        selected_fqbn = self.supported_boards[self.board_combo.currentText()]
+        selected_fqbn = self.board_combo.currentData()
         self.target_invalidated.emit()
         self._set_busy(True)
         self._phase("Preparing the upload...")
@@ -388,6 +420,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
 
         # Setup and start background worker with the dynamic FQBN
         self.worker = FirmwareUploadWorker(com_port, fqbn=selected_fqbn)
+        self.worker.models_found.connect(self._models_found)
         self.worker.status_update.connect(self._phase)
         self.worker.step_reached.connect(self._on_step_reached)
         self.worker.finished_upload.connect(self.upload_finished)
