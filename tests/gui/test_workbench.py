@@ -1260,3 +1260,49 @@ def test_matrix_editor_shows_the_gain_and_closed_loop_poles_live(qtbot):
     assert f"{K[0, 0]:.4g}" in editor.context.text()
     editor.tableR.item(1, 1).setText("-1")
     assert "GAIN K" not in editor.context.text()
+
+
+def define_lqr(desk, qtbot, board, simulate=False):
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(5).click()
+    f = desk.form
+    if simulate:
+        f.yes_simulate_radio.click()
+    f.insert_matrices.click()
+    qtbot.waitUntil(f.Matrices.isVisible)
+    f.Matrices.select_button.click()  # default system: 2 states, 2 inputs
+    return f
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_lqr_channels_must_match_the_matrices(desk, qtbot, monkeypatch, board):
+    monkeypatch.setattr(helpers, "list_serial_ports", lambda: [SimpleNamespace(device="COM1", description="Uno")])
+    f = define_lqr(desk, qtbot, board)
+    f.reload_devices.click()
+    assert "select 2 analog inputs and 2 outputs" in desk.status.text()
+    assert not desk.actions.isEnabled()
+    for actions in (f.ai_actions, f.ao_actions):
+        next(a for a in actions if not a.isChecked()).setChecked(True)
+    assert desk.actions.isEnabled()
+
+
+def test_lqr_simulation_ignores_the_channels(desk, qtbot):
+    define_lqr(desk, qtbot, 0, simulate=True)
+    assert desk.actions.isEnabled()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_lqr_reference_can_be_edited_again(desk, qtbot, board):
+    f = define_lqr(desk, qtbot, board, simulate=True)
+    button = desk.forms.currentWidget().findChild(QtWidgets.QPushButton, "editReference")
+    assert button.text() == "Edit reference…" and not button.isEnabled()
+    f.yes_reference_radio.click()
+    qtbot.waitUntil(f.RefWindow.isVisible)
+    f.RefWindow.close()
+    first = f.RefWindow
+    assert button.isEnabled()
+    button.click()
+    qtbot.waitUntil(lambda: f.RefWindow is not first and f.RefWindow.isVisible())
+    f.RefWindow.close()
+    f.no_reference_radio.click()
+    assert not button.isEnabled()
