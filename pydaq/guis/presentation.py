@@ -189,6 +189,16 @@ def style_cycle(dialog, board):
     dialog.button_stop.setStyleSheet("QPushButton:enabled { background: #983720; color: white; }")
 
 
+def feedback_mode(controller):
+    clock = getattr(controller, "ni_timing", None)
+    if clock:
+        label = " [simulated]" if clock.simulated else ""
+        return f"{clock.device}{label} • {clock.strategy} • {clock.source}"
+    if getattr(controller, "timing", None):
+        return "Arduino periodic ADC" if hasattr(controller.timing, "host_events") else "Arduino host polling"
+    return "Simulation"
+
+
 def finish_cycle(dialog, result, collection_key, control_key):
     """Report only recorded samples and successful writes, including partial runs."""
     from PySide6.QtWidgets import QMessageBox
@@ -207,3 +217,12 @@ def finish_cycle(dialog, result, collection_key, control_key):
         else:
             destination = "Saved"
     dialog.cycle_summary.setText(f"Collection {count} samples   /   Control {controlled} samples   /   {destination}")
+    if result.get("clocks"):
+        timing = result["clocks"]
+        modes = [f"{phase} {'periodic' if hasattr(c, 'host_events') else 'polled'}" for phase, c in timing.items()]
+        dialog.label_status.setText("Arduino • " + " / ".join(modes))
+    elif result.get("timing"):
+        modes = [f"{phase} {c['strategy']}" for phase, c in result["timing"].items() if "strategy" in c]
+        if modes:
+            simulated = any(c.get("simulated") for c in result["timing"].values())
+            dialog.label_status.setText(("NI [simulated]" if simulated else "NI") + " • " + " / ".join(modes))

@@ -304,6 +304,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             show_error(f"Could not start the control: {e}")
 
         if started:
+            from .presentation import feedback_mode
+            self.setWindowTitle("PYDAQ - PID Control • " + feedback_mode(self.pid))
             self.start_threaded_control()
         else:
             self.pushButton_startstop.setEnabled(False)

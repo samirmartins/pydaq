@@ -124,6 +124,9 @@ class SendData(Base):
             cycles = self.data.shape[0]
             fs = 1.0 / self.ts
             hw_timed = configure_ao_finite(task, fs=fs, n_samples=cycles)
+            self.output_source = "DAQmx generated samples" if hw_timed else "host write completion"
+            if nidaqmx.system.Device(self.device).is_simulated:
+                self.output_source += " [simulated]"
             st_worker = time.perf_counter()
 
             if hw_timed:
