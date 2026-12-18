@@ -161,7 +161,8 @@ def setup_channel_selector(
     clickable_line.clicked.connect(show_menu_cb)
     combo.setLineEdit(clickable_line)
 
-    menu = QMenu(parent)
+    # The workbench reparents the selector when it assembles the experiment page.
+    menu = QMenu(combo)
     actions = []
     for channel in channels:
         action = QAction(channel, parent)

@@ -61,6 +61,35 @@ def desk(qtbot, monkeypatch):
     return window.workbench
 
 
+def test_dropdown_backgrounds_under_dark_system_palette(qapp, qtbot):
+    from PySide6.QtGui import QColor, QPalette
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    original = qapp.palette()
+    dark = QPalette(original)
+    for role in (QPalette.Window, QPalette.Base, QPalette.Button):
+        dark.setColor(role, QColor("#141618"))
+    qapp.setPalette(dark)
+    try:
+        window = PYDAQ_Global_GUI()
+        qtbot.addWidget(window)
+        window.show()
+        desk = window.workbench
+        desk.family.showPopup()
+        popup = desk.family.view().window()
+        image = popup.grab().toImage()
+        desk.family.hidePopup()
+        for y in (2, image.height() - 3):
+            assert image.pixelColor(image.width() // 2, y).name() in ("#ffffff", "#005e5d")
+        menu = desk.form.channel_menu
+        menu.popup(desk.form.channel_combo.mapToGlobal(desk.form.channel_combo.rect().bottomLeft()))
+        sample = menu.grab().toImage()
+        menu.hide()
+        assert sample.pixelColor(sample.width() - 5, sample.height() // 2).name() == "#ffffff"
+    finally:
+        qapp.setPalette(original)
+
+
 def test_revisit_preserves_form_and_summary(desk, qtbot):
     form = desk.window.get_ino_placeholder
     form.Ts_in.setValue(0.02)
