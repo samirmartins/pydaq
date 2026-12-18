@@ -4,7 +4,15 @@
 #include <string>
 #include <algorithm>
 #define NUM_DIGITAL_PINS 20
+#ifndef NUM_ANALOG_INPUTS
 #define NUM_ANALOG_INPUTS 6
+#endif
+#ifdef ARDUINO_AVR_LEONARDO
+static int analogPinToChannel(int pin) {
+  const int mux[] = {7,6,5,4,1,0,8,10,11,12,13,9};
+  return mux[pin];
+}
+#endif
 enum {A0,A1,A2,A3,A4,A5,OUTPUT,LOW=0};
 #define F(x) x
 #define highByte(x) ((x)>>8)

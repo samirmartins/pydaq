@@ -133,7 +133,7 @@ ADC_PROFILES = {"precision": 7, "performance": 4}
 
 def conversion_floor(divider):
     # Conversion plus room to service the interrupt. Candidate, not a rate guarantee.
-    return 14 * (1 << (divider - 4)) + 4
+    return ((27 << (divider - 4)) + 1) // 2 + 3
 
 
 def block_count(board, width, period):
