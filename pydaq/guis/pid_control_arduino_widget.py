@@ -10,7 +10,7 @@ from .error_window_gui import Error_window
 from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
 from .realtime_plot import show_pid_equation_label
-from .gui_helpers import ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, apply_pid_values, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
+from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, apply_pid_values, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
 
 class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     def __init__(self, *args):
@@ -173,7 +173,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             if plot_window.pid is not None:
                 self.signals.returned.emit(plot_window.pid)
 
-        except BaseException as e:
+        except Exception as e:
             # Standardized GUI Error Window
             import warnings
             err_msg = str(e)
@@ -186,7 +186,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             if "Firmware" in err_msg:
                 error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload PYDAQ3.")
             else:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
             error_w.exec()
 
     def locate_path(self):

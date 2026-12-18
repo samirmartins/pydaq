@@ -365,6 +365,12 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
         windows[-1].show_blocking()
 
 
+def with_details(message, error):
+    """Append the actual error to a generic configuration message."""
+    detail = str(error).replace("[PYDAQ] ", "").strip()
+    return f"{message}\n\nDetails: {detail}" if detail else message
+
+
 def add_prbs_levels(config, low, high):
     """Add the PRBS low and high output levels to the excitation dialog; each stays on its side of the other."""
     from PySide6.QtWidgets import QDoubleSpinBox, QLabel
@@ -510,7 +516,7 @@ def refresh_nidaq_dual_channels(widget, nidaq_available, nidaqmx_module):
         else:
             new_ao = []
             new_ai = []
-    except BaseException:
+    except Exception:
         new_ao = []
         new_ai = []
 

@@ -10,7 +10,7 @@ from ..guis.lqr_reference_widget import Select_LQR_Reference_Widget
 from .error_window_gui import Error_window
 
 from ..lqr_control import LQRControl
-from .gui_helpers import ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo, update_lqr_plot_options
+from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo, update_lqr_plot_options
 
 class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
     def __init__(self, *args):
@@ -202,7 +202,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
 
             self.signals.returned.emit(l)
 
-        except BaseException as e:
+        except Exception as e:
             import warnings
             err_msg = str(e)
             if err_msg: 
@@ -219,7 +219,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
             elif "Trajectory File Mismatch" in err_msg:
                 error_w.ui.confirm.setText("Trajectory File Mismatch: Session duration must match the uploaded trajectory file.")
             else:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
 
             error_w.exec()
 
