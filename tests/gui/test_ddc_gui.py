@@ -538,15 +538,28 @@ def finish_nidaq(window, qtbot):
     return window.result
 
 
+def assert_nidaq_estimation(window, result):
+    assert window.label_design_status.text() == "Valid"
+    assert int(window.label_samples_used.text()) == len(result["data"]["collection_time"])
+    assert float(window.label_estimation_time.text().removesuffix(" s")) > 0
+    displayed_rho = np.fromstring(window.edit_rho.toPlainText().strip("[]"), sep=" ")
+    np.testing.assert_allclose(displayed_rho, result["rho"], atol=1e-8)
+
+
 def test_nidaq_simulated_cycle(ni_dialog, qtbot, errors, nidaq):
-    result = finish_nidaq(ni_dialog(True), qtbot)
+    window = ni_dialog(True)
+    result = finish_nidaq(window, qtbot)
     assert not errors and len(result["rho"]) == 6 and len(result["data"]["measurement"]) == 101
+    assert_nidaq_estimation(window, result)
+    assert "Simulation" in window.label_status.text() and "Finished" in window.label_status.text()
     assert not nidaq.tasks
 
 
 def test_nidaq_hardware_cycle(ni_dialog, qtbot, errors, nidaq, clock):
-    result = finish_nidaq(ni_dialog(False), qtbot)
+    window = ni_dialog(False)
+    result = finish_nidaq(window, qtbot)
     assert not errors and result["rho"] is not None and nidaq.written[-1] == 0
+    assert_nidaq_estimation(window, result)
 
 
 def test_nidaq_live_readouts(ni_dialog, qtbot, errors):
@@ -560,13 +573,36 @@ def test_nidaq_live_readouts(ni_dialog, qtbot, errors):
     assert not raised and window.label_current_y.text().endswith(" V")
     assert threads == [threading.main_thread()] and window.edit_rho.toPlainText()  # B77
 
-    window.result = None
     window.spin_collection_time.setValue(3600)
     window.button_start.click()
+    assert window.result is None and not window.edit_rho.toPlainText()
+    assert window.label_samples_used.text() == "0"
+    assert window.label_design_status.text() == "Not estimated"
     qtbot.waitUntil(lambda: window.prbs_buffer.count > 0)
     window.button_stop.click()  # a requested stop is not an error (B77)
     wait_nidaq(window, qtbot)
     assert not errors and window.label_state.text() == "STOPPED"
+    assert "Stopped" in window.label_status.text()
+    assert window.result["rho"] is None
+
+
+@pytest.mark.parametrize("error", ["Could not estimate this controller", "NCbT returned non-finite coefficients"])
+def test_ni_estimation_failure_is_reported(ni_dialog, qtbot, errors, monkeypatch, error):
+    from pydaq.data_driven_control import DataDrivenControl
+
+    def invalid_estimate(controller, *args):
+        if error.startswith("NCbT"):
+            return np.full(len(controller.beta), np.nan)
+        raise ValueError(error)
+
+    monkeypatch.setattr(DataDrivenControl, "tune_ncbt_open_loop", invalid_estimate)
+    window = ni_dialog(True)
+    result = finish_nidaq(window, qtbot)
+    assert result["rho"] is None and not result["data"]["control_time"]
+    assert any(error in message for message in errors)
+    assert window.label_state.text() == "FAILED"
+    assert "Failed" in window.label_status.text()
+    assert window.label_design_status.text() == "Failed"
 
 
 def nidaq_config(window, **changes):
@@ -632,6 +668,9 @@ def test_nidaq_close_stops_the_experiment_first(ni_dialog, qtbot):
         assert window.isVisible() and "Stopping" in window.label_status.text()
         window.close()
         qtbot.waitUntil(lambda: not window.isVisible(), timeout=10000)
+    assert window.label_state.text() == "STOPPED"
+    assert window.result["rho"] is not None
+    assert window.label_design_status.text() == "Valid"
     window.browse()
 
 

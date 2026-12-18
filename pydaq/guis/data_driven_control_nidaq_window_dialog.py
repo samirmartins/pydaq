@@ -108,16 +108,31 @@ class Worker(QObject):
    if ao:
     io.pause()
     ao.write(SAFE)
+   if self.stop.is_set():
+    raise ExperimentStopped
    tc,prbs=self.prbs_buffer.snapshot()
    if self.phase_clock is not None and not self.phase_clock.regular(tc):
     raise ValueError("Irregular NI-DAQ collection. Increase Ts before controller design.")
    if np.ptp(prbs['y'])<.01:raise ValueError('Measured output is constant. NCbT was not executed.')
-   self.state.emit('DESIGNING');d=DataDrivenControl(beta=c['beta'],setpoint=c['sp'],period=c['Ts']);rho=np.asarray(d.tune_ncbt_open_loop(prbs['u'],prbs['y'],c['numM'],c['denM'],c['Ts'],tc,c['l'],c['beta']));ctrl=DataDrivenController(rho,c['beta']);self.designed.emit(rho)
+   self.state.emit('DESIGNING')
+   d = DataDrivenControl(beta=c['beta'], setpoint=c['sp'], period=c['Ts'])
+   estimate_started = time.monotonic()
+   coefficients = np.asarray(d.tune_ncbt_open_loop(
+    prbs['u'], prbs['y'], c['numM'], c['denM'], c['Ts'], tc, c['l'], c['beta'],
+   ))
+   elapsed = time.monotonic() - estimate_started
+   if not np.all(np.isfinite(coefficients)):
+    raise ValueError('NCbT returned non-finite coefficients.')
+   ctrl = DataDrivenController(coefficients, c['beta'])
+   rho = coefficients
+   self.designed.emit((rho, len(tc), elapsed))
+   if self.stop.is_set():
+    raise ExperimentStopped
    self.state.emit('CONTROLLING');self.progress.emit(0);n=sample_count(c['ct'], c['Ts']);u=SAFE;held=self.simoutput(SAFE,simstate) if c['simulate'] else None;last_pct=-1;last_ui=0.0
    self.start_phase(io,'control',n)
    start=time.perf_counter()
    for k in range(n):
-    if self.stop.is_set():break
+    if self.stop.is_set():raise ExperimentStopped
     # Read y(k), compute u(k) and write it in the same period: the loop NCbT designs.
     y=held if c['simulate'] else float(io.read()[0])
     t=k*c['Ts'] if io is None else io.read_time
@@ -138,6 +153,7 @@ class Worker(QObject):
   except ExperimentStopped:self.state.emit('STOPPED');self.finished.emit(self.result(rho))
   except Exception as e:
    if self.phase_clock is not None:self.phase_clock.error=str(e)
+   self.state.emit('FAILED')
    traceback.print_exc();self.error.emit(f'{type(e).__name__}: {e}');self.finished.emit(self.result(rho))
   finally:
    if ao is not None:
@@ -259,14 +275,32 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
    if not c.get("simulate") and not all(c.get(key) for key in ("device", "ai", "ao")):
     raise ValueError("Select the NI-DAQ device and both physical channels.")
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
+  self.result = None
+  self.edit_rho.clear()
+  self.label_samples_used.setText('0')
+  self.label_estimation_time.setText('0.0000 s')
+  self.label_design_status.setText('Not estimated')
+  self.label_status.setText('Collecting PRBS data...')
   self.cycle_summary.setText(self.file_groups)
   self.worker=Worker(c);self.prbs_buffer=self.worker.prbs_buffer;self.control_buffer=self.worker.control_buffer;self._dirty=True
   self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self.done);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()
  @Slot(str)
  def worker_error(self,e):QMessageBox.critical(self,'NI-DAQ',e)
  @Slot(object)
- def show_rho(self,r):self.edit_rho.setPlainText(np.array2string(r))
- def state(self,s):self.label_state.setText(s);self.tabs.setCurrentWidget(self.tab_prbs if s=='COLLECTING' else self.tab_ncbt if s=='DESIGNING' else self.tab_control)
+ def show_rho(self, estimate):
+  rho, samples, elapsed = estimate
+  self.edit_rho.setPlainText(np.array2string(rho, precision=10))
+  self.label_samples_used.setText(str(samples))
+  self.label_estimation_time.setText(f'{elapsed:.5f} s')
+  self.label_design_status.setText('Valid')
+ @Slot(str)
+ def state(self, state):
+  self.label_state.setText(state)
+  stages = {'COLLECTING': self.tab_prbs, 'DESIGNING': self.tab_ncbt, 'CONTROLLING': self.tab_control}
+  if state in stages:
+   self.tabs.setCurrentWidget(stages[state])
+  if state == 'DESIGNING':
+   self.label_design_status.setText('Estimating')
  def sample(self,v):self._dirty=True
  def control(self,v):k,n,t,r,y,u,o=v;self._dirty=True;self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_overruns.setText(str(o))
  def stop(self):
@@ -275,6 +309,13 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   self.result=r;self.button_stop.setEnabled(False)
   from .presentation import finish_cycle
   finish_cycle(self, r, "collection_time", "control_time")
+  state = self.label_state.text()
+  if state in ('FAILED', 'STOPPED') and self.label_design_status.text() == 'Estimating':
+   self.label_design_status.setText(state.title())
+  if self.cfg0.get('simulate'):
+   self.label_status.setText(f'Simulation • {state.title()}')
+  elif state in ('FAILED', 'STOPPED'):
+   self.label_status.setText(f'NI-DAQ • {state.title()}')
  def save_data(self,path):
   from pathlib import Path
   out=Path(path);out.mkdir(parents=True,exist_ok=True)
