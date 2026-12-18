@@ -9,11 +9,11 @@ import pytest
 
 import fakes
 
-EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "examples"
-ARDUINO = sorted((EXAMPLES_DIR / "arduino").glob("*.ipynb"))
-NIDAQ_LOOPS = sorted((EXAMPLES_DIR / "nidaq").glob("*_driven_control_*.ipynb")) + sorted(
-    (EXAMPLES_DIR / "nidaq").glob("*pid_control*.ipynb")
-)
+HARDWARE = sorted((Path(__file__).resolve().parents[2] / "examples" / "hardware").glob("*.ipynb"))
+# Notebooks without a board in their name run on both, chosen by `board = "arduino"`.
+ARDUINO = [p for p in HARDWARE if not p.stem.endswith("_nidaq")]
+NIDAQ = [p for p in HARDWARE if not p.stem.endswith("_arduino")]
+NIDAQ_LOOPS = [p for p in HARDWARE if p.stem.endswith("_nidaq")]
 
 
 @pytest.fixture
@@ -24,12 +24,12 @@ def run(monkeypatch, tmp_path, clock):
     monkeypatch.setattr(plt, "show", lambda *args, **kwargs: None)
     monkeypatch.chdir(tmp_path)
 
-    def execute(path, **changes):
+    def execute(path, board="arduino", **changes):
         namespace = {}
         for index, cell in enumerate(json.loads(path.read_text(encoding="utf-8"))["cells"]):
             if cell["cell_type"] != "code":
                 continue
-            source = "".join(cell["source"])
+            source = "".join(cell["source"]).replace('board = "arduino"', f'board = "{board}"')
             for name, value in changes.items():
                 source = source.replace(f"\n{name} = None", f"\n{name} = {value!r}")
             exec(compile(source, f"{path.name}#cell{index}", "exec"), namespace)
@@ -44,6 +44,14 @@ def test_arduino_notebooks_leave_the_outputs_at_zero(path, run, arduino):
     run(path)
     assert arduino.reads > 0
     assert not any(arduino.duty.values())
+
+
+@pytest.mark.parametrize("path", NIDAQ, ids=lambda p: p.stem)
+def test_nidaq_notebooks_close_their_tasks_and_leave_the_outputs_at_zero(path, run, nidaq):
+    nidaq.plant = fakes.first_order(pin=0)
+    run(path, board="nidaq")
+    assert nidaq.tasks and nidaq.closed >= len(nidaq.tasks)
+    assert not any(nidaq.ao_now.values())
 
 
 @pytest.mark.parametrize("path", NIDAQ_LOOPS, ids=lambda p: p.stem)

@@ -10,16 +10,17 @@ Explore examples grouped by purpose. Install PYDAQ in your notebook environment 
 
 ### Hardware experiments (Arduino & NI-DAQ)
 
-| Experiment | Level | Arduino | NI-DAQ | Expected result |
-| --- | --- | --- | --- | --- |
-| Data Acquisition | Beginner | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_get_data_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_get_data_nidaq.ipynb) | Multi-channel input samples and plot |
-| Digital filtering (FIR & IIR) | Intermediate | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_digital_filters_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_digital_filters_nidaq.ipynb) | Real-time raw vs. filtered signal comparison |
-| Signal Generation | Beginner | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_send_data_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_send_data_nidaq.ipynb) | Single- or multi-channel output waveform |
-| Step Response & PID tuning | Beginner | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_step_response_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_step_response_nidaq.ipynb) | Step response curve and Ziegler-Nichols gains |
-| System Identification (`SysIdentPy`) | Intermediate | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_get_model_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_get_model_nidaq.ipynb) | Estimated NARX/ARX model and validation metrics |
-| PID Control | Intermediate | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_pid_control_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_pid_control_nidaq.ipynb) | Closed-loop setpoint tracking with anti-windup |
-| LQR Control | Advanced | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_lqr_control_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_lqr_control_nidaq.ipynb) | State-space regulation or trajectory tracking |
-| Data-Driven Control (NCbT) | Advanced | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_data_driven_control_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_data_driven_control_nidaq.ipynb) | Data-tuned closed-loop controller (`pyncbt`) |
+Most notebooks run on both boards: set `board` in their first code cell.
+
+| Experiment | Level | Notebook | Expected result |
+| --- | --- | --- | --- |
+| Data acquisition | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_get_data.ipynb) | Samples of each channel, raw and filtered |
+| Signal generation | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_send_data.ipynb) | Waveform written to an output |
+| Step response and Ziegler-Nichols gains | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_step_response.ipynb) | Step response curve and Ziegler-Nichols gains |
+| System identification | Intermediate | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_get_model.ipynb) | NARX model and its validation |
+| PID control | Intermediate | [Arduino](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_pid_control_arduino.ipynb) · [NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_pid_control_nidaq.ipynb) | Setpoint tracking with anti-windup |
+| LQR control | Advanced | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_lqr_control.ipynb) | State held at a reference |
+| Data-driven control | Advanced | [Arduino](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_data_driven_control_arduino.ipynb) · [NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_data_driven_control_nidaq.ipynb) | Controller tuned from data (`pyncbt`) |
 
 Browse the [complete examples directory](https://github.com/samirmartins/pydaq/tree/main/examples).
 

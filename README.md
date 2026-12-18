@@ -89,7 +89,7 @@ import pydaq
 pydaq.gui()
 ```
 
-More details are available in the [documentation](https://pydaq.org) and in the [21 Jupyter notebook examples](examples/README.md) (including 5 offline simulation notebooks that require no hardware).
+More details are available in the [documentation](https://pydaq.org) and in the [14 Jupyter notebook examples](examples/README.md) (including 5 offline simulation notebooks that require no hardware).
 
 ---
 
