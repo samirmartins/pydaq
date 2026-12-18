@@ -583,7 +583,7 @@ def test_nidaq_live_readouts(ni_dialog, qtbot, errors):
     wait_nidaq(window, qtbot)
     assert not errors and window.label_state.text() == "STOPPED"
     assert "Stopped" in window.label_status.text()
-    assert window.result["rho"] is None
+    assert window.result["rho"] is None and window.result["state"] == "STOPPED"
 
 
 @pytest.mark.parametrize("error", ["Could not estimate this controller", "NCbT returned non-finite coefficients"])
@@ -601,6 +601,7 @@ def test_ni_estimation_failure_is_reported(ni_dialog, qtbot, errors, monkeypatch
     assert result["rho"] is None and not result["data"]["control_time"]
     assert any(error in message for message in errors)
     assert window.label_state.text() == "FAILED"
+    assert result["state"] == "FAILED" and error in result["error"]
     assert "Failed" in window.label_status.text()
     assert window.label_design_status.text() == "Failed"
 
@@ -669,7 +670,7 @@ def test_nidaq_close_stops_the_experiment_first(ni_dialog, qtbot):
         window.close()
         qtbot.waitUntil(lambda: not window.isVisible(), timeout=10000)
     assert window.label_state.text() == "STOPPED"
-    assert window.result["rho"] is not None
+    assert window.result["rho"] is not None and window.result["state"] == "STOPPED"
     assert window.label_design_status.text() == "Valid"
     window.browse()
 

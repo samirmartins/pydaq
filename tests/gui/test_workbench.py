@@ -1466,6 +1466,32 @@ def test_no_notice_when_the_session_returns_nothing(desk):
     assert desk.notice is None or not desk.notice.isVisible()
 
 
+@pytest.mark.parametrize("state, heading, icon", [
+    ("STOPPED", "Session cancelled", QtWidgets.QMessageBox.Warning),
+    ("FAILED", "Session failed", QtWidgets.QMessageBox.Critical),
+    ("FINISHED", "Session complete", QtWidgets.QMessageBox.Information),
+])
+def test_ni_ncbt_reports_outcome_and_partial_samples(desk, monkeypatch, state, heading, icon):
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+
+    error = "Input read failed" if state == "FAILED" else None
+    result = {"state": state, "error": error,
+              "data": {"collection_time": [0, 1], "control_time": [0]}}
+    monkeypatch.setattr(Data_Driven_Control_NIDAQ_Window_Dialog, "exec",
+                        lambda dialog: setattr(dialog, "result", result))
+    desk.family.setCurrentIndex(1)
+    desk.buttons.button(6).click()
+    desk.form.yes_simulate_radio.setChecked(True)
+    desk.sync()
+    desk.execute(desk.form.show_graph_window)
+
+    assert desk.notice.windowTitle() == heading and desk.notice.icon() == icon
+    assert desk.status.text().startswith(heading)
+    assert "Collection 2 samples" in desk.notice.text() and "Control 1 sample" in desk.notice.text()
+    if error:
+        assert error in desk.notice.text()
+
+
 @pytest.mark.parametrize("board", [0, 1])
 def test_prbs_voltage_range_is_offered_only_on_nidaq(desk, monkeypatch, board):
     from pydaq.guis.prbs_config_widget import PRBSConfig_W

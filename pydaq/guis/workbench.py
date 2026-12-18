@@ -694,6 +694,17 @@ class Workbench(C.QObject):
                     lines.append(result.output_source)
                 if error:
                     lines.append(error)
+            if self.op.key == "ddc" and self.family.currentIndex() == 1:
+                state = result.get("state")
+                if state == "STOPPED":
+                    heading, icon = "Session cancelled", W.QMessageBox.Warning
+                elif state == "FAILED":
+                    heading, icon = "Session failed", W.QMessageBox.Critical
+                data = result.get("data", {})
+                lines.extend(f"{phase} {len(data.get(key, ()))} samples"
+                             for phase, key in (("Collection", "collection_time"), ("Control", "control_time")))
+                if result.get("error"):
+                    lines.append(result["error"])
             self.status.setText("   /   ".join([heading, *lines[:1]]))
             if self.notice is None:
                 self.notice = W.QMessageBox(icon, heading, "", parent=self.window)
