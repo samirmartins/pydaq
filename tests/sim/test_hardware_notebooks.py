@@ -10,10 +10,17 @@ import pytest
 import fakes
 
 HARDWARE = sorted((Path(__file__).resolve().parents[2] / "examples" / "hardware").glob("*.ipynb"))
-# Notebooks without a board in their name run on both, chosen by `board = "arduino"`.
-ARDUINO = [p for p in HARDWARE if not p.stem.endswith("_nidaq")]
-NIDAQ = [p for p in HARDWARE if not p.stem.endswith("_arduino")]
-NIDAQ_LOOPS = [p for p in HARDWARE if p.stem.endswith("_nidaq")]
+# Every notebook runs on both boards, chosen by `board = "arduino"`.
+ARDUINO = NIDAQ = HARDWARE
+# Notebooks that run the control loop themselves instead of a whole session.
+NIDAQ_LOOPS = [p for p in HARDWARE if "update_plot_nidaq" in p.read_text(encoding="utf-8")]
+
+
+def test_every_hardware_notebook_lets_the_user_choose_the_board():
+    def code(path):
+        return "".join("".join(c["source"]) for c in json.loads(path.read_text(encoding="utf-8"))["cells"])
+
+    assert [p.name for p in HARDWARE if 'board = "arduino"' not in code(p)] == []
 
 
 @pytest.fixture
@@ -57,4 +64,4 @@ def test_nidaq_notebooks_close_their_tasks_and_leave_the_outputs_at_zero(path, r
 @pytest.mark.parametrize("path", NIDAQ_LOOPS, ids=lambda p: p.stem)
 def test_nidaq_loops_stop_without_the_driver(path, run, no_driver):
     with pytest.raises(RuntimeError, match="NI-DAQ"):
-        run(path)
+        run(path, board="nidaq")
