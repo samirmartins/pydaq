@@ -439,6 +439,11 @@ def test_live_status_counts_samples_period_and_gaps(qtbot):
     x = np.delete(np.arange(0, 60, 0.1), range(100, 105))
     win.plot_widget.update_curve("A0", x, np.zeros_like(x))
     assert win.stats.text() == "Samples 595  ·  Period 100 ms  ·  Gaps 1"
+    win.plot_slice = slice(1, 20000, 2)
+    x = np.arange(20000)[win.plot_slice] * .00002
+    win.plot_widget.update_curve("A0", x, x)
+    win._show_stats()
+    assert win.stats.text() == "Samples 20000  ·  Period 0.02 ms  ·  Display 1/2"
 
 
 def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch, tmp_path):

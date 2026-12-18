@@ -392,6 +392,8 @@ class GetData(Base):
             self._connect_plot_close(self._on_plot_close)
 
         def _on_plot(t_arr, d_map):
+            if self.fig is not None and session.plot_slice.step:
+                self.fig.plot_slice = session.plot_slice
             if self.ni_timing:
                 x_dict = self.ni_timing.columns(t_arr)
             else:
