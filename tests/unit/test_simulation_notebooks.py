@@ -21,7 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES_DIR = REPO_ROOT / "examples"
 SIM_NOTEBOOKS = sorted((EXAMPLES_DIR / "simulation").glob("*.ipynb"))
 ALL_NOTEBOOKS = sorted(EXAMPLES_DIR.rglob("*.ipynb"))
-ARDUINO_NOTEBOOKS = sorted((EXAMPLES_DIR / "arduino").glob("*.ipynb"))
+ARDUINO_NOTEBOOKS = sorted((EXAMPLES_DIR / "hardware").glob("*.ipynb"))
 
 
 @pytest.mark.parametrize("nb_path", SIM_NOTEBOOKS, ids=lambda p: p.name)
