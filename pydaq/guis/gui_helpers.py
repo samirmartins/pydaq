@@ -4,7 +4,7 @@ import numpy as np
 import serial.tools.list_ports
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QFileDialog, QLineEdit, QMenu
+from PySide6.QtWidgets import QFileDialog, QLineEdit, QMenu, QToolBar
 from scipy import signal
 
 from .error_window_gui import Error_window
@@ -305,64 +305,54 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
         return
     fs = 1 / ts
 
-    if is_fir:
-        signal.freqz(widget.fir_coeff, 1.0, worN=None, fs=fs)
-    else:
-        signal.freqz(widget.b, widget.a, worN=None, fs=fs)
-
-    dt = 1 / fs
+    b, a = (widget.fir_coeff, 1.0) if is_fir else (widget.b, widget.a)
+    response_f, response = signal.freqz(b, a, worN=512, fs=fs)
     channels_selected = widget.get_selected_channels() if (is_fir or use_selected_channels_for_iir) else None
 
-    windows = []
+    def spectrum(column):
+        magnitude = np.abs(np.fft.rfft(column))[: len(column) // 2]
+        if is_fir:
+            # Percent of the peak; a constant zero signal has no peak to divide by
+            peak = magnitude.max()
+            magnitude = magnitude / peak * 100 if peak > 0 else magnitude
+        return magnitude
+
+    freqs = np.fft.rfftfreq(y2.shape[0], 1 / fs)[: y2.shape[0] // 2]
+    win = RealtimePlotWindow(title="PYDAQ - Frequency Response", size=(900, 780))
+    unit = "Magnitude (%)" if is_fir else "Magnitude"
+    win.plot_widget.add_panel("orig", ylabel=unit, title="Original signal")
+    win.plot_widget.add_panel("filt", ylabel=unit, title="Filtered signal", link_x_to="orig")
+    win.plot_widget.add_panel("filter", ylabel="Gain", xlabel="Frequency (Hz)", title="Filter response",
+                              link_x_to="orig")
+    linear = {"filter": (response_f, np.abs(response))}
     for i in range(num_channels):
         if channels_selected is not None:
             ch_name = channels_selected[i] if i < len(channels_selected) else f"CH {i}"
         else:
             ch_name = widget.channels[i] if hasattr(widget, "channels") and i < len(widget.channels) else f"CH {i}"
+        linear[f"orig:{ch_name}"] = (freqs, spectrum(y2[:, i]))
+        linear[f"filt:{ch_name}"] = (freqs, spectrum(y[:, i]))
+        win.plot_widget.add_curve("orig", f"orig:{ch_name}", label=ch_name)
+        win.plot_widget.add_curve("filt", f"filt:{ch_name}", label=ch_name)
+    win.plot_widget.add_curve("filter", "filter", label="|H(f)|")
 
-        orig_col = y2[:, i]
-        filt_col = y[:, i]
+    def draw(decibels):
+        for curve_id, (f, magnitude) in linear.items():
+            # Floor at 1e-12 so silent bins stay finite in dB
+            values = 20 * np.log10(np.maximum(magnitude, 1e-12)) if decibels else magnitude
+            win.plot_widget.update_curve(curve_id, f, values)
+        for name in ("orig", "filt"):
+            win.plot_widget.set_panel_ylabel(name, "Magnitude (dB)" if decibels else unit)
+        win.plot_widget.set_panel_ylabel("filter", "Gain (dB)" if decibels else "Gain")
 
-        fft_data = np.fft.fft(orig_col)
-        freqs = np.fft.fftfreq(len(orig_col), dt)
-        fft_data_filtered = np.fft.fft(filt_col)
-
-        positive_freqs = freqs[: len(freqs) // 2]
-        fft_data_magnitude = np.abs(fft_data[: len(freqs) // 2])
-        fft_data_filtered_magnitude = np.abs(fft_data_filtered[: len(freqs) // 2])
-
-        if is_fir:
-            orig_plot = (fft_data_magnitude / np.max(fft_data_magnitude)) * 100
-            filt_plot = (fft_data_filtered_magnitude / np.max(fft_data_filtered_magnitude)) * 100
-        else:
-            orig_plot = fft_data_magnitude
-            filt_plot = fft_data_filtered_magnitude
-
-        win = RealtimePlotWindow(title=f"PYDAQ - Frequency Response ({ch_name})", size=(820, 600))
-        win.plot_widget.add_panel(
-            "orig",
-            ylabel="Magnitude",
-            xlabel="Frequency (Hz)",
-            title=f"Original Signal in Frequency - {ch_name}",
-        )
-        win.plot_widget.add_panel(
-            "filt",
-            ylabel="Magnitude",
-            xlabel="Frequency (Hz)",
-            title=f"Filtered Signal in Frequency - {ch_name}",
-            link_x_to="orig",
-        )
-        win.plot_widget.add_curve("orig", "orig", label=f"FFT Original ({ch_name})", color="#E71D36")
-        win.plot_widget.update_curve("orig", positive_freqs, orig_plot)
-        win.plot_widget.add_curve("filt", "filt", label=f"FFT Filtered ({ch_name})", color="#E71D36")
-        win.plot_widget.update_curve("filt", positive_freqs, filt_plot)
-        windows.append(win)
-
-    for win in windows[:-1]:
-        win.show()
-        win.process_events()
-    if windows:
-        windows[-1].show_blocking()
+    bar = win.findChild(QToolBar)
+    decibels = bar.addAction("dB")
+    bar.insertAction(next(a for a in bar.actions() if a.text() == "Save PNG…"), decibels)
+    decibels.setCheckable(True)
+    decibels.toggled.connect(draw)
+    draw(False)
+    win.show_blocking()
+    return win
 
 
 def with_details(message, error):
