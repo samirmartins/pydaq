@@ -60,6 +60,13 @@ class PeriodCheck:
     late: float  # fraction of cycles that ended after the next one should have started
     jitter: float  # 99th percentile of how far each cycle started from its schedule, in seconds
 
+    measured_hz: float | None = None
+    action_us: float | None = None
+    compute_us: float | None = None
+    ack_us: float | None = None
+    baud: int | None = None
+    error: str = ""
+
     @property
     def ok(self) -> bool:
         return self.cycles >= 2 and self.late <= MAX_LATE

@@ -187,19 +187,25 @@ def feedback(port, channels, pin, base, stop, log, duration):
         ts = period / 1e6
         jitter = 0.
         cycles = 0
+        metrics = {}
+        error = ""
         try:
-            _, times = _scheduled_trial(port, channels, pin, ts, duration if full else min(duration, .15), stop)
+            _, times = _scheduled_trial(port, channels, pin, ts, duration if full else min(duration, .15), stop, metrics)
             if stop.is_set():
                 return None
             cycles = len(times)
             errors = np.abs(np.diff(times) - ts)
             jitter = float(np.percentile(errors, 99))
             ok = errors.max() <= max(16e-6, ts * .1) and abs(np.mean(np.diff(times)) / ts - 1) <= .01
-        except (RuntimeError, TimeoutError, ValueError):
+            metrics["measured_hz"] = 1 / np.mean(np.diff(times))
+            if not ok:
+                error = "Irregular feedback clock"
+        except (RuntimeError, TimeoutError, ValueError) as exc:
+            error = str(exc)
             ok = False
         finally:
             stop_trial(port)
-        checks.append(PeriodCheck(ts, cycles, 0. if ok else 1., jitter))
+        checks.append(PeriodCheck(ts, cycles, 0. if ok else 1., jitter, error=error, **metrics))
         return ok
 
     # Search timer ticks, with a 4 µs resolution on the 16 MHz AVR.
