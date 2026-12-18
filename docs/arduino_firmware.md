@@ -30,6 +30,18 @@ The timestamp is a `micros()` reading immediately before `analogRead()`. The clo
 
 Step Response and System Identification omit the initial unexcited scan. `time.dat` follows **output.dat**. `input.dat` gives the equivalent command in volts at that scan. `input_time.dat` dates the last confirmed PWM update, repeated while held. The timestamp refers to completion of the pin writes. Electrical settling depends on the circuit. A command before the first received scan can have negative time. Unknown pairs use `NaN`.
 
+## Scheduled output and feedback
+
+The host asks for `H` and enables the optional scheduler only after receiving `PYDAQ3-S1`. Earlier PYDAQ3 sketches use polling. The scheduler uses the existing `micros()` accumulator and does not reserve a PWM timer. Timestamp resolution, scheduling jitter and electrical settling are different quantities.
+
+- Signal Generation preloads up to 64 digital samples in blocks of 16. All selected pins share one index. A confirmation returns one queue slot. The timestamp follows the last pin write. The last sample is held for one period before shutdown.
+- PID and LQR acquire scans periodically. Python calculates the action and the board applies it on receipt within the same cycle. Acknowledgements include the session, cycle number, board tick and status.
+- The Data-Driven dialog stages the next command before its target scan. The ADC frame identifies the applied command. A missing command at the next deadline stops the schedule. Constant or irregular collection data blocks automatic design.
+
+A stop clears the queue and drives the outputs low. A bad command, stale index, missed control deadline or queue fault also stops the schedule. The communication watchdog runs on the microcontroller. It cannot protect against loss of board power, a stalled processor or external circuit failures. A disconnected generator may finish queued samples before it detects an empty queue.
+
+The S1 command format is `!<op><session><index><payload><crc>\n`. Each integer uses uppercase hexadecimal, with eight digits for session and index and four for CRC-16/XMODEM seeded with 65535. The CRC covers the bytes preceding it. Operations are G (configure generation), B (block), R (run), C (feedback), D (staged excitation) and A (action). Acknowledgements start with A5 5A, followed by three little-endian 32-bit fields, one status byte and a big-endian CRC covering those fields and status.
+
 ## Serial Protocol
 
 Commands are newline-terminated ASCII at 500000 baud. Use `0` before opening another session.

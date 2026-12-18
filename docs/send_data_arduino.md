@@ -84,7 +84,7 @@ The following recording shows the experiment:
 
 The selected outputs follow the generated commands; confirm the actual signal with a measurement instrument and respect the device limits.
 
-Signal Generation writes outputs without acquiring ADC samples. It does not produce `time.dat`.
+Signal Generation writes outputs without acquiring ADC samples. It does not produce `time.dat`. The [S1 scheduler](arduino_firmware.md#scheduled-output-and-feedback) timestamps completed digital writes on the board. Older firmware uses host write completion. Read `output_source`, `time_var` and `sent_data_history` on the Python object.
 
 ## Next steps
 
