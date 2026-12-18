@@ -243,7 +243,13 @@ class ExperimentWorker(QObject):
     def run(self):
         result={'ok':False}
         try:
-            self._set_state('CONNECTING');self.status.emit('Opening the experiment...');self._open();self._collect();rho,controller=self._design();self._control(controller);result={'ok':True,'rho':rho,'data':self.data()};self._set_state('FINISHED');self.status.emit('Complete cycle finished.')
+            self._set_state('CONNECTING');self.status.emit('Opening the experiment...');self._open()
+            if self.cfg.get('rho') is None:
+                self._collect();rho,controller=self._design()
+            else:
+                # Confirm estimated rho from recorded files: control with it, no new collection.
+                rho=self.cfg['rho'];controller=DataDrivenController(rho,self.cfg['beta']);controller.reset()
+            self._control(controller);result={'ok':True,'rho':rho,'data':self.data()};self._set_state('FINISHED');self.status.emit('Complete cycle finished.')
         except Exception as exc:
             if self.stop_event.is_set():self._set_state('STOPPED');self.status.emit('Experiment stopped safely.')
             else:self._set_state('ERROR');self.error.emit(f'{type(exc).__name__}: {exc}')
@@ -322,6 +328,9 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         if not self.spin_umin.value() <= ARDUINO_SAFE_OUTPUT <= self.spin_umax.value():
             raise ValueError('Control limits must include the fixed safe output of 0 V.')
         cfg={'simulate':simulate,'port':port,'baud':ARDUINO_BAUD_RATE,'ai_index':int(self.combo_ai.currentText()[1:]),'pwm_pin':int(self.combo_pwm.currentText()[1:]),'adc_min':ARDUINO_ADC_MIN,'adc_max':ARDUINO_ADC_MAX,'safe':ARDUINO_SAFE_OUTPUT,'u_min':self.spin_umin.value(),'u_max':self.spin_umax.value(),'Ts':self.spin_ts.value(),'collection_time':self.spin_collection_time.value(),'cycles':sample_count(self.spin_collection_time.value(), self.spin_ts.value()),'prbs_bits':self.spin_prbs_bits.value(),'prbs_seed':self.spin_prbs_seed.value(),'var_tb':int(self.spin_var_tb.value()),'v_min':self.spin_vmin.value(),'v_max':self.spin_vmax.value(),'l':self.spin_l.value(),'num_M':self._parse(self.edit_num_M.text(),'num_M'),'den_M':self._parse(self.edit_den_M.text(),'den_M'),'beta':beta,'setpoint':self.spin_setpoint.value(),'control_time':self.spin_control_time.value(),'plant_num':self._parse(self._incoming.get('numerator','[1]'),'plant numerator'),'plant_den':self._parse(self._incoming.get('denominator','[1,1]'),'plant denominator')}
+        cfg['rho']=getattr(self,'_confirmed_rho',None)
+        if cfg['rho'] is not None and cfg['rho'].size!=len(beta):
+            raise ValueError('The confirmed rho does not match the number of basis functions.')
         return cfg
     @Slot()
     def start_complete_cycle(self):
@@ -406,6 +415,10 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         if ao:self.combo_pwm.setCurrentText(str(ao[0]));
         if ai:self.combo_ai.setCurrentText(str(ai[0]));
     def set_parameters(self,rho,beta,numerator,denominator,setpoint,unit,equationvu,equationuv,period,path,save,u_data_path=None,y_data_path=None,r_data_path=None,t_data_path=None,num_M=None,den_M=None,l=20,**kwargs):
+        self._confirmed_rho=None if rho is None else np.asarray(rho,dtype=float).reshape(-1)
+        if self._confirmed_rho is not None:
+            self.edit_rho.setPlainText(np.array2string(self._confirmed_rho,precision=10,separator=', '))
+            self.label_design_status.setText('Confirmed from files')
         self._incoming.update({'numerator':numerator,'denominator':denominator,'unit':unit});self.spin_ts.setValue(float(period));self.spin_setpoint.setValue(float(setpoint));self.check_save.setChecked(bool(save));self.edit_path.setText(path or '')
         if beta is not None:self.edit_beta.setPlainText(repr(beta))
         if num_M is not None:self.edit_num_M.setText(repr(np.asarray(num_M).tolist()))
