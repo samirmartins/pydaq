@@ -64,6 +64,7 @@ class Profile:
     baud: int | None
     stream: StreamResult
     recommended_hz: float | None
+    trial_s: float
 
     @property
     def peak_hz(self):
@@ -111,6 +112,7 @@ def measure(port, parser, duration, stop):
 def compare_clocks(port, channels, stop):
     """Use the same scan period for all four clocks. Report variation in ADC codes."""
     results = verify_stream_link(port, channels[0], stop.is_set)
+    saturated = set()
     divider = 7
     while divider >= 4:
         if stop.is_set():
@@ -132,6 +134,8 @@ def compare_clocks(port, channels, stop):
             data = np.concatenate(chunks)[:128]
             for pin, x in zip(parser.order, data.T):
                 rails = np.mean((x == 0) | (x == 1023))
+                if rails == 1:
+                    saturated.add(pin)
                 results.append(f"{frequency} kHz · A{pin} · {x.min():.0f}–{x.max():.0f} · "
                                f"mean {x.mean():.2f} · SD {x.std():.2f} · {rails:.1%} at rails")
         except (RuntimeError, TimeoutError, ValueError) as exc:
@@ -143,6 +147,8 @@ def compare_clocks(port, channels, stop):
         finally:
             stop_trial(port)
         divider -= 1
+    for pin in sorted(saturated):
+        results.append(f"A{pin} saturated at one or more ADC clocks. These samples cannot assess precision.")
     return tuple(results)
 
 
@@ -179,7 +185,7 @@ def acquisition(port, channels, stop, log, duration):
             return ()
         stream = StreamResult(tuple(checks), peak * width * scale / 1e6 if peak else None,
                               "highest tested" if peak == conversion_floor(divider) else "verified rate")
-        profiles.append(Profile(name, baud, stream, 1e6 / (safe * width * scale) if safe else None))
+        profiles.append(Profile(name, baud, stream, 1e6 / (safe * width * scale) if safe else None, duration))
     return tuple(profiles)
 
 

@@ -76,7 +76,9 @@ def report_text(result):
             lines.append(f"ADC codes · 128 scans at {2000 / len(result.inputs) / result.tick_us:.1f} Hz per channel")
             lines.extend(f"  {row}" for row in result.comparison)
             lines.append("  Use a steady input away from the rails. Variation includes the input signal.")
-        lines.append("Acquisition · continuous stream · measured per channel, three short trials per finalist")
+        lines.append("Acquisition · continuous stream · measured per channel")
+        lines.append(f"  Confirmation target per setting · 3 × {format_period(result.profiles[0].trial_s)}")
+        lines.append("  These short trials cannot establish stability for long recordings. Test the intended duration.")
         for profile in result.profiles:
             precision = profile.name == "precision"
             heading = "Maximum precision · ADC 125 kHz" if precision else "Maximum performance · ADC 1000 kHz"
@@ -85,7 +87,7 @@ def report_text(result):
             if profile.peak_hz:
                 if profile.stream.limit == "highest tested":
                     lines.append("    Reached the shortest candidate period. Hardware maximum unknown.")
-                lines.append(f"    Fastest verified {format_rate(profile.peak_hz)} · recommended "
+                lines.append(f"    Fastest verified {format_rate(profile.peak_hz)} · short-test recommendation "
                              f"{format_rate(profile.recommended_hz)} ({format_period(1 / profile.recommended_hz)})")
                 lines.append(f"    Aggregate {format_rate(profile.peak_hz * len(result.inputs))} · "
                              "at least 10% extra period at the recommended setting")
