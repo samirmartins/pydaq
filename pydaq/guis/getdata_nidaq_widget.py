@@ -31,9 +31,6 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
         except Exception:
             chan = []
 
-        except Exception:
-            chan = ""
-
         # Setting the starting values for some widgets
         self.device_combo.addItems(self.device_type)
         self.available_channels = chan
