@@ -3,13 +3,15 @@
 #include <cstring>
 #include <string>
 #include <algorithm>
+#define NUM_DIGITAL_PINS 20
+#define NUM_ANALOG_INPUTS 6
 enum {A0,A1,A2,A3,A4,A5,OUTPUT,LOW=0};
 #define F(x) x
 #define highByte(x) ((x)>>8)
 #define lowByte(x) ((x)&255)
 #define constrain(x,a,b) std::min(b,std::max(a,x))
 static uint32_t tick;
-static int pins[14];
+static int pins[NUM_DIGITAL_PINS];
 uint32_t micros(){return tick;}
 void pinMode(int,int){}
 void digitalWrite(int pin,int value){pins[pin]=value;}
@@ -23,6 +25,9 @@ struct Port {
   int availableForWrite(){return 63;}
   char read(){char c=rx.front(); rx.erase(0,1); return c;}
   void print(const char *s){tx+=s;}
+  void print(char c){tx+=c;}
+  void print(int i){tx+=std::to_string(i);}
+  void println(int i){print(i);tx+='\n';}
   void print(uint32_t i){tx+=std::to_string(i);}
   void println(const char *s){print(s);tx+='\n';}
   void write(uint8_t *p,int n){tx.append((char*)p,n);}

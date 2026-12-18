@@ -7,7 +7,10 @@ import struct
 from .arduino_protocol import negotiate_timing
 
 
-def supported(port):
+def supported(port, outputs=()):
+    # S1 addresses D2..D13. Extended-pin firmware retains its direct commands.
+    if any(int(str(pin).upper().lstrip("D")) > 13 for pin in outputs):
+        return False
     timeout = port.timeout
     try:
         port.timeout = .1
@@ -81,8 +84,8 @@ def generate(port, channels, data, seconds, buffer, stopped):
     confirm(port, session, total, expected=5)
 
 
-def enable(port, clock):
-    if supported(port):
+def enable(port, clock, outputs=()):
+    if supported(port, outputs):
         clock.period = period_us(clock.requested)
         clock.parser.schedule = clock
         clock.active = False

@@ -71,6 +71,19 @@ def test_cancelling_gives_no_result_and_frees_the_port(arduino):
     assert not arduino.is_open and arduino.sent[-1] == "0"
 
 
+def test_clock_check_retries_when_first_period_is_unsafe():
+    from pydaq.utils.benchmark_boards import verify_feedback
+    from pydaq.utils.benchmark import ControlResult, PeriodCheck, summarize_round_trip
+
+    base = ControlResult(summarize_round_trip([.001]), (PeriodCheck(.002, 10, 0., 0.),), [.001])
+    def trial(ts):
+        if ts < .005:
+            raise RuntimeError("stale command")
+        return "B", [0., ts, ts * 2]
+    result, mode = verify_feedback(base, trial, threading.Event())
+    assert result.ts == .005 and mode == "B" and not result.checks[0].ok
+
+
 def run_nidaq(n_inputs=1, channel="Dev1/ai0"):
     return benchmark_nidaq(channel, n_inputs, threading.Event(), lambda message: None, **FAST)
 
@@ -197,16 +210,3 @@ def test_ni_benchmark_uses_effective_rate_and_rejects_skipped_scans(nidaq, monke
     monkeypatch.setattr(fakes.FakeTask, "curr_read_pos", property(lambda t: t._read_pos + 1))
     result = run_nidaq()
     assert result.stream.ts is None and all(c.lost == 1 for c in result.stream.checks)
-
-
-def test_clock_check_retries_when_first_period_is_unsafe():
-    from pydaq.utils.benchmark_boards import verify_feedback
-    from pydaq.utils.benchmark import ControlResult, PeriodCheck, summarize_round_trip
-
-    base = ControlResult(summarize_round_trip([.001]), (PeriodCheck(.002, 10, 0., 0.),), [.001])
-    def trial(ts):
-        if ts < .005:
-            raise RuntimeError("stale command")
-        return "B", [0., ts, ts * 2]
-    result, mode = verify_feedback(base, trial, threading.Event())
-    assert result.ts == .005 and mode == "B" and not result.checks[0].ok

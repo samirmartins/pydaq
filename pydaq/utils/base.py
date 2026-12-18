@@ -410,7 +410,7 @@ class Base:
         if period is None:
             from .arduino_schedule import enable
             try:
-                enable(self.ser, self.timing)
+                enable(self.ser, self.timing, self.ao_channels)
             except Exception:
                 self.ser.close()
                 raise
