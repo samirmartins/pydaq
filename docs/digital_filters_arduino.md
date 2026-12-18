@@ -38,7 +38,7 @@ In **Data Acquisition**, set **Digital filter** to **Configure…** to open the 
 
 ## Real-Time Filter
 
-After configuring the digital filter parameters, they will be applied to the real-time data acquisition, as shown in the image below:
+After configuring the digital filter parameters, they will be applied to the real-time data acquisition, as shown in the recording below:
 
 <figure class="demo-media"><video controls preload="none" poster="/img/digital_filter_window_arduino.png" aria-label="Digital filtering with Arduino — recorded walkthrough"><source src="/img/filters_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Digital filtering with Arduino — recorded walkthrough. <a href="/img/filters_gif.mp4">Download video</a></figcaption></figure>
 

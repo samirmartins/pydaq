@@ -10,17 +10,11 @@ description: Collect PRBS excitation data, tune a fixed-structure controller wit
 
 **NOTE 1**: Before using PYDAQ with an Arduino board, make sure that the board is recognized by the operating system as a USB/serial device. If the COM port does not appear in PYDAQ, install the required USB driver for the board, such as the Arduino IDE drivers or the CH340/CH341 driver for compatible boards, and reconnect the device.
 
-**NOTE 2**: To acquire or send data using an Arduino board, the unified firmware available in https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code must first be uploaded to the Arduino. This firmware handles communication through the PYDAQ serial CSV protocol.
+**NOTE 2**: To acquire or send data using an Arduino board, the unified firmware available in https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code must first be uploaded to the Arduino. This firmware handles communication through the PYDAQ serial protocol, with binary frames checked by CRC.
 
 The Data-Driven Control module operates strictly as a Single-Input Single-Output (SISO) system. Therefore, exactly one analog input channel, such as `A0`, and one digital PWM output channel, such as `D3`, must be selected.
 
-**NOTE 3**: PYDAQ is configured to use a 10-bit ADC resolution and an input range from 0 V to 5 V. To change these settings, the user can modify the following variables:
-
-```python
-self.arduino_ai_bits = 10
-self.ard_ai_max = 5
-self.ard_ai_min = 0
-```
+**NOTE 3**: PYDAQ converts Arduino readings with a 10-bit ADC resolution and a 0 V to 5 V input range.
 
 ## Controlling using the Graphical User Interface (GUI)
 
@@ -151,7 +145,7 @@ plot_window.check_board(
 
 # 2. Controller and experiment parameters
 plot_window.set_parameters(
-    rho=None,
+    rho=None,  # not used: the cycle estimates rho from its own PRBS collection
     beta=[
         ([1], [1, -1]),
         ([0, 1], [1, -1]),
@@ -166,10 +160,6 @@ plot_window.set_parameters(
     period=0.05,
     path=None,
     save=False,
-    u_data_path=None,
-    y_data_path=None,
-    r_data_path=None,
-    t_data_path=None,
     num_M=[0, 0.0327838995],
     den_M=[1, -0.9672161005],
     l=20,
@@ -210,14 +200,13 @@ This method configures the hardware used by the experiment.
 
 This method configures the NCbT and control parameters.
 
-- **`rho`**: Initial controller parameters. Use `None` to estimate them from a new PRBS experiment.
+- **`rho`**: Not used by this window. **Start complete cycle** always collects PRBS data and estimates ρ. To estimate ρ from recorded files, use **Estimate controller** in the main window.
 - **`beta`**: Discrete-time controller basis.
 - **`numerator` / `denominator`**: Simulated-plant fields required by the current interface, but ignored when `simulate=False`.
 - **`setpoint` / `period`**: Desired output and sampling period.
 - **`num_M` / `den_M`**: Discrete-time reference model.
 - **`l`**: NCbT instrument length.
 - **`path` / `save`**: Output directory and data-saving option.
-- **Data paths**: Leave as `None` to perform a new PRBS collection.
 
 ##### PRBS and control parameters
 

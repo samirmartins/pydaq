@@ -14,7 +14,7 @@ description: Prepare your National Instruments data acquisition device, install 
 
 1. Verify the device and channel names with NI measurement utilities.
 2. Launch PYDAQ, choose **NI-DAQ** in the device family list at the top and select the detected device (for example, `Dev1` only if that is its actual name).
-3. Choose input channels, terminal configuration, sample period and session duration. Differential and referenced single-ended terminal modes must match the wiring and device capabilities.
+3. Choose input channels, terminal configuration, sample period and session duration. Differential and referenced single-ended terminal modes must match the wiring. PYDAQ lists only the inputs that accept the selected mode.
 4. Enable plotting and optionally save data to a writable experiment directory.
 
 ## First experiment
