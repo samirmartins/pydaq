@@ -12,7 +12,7 @@ from pydaq.utils.arduino_protocol import BAUD_RATE_V2, negotiate_timing, encode_
 from pydaq.utils.base import Base
 from pydaq.utils.signals import Signal as PydaqSignal
 from pydaq.utils.streaming import BoardTime, GrowableChannelBuffer
-from pydaq.utils.arduino_schedule import enable, suspend
+from pydaq.utils.arduino_schedule import actuate, enable, suspend
 from pydaq.utils.timing import sample_count, precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_window_dialog import Ui_Dialog_Plot_Data_Driven_Window
@@ -72,17 +72,20 @@ class ExperimentWorker(QObject):
             self.ser.flush()
         return voltage
 
-    def _exchange(self, voltage):
-        """Send one atomic P:<mask>|<pin>:<duty> command and read 1 binary frame."""
+    def _exchange(self, voltage=None):
+        """Read 1 binary frame; with a voltage, send it in the same atomic P:<mask>|<pin>:<duty> command."""
         if self.stop_event.is_set():
             raise RuntimeError('Experiment stopped.')
 
-        voltage = float(np.clip(voltage, self.cfg['u_min'], self.cfg['u_max']))
-        duty = int(np.clip(round(255 * voltage / 5.0), 0, 255))
         if not self.clocks:
             self._start_phase("collection")
         ai_idx = int(self.cfg['ai_index'])
-        cmd = encode_poll([ai_idx], {int(self.cfg['pwm_pin']): duty})
+        if voltage is None:
+            cmd = encode_poll([ai_idx])
+        else:
+            voltage = float(np.clip(voltage, self.cfg['u_min'], self.cfg['u_max']))
+            duty = int(np.clip(round(255 * voltage / 5.0), 0, 255))
+            cmd = encode_poll([ai_idx], {int(self.cfg['pwm_pin']): duty})
 
         raw_frame, frames = poll(self.ser, self._parser, cmd)
 
@@ -94,7 +97,7 @@ class ExperimentWorker(QObject):
             self.invalid_frames += 1
             raise ValueError(f"Incomplete / Invalid Arduino binary frame: {raw_frame!r}")
 
-        if frames[-1].applied != self._parser.request:
+        if voltage is not None and frames[-1].applied != self._parser.request:
             raise ValueError("Unconfirmed Arduino output")
         self.measurement_time = self.clock.extend(frames)[0]
         volts = frames[-1][1][ai_idx]
@@ -108,9 +111,15 @@ class ExperimentWorker(QObject):
             * (self.cfg['adc_max'] - self.cfg['adc_min'])
             / 1023.0
         )
-        if hasattr(self.clock, "host_events"):
+        if voltage is not None and hasattr(self.clock, "host_events"):
             voltage = duty * 5. / 255
         return voltage, float(measured), raw_adc, raw_frame
+
+    def _actuate(self, voltage):
+        """Apply the output right after the reading it was computed from, within the same period."""
+        duty = int(np.clip(round(255 * voltage / 5.0), 0, 255))
+        actuate(self.ser, self.clock, f"W:{self.cfg['pwm_pin']}:{duty}\n")
+        return duty * 5. / 255
     def _wait(self,target):
         if getattr(getattr(self, "clock", None), "active", False):
             return
@@ -139,6 +148,11 @@ class ExperimentWorker(QObject):
             raise ValueError('The selected discrete-time simulated plant is unstable (a pole is on or outside the unit circle). Check the denominator coefficients.')
         zi=np.zeros(max(len(a),len(b))-1,dtype=float)
         return b,a,zi
+    @staticmethod
+    def _sim_output(u,state):
+        """Output the next sample reads while u is held, without advancing the plant."""
+        b,a,zi=state
+        return float(b[0]*u+(zi[0] if zi.size else 0.0))
     @staticmethod
     def _sim_step(u,state):
         b,a,zi=state
@@ -190,8 +204,8 @@ class ExperimentWorker(QObject):
                 'Measured output is constant or invalid. NCbT was not executed. '
                 'Check the Arduino frame and A0 reading.'
             )
-        if self.cfg['simulate']:ua,ya,ta=u,y,t
-        else:ua,ya,ta=u[:-1],y[1:],t[:-1]
+        # y(k) is read before u(k) is applied, on the board and in the simulator: no shift.
+        ua,ya,ta=u,y,t
         ddc=DataDrivenControl(rho=None,beta=self.cfg['beta'],setpoint=self.current_setpoint(),period=self.cfg['Ts'])
         rho=ddc.tune_ncbt_open_loop(ua,ya,self.cfg['num_M'],self.cfg['den_M'],self.cfg['Ts'],ta,self.cfg['l'],self.cfg['beta'])
         rho=np.asarray(rho,dtype=float).reshape(-1)
@@ -201,17 +215,20 @@ class ExperimentWorker(QObject):
     def _control(self,controller):
         self._start_phase("control")
         self._set_state('CONTROLLING');self.progress.emit(0);cycles=sample_count(self.cfg['control_time'], self.cfg['Ts'])
-        sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();next_control=self.cfg['safe'];last_pct=-1;last_ui=0.0
+        sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();last_pct=-1;last_ui=0.0
+        held=self._sim_output(self.cfg['safe'],sim) if sim else None
         for k in range(cycles):
             if self.stop_event.is_set():break
-            if sim:
-                applied=float(np.clip(next_control,self.cfg['u_min'],self.cfg['u_max']))
-                measured=self._sim_step(applied,sim)
-            else:
-                applied,measured,_,_=self._exchange(next_control)
+            # Read y(k), compute u(k) and apply it in the same period: the loop NCbT designs.
+            measured=held if sim else self._exchange()[1]
             setpoint=self.current_setpoint()
             error=setpoint-measured
-            raw=float(controller.update(error));next_control=float(np.clip(raw,self.cfg['u_min'],self.cfg['u_max']));elapsed=time.perf_counter()-start if sim else self.measurement_time
+            raw=float(controller.update(error));applied=float(np.clip(raw,self.cfg['u_min'],self.cfg['u_max']))
+            if sim:
+                self._sim_step(applied,sim);held=self._sim_output(applied,sim)
+            else:
+                applied=self._actuate(applied)
+            elapsed=time.perf_counter()-start if sim else self.measurement_time
             pwm_level=int(np.clip(round(255.0*applied/5.0),0,255))
             self.control_buffer.append_sample(elapsed,{'r':setpoint,'y':measured,'u':applied,'raw':raw,'pwm':pwm_level})
             now_ui=time.monotonic()

@@ -222,7 +222,7 @@ def wait_thread(qtbot, thread):
 @pytest.fixture
 def dialog(qtbot, arduino, clock, tmp_path):
     arduino._stream_period_us = 10000
-    arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=2)
+    arduino.plant = Plant(0.8, 0.2, inputs=(9,))  # u(k), sent with scan k, drives y(k+1) as on a Mega
     window = ArduinoDialog()
     qtbot.addWidget(window)
     window.set_parameters(
@@ -726,9 +726,9 @@ def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_
     result = finish_nidaq(window, qtbot)
     window.save_data(tmp_path)
     data = result["data"]
-    assert data["control_action"][0] == 0
-    np.testing.assert_allclose(data["control_action"][1:], data["requested_control"][:-1])
-    assert np.all(np.array(data["control_write_time"]) <= data["control_time"])
+    # u(k) is written right after the reading y(k) it was computed from
+    np.testing.assert_allclose(data["control_action"], data["requested_control"])
+    assert np.all(np.array(data["control_write_time"]) >= data["control_time"])
     assert np.all(np.array(data["collection_write_time"]) <= data["collection_time"])
     meta = json.loads((tmp_path / "timing.json").read_text())
     assert meta["control"]["samples"] == len(data["control_time"])
@@ -794,3 +794,54 @@ def test_nidaq_estimation_problems_are_reported(ni_tab, errors, experiment_data)
     with pytest.warns(UserWarning):
         ni_tab.pushButton_confirm.click()
     assert "same length" in errors[0] and ni_tab.rho is None
+
+
+# --- Loop timing: what NCbT designs is what runs ------------------------------
+
+A_RC, B_RC, P_M = 0.8, 0.2, 0.7
+IDEAL_RHO = [(1 - P_M) / B_RC, -A_RC * (1 - P_M) / B_RC, 0, 0, 0, 0]
+
+
+def test_simulated_cycle_follows_the_reference_model(dialog):
+    worker = ExperimentWorker(config(dialog, simulate=True, plant_num=np.array([0, B_RC]),
+                                     plant_den=np.array([1, -A_RC]), num_M=np.array([0, 1 - P_M]),
+                                     den_M=np.array([1, -P_M])))
+    results = []
+    worker.finished.connect(results.append)
+    worker.run()
+    result = results[0]
+    assert result["ok"]
+    np.testing.assert_allclose(result["rho"], IDEAL_RHO, atol=1e-6)
+    data = result["data"]
+    expected = lfilter([0, 1 - P_M], [1, -P_M], data["reference"])
+    np.testing.assert_allclose(data["measurement"], expected, atol=1e-6)
+
+
+def test_design_uses_the_collection_as_recorded(dialog):
+    """On the board, y(k) is read before u(k) is applied, the usual convention: no shift before NCbT."""
+    worker = ExperimentWorker(config(dialog, num_M=np.array([0, 1 - P_M]), den_M=np.array([1, -P_M])))
+    u = np.asarray(Signal(8, 101, 2).prbs_final(cycles=600, ao_max=4), float) + .5
+    y = lfilter([0, B_RC], [1, -A_RC], u)
+    for k, (uk, yk) in enumerate(zip(u, y)):
+        worker.prbs_buffer.append_sample(k * .01, {"requested": uk, "u": uk, "y": yk})
+    rho, _ = worker._design()
+    np.testing.assert_allclose(rho, IDEAL_RHO, atol=1e-6)
+
+
+def test_nidaq_simulated_cycle_follows_the_reference_model(ni_dialog):
+    cfg = nidaq_config(ni_dialog(True), pn=np.array([0, B_RC]), pd=np.array([1, -A_RC]),
+                       numM=[0, 1 - P_M], denM=[1, -P_M], beta=BETA, cycles=601)
+    worker = Worker(cfg)
+    results = []
+    worker.finished.connect(results.append)
+    worker.run()
+    np.testing.assert_allclose(results[0]["rho"], IDEAL_RHO, atol=1e-6)
+    data = results[0]["data"]
+    y, r = data["measurement"], data["reference"]
+    # The plant keeps the state the collection left. From there, u(k) computed from y(k) drives y(k+1).
+    from pydaq.data_driven_control import DataDrivenController
+    controller, expected = DataDrivenController(results[0]["rho"], BETA), [y[0]]
+    for rk in r[:-1]:
+        u = np.clip(controller.update(rk - expected[-1]), cfg["umin"], cfg["umax"])
+        expected.append(A_RC * expected[-1] + B_RC * u)
+    np.testing.assert_allclose(y, expected, atol=1e-6)

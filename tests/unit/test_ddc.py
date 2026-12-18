@@ -334,3 +334,15 @@ def test_import_without_pyncbt(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.NCbT_open is None and module.NCbT_closed is None
+
+
+def test_discrete_simulation_follows_the_reference_model_exactly():
+    """With the ideal rho, the simulated loop is M: the action computed from y(k) drives y(k+1), not y(k+2)."""
+    a, b, p = 0.8, 0.2, 0.7
+    control = ddc.DataDrivenControl(
+        rho=[(1 - p) / b, -a * (1 - p) / b], beta=ddc.create_default_ncbt_basis(2),
+        setpoint=1, numerator=[0, b], denominator=[1, -a],
+    )
+    control.simulate_system()
+    feedback = [control.update_simulated_system()[0] for _ in range(30)]
+    np.testing.assert_allclose(feedback, lfilter([0, 1 - p], [1, -p], np.ones(30)), atol=1e-12)

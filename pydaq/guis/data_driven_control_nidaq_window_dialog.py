@@ -62,6 +62,11 @@ class Worker(QObject):
   a0=a[0];a=a/a0;b=b/a0;poles=np.roots(a) if len(a)>1 else np.array([])
   if poles.size and np.any(np.abs(poles)>=1.0):raise ValueError('The selected discrete-time simulated plant is unstable (a pole is on or outside the unit circle). Check the denominator coefficients.')
   return [b,a,np.zeros(max(len(a),len(b))-1,dtype=float)]
+ @staticmethod
+ def simoutput(u,s):
+  """Output the next sample reads while u is held, without advancing the plant."""
+  b,a,zi=s
+  return float(b[0]*u+(zi[0] if zi.size else 0.0))
  def simstep(self,u,s):
   b,a,zi=s;o,zf=ss.lfilter(b,a,[float(u)],zi=zi);s[2][:]=zf;value=float(o[0])
   if not np.isfinite(value):raise FloatingPointError('The simulated plant produced a non-finite output.')
@@ -108,17 +113,19 @@ class Worker(QObject):
     raise ValueError("Irregular NI-DAQ collection. Increase Ts before controller design.")
    if np.ptp(prbs['y'])<.01:raise ValueError('Measured output is constant. NCbT was not executed.')
    self.state.emit('DESIGNING');d=DataDrivenControl(beta=c['beta'],setpoint=c['sp'],period=c['Ts']);rho=np.asarray(d.tune_ncbt_open_loop(prbs['u'],prbs['y'],c['numM'],c['denM'],c['Ts'],tc,c['l'],c['beta']));ctrl=DataDrivenController(rho,c['beta']);self.designed.emit(rho)
-   self.state.emit('CONTROLLING');self.progress.emit(0);n=sample_count(c['ct'], c['Ts']);u=SAFE;last_pct=-1;last_ui=0.0
+   self.state.emit('CONTROLLING');self.progress.emit(0);n=sample_count(c['ct'], c['Ts']);u=SAFE;held=self.simoutput(SAFE,simstate) if c['simulate'] else None;last_pct=-1;last_ui=0.0
    self.start_phase(io,'control',n)
    start=time.perf_counter()
    for k in range(n):
     if self.stop.is_set():break
-    if c['simulate']:y=self.simstep(u,simstate)
-    else:io.write(u);y=float(io.read()[0])
+    # Read y(k), compute u(k) and write it in the same period: the loop NCbT designs.
+    y=held if c['simulate'] else float(io.read()[0])
     t=k*c['Ts'] if io is None else io.read_time
-    applied=u
     sp=self.current_setpoint()
     u=float(np.clip(ctrl.update(sp-y),c['umin'],c['umax']))
+    if c['simulate']:self.simstep(u,simstate);held=self.simoutput(u,simstate)
+    else:io.write(u)
+    applied=u
     self.control_writes.append(t if io is None else io.write_time)
     self.requested.append(u)
     self.control_buffer.append_sample(t,{'r':sp,'y':y,'u':applied})
