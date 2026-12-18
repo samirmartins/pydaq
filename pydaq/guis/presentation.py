@@ -159,7 +159,11 @@ def editor_layout(dialog, title, actions, context, width=990, height=650):
         button.setMinimumHeight(34)
         button.setMinimumWidth(104)
         buttons.addWidget(button)
-    actions[-1].setStyleSheet("QPushButton:enabled {background:#005E5D;color:white;font-weight:bold;padding:6px 14px;}")
+    # Keep the size hint stable when the primary action becomes enabled.
+    actions[-1].setStyleSheet("""
+        QPushButton { font-weight: bold; padding: 6px 14px; }
+        QPushButton:enabled { background: #005E5D; color: white; }
+    """)
     layout.addWidget(footer, 2, 0, 1, 2)
     dialog.resize(width, height)
 

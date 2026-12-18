@@ -577,10 +577,8 @@ class Workbench(C.QObject):
         if self.family.currentIndex():
             return
         port = self.form.device_combo.currentData()
-        index = editor.device_combo.findData(port)
-        editor.device_combo.setCurrentIndex(index)
-        if index < 0:
-            editor.device_combo.setProperty("selectionLost", True)
+        editor.select_port(port)
+        if not port or editor.device_combo.currentData() != port:
             self.invalidate_board()
         editor.target_invalidated.connect(self.invalidate_board)
         editor.firmware_checked.connect(self.firmware_checked)

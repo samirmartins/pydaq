@@ -803,8 +803,8 @@ def test_summary_opens_setup_on_exact_port_and_expires_verification(desk, qtbot,
 
 
 def test_missing_session_port_requires_explicit_choice(desk, qtbot, monkeypatch):
-    replacement = SimpleNamespace(device="COM9", description="Uno")
-    monkeypatch.setattr(helpers, "list_serial_ports", lambda: [replacement])
+    replacements = [SimpleNamespace(device=name, description="Uno") for name in ("COM9", "COM10")]
+    monkeypatch.setattr(helpers, "list_serial_ports", lambda: replacements)
     desk.setup()
     editor = desk.window.firmware_upload
     qtbot.addWidget(editor)
@@ -816,6 +816,15 @@ def test_missing_session_port_requires_explicit_choice(desk, qtbot, monkeypatch)
     editor.close()
     desk.form.device_combo.clear()
     assert "No port" in desk.board_setup.text()
+
+
+def test_setup_selects_the_only_available_port(desk, qtbot, monkeypatch):
+    monkeypatch.setattr(helpers, "list_serial_ports", lambda: [SimpleNamespace(device="COM9", description="Uno")])
+    desk.setup()
+    editor = desk.window.firmware_upload
+    qtbot.addWidget(editor)
+    assert editor.device_combo.currentData() == "COM9"
+    assert editor.upload_button.isEnabled() and editor.check_button.isEnabled()
 
 
 def test_setup_action_respects_simulation_ni_and_running_session(desk, monkeypatch):

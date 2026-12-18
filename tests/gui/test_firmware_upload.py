@@ -123,15 +123,27 @@ def test_firmware_widget_timer_parent_and_close_event_guards_running_worker(widg
     assert ev_idle.isAccepted() and not widget.smooth_timer.isActive()
 
 
-def test_workbench_replacement_port_needs_confirmation(widget, monkeypatch):
-    replacement = SimpleNamespace(device="COM9", description="Uno")
-    monkeypatch.setattr("pydaq.guis.gui_helpers.list_serial_ports", lambda: [replacement])
-    for _ in range(2):
-        widget.reload_devices.click()
-        assert widget.device_combo.currentData() == "COM9"
-        assert not widget.upload_button.isEnabled()
-    widget.device_combo.activated.emit(0)
-    assert widget.upload_button.isEnabled()
+def test_single_port_after_refresh_is_ready_and_label_fits(widget, qtbot, monkeypatch):
+    from PySide6.QtWidgets import QStyle, QStyleOptionButton
+
+    ports = []
+    monkeypatch.setattr("pydaq.guis.gui_helpers.list_serial_ports", lambda: ports)
+    widget.update_com_ports()
+    widget.show()
+    qtbot.waitExposed(widget)
+    assert not widget.upload_button.isEnabled()
+    ports.append(SimpleNamespace(device="COM9", description="Uno"))
+    widget.reload_devices.click()
+    button = widget.upload_button
+    assert widget.device_combo.currentData() == "COM9"
+    assert button.isEnabled() and widget.check_button.isEnabled()
+    option = QStyleOptionButton()
+    button.initStyleOption(option)
+    area = button.style().subElementRect(QStyle.SE_PushButtonContents, option, button)
+    assert area.width() >= button.fontMetrics().horizontalAdvance(button.text())
+    calls = fake_cli(monkeypatch)
+    upload(widget, qtbot)
+    assert calls[-1][2:4] == ["-p", "COM9"]
 
 
 @pytest.mark.parametrize("reply, ready", [(b"PYDAQ2.1\n", True), (b"old\n", False), (b"PYDAQ2.1\n", False)])
