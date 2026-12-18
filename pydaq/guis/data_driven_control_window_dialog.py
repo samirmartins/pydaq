@@ -58,6 +58,7 @@ class ExperimentWorker(QObject):
         channels = [f"A{self.cfg['ai_index']}"]
         self._parser = negotiate_timing(self.ser, channels)
         self.clock = self.clocks[phase] = BoardTime(self._parser, channels, self.cfg["Ts"])
+        self.clock.stopped = self.stop_event.is_set
         enable(self.ser, self.clock, [self.cfg["pwm_pin"]])
 
     def _send_only(self, voltage):

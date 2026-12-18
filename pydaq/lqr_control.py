@@ -210,6 +210,7 @@ class LQRControl(Base):
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
             poll_cmd = encode_poll(ch_indices)
             parser = self._board_time(self.channels)
+            self.timing.stopped = stop_event.is_set
 
             num_cycles_performed = 0
             st_worker = time.perf_counter()
@@ -276,6 +277,8 @@ class LQRControl(Base):
                         sample[f"y:y{i+1}"] = float(y[i][0])
                     buffer.append_sample(time_now, sample)
 
+                except InterruptedError:
+                    break
                 except (ValueError, UnicodeDecodeError, IndexError):
                     warnings.warn(f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}")
                     self._wait_for_next_cycle(st_worker, k, stop_event)

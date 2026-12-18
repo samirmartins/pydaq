@@ -25,8 +25,23 @@ def packet(op, session, index, payload=""):
     return body + f"{crc_hqx(body, 65535):04X}\n".encode()
 
 
-def confirm(port, session, index, expected=0):
-    frame = port.read(17)
+def _read(port, size, stopped, timeout):
+    if stopped is None:
+        return port.read(size)
+    deadline = time.monotonic() + timeout
+    raw = b""
+    while len(raw) < size and time.monotonic() < deadline:
+        if stopped():
+            port.write(b"0\n")
+            return None
+        raw += port.read(size - len(raw))
+    return raw
+
+
+def confirm(port, session, index, expected=0, *, stopped=None, timeout=.25):
+    frame = _read(port, 17, stopped, timeout)
+    if frame is None:
+        return None
     if len(frame) != 17:
         raise TimeoutError("Missing Arduino confirmation")
     if frame[:2] != b"\xa5Z" or crc_hqx(frame[2:-2], 65535) != int.from_bytes(frame[-2:], "big"):
@@ -59,12 +74,13 @@ def generate(port, channels, data, seconds, buffer, stopped):
     if not 0 < total < 2**32:
         raise ValueError("Unsupported Arduino waveform length")
     session = negotiate_timing(port, [0]).session
-    port.timeout = seconds + .25
+    port.timeout = .05
     port.write(packet("G", session, 0, f"{period:08X}{sum(bits):03X}{total:08X}"))
     sent = elapsed = 0
     previous = None
     for index, row in enumerate(rows):
         if stopped():
+            port.write(b'0\n')
             return
         while sent < total and sent - index <= 48:
             block = rows[sent:sent + 16]
@@ -73,7 +89,9 @@ def generate(port, channels, data, seconds, buffer, stopped):
             sent += len(block)
         if not index:
             port.write(packet("R", session, 0))
-        tick = confirm(port, session, index)
+        tick = confirm(port, session, index, stopped=stopped, timeout=seconds + .25)
+        if tick is None:
+            return
         if previous is not None:
             delta = (tick - previous) & 0xffffffff
             if not 0 < delta < 2**31:
@@ -81,7 +99,7 @@ def generate(port, channels, data, seconds, buffer, stopped):
             elapsed += delta
         previous = tick
         buffer.append_sample(elapsed / 1e6, {ch: 5. if x > 2.5 else 0. for ch, x in zip(channels, row)})
-    confirm(port, session, total, expected=5)
+    confirm(port, session, total, expected=5, stopped=stopped, timeout=seconds + .25)
 
 
 def enable(port, clock, outputs=()):
@@ -90,7 +108,7 @@ def enable(port, clock, outputs=()):
         clock.parser.schedule = clock
         clock.active = False
         clock.host_events = []
-        port.timeout = clock.requested + .25
+        port.timeout = .05
 
 
 def suspend(port, clock):
@@ -123,9 +141,14 @@ def receive(port, clock, command):
         clock.active = True
         port.write(packet("D" if pairs else "C", p.session, index, f"{clock.period:08X}{p.mask:02X}"))
     if pairs:
+        if clock.host_events:
+            clock.host_events[-1].extend([time.perf_counter(), time.perf_counter()])
         port.write(packet("A", p.session, index, _outputs(pairs)))
         p.commands_sent += 1
-    raw = port.read(p.size)
+    raw = _read(port, p.size, getattr(clock, "stopped", lambda: False), clock.requested + .25)
+    if raw is None:
+        clock.active = False
+        raise InterruptedError("Arduino feedback stopped")
     received = time.perf_counter()
     p.request = index
     frames = p.feed(raw)
@@ -134,6 +157,8 @@ def receive(port, clock, command):
         p.timeouts += int(len(raw) < p.size)
         suspend(port, clock)
         raise RuntimeError("Missing or stale Arduino cycle. Check the control deadline.")
+    if pairs and clock.host_events:
+        clock.host_events[-1].append(received)
     clock.host_events.append([received, time.perf_counter()])
     return raw, frames
 

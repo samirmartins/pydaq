@@ -317,6 +317,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.k = 1
 
         self._stop_event = StopEvent()
+        if getattr(self.pid, "timing", None):
+            self.pid.timing.stopped = self._stop_event.is_set
         self.control_thread = threading.Thread(target=self.control_loop_task, daemon=True)
         self.control_thread.start()
         self.plot_timer.start(33)
@@ -368,6 +370,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 self.k += 1
 
         except Exception as e:
+            if isinstance(e, InterruptedError) and self._stop_event.is_set():
+                return
             if self.ni_timing:
                 self.ni_timing.error = str(e)
             self.control_failed.emit(str(e))

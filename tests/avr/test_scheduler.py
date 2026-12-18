@@ -199,3 +199,56 @@ def test_malformed_line_cannot_reactivate_pin(firmware):
     port = Port(firmware)
     port.write(b"!" * 128 + b"9:255\n")
     assert firmware.pin(9) == 0
+
+
+def test_lqr_saved_values_match_adc_and_action_clocks(firmware, tmp_path):
+    import numpy as np
+    from pydaq.lqr_control import LQRControl
+
+    class LoopPort(Port):
+        reset_output_buffer = Port.reset_input_buffer
+
+        def read(self, n):
+            if not self.rx:
+                self.write(b"", 9888)
+            return super().read(n)
+
+        def close(self):
+            self.is_open = False
+
+    obj = LQRControl(ts=.01, session_duration=.2, plot_mode="no", save=True)
+    obj.path = str(tmp_path)
+    obj._open_serial = lambda: setattr(obj, "ser", LoopPort(firmware))
+    obj.channels, obj.ao_channels = ["A1", "A0"], ["D9", "D10"]
+    obj.A, obj.B, obj.Q, obj.R = (np.eye(2) * k for k in (.9, .5, 1., 1.))
+    obj.use_reference = True
+    obj.x_ref, obj.u_eq = [5., 5.], [1., 2.]
+    obj.lqr_control_arduino()
+    def load(name):
+        return np.loadtxt(tmp_path / (name + ".dat"))
+    t = np.arange(21) / 100
+    np.testing.assert_allclose(load("time"), t)
+    np.testing.assert_allclose(load("states_time"), np.column_stack([t + .000056, t]))
+    np.testing.assert_allclose(load("control_time"), t + .000112)
+    x = np.tile([5. * 1022 / 1023, 5.], (21, 1))
+    np.testing.assert_allclose(load("states"), x, atol=1e-6)
+    np.testing.assert_allclose(load("control"), (5. - x) @ obj.K.T + [1., 2.], atol=1e-6)
+
+
+def test_long_output_wait_honors_stop(firmware):
+    from pydaq.utils.arduino_schedule import generate
+    from types import SimpleNamespace
+    import numpy as np
+
+    class DelayedPort(Port):
+        stopped = False
+        def read(self, n):
+            if not self.rx:
+                self.stopped = True
+                assert self.timeout <= .05
+            return super().read(n)
+
+    port = DelayedPort(firmware)
+    buffer = SimpleNamespace(append_sample=lambda *args: None)
+    generate(port, ["D9"], np.array([5., 5.]), 10., buffer, lambda: port.stopped)
+    assert firmware.pin(9) == 0
