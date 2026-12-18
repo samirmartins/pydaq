@@ -136,7 +136,8 @@ def report_text(result):
         lines.append(f"  {transport} · requested {format_rate(1 / last.ts)}, measured {format_rate(last.measured_hz)}")
         lines.append(f"  ADC to action p99 {last.action_us:.1f} µs · Python work p99 {last.compute_us:.1f} µs · "
                      f"command to confirmation p99 {last.ack_us:.1f} µs")
-        lines.append(f"  Recommended control period: {format_period(control.recommended_s)} · at least twice the shortest verified period")
+        lines.append(f"  Recommended control period: {format_period(control.recommended_s)} · "
+                     f"measured margin {format_period(control.recommended_s - control.ts)}")
         lines.append("  Zero missed deadlines in the short confirmation trials. Retest for the intended duration.")
     lines.append("  Measured without the real-time plot, which adds load. Near this Ts, leave some margin.")
     return "\n".join(lines)

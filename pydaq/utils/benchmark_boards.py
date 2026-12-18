@@ -163,7 +163,12 @@ def _scheduled_trial(ser, channels, pin, ts, duration, stop, metrics=None):
     if metrics is not None and times:
         host = np.asarray(clock.host_events)
         actions = np.asarray(clock.events)[:, 1]
-        metrics.update(action_us=float(np.percentile(actions - np.asarray(times) * 1e6, 99)),
+        delays = actions - np.asarray(times) * 1e6
+        host_delays = (host[:, 4] - host[:, 0]) * 1e6
+        spread = max(delays.max() - np.median(delays), host_delays.max() - np.median(host_delays))
+        span = (np.asarray(clock.ticks[channels[-1]]) - np.asarray(clock.ticks[channels[0]])) * clock.tick_us
+        metrics.update(action_us=float(np.percentile(delays, 99)),
+                       latency_spread_us=float(spread), scan_span_us=float(np.percentile(span, 99)),
                        compute_us=float(np.percentile(host[:, 2] - host[:, 1], 99) * 1e6),
                        ack_us=float(np.percentile(host[:, 4] - host[:, 3], 99) * 1e6),
                        baud=parser.baud)

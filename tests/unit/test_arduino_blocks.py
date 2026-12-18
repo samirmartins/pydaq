@@ -86,10 +86,34 @@ def test_control_refines_between_failed_confirmation_and_a_slower_success():
         # The Mega probe passed at 3.848 ms but longer trials needed more time.
         return ticks >= (1175 if full else 962)
 
-    peak, safe = qualify(trial, 25, 1250, control=True)
+    peak, safe = qualify(trial, 25, 1250, control_margin=lambda: 100)
     assert 1175 <= peak <= 1187
     assert safe > peak
     assert seen.count((peak, True)) >= 3 and seen.count((safe, True)) >= 3
+
+
+def test_feedback_margin_tracks_latency_and_retests_after_a_missed_deadline(monkeypatch):
+    import threading
+    import numpy as np
+    from pydaq.utils import arduino_benchmark, benchmark_boards
+    from pydaq.utils.benchmark import ControlResult, RoundTrip
+
+    def measured(port, channels, pin, ts, duration, stop, metrics):
+        if ts < .004 or (duration == 1. and .004 < ts < .0045):
+            raise RuntimeError("Arduino deadline missed")
+        metrics.update(latency_spread_us=port, action_us=3100.)
+        return "scheduled", np.arange(20) * ts
+
+    monkeypatch.setattr(benchmark_boards, "_scheduled_trial", measured)
+    monkeypatch.setattr(arduino_benchmark, "stop_trial", lambda port: None)
+    base = ControlResult(RoundTrip(.003, .0035, .004, 20), (), np.array([]))
+    def run(spread):
+        result = arduino_benchmark.feedback(spread, [0], 9, base, threading.Event(), lambda _: None, 1.)
+        assert result.ts == .004
+        assert all(c.ok and c.ts == result.recommended_s for c in result.checks[-3:])
+        return result.recommended_s
+
+    assert .0045 <= run(250) < run(1000) < .008
 
 
 def test_calibration_expires_for_another_board_transport_or_load(tmp_path, monkeypatch):

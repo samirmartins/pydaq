@@ -460,8 +460,8 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     assert "A0 saturated" in report and "cannot assess precision" in report
     assert "3 × 30 ms" in report and "long recordings" in report
     assert "PID + LQR + Data-Driven" in report and "ADC to action p99 56.0 µs" in report
-    assert result.control.ts and result.control.recommended_s >= 2 * result.control.ts
-    assert "short trials" in report and "at least twice" in report
+    assert result.control.ts and result.control.recommended_s > result.control.ts
+    assert "short trials" in report and "measured margin" in report
     assert not port.is_open and firmware.pin(9) == 0
 
 

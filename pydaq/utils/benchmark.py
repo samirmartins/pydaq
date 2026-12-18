@@ -66,6 +66,8 @@ class PeriodCheck:
     ack_us: float | None = None
     baud: int | None = None
     error: str = ""
+    latency_spread_us: float = 0.
+    scan_span_us: float = 0.
 
     @property
     def ok(self) -> bool:
