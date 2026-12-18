@@ -251,8 +251,19 @@ class GetData(Base):
 
             fs = 1.0 / self.ts
             period_us = round(self.ts * 1e6)
-            if getattr(self.ser, "pydaq4", False) and period_us <= min(65535, 32768 * len(self.channels)):
-                return self._continuous_blocks(period_us, buffer, stop_event, filt, filt_buffer)
+            if getattr(self.ser, "pydaq4", False):
+                from pydaq.utils.arduino_blocks import scan_period
+                actual = scan_period(period_us, len(self.channels))
+                if actual is not None:
+                    if actual != period_us:
+                        warnings.warn(f"PYDAQ4 programmed {actual} µs to use equal ADC slots.")
+                        self.cycles = sample_count(self.session_duration, actual / 1e6)
+                    self._continuous_blocks(actual, buffer, stop_event, filt, filt_buffer)
+                    st_worker = self.st_worker
+                    num_cycles_performed = buffer.count
+                    return
+            elif self.adc_profile == "performance":
+                raise ValueError("Upload PYDAQ4 firmware to enable the performance ADC profile.")
             period_us = stream_period_us(self.ts, len(self.channels))
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
             parser = self._board_time(self.channels, period_us,
@@ -263,7 +274,12 @@ class GetData(Base):
             stream_period_us(self.ts, len(self.channels), "acquisition", parser.board)
             frame_len = parser.size
             self.ser.reset_input_buffer()
-            self.ser.write(encode_start_stream(period_us, ch_indices))
+            command = encode_start_stream(period_us, ch_indices)
+            if getattr(self.ser, "pydaq4", False):
+                from pydaq.utils.arduino_blocks import ADC_PROFILES
+                parser.profile = self.adc_profile
+                command = command.rstrip() + f",{ADC_PROFILES[self.adc_profile]}\n".encode()
+            self.ser.write(command)
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker

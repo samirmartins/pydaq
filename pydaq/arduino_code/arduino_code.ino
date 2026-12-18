@@ -112,6 +112,9 @@ extern "C" uint32_t linkSpeed() { return baud; }
 static void haltADC();
 static void stopAndZeroOutputs() {
   haltADC();
+#if defined(__AVR__)
+  ADCSRA = (ADCSRA & ~7) | 6;
+#endif
   mode = 0;
   pending = running = false;
   streaming = timed = false;
@@ -666,6 +669,10 @@ static void handleCommand(char *cmd) {
       int input = atoi(p);
       if (input >= 0 && input < NUM_ANALOG_INPUTS) {
         analogInputs[ch] = (uint8_t)input;
+#if defined(__AVR__) && defined(ARDUINO_AVR_LEONARDO)
+        // A6..A11 are also digital pins driven low by the stop command.
+        pinMode(A0 + input, INPUT);
+#endif
       }
       p = strchr(p, ',');
       if (p == nullptr) {
@@ -687,6 +694,11 @@ static void handleCommand(char *cmd) {
     if (comma != nullptr) {
       long pUs = atol(cmd + 2);
       int mask = atoi(comma + 1) & 0x3F;
+#if defined(__AVR__)
+      const char *clock = strchr(comma + 1, ',');
+      if (clock && (clock[1] == '7' || clock[1] == '4'))
+        ADCSRA = (ADCSRA & ~7) | (clock[1] - '0');
+#endif
       if (pUs < 100) {
         pUs = 100;
       }

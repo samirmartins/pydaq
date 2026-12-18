@@ -403,6 +403,9 @@ class Base:
         try:
             pins = [p for p in getattr(self, "ao_channels", None) or [] if str(p).upper().startswith("D")]
             parser = negotiate_timing(self.ser, channels, pins=pins, **scale)
+            if period is not None and getattr(self.ser, "pydaq4", False):
+                from .arduino_blocks import negotiate_link
+                parser.baud = negotiate_link(self.ser, parser)
         except Exception:
             self.ser.close()
             raise

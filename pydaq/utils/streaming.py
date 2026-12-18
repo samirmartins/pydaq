@@ -363,6 +363,8 @@ class BoardTime:
                       timeouts=p.timeouts, late=p.late_outputs, queue_full=p.overflow, pauses=p.pauses,
                       complete=self.complete, regular=self.regular, confirmed=self.confirmed, valid=self.valid,
                       output_events_us=self.events, host_overruns=self.overruns)
+        if hasattr(p, "baud"):
+            record.update(protocol="PYDAQ4", baud=p.baud, adc_profile=getattr(p, "profile", "legacy /64"))
         if getattr(p, "protocol", None) == "PYDAQ4":
             record.update(protocol=p.protocol, source="Timer1 ADC trigger, verified by block anchors",
                           resolution_us=1, anchor_resolution_us=4, adc_profile=p.profile,

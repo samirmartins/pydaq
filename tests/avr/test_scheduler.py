@@ -140,6 +140,7 @@ def test_generation_refill_and_rollover(firmware):
             return super().read(n)
 
     port = TickPort(firmware)
+    port.pydaq4 = True
     port.write(b"", (0xfffff000 - firmware.now()) & 0xffffffff)
     rows = []
     data = np.tile([[2.5, 5], [3, 0]], (101, 1))
@@ -148,6 +149,7 @@ def test_generation_refill_and_rollover(firmware):
     np.testing.assert_allclose([t for t, _ in rows], np.arange(len(data)) * .01)
     assert [list(v.values()) for _, v in rows] == [[0, 5], [5, 0]] * 101
     assert firmware.pin(13) == firmware.pin(2) == 0
+    assert port.baudrate == 2000000
 
 
 def test_control_cycles_and_pause(firmware):
@@ -244,6 +246,9 @@ def test_lqr_saved_values_match_adc_and_action_clocks(firmware, tmp_path):
     np.testing.assert_allclose(load("time"), t)
     np.testing.assert_allclose(load("states_time"), np.column_stack([t + .000056, t]))
     np.testing.assert_allclose(load("control_time"), t + .000112)
+    import json
+    info = json.loads((tmp_path / "timing.json").read_text())
+    assert info["protocol"] == "PYDAQ4" and info["baud"] == 2000000
     x = np.tile([5. * 1022 / 1023, 5.], (21, 1))
     np.testing.assert_allclose(load("states"), x, atol=1e-6)
     np.testing.assert_allclose(load("control"), (5. - x) @ obj.K.T + [1., 2.], atol=1e-6)
@@ -467,3 +472,23 @@ def test_adc_mux_selects_the_requested_board_inputs(variant):
         board.conversion(120, 0)
     port.write(b"")
     assert parser.feed(port.readline())[0].values[count - 1] == 0
+
+
+def test_multichannel_scan_reports_quantization_and_filters_every_sample(firmware, tmp_path):
+    import json
+    import numpy as np
+    from pydaq.get_data import GetData
+
+    port = ContinuousPort(firmware)
+    obj = GetData(device="Arduino", channels=["A2", "A1", "A0"], ts=.001, session_duration=.1)
+    obj.path = str(tmp_path)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    with pytest.warns(UserWarning, match="1002"):
+        obj.get_data_arduino(filter_coefs=[.5, .5])
+    info = json.loads((tmp_path / "timing.json").read_text())
+    assert info["requested_s"] == .001 and info["programmed_us"] == 1002
+    times = np.loadtxt(tmp_path / "time.dat")
+    assert times.shape == (100, 3)
+    np.testing.assert_allclose(times[:, 0], (np.arange(100) * 1002 + 668) / 1e6)
+    filtered = np.loadtxt(tmp_path / "data_filtered.dat")
+    np.testing.assert_allclose(filtered[:, 2], [2.5] + [5.] * 99)

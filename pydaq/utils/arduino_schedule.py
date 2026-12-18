@@ -73,7 +73,11 @@ def generate(port, channels, data, seconds, buffer, stopped):
     total = len(rows)
     if not 0 < total < 2**32:
         raise ValueError("Unsupported Arduino waveform length")
-    session = negotiate_timing(port, [0]).session
+    parser = negotiate_timing(port, [0])
+    if getattr(port, "pydaq4", False):
+        from .arduino_blocks import negotiate_link
+        negotiate_link(port, parser)
+    session = parser.session
     port.timeout = .05
     port.write(packet("G", session, 0, f"{period:08X}{sum(bits):03X}{total:08X}"))
     sent = elapsed = 0
