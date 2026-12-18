@@ -71,8 +71,9 @@ def report_text(result):
         lines = lines[:-2]
         lines.append("Matching profiles saved locally." if result.calibrated else
                      "Session only. No stable device ID or no verified profile saved.")
+        lines.append(f"Clock calibration · {result.tick_us:.6f} µs per board tick unit (host monotonic reference)")
         if result.comparison:
-            lines.append(f"ADC codes · 128 scans at {2000 / len(result.inputs):.1f} Hz per channel")
+            lines.append(f"ADC codes · 128 scans at {2000 / len(result.inputs) / result.tick_us:.1f} Hz per channel")
             lines.extend(f"  {row}" for row in result.comparison)
             lines.append("  Use a steady input away from the rails. Variation includes the input signal.")
         lines.append("Acquisition · continuous stream · measured per channel, three confirmations per finalist")

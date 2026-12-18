@@ -162,7 +162,7 @@ class StepResponse(Base):
 
             self.ser.reset_input_buffer()
             self.ser.write(schedule.next_commands(0))
-            self.ser.write(encode_start_stream(period_us, ch_indices))
+            self.ser.write(encode_start_stream(self.timing.period, ch_indices))
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker

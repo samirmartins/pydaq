@@ -77,6 +77,7 @@ def generate(port, channels, data, seconds, buffer, stopped):
     if getattr(port, "pydaq4", False):
         from .arduino_blocks import negotiate_link
         negotiate_link(port, parser)
+        period = period_us(seconds / parser.tick_us)
     session = parser.session
     port.timeout = .05
     port.write(packet("G", session, 0, f"{period:08X}{sum(bits):03X}{total:08X}"))
@@ -102,13 +103,13 @@ def generate(port, channels, data, seconds, buffer, stopped):
                 raise RuntimeError("Invalid Arduino output clock")
             elapsed += delta
         previous = tick
-        buffer.append_sample(elapsed / 1e6, {ch: 5. if x > 2.5 else 0. for ch, x in zip(channels, row)})
+        buffer.append_sample(elapsed * parser.tick_us / 1e6, {ch: 5. if x > 2.5 else 0. for ch, x in zip(channels, row)})
     confirm(port, session, total, expected=5, stopped=stopped, timeout=seconds + .25)
 
 
 def enable(port, clock, outputs=()):
     if supported(port, outputs):
-        clock.period = period_us(clock.requested)
+        clock.period = period_us(clock.requested / clock.tick_us)
         if getattr(port, "pydaq4", False):
             from .arduino_blocks import negotiate_link
             from .arduino_calibration import preferred_link, settings, warn_if_fast
@@ -118,7 +119,7 @@ def enable(port, clock, outputs=()):
             ceiling = preferred_link(config) if pins else 2000000
             port.control_baud = clock.parser.baud = negotiate_link(port, clock.parser, ceiling)
             if pins:
-                warn_if_fast(dict(config, baud=clock.parser.baud), clock.period)
+                warn_if_fast(dict(config, baud=clock.parser.baud), round(clock.requested * 1e6))
         clock.parser.schedule = clock
         clock.active = False
         clock.host_events = []
@@ -213,7 +214,7 @@ def actuate(port, clock, message):
         delay = (stamp - p.tick) & 0xffffffff
         if not p.last_offset <= delay < clock.period:
             raise RuntimeError("Arduino control deadline missed")
-        clock.events.append((index, p.elapsed + delay))
+        clock.events.append((index, (p.elapsed + delay) * clock.tick_us))
         clock.confirmed = True
     except Exception:
         clock.overruns += 1

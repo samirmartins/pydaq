@@ -170,7 +170,7 @@ class Base:
         time. Only a computer that falls well behind deserves a warning.
         """
         timing = getattr(self, "timing", None)
-        period = timing.period / 1e6 if timing and timing.period else self.ts
+        period = timing.period * timing.tick_us / 1e6 if timing and timing.period else self.ts
         if rate is not None:
             period = 1.0 / rate
         ahead = start + n_samples * period - time.perf_counter()
@@ -406,6 +406,7 @@ class Base:
             if period is not None and getattr(self.ser, "pydaq4", False):
                 from .arduino_blocks import negotiate_link
                 parser.baud = negotiate_link(self.ser, parser)
+                period = round(period / parser.tick_us)
         except Exception:
             self.ser.close()
             raise

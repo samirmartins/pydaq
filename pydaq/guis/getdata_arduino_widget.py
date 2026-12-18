@@ -133,7 +133,9 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
                 from pydaq.utils.arduino_blocks import scan_period
                 actual = scan_period(round(g.ts * 1e6), len(g.channels))
                 if actual:
-                    fs = 1e6 / actual
+                    tick = getattr(g.ser, "tick_us", 1.)
+                    width = len(g.channels)
+                    fs = 1e6 / (width * round(actual / width / tick) * tick)
 
             # 1. Check if we need to prepare filters before acquiring
             if not self.no_radio.isChecked() and self.filter is None:

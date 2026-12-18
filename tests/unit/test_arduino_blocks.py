@@ -121,3 +121,38 @@ def test_invalid_timer_or_transport_never_starts_stream():
         begin_blocks(None, session, [0], 20, "precision", 2000000)
     with pytest.raises(ValueError, match="serial rate"):
         begin_blocks(None, session, [0], 20, "performance", 1000000)
+
+
+def test_clock_fit_excludes_slow_usb_replies_and_unwraps_micros():
+    from pydaq.utils.arduino_blocks import clock_scale
+
+    observations = []
+    for i in range(50):
+        tick = i * 20000
+        sent = 50000 + tick * 1.01238
+        observations.append((sent, (0xfffffff0 + tick) & 0xffffffff, sent + (30000 if i > 45 else 3000)))
+    assert clock_scale(observations) == pytest.approx(1.01238)
+
+
+def test_host_rate_excludes_first_usb_latency_but_rejects_growing_lag(monkeypatch):
+    from pydaq.utils import arduino_benchmark as bench
+    from threading import Event
+    from types import SimpleNamespace
+
+    parser = SimpleNamespace(period=500, scans=20, frames_received=0, board="MEGA2560",
+                             high_water=1, tick_us=1.01238, anchors=[])
+    for multiplier in (1., 1.04):
+        wall = [0.]
+        def stream(*_):
+            parser.anchors = []
+            wall[0] += .008
+            for i in range(40):
+                wall[0] += .010 * multiplier * parser.tick_us
+                parser.frames_received = (i+1)*20
+                parser.anchors.append((i*20, i*10000, 1))
+                yield i*20, None
+        monkeypatch.setattr(bench, "read_blocks", stream)
+        monkeypatch.setattr(bench, "time", SimpleNamespace(perf_counter=lambda: wall[0]))
+        result = bench.measure(None, parser, .15, Event())
+        assert result.ok == (multiplier == 1)
+        assert result.measured_hz == pytest.approx(2000 / parser.tick_us)

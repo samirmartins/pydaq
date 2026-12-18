@@ -30,6 +30,7 @@ def build_sketch(tmp_path_factory, *flags):
 
 
 class Port:
+    tick_us = 1.0  # Native adapter advances by exact microseconds.
     baudrate = 500000
 
     def flush(self):
@@ -538,3 +539,19 @@ def test_good_echo_with_corrupt_stream_falls_back_before_calibration(firmware, m
     rows = compare_clocks(port, [0, 1], Event())
     assert port.link_ceiling == 1000000 and firmware.linkSpeed() == 500000
     assert sum("mean" in row for row in rows) == 8 and "CRC" in rows[0]
+
+
+def test_clock_scale_changes_hardware_period_and_export_without_changing_trigger_order(firmware, tmp_path):
+    import json
+    import numpy as np
+    from pydaq.get_data import GetData
+
+    port = ContinuousPort(firmware)
+    port.tick_us = 1.0124
+    obj = GetData(device="Arduino", channels=["A0"], ts=.001, session_duration=.1)
+    obj.path = str(tmp_path)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    obj.get_data_arduino()
+    meta = json.loads((tmp_path / "timing.json").read_text())
+    assert meta["tick_us"] == port.tick_us and port.dt == 988
+    np.testing.assert_allclose(np.diff(np.loadtxt(tmp_path / "time.dat")), 988 * port.tick_us / 1e6)

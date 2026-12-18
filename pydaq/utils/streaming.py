@@ -283,6 +283,7 @@ class BoardTime:
     def __init__(self, parser, channels, requested, period=None):
         from array import array
         self.parser = parser
+        self.tick_us = getattr(parser, "tick_us", 1.)
         self.requested = requested
         self.period = period
         self.ticks = {ch: array("q") for ch in channels}
@@ -311,8 +312,8 @@ class BoardTime:
                     self.regular = False
                 column.append(tick)
             if f.applied is not None and (not self.events or self.events[-1][0] != f.applied):
-                self.events.append((f.applied, f.applied_us))
-        return np.array([min(f.times) for f in frames], dtype=float) / 1e6
+                self.events.append((f.applied, f.applied_us * self.tick_us))
+        return np.array([min(f.times) for f in frames], dtype=float) * self.tick_us / 1e6
 
     def excitation(self, frames, waveform, changes):
         """Resolve the command in force at each ADC scan, even across lost frames."""
@@ -338,15 +339,15 @@ class BoardTime:
         idx = np.asarray(self.indices[:count])[self.first_pair:]
         duty = np.clip(self.waveform[idx] / 5 * 255, 0, 255).astype(int)
         values = np.where(idx >= 0, duty * 5 / 255, np.nan)
-        stamps = np.where(idx >= 0, np.asarray(self.actions[:count])[self.first_pair:] / 1e6, np.nan)
+        stamps = np.where(idx >= 0, np.asarray(self.actions[:count])[self.first_pair:] * self.tick_us / 1e6, np.nan)
         return values.tolist(), stamps.tolist()
 
     def columns(self, count, selection=None):
         if selection is not None:
-            return {ch: np.asarray(v[selection]) / 1e6 for ch, v in self.ticks.items()}
+            return {ch: np.asarray(v[selection]) * self.tick_us / 1e6 for ch, v in self.ticks.items()}
         if any(len(v) < count for v in self.ticks.values()):
             raise ValueError("Missing channel times")
-        return {ch: (np.asarray(v[:count]) / 1e6).tolist() for ch, v in self.ticks.items()}
+        return {ch: (np.asarray(v[:count]) * self.tick_us / 1e6).tolist() for ch, v in self.ticks.items()}
 
     def save(self, path, phase=None):
         import json
@@ -354,7 +355,7 @@ class BoardTime:
         p = self.parser
         stats = {}
         for ch, ticks in self.ticks.items():
-            dt = np.diff(ticks)
+            dt = np.diff(ticks) * self.tick_us
             stats[ch] = dict(zip(("min", "median", "p99", "max"), np.percentile(dt, [0, 50, 99, 100]).tolist())) if len(dt) else {}
         record = dict(protocol="PYDAQ3", board=p.board, session=p.session, channels=list(self.ticks),
                       unit="s", resolution_us=4, origin_us=p.origin, source="micros before analogRead",
@@ -364,11 +365,13 @@ class BoardTime:
                       complete=self.complete, regular=self.regular, confirmed=self.confirmed, valid=self.valid,
                       output_events_us=self.events, host_overruns=self.overruns)
         if hasattr(p, "baud"):
-            record.update(protocol="PYDAQ4", baud=p.baud, adc_profile=getattr(p, "profile", "legacy /64"))
+            record.update(protocol="PYDAQ4", baud=p.baud, adc_profile=getattr(p, "profile", "legacy /64"),
+                          clock_reference="host monotonic via timed echoes", tick_us=self.tick_us,
+                          programmed_ticks=self.period, programmed_us=self.period * self.tick_us if self.period else None)
         if getattr(p, "protocol", None) == "PYDAQ4":
             record.update(protocol=p.protocol, source="Timer1 ADC trigger, verified by block anchors",
-                          resolution_us=1, anchor_resolution_us=4, adc_profile=p.profile,
-                          channel_spacing_us=p.spacing, baud=p.baud, block_scans=p.scans,
+                          resolution_us=self.tick_us, anchor_resolution_us=4*self.tick_us, adc_profile=p.profile,
+                          channel_spacing_us=p.spacing * self.tick_us, baud=p.baud, block_scans=p.scans,
                           high_water_blocks=p.high_water)
         if hasattr(self, "host_events"):
             record.update(mode="Arduino periodic", output_source="confirmed by firmware",
