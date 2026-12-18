@@ -54,3 +54,23 @@ def test_speed_falls_back_and_checks_echo_crc(monkeypatch):
     assert calls.count((500000, b"!U")) == 2
     p.board = "LEONARDO"
     assert negotiate_link(port, p) is None
+
+
+def test_search_crosses_50khz_and_rechecks_recommendation():
+    from pydaq.utils.arduino_benchmark import qualify
+    seen = []
+
+    def trial(period, full):
+        seen.append((period, full))
+        return period >= 19
+
+    assert qualify(trial, 18, 500) == (19, 21)
+    assert seen.count((19, True)) == 3 and seen.count((21, True)) == 3
+    assert any(t == 18 for t, _ in seen)
+
+
+def test_search_rejects_intermittent_rate_and_cancellation():
+    from pydaq.utils.arduino_benchmark import qualify
+    assert qualify(lambda t, full: t > 20 or not full, 20, 50)[0] > 20
+    assert qualify(lambda *_: None, 20, 50) == (None, None)
+    assert qualify(lambda *_: False, 20, 50) == (None, None)

@@ -67,14 +67,41 @@ def report_text(result):
         "Acquisition (the board times the samples)",
         f"  {'Rate':<12}{'Received':<16}Result",
     ]
-    for check in stream.checks:
+    if result.profiles:
+        lines = lines[:-2]
+        lines.append("Continuous acquisition · measured per channel, three confirmations per finalist")
+        for profile in result.profiles:
+            precision = profile.name == "precision"
+            heading = "Maximum precision · ADC 125 kHz" if precision else "Maximum performance · ADC 1000 kHz"
+            transport = f"{profile.baud} baud" if profile.baud else "native USB CDC"
+            lines.append(f"  {heading} · {transport}")
+            if profile.peak_hz:
+                lines.append(f"    Fastest verified {format_rate(profile.peak_hz)} · recommended "
+                             f"{format_rate(profile.recommended_hz)} ({format_period(1 / profile.recommended_hz)})")
+                lines.append(f"    Aggregate {format_rate(profile.peak_hz * len(result.inputs))} · "
+                             "at least 10% extra period at the recommended setting")
+            else:
+                lines.append("    No repeatable rate established")
+            for c in profile.stream.checks:
+                if not c.ok:
+                    lines.append(f"    {format_rate(c.rate_hz)} failed: {_stream_failure(c)}")
+            if profile.peak_hz:
+                c = profile.stream.checks[-1]
+                lines.append(f"    Recommended trial: ADC {format_rate(c.measured_hz)}, host {format_rate(c.host_hz)}, "
+                             f"buffer peak {c.high_water} blocks")
+                lines.append(f"    Block clock error (µs) mean {c.mean_us:.2f}, p99 {c.p99_us:.2f}, max {c.max_us:.2f}")
+        lines += ["  Precision uses the ADC clock range for full resolution. Performance can reduce effective bits.",
+                  "  These tests measure timing. Accuracy and noise require a known external reference.",
+                  "  The acquisition card uses precision. Select performance explicitly for faster acquisition."]
+    for check in (() if result.profiles else stream.checks):
         verdict = "passed" if check.ok else f"failed: {_stream_failure(check)}"
         lines.append(f"  {format_rate(check.rate_hz):<12}{f'{check.received}/{check.expected}':<16}{verdict}")
         if check.p99_us is not None:
             lines.append(f"    ADC {format_rate(check.measured_hz)}, interval p99 {check.p99_us:g} µs, max {check.max_us:g} µs")
             if check.host_hz:
                 lines.append(f"    Host delivery {format_rate(check.host_hz)}")
-    lines.append(f"  Shortest Ts: {format_period(stream.ts)}" if stream.ts else "  Shortest Ts: not reached")
+    if not result.profiles:
+        lines.append(f"  Shortest Ts: {format_period(stream.ts)}" if stream.ts else "  Shortest Ts: not reached")
 
     rt = control.round_trip
     lines += [
@@ -88,6 +115,8 @@ def report_text(result):
         verdict = "passed" if check.ok else "failed"
         lines.append(f"  {format_period(check.ts):<12}{check.late:<8.1%}{format_period(check.jitter):<20}{verdict}")
     lines.append(f"  Shortest Ts: {format_period(control.ts)}" if control.ts else "  Shortest Ts: not reached")
+    if control.recommended_s:
+        lines.append(f"  Recommended control period: {format_period(control.recommended_s)} · zero missed deadlines")
     lines.append("  Measured without the real-time plot, which adds load. Near this Ts, leave some margin.")
     return "\n".join(lines)
 

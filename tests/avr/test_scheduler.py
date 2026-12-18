@@ -383,3 +383,54 @@ def test_compact_feedback_duty_bytes_are_not_serial_commands(firmware):
     assert clock.events[-1] == (3, 3056)
     port.write(b"0\n")
     assert firmware.pin(9) == 0 and firmware.linkSpeed() == 500000
+
+
+def test_both_adc_profiles_report_measured_rates_and_limits(firmware, monkeypatch):
+    from threading import Event
+    import time
+    from pydaq.utils.arduino_benchmark import acquisition
+    from pydaq.utils.arduino_protocol import verify_firmware_v2
+    port = ContinuousPort(firmware)
+    assert verify_firmware_v2(port)
+    elapsed = [0.]
+    def read(n):
+        if port.words and not port.rx:
+            elapsed[0] += port.words * port.dt * 1e-6
+        return ContinuousPort.read(port, n)
+    monkeypatch.setattr(port, "read", read)
+    monkeypatch.setattr(time, "perf_counter", lambda: elapsed[0])
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    profiles = acquisition(port, [0], Event(), lambda _: None, .03)
+    assert [p.name for p in profiles] == ["precision", "performance"]
+    assert profiles[1].peak_hz > 50000
+    assert all(0 < p.recommended_hz < p.peak_hz for p in profiles)
+    assert all(p.stream.checks[-1].ok for p in profiles)
+
+
+def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypatch):
+    from threading import Event
+    import time
+    from pydaq.utils.benchmark_boards import benchmark_arduino
+    from pydaq.guis.benchmarking_widget import report_text
+
+    class BenchPort(ContinuousPort):
+        def write(self, command, dt=0):
+            if command.startswith(b"!C"):
+                self.period = int(command[18:26], 16)
+            return super().write(command, dt)
+
+        def read(self, n):
+            if self.words and not self.rx:
+                time.sleep(self.words * self.dt / 1e6)
+            elif not self.rx and hasattr(self, "period"):
+                self.write(b"", self.period - 56)
+            return super().read(n)
+    port = BenchPort(firmware)
+    monkeypatch.setattr("serial.Serial", lambda *a, **k: port)
+    result = benchmark_arduino("native", 1, Event(), lambda _: None, .03, .02, .02)
+    report = report_text(result)
+    assert "Maximum precision" in report and "Maximum performance" in report
+    assert "125 kHz" in report and "1000 kHz" in report
+    assert "reference" in report and "PYDAQ4" in report
+    assert result.control.ts and result.control.recommended_s > result.control.ts
+    assert not port.is_open and firmware.pin(9) == 0

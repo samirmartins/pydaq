@@ -167,6 +167,8 @@ class ControlResult:
     checks: tuple  # PeriodCheck of each period tried, the last one decides
     latencies: np.ndarray  # round trip of each cycle, in seconds
 
+    recommended_s: float | None = None
+
     @property
     def ts(self):
         """Shortest period checked without late cycles, or None."""

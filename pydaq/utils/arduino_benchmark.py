@@ -1,0 +1,184 @@
+"""Bounded search over realizable timer slots, independent of board marketing rates."""
+
+from dataclasses import dataclass
+import math
+import time
+
+import numpy as np
+
+from .arduino_blocks import ADC_PROFILES, begin_blocks, conversion_floor, negotiate_link, read_blocks
+from .arduino_protocol import BAUD_RATE_V2, encode_stop, negotiate_timing
+from .benchmark_boards import StreamCheck, StreamResult
+
+
+def qualify(trial, floor, start):
+    """Bracket and bisect integer periods, then independently confirm peak and margin."""
+    def check(slot, full=False):
+        for _ in range(3 if full else 1):
+            passed = trial(slot, full)
+            if passed is None:
+                raise InterruptedError
+            if not passed:
+                return False
+        return True
+
+    try:
+        hi = max(start, floor)
+        while not check(hi):
+            hi *= 2
+            if hi > 10000:
+                return None, None
+        lo = floor - 1
+        while hi > floor:
+            faster = max(hi // 2, floor)
+            if not check(faster):
+                lo = faster
+                break
+            hi = faster
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if check(mid):
+                hi = mid
+            else:
+                lo = mid
+        while hi <= 10000:
+            safer = math.ceil(hi * 1.1)
+            if check(hi, True) and check(safer, True):
+                return hi, safer
+            hi = safer
+    except InterruptedError:
+        pass
+    return None, None
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str
+    baud: int | None
+    stream: StreamResult
+    recommended_hz: float | None
+
+    @property
+    def peak_hz(self):
+        return 1 / self.stream.ts if self.stream.ts else None
+
+
+def stop_trial(port):
+    port.write(encode_stop())
+    port.flush()
+    if port.baudrate != BAUD_RATE_V2:
+        port.baudrate = BAUD_RATE_V2
+    time.sleep(.03)
+    port.reset_input_buffer()
+
+
+def measure(port, parser, duration, stop):
+    rate = 1e6 / parser.period
+    expected = max(5 * parser.scans, math.ceil(duration * rate))
+    start = time.perf_counter()
+    arrivals = []
+    for _, _values in read_blocks(port, parser, stop.is_set):
+        now = time.perf_counter()
+        arrivals.append((now, parser.frames_received))
+        if parser.frames_received >= expected or now - start > duration * 2 + .3:
+            break
+    if stop.is_set():
+        return None
+    anchors = np.asarray(parser.anchors, dtype=np.int64)
+    if len(anchors) < 2:
+        return StreamCheck(rate, expected, parser.frames_received, error="Too few hardware anchors")
+    scans, ticks, queue = anchors.T
+    errors = np.abs(np.diff(ticks) - np.diff(scans) * parser.period)
+    adc = (scans[-1] - scans[0]) * 1e6 / (ticks[-1] - ticks[0])
+    host = parser.frames_received / max(1e-9, arrivals[-1][0] - start)
+    error = ""
+    if abs(adc / rate - 1) > .01:
+        error = "ADC rate outside 1% tolerance"
+    elif host < rate * .99:
+        error = "Host delivery below 99% of the requested rate"
+    elif errors.max() > 8:
+        error = "Trigger anchor jitter"
+    elif parser.high_water >= (15 if parser.board.startswith("MEGA") else 3):
+        error = "Ring saturated"
+    elif len(queue) >= 8 and np.mean(queue[-len(queue)//4:]) - np.mean(queue[:len(queue)//4]) > .5:
+        error = "Growing buffer backlog"
+    return StreamCheck(rate, expected, parser.frames_received, measured_hz=adc, host_hz=host,
+                       error=error, p99_us=float(np.percentile(errors, 99)), max_us=float(errors.max()),
+                       mean_us=float(errors.mean()), high_water=parser.high_water)
+
+
+def acquisition(port, channels, stop, log, duration):
+    profiles = []
+    width = len(channels)
+    for name, divider in ADC_PROFILES.items():
+        checks = []
+        baud = None
+
+        def trial(slot, full):
+            nonlocal baud
+            if stop.is_set():
+                return None
+            period = slot * width
+            log(f"Acquisition · {name} · {1e6/period:.1f} Hz" + (" · confirming" if full else ""))
+            try:
+                session = negotiate_timing(port, channels)
+                baud = negotiate_link(port, session)
+                parser = begin_blocks(port, session, channels, period, name, baud)
+                result = measure(port, parser, duration if full else min(.15, duration), stop)
+            except (RuntimeError, TimeoutError, ValueError) as exc:
+                result = StreamCheck(1e6 / period, 1, 0, error=str(exc))
+            finally:
+                stop_trial(port)
+            if result is None:
+                return None
+            checks.append(result)
+            return result.ok
+
+        peak, safe = qualify(trial, conversion_floor(divider), 500)
+        if stop.is_set():
+            return ()
+        stream = StreamResult(tuple(checks), peak * width / 1e6 if peak else None,
+                              "timed stream" if peak == conversion_floor(divider) else "verified rate")
+        profiles.append(Profile(name, baud, stream, 1e6 / (safe * width) if safe else None))
+    return tuple(profiles)
+
+
+def feedback(port, channels, pin, base, stop, log, duration):
+    """Test compact commands at real cycle deadlines, including the Python workload."""
+    from .benchmark import ControlResult, PeriodCheck
+    from .benchmark_boards import _scheduled_trial
+
+    checks = []
+
+    def trial(period, full):
+        if stop.is_set():
+            return None
+        log(f"Control · {period} µs" + (" · confirming" if full else ""))
+        ts = period / 1e6
+        jitter = 0.
+        cycles = 0
+        try:
+            _, times = _scheduled_trial(port, channels, pin, ts, duration if full else min(duration, .15), stop)
+            if stop.is_set():
+                return None
+            cycles = len(times)
+            errors = np.abs(np.diff(times) - ts)
+            jitter = float(np.percentile(errors, 99))
+            ok = errors.max() <= max(16e-6, ts * .1) and abs(np.mean(np.diff(times)) / ts - 1) <= .01
+        except (RuntimeError, TimeoutError, ValueError):
+            ok = False
+        finally:
+            stop_trial(port)
+        checks.append(PeriodCheck(ts, cycles, 0. if ok else 1., jitter))
+        return ok
+
+    # Search timer ticks, with a 4 µs resolution on the 16 MHz AVR.
+    peak, safe = qualify(lambda ticks, full: trial(ticks * 4, full), 25, 1250)
+    if stop.is_set():
+        return None
+    if peak:
+        # Preserve the existing ControlResult contract: the final check sets Ts.
+        checks.append(next(c for c in reversed(checks) if c.ok and c.ts == peak * 4 / 1e6))
+    elif checks and checks[-1].ok:
+        checks.append(PeriodCheck(checks[-1].ts, 0, 1., 0.))
+    return ControlResult(base.round_trip, tuple(checks), base.latencies, safe * 4 / 1e6 if safe else None)
