@@ -8,6 +8,7 @@ from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.nidaq_engine import SingleSampleIO
+from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.timing import precise_sleep_until
 
 import warnings
@@ -169,7 +170,8 @@ class LQRControl(Base):
             self.timing.overruns += 1
             warnings.warn("[PYDAQ] Host missed an LQR deadline. Check the measured cycle intervals.")
         else:
-            warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+            self.ni_timing.host_overruns += 1
+            warnings.warn("[PYDAQ] Host missed an LQR deadline. Check the measured cycle intervals.")
 
     def _lqr_control_worker_arduino(self, buffer, stop_event):
         n_ai = len(self.channels)
@@ -312,6 +314,7 @@ class LQRControl(Base):
 
         self._check_path()
         self.timing = None
+        self.ni_timing = None
         self._calculate_lqr_gain()
         self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
 
@@ -383,6 +386,9 @@ class LQRControl(Base):
                 self.timing.save(self.path)
                 if len(self.channels) > 1:
                     self._save_data(self.timing.columns(len(self.time_var)), "states_time.dat")
+            if self.ni_timing:
+                self.ni_timing.save(self.path, self.time_var, self.cycles)
+                self._save_data(self.control_times, "control_time.dat")
             self._save_data(self.state_h, "states.dat")
             if save_error:
                 self._save_data(self.error_h, "error.dat")
@@ -441,6 +447,9 @@ class LQRControl(Base):
             task_ai.ai_channels.add_ai_voltage_chan(ai_str, terminal_config=self.terminal)
             task_ao.ao_channels.add_ao_voltage_chan(ao_str, min_val=0, max_val=5)
             n_ai = len(self.channels)
+            self.ni_timing = NITiming(self.device, self.ts, self.channels)
+            self.ni_timing.output_source = "host write completion"
+            self.control_times = []
             io = SingleSampleIO(task_ai, n_ai, task_ao, n_ao)
 
             C_mat = np.array(self.C) if self.C is not None else np.eye(n_ai)
@@ -486,7 +495,8 @@ class LQRControl(Base):
                 u_out = [np.clip(float(u.flat[i]), 0, 5) for i in range(n_ao)]
                 io.write(u_out)
 
-                time_now = time.perf_counter() - st_worker
+                time_now = io.read_time
+                self.control_times.append(io.write_time)
                 
                 # Package data
                 sample = {}
@@ -502,6 +512,8 @@ class LQRControl(Base):
                 num_cycles_performed += 1
                 self._wait_for_next_cycle(st_worker, k, stop_event)
         except Exception as err:
+            if self.ni_timing:
+                self.ni_timing.error = str(err)
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task_ao is not None:

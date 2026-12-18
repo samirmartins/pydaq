@@ -715,6 +715,7 @@ class DataDrivenControl(Base):
             return (0.0, 0.0, self.setpoint, 0.0)
 
         self.feedback_value = float(self._io.read()[0])
+        self.measurement_time = self._io.read_time
 
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)
 
@@ -729,6 +730,7 @@ class DataDrivenControl(Base):
             self.control = 5
 
         self._io.write(self.control)
+        self.control_time = self._io.write_time
 
         return (
             self.feedback_calibrated,

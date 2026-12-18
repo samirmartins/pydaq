@@ -4,6 +4,7 @@ import time
 import threading
 from pydaq.utils.base import get_default_desktop_path, Base
 from pydaq.utils.streaming import GrowableChannelBuffer, StopEvent
+from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.timing import precise_sleep_until
 from PySide6.QtWidgets import QDialog, QSizePolicy
 from PySide6.QtGui import *
@@ -52,6 +53,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.k = 0
         self.buffer = GrowableChannelBuffer(["output", "error", "setpoint", "control"])
         self.elapsed_time = 0.0
+        self.ni_timing = None
         self._stop_event = StopEvent()
         
         self._last_drawn_version = 0
@@ -95,6 +97,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         if self.paused:
             if getattr(self.pid, "timing", None):
                 self.pid.timing.parser.pauses += 1
+            if self.ni_timing:
+                self.ni_timing.pauses += 1
             self.plot_running = False
             self.control_running = False
             self._stop_event.set()
@@ -136,6 +140,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self._save_data(time_var, "time.dat") # Saving time_var and data
             if getattr(self.pid, "timing", None):
                 self.pid.timing.save(self.path)
+            elif self.ni_timing:
+                self._save_data(self.control_times, "control_time.dat")
+                self.ni_timing.save(self.path, time_var)
             elif self.simulate:
                 self._save_simulation_clock()
             self._save_data(data["output"], "output.dat")
@@ -280,6 +287,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
     def start_control(self):
         try:
             self.buffer.clear()
+            self.ni_timing = None
+            self.control_times = []
 
             self.pid = PIDControl(
                 self.kp, self.ki, self.kd, self.setpoint,
@@ -328,9 +337,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
                 time_now = (time.perf_counter() - self.t0) + self.elapsed_time
 
-                if not self.simulate and self.board == "arduino":
+                if not self.simulate:
                     time_now = self.pid.measurement_time
                 if time_now is not None:
+                    if self.ni_timing:
+                        self.control_times.append(self.pid.control_time)
                     self.buffer.append_sample(
                         time_now, {"output": outputs, "error": errors, "setpoint": setpoints, "control": controls}
                     )
@@ -341,6 +352,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 else:
                     if getattr(self.pid, "timing", None):
                         self.pid.timing.overruns += 1
+                    if self.ni_timing:
+                        self.ni_timing.host_overruns += 1
                     warnings.warn(
                         "[PYDAQ] Control cycle exceeded the requested period."
                     )
@@ -348,6 +361,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 self.k += 1
 
         except Exception as e:
+            if self.ni_timing:
+                self.ni_timing.error = str(e)
             self.control_failed.emit(str(e))
 
         finally:
@@ -387,7 +402,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.pid.ao_channels = self.ao_channels
             self.pid.channels = self.channels
             self.pid.terminal = self.pid.term_map[self.terminal]
-            return self.pid.pid_control_nidaq() # Shows its own message if the driver is missing
+            if not self.pid.pid_control_nidaq():
+                return False
+            self.ni_timing = NITiming(self.device, self.period, self.channels[:1])
+            self.ni_timing.output_source = "host write completion"
+            return True
 
 # Changing the text of the pid parameters inputs
     def set_text(self):

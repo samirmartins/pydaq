@@ -231,3 +231,18 @@ def test_lqr_tracks_confirmed_outputs_separately(lqr, tmp_path):
     assert meta["commands_sent"] == 51
     assert meta["commands_confirmed"] == 50  # the final write has no next poll
     assert meta["round_trip_us"]["p99"] >= 0
+
+
+def test_ni_lqr_uses_read_completion_before_slow_write(lqr, clock, monkeypatch, load):
+    import fakes
+
+    write = fakes.FakeWriter.write_one_sample
+
+    def delayed(*args):
+        clock.now += .025
+        return write(*args)
+
+    monkeypatch.setattr(fakes.FakeWriter, "write_one_sample", delayed)
+    run(lqr("nidaq"), "nidaq")
+    np.testing.assert_allclose(load("time.dat"), np.arange(51) * .1, atol=1e-10)
+    np.testing.assert_allclose(load("control_time.dat"), np.arange(51) * .1 + .025)

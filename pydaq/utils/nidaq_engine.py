@@ -6,6 +6,7 @@ remains lightweight and importable in headless environments.
 
 from __future__ import annotations
 
+import time
 import warnings
 
 import numpy as np
@@ -126,12 +127,15 @@ class SingleSampleIO:
             self._writer = stream_writers.AnalogMultiChannelWriter(task_ao.out_stream)
             self._outputs = np.zeros(n_ao, dtype=np.float64)
             task_ao.start()
+        self.origin = time.perf_counter()
 
     def read(self) -> np.ndarray:
         """Return one sample per channel. The next reading overwrites the same array."""
         self._reader.read_one_sample(self._inputs)
+        self.read_time = time.perf_counter() - self.origin
         return self._inputs
 
     def write(self, values) -> None:
         self._outputs[:] = values
         self._writer.write_one_sample(self._outputs)
+        self.write_time = time.perf_counter() - self.origin
