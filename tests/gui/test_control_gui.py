@@ -550,3 +550,28 @@ def test_pid_dialog_plots_the_control_action_and_flags_saturation(qtbot):
     dialog.buffer.append_sample(0.3, {"output": 0.0, "error": 1.0, "setpoint": 1.0, "control": 9.0})
     dialog._update_plot_gui_safe()
     assert dialog.saturation.isHidden()
+
+
+def test_pid_saturation_is_below_apply_and_preserves_plot_width(qtbot):
+    from PySide6.QtCore import QPoint
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    dialog.show()
+    dialog._show_saturation(np.array([2.5]))
+    qtbot.waitUntil(dialog.plot_widget.isVisible)
+    qtbot.wait(1)
+    simulation_width = dialog.plot_widget.width()
+    assert simulation_width >= dialog.width() * 0.54
+
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
+    for control in (np.array([2.5]), np.array([5.0])):
+        dialog._show_saturation(control)
+        qtbot.wait(1)
+        plot_right = dialog.plot_widget.mapTo(dialog, QPoint(dialog.plot_widget.width(), 0)).x()
+        label_origin = dialog.saturation.mapTo(dialog, QPoint())
+        button_bottom = dialog.pushButton_apply.mapTo(dialog, QPoint(0, dialog.pushButton_apply.height())).y()
+        assert label_origin.y() >= button_bottom
+        assert label_origin.x() >= plot_right
+        assert dialog.plot_widget.width() == simulation_width
