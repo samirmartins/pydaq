@@ -84,15 +84,15 @@ print(f"First 10 values of time (Channel A0): \n {g.time_var['A0'][0:10]}")
 print(f"\nFirst 10 values of data (Channel A0): \n {g.data['A0'][0:10]}")
 ```
 
-If you choose to plot you can see acquired data on screen, as shown below:
+If you choose to plot you can see acquired data on screen, as shown below. In this recording, from the PYDAQ test bench, `A0` reads an RC circuit (`D9` → 2 kΩ → `A0`, 22 µF to ground) while a separate script varied the PWM duty cycle on `D9` as a 10-second sine, and `A1` reads a 3.3 V supply. The sample period was 0.3 s for 30 s.
 
-![Acquired data arduino](img/acquired_data_arduino.png)
+![Acquired data arduino: A0 follows a sine between 0.5 V and 4.5 V, A1 stays at 3.3 V](img/acquired_data_arduino_rc.png)
 
 The toolbar above every plot resets the view, shows a crosshair with the coordinates under the cursor and saves the plot as PNG. During a real-time plot, **Full**, **Last 10 s** and **Last 30 s** choose how much of the session stays in view, and the status bar shows the samples received, the measured sample period and the gaps between them.
 
 Data will also be saved as depicted below:
 
-![Data](img/data_arduino.png)
+![Data: first rows of time.dat and data.dat from the same recording](img/data_arduino_rc.png)
 
 The following recording shows the experiment:
 
