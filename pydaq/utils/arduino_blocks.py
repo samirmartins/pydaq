@@ -138,6 +138,16 @@ def conversion_floor(divider):
     return ((27 << (divider - 4)) + 1) // 2 + 3
 
 
+def scan_period(period, width):
+    """Round up to whole trigger slots within the scan tolerance."""
+    actual = ((period + width - 1) // width) * width
+    if actual > 65535 or actual // width > 32768:
+        return None
+    if (actual - period) * 100 > period:
+        raise ValueError(f"Choose a multiple of {width} µs, for example {actual} µs.")
+    return actual
+
+
 def block_count(board, width, period):
     capacity = 96 if board in ("MEGA2560", "MEGA1280") else 48
     return max(1, min(capacity // width, 10000 // period))

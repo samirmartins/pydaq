@@ -881,11 +881,16 @@ class Workbench(C.QObject):
         if period and period.value() <= 0:
             error = "Sample period must be greater than 0 s."
         if not error and hasattr(f, "adc_profile"):
-            from pydaq.utils.arduino_blocks import ADC_PROFILES, conversion_floor
+            from pydaq.utils.arduino_blocks import ADC_PROFILES, conversion_floor, scan_period
             profile = f.adc_profile.currentData()
             minimum = conversion_floor(ADC_PROFILES[profile]) * len(f.get_selected_channels())
             if round(period.value() * 1e6) < minimum:
                 error = f"Choose at least {minimum} µs for the {profile} profile."
+            elif minimum:
+                try:
+                    scan_period(round(period.value() * 1e6), len(f.get_selected_channels()))
+                except ValueError as exc:
+                    error = str(exc)
         if not self.family.isEnabled():
             return
         self.actions.setEnabled(not error)
@@ -951,6 +956,11 @@ class Workbench(C.QObject):
         if hasattr(f, "sesh_dur_in"):
             lines.append(f"Duration   {f.sesh_dur_in.value():g} s")
         if self.op.key == "get":
+            if not error and hasattr(f, "adc_profile") and f.get_selected_channels():
+                requested = round(period.value() * 1e6)
+                actual = scan_period(requested, len(f.get_selected_channels()))
+                if actual and actual != requested:
+                    lines.append(f"PYDAQ4 scan period   {actual} µs")
             if hasattr(f, "adc_profile") and f.adc_profile.currentData() == "performance":
                 lines.append("Faster ADC clock may reduce effective resolution.")
             lines.append("Filter   " + (filter_description(getattr(f, "filter_settings", None))
