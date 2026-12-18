@@ -122,7 +122,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             error_w = Error_window()
             # Dynamic GUI Message routing based on the error type
             if "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload PYDAQ3.")
+                error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware.")
             else:
                 error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channel, and path are properly defined.", e))
             error_w.exec()

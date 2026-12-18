@@ -460,7 +460,7 @@ def test_old_firmware_blocks_pid_before_opening_dialog(pid, arduino, errors):
     arduino.timing_supported = False
     widget = pid("arduino")
     widget.pushButton_start.clicked.emit()
-    assert not widget.opened and "PYDAQ3" in errors[0] and not arduino.is_open
+    assert not widget.opened and "upload the firmware" in errors[0] and not arduino.is_open
     assert not any(m.startswith("P:") for m in arduino.sent)
 
 
