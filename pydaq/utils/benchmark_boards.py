@@ -22,6 +22,7 @@ from pydaq.utils.base import FIRMWARE_MISSING, System, is_nidaq_available, nidaq
 from pydaq.utils.benchmark import (
     ControlLoad,
     ControlResult,
+    PeriodCheck,
     benchmark_control,
     keeps_rate,
     measured_rate,
@@ -79,6 +80,88 @@ class BenchmarkResult:
     output: str | None
     stream: StreamResult
     control: ControlResult
+    timing: str = "Host paced"
+
+
+def verify_feedback(base, trial, stop_event):
+    """Validate the host candidate in two independent runs with real feedback pacing."""
+    ts = base.ts
+    if not ts:
+        return base, "Host limit not reached"
+    checks = []
+    mode = "Clock check failed"
+    for _ in range(8):
+        cycles = 0
+        jitter = 0.
+        try:
+            for repeat in range(2):
+                if stop_event.is_set():
+                    return None, mode
+                mode, times = trial(ts)
+                if stop_event.is_set():
+                    return None, mode
+                if len(times) < 2:
+                    raise RuntimeError("Incomplete timing check")
+                cycles += len(times)
+                jitter = max(jitter, float(np.percentile(abs(np.diff(times) - ts), 99)))
+                if jitter > max(16e-6, ts * .1):
+                    raise RuntimeError("Irregular clock")
+        except (DaqError, RuntimeError, TimeoutError, ValueError):
+            checks.append(PeriodCheck(ts, cycles, 1., jitter))
+            if ts >= .1:
+                break
+            ts = nice_period(ts * 1.01)
+        else:
+            checks.append(PeriodCheck(ts, cycles, 0., jitter))
+            break
+    return ControlResult(base.round_trip, tuple(checks), base.latencies), mode
+
+
+def _scheduled_trial(ser, channels, pin, ts, duration, stop):
+    from .arduino_schedule import enable, actuate
+    from .streaming import BoardTime
+    ser.reset_input_buffer()
+    parser = negotiate_timing(ser, channels)
+    clock = BoardTime(parser, channels, ts)
+    enable(ser, clock)
+    if not hasattr(parser, "schedule"):
+        raise BenchmarkError("Firmware scheduling unavailable")
+    load = ControlLoad(len(channels))
+    times = []
+    try:
+        for _ in range(max(10, round(duration / ts))):
+            if stop.is_set():
+                break
+            _, frames = poll(ser, parser, encode_poll(channels))
+            times.append(clock.extend(frames)[0])
+            load([frames[0].values[ch] for ch in channels])
+            actuate(ser, clock, f"W:{pin}:0\n")
+    finally:
+        ser.write(encode_stop())
+    return "Arduino periodic ADC + confirmed PWM", times
+
+
+def _ni_trial(names, output, ts, duration, stop):
+    from .nidaq_timing import NITiming
+    clock = NITiming(names[0].split("/")[0], ts, names)
+    with nidaqmx.Task() as ai, nidaqmx.Task() as ao:
+        ai.ai_channels.add_ai_voltage_chan(",".join(names))
+        ao.ao_channels.add_ao_voltage_chan(output, min_val=0., max_val=5.)
+        io = SingleSampleIO(ai, len(names), ao, clock=clock)
+        if not io.hardware:
+            raise RuntimeError(clock.fallback)
+        load = ControlLoad(len(names))
+        times = []
+        try:
+            for _ in range(max(10, round(duration / ts))):
+                if stop.is_set():
+                    break
+                io.write(load(io.read()))
+                times.append(io.read_time)
+        finally:
+            if clock.strategy == "A":
+                io.pause()
+    return f"{clock.strategy} — {clock.source}, {clock.output_source}", times
 
 
 def _stream_ladder(check, periods, stop_event, log, first_limit):
@@ -193,7 +276,16 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
         control = benchmark_control(_arduino_cycle(ser, channels, pin), stop_event, probe_s, check_s)
         if control is None:
             return None
+        from .arduino_schedule import supported
+        mode = "Host paced"
+        if supported(ser):
+            log("Checking scheduled Arduino feedback...")
+            control, mode = verify_feedback(
+                control, lambda t: _scheduled_trial(ser, channels, pin, t, check_s, stop_event), stop_event)
+            if control is None:
+                return None
         return BenchmarkResult(
+            timing=mode,
             board=f"Arduino on {port}",
             inputs=tuple(f"A{ch}" for ch in channels),
             output=f"D{pin}",
@@ -319,7 +411,20 @@ def benchmark_nidaq(channel, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.
     control = _nidaq_control(names, output, stop_event, probe_s, check_s)
     if control is None:
         return None
+    mode = "Host paced"
+    if output and getattr(device, "ai_samp_modes", None):
+        log("Checking clocked NI feedback...")
+        checked, label = verify_feedback(
+            control, lambda t: _ni_trial(names, output, t, check_s, stop_event), stop_event)
+        if checked is None:
+            return None
+        if checked.ts:
+            control, mode = checked, label
+        else:
+            mode = "Host probe only, clock check failed"
+            control = checked
     return BenchmarkResult(
+        timing=mode,
         board=f"{device.product_type} ({device_name})" + (" [simulated]" if device.is_simulated else ""),
         inputs=tuple(names),
         output=output,

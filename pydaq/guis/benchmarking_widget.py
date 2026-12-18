@@ -79,10 +79,10 @@ def report_text(result):
     rt = control.round_trip
     lines += [
         "",
-        "Control (this computer times every cycle)",
+        f"Control ({result.timing})",
         f"  Round trip: median {format_period(rt.median)}, 99% under {format_period(rt.p99)}, "
         f"slowest {format_period(rt.worst)}, {rt.cycles} cycles",
-        f"  {'Ts':<12}{'Late':<8}{'Start delay (99%)':<20}Result",
+        f"  {'Ts':<12}{'Late':<8}{'Jitter (99%)':<20}Result",
     ]
     for check in control.checks:
         verdict = "passed" if check.ok else "failed"
@@ -268,7 +268,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
             self.status.setText("Benchmark cancelled.")
         else:
             self._show_result(result)
-            self.status.setText("Done.")
+            self.status.setText(f"{result.board} • {result.timing}")
 
     def _show_result(self, result):
         """Fill the cards, the histogram and the report, or clear them when ``result`` is None."""
