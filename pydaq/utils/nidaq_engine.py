@@ -179,6 +179,7 @@ class SingleSampleIO:
         origin = getattr(self, "origin", None)
         previous_events, clock.host_events = clock.host_events, []
         clock.strategy = "A"
+        self._regen_disabled = False
         try:
             rate = 1 / clock.requested_s
             mode = AcquisitionType.HW_TIMED_SINGLE_POINT
@@ -186,6 +187,7 @@ class SingleSampleIO:
             self.ao.timing.cfg_samp_clk_timing(rate, source=f"/{clock.device}/ai/SampleClock",
                                               active_edge=Edge.FALLING, sample_mode=mode)
             self.ao.out_stream.regen_mode = RegenerationMode.DONT_ALLOW_REGENERATION
+            self._regen_disabled = True
             self.period = 1 / clock.start_clock(self.ai)
             self.hardware = True
             self.origin = time.perf_counter()
@@ -217,7 +219,9 @@ class SingleSampleIO:
         self.ao.stop()
         self.ai.timing.samp_timing_type = SampleTimingType.ON_DEMAND
         self.ao.timing.samp_timing_type = SampleTimingType.ON_DEMAND
-        del self.ao.out_stream.regen_mode
+        if self._regen_disabled:
+            del self.ao.out_stream.regen_mode
+            self._regen_disabled = False
         self.ao.start()
         self._writer.write_one_sample(np.zeros_like(self._outputs))
 
