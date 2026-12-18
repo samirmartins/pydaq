@@ -26,7 +26,7 @@ In **Data Acquisition**, set **Digital filter** to **Configure…** to open the 
 
 - **Filter**: Select the type of filter to use — FIR or IIR.
 
-- **Plot frequency response**: Choose whether to display the filter's frequency response after data acquisition.
+- **Plot frequency response**: Choose whether to display the filter's frequency response after data acquisition. One window shows the spectrum of every channel before and after filtering and the theoretical response |H(f)| of the designed filter. **dB** switches all three plots between linear and decibel scales. FIR spectra are in percent of each channel's peak.
 
 - **Filter design**: Select the design method for the filter.
 
