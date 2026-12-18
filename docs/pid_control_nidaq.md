@@ -6,9 +6,7 @@ description: Set up a simulated or physical PID control experiment with NI-DAQ, 
 
 # PID Control with NI-DAQ
 
-**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
-
-**NOTE**: Before working with PYDAQ, the device driver should be installed and working correctly as a DAQ (Data Acquisition) device.
+**Before you start:** [Install NI-DAQmx and configure the device](getting_started/nidaq.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
 
 ## Controlling using Graphical User Interface (GUI)
 
@@ -110,21 +108,18 @@ This method sets the initial tuning for your controller and defines how data is 
 #### `exec()`
 Opens the control interface and starts the Qt event loop. This blocks the script until the window is closed by the user.
 
-### Summary of Execution
-* **`check_board`**: Selects NI-DAQ as the control device and configures the device name, channels, and terminal settings.
-* **`set_parameters`**: Sets gains, setpoint, sampling period, and save path.
-* **`exec()`**: Opens the real-time control interface.
+<span id="summary-of-execution"></span>
 
 ## Expected results
 
 Observe the reference, measured output, tracking error and control action. Verify stability and saturation in simulation before operating a physical system.
+
+## Recording times
+
+`time.dat` records scan times or host reads in seconds, including pauses. `control_time.dat` records the associated output observation. Check the [feedback mode](get_data_nidaq.md#feedback-clocks) before interpreting latency. Check `pauses` and `host_overruns` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
 
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
-
-## Recording times
-
-`time.dat` records scan times or host reads in seconds, including pauses. `control_time.dat` records the associated output observation. Check the [feedback mode](get_data_nidaq.md#feedback-clocks) before interpreting latency. Check `pauses` and `host_overruns` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

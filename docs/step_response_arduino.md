@@ -6,15 +6,11 @@ description: Run an Arduino step-response experiment, inspect the measured outpu
 
 # Step Response with Arduino boards
 
-**Before you start:** [Configure Arduino](getting_started/arduino.md). Physical acquisition or output requires a connected device.
+**Before you start:** [Configure Arduino and upload the firmware](getting_started/arduino.md). Physical acquisition or output requires a connected device.
 
-**NOTE 1**: before using PYDAQ with an Arduino board, make sure the board is recognized by your operating system as a USB/serial device. If the COM port does not appear in PYDAQ, install the required USB driver for your board, such as the Arduino IDE drivers or the CH340/CH341 driver for compatible boards, and reconnect the device.
+**Note:** the firmware reads up to 6 inputs at once (`A0` to the last input of the board, `A15` on a Mega) and drives `D2` to the last pin. `D0` and `D1` stay reserved for the USB serial link.
 
-**NOTE 2**: to acquire/send data with an Arduino board, the unified firmware provided here (located
-at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. Starting from v0.0.7, this single firmware supports multi-channel acquisition (up to 6 inputs at once, from `A0` to the last input of the board, `A15` on a Mega) and output (`D2` to the last pin of the board, with UART pins `D0` and `D1` protected) simultaneously via serial communication. There is no need to modify the `.ino` code to change ports; channel selection is handled entirely within your Python script or GUI.
-
-**NOTE 3**: since digital output ports are used, the output will be
-0V for step minimum and 5V for step maximum.
+**Note:** the step levels are applied as PWM, so any value between 0 V and 5 V can be used. An RC filter on the output turns the PWM into a steady voltage.
 
 ## Step Response using Graphical User Interface (GUI)
 
@@ -36,11 +32,11 @@ Select **Step Response** in the left rail, choose **Arduino** in the device fami
 
 A preview below the form draws the requested 0 to 5 V step. Select **Step Response** in the footer to start; it stays disabled while the step time is not shorter than the session duration.
 
-**NOTE 4:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if **Estimate PID parameters** is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
+**Note:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if **Estimate PID parameters** is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
 
 ## Step Response using command line
 
-It will be presented how to use StepResponse (and step_response_arduino) to
+Use StepResponse (method `step_response_arduino`) to
 perform a step response experiment using an Arduino board.
 
 First, import the library and define the parameters:
@@ -89,6 +85,8 @@ The following recording shows the experiment:
 ## Expected results
 
 The input step and measured output are plotted against time. Inspect the transient, final value and sampling interval before estimating controller parameters.
+
+**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): the rising step gave τ = 46.6 ms and the falling step 46.3 ms.
 
 The first saved output can occur after zero. Use `input_time.dat` for the actual step instant. Automatic tuning requires a confirmed transition and regular measurements.
 

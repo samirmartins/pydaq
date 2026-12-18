@@ -6,15 +6,13 @@ description: Configure discrete state-space and cost matrices for simulated or h
 
 # LQR Control with NI-DAQ boards
 
-**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
+**Before you start:** [Install NI-DAQmx and configure the device](getting_started/nidaq.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
 
-**NOTE 1**: before working with PYDAQ, device driver should be installed and working correctly as a DAQ (Data Acquisition) device.
+**Note:** LQR (Linear Quadratic Regulator) control requires defining the state-space matrices (A, B, C, D) of your system, as well as the weight matrices (Q and R) to calculate the optimal gain matrix K. Analog output ranges should be configured according to your system hardware limits.
 
-**NOTE 2**: LQR (Linear Quadratic Regulator) control requires defining the state-space matrices (A, B, C, D) of your system, as well as the weight matrices (Q and R) to calculate the optimal gain matrix K. Analog output ranges should be configured according to your system hardware limits.
+**Note:** The matrices provided to the PYDAQ interface or script MUST be in their **discrete-time** form (A_d, B_d, C_d, D_d). The library assumes that the user has already discretized the continuous system model using a method of their choice (e.g., Euler or Zero-Order Hold) according to the defined sample period (`ts`).
 
-**NOTE 3**: The matrices provided to the PYDAQ interface or script MUST be in their **discrete-time** form (A_d, B_d, C_d, D_d). The library assumes that the user has already discretized the continuous system model using a method of their choice (e.g., Euler or Zero-Order Hold) according to the defined sample period (`ts`).
-
-**NOTE 4**: The PYDAQ LQR interface allows users to define state references (x_{ref}) and equilibrium inputs (u_{eq}) for setpoint tracking through a dedicated widget. Within this interface, users can choose whether the reference will be a fixed point or a dynamic trajectory using a tabbed menu. The first tab allows manual data entry into tables, which applies a fixed reference throughout the acquisition. Alternatively, the second tab allows users to load `.dat` or `.txt` files. When using files, the system's logic automatically determines the mode: a file with a single row of data is treated as a fixed reference, while a file with multiple rows is processed step-by-step as a time-varying trajectory. For a formatting example, check the `trajectory_test.txt` file located in the `examples/` folder on our GitHub repository.
+**Note:** the reference tab sets the state reference x_{ref} and the equilibrium input u_{eq}. Type a fixed reference in the table, or load a `.dat` or `.txt` file: one row is a fixed reference, several rows are a trajectory applied one row per sample. See [`examples/data/trajectory_test.txt`](https://github.com/samirmartins/pydaq/blob/main/examples/data/trajectory_test.txt) for the format.
 
 Regardless of whether a fixed setpoint or a dynamic trajectory is selected, the regulator actively computes the following state-space control equations at each sampling period:
 
@@ -50,7 +48,7 @@ The footer button reads **Start hardware** or **Start simulation**.
 
 ## LQR Control using command line
 
-It will be presented how to use LQRControl (and lqr_control_nidaq) to perform an optimal closed-loop control experiment using an NI-DAQ board.
+Use LQRControl (method `lqr_control_nidaq`) to perform an optimal closed-loop control experiment using an NI-DAQ board.
 
 Firstly, import the library and define the parameters:
 
@@ -101,12 +99,12 @@ If you choose to plot, you can see the system states and the control effort sent
 
 Inspect the state trajectories and control effort. Validate dimensions, discrete-time matrices, weighting matrices, and any actuator bounds before using hardware.
 
+## Recording times
+
+`time.dat` records the state scan. `states_time.dat` gives individual conversion times when available. `control_time.dat` records the output observation. The [feedback mode](get_data_nidaq.md#feedback-clocks) determines the time source. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
-
-## Recording times
-
-`time.dat` records the state scan. `states_time.dat` gives individual conversion times when available. `control_time.dat` records the output observation. The [feedback mode](get_data_nidaq.md#feedback-clocks) determines the time source. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

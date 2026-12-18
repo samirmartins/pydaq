@@ -6,10 +6,7 @@ description: Select NI-DAQ input channels and terminal configuration to acquire,
 
 # Data Acquisition with NI-DAQ Boards
 
-**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
-
-**NOTE**: before working with PYDAQ, device driver should be installed and working correctly as a DAQ (Data Acquisition)
-device
+**Before you start:** [Install NI-DAQmx and configure the device](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
 
 ## Data Acquisition using Graphical User Interface (GUI)
 
@@ -33,7 +30,7 @@ The panel on the right summarizes the session. **Start acquisition** in the foot
 
 ## Data Acquisition using command line
 
-It will be presented how to use GetData (and get_data_nidaq) to acquire signal using an NI-DAQ board.
+Use GetData (method `get_data_nidaq`) to acquire signal using an NI-DAQ board.
 
 Firstly, import the library and define the parameters:
 
@@ -67,7 +64,7 @@ g = GetData(device=device_name,
 g.get_data_nidaq()
 ```
 
-**NOTE**: Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
+**Note:** Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
 
 ## Presenting the acquired data
 
@@ -95,12 +92,6 @@ The following recording shows the experiment:
 ## Expected results
 
 The selected input channels contain time-stamped measurements. Check the voltage units, sampling period and recorded file when saving is enabled.
-
-## Next steps
-
-- [Browse experiment examples](jupyter_notebooks.md)
-- [Troubleshoot errors](error_dictionary.md)
-- [View core API reference](reference/index.md)
 
 ## Reading NI timestamps
 
@@ -130,3 +121,9 @@ A and B use scan positions and the effective rate. The first scan is zero for fe
 For A and B, control times estimate the instant of the host observation relative to each received scan. They add the elapsed host time from scan receipt to generation confirmation (A) or write completion (B) to the reconstructed scan time. This excludes unknown input transport delay. The first excitation write uses elapsed host time from phase start. These observations cannot establish physical switching time. `host_fields` labels the independent monotonic `host_events` records. Use differences within one clock domain. The phase of an electrical edge requires a separate measurement.
 
 The simulator exercises configuration and file alignment. Physical latency, oscillator error and analog settling require measurements on the target device.
+
+## Next steps
+
+- [Browse experiment examples](jupyter_notebooks.md)
+- [Troubleshoot errors](error_dictionary.md)
+- [View core API reference](reference/index.md)

@@ -4,7 +4,7 @@ description: Find the meaning of PYDAQ configuration, hardware, matrix and file 
   with practical troubleshooting steps.
 ---
 
-# ERROR DICTIONARY
+# Error Dictionary
 
 Quick reference for common PYDAQ errors and how to fix them.
 
