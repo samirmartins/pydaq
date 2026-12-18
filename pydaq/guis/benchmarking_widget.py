@@ -87,16 +87,20 @@ def report_text(result):
             if profile.peak_hz:
                 if profile.stream.limit == "highest tested":
                     lines.append("    Reached the shortest candidate period. Hardware maximum unknown.")
-                lines.append(f"    Fastest verified {format_rate(profile.peak_hz)} · short-test recommendation "
-                             f"{format_rate(profile.recommended_hz)} ({format_period(1 / profile.recommended_hz)})")
-                lines.append(f"    Aggregate {format_rate(profile.peak_hz * len(result.inputs))} · "
-                             "at least 10% extra period at the recommended setting")
+                if profile.recommended_hz:
+                    lines.append(f"    Fastest verified {format_rate(profile.peak_hz)} · short-test recommendation "
+                                 f"{format_rate(profile.recommended_hz)} ({format_period(1 / profile.recommended_hz)})")
+                    lines.append(f"    Aggregate {format_rate(profile.peak_hz * len(result.inputs))} · "
+                                 "at least 10% extra period at the recommended setting")
+                else:
+                    lines.append(f"    Fastest verified {format_rate(profile.peak_hz)} · "
+                                 "Margin unconfirmed. No recommended acquisition period.")
             else:
                 lines.append("    No repeatable rate established")
             for c in profile.stream.checks:
                 if not c.ok:
                     lines.append(f"    {format_rate(c.rate_hz)} failed: {_stream_failure(c)}")
-            if profile.peak_hz:
+            if profile.recommended_hz:
                 c = profile.stream.checks[-1]
                 lines.append(f"    Recommended trial: ADC {format_rate(c.measured_hz)}, host {format_rate(c.host_hz)}, "
                              f"buffer peak {c.high_water} blocks")
@@ -351,6 +355,9 @@ class _BenchmarkWindow(QWidget, Ui_Form):
             rate = result.profiles[0].recommended_hz
             self.acquisition_card.show_answer(
                 f"Ts ≥ {format_period(1 / rate)}", f"{format_rate(rate)} · precision, short input test. See both profiles in details.", ok=True)
+        elif result.profiles and stream.ts:
+            self.acquisition_card.show_answer(
+                "Unconfirmed", f"{format_rate(1 / stream.ts)} peak · no verified margin", ok=False)
         elif stream.ts:
             self.acquisition_card.show_answer(
                 f"Ts ≥ {format_period(stream.ts)}", f"{format_rate(1 / stream.ts)}, {LIMITS[stream.limit]}", ok=True)
