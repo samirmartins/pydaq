@@ -251,7 +251,8 @@ class FirmwareCheckWorker(QThread):
         if ready:
             self.board = board
             self.ready = True
-            self.message = "Firmware verified. No upload needed."
+            self.message = ("PYDAQ4 firmware verified." if connection.pydaq4 else
+                            "PYDAQ3 firmware verified. Select Upload firmware to enable PYDAQ4 ADC profiles.")
 
 
 class FirmwareUploadWidget(QWidget, Ui_Firmware):
