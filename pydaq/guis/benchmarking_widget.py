@@ -75,7 +75,7 @@ def report_text(result):
             lines.append(f"ADC codes · 128 scans at {2000 / len(result.inputs):.1f} Hz per channel")
             lines.extend(f"  {row}" for row in result.comparison)
             lines.append("  Use a steady input away from the rails. Variation includes the input signal.")
-        lines.append("Continuous acquisition · measured per channel, three confirmations per finalist")
+        lines.append("Acquisition · continuous stream · measured per channel, three confirmations per finalist")
         for profile in result.profiles:
             precision = profile.name == "precision"
             heading = "Maximum precision · ADC 125 kHz" if precision else "Maximum performance · ADC 1000 kHz"
@@ -100,7 +100,10 @@ def report_text(result):
                 lines.append(f"    Block clock error (µs) mean {c.mean_us:.2f}, p99 {c.p99_us:.2f}, max {c.max_us:.2f}")
         lines += ["  Precision uses the ADC clock range for full resolution. Performance can reduce effective bits.",
                   "  These tests measure timing. Accuracy and noise require a known external reference.",
-                  "  The acquisition card uses precision. Select performance explicitly for faster acquisition."]
+                  "  The acquisition card uses precision. Select performance explicitly for faster acquisition.",
+                  "  Filters, output events and graphs add load. Validate them in the target experiment.",
+                  "  The control test uses an LQR calculation with zero gain and one output.",
+                  "  The round-trip histogram uses the baseline serial link. Feedback is timed separately."]
     for check in (() if result.profiles else stream.checks):
         verdict = "passed" if check.ok else f"failed: {_stream_failure(check)}"
         lines.append(f"  {format_rate(check.rate_hz):<12}{f'{check.received}/{check.expected}':<16}{verdict}")
@@ -318,13 +321,21 @@ class _BenchmarkWindow(QWidget, Ui_Form):
             self.value_beench.clear()
             return
         stream, control = result.stream, result.control
-        if stream.ts:
+        if result.profiles and result.profiles[0].recommended_hz:
+            rate = result.profiles[0].recommended_hz
+            self.acquisition_card.show_answer(
+                f"Ts ≥ {format_period(1 / rate)}", f"{format_rate(rate)} · precision, input only. See both profiles in details.", ok=True)
+        elif stream.ts:
             self.acquisition_card.show_answer(
                 f"Ts ≥ {format_period(stream.ts)}", f"{format_rate(1 / stream.ts)}, {LIMITS[stream.limit]}", ok=True)
         else:
             self.acquisition_card.show_answer(
                 "Not reached", "Every period tried lost samples or ran late. See the details.", ok=False)
-        if control.ts:
+        if control.recommended_s:
+            self.control_card.show_answer(
+                f"Ts ≥ {format_period(control.recommended_s)}",
+                f"{format_rate(1 / control.recommended_s)} · recommended with the benchmark load", ok=True)
+        elif control.ts:
             self.control_card.show_answer(
                 f"Ts ≥ {format_period(control.ts)}",
                 f"{format_rate(1 / control.ts)}, 99% of round trips under {format_period(control.round_trip.p99)}",

@@ -419,11 +419,15 @@ def test_both_adc_profiles_report_measured_rates_and_limits(firmware, monkeypatc
     assert all(p.stream.checks[-1].ok for p in profiles)
 
 
-def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypatch):
+def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypatch, qtbot):
     from threading import Event
-    import time
     from pydaq.utils.benchmark_boards import benchmark_arduino
     from pydaq.guis.benchmarking_widget import report_text
+
+    from types import SimpleNamespace
+    elapsed = [0.]
+    monkeypatch.setattr("pydaq.utils.arduino_benchmark.time",
+                        SimpleNamespace(perf_counter=lambda: elapsed[0], sleep=lambda _: None))
 
     class BenchPort(ContinuousPort):
         def write(self, command, dt=0):
@@ -433,13 +437,19 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
 
         def read(self, n):
             if self.words and not self.rx:
-                time.sleep(self.words * self.dt / 1e6)
+                elapsed[0] += self.words * self.dt / 1e6
             elif not self.rx and hasattr(self, "period"):
                 self.write(b"", self.period - 56)
             return super().read(n)
     port = BenchPort(firmware)
     monkeypatch.setattr("serial.Serial", lambda *a, **k: port)
     result = benchmark_arduino("native", 1, Event(), lambda _: None, .03, .02, .02)
+    from pydaq.guis.benchmarking_widget import BenchmarkingWidget, format_period
+    window = BenchmarkingWidget()
+    qtbot.addWidget(window)
+    window._show_result(result)
+    assert format_period(1 / result.profiles[0].recommended_hz) in window.acquisition_card.value.text()
+    assert format_period(result.control.recommended_s) in window.control_card.value.text()
     report = report_text(result)
     assert "Maximum precision" in report and "Maximum performance" in report
     assert "125 kHz" in report and "1000 kHz" in report
@@ -492,3 +502,18 @@ def test_multichannel_scan_reports_quantization_and_filters_every_sample(firmwar
     np.testing.assert_allclose(times[:, 0], (np.arange(100) * 1002 + 668) / 1e6)
     filtered = np.loadtxt(tmp_path / "data_filtered.dat")
     np.testing.assert_allclose(filtered[:, 2], [2.5] + [5.] * 99)
+
+
+def test_missed_trigger_inside_final_block_invalidates_that_block(firmware):
+    from pydaq.utils.arduino_schedule import packet
+    from pydaq.utils.arduino_blocks import BlockParser
+
+    port = Port(firmware)
+    port.write(b"T:42\n")
+    port.readline()
+    port.write(packet("F", 42, 0, "0050050402"))
+    for delta in (40, 40, 80, 40):
+        firmware.conversion(delta, 100)
+    port.write(b"")
+    with pytest.raises(RuntimeError, match="missed ADC trigger"):
+        BlockParser(42, [0, 2], 80).feed(port.readline())
