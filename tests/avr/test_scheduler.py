@@ -212,6 +212,29 @@ def test_periodic_benchmark_exercises_firmware(firmware):
     assert firmware.pin(9) == 0
 
 
+def test_long_control_keeps_session_objects_out_of_full_collections(firmware, monkeypatch):
+    # After 773 s at 170 Hz the objects kept by the session made a full collection last 11.5 ms.
+    import gc
+    from threading import Event
+    from pydaq.utils.benchmark_boards import _scheduled_trial
+
+    class TickPort(Port):
+        def read(self, n):
+            if not self.rx:
+                self.write(b"", 9944)
+            return super().read(n)
+
+    freezes = []
+    freeze = gc.freeze
+    monkeypatch.setattr(gc, "freeze", lambda: (freezes.append(1), freeze()))
+    try:
+        _, times = _scheduled_trial(TickPort(firmware), [0], 9, .01, 6., Event())
+    finally:
+        gc.unfreeze()
+    assert len(times) == 600
+    assert len(freezes) >= 1 + 600 // 256
+
+
 def test_malformed_line_cannot_reactivate_pin(firmware):
     port = Port(firmware)
     port.write(b"!" * 128 + b"9:255\n")
