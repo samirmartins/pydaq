@@ -391,6 +391,7 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         if live:
             self.stats = QtWidgets.QLabel()
             self.statusBar().addPermanentWidget(self.stats)
+            self.plot_slice = slice(None)
             self._stats_x = np.empty(0)
             self._stats_at = -math.inf
             self._stats_timer = QtCore.QTimer(self, singleShot=True, interval=500)
@@ -447,6 +448,10 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
             self.stats.setText(f"Samples {x.size}")
             return
         period = float(np.median(steps))
+        stride = self.plot_slice.step or 1
+        if stride > 1:
+            self.stats.setText(f"Samples {self.plot_slice.stop}  ·  Period {period * 1e3 / stride:.3g} ms  ·  Display 1/{stride}")
+            return
         gaps = int(np.count_nonzero(steps > 1.5 * period))
         self.stats.setText(f"Samples {x.size}  ·  Period {period * 1e3:.3g} ms  ·  Gaps {gaps}")
 
