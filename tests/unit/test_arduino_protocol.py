@@ -190,6 +190,21 @@ def test_verify_firmware_v2_waits_for_a_board_that_is_still_booting():
     assert verify_firmware_v2(booting) is True
 
 
+def test_mega_bootloader_needs_an_uninterrupted_quiet_interval():
+    class Mega(_FakeSer):
+        ready = False
+
+        def readline(self):
+            if self.ready:
+                return b"PYDAQ2.1\r\n"
+            self.ready = self.timeout >= 1.25
+            return b""
+
+    board = Mega([])
+    assert verify_firmware_v2(board)
+    assert board.writes == [b"0\n", b"V\n", b"V\n"] and board.timeout == 7
+
+
 def test_validation_edges():
     with pytest.raises(ValueError):
         encode_actuate({})
