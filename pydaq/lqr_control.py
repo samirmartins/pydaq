@@ -1,11 +1,10 @@
-import os
 import time
 import numpy as np
 
 import serial
 import serial.tools.list_ports
 from pydaq.utils.arduino_protocol import encode_poll, poll
-from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.arduino_schedule import actuate, suspend

@@ -1,5 +1,4 @@
 import ast
-import os
 import warnings
 import numpy as np
 from PySide6.QtWidgets import QWidget, QFileDialog, QMessageBox

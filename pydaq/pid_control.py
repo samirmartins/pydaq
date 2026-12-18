@@ -6,7 +6,7 @@ from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.arduino_schedule import actuate
-from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.base import Base, nidaqmx, FIRMWARE_MISSING
 import warnings
 
 
