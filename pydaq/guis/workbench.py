@@ -118,7 +118,7 @@ def step_preview(form):
         if hasattr(form, "step_range_min_in"):
             start, end = form.step_range_min_in.value(), form.step_range_max_in.value()
         moment, duration = form.step_on_s_in.value(), form.sesh_dur_in.value()
-        if duration <= 0 or moment > duration:
+        if duration <= 0 or moment >= duration:
             label.setText("Requested step outside session duration")
             label.setAccessibleName(label.text())
             return
@@ -739,6 +739,11 @@ class Workbench(C.QObject):
                 error = f"Check the coefficient table. {exc}"
         if self.op.key == "lqr" and f.A is None:
             error = "Define the system and LQR matrices."
+        if self.op.key == "step" and not error:
+            if f.step_on_s_in.value() >= f.sesh_dur_in.value():
+                error = "Step time must be shorter than the session duration."
+            elif hasattr(f, "step_range_min_in") and f.step_range_min_in.value() == f.step_range_max_in.value():
+                error = "Initial and final voltages are equal, so there is no step."
         signal = None
         if self.op.key == "send":
             signal, problem = read_signal_file(f.path_line_edit.text())
