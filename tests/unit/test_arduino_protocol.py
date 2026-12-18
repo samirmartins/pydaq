@@ -402,3 +402,62 @@ def test_one_command_drives_at_most_twelve_pins():
     assert encode_actuate({pin: 255 for pin in range(42, 54)}).count(b":") == 13
     with pytest.raises(ValueError, match="at most 12"):
         encode_actuate({pin: 255 for pin in range(41, 54)})
+
+
+class _FlakyBoard(_Board):
+    """A PYDAQ4 board whose USB link loses or mixes the first session reply."""
+
+    pydaq4 = True
+
+    def __init__(self, first):
+        super().__init__("PYDAQ3,{},MEGA2560,16,70")
+        self.first = first
+
+    def readline(self):
+        if self.first is not None:
+            first, self.first = self.first, None
+            return first.replace(b"{}", b"1234")
+        return super().readline()
+
+
+@pytest.mark.parametrize("reply", [b"", b"PYDAQ3,", b"PYDAQ3,1234,MEGA2560,16,70\r\n", b"\xaaU\x13PYD\r\n"])
+def test_a_lost_reply_from_current_firmware_points_to_the_link_not_the_firmware(reply, monkeypatch):
+    from pydaq.utils.arduino_protocol import LinkError, negotiate_timing
+    monkeypatch.setattr("pydaq.utils.arduino_blocks.calibrate_clock", lambda ser, session: 1.)
+    board = _FlakyBoard(reply)
+    with pytest.raises(LinkError, match="USB cable") as raised:
+        negotiate_timing(board, ["A0"])
+    assert "Upload firmware" not in str(raised.value)
+    # The failed attempt stays failed; the next session works without a new upload.
+    assert negotiate_timing(board, ["A0"]).board == "MEGA2560"
+
+
+def test_older_firmware_without_sessions_still_asks_for_an_upload():
+    from pydaq.utils.arduino_protocol import LinkError, negotiate_timing
+    board = _Board("")
+    with pytest.raises(RuntimeError, match="Upload firmware") as raised:
+        negotiate_timing(board, ["A0"])
+    assert not isinstance(raised.value, LinkError)
+
+
+def test_benchmark_reports_a_lost_reply_without_asking_for_firmware(monkeypatch):
+    import threading
+    from pydaq.utils import benchmark_boards
+    from pydaq.utils.arduino_protocol import LinkError
+
+    class Port:
+        def write(self, data):
+            pass
+
+        def close(self):
+            pass
+
+    def lost(*args, **kwargs):
+        raise LinkError("No valid reply from the board. Check the USB cable and connection.")
+
+    monkeypatch.setattr(benchmark_boards.serial, "Serial", lambda *a, **k: Port())
+    monkeypatch.setattr(benchmark_boards, "verify_firmware_v2", lambda port: True)
+    monkeypatch.setattr(benchmark_boards, "negotiate_timing", lost)
+    with pytest.raises(benchmark_boards.BenchmarkError, match="USB cable") as raised:
+        benchmark_boards.benchmark_arduino("COM9", 1, threading.Event(), lambda _: None)
+    assert not isinstance(raised.value, benchmark_boards.FirmwareRequired)

@@ -10,6 +10,7 @@ import serial
 
 from pydaq.utils.arduino_protocol import (
     BAUD_RATE_V2,
+    LinkError,
     negotiate_timing,
     encode_poll,
     encode_start_stream,
@@ -298,6 +299,8 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             return None
         try:
             board = negotiate_timing(ser, channels).board
+        except LinkError:
+            raise
         except RuntimeError as err:
             raise FirmwareRequired(port, str(err)) from err
         profiles = comparison = ()
