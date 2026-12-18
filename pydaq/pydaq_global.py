@@ -86,6 +86,7 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
 
     def open_benchmarking_arduino(self):
         self.benchmarking = BenchmarkingWidget()
+        self.benchmarking.firmware_setup.connect(self.workbench.bind_firmware)
         self.benchmarking.show()
 
     def open_firmware_upload_arduino(self):

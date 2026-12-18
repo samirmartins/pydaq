@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from pydaq.uis.ui_PyDAQ_Benchmarking import Ui_Form
 from pydaq.utils.base import System, is_nidaq_available
-from pydaq.utils.benchmark_boards import benchmark_arduino, benchmark_nidaq
+from pydaq.utils.benchmark_boards import FirmwareRequired, benchmark_arduino, benchmark_nidaq
 
 from .gui_helpers import list_serial_ports, port_label, restore_device
 
@@ -185,6 +185,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         self.notice.setText(self._notice(1))
 
         self.status = W.QLabel("Press Start to measure.")
+        self.status.setWordWrap(True)
         self.progress = W.QProgressBar(minimum=0, maximum=0, textVisible=False, maximumHeight=8)
         self.progress.hide()
 
@@ -262,10 +263,10 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         self.progress.hide()
         self.start_button.setEnabled(True)
         self.cancel_button.setEnabled(False)
-        if isinstance(result, Exception):
-            self.status.setText(f"Could not finish: {result}")
-        elif result is None or self._stop_event.is_set():
+        if result is None or self._stop_event.is_set():
             self.status.setText("Benchmark cancelled.")
+        elif isinstance(result, Exception):
+            self.status.setText(f"Could not finish: {result}")
         else:
             self._show_result(result)
             self.status.setText(f"{result.board} • {result.timing}")
@@ -333,6 +334,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
 
 
 class BenchmarkingWidget(_BenchmarkWindow):
+    firmware_setup = Signal(object)
     board = "Arduino"
     max_inputs = 6
 
@@ -341,6 +343,33 @@ class BenchmarkingWidget(_BenchmarkWindow):
 
     def _devices(self):
         return [(port_label(port), port.device) for port in list_serial_ports()]
+
+    def _on_finished(self, result):
+        super()._on_finished(result)
+        if not isinstance(result, FirmwareRequired) or self._stop_event.is_set() or not self.isVisible():
+            return
+        port = result.port
+        answer = W.QMessageBox.question(
+            self, "Arduino firmware",
+            f"PyDAQ could not detect compatible firmware on {port}.\n\n"
+            "Open Hardware Setup to upload PYDAQ3? Check the board model before uploading. "
+            "Uploading replaces the current sketch.",
+            W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
+        if answer != W.QMessageBox.Yes:
+            return
+
+        from .firmware_arduino_widget import FirmwareUploadWidget
+        editor = FirmwareUploadWidget(self, C.Qt.Window)
+        editor.setAttribute(C.Qt.WA_DeleteOnClose)
+        if editor.device_combo.findData(port) < 0:
+            editor.deleteLater()
+            W.QMessageBox.warning(self, "Arduino disconnected", f"Reconnect {port} and refresh the device list.")
+            return
+        editor.setWindowModality(C.Qt.ApplicationModal)
+        self.firmware_setup.emit(editor)
+        editor.select_port(port)
+        editor.show()
+        self.status.setText("After uploading the firmware, select Start to retry the benchmark.")
 
     def update_com_ports(self):
         self.refresh_devices()

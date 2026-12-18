@@ -3,7 +3,7 @@
 import threading
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from pydaq.guis import benchmarking_widget
 from pydaq.guis.benchmarking_widget import format_period, format_rate
@@ -119,11 +119,47 @@ def test_without_a_device_nothing_starts(widget, arduino, nidaq):
     assert not arduino.sent and not nidaq.tasks
 
 
-def test_busy_port_is_reported_and_start_is_available_again(qtbot, arduino):
+@pytest.mark.parametrize("response", ["accept", "decline", "unplug"])
+def test_missing_firmware_offers_setup_for_the_tested_port(
+        qtbot, arduino, equal_boards, monkeypatch, response):
     window = benchmarking_widget.BenchmarkingWidget()
     qtbot.addWidget(window)
+    window.show()
+    port = equal_boards[1].device
+    window.device_box.setCurrentIndex(window.device_box.findData(port))
+    arduino.legacy_firmware = response != "decline"
+    arduino.timing_supported = False
+    prompts = []
+
+    def answer(parent, title, message, *args):
+        prompts.append((message, arduino.is_open))
+        if response == "unplug":
+            equal_boards.pop()
+        return QMessageBox.No if response == "decline" else QMessageBox.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", answer)
+    run(window, qtbot)
+    assert len(prompts) == 1
+    message, busy = prompts[0]
+    assert port in message and "firmware" in message and not busy
+    from pydaq.guis.firmware_arduino_widget import FirmwareUploadWidget
+    setup = window.findChild(FirmwareUploadWidget)
+    if response == "accept":
+        assert setup.isVisible() and setup.device_combo.currentData() == port
+        assert setup.upload_button.isEnabled()
+    else:
+        assert setup is None or not setup.isVisible()
+
+
+def test_busy_port_is_reported_and_start_is_available_again(qtbot, arduino, monkeypatch):
+    prompts = []
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: prompts.append(args))
+    window = benchmarking_widget.BenchmarkingWidget()
+    qtbot.addWidget(window)
+    window.show()
     arduino.fail_open = True
     assert "not possible to open COM1" in run(window, qtbot)
+    assert not prompts
     assert window.acquisition_card.value.text() == "—"
 
 
