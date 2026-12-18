@@ -412,3 +412,10 @@ def test_arduino_controllers_offer_only_pwm_outputs(qtbot, arduino):
         assert w.available_ao_channels == offered == pwm
         assert w.ao_channel_combo.currentText() == "D3"
         assert w.ao_channel_combo.currentText() == "D3"
+
+
+def test_nidaq_identification_uses_the_prbs_voltage_range(make, captured_model, errors):
+    widget = make(GETMODEL, "nidaq", duration=7)
+    widget.prbs_low, widget.prbs_high = -1.0, 2.5
+    click(widget)
+    assert not errors and (captured_model[0].ao_min, captured_model[0].ao_max) == (-1.0, 2.5)

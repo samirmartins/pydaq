@@ -1400,3 +1400,29 @@ def test_session_end_notice_reports_where_and_how_well(desk, result, lines):
 def test_no_notice_when_the_session_returns_nothing(desk):
     desk.execute(lambda: None)
     assert desk.notice is None or not desk.notice.isVisible()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_prbs_voltage_range_is_offered_only_on_nidaq(desk, monkeypatch, board):
+    from pydaq.guis.prbs_config_widget import PRBSConfig_W
+
+    seen = []
+
+    def accept(dialog):
+        seen.append(hasattr(dialog, "low_in"))
+        if hasattr(dialog, "low_in"):
+            dialog.high_in.setValue(2.5)
+            dialog.low_in.setValue(3)  # cannot pass the high level
+            assert dialog.low_in.value() < 2.5
+            dialog.low_in.setValue(-1)
+        return 1
+
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(3).click()
+    monkeypatch.setattr(PRBSConfig_W, "exec", accept)
+    desk.form.open_sig_config()
+    assert seen == [bool(board)]
+    if board:
+        assert (desk.form.prbs_low, desk.form.prbs_high) == (-1, 2.5)
+        desk.sync()
+        assert "-1 → 2.5 V" in desk.summary.text()
