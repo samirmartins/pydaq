@@ -48,7 +48,7 @@ PYDAQ supports the following experimental workflows:
 | Cross-platform Arduino firmware | One-click automated Arduino firmware upload on Windows and Linux (on-demand `arduino-cli`) |
 | Performance Benchmark | Estimate the maximum reliable sampling frequency supported by the local system |
 
-Arduino acquisition and control require the [PYDAQ3 firmware](https://pydaq.org/arduino_firmware/). Saved times come from the board. Check `timing.json` for sampling intervals and losses.
+Arduino acquisition and control support PYDAQ3 and the bundled [PYDAQ4 firmware](https://pydaq.org/arduino_firmware/). Upload PYDAQ4 for timer-triggered continuous input and the two ADC benchmark profiles. Saved Arduino measurement times come from the board. Check `timing.json` for sampling intervals and losses.
 
 Further details about benchmarking are available in the [Performance Benchmark documentation](https://pydaq.org/benchmarking/).
 
