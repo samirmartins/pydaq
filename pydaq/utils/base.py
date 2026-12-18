@@ -181,9 +181,9 @@ class Base:
                 timing.overruns += 1
                 warnings.warn("[PYDAQ] Host is behind the Arduino stream. Check losses in timing.json.")
                 return
-            warnings.warn(
-                "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
-            )
+            if getattr(self, "ni_timing", None):
+                self.ni_timing.host_overruns += 1
+            warnings.warn("[PYDAQ] Host is behind the NI sample clock. Check the driver sample counts.")
 
     @staticmethod
     def _warn_stream_problems(parser):

@@ -80,10 +80,13 @@ def test_slow_hardware_is_reported(experiment, monkeypatch, arduino, nidaq, cloc
         fakes._real_sleep(0.02)  # leaves the consumer waiting on an empty queue
 
     intercept(monkeypatch, board, kind, arduino, stall)
-    message = "Host" if board == "arduino" and kind != "send" else "CANNOT trust"
-    with pytest.warns(UserWarning, match=message):
+    with pytest.warns(UserWarning, match="Host"):
         run()
     assert count() == 5
+    if board == "nidaq" and kind != "send":
+        assert obj.ni_timing.host_overruns == 5
+        if kind != "lqr":
+            np.testing.assert_allclose(obj.time_var["ai0"], np.arange(5) / 10)
 
 
 @pytest.mark.parametrize("kind", ["send", "step", "lqr"])
