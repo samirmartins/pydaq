@@ -31,7 +31,7 @@ class Worker(QObject):
   tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()
   return {'collection_time':tc,'collection_input':prbs['u'],'collection_output':prbs['y'],'control_time':tt,
           'reference':ctl['r'],'measurement':ctl['y'],'control_action':ctl['u']}
- def result(self,rho):
+ def result(self,rho,state,error):
   data=self.data()
   data.update(collection_write_time=self.collection_writes,control_write_time=self.control_writes,
               requested_control=self.requested)
@@ -42,7 +42,7 @@ class Worker(QObject):
     reports[phase]=clock.summary(data[key],expected)
    elif self.c['simulate']:
     reports[phase]=dict(source="simulation",unit="s",samples=len(data[key]))
-  return dict(rho=rho,data=data,timing=reports)
+  return dict(rho=rho,data=data,timing=reports,state=state,error=error)
 
  def start_phase(self,io,phase,expected):
   if io is None:
@@ -80,6 +80,7 @@ class Worker(QObject):
  @Slot()
  def run(self):
   ao=ai=io=None;rho=None
+  state, error = 'FINISHED', None
   self.phase_clock=None
   self.clocks={}
   self.collection_writes=[]
@@ -149,12 +150,12 @@ class Worker(QObject):
     pct=int(100*(k+1)/n)
     if pct!=last_pct:last_pct=pct;self.progress.emit(pct)
     self.wait(start+(k+1)*c['Ts'])
-   self.state.emit('FINISHED');self.finished.emit(self.result(rho))
-  except ExperimentStopped:self.state.emit('STOPPED');self.finished.emit(self.result(rho))
+  except ExperimentStopped:
+   state = 'STOPPED'
   except Exception as e:
    if self.phase_clock is not None:self.phase_clock.error=str(e)
-   self.state.emit('FAILED')
-   traceback.print_exc();self.error.emit(f'{type(e).__name__}: {e}');self.finished.emit(self.result(rho))
+   state, error = 'FAILED', f'{type(e).__name__}: {e}'
+   traceback.print_exc()
   finally:
    if ao is not None:
     try:ao.write(SAFE)
@@ -164,6 +165,10 @@ class Worker(QObject):
    if ai is not None:
     try:ai.close()
     except Exception:pass
+  self.state.emit(state)
+  if error:
+   self.error.emit(error)
+  self.finished.emit(self.result(rho,state,error))
 class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_NIDAQ_Window):
  def __init__(self,parent=None):
   super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self._dirty=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.prbs_buffer=GrowableChannelBuffer(['u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u']);self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(100)
