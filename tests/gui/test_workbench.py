@@ -1364,3 +1364,39 @@ def test_ddc_summary_names_the_offline_method(desk, board):
     desk.form.lineEdit_r_data_path.setText("r.dat")
     desk.sync()
     assert "Closed loop" in desk.summary.text()
+
+
+def board_time(valid=True, **counters):
+    parser = SimpleNamespace(dropped_frames=0, checksum_errors=0, rejected=0, late_outputs=0, overflow=0, timeouts=0)
+    vars(parser).update({k: v for k, v in counters.items() if hasattr(parser, k)})
+    return SimpleNamespace(valid=valid, parser=parser, complete=counters.get("complete", True),
+                           regular=counters.get("regular", True), overruns=counters.get("overruns", 0))
+
+
+def ni_time(**fields):
+    return SimpleNamespace(**dict(dict(dropped=0, host_overruns=0, error=None, paired=True), **fields))
+
+
+@pytest.mark.parametrize("result, lines", [
+    (SimpleNamespace(path="/data/run", save=True, timing=board_time()), ["Saved to /data/run", "Timing   Valid"]),
+    (SimpleNamespace(path="/data/run", save=False, timing=board_time(False, dropped_frames=3, late_outputs=1,
+                                                                    overruns=2, complete=False)),
+     ["Data in memory only", "Timing   3 dropped · 1 late output · 2 host overruns · incomplete"]),
+    (SimpleNamespace(timing=None, ni_timing=ni_time()), ["Timing   Valid"]),
+    (SimpleNamespace(timing=None, ni_timing=ni_time(dropped=4, error="device unplugged")),
+     ["Timing   4 dropped · error: device unplugged"]),
+    (SimpleNamespace(save=True, path="/s", timing=None, ni_timing=None, pid_parameters={"A0": [1.2, 0.5, 0.1]}),
+     ["Saved to /s", "Ziegler–Nichols A0   Kp 1.2 · Ki 0.5 · Kd 0.1"]),
+])
+def test_session_end_notice_reports_where_and_how_well(desk, result, lines):
+    desk.family.setCurrentIndex(1)
+    desk.execute(lambda: setattr(desk.window, "fetched_object", result))
+    text = desk.notice.text()
+    assert text.startswith("Session complete") and all(line in text for line in lines)
+    assert desk.notice.isVisible() and not desk.notice.isModal()
+    assert desk.status.text().startswith("Session complete")
+
+
+def test_no_notice_when_the_session_returns_nothing(desk):
+    desk.execute(lambda: None)
+    assert desk.notice is None or not desk.notice.isVisible()
