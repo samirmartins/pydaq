@@ -156,7 +156,11 @@ class SingleSampleIO:
                 except (AttributeError, DaqError):
                     clock.capabilities[key] = None
             modes = clock.capabilities["ai_samp_modes"] or []
-            if "CONTINUOUS" in modes:
+            point = "HW_TIMED_SINGLE_POINT"
+            if (self.ao is not None and not excitation and point in modes
+                    and point in (clock.capabilities["ao_samp_modes"] or [])):
+                self._probe_shared_clock()
+            if not self.hardware and "CONTINUOUS" in modes:
                 self._configure()
             if not self.hardware:
                 clock.fallback = getattr(clock, "fallback", "No continuous input clock")
@@ -166,6 +170,68 @@ class SingleSampleIO:
             self.ai.start()
             self.started = True
         self.origin = time.perf_counter()
+
+    def _probe_shared_clock(self):
+        """Require three successful zero-output cycles before using a shared clock."""
+        from nidaqmx.constants import Edge, RegenerationMode
+        clock = self.clock
+        self.ao.stop()
+        origin = getattr(self, "origin", None)
+        previous_events, clock.host_events = clock.host_events, []
+        clock.strategy = "A"
+        try:
+            rate = 1 / clock.requested_s
+            mode = AcquisitionType.HW_TIMED_SINGLE_POINT
+            self.ai.timing.cfg_samp_clk_timing(rate, sample_mode=mode)
+            self.ao.timing.cfg_samp_clk_timing(rate, source=f"/{clock.device}/ai/SampleClock",
+                                              active_edge=Edge.FALLING, sample_mode=mode)
+            self.ao.out_stream.regen_mode = RegenerationMode.DONT_ALLOW_REGENERATION
+            self.period = 1 / clock.start_clock(self.ai)
+            self.hardware = True
+            self.origin = time.perf_counter()
+            for _ in range(3):
+                self.read()
+                self.write(0.)
+            self.ai.stop()
+            self.ao.stop()
+            clock.output_source = "DAQmx generated count, host observation relative to scan receipt"
+        except (DaqError, ValueError, RuntimeError) as exc:
+            clock.shared_clock_rejected = str(exc)
+            self._on_demand()
+            clock.strategy = "C"
+            clock.source = "host read completion"
+            clock.rate_hz = clock.channel_interval_s = None
+            self.hardware = False
+        finally:
+            if origin is not None:
+                self.origin = origin
+            clock.host_events = previous_events
+            clock.position = clock.generated = clock.dropped = clock.host_overruns = 0
+            clock.error = None
+            self.started = False
+            self.deadline = None
+
+    def _on_demand(self):
+        from nidaqmx.constants import SampleTimingType
+        self.ai.stop()
+        self.ao.stop()
+        self.ai.timing.samp_timing_type = SampleTimingType.ON_DEMAND
+        self.ao.timing.samp_timing_type = SampleTimingType.ON_DEMAND
+        del self.ao.out_stream.regen_mode
+        self.ao.start()
+        self._writer.write_one_sample(np.zeros_like(self._outputs))
+
+    def _generated(self, expected):
+        while True:
+            self._fresh()
+            count = self.ao.out_stream.total_samp_per_chan_generated
+            if count == expected:
+                self.clock.generated = count
+                return
+            if count != expected - 1 or expected < self.clock.position:
+                self.clock.error = "Unexpected NI-DAQ generation index"
+                raise RuntimeError(self.clock.error)
+            time.sleep(min(.0001, self.period / 50))
 
     def _configure(self):
         from nidaqmx.constants import SampleTimingType
@@ -200,7 +266,11 @@ class SingleSampleIO:
             self.ai.stop()
             self.started = False
             self.deadline = None
-            self.ao.write(0.)
+            if self.clock.strategy == "A":
+                self._on_demand()
+                self.hardware = False
+            else:
+                self.ao.write(0.)
 
     def _fresh(self):
         if not self.started:
@@ -217,7 +287,13 @@ class SingleSampleIO:
 
     def read(self) -> np.ndarray:
         """Return one scan, rejecting stale and discontinuous feedback."""
+        if not self.hardware and self.clock and self.clock.strategy == "A":
+            self._probe_shared_clock()
+            if not self.hardware:
+                raise RuntimeError("Shared clock could not be restored")
         if self.hardware and not self.started:
+            if self.clock.strategy == "A":
+                self.ao.start()
             self.ai.start()
             self.started = True
             self.clock.position = 0
@@ -249,8 +325,15 @@ class SingleSampleIO:
         self._outputs[:] = values
         if self.hardware:
             self._fresh()
+        synchronized = self.hardware and self.clock.strategy == "A"
+        if synchronized:
+            self._generated(self.clock.position - 1)
         start = time.perf_counter()
-        self._writer.write_one_sample(self._outputs)
+        if synchronized:
+            self._writer.write_one_sample(self._outputs, timeout=max(0., self.deadline - start))
+            self._generated(self.clock.position)
+        else:
+            self._writer.write_one_sample(self._outputs)
         end = time.perf_counter()
         self.write_time = end - self.origin
         if self.hardware and self.deadline is not None:
