@@ -473,18 +473,23 @@ static void handleCommand(char *cmd) {
 }
 
 static void pollSerialCommands() {
+  static bool discard;
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
     if (c == '\r' || c == '\n') {
+      discard = false;
       if (cmdLen > 0) {
         cmdBuf[cmdLen] = '\0';
         handleCommand(cmdBuf);
         cmdLen = 0;
       }
+    } else if (discard) {
+      continue;
     } else if (cmdLen < (CMD_BUF_SIZE - 1)) {
       cmdBuf[cmdLen++] = c;
     } else {
-      // Discard overly long malformed command until newline
+      discard = true;
+      stopAndZeroOutputs();
       cmdLen = 0;
     }
   }
