@@ -178,3 +178,18 @@ def test_staged_excitation(firmware):
         assert firmware.pin(9) == i
         clock.extend(frames)
     assert clock.events == [(0, 0), (1, 10000), (2, 20000)]
+
+
+def test_periodic_benchmark_exercises_firmware(firmware):
+    from threading import Event
+    from pydaq.utils.benchmark_boards import _scheduled_trial
+
+    class TickPort(Port):
+        def read(self, n):
+            if not self.rx:
+                self.write(b"", 9944)
+            return super().read(n)
+
+    mode, times = _scheduled_trial(TickPort(firmware), [0], 9, .01, .1, Event())
+    assert "Arduino" in mode and times == pytest.approx([i / 100 for i in range(10)])
+    assert firmware.pin(9) == 0
