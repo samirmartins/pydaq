@@ -37,7 +37,7 @@ PYDAQ opens on **Data Acquisition**. Choose **Arduino** in the device family lis
 ![Data Acquisition Arduino — interface preview](img/get_data_arduino.png)
 
 - **Analog inputs**: up to 6 channels to read (`A0` to `A15`; use the ones your board has).
-- **Sampling**: sample period, session duration and the optional **Digital filter**.
+- **Sampling**: sample period, session duration and the optional **Digital filter**. Selecting the filter again reopens its editor with the design last applied, and the session summary names that design (type, window or family, response, order and cutoff).
 - **Output**: plot in real time, at the end or not at all, and the folder for saved data.
 
 The panel on the right summarizes the session. **Start acquisition** in the footer is enabled once the settings are valid.
