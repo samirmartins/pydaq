@@ -26,7 +26,7 @@ PYDAQ opens on **Data Acquisition**. Choose **NI-DAQ** in the device family list
 ![Data Acquisition NI-DAQ — interface preview](img/get_data_nidaq.png)
 
 - **Analog inputs**: channels and terminal configuration (Differential, RSE or NRSE).
-- **Sampling**: sample period, session duration and the optional **Digital filter**.
+- **Sampling**: sample period, session duration and the optional **Digital filter**. Selecting the filter again reopens its editor with the design last applied, and the session summary names that design (type, window or family, response, order and cutoff).
 - **Output**: plot in real time, at the end or not at all, and the folder for saved data.
 
 The panel on the right summarizes the session. **Start acquisition** in the footer is enabled once the settings are valid.
