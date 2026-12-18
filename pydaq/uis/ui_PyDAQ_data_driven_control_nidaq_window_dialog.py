@@ -167,7 +167,7 @@ class Ui_Dialog_Plot_Data_Driven_NIDAQ_Window(object):
         col2=QVBoxLayout();mid.addLayout(col2,1);self.group_ncbt=QGroupBox('NCbT open-loop parameters');fn=QFormLayout(self.group_ncbt)
         self.spin_l=spin(self.group_ncbt,1,10000,20);self.edit_num_M=QLineEdit('[0, 0, 0, 0.0090559170]');self.edit_den_M=QLineEdit('[1, -1.8096748361, 0.8187307531]');self.edit_beta=QPlainTextEdit('[\n    ([1], [1, -1]),\n    ([0, 1], [1, -1]),\n]');self.edit_beta.setMinimumHeight(100)
         fn.addRow('l',self.spin_l);fn.addRow('num_M',self.edit_num_M);fn.addRow('den_M',self.edit_den_M);fn.addRow('beta',self.edit_beta);col2.addWidget(self.group_ncbt)
-        self.group_result=QGroupBox('Estimated controller');fr=QFormLayout(self.group_result);self.edit_rho=QPlainTextEdit();self.edit_rho.setReadOnly(True);self.label_samples_used=QLabel('0');self.label_estimation_time=QLabel('0.0000 s');self.label_design_status=QLabel('Not estimated')
+        self.group_result=QGroupBox('Estimated controller');fr=QFormLayout(self.group_result);self.edit_rho=QPlainTextEdit();self.edit_rho.setReadOnly(True);self.edit_rho.setMinimumHeight(48);self.label_samples_used=QLabel('0');self.label_estimation_time=QLabel('0.0000 s');self.label_design_status=QLabel('Not estimated')
         fr.addRow('ρ',self.edit_rho);fr.addRow('Samples',self.label_samples_used);fr.addRow('Estimation time (s)',self.label_estimation_time);fr.addRow('Status',self.label_design_status);col2.addWidget(self.group_result)
 
         # Control tab

@@ -845,3 +845,22 @@ def test_nidaq_simulated_cycle_follows_the_reference_model(ni_dialog):
         u = np.clip(controller.update(rk - expected[-1]), cfg["umin"], cfg["umax"])
         expected.append(A_RC * expected[-1] + B_RC * u)
     np.testing.assert_allclose(y, expected, atol=1e-6)
+
+
+def test_reference_model_columns_fit_long_coefficients(qtbot):
+    editor = VectorTableInput([1] * 8)
+    qtbot.addWidget(editor)
+    editor.resize(280, 110)
+    editor.show()
+    cell = editor.table.item(0, 2)
+    cell.setText("-0.123456789012345")
+    text_width = editor.table.fontMetrics().horizontalAdvance(cell.text())
+    qtbot.waitUntil(lambda: editor.table.columnWidth(2) > text_width)
+
+
+@pytest.mark.parametrize("dialog_type", [ArduinoDialog, NidaqDialog])
+def test_controller_result_has_room_for_rho(qtbot, dialog_type):
+    window = dialog_type()
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(lambda: window.edit_rho.height() >= 48)

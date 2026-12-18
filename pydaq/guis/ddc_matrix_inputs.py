@@ -23,7 +23,7 @@ class VectorTableInput(QWidget):
         self.size_spin = QSpinBox(); self.size_spin.setRange(minimum_size, maximum_size)
         controls.addWidget(self.size_spin); controls.addStretch(); layout.addLayout(controls)
         self.table = QTableWidget(1, minimum_size); self.table.setMinimumHeight(72); self.table.setMaximumHeight(82)
-        self.table.verticalHeader().setVisible(False); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.table.verticalHeader().setVisible(False); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout.addWidget(self.table)
         self.size_spin.valueChanged.connect(self._resize)
