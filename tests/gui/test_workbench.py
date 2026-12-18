@@ -1025,3 +1025,14 @@ def test_control_forms_use_the_experiment_vocabulary(desk):
                 assert [b.text() for b in plots] == ["Real time", "At the end", "Off"]
                 assert all(b.property("segment") for b in plots)
                 assert f.label_warning.parentWidget() is f.label_simulate.parentWidget()
+
+
+def test_high_rate_acquisition_requires_explicit_performance_selection(desk):
+    form = desk.form
+    form.Ts_in.setValue(.000018)
+    assert form.adc_profile.currentData() == "precision"
+    assert "precision" in desk.status.text().lower() and not desk.actions.isEnabled()
+    form.adc_profile.setCurrentIndex(1)
+    assert desk.actions.isEnabled() and "resolution" in desk.summary.text()
+    desk.family.setCurrentIndex(1)
+    assert not hasattr(desk.form, "adc_profile")

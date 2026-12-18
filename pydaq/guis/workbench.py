@@ -186,6 +186,12 @@ def experiment(form, key):
     if key != "send":
         field(12 if key == "model" else 8, 1, "Session duration (s)", form.sesh_dur_in)
     if key == "get":
+        if not hasattr(form, "terminal_config_combo"):
+            form.adc_profile = W.QComboBox()
+            form.adc_profile.addItem("Maximum precision", "precision")
+            form.adc_profile.addItem("Maximum performance", "performance")
+            form.adc_profile.setToolTip("Performance uses a faster ADC clock and may reduce effective resolution.")
+            field(1, 1, "ADC profile · PYDAQ4", form.adc_profile)
         grid.addWidget(W.QLabel("Digital filter"), 10, 0)
         off = form.no_radio if hasattr(form, "no_radio") else form.No_radio
         off.setText("Off")
@@ -667,6 +673,12 @@ class Workbench(C.QObject):
         period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
         if period and period.value() <= 0:
             error = "Sample period must be greater than 0 s."
+        if not error and hasattr(f, "adc_profile"):
+            from pydaq.utils.arduino_blocks import ADC_PROFILES, conversion_floor
+            profile = f.adc_profile.currentData()
+            minimum = conversion_floor(ADC_PROFILES[profile]) * len(f.get_selected_channels())
+            if round(period.value() * 1e6) < minimum:
+                error = f"Choose at least {minimum} µs for the {profile} profile."
         if not self.family.isEnabled():
             return
         self.actions.setEnabled(not error)
@@ -729,6 +741,8 @@ class Workbench(C.QObject):
         if hasattr(f, "sesh_dur_in"):
             lines.append(f"Duration   {f.sesh_dur_in.value():g} s")
         if self.op.key == "get":
+            if hasattr(f, "adc_profile") and f.adc_profile.currentData() == "performance":
+                lines.append("Faster ADC clock may reduce effective resolution.")
             lines.append("Filter   " + ((f.filter or "Configure") if f.yes_radio.isChecked() else "Off"))
         if self.op.key == "send":
             if hasattr(f, "out_range_min_in"):
