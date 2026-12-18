@@ -9,7 +9,7 @@ from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, Te
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.nidaq_timing import NITiming
-from pydaq.utils.timing import precise_sleep_until
+from pydaq.utils.timing import sample_count, precise_sleep_until
 
 import warnings
 from scipy.linalg import solve_discrete_are
@@ -316,7 +316,7 @@ class LQRControl(Base):
         self.timing = None
         self.ni_timing = None
         self._calculate_lqr_gain()
-        self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
+        self.cycles = sample_count(self.session_duration, self.ts)
 
         n_outputs = np.array(self.C).shape[0] if self.C is not None else len(self.channels)
         out_keys = [f"y{i+1}" for i in range(n_outputs)]
@@ -590,7 +590,7 @@ class LQRControl(Base):
             traj_u = False
 
         x = np.zeros((n_states, 1))
-        steps = int(np.floor(self.session_duration / self.ts)) + 1
+        steps = sample_count(self.session_duration, self.ts)
 
         history_y = []
         history_u = []

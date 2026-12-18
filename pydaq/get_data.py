@@ -14,7 +14,7 @@ from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, Te
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, read_ai_chunk
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer, StatefulDigitalFilter
-from pydaq.utils.timing import compute_chunk_size
+from pydaq.utils.timing import sample_count, compute_chunk_size
 
 
 class GetData(Base):
@@ -321,7 +321,7 @@ class GetData(Base):
         self.timing = None
         self.ni_timing = None
         period = round(self.ts * 1e6) / 1e6 if worker_method == self._acquisition_worker_arduino else self.ts
-        self.cycles = int(np.floor(self.session_duration / period)) + 1
+        self.cycles = sample_count(self.session_duration, period)
 
         print("\n[PYDAQ] Running Data Acquisition...")
 

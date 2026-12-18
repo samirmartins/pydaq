@@ -12,7 +12,7 @@ from pydaq.utils.arduino_protocol import BAUD_RATE_V2, negotiate_timing, encode_
 from pydaq.utils.base import Base
 from pydaq.utils.signals import Signal as PydaqSignal
 from pydaq.utils.streaming import BoardTime, GrowableChannelBuffer
-from pydaq.utils.timing import precise_sleep_until
+from pydaq.utils.timing import sample_count, precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_window_dialog import Ui_Dialog_Plot_Data_Driven_Window
 
@@ -192,7 +192,7 @@ class ExperimentWorker(QObject):
         self.designed.emit((rho,len(ua),elapsed));self.status.emit('Controller estimated successfully. Starting real-time control...');return rho,controller
     def _control(self,controller):
         self._start_phase("control")
-        self._set_state('CONTROLLING');self.progress.emit(0);cycles=int(np.floor(self.cfg['control_time']/self.cfg['Ts']))+1
+        self._set_state('CONTROLLING');self.progress.emit(0);cycles=sample_count(self.cfg['control_time'], self.cfg['Ts'])
         sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();next_control=self.cfg['safe'];last_pct=-1;last_ui=0.0
         for k in range(cycles):
             if self.stop_event.is_set():break
@@ -295,7 +295,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         if self.spin_umin.value()>=self.spin_umax.value():raise ValueError('Minimum control output must be below maximum.')
         if not self.spin_umin.value() <= ARDUINO_SAFE_OUTPUT <= self.spin_umax.value():
             raise ValueError('Control limits must include the fixed safe output of 0 V.')
-        cfg={'simulate':simulate,'port':port,'baud':ARDUINO_BAUD_RATE,'ai_index':int(self.combo_ai.currentText()[1:]),'pwm_pin':int(self.combo_pwm.currentText()[1:]),'adc_min':ARDUINO_ADC_MIN,'adc_max':ARDUINO_ADC_MAX,'safe':ARDUINO_SAFE_OUTPUT,'u_min':self.spin_umin.value(),'u_max':self.spin_umax.value(),'Ts':self.spin_ts.value(),'collection_time':self.spin_collection_time.value(),'cycles':int(np.floor(self.spin_collection_time.value()/self.spin_ts.value()))+1,'prbs_bits':self.spin_prbs_bits.value(),'prbs_seed':self.spin_prbs_seed.value(),'var_tb':int(self.spin_var_tb.value()),'v_min':self.spin_vmin.value(),'v_max':self.spin_vmax.value(),'l':self.spin_l.value(),'num_M':self._parse(self.edit_num_M.text(),'num_M'),'den_M':self._parse(self.edit_den_M.text(),'den_M'),'beta':beta,'setpoint':self.spin_setpoint.value(),'control_time':self.spin_control_time.value(),'plant_num':self._parse(self._incoming.get('numerator','[1]'),'plant numerator'),'plant_den':self._parse(self._incoming.get('denominator','[1,1]'),'plant denominator')}
+        cfg={'simulate':simulate,'port':port,'baud':ARDUINO_BAUD_RATE,'ai_index':int(self.combo_ai.currentText()[1:]),'pwm_pin':int(self.combo_pwm.currentText()[1:]),'adc_min':ARDUINO_ADC_MIN,'adc_max':ARDUINO_ADC_MAX,'safe':ARDUINO_SAFE_OUTPUT,'u_min':self.spin_umin.value(),'u_max':self.spin_umax.value(),'Ts':self.spin_ts.value(),'collection_time':self.spin_collection_time.value(),'cycles':sample_count(self.spin_collection_time.value(), self.spin_ts.value()),'prbs_bits':self.spin_prbs_bits.value(),'prbs_seed':self.spin_prbs_seed.value(),'var_tb':int(self.spin_var_tb.value()),'v_min':self.spin_vmin.value(),'v_max':self.spin_vmax.value(),'l':self.spin_l.value(),'num_M':self._parse(self.edit_num_M.text(),'num_M'),'den_M':self._parse(self.edit_den_M.text(),'den_M'),'beta':beta,'setpoint':self.spin_setpoint.value(),'control_time':self.spin_control_time.value(),'plant_num':self._parse(self._incoming.get('numerator','[1]'),'plant numerator'),'plant_den':self._parse(self._incoming.get('denominator','[1,1]'),'plant denominator')}
         return cfg
     @Slot()
     def start_complete_cycle(self):

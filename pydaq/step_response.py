@@ -16,7 +16,7 @@ from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, Te
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
-from pydaq.utils.timing import compute_chunk_size
+from pydaq.utils.timing import sample_count, compute_chunk_size
 
 
 # Controller types by name; the position is the numeric code sent by the GUI
@@ -246,7 +246,7 @@ class StepResponse(Base):
         self.timing = None
         self.ni_timing = None
         period = round(self.ts * 1e6) / 1e6 if align_arduino else self.ts
-        self.cycles = int(np.floor(self.session_duration / period)) + 1
+        self.cycles = sample_count(self.session_duration, period)
 
         print("\n[PYDAQ] Running Step Response...")
         capacity = max(64, min(self.cycles + 16, 16384))

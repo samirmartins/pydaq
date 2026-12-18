@@ -6,6 +6,7 @@ remains lightweight and importable in headless environments.
 
 from __future__ import annotations
 
+import math
 import sys
 import threading
 import time
@@ -18,6 +19,11 @@ _REAL_SLEEP = time.sleep
 _EVENT_MARGIN_S = 0.03
 # time.sleep is just as coarse on Windows before Python 3.11.
 _SLEEP_ERROR_S = 0.016 if sys.platform == "win32" and sys.version_info < (3, 11) else 0.0
+
+
+def sample_count(duration: float, period: float) -> int:
+    """Include time zero and an endpoint rounded down by one floating-point step."""
+    return math.floor(math.nextafter(duration / period, math.inf)) + 1
 
 
 def compute_chunk_size(
