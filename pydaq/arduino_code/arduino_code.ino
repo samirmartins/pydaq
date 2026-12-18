@@ -383,11 +383,19 @@ static void captureWord(uint16_t value) {
 }
 
 #if defined(__AVR__)
+static inline void selectMux(uint8_t input) {
+#if defined(MUX5)
+  if (input & 8) ADCSRB |= _BV(MUX5);
+  else ADCSRB &= ~_BV(MUX5);
+#endif
+  ADMUX = _BV(REFS0) | (input & 7);
+}
+
 ISR(ADC_vect) {
   uint16_t value = ADC;
   if (width > 1) {
     if (++muxIndex == width) muxIndex = 0;
-    ADMUX = _BV(REFS0) | muxList[muxIndex];
+    selectMux(muxList[muxIndex]);
   }
   TIFR1 = _BV(OCF1B);
   captureWord(value);
@@ -405,14 +413,14 @@ static bool startADC(uint8_t divider) {
   for (uint8_t i=0; i<6; i++) {
     if (!(streamMask & (1 << i))) continue;
 #if defined(ARDUINO_AVR_LEONARDO)
-    muxList[width++] = analogPinToChannel(i);
+    muxList[width++] = analogPinToChannel(analogInputs[i]);
 #else
-    muxList[width++] = i;
+    muxList[width++] = analogInputs[i];
 #endif
   }
   if (periodUs % width || periodUs / width > 32768 || scansPerBlock > BLOCK_WORDS / width) return false;
   slotUs = periodUs / width;
-  if (slotUs < 14U * (1U << (divider - 4)) + 4) return false;
+  if (slotUs < ((27U << (divider - 4)) + 1) / 2 + 3) return false;
   wordsPerBlock = width * scansPerBlock;
   produced = consumed = wordIndex = muxIndex = fault = 0;
   scanNumber = 0;
@@ -430,11 +438,11 @@ static bool startADC(uint8_t divider) {
   OCR1A = OCR1B = 2UL * slotUs - 1;
   ADCSRA = 0;
   ADCSRB = 0;
-  ADMUX = _BV(REFS0) | muxList[0];
+  selectMux(muxList[0]);
   ADCSRA = _BV(ADEN) | _BV(ADSC) | divider;
   while (ADCSRA & _BV(ADSC)) {}  // discard the first 25-cycle conversion
   TIFR1 = _BV(OCF1B);
-  ADCSRB = _BV(ADTS2) | _BV(ADTS0);
+  ADCSRB |= _BV(ADTS2) | _BV(ADTS0);
   ADCSRA = _BV(ADEN) | _BV(ADATE) | _BV(ADIE) | _BV(ADIF) | divider;
   TCCR1B = _BV(WGM12) | _BV(CS11);
 #endif

@@ -11,14 +11,20 @@ import pytest
 
 @pytest.fixture(scope="module")
 def firmware(tmp_path_factory):
+    return build_sketch(tmp_path_factory)
+
+
+def build_sketch(tmp_path_factory, *flags):
     if not shutil.which("g++"):
         pytest.skip("native sketch tests require g++")
     root = Path(__file__).resolve().parents[2]
     # Windows ctypes does not search the MinGW bin directory for runtime DLLs.
     windows = sys.platform == "win32"
     target = tmp_path_factory.mktemp("avr") / ("board.dll" if windows else "board.so")
-    subprocess.run(["g++", "-shared", "-static" if windows else "-fPIC", "-x", "c++",
-                    "-I", str(root / "tests/avr"), str(root / "pydaq/arduino_code/arduino_code.ino"),
+    source = target.with_suffix(".cpp")
+    source.write_text('#include "arduino_code.ino"\nextern "C" int mux(int i) {return muxList[i];}\n')
+    subprocess.run(["g++", *flags, "-shared", "-static" if windows else "-fPIC", "-x", "c++",
+                    "-I", str(root / "tests/avr"), "-I", str(root / "pydaq/arduino_code"), str(source),
                     "-o", str(target)], check=True)
     return ctypes.CDLL(str(target))
 
@@ -402,6 +408,7 @@ def test_both_adc_profiles_report_measured_rates_and_limits(firmware, monkeypatc
     monkeypatch.setattr(time, "sleep", lambda _: None)
     profiles = acquisition(port, [0], Event(), lambda _: None, .03)
     assert [p.name for p in profiles] == ["precision", "performance"]
+    assert profiles[0].peak_hz >= 9000
     assert profiles[1].peak_hz > 50000
     assert all(0 < p.recommended_hz < p.peak_hz for p in profiles)
     assert all(p.stream.checks[-1].ok for p in profiles)
@@ -434,3 +441,27 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     assert "reference" in report and "PYDAQ4" in report
     assert result.control.ts and result.control.recommended_s > result.control.ts
     assert not port.is_open and firmware.pin(9) == 0
+
+
+@pytest.fixture(scope="module", params=[
+    ("UNO", 6, 5), ("NANO", 8, 7), ("MEGA", 16, 15), ("MEGA2560", 16, 15), ("LEONARDO", 12, 9)
+])
+def variant(tmp_path_factory, request):
+    model, count, last = request.param
+    return build_sketch(tmp_path_factory, f"-DARDUINO_AVR_{model}", f"-DNUM_ANALOG_INPUTS={count}"), model, count, last
+
+
+def test_adc_mux_selects_the_requested_board_inputs(variant):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_blocks import begin_blocks
+
+    board, model, count, last = variant
+    port = Port(board)
+    session = negotiate_timing(port, [count - 1, 0])
+    parser = begin_blocks(port, session, session.channels, 240, "precision", None)
+    assert (board.mux(0), board.mux(1)) == (7 if model == "LEONARDO" else 0, last)
+    for _ in range(parser.scans):
+        board.conversion(120, 1023)
+        board.conversion(120, 0)
+    port.write(b"")
+    assert parser.feed(port.readline())[0].values[count - 1] == 0
