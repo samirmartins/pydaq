@@ -220,3 +220,39 @@ def read_blocks(port, parser, stopped):
         blocks = parser.decode(chunk)
         if blocks:
             yield blocks[0][0], np.concatenate([v for _, v in blocks]) if len(blocks) > 1 else blocks[0][1]
+
+
+def stop_trial(port):
+    from .arduino_protocol import encode_stop, BAUD_RATE_V2
+
+    port.write(encode_stop())
+    port.flush()
+    if port.baudrate != BAUD_RATE_V2:
+        time.sleep(.01)
+        port.baudrate = BAUD_RATE_V2
+    time.sleep(.03)
+    port.reset_input_buffer()
+
+
+def verify_stream_link(port, channel, stopped, ceiling=2000000):
+    """Validate sustained reception before recording. Echoes alone miss burst errors."""
+    from .arduino_protocol import negotiate_timing, BAUD_RATE_V2
+
+    notes = []
+    while not stopped():
+        session = negotiate_timing(port, [channel])
+        baud = negotiate_link(port, session, ceiling)
+        if baud is None or baud == BAUD_RATE_V2:
+            break
+        try:
+            parser = begin_blocks(port, session, [channel], 150, "precision", baud)
+            for _ in read_blocks(port, parser, stopped):
+                if parser.frames_received >= 8192:
+                    break
+            break
+        except (RuntimeError, TimeoutError) as exc:
+            port.link_ceiling = baud // 2
+            notes.append(f"{baud} baud stream failed ({exc}). Retrying at {baud // 2}.")
+        finally:
+            stop_trial(port)
+    return notes
