@@ -138,3 +138,23 @@ def test_simulated_benchmark_is_labeled(device):
                              stream_s=.2, probe_s=.2, check_s=.2)
     assert "simulated" in result.board.lower()
     assert result.stream.checks and result.stream.checks[0].received > 0
+
+
+def test_many_blocks_at_non_integer_rate(device, tmp_path):
+    import nidaqmx
+    from pydaq.get_data import GetData
+
+    with nidaqmx.Task() as reference:
+        reference.ai_channels.add_ai_voltage_chan(device + "/ai0:1")
+        reference.timing.cfg_samp_clk_timing(12345, sample_mode=nidaqmx.constants.AcquisitionType.CONTINUOUS)
+        reference.start()
+        rate = reference.timing.samp_clk_rate
+        offset = 1 / reference.timing.ai_conv_rate
+    obj = GetData(device=device, channels=["ai0", "ai1"], ts=1/12345, session_duration=10)
+    obj.path = str(tmp_path)
+    assert obj.get_data_nidaq()
+    times = np.loadtxt(tmp_path / "time.dat")
+    expected = np.arange(123451) / rate
+    np.testing.assert_array_equal(times[:, 0], expected)
+    np.testing.assert_array_equal(times[:, 1], expected + offset)
+    assert times.shape == np.loadtxt(tmp_path / "data.dat").shape

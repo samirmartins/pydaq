@@ -9,6 +9,13 @@ from pydaq.utils import timing
 from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
 
 
+def test_sample_count_includes_exact_endpoints_only():
+    assert timing.sample_count(10, 1 / 12345) == 123451
+    assert timing.sample_count(.3, .1) == 4
+    assert timing.sample_count(.299999, .1) == 3
+    assert timing.sample_count(0, .1) == 1
+
+
 def test_compute_chunk_size_scales_with_rate_and_respects_bounds():
     # Low rate -> at least 1 sample
     assert compute_chunk_size(10.0, chunk_s=0.03) == 1

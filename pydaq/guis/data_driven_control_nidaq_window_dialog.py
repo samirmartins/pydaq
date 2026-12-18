@@ -10,7 +10,7 @@ from pydaq.utils.base import NIDAQ_AVAILABLE,is_nidaq_available,nidaqmx,Terminal
 from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.signals import Signal as PydaqSignal
 from pydaq.utils.streaming import GrowableChannelBuffer
-from pydaq.utils.timing import precise_sleep_until
+from pydaq.utils.timing import sample_count, precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_nidaq_window_dialog import Ui_Dialog_Plot_Data_Driven_NIDAQ_Window
 SAFE=0.0
@@ -102,7 +102,7 @@ class Worker(QObject):
    tc,prbs=self.prbs_buffer.snapshot()
    if np.ptp(prbs['y'])<.01:raise ValueError('Measured output is constant. NCbT was not executed.')
    self.state.emit('DESIGNING');d=DataDrivenControl(beta=c['beta'],setpoint=c['sp'],period=c['Ts']);rho=np.asarray(d.tune_ncbt_open_loop(prbs['u'],prbs['y'],c['numM'],c['denM'],c['Ts'],tc,c['l'],c['beta']));ctrl=DataDrivenController(rho,c['beta']);self.designed.emit(rho)
-   self.state.emit('CONTROLLING');self.progress.emit(0);n=int(c['ct']/c['Ts'])+1;u=SAFE;last_pct=-1;last_ui=0.0
+   self.state.emit('CONTROLLING');self.progress.emit(0);n=sample_count(c['ct'], c['Ts']);u=SAFE;last_pct=-1;last_ui=0.0
    self.start_phase(io,'control',n)
    start=time.perf_counter()
    for k in range(n):
@@ -236,7 +236,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   if ao:self.combo_ao.setCurrentText(str(ao))
   self.edit_path.setText(path);self.check_save.setChecked(save);self.spin_ts.setValue(Ts);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
  def cfg(self):
-  c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=int(self.spin_collection_time.value()/self.spin_ts.value())+1,vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta']);return c
+  c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=sample_count(self.spin_collection_time.value(), self.spin_ts.value()),vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta']);return c
  def _setpoint_changed(self,value):
   if self.worker is not None:self.worker.update_setpoint(value)
  def start(self):

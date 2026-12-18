@@ -15,7 +15,7 @@ from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, Te
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
-from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
+from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
 import sysidentpy.metrics as metrics
 
 from pydaq.utils.signals import Signal
@@ -539,7 +539,7 @@ class GetModel(Base):
         stream_period_us(self.ts, 1, "prbs")
 
         self._check_path()
-        self.cycles = int(np.floor(self.session_duration * 1e6 / round(self.ts * 1e6))) + 1
+        self.cycles = sample_count(self.session_duration, round(self.ts * 1e6) / 1e6)
 
         signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
         signal_finale = signal_generator.prbs_final(
@@ -752,7 +752,7 @@ class GetModel(Base):
             self.ao_channels = ['ao0']
 
         self._check_path()
-        self.cycles = int(np.floor(self.session_duration / self.ts)) + 1
+        self.cycles = sample_count(self.session_duration, self.ts)
 
         signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
         signal_finale = signal_generator.prbs_final(
