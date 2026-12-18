@@ -647,3 +647,41 @@ def test_late_binary_command_cannot_swallow_stop_after_watchdog(firmware):
     port.reset_input_buffer()
     assert firmware.linkSpeed() == 500000 and firmware.pin(9) == 0
     assert negotiate_timing(port, [0]).session is not None
+
+
+def test_pid_session_survives_a_host_pause(firmware, qtbot, monkeypatch, errors):
+    """A 40 ms pause of the computer (a window being dragged) skips one cycle, not the whole session."""
+    import pydaq.pid_control as pid_control
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+    from pydaq.utils.arduino_schedule import actuate
+
+    class TickPort(Port):
+        def read(self, n):
+            if not self.rx:
+                self.write(b"", 9944)
+            return super().read(n)
+
+        def close(self):
+            self.is_open = False
+
+    port = TickPort(firmware)
+    monkeypatch.setattr(pid_control.PIDControl, "_open_serial", lambda self: setattr(self, "ser", port))
+    monkeypatch.setattr(pid_control.PIDControl, "_verify_arduino_firmware", lambda self: True)
+    actions = []
+
+    def paused_once(port_, clock, message):
+        actions.append(message)
+        if len(actions) == 5:
+            port.write(b"", 40000)  # the computer stops for 40 ms between reading and acting
+        actuate(port_, clock, message)
+
+    monkeypatch.setattr(pid_control, "actuate", paused_once)
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
+    with pytest.warns(UserWarning, match="deadline"):
+        dialog.set_parameters(1, 0, 0, 0, "1", "s+1", 2.0, "V", "", "", .01, "", False)
+        qtbot.waitUntil(lambda: dialog.buffer.count >= 20, timeout=5000)
+    dialog.go_back()
+    assert not errors and dialog.pid.timing.overruns == 1
+    assert len(actions) >= 21 and firmware.pin(9) == int(actions[-1].split(":")[2])
