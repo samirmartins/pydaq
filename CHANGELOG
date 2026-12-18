@@ -16,7 +16,7 @@ CHANGES
 - Cross-platform Arduino firmware uploader (Windows and Linux) with on-demand `arduino-cli` download, reducing the PyPI package size by ~94%.
 - Raised minimum Python version to 3.10 (`>=3.10`) and pruned unused dependencies.
 - Resolved 80+ bugs across acquisition, identification, PID, LQR, DDC, digital filters, and GUI dialogs, including UART pin protection (`D0`/`D1`) and PWM clamping.
-- Expanded `examples/` to 14 short Jupyter notebooks: 5 offline simulations and 9 hardware experiments, most of which run on Arduino or NI-DAQ by setting `board`. CI runs them all, on simulated boards, among nearly 1,500 tests on Linux and Windows.
+- Expanded `examples/` to 12 short Jupyter notebooks: 5 offline simulations and 7 hardware experiments, each of which runs on Arduino or NI-DAQ by setting `board`. CI runs them all, on simulated boards, among nearly 1,500 tests on Linux and Windows.
 - PYDAQ4 adds continuous timer-triggered ADC blocks, negotiated UART rates, compact feedback commands and two acquisition profiles in Performance Benchmark. PYDAQ3 remains supported.
 - New Arduino firmware and serial protocol (500000 baud at startup, binary frames timed by the board). The firmware must be uploaded again: boards with the v0.0.7 firmware are no longer recognized.
 - Hardware-timed acquisition and signal generation on NI-DAQ, with software timing for devices without an output clock (e.g. USB-6008).
