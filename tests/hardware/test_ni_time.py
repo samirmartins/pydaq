@@ -34,6 +34,7 @@ def test_scan_clock(device, tmp_path, kind):
         reference.timing.cfg_samp_clk_timing(1234, sample_mode=nidaqmx.constants.AcquisitionType.CONTINUOUS)
         reference.start()
         rate = reference.timing.samp_clk_rate
+        interval = 1 / reference.timing.ai_conv_rate if len(channels) > 1 else 0
     options = dict(device=device, ts=1/1234, session_duration=.2, save=True)
     if kind == "step":
         obj = StepResponse(**options, ai_channels=channels, step_time=.08)
@@ -49,7 +50,7 @@ def test_scan_clock(device, tmp_path, kind):
     run()
     times = np.loadtxt(tmp_path / "time.dat", ndmin=2)
     expected = np.arange(247) / rate
-    np.testing.assert_array_equal(times, np.column_stack([expected] * len(channels)))
+    np.testing.assert_array_equal(times, np.column_stack([expected + i * interval for i in range(len(channels))]))
     meta = json.loads((tmp_path / "timing.json").read_text())
     assert meta["simulated"] and meta["valid"] and meta["dropped"] == 0
     if kind in ("step", "model"):

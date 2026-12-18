@@ -244,6 +244,7 @@ class StepResponse(Base):
 
         self._check_path()
         self.timing = None
+        self.ni_timing = None
         period = round(self.ts * 1e6) / 1e6 if align_arduino else self.ts
         self.cycles = int(np.floor(self.session_duration / period)) + 1
 
@@ -264,6 +265,8 @@ class StepResponse(Base):
                     return
                 clocks = self.timing.columns(len(t_arr))
                 applied, _ = self.timing.pairs(len(t_arr))
+            else:
+                clocks = self.ni_timing.columns(t_arr)
             for ch in self.channels:
                 out_arr = d_map[ch]
                 if align_arduino:
@@ -271,7 +274,7 @@ class StepResponse(Base):
                     input_rt[ch] = applied
                     output_rt[ch] = out_arr[self.timing.first_pair:]
                 else:
-                    time_rt[ch] = t_arr
+                    time_rt[ch] = clocks[ch]
                     input_rt[ch] = inp_arr
                     output_rt[ch] = out_arr
             self._update_plot(
@@ -306,9 +309,9 @@ class StepResponse(Base):
         inp_list = d_lists["__input__"]
         if self.timing:
             self.time_var = self.timing.columns(len(t_list))
+        elif self.ni_timing:
+            self.time_var = {ch: t.tolist() for ch, t in self.ni_timing.columns(t_list).items()}
         for ch in self.channels:
-            if not self.timing:
-                self.time_var[ch] = list(t_list)
             self.input[ch] = list(inp_list)
             self.output[ch] = d_lists[ch]
     

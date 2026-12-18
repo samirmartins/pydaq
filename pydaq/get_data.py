@@ -337,7 +337,10 @@ class GetData(Base):
             self._connect_plot_close(self._on_plot_close)
 
         def _on_plot(t_arr, d_map):
-            x_dict = self.timing.columns(len(t_arr)) if self.timing else {ch: t_arr for ch in self.channels}
+            if self.ni_timing:
+                x_dict = self.ni_timing.columns(t_arr)
+            else:
+                x_dict = self.timing.columns(len(t_arr)) if self.timing else {ch: t_arr for ch in self.channels}
             y2_dict = None
             if filt_buffer is not None and filt_buffer.count > 0:
                 _, f_map = filt_buffer.snapshot()
@@ -376,6 +379,9 @@ class GetData(Base):
             if has_filter and not self.timing.valid:
                 warnings.warn("Irregular Arduino data. Uniform filtering disabled for this recording.")
                 filt_buffer = None
+        if self.ni_timing and self.ni_timing.channel_interval_s:
+            columns = self.ni_timing.columns(self.time_var[self.channels[0]])
+            self.time_var = {ch: values.tolist() for ch, values in columns.items()}
         if self.ni_timing and (self.ni_timing.dropped or self.ni_timing.error):
             warnings.warn('Incomplete NI-DAQ stream. Check timing.json before analysis.')
             filt_buffer = None
