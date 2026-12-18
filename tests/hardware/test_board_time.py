@@ -50,10 +50,12 @@ def decode(wire, channels):
     """Independent decoder for the captured bytes, with no production parser."""
     width = 22 + 4 * len(channels)
     wire = wire[wire.index(b"\xaa\x55"):]
-    assert len(wire) % width == 0
     result = []
-    for i in range(0, len(wire), width):
-        record = wire[i:i+width]
+    while wire:
+        if wire.startswith(b"PYDAQ3,"):
+            line, _, wire = wire.partition(b"\n")
+            nonce = int(line.split(b",")[1])
+        record, wire = wire[:width], wire[width:]
         assert record[:2] == b"\xaa\x55"
         assert binascii.crc_hqx(record[2:-2], 65535) == int.from_bytes(record[-2:], "big")
         mask, seq, session, tick, event, flags, stamp = struct.unpack_from("<BHIIIBI", record, 2)
@@ -64,6 +66,12 @@ def decode(wire, channels):
         assert nonce == session
         offsets = [0, *struct.unpack_from(f"<{len(channels)-1}H", record, 22)]
         first = (tick - origin) % 2**32
+        if wire.startswith(b"\xa5Z"):
+            ack, wire = wire[:17], wire[17:]
+            assert binascii.crc_hqx(ack[2:-2], 65535) == int.from_bytes(ack[-2:], "big")
+            key, index, stamp, status = struct.unpack("<IIIB", ack[2:-2])
+            assert (key, index, status) == (session, len(result), 0)
+            flags |= 1
         result.append(([first + offsets[sorted(channels).index(ch)] for ch in channels],
                        (stamp - origin) % 2**32 if flags & 1 else None))
     return result
@@ -119,6 +127,7 @@ def test_every_saved_tick(port, tmp_path, monkeypatch, kind):
     expected = np.array([d[0] for d in decoded]) / 1e6
     if kind == "lqr":
         np.testing.assert_array_equal(np.loadtxt(tmp_path / "states_time.dat"), expected)
+        np.testing.assert_array_equal(np.loadtxt(tmp_path / "control_time.dat"), [d[1] / 1e6 for d in decoded])
         expected = expected.min(axis=1, keepdims=True)
     np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat", ndmin=2), expected)
     if kind in ("fir", "iir"):

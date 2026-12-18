@@ -8,6 +8,7 @@ from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.nidaq_engine import SingleSampleIO
+from pydaq.utils.arduino_schedule import actuate, suspend
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.timing import sample_count, precise_sleep_until
 
@@ -163,6 +164,8 @@ class LQRControl(Base):
 
     def _wait_for_next_cycle(self, start, k, stop_event):
         """Sleep until cycle k + 1 is due, whether or not cycle k had valid data."""
+        if getattr(self.timing, "active", False):
+            return
         target = start + (k + 1) * self.ts
         if target > time.perf_counter():
             precise_sleep_until(target, stop_event=stop_event)
@@ -260,8 +263,7 @@ class LQRControl(Base):
 
                     # CSV Multichannel write
                     msg = "W:" + ",".join(msg_parts) + "\n"
-                    self.ser.write(msg.encode())
-                    parser.commands_sent += 1
+                    actuate(self.ser, self.timing, msg)
 
                     # Package data dynamically mapping channel names
                     sample = {}
@@ -289,6 +291,7 @@ class LQRControl(Base):
                 self.timing.complete = buffer.count == self.cycles
             if hasattr(self, 'ser') and self.ser.is_open:
                 try:
+                    suspend(self.ser, self.timing)
                     stop_parts = []
                     for ch in self.ao_channels:
                         pin_num = ch.replace("D", "")
@@ -384,6 +387,8 @@ class LQRControl(Base):
             self._save_data(self.time_var, "time.dat")
             if self.timing:
                 self.timing.save(self.path)
+                if hasattr(self.timing, "host_events"):
+                    self._save_data([t / 1e6 for _, t in self.timing.events], "control_time.dat")
                 if len(self.channels) > 1:
                     self._save_data(self.timing.columns(len(self.time_var)), "states_time.dat")
             if self.ni_timing:

@@ -12,6 +12,7 @@ from pydaq.utils.arduino_protocol import BAUD_RATE_V2, negotiate_timing, encode_
 from pydaq.utils.base import Base
 from pydaq.utils.signals import Signal as PydaqSignal
 from pydaq.utils.streaming import BoardTime, GrowableChannelBuffer
+from pydaq.utils.arduino_schedule import enable, suspend
 from pydaq.utils.timing import sample_count, precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_window_dialog import Ui_Dialog_Plot_Data_Driven_Window
@@ -57,12 +58,14 @@ class ExperimentWorker(QObject):
         channels = [f"A{self.cfg['ai_index']}"]
         self._parser = negotiate_timing(self.ser, channels)
         self.clock = self.clocks[phase] = BoardTime(self._parser, channels, self.cfg["Ts"])
+        enable(self.ser, self.clock)
 
     def _send_only(self, voltage):
         """Send an output without waiting for an acquisition frame."""
         voltage = float(np.clip(voltage, self.cfg['u_min'], self.cfg['u_max']))
         if not self.cfg['simulate'] and self.ser is not None and self.ser.is_open:
             duty = int(np.clip(round(255 * voltage / 5.0), 0, 255))
+            suspend(self.ser, getattr(self, "clock", None))
             message = f"{self.cfg['pwm_pin']}:{duty}\n"
             self.ser.write(message.encode())
             self.ser.flush()
@@ -104,8 +107,12 @@ class ExperimentWorker(QObject):
             * (self.cfg['adc_max'] - self.cfg['adc_min'])
             / 1023.0
         )
+        if hasattr(self.clock, "host_events"):
+            voltage = duty * 5. / 255
         return voltage, float(measured), raw_adc, raw_frame
     def _wait(self,target):
+        if getattr(getattr(self, "clock", None), "active", False):
+            return
         if target > time.perf_counter():
             precise_sleep_until(target, stop_event=self.stop_event)
         else:
@@ -234,7 +241,9 @@ class ExperimentWorker(QObject):
             self.finished.emit(result)
     def data(self):
         tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()
-        return {'collection_time':tc,'collection_input':prbs['u'],'collection_output':prbs['y'],'requested_prbs':prbs['requested'],'control_time':tt,'reference':ctl['r'],'measurement':ctl['y'],'control_action':ctl['u'],'raw_control':ctl['raw'],'pwm_level':ctl['pwm'],'valid_frames':[self.valid_frames],'invalid_frames':[self.invalid_frames],'timeouts':[self.timeouts]}
+        stamps = {phase + "_write_time": [t / 1e6 for _, t in clock.events]
+                  for phase, clock in self.clocks.items() if hasattr(clock, "host_events")}
+        return {**stamps,'collection_time':tc,'collection_input':prbs['u'],'collection_output':prbs['y'],'requested_prbs':prbs['requested'],'control_time':tt,'reference':ctl['r'],'measurement':ctl['y'],'control_action':ctl['u'],'raw_control':ctl['raw'],'pwm_level':ctl['pwm'],'valid_frames':[self.valid_frames],'invalid_frames':[self.invalid_frames],'timeouts':[self.timeouts]}
 
 class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Window,Base):
     send_values=Signal(str,float)

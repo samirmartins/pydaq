@@ -407,6 +407,13 @@ class Base:
             raise
         requested = self.ts if hasattr(self, "ts") else self.period
         self.timing = BoardTime(parser, channels, requested, period)
+        if period is None:
+            from .arduino_schedule import enable
+            try:
+                enable(self.ser, self.timing)
+            except Exception:
+                self.ser.close()
+                raise
         return parser
 
     def _verify_timed_firmware(self):
