@@ -466,3 +466,32 @@ def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch,
     buttons["Export report…"].click()
     report = target.read_text()
     assert all(text in report for text in ("$y_k = 0.5 y_{k-1}$", "| y(k-1) | 0.5 | 0.9 |", "| RRSE | 0.1 |", "5 of 10"))
+
+
+def test_automatic_colors_skip_the_ones_already_in_the_panel(qtbot):
+    """Original A1 took the same color as Original A0, given explicitly (Get Data with a filter)."""
+    widget = RealtimePlotWidget()
+    qtbot.addWidget(widget)
+    widget.add_panel("main")
+    curves = [widget.add_curve("main", "a0", color="#4EA8DE"), widget.add_curve("main", "f0", color="#E71D36"),
+              widget.add_curve("main", "a1"), widget.add_curve("main", "f1")]
+    colors = [c.opts["pen"].color().name() for c in curves]
+    assert len(set(colors)) == 4
+
+
+def test_time_axis_never_shows_a_scale_factor(qtbot):
+    """Under 1 s the axis read 'Time (s) (x0.001)': the label already gives the unit."""
+    widget = RealtimePlotWidget()
+    qtbot.addWidget(widget)
+    widget.add_panel("main", ylabel="Voltage (V)", xlabel="Time (s)", secondary_ylabel="PWM", secondary_scale=51.)
+    widget.add_curve("main", "c")
+    widget.update_curve("c", np.linspace(0, .9, 10), np.linspace(0, .005, 10))
+    plot = widget.panel("main")
+    assert not any(plot.getAxis(name).autoSIPrefix for name in ("left", "bottom", "right"))
+
+
+def test_secondary_axis_draws_no_grid_over_the_primary_one(qtbot):
+    widget = RealtimePlotWidget()
+    qtbot.addWidget(widget)
+    widget.add_panel("u", ylabel="Control (V)", secondary_ylabel="PWM", secondary_scale=51.)
+    assert widget.panel("u").getAxis("right").grid is False

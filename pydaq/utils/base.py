@@ -224,7 +224,7 @@ class Base:
             except Exception:
                 pass
 
-    def _update_plot(self, x_values, y1_values, y2_values=None, y1_label="Original Data", y2_label="Filtered Data", channel_names=None, y2_channel_names=None):
+    def _update_plot(self, x_values, y1_values, y2_values=None, y1_label="Original Data", y2_label="Filtered Data", channel_names=None, y2_channel_names=None, step=False):
         """Update the pyqtgraph plot window in place (zero axes clear/redraw)."""
         if self.fig is None or self.ax is None:
             warnings.warn("Plot not initialized. Call _start_updatable_plot first.")
@@ -259,7 +259,7 @@ class Base:
 
                 cid1 = f"y1:{ch}"
                 if cid1 not in pw._curves:
-                    pw.add_curve("main", cid1, label=lbl_y1, color="#4EA8DE" if idx == 0 else None)
+                    pw.add_curve("main", cid1, label=lbl_y1, color="#4EA8DE" if idx == 0 else None, step_mode=step)
                 else:
                     pw.curve(cid1).opts["name"] = lbl_y1
                 pw.update_curve(cid1, x_values[ch], y1_values[ch])
@@ -273,7 +273,7 @@ class Base:
                     pw.update_curve(cid2, x_values[ch], y2_values[ch])
         else:
             if "y1:single" not in pw._curves:
-                pw.add_curve("main", "y1:single", label=y1_label, color="#4EA8DE")
+                pw.add_curve("main", "y1:single", label=y1_label, color="#4EA8DE", step_mode=step)
             pw.update_curve("y1:single", x_values, y1_values)
 
             if y2_values is not None:
