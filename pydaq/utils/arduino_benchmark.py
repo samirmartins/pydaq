@@ -109,10 +109,12 @@ def measure(port, parser, duration, stop):
 def compare_clocks(port, channels, stop):
     """Use the same scan period for all four clocks. Report variation in ADC codes."""
     results = []
-    for divider in (7, 6, 5, 4):
+    divider = 7
+    while divider >= 4:
         if stop.is_set():
             break
         frequency = 16000 >> divider
+        baud = None
         try:
             session = negotiate_timing(port, channels)
             baud = negotiate_link(port, session)
@@ -131,9 +133,14 @@ def compare_clocks(port, channels, stop):
                 results.append(f"{frequency} kHz · A{pin} · {x.min():.0f}–{x.max():.0f} · "
                                f"mean {x.mean():.2f} · SD {x.std():.2f} · {rails:.1%} at rails")
         except (RuntimeError, TimeoutError, ValueError) as exc:
+            if baud and baud > BAUD_RATE_V2:
+                port.link_ceiling = baud // 2
+                results.append(f"{frequency} kHz · {baud} baud failed ({exc}). Retrying at {baud // 2}.")
+                continue
             results.append(f"{frequency} kHz · unavailable ({exc})")
         finally:
             stop_trial(port)
+        divider -= 1
     return tuple(results)
 
 

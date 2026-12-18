@@ -326,12 +326,14 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
                 return None
             from .arduino_calibration import save, settings
             for profile in profiles:
-                if profile.peak_hz:
-                    config = settings(ser, board, channels, [], profile.baud, profile.name, "acquisition")
-                    calibrated |= save(config, round(1e6 / profile.peak_hz), round(1e6 / profile.recommended_hz))
-            if control.ts:
-                config = settings(ser, board, channels, [pin], ser.control_baud, "control", "pid-lqr-dd-v1")
-                calibrated |= save(config, round(control.ts * 1e6), round(control.recommended_s * 1e6))
+                config = settings(ser, board, channels, [], profile.baud, profile.name, "acquisition")
+                peak = round(1e6 / profile.peak_hz) if profile.peak_hz else None
+                safe = round(1e6 / profile.recommended_hz) if profile.recommended_hz else None
+                calibrated |= save(config, peak, safe)
+            config = settings(ser, board, channels, [pin], getattr(ser, "control_baud", None),
+                              "control", "combined feedback")
+            calibrated |= save(config, round(control.ts * 1e6) if control.ts else None,
+                               round(control.recommended_s * 1e6) if control.recommended_s else None)
         elif supported(ser, [pin]):
             log("Checking scheduled Arduino feedback...")
             control, mode = verify_feedback(

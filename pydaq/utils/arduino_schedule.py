@@ -111,7 +111,14 @@ def enable(port, clock, outputs=()):
         clock.period = period_us(clock.requested)
         if getattr(port, "pydaq4", False):
             from .arduino_blocks import negotiate_link
-            port.control_baud = clock.parser.baud = negotiate_link(port, clock.parser)
+            from .arduino_calibration import preferred_link, settings, warn_if_fast
+            pins = [int(str(pin).upper().lstrip("D")) for pin in outputs]
+            config = settings(port, clock.parser.board, clock.parser.channels, pins, None,
+                              "control", "combined feedback")
+            ceiling = preferred_link(config) if pins else 2000000
+            port.control_baud = clock.parser.baud = negotiate_link(port, clock.parser, ceiling)
+            if pins:
+                warn_if_fast(dict(config, baud=clock.parser.baud), clock.period)
         clock.parser.schedule = clock
         clock.active = False
         clock.host_events = []

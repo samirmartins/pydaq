@@ -518,3 +518,23 @@ def test_missed_trigger_inside_final_block_invalidates_that_block(firmware):
     port.write(b"")
     with pytest.raises(RuntimeError, match="missed ADC trigger"):
         BlockParser(42, [0, 2], 80).feed(port.readline())
+
+
+def test_good_echo_with_corrupt_stream_falls_back_before_calibration(firmware, monkeypatch):
+    from threading import Event
+    from pydaq.utils.arduino_benchmark import compare_clocks
+    from pydaq.utils.arduino_protocol import verify_firmware_v2
+
+    class NoisyLink(ContinuousPort):
+        def read(self, n):
+            data = super().read(n)
+            if self.words and self.baudrate == 2000000:
+                return data[:-1] + bytes([data[-1] ^ 1])
+            return data
+
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    port = NoisyLink(firmware)
+    assert verify_firmware_v2(port)
+    rows = compare_clocks(port, [0, 1], Event())
+    assert port.link_ceiling == 1000000 and firmware.linkSpeed() == 500000
+    assert sum("mean" in row for row in rows) == 8 and "CRC" in rows[0]
