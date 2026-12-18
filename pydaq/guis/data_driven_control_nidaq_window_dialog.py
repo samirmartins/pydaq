@@ -100,6 +100,8 @@ class Worker(QObject):
     self.wait(start+(k+1)*c['Ts'])
    if ao:ao.write(SAFE)
    tc,prbs=self.prbs_buffer.snapshot()
+   if self.phase_clock is not None and not self.phase_clock.regular(tc):
+    raise ValueError("Irregular NI-DAQ collection. Increase Ts before controller design.")
    if np.ptp(prbs['y'])<.01:raise ValueError('Measured output is constant. NCbT was not executed.')
    self.state.emit('DESIGNING');d=DataDrivenControl(beta=c['beta'],setpoint=c['sp'],period=c['Ts']);rho=np.asarray(d.tune_ncbt_open_loop(prbs['u'],prbs['y'],c['numM'],c['denM'],c['Ts'],tc,c['l'],c['beta']));ctrl=DataDrivenController(rho,c['beta']);self.designed.emit(rho)
    self.state.emit('CONTROLLING');self.progress.emit(0);n=sample_count(c['ct'], c['Ts']);u=SAFE;last_pct=-1;last_ui=0.0

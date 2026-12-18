@@ -631,7 +631,8 @@ class StepResponse(Base):
             self.pid_parameters = {}  # === NEW ===
 
             times = self.time_var[self.channels[0]]
-            reliable = self.ni_timing.summary(times, self.cycles)["valid"]
+            record = self.ni_timing.summary(times, self.cycles)
+            reliable = record["valid"] and record["regular"]
             reliable = reliable and not self.ni_timing.host_overruns and self.step_max in self.input[self.channels[0]]
             if not reliable:
                 warnings.warn("Step timing is incomplete or unsynchronized. Skipping PID tuning.")

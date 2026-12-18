@@ -116,14 +116,14 @@ def test_control_phases(device):
     worker = Worker(dict(
         simulate=False, ai=device + "/ai0", ao=device + "/ao0", terminal="Diff",
         umin=0., umax=5., vmin=0., vmax=5., bits=6, seed=100, tb=1,
-        cycles=301, Ts=.005, sp=1., beta=[([1], [1, -1])],
-        numM=[0, 0, 0, .2], denM=[1, -1.2, .4], l=6, ct=.1,
+        cycles=101, Ts=.05, sp=1., beta=[([1], [1, -1])],
+        numM=[0, 0, 0, .2], denM=[1, -1.2, .4], l=6, ct=1.,
     ))
     results = []
     worker.finished.connect(results.append)
     worker.run()
     data = results[0]["data"]
-    for phase, key, count in [("collection", "tc", 301), ("control", "tt", 21)]:
+    for phase, key, count in [("collection", "tc", 101), ("control", "tt", 21)]:
         assert len(data[key]) == count and np.all(np.diff(data[key]) > 0)
         assert np.all(np.asarray(data[phase + "_write_time"]) <= data[key])
         assert results[0]["timing"][phase]["simulated"]

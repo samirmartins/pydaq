@@ -347,3 +347,23 @@ def test_multiplexed_scan_offsets_follow_task_order(get_nidaq, monkeypatch, tmp_
     times = np.loadtxt(tmp_path / "time.dat")
     np.testing.assert_allclose(times[:, 1] - times[:, 0], 20e-6)
     np.testing.assert_array_equal(plotted[-1]["ai0"], times[:, 1])
+
+
+def test_software_read_jitter_preserves_times_and_blocks_filter(get_nidaq, monkeypatch, clock, tmp_path):
+    import fakes
+    import json
+
+    monkeypatch.setattr("pydaq.get_data.configure_ai_continuous", lambda *a, **kw: False)
+    read = fakes.FakeTask.read
+
+    def delayed(task):
+        if clock.now == .2:
+            clock.now += .04
+        return read(task)
+
+    monkeypatch.setattr(fakes.FakeTask, "read", delayed)
+    obj = get_nidaq(["ai0"], save=True)
+    obj.get_data_nidaq([.5, .5])
+    assert obj.time_var["ai0"][2] == pytest.approx(.24)
+    assert not (tmp_path / "data_filtered.dat").exists()
+    assert not json.loads((tmp_path / "timing.json").read_text())["regular"]

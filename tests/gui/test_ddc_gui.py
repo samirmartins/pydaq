@@ -542,7 +542,7 @@ def test_nidaq_simulated_cycle(ni_dialog, qtbot, errors, nidaq):
     assert not nidaq.tasks
 
 
-def test_nidaq_hardware_cycle(ni_dialog, qtbot, errors, nidaq):
+def test_nidaq_hardware_cycle(ni_dialog, qtbot, errors, nidaq, clock):
     result = finish_nidaq(ni_dialog(False), qtbot)
     assert not errors and result["rho"] is not None and nidaq.written[-1] == 0
 
@@ -717,7 +717,7 @@ def test_negotiation_is_outside_collection_schedule(dialog, arduino, clock, monk
     assert starts[1] - starts[0] == pytest.approx(worker.cfg["Ts"])
 
 
-def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_path):
+def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_path, clock):
     import json
 
     window = ni_dialog(False)
@@ -730,3 +730,20 @@ def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_
     assert np.all(np.array(data["collection_write_time"]) <= data["tc"])
     meta = json.loads((tmp_path / "timing.json").read_text())
     assert meta["control"]["samples"] == len(data["tt"])
+
+
+def test_ni_irregular_prbs_stops_before_design(ni_dialog, clock, monkeypatch):
+    worker = Worker(nidaq_config(ni_dialog(False), cycles=100, Ts=.01))
+    messages, results = [], []
+    worker.error.connect(messages.append)
+    worker.finished.connect(results.append)
+
+    def wait(target):
+        clock.now = target + (.004 if worker.prbs_buffer.count == 7 else 0.)
+
+    monkeypatch.setattr(worker, "wait", wait)
+    worker.run()
+    assert messages and "Irregular" in messages[0]
+    assert results[0]["rho"] is None
+    assert not results[0]["timing"]["collection"]["regular"]
+    assert len(results[0]["data"]["tc"]) == 100
