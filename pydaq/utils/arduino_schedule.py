@@ -39,6 +39,10 @@ def _read(port, size, stopped, timeout):
     return raw
 
 
+class DeadlineMissed(RuntimeError):
+    """The action reached the board after its cycle: that cycle is lost, the board can be armed again."""
+
+
 def confirm(port, session, index, expected=0, *, stopped=None, timeout=.25):
     frame = _read(port, 17, stopped, timeout)
     if frame is None:
@@ -50,7 +54,8 @@ def confirm(port, session, index, expected=0, *, stopped=None, timeout=.25):
     nonce, cycle, tick, status = struct.unpack("<IIIB", frame[2:-2])
     if status != expected:
         reason = {1: "underrun", 2: "overflow", 3: "invalid command", 4: "deadline missed"}
-        raise RuntimeError("Arduino " + reason.get(status, "unexpected confirmation"))
+        error = DeadlineMissed if status == 4 else RuntimeError
+        raise error("Arduino " + reason.get(status, "unexpected confirmation"))
     if (nonce, cycle) != (session, index):
         raise RuntimeError("Stale Arduino confirmation")
     return tick
@@ -229,7 +234,7 @@ def actuate(port, clock, message):
         host.append(time.perf_counter())
         delay = (stamp - p.tick) & 0xffffffff
         if not p.last_offset <= delay < clock.period:
-            raise RuntimeError("Arduino control deadline missed")
+            raise DeadlineMissed("Arduino control deadline missed")
         clock.events.append((index, (p.elapsed + delay) * clock.tick_us))
         clock.confirmed = True
     except Exception:

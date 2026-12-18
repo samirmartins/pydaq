@@ -4,6 +4,7 @@ import threading
 import numpy as np
 from pydaq.utils.base import get_default_desktop_path, Base
 from pydaq.utils.streaming import GrowableChannelBuffer, StopEvent
+from pydaq.utils.arduino_schedule import DeadlineMissed
 from pydaq.utils.timing import precise_sleep_until
 from PySide6.QtWidgets import QDialog, QLabel, QSizePolicy
 from PySide6.QtGui import *
@@ -359,7 +360,14 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 if self.simulate:
                     outputs, errors, setpoints, controls = self.pid.update_simulated_system()
                 elif self.board == 'arduino':
-                    outputs, errors, setpoints, controls = self.pid.update_plot_arduino()
+                    try:
+                        outputs, errors, setpoints, controls = self.pid.update_plot_arduino()
+                    except DeadlineMissed:
+                        # The computer paused past the cycle (e.g. a window being dragged). Skip the
+                        # cycle: the next reading arms the board again.
+                        warnings.warn("[PYDAQ] Control deadline missed. The cycle was skipped.")
+                        self.k += 1
+                        continue
                 elif self.board == 'nidaq':
                     outputs, errors, setpoints, controls = self.pid.update_plot_nidaq()
 
