@@ -444,7 +444,8 @@ class LQRControl(Base):
         n_ao = len(self.ao_channels)
         task_ao = None
         task_ai = None
-    
+        io = None
+
         try:
             task_ao = nidaqmx.Task()
             task_ai = nidaqmx.Task()
@@ -525,6 +526,8 @@ class LQRControl(Base):
         finally:
             if task_ao is not None:
                 try:
+                    if io and io.clock.strategy == "A":
+                        io.pause()
                     if n_ao == 1:
                         task_ao.write(0)
                     else:

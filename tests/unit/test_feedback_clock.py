@@ -38,3 +38,19 @@ def test_slow_computation_never_writes(monkeypatch):
     with pytest.raises(RuntimeError, match="deadline"):
         io.write(2.)
     assert not board.written and clock.host_overruns == 1
+
+
+@pytest.mark.parametrize("offset", [0, 1, -1])
+def test_synchronized_output_index(monkeypatch, offset):
+    ai, io, clock = loop(monkeypatch)
+    io.clock.strategy = "A"
+    io.read()
+    generated = iter([0, 1 + offset])
+    monkeypatch.setattr(FakeTask, "total_samp_per_chan_generated",
+                        property(lambda task: next(generated, 1 + offset)))
+    if offset:
+        with pytest.raises(RuntimeError, match="generation|deadline"):
+            io.write(1.)
+    else:
+        io.write(1.)
+        assert clock.generated == 1 and io.read_time <= io.write_time < io.read_time + .02
