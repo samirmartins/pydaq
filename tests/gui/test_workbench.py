@@ -1139,3 +1139,20 @@ def test_signal_preview_draws_the_file_and_explains_problems(desk, tmp_path, boa
     f.path_line_edit.textChanged.emit(str(path))
     assert not preview.pixmap().isNull()
     assert "4 samples" in preview.accessibleName()
+
+
+def test_compact_layout_keeps_hardware_setup_in_the_header(desk, qtbot):
+    desk.window.resize(1000, 600)
+    qtbot.waitUntil(desk.session.isHidden)
+    qtbot.waitUntil(desk.board_setup.isVisible)
+    assert desk.board_setup.parentWidget() is desk.help_button.parentWidget()
+    assert "Hardware Setup" in desk.board_setup.text()
+    desk.board_setup.click()
+    tool = desk.window.firmware_upload
+    qtbot.addWidget(tool)
+    assert tool.isVisible()
+    tool.close()
+    desk.window.resize(1400, 900)
+    qtbot.waitUntil(desk.session.isVisible)
+    qtbot.waitUntil(desk.board_setup.isVisible)
+    assert desk.session.isAncestorOf(desk.board_setup)
