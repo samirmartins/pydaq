@@ -6,10 +6,7 @@ description: Configure a step input and acquire a measured response using NI-DAQ
 
 # Step Response with NI-DAQ boards
 
-**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
-
-**NOTE 1**: before working with PYDAQ, device driver should be installed and working correctly as a DAQ (Data
-Acquisition) device
+**Before you start:** [Install NI-DAQmx and configure the device](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
 
 ## Step Response using Graphical User Interface (GUI)
 
@@ -31,11 +28,11 @@ Select **Step Response** in the left rail, choose **NI-DAQ** in the device famil
 
 A preview below the form draws the requested step. Select **Step Response** in the footer to start; it stays disabled while the step time is not shorter than the session duration or the initial and final voltages are equal.
 
-**NOTE 2:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if **Estimate PID parameters** is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
+**Note:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if **Estimate PID parameters** is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
 
 ## Step Response using command line
 
-It will be presented how to use StepResponse (and step_response_nidaq) to
+Use StepResponse (method `step_response_nidaq`) to
 perform a step response experiment using an NI-DAQ board.
 
 First, import the library and define the parameters:
@@ -88,12 +85,12 @@ The following recording shows the experiment:
 
 The input step and measured output are plotted against time. Inspect the transient, final value and sampling interval before estimating controller parameters.
 
+## Recording times
+
+Buffered output uses the AI sample clock. `input_time.dat` records scheduled output edges in seconds. With on-demand output it records host write completion. A hardware input clock combined with software output leaves the physical transition uncertain. PYDAQ records the planned step and skips automatic tuning in this case. Inspect `paired` and `output_source` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
-
-## Recording times
-
-Buffered output uses the AI sample clock. `input_time.dat` records scheduled output edges in seconds. With on-demand output it records host write completion. A hardware input clock combined with software output leaves the physical transition uncertain. PYDAQ records the planned step and skips automatic tuning in this case. Inspect `paired` and `output_source` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

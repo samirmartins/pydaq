@@ -6,13 +6,11 @@ description: Configure NI-DAQ channels and use non-iterative correlation-based t
 
 # Data-Driven Control with NI-DAQ
 
-**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
+**Before you start:** [Install NI-DAQmx and configure the device](getting_started/nidaq.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
 
-**NOTE 1**: Before using PYDAQ with an NI-DAQ device, make sure that the NI-DAQmx driver is installed and working correctly. Confirm that the device is recognized in NI Measurement & Automation Explorer (NI MAX) and appears in the PYDAQ device selector.
+**Note:** The Data-Driven Control module operates strictly as a Single-Input Single-Output (SISO) system. Therefore, exactly one analog input channel, such as `ai0`, and one analog output channel, such as `ao0`, must be selected.
 
-**NOTE 2**: The Data-Driven Control module operates strictly as a Single-Input Single-Output (SISO) system. Therefore, exactly one analog input channel, such as `ai0`, and one analog output channel, such as `ao0`, must be selected.
-
-**NOTE 3**: Before connecting a physical plant, verify the input and output voltage ranges supported by the selected NI-DAQ device, the configured terminal mode, and the signal-conditioning circuit. Software limits do not replace electrical protection.
+**Note:** Before connecting a physical plant, verify the input and output voltage ranges supported by the selected NI-DAQ device, the configured terminal mode, and the signal-conditioning circuit. Software limits do not replace electrical protection.
 
 ## Controlling using the Graphical User Interface (GUI)
 
@@ -205,13 +203,13 @@ Opens the Data-Driven Control execution window. **Start complete cycle** collect
 
 Inspect the excitation data, tuned coefficients and tracking response. Confirm the controller basis, reference model, and simulation or device configuration before relying on the result.
 
+## Recording times
+> With [hardware input timing](get_data_nidaq.md#feedback-clocks), both phases use DAQmx scan times in place of host read completion. Check `strategy` separately for each phase. The host timing convention follows below.
+
+Collection and control each have a separate clock in seconds. `collection_time.dat` and `control_time.dat` record read completion. `collection_write_time.dat` and `control_write_time.dat` record the preceding write. `control_action.dat` contains the action sent before each reading. The command calculated for the next cycle is in `requested_control.dat`. The other files are `collection_input.dat`, `collection_output.dat`, `reference.dat` and `measurement.dat`, the same names Arduino uses. Releases up to 0.0.7 saved these files as `tc`, `uc`, `yc`, `tt`, `rr`, `yt` and `ut`, and stored the next command in `ut.dat`. `timing.json` describes each phase. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
-
-## Recording times
-> With [hardware input timing](get_data_nidaq.md#feedback-clocks), both phases use DAQmx scan times in place of host read completion. Check `strategy` separately for each phase. The host timing convention follows below.
-
-Collection and control each have a separate clock in seconds. `collection_time.dat` and `control_time.dat` record read completion. `collection_write_time.dat` and `control_write_time.dat` record the preceding write. `control_action.dat` contains the action sent before each reading. The command calculated for the next cycle is in `requested_control.dat`. The other files are `collection_input.dat`, `collection_output.dat`, `reference.dat` and `measurement.dat`, the same names Arduino uses. Releases up to 0.0.7 saved these files as `tc`, `uc`, `yc`, `tt`, `rr`, `yt` and `ut`, and stored the next command in `ut.dat`. `timing.json` describes each phase. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

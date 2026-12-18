@@ -6,9 +6,7 @@ description: Design FIR and IIR filters in the PYDAQ graphical interface for rea
 
 # Digital Filtering with NI-DAQ
 
-**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
-
-**NOTE**: Before working with PYDAQ, the device driver should be installed and working correctly as a DAQ (Data Acquisition) device.
+**Before you start:** [Install NI-DAQmx and configure the device](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
 
 ## Filtering using Graphical User Interface (GUI)
 
@@ -50,12 +48,12 @@ After configuring the digital filter parameters, they will be applied to the rea
 
 The filtered signal should show the intended attenuation relative to the unfiltered measurements. Confirm filter order, cutoff and sample rate before interpreting the result.
 
+## Recording times
+
+Filtered and raw data share timestamps. PYDAQ suppresses the filtered recording if the driver reports an acquisition error or a gap in scan positions. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
-
-## Recording times
-
-Filtered and raw data share timestamps. PYDAQ suppresses the filtered recording if the driver reports an acquisition error or a gap in scan positions. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

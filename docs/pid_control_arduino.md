@@ -6,14 +6,11 @@ description: Configure P, PI, PD and PID control in simulation or with an Arduin
 
 # PID Control with Arduino
 
-**Before you start:** [Configure Arduino](getting_started/arduino.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
+**Before you start:** [Configure Arduino and upload the firmware](getting_started/arduino.md). For physical operation, use compatible hardware; for supported offline control, see the simulation guide.
 
-**NOTE 1**: before using PYDAQ with an Arduino board, make sure the board is recognized by your operating system as a USB/serial device. If the COM port does not appear in PYDAQ, install the required USB driver for your board, such as the Arduino IDE drivers or the CH340/CH341 driver for compatible boards, and reconnect the device.
+**Note:** PID Control is SISO: select exactly one analog input (e.g. `A0`) and one PWM output (e.g. `D3`).
 
-**NOTE 2**: to acquire/send data with an Arduino board, the unified firmware provided here (located
-at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. This firmware handles communication via serial. To maintain theoretical rigor in classical control theory, the PID Control module operates strictly as a Single-Input Single-Output (SISO) system. Therefore, you must select exactly one analog input channel (e.g., A0) and one digital PWM output channel (e.g., D3).
-
-**NOTE 3**: PYDAQ converts Arduino readings with a 10-bit ADC resolution and a 0 V to 5 V input range.
+**Note:** PYDAQ converts Arduino readings with a 10-bit ADC resolution and a 0 V to 5 V input range.
 
 ## Controlling using Graphical User Interface (GUI)
 
@@ -114,16 +111,15 @@ This method sets the initial tuning for your controller and defines how data is 
 #### `exec()`
 Opens the control interface and starts the Qt event loop. This blocks the script until the window is closed by the user.
 
-### Summary of Execution
-* **`check_board`**: Selects Arduino as the control device and configures channels.
-* **`set_parameters`**: Sets gains, setpoint, sampling period, and save path.
-* **`exec()`**: Opens the control interface.
+<span id="summary-of-execution"></span>
 
 ## Expected results
 
 Observe the reference, measured output, tracking error and control action. Verify stability and saturation in simulation before operating a physical system.
 
-Pauses remain visible in `time.dat`. With [S1](arduino_firmware.md#scheduled-output-and-feedback), `control_time.dat` contains confirmed pin update times including the final command. A missing frame stops the periodic loop. Older PYDAQ3 firmware polls from Python and can reuse the previous reading. Its final write has no following scan to confirm it.
+**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): a PI designed by IMC tracked setpoint steps with 2–4 % overshoot, settled in 40–160 ms and held the error below 0.5 mV.
+
+Pauses remain visible in `time.dat`. With [S1](arduino_firmware.md#scheduled-output-and-feedback), `control_time.dat` contains confirmed pin update times including the final command. A missing frame stops the periodic loop. If the computer pauses and misses a control deadline, the board skips that cycle with a warning and the session goes on; the output can drop briefly while the loop restarts, and `timing.json` marks the recording as not valid. Older PYDAQ3 firmware polls from Python and can reuse the previous reading. Its final write has no following scan to confirm it.
 
 ## Next steps
 

@@ -6,9 +6,7 @@ description: Estimate black-box dynamic models from NI-DAQ input-output measurem
 
 # System Identification with NI-DAQ Boards { #model-acquisition-with-ni-daq-boards }
 
-**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
-
-**NOTE**: before working with PYDAQ, device driver should be installed and working correctly as a DAQ (Data Acquisition) device
+**Before you start:** [Install NI-DAQmx and configure the device](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
 
 ## System Identification using Graphical User Interface (GUI) { #obtaining-the-model-using-graphical-user-interface-gui }
 
@@ -104,7 +102,7 @@ g = GetModel(
 # Method get_model_nidaq
 g.get_model_nidaq()
 ```
-**NOTE**: Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
+**Note:** Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
 
 If the user chooses to plot, this screen will appear:
 
@@ -121,12 +119,12 @@ The experiment collects input/output data and reports a candidate model and vali
 
 One results window holds the free-run validation, the residual analysis, the model equation with H[z] when the model is linear, the regressors with their parameters and ERR, and the validation metrics. A warning on top says when the recording stopped early and the model used only part of the session. **Copy LaTeX** copies the equation, and **Export report…** saves the equation and both tables as a Markdown file.
 
+## Recording times
+
+`time.dat` records the response. `input_time.dat` records the corresponding scheduled excitation edge or host write completion. If buffered output is unavailable, PYDAQ writes and reads on demand. It skips fitting after incomplete or unpaired recordings or a missed software deadline. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
-
-## Recording times
-
-`time.dat` records the response. `input_time.dat` records the corresponding scheduled excitation edge or host write completion. If buffered output is unavailable, PYDAQ writes and reads on demand. It skips fitting after incomplete or unpaired recordings or a missed software deadline. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

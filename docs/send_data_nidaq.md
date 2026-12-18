@@ -6,10 +6,7 @@ description: Configure NI-DAQ output channels and sample period to send user-def
 
 # Signal Generation with NI-DAQ Boards { #sending-data-with-ni-daq-boards }
 
-**Before you start:** [Configure NI-DAQ](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
-
-**NOTE**: before working with PYDAQ, device driver should be installed and working correctly as a DAQ (Data Acquisition)
-device
+**Before you start:** [Install NI-DAQmx and configure the device](getting_started/nidaq.md). Physical acquisition or output requires a connected device.
 
 ## Signal Generation using Graphical User Interface (GUI) { #sending-data-using-graphical-user-interface-gui }
 
@@ -33,7 +30,7 @@ Select **Signal Generation** in the footer to start.
 
 ## Signal Generation using command line { #sending-data-using-command-line }
 
-It will be presented how to use SendData (and send_data_nidaq) to send a signal using an NI-DAQ board.
+Use SendData (method `send_data_nidaq`) to send a signal using an NI-DAQ board.
 
 First, import the library and define the parameters:
 
@@ -79,12 +76,12 @@ The following recording shows the experiment:
 
 The selected outputs follow the generated commands; confirm the actual signal with a measurement instrument and respect the device limits.
 
+## Recording times
+
+The plot and `time_var` use the generated sample count and effective output rate for buffered generation. Software-paced output uses host write completion. These times stay in memory. The selected file supplies the waveform. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
-
-## Recording times
-
-The plot and `time_var` use the generated sample count and effective output rate for buffered generation. Software-paced output uses host write completion. These times stay in memory. The selected file supplies the waveform. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

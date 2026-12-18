@@ -6,14 +6,11 @@ description: Use PRBS excitation and SysIdentPy to estimate and validate dynamic
 
 # System Identification with Arduino { #model-acquisition-with-arduino }
 
-**Before you start:** [Configure Arduino](getting_started/arduino.md). Physical acquisition or output requires a connected device.
+**Before you start:** [Configure Arduino and upload the firmware](getting_started/arduino.md). Physical acquisition or output requires a connected device.
 
-**NOTE 1**: before using PYDAQ with an Arduino board, make sure the board is recognized by your operating system as a USB/serial device. If the COM port does not appear in PYDAQ, install the required USB driver for your board, such as the Arduino IDE drivers or the CH340/CH341 driver for compatible boards, and reconnect the device.
+**Note:** System Identification is SISO: select exactly one analog input (e.g. `A0`) and one PWM output (e.g. `D3`).
 
-**NOTE 2**: to acquire/send data with an Arduino board, the unified firmware provided here (located
-at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. This firmware handles communication via serial. To maintain theoretical rigor in System Identification, the System Identification module operates strictly as a Single-Input Single-Output (SISO) system. Therefore, you must select exactly one analog input channel (e.g., A0) and one digital PWM output channel (e.g., D3).
-
-**NOTE 3:** PYDAQ is programmed to use 10 bits as an ADC resolution, and 0 V and 5 V as the input range.
+**Note:** PYDAQ is programmed to use 10 bits as an ADC resolution, and 0 V and 5 V as the input range.
 To change this, set these attributes on the object (`g` in the example below) before starting:
 
 ```python
@@ -94,7 +91,7 @@ g = GetModel(
     ts= sample_period_in_s,
     save= save_data,
     plot_mode= plot_data,
-    degree= 2,
+    degree= degree,
     start_save_time= start_save_time_in_s,
     out_lag= out_lag,
     inp_lag= inp_lag,
@@ -111,7 +108,7 @@ g = GetModel(
 g.get_model_arduino()
 
 ```
-**NOTE**: Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
+**Note:** Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
 
 If the user chooses to plot, this screen will appear:
 
@@ -128,6 +125,8 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 ## Expected results
 
 The experiment collects input/output data and reports a candidate model and validation metrics. Inspect the predicted response and validation residuals before drawing conclusions.
+
+**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): the validation RRSE was about 0.011, with a static gain of 0.99 and a dominant pole equivalent to τ = 44.6 ms.
 
 One results window holds the free-run validation, the residual analysis, the model equation with H[z] when the model is linear, the regressors with their parameters and ERR, and the validation metrics. A warning on top says when the recording stopped early and the model used only part of the session. **Copy LaTeX** copies the equation, and **Export report…** saves the equation and both tables as a Markdown file.
 

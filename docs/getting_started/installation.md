@@ -30,7 +30,7 @@ To check which version is installed, run `python -m pip show pydaq`.
 | NI-DAQ | Compatible NI device and [NI-DAQmx driver](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html). Check NI's supported OS list. |
 | Simulation | No physical board for supported control simulations. A working Python/Qt environment is required for the GUI. |
 
-The package uses `numpy`, `scipy`, `pyqtgraph`, `pyserial`, `nidaqmx`, `PySide6-Essentials`, `sysidentpy`, and `pyncbt`. Matplotlib is included in the optional test dependencies. NI-DAQ hardware also requires the native NI-DAQmx driver.
+The package uses `numpy`, `scipy`, `pyqtgraph`, `pyserial`, `nidaqmx`, `PySide6-Essentials`, `sysidentpy`, and `pyncbt`. NI-DAQ hardware also requires the native NI-DAQmx driver.
 
 > **Linux (minimal / headless / WSL):** Standard desktop distributions usually include Qt system libraries already. On minimal Linux installations or WSL, if PySide6 fails to load the platform plugin, install:
 > ```console
