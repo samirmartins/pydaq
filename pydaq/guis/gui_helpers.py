@@ -261,6 +261,10 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
     is_fir = widget.filter == "FIR"
     if getdata_obj is not None and isinstance(getattr(getdata_obj, "time_var", None), dict) and any(getdata_obj.time_var.values()):
         ch_list = list(getdata_obj.channels)
+        ni_clock = getattr(getdata_obj, "ni_timing", None)
+        if ni_clock and (ni_clock.error or ni_clock.dropped or not ni_clock.regular(getdata_obj.time_var[ch_list[0]])):
+            show_error("Irregular sampling. Repeat acquisition before frequency analysis.")
+            return
         if getattr(getdata_obj, "timing", None) and not getdata_obj.timing.valid:
             show_error("Irregular sampling. Repeat acquisition before frequency analysis.")
             return

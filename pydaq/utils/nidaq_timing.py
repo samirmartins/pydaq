@@ -83,11 +83,18 @@ class NITiming:
             raise ValueError("DAQmx scan gap interrupted input/output alignment")
         return times
 
+    def regular(self, times):
+        """Use the same interval tolerance as Arduino filtering and NCbT."""
+        period = 1 / self.rate_hz if self.rate_hz else self.requested_s
+        intervals = np.diff(times)
+        return bool(np.all(intervals > 0) and
+                    np.all(np.abs(intervals - period) <= max(16e-6, .1 * period)))
+
     def summary(self, times, expected=None):
         delta = np.diff(times)
         complete = self.error is None and (expected is None or len(times) == expected)
         valid = bool(complete and self.paired and len(times) and not self.dropped and np.all(delta > 0))
-        return dict(vars(self), unit="s", samples=len(times), complete=complete, valid=valid,
+        return dict(vars(self), unit="s", regular=self.regular(times), samples=len(times), complete=complete, valid=valid,
                     intervals_s=dict(min=float(delta.min()), max=float(delta.max()),
                                      p99=float(np.percentile(delta, 99))) if delta.size else {})
 

@@ -382,8 +382,9 @@ class GetData(Base):
         if self.ni_timing and self.ni_timing.channel_interval_s:
             columns = self.ni_timing.columns(self.time_var[self.channels[0]])
             self.time_var = {ch: values.tolist() for ch, values in columns.items()}
-        if self.ni_timing and (self.ni_timing.dropped or self.ni_timing.error):
-            warnings.warn('Incomplete NI-DAQ stream. Check timing.json before analysis.')
+        if self.ni_timing and (self.ni_timing.dropped or self.ni_timing.error or
+                               (has_filter and not self.ni_timing.regular(self.time_var[self.channels[0]]))):
+            warnings.warn("Incomplete or irregular NI-DAQ stream. Check the recorded intervals before analysis.")
             filt_buffer = None
         if filt_buffer is not None and filt_buffer.count > 0:
             _, self.data_filtered = filt_buffer.to_dict_lists()

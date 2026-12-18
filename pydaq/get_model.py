@@ -800,7 +800,8 @@ class GetModel(Base):
             )
             self._show_final_plot()
 
-        if not self.ni_timing.summary(self.time_var, self.cycles)["valid"] or self.ni_timing.host_overruns:
+        record = self.ni_timing.summary(self.time_var, self.cycles)
+        if not record["valid"] or not record["regular"] or self.ni_timing.host_overruns:
             self.identification_error = "not enough samples with reliable input/output timing"
             warnings.warn(self.identification_error)
             return
