@@ -266,3 +266,41 @@ def test_separate_step_loopback(rising, tmp_path):
     assert np.all(t > stamp)
     change = np.flatnonzero(np.diff(y > 2.5)) + 1
     assert len(change) == 1 and 0 < t[change[0]] - stamp[change[0]] < .012
+
+
+def test_scheduled_digital_output(port, monkeypatch, tmp_path):
+    """Compare every plotted time with the raw S1 confirmation on the unloaded Uno."""
+    import numpy as np
+    from pydaq.send_data import SendData
+
+    wire = bytearray()
+    read = serial.Serial.read
+
+    def capture(self, *args, **kwargs):
+        raw = read(self, *args, **kwargs)
+        wire.extend(raw)
+        return raw
+
+    monkeypatch.setattr(serial.Serial, "read", capture)
+    monkeypatch.chdir(tmp_path)
+    data = np.tile([[0., 5.], [5., 0.]], (100, 1))
+    obj = SendData(data=data, channels=["D9", "D10"], device="Arduino", com=port, ts=.01)
+    obj.send_data_arduino()
+    assert obj.output_source == "Arduino confirmed output"
+    assert not (tmp_path / "time.dat").exists()
+    packets = wire[wire.index(b"\xa5Z"):]
+    assert len(packets) == (len(data) + 1) * 17
+    ticks = []
+    for index in range(len(data) + 1):
+        ack = packets[index * 17:(index + 1) * 17]
+        assert ack[:2] == b"\xa5Z"
+        assert binascii.crc_hqx(ack[2:-2], 65535) == int.from_bytes(ack[-2:], "big")
+        session, cycle, tick, status = struct.unpack("<IIIB", ack[2:-2])
+        if not index:
+            nonce, first = session, tick
+        assert (session, cycle, status) == (nonce, index, 5 if index == len(data) else 0)
+        ticks.append(((tick - first) % 2**32) / 1e6)
+    assert np.all(np.diff(ticks) > 0)
+    for i, pin in enumerate(obj.channels):
+        np.testing.assert_array_equal(obj.time_var[pin], ticks[:-1])
+        np.testing.assert_array_equal(obj.sent_data_history[pin], data[:, i])
