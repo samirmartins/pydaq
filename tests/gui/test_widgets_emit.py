@@ -400,11 +400,13 @@ def test_arduino_controllers_offer_only_pwm_outputs(qtbot, arduino):
     from pydaq.guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
     from pydaq.guis.data_driven_control_arduino_widget import Data_Driven_Control_Arduino_Widget
 
-    pwm = ["D3", "D5", "D6", "D9", "D10", "D11"]
+    # PWM pins of every supported board; D3 has PWM on all of them, so it stays the default
+    pwm = [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]
     for cls in (PID_Control_Arduino_Widget, LQRControl_Arduino_Widget, Data_Driven_Control_Arduino_Widget):
         w = cls()
         qtbot.addWidget(w)
         offered = [a.text() for a in getattr(w, "ao_actions", [])] or [
             w.ao_channel_combo.itemText(i) for i in range(w.ao_channel_combo.count())]
         assert w.available_ao_channels == offered == pwm
+        assert w.ao_channel_combo.currentText() == "D3"
         assert w.ao_channel_combo.currentText() == "D3"

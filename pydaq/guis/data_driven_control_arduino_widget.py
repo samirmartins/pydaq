@@ -15,7 +15,7 @@ from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_data_driven_control_Arduino_widget import Ui_Arduino_Data_Driven_Control
 from ..guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 from ..data_driven_control import DataDrivenControl
-from .gui_helpers import list_serial_ports, port_label
+from .gui_helpers import ARDUINO_ANALOG_INPUTS, list_serial_ports, port_label
 
 
 def load_vector_file(path, field_name):
@@ -40,7 +40,7 @@ def load_vector_file(path, field_name):
     return data
 
 from .ddc_matrix_inputs import install_matrix_inputs
-from .gui_helpers import ARDUINO_PWM_PINS, locate_directory, show_error
+from .gui_helpers import ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, locate_directory, show_error
 
 class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control):
     """
@@ -132,7 +132,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self._set_default_ncbt_fields()
 
         # Available channels - Arduino logic
-        self.available_ai_channels = [f"A{i}" for i in range(6)]
+        self.available_ai_channels = list(ARDUINO_ANALOG_INPUTS)
         self.available_ao_channels = list(ARDUINO_PWM_PINS)
 
         # Updating combo boxes for single channel selection
@@ -140,6 +140,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.ao_channel_combo.clear()
         self.ai_channel_combo.addItems(self.available_ai_channels)
         self.ao_channel_combo.addItems(self.available_ao_channels)
+        self.ao_channel_combo.setCurrentText(ARDUINO_DEFAULT_PWM_PIN)
 
     def _set_default_ncbt_fields(self):
         """

@@ -203,6 +203,8 @@ def test_every_offered_output_pin_is_usable(tab, qtbot):
     qtbot.addWidget(dialog)
     offered = {tab.ao_channel_combo.itemText(i) for i in range(tab.ao_channel_combo.count())}
     assert offered <= {dialog.combo_pwm.itemText(i) for i in range(dialog.combo_pwm.count())}
+    assert dialog.combo_pwm.currentText() == "D3"
+    assert dialog.combo_ai.itemText(dialog.combo_ai.count() - 1) == "A15"
 
 
 # --- Arduino experiment ------------------------------------------------------

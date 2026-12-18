@@ -10,7 +10,7 @@ from .error_window_gui import Error_window
 from ..get_data import GetData
 
 
-from .gui_helpers import GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import ARDUINO_ANALOG_INPUTS, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
 
 class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W): 
     def __init__(self, *args):
@@ -34,7 +34,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
         self.filter = None
 
         # Channel selection
-        self.available_channels = [f"A{i}" for i in range(6)]
+        self.available_channels = list(ARDUINO_ANALOG_INPUTS)
         self._setup_channel_selector()
 
     def _update_warning_label(self):

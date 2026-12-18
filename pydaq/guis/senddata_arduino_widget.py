@@ -8,7 +8,7 @@ from ..uis.ui_PyDAQ_send_data_Arduino_widget import Ui_Arduino_SendData_W
 from .error_window_gui import Error_window
 
 from ..send_data import SendData
-from .gui_helpers import GuiSignals, locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import ARDUINO_DIGITAL_PINS, GuiSignals, locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
 
 
 class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
@@ -32,7 +32,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
         
         # Channel selection
         # Assuming digital pins 2-13 for Arduino
-        self.available_channels = [f"D{i}" for i in range(2, 14)] 
+        self.available_channels = list(ARDUINO_DIGITAL_PINS)
         self._setup_channel_selector()
 
     def _update_warning_label(self):
