@@ -51,6 +51,58 @@ def test_capabilities_do_not_depend_on_the_board_name():
     assert not Operation("file", "Replay", "Tools", (), ()).blocked({})
 
 
+@pytest.mark.parametrize("route", [0, 2, 3, 4, 5, 6])
+def test_ni_inputs_follow_terminal_without_replacing_a_selection(desk, nidaq, route):
+    from nidaqmx.constants import TerminalConfiguration as Terminal
+
+    nidaq.ai_term_cfgs["Dev1/ai1"] = [Terminal.RSE, Terminal.NRSE]
+    desk.family.setCurrentIndex(1)
+    desk.buttons.button(route).click()
+    form = desk.form
+    form.reload_devices_handler()
+    combo = form.channel_combo if route == 0 else form.ai_channel_combo
+    actions_attr = "channel_actions" if route == 0 else "ai_actions"
+
+    def offered():
+        if hasattr(form, actions_attr):
+            return [a.text() for a in getattr(form, actions_attr)]
+        return [combo.itemText(i) for i in range(combo.count())]
+
+    assert offered() == ["Dev1/ai0", "Dev1/ai2", "Dev1/ai3"]
+    form.terminal_config_combo.setCurrentText("RSE")
+    assert len(offered()) == 4
+    if route in (0, 2, 5):
+        actions = getattr(form, actions_attr)
+        actions[1].setChecked(True)
+        actions[0].setChecked(False)
+    else:
+        combo.setCurrentText("Dev1/ai1")
+        form.ao_channel_combo.setCurrentIndex(1)
+    form.terminal_config_combo.setCurrentText("NRSE")
+    assert combo.currentText() == "Dev1/ai1"
+    form.terminal_config_combo.setCurrentText("Diff")
+    assert offered() == ["Dev1/ai0", "Dev1/ai2", "Dev1/ai3"]
+    assert not combo.currentText()
+    assert "Dev1/ai1" in combo.toolTip()
+    form.reload_devices_handler()
+    assert not combo.currentText()
+    if route in (3, 4, 6):
+        assert form.ao_channel_combo.currentText() == "Dev1/ao1"
+    if route == 0:
+        assert not desk.actions.isEnabled()
+        form.channel_actions[0].setChecked(True)
+        assert desk.actions.isEnabled()
+
+
+def test_ni_acquisition_rechecks_capabilities_before_creating_tasks(desk, nidaq, errors):
+    from nidaqmx.constants import TerminalConfiguration as Terminal
+
+    desk.family.setCurrentIndex(1)
+    nidaq.ai_term_cfgs["Dev1/ai0"] = [Terminal.RSE]
+    desk.form.start_func_get_data()
+    assert not nidaq.tasks and any("Dev1/ai0" in error and "Diff" in error for error in errors)
+
+
 @pytest.fixture
 def desk(qtbot, monkeypatch):
     from pydaq.pydaq_global import PYDAQ_Global_GUI

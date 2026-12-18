@@ -9,7 +9,7 @@ from ..guis.lqr_reference_widget import Select_LQR_Reference_Widget
 from .error_window_gui import Error_window
 from ..guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
 from ..lqr_control import LQRControl
-from .gui_helpers import with_details, GuiSignals, apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_lqr_plot_options
+from .gui_helpers import with_details, GuiSignals, apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_lqr_plot_options, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
 
 class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
@@ -45,6 +45,9 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
         )
 
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
+        offer_ni_inputs(self)
+        self.terminal_config_combo.currentTextChanged.connect(
+            lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
         # Setup multichannel selectors
         self._setup_ao_selector()
         self._setup_ai_selector()
@@ -212,6 +215,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
                 return  # IMPORTANT: stop here
 
             # --- HARDWARE MODE ---
+            check_ni_inputs(selected_ai, self.terminal_config_combo.currentText())
             l.terminal = l.term_map[self.terminal_config_combo.currentText()]
 
             l.lqr_control_nidaq()
@@ -246,6 +250,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
 
     def update_channels(self):
         refresh_nidaq_dual_channels(self, NIDAQ_AVAILABLE, nidaqmx)
+        offer_ni_inputs(self)
 
     def reload_devices_handler(self):
         reload_nidaq_devices(self)

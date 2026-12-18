@@ -10,7 +10,7 @@ from .data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_W
 from .ddc_matrix_inputs import install_matrix_inputs
 
 from .data_driven_control_arduino_widget import estimate_rho_from_files
-from .gui_helpers import GuiSignals, restore_device, show_error
+from .gui_helpers import GuiSignals, offer_ni_inputs, restore_device, selected_ni_inputs, show_error
 
 class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
     def __init__(self, parent=None):
@@ -23,6 +23,7 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
         install_matrix_inputs(self, [('lineEdit_numerator','vector'),('lineEdit_denominator','vector'),('plainTextEdit_beta','beta'),('lineEdit_num_M','vector'),('lineEdit_den_M','vector')])
         self.path_line_edit.setText(get_default_desktop_path())
         self.terminal_config_combo.clear(); self.terminal_config_combo.addItems(['Diff','RSE','NRSE'])
+        self.terminal_config_combo.currentTextChanged.connect(lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
         self.reload_devices.clicked.connect(self.reload_devices_handler)
         self.device_combo.currentIndexChanged.connect(self.update_channels)
         self.path_folder_browse.clicked.connect(self.locate_path)
@@ -61,17 +62,21 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
             self.devices=list(nidaqmx.system.System.local().devices)
 
     def reload_devices_handler(self):
-        old=self.device_combo.currentData(); self._nidaq_info(); self.device_combo.blockSignals(True); self.device_combo.clear()
+        old=self.device_combo.currentData(); inputs, output=selected_ni_inputs(self), self.ao_channel_combo.currentText()
+        self._nidaq_info(); self.device_combo.blockSignals(True); self.device_combo.clear()
         for d in self.devices: self.device_combo.addItem(f'{d.product_type} ({d.name})', d.name)
         restore_device(self.device_combo, old)
         self.device_combo.blockSignals(False); self.update_channels()
+        if old and old==self.device_combo.currentData():
+            offer_ni_inputs(self, inputs)
+            if self.ao_channel_combo.findText(output)>=0: self.ao_channel_combo.setCurrentText(output)
 
     def update_channels(self):
         self.ai_channel_combo.clear(); self.ao_channel_combo.clear(); name=self.device_combo.currentData()
         if NIDAQ_AVAILABLE and name:
             d=nidaqmx.system.device.Device(name)
-            self.ai_channel_combo.addItems(d.ai_physical_chans.channel_names)
             self.ao_channel_combo.addItems(d.ao_physical_chans.channel_names)
+        offer_ni_inputs(self)
 
     def locate_path(self):
         p=QFileDialog.getExistingDirectory(self,'Choose a folder',self.path_line_edit.text())

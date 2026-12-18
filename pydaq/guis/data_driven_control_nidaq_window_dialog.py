@@ -171,7 +171,7 @@ class Worker(QObject):
   self.finished.emit(self.result(rho,state,error))
 class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_NIDAQ_Window):
  def __init__(self,parent=None):
-  super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self._dirty=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.prbs_buffer=GrowableChannelBuffer(['u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u']);self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(100)
+  super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self._dirty=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.prbs_buffer=GrowableChannelBuffer(['u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u']);self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.combo_terminal.currentTextChanged.connect(lambda:self.offer_inputs([self.combo_ai.currentText()] if self.combo_ai.currentText() else []));self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(100)
   from .presentation import style_cycle
   style_cycle(self, "NI-DAQ")
  def _style_numeric_controls(self):
@@ -253,19 +253,24 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   restore_device(self.combo_device, old)
   self.channels()
   if old and old == self.combo_device.currentData():
-   for combo, channel in ((self.combo_ai, ai), (self.combo_ao, ao)):
-    if channel:
-     combo.setCurrentIndex(combo.findText(channel))
+   self.offer_inputs([ai] if ai else [])
+   if ao:
+    self.combo_ao.setCurrentIndex(self.combo_ao.findText(ao))
  def channels(self):
   self.combo_ai.clear();self.combo_ao.clear();n=self.combo_device.currentData()
   if NIDAQ_AVAILABLE and n:
-   d=nidaqmx.system.device.Device(n);self.combo_ai.addItems(d.ai_physical_chans.channel_names);self.combo_ao.addItems(d.ao_physical_chans.channel_names)
+   d=nidaqmx.system.device.Device(n);self.combo_ao.addItems(d.ao_physical_chans.channel_names)
+  self.offer_inputs()
+ def offer_inputs(self,selected=None):
+  from .gui_helpers import fill_ni_input_combo
+  fill_ni_input_combo(self.combo_ai,self.combo_device.currentData(),self.combo_terminal.currentText(),selected)
  def set_parameters(self,device,ai,ao,terminal,Ts,sp,beta,numM,denM,l,simulate,pn,pd,path='',save=False):
   self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "NI-DAQ"))
   self.cfg0=dict(device=device,ai=ai,ao=ao,terminal=terminal,Ts=Ts,sp=sp,beta=beta,numM=numM,denM=denM,l=l,simulate=simulate,pn=pn,pd=pd)
   if device:
    from .gui_helpers import restore_device
    restore_device(self.combo_device, device)
+  self.combo_terminal.setCurrentText(terminal)
   if ai:self.combo_ai.setCurrentText(str(ai))
   if ao:self.combo_ao.setCurrentText(str(ao))
   self.edit_path.setText(path);self.check_save.setChecked(save);self.spin_ts.setValue(Ts);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
@@ -278,7 +283,10 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   try:
    c=self.cfg()
    if not c.get("simulate") and not all(c.get(key) for key in ("device", "ai", "ao")):
-    raise ValueError("Select the NI-DAQ device and both physical channels.")
+    raise ValueError(" ".join(filter(None, ("Select the NI-DAQ device and both physical channels.", self.combo_ai.toolTip()))))
+   if not c.get("simulate"):
+    from .gui_helpers import check_ni_inputs
+    check_ni_inputs([c["ai"]], c["terminal"])
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
   self.result = None
   self.edit_rho.clear()

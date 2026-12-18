@@ -11,7 +11,7 @@ from ..utils import *
 from ..get_model import ESTIMATORS, GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
-from .gui_helpers import with_details, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, populate_nidaq_info, reload_nidaq_devices, show_error
+from .gui_helpers import with_details, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, populate_nidaq_info, reload_nidaq_devices, show_error, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
 
 class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
@@ -47,6 +47,9 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         )
         
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
+        offer_ni_inputs(self)
+        self.terminal_config_combo.currentTextChanged.connect(
+            lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
         self.inp_signal_combo.addItem("PRBS")
 
         # Logic parameters
@@ -119,6 +122,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.channels = [ai_ch.split("/")[1]]
             g.ao_channels = [ao_ch.split("/")[1]]
 
+            check_ni_inputs([ai_ch], self.terminal_config_combo.currentText())
             g.terminal = g.term_map[self.terminal_config_combo.currentText()]
             g.ts = self.Ts_in.value()
             g.start_save_time = self.save_time_in.value()
@@ -210,6 +214,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             self.ao_channel_combo.setCurrentIndex(0)
         if self.available_ai_channels:
             self.ai_channel_combo.setCurrentIndex(0)
+        offer_ni_inputs(self)
 
     def reload_devices_handler(self):
         reload_nidaq_devices(self)

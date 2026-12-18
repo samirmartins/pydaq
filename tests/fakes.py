@@ -469,14 +469,19 @@ class FakeDevice:
     product_type = "USB-FAKE"
 
     def __init__(self, name="Dev1"):
+        from nidaqmx.constants import TerminalConfiguration as Terminal
+
         self.name = name
         self.ai_physical_chans = _PhysicalChannels(f"{name}/ai{i}" for i in range(4))
+        for channel in self.ai_physical_chans:
+            channel.ai_term_cfgs = board.ai_term_cfgs.get(channel.name, [Terminal.DIFF, Terminal.RSE, Terminal.NRSE])
         self.ao_physical_chans = _PhysicalChannels(f"{name}/ao{i}" for i in range(2))
 
 
 class Board:
     def reset(self):
         self.plant, self.written, self.tasks, self.closed = None, [], [], 0
+        self.ai_term_cfgs = {}
         self.devices = [FakeDevice("Dev1")]
         self.ao_hw_timed = True
         self.ao_now = {}  # voltage each analog output holds
