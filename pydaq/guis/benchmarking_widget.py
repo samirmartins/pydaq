@@ -55,8 +55,105 @@ def _stream_failure(check):
     return f"arrived at {format_rate(check.host_hz or check.measured_hz)}"
 
 
+# Failures of the USB link, not of the rate under test.
+CORRUPTED = ("CRC mismatch", "No valid reply", "lost block synchronization")
+
+
+def _corrupted(error):
+    return any(text in (error or "") for text in CORRUPTED)
+
+
+def _link(baud):
+    if not baud:
+        return "native USB"
+    return f"{baud / 1e6:g} Mbaud" if baud >= 1e6 else f"{baud / 1e3:g} kbaud"
+
+
+def _stream_limit(checks, fastest):
+    """The first failure past the fastest passing rate. A rate limit outranks a link error."""
+    failed = [c for c in checks if not c.ok and c.rate_hz > fastest]
+    first = min([c for c in failed if not _corrupted(c.error)] or failed, key=lambda c: c.rate_hz, default=None)
+    if first is None:
+        return "highest rate tested"
+    reason = _stream_failure(first).removeprefix("Invalid PYDAQ4 stream: ")
+    return "serial link" if "serial rate" in reason else reason
+
+
+def _control_limit(control):
+    failed = [c for c in control.checks if not c.ok and (not control.ts or c.ts < control.ts)]
+    last = max([c for c in failed if not _corrupted(c.error)] or failed, key=lambda c: c.ts, default=None)
+    if last is None:
+        return "shortest period tested"
+    return f"{last.error or f'{last.late:.1%} late'} at {format_period(last.ts)}"
+
+
+def _pydaq4_report(result):
+    control, profiles, count = result.control, result.profiles, len(result.inputs)
+    output = f"{result.output} held at 0 V" if result.output else "no output"
+    drift = (result.tick_us - 1) * 100
+    clock = f"{abs(drift):.2f}% {'slow' if drift >= 0 else 'fast'}"
+    lines = [f"PYDAQ Benchmark · {result.board} · input{'s' if count > 1 else ''} {', '.join(result.inputs)} · {output}",
+             f"Board clock {clock}, corrected in saved times · link "
+             + " / ".join(dict.fromkeys(_link(p.baud) for p in profiles))]
+    if abs(drift) > .5:
+        lines.append(f"! Board clock {clock}: outside the usual oscillator tolerance.")
+    if not result.calibrated:
+        lines.append("! Not saved for this board: no stable device ID or no verified setting.")
+
+    per_channel = " per channel" if count > 1 else ""
+    lines += ["", f"Acquisition{per_channel} · each rate confirmed 3 × {format_period(profiles[0].trial_s)}",
+              f"  {'':<15}{'Fastest':<12}{'Recommended':<21}Limited by"]
+    for p in profiles:
+        recommended = (f"{format_rate(p.recommended_hz)} ({format_period(1 / p.recommended_hz)})"
+                       if p.recommended_hz else "unconfirmed")
+        lines.append(f"  {p.name.capitalize():<15}{format_rate(p.peak_hz) if p.peak_hz else '—':<12}"
+                     f"{recommended:<21}{_stream_limit(p.stream.checks, p.peak_hz or 0)}")
+    totals = " · ".join(f"{p.name.capitalize()} {format_rate(p.recommended_hz * count)}"
+                        for p in profiles if p.recommended_hz)
+    if per_channel and totals:
+        lines.append(f"  Total for {count} inputs: {totals}")
+    # The precision and performance profiles run the ADC at 125 kHz and 1 MHz.
+    railed = {r.pin: r.mean for r in result.comparison if r.rails == 1}
+    noise = {name: max(r.sd for r in result.comparison if r.khz == khz and r.pin not in railed)
+             for name, khz in (("Precision", 125), ("Performance", 1000))
+             if any(r.khz == khz and r.pin not in railed for r in result.comparison)}
+    if noise:
+        lines.append("  ADC noise (SD) " + " · ".join(f"{name} {sd:.1f} codes" for name, sd in noise.items()))
+    for pin, mean in sorted(railed.items()):
+        lines.append(f"  ! A{pin} at the {'5 V' if mean else '0 V'} rail: ADC noise not measured. "
+                     "Use a steady input between the rails.")
+    if profiles[0].recommended_hz:
+        lines.append(f"  Use Precision unless you need more than {format_rate(profiles[0].recommended_hz)}.")
+
+    lines += ["", "Control · PID + LQR + Data-Driven running together",
+              f"  {'Fastest':<14}" + (f"{format_rate(1 / control.ts)} ({format_period(control.ts)})"
+                                      if control.ts else "not reached")]
+    if control.recommended_s and control.ts:
+        last = control.checks[-1]
+        lines.append(f"  {'Recommended':<14}{format_rate(1 / control.recommended_s)} "
+                     f"({format_period(control.recommended_s)}) · "
+                     f"{format_period(control.recommended_s - control.ts)} spare per cycle")
+        span = f" · first to last input {format_period(last.scan_span_us / 1e6)}" if count > 1 else ""
+        lines.append(f"  ADC to output p99 {format_period(last.action_us / 1e6)} · Python p99 "
+                     f"{format_period(last.compute_us / 1e6)} · USB round trip "
+                     f"{format_period(control.round_trip.median)}{span}")
+    else:
+        lines.append(f"  {'Recommended':<14}unconfirmed")
+    lines += [f"  {'Limited by':<14}{_control_limit(control)}", ""]
+
+    corrupted = sum(_corrupted(c.error) for p in profiles for c in p.stream.checks)
+    corrupted += sum(_corrupted(c.error) for c in control.checks)
+    if corrupted:
+        lines.append(f"! {corrupted} corrupted transfer{'s' if corrupted > 1 else ''} (CRC or lost reply): "
+                     "check the USB cable or port.")
+    lines.append("Short trials without plots or filters. Test long or plotted experiments at their real duration.")
+    return "\n".join(lines)
+
+
 def report_text(result):
     """Plain-text report of a BenchmarkResult, to read in the window or paste elsewhere."""
+    if result.profiles:
+        return _pydaq4_report(result)
     stream, control = result.stream, result.control
     lines = [
         "PYDAQ Performance Benchmark",
@@ -67,59 +164,14 @@ def report_text(result):
         "Acquisition (the board times the samples)",
         f"  {'Rate':<12}{'Received':<16}Result",
     ]
-    if result.profiles:
-        lines = lines[:-2]
-        lines.append("Matching profiles saved locally." if result.calibrated else
-                     "Session only. No stable device ID or no verified profile saved.")
-        lines.append(f"Clock calibration · {result.tick_us:.6f} µs per board tick unit (host monotonic reference)")
-        if result.comparison:
-            lines.append(f"ADC codes · 128 scans at {2000 / len(result.inputs) / result.tick_us:.1f} Hz per channel")
-            lines.extend(f"  {row}" for row in result.comparison)
-            lines.append("  Use a steady input away from the rails. Variation includes the input signal.")
-        lines.append("Acquisition · continuous stream · measured per channel")
-        lines.append(f"  Confirmation target per setting · 3 × {format_period(result.profiles[0].trial_s)}")
-        lines.append("  These short trials cannot establish stability for long recordings. Test the intended duration.")
-        for profile in result.profiles:
-            precision = profile.name == "precision"
-            heading = "Maximum precision · ADC 125 kHz" if precision else "Maximum performance · ADC 1000 kHz"
-            transport = f"{profile.baud} baud" if profile.baud else "native USB CDC"
-            lines.append(f"  {heading} · {transport}")
-            if profile.peak_hz:
-                if profile.stream.limit == "highest tested":
-                    lines.append("    Reached the shortest candidate period. Hardware maximum unknown.")
-                if profile.recommended_hz:
-                    lines.append(f"    Fastest verified {format_rate(profile.peak_hz)} · short-test recommendation "
-                                 f"{format_rate(profile.recommended_hz)} ({format_period(1 / profile.recommended_hz)})")
-                    lines.append(f"    Aggregate {format_rate(profile.peak_hz * len(result.inputs))} · "
-                                 "at least 10% extra period at the recommended setting")
-                else:
-                    lines.append(f"    Fastest verified {format_rate(profile.peak_hz)} · "
-                                 "Margin unconfirmed. No recommended acquisition period.")
-            else:
-                lines.append("    No repeatable rate established")
-            for c in profile.stream.checks:
-                if not c.ok:
-                    lines.append(f"    {format_rate(c.rate_hz)} failed: {_stream_failure(c)}")
-            if profile.recommended_hz:
-                c = profile.stream.checks[-1]
-                lines.append(f"    Recommended trial: ADC {format_rate(c.measured_hz)}, host {format_rate(c.host_hz)}, "
-                             f"buffer peak {c.high_water} blocks")
-                lines.append(f"    Block clock error (µs) mean {c.mean_us:.2f}, p99 {c.p99_us:.2f}, max {c.max_us:.2f}")
-        lines += ["  Precision uses the ADC clock range for full resolution. Performance can reduce effective bits.",
-                  "  These tests measure timing. Accuracy and noise require a known external reference.",
-                  "  The acquisition card uses precision. Select performance explicitly for faster acquisition.",
-                  "  Filters, output events and graphs add load. Validate them in the target experiment.",
-                  "  Combined control load: PID + LQR + Data-Driven (three basis filters), one output held low.",
-                  "  The round-trip histogram uses the baseline serial link. Feedback is timed separately."]
-    for check in (() if result.profiles else stream.checks):
+    for check in stream.checks:
         verdict = "passed" if check.ok else f"failed: {_stream_failure(check)}"
         lines.append(f"  {format_rate(check.rate_hz):<12}{f'{check.received}/{check.expected}':<16}{verdict}")
         if check.p99_us is not None:
             lines.append(f"    ADC {format_rate(check.measured_hz)}, interval p99 {check.p99_us:g} µs, max {check.max_us:g} µs")
             if check.host_hz:
                 lines.append(f"    Host delivery {format_rate(check.host_hz)}")
-    if not result.profiles:
-        lines.append(f"  Shortest Ts: {format_period(stream.ts)}" if stream.ts else "  Shortest Ts: not reached")
+    lines.append(f"  Shortest Ts: {format_period(stream.ts)}" if stream.ts else "  Shortest Ts: not reached")
 
     rt = control.round_trip
     lines += [

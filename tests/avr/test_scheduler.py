@@ -475,30 +475,56 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     assert format_period(1 / result.profiles[0].recommended_hz) in window.acquisition_card.value.text()
     assert format_period(result.control.recommended_s) in window.control_card.value.text()
     report = report_text(result)
-    assert "Maximum precision" in report and "Maximum performance" in report
-    assert "125 kHz" in report and "1000 kHz" in report
-    assert "reference" in report and "PYDAQ4" in report
-    assert "250 kHz" in report and "500 kHz" in report
-    assert "A0" in report and "1023" in report and "100.0% at rails" in report
-    assert "A0 saturated" in report and "cannot assess precision" in report
-    assert "3 × 30 ms" in report and "long recordings" in report
-    assert "PID + LQR + Data-Driven" in report and "ADC to action p99 56.0 µs" in report
+    lines = report.splitlines()
+    assert len(lines) <= 25 and lines[0].startswith("PYDAQ Benchmark · ") and "D9 held at 0 V" in lines[0]
+    assert lines[1] == "Board clock 0.00% slow, corrected in saved times · link 2 Mbaud"
+    assert "outside the usual oscillator tolerance" not in report
+    for profile in result.profiles:
+        row = next(line for line in lines if line.strip().startswith(profile.name.capitalize()))
+        assert format_period(1 / profile.recommended_hz) in row
+    assert "each rate confirmed 3 × 30 ms" in report
+    assert "A0 at the 5 V rail: ADC noise not measured" in report and "ADC noise (SD)" not in report
+    assert "Use Precision unless you need more than" in report
+    assert "PID + LQR + Data-Driven running together" in report and "ADC to output p99 56 µs" in report
     assert result.control.ts and result.control.recommended_s > result.control.ts
-    assert "short trials" in report and "measured margin" in report
-    assert "Fastest confirmed control" in report and "Recommended control" in report
-    assert "USB" in report and "latency" in report and "peak" in window.control_card.detail.text()
+    assert "spare per cycle" in report and "USB round trip" in report
+    assert sum(line.strip().startswith("Limited by") for line in lines) == 1
+    assert "Short trials without plots or filters." in report and "corrupted" not in report
+    for gone in ("Aggregate", "Block clock error", "Recommended trial", "Round trip:", "Shortest Ts"):
+        assert gone not in report
+
+    # A slow oscillator and corrupted transfers are worth a warning; a link error is not the rate limit.
+    from dataclasses import replace
+    from pydaq.utils.arduino_benchmark import ClockRow
+    from pydaq.utils.benchmark_boards import StreamCheck
+    precision = result.profiles[0]
+    peak = precision.peak_hz
+    checks = (StreamCheck(peak * 1.2, 1, 0, error="Invalid PYDAQ4 stream: buffer overflow"),
+              StreamCheck(peak * 1.1, 1, 0, error="Invalid PYDAQ4 stream: CRC mismatch"),
+              *precision.stream.checks)
+    noisy = replace(result, tick_us=1.0124,
+                    comparison=(ClockRow(125, 0, 698.2, .52, 0.), ClockRow(1000, 0, 698.1, 1.2, 0.)),
+                    profiles=(replace(precision, stream=replace(precision.stream, checks=checks)),
+                              *result.profiles[1:]))
+    report = report_text(noisy)
+    assert "Board clock 1.24% slow" in report and "outside the usual oscillator tolerance" in report
+    assert "ADC noise (SD) Precision 0.5 codes · Performance 1.2 codes" in report and "rail" not in report
+    row = next(line for line in report.splitlines() if line.strip().startswith("Precision"))
+    assert row.endswith("buffer overflow")
+    assert "1 corrupted transfer (CRC or lost reply): check the USB cable or port." in report
 
     # A verified peak alone must never be presented as a recommended setting.
-    from dataclasses import replace
     unconfirmed = replace(result, control=replace(result.control, recommended_s=None))
     window._show_result(unconfirmed)
     assert "unconfirmed" in window.control_card.value.text().lower()
-    assert "Fastest confirmed control" in report_text(unconfirmed)
+    row = next(line for line in report_text(unconfirmed).splitlines() if line.strip().startswith("Recommended"))
+    assert row.split()[-1] == "unconfirmed"
     precision = replace(result.profiles[0], recommended_hz=None)
     unconfirmed = replace(result, profiles=(precision, *result.profiles[1:]))
     window._show_result(unconfirmed)
     assert "unconfirmed" in window.acquisition_card.value.text().lower()
-    assert "Margin unconfirmed. No recommended acquisition period." in report_text(unconfirmed)
+    row = next(line for line in report_text(unconfirmed).splitlines() if line.strip().startswith("Precision"))
+    assert "unconfirmed" in row and "Use Precision" not in report_text(unconfirmed)
     assert not port.is_open and firmware.pin(9) == 0
 
 
@@ -581,7 +607,7 @@ def test_good_echo_with_corrupt_stream_falls_back_before_calibration(firmware, m
     assert verify_firmware_v2(port)
     rows = compare_clocks(port, [0, 1], Event())
     assert port.link_ceiling == 1000000 and firmware.linkSpeed() == 500000
-    assert sum("mean" in row for row in rows) == 8 and "CRC" in rows[0]
+    assert [row.khz for row in rows] == [125, 125, 250, 250, 500, 500, 1000, 1000]
 
 
 def test_clock_scale_changes_hardware_period_and_export_without_changing_trigger_order(firmware, tmp_path):
