@@ -57,12 +57,22 @@ struct OutputChange {
 };
 static const uint8_t OUTPUT_QUEUE_SIZE = 128;
 static const uint8_t LATE_FLAG = 0x40;
-static OutputChange queue[OUTPUT_QUEUE_SIZE];
+static union { OutputChange changes[OUTPUT_QUEUE_SIZE]; uint16_t digital[64]; } storage;
 static uint8_t queueHead = 0;
 static uint8_t queueCount = 0;
 static bool outputLate = false;
 
+// S1 packets: ! opcode session(8) cycle(8) payload crc16(4), all fields hexadecimal.
+// The queue is exclusive with Q streaming. Use the same storage for 64 digital scans.
+static char mode;
+static bool running, pending;
+static uint32_t total;
+static uint16_t outputMask;
+static uint8_t duties[14];
+
 static void stopAndZeroOutputs() {
+  mode = 0;
+  pending = running = false;
   streaming = timed = false;
   flags = 0;
   queueCount = 0;
@@ -85,7 +95,7 @@ static void queueOutput(uint16_t sample, uint8_t pin, uint8_t val) {
     outputLate = true;
     return;
   }
-  OutputChange &change = queue[(uint8_t)(queueHead + queueCount) % OUTPUT_QUEUE_SIZE];
+  OutputChange &change = storage.changes[(uint8_t)(queueHead + queueCount) % OUTPUT_QUEUE_SIZE];
   change.sample = sample;
   change.pin = pin;
   change.val = val;
@@ -94,7 +104,7 @@ static void queueOutput(uint16_t sample, uint8_t pin, uint8_t val) {
 
 static void applyDueOutputs() {
   while (queueCount > 0) {
-    const OutputChange &change = queue[queueHead];
+    const OutputChange &change = storage.changes[queueHead];
     int16_t late = (int16_t)(seq - change.sample);
     if (late < 0) {
       return;
@@ -124,7 +134,7 @@ static void applyPinPairs(const char *pairs, bool queued = false, uint16_t sampl
       break;
     }
 
-    char *colon = strchr(p, ':');
+    const char *colon = strchr(p, ':');
     if (colon == nullptr) {
       break;
     }
@@ -214,12 +224,159 @@ static void sendBinaryFrame(uint8_t mask) {
   seq++;
 }
 
+static bool ack(uint8_t status, uint32_t index, uint32_t tick) {
+  if (Serial.availableForWrite() < 17) {
+    stopAndZeroOutputs();
+    return false;
+  }
+  uint8_t frame[17] = {0xa5, 0x5a};
+  uint8_t pos = 2;
+  append(frame, pos, session);
+  append(frame, pos, index);
+  append(frame, pos, tick);
+  frame[pos++] = status;
+  uint16_t crc = 0xffff;
+  for (uint8_t i = 2; i < pos; ++i) crc = _crc_xmodem_update(crc, frame[i]);
+  frame[pos++] = highByte(crc);
+  frame[pos++] = lowByte(crc);
+  Serial.write(frame, pos);
+  return true;
+}
+
+static void failSchedule(uint8_t code) {
+  stopAndZeroOutputs();
+  ack(code, seq, micros());
+}
+
+static uint32_t hexField(const char *p, uint8_t n) {
+  uint32_t result = 0;
+  while (n--) {
+    char c = *p++;
+    result = (result << 4) | (c <= '9' ? c - '0' : c - 'A' + 10);
+  }
+  return result;
+}
+
+static void applyControl(uint32_t index) {
+  for (uint8_t p = 2; p <= 13; ++p)
+    if (outputMask & (1 << (p - 2))) setOutput(p, duties[p]);
+  eventTick = micros();
+  eventIndex = index;
+  flags = 1;
+  pending = false;
+}
+
+static void scheduleCommand(const char *cmd) {
+  uint8_t n = strlen(cmd);
+  if (!timed || streaming || n < 22) return failSchedule(3);
+  uint16_t crc = 0xffff;
+  for (uint8_t i = 0; i < n; ++i) {
+    char c = cmd[i];
+    if (i >= 2 && !(c >= '0' && c <= '9') && !(c >= 'A' && c <= 'F'))
+      return failSchedule(3);
+    if (i < n - 4) crc = _crc_xmodem_update(crc, c);
+  }
+  if (crc != hexField(cmd+n-4, 4) || hexField(cmd+2, 8) != session)
+    return failSchedule(3);
+  char op = cmd[1];
+  uint32_t index = hexField(cmd+10, 8);
+  const char *data = cmd+18;
+  n -= 22;
+  if (!mode) {
+    if (!((op == 'G' && n == 19) || ((op == 'C' || op == 'D') && n == 10)))
+      return failSchedule(3);
+    periodUs = hexField(data, 8);
+    if (periodUs < 100 || periodUs > 0x7fffffffUL) return failSchedule(3);
+    mode = op;
+    seq = index;
+    queueHead = queueCount = flags = 0;
+    if (mode == 'G') {
+      outputMask = hexField(data+8, 3);
+      total = hexField(data+11, 8);
+      if (!outputMask || !total || index) return failSchedule(3);
+    } else {
+      streamMask = hexField(data+8, 2);
+      if (!streamMask || streamMask > 63) return failSchedule(3);
+      running = mode == 'C';
+      nextTick = micros();
+    }
+    return;
+  }
+  if (mode == 'G') {
+    if (op == 'R' && !running && !n && !index && queueCount) {
+      running = true;
+      nextTick = micros();
+      return;
+    }
+    if (op != 'B' || index != seq + queueCount || !n || n % 3 || index > total || n/3 > total-index)
+      return failSchedule(3);
+    if (queueCount + n/3 > 64) return failSchedule(2);
+    for (uint8_t i = 0; i < n; i += 3) {
+      storage.digital[(queueHead + queueCount++) & 63] = hexField(data+i, 3);
+    }
+    return;
+  }
+  if (op != 'A' || !n || n % 3 || (mode == 'C' ? (!pending || index != seq-1) : (pending || index != seq)))
+    return failSchedule(3);
+  outputMask = 0;
+  for (uint8_t i = 0; i < n; i += 3) {
+    uint8_t pin = hexField(data+i, 1);
+    if (pin < 2 || pin > 13 || (outputMask & (1 << (pin-2)))) return failSchedule(3);
+    outputMask |= 1 << (pin-2);
+    duties[pin] = hexField(data+i+1, 2);
+  }
+  if (running && (int32_t)(micros()-nextTick) >= 0) return failSchedule(4);
+  if (mode == 'C') {
+    applyControl(index);
+    ack(0, index, eventTick);
+  } else {
+    pending = true;
+    if (!running) nextTick = micros();
+    running = true;
+  }
+}
+
+static void serviceSchedule() {
+  if (!running) return;
+  int32_t late = (int32_t)(micros()-nextTick);
+  if (late < 0) return;
+  nextTick += periodUs;
+  if ((uint32_t)late >= periodUs) return failSchedule(4);
+  if (mode == 'G') {
+    if (seq == total) {
+      stopAndZeroOutputs();
+      ack(5, seq, micros());
+      return;
+    }
+    if (!queueCount) return failSchedule(1);
+    uint16_t bits = storage.digital[queueHead];
+    queueHead = (queueHead + 1) & 63;
+    --queueCount;
+    for (uint8_t i = 0; i < 12; ++i)
+      if (outputMask & (1 << i)) setOutput(i+2, bits & (1 << i) ? 255 : 0);
+    ack(0, seq++, micros());
+  } else {
+    if (pending != (mode == 'D') || Serial.availableForWrite() < 46) return failSchedule(4);
+    if (pending) applyControl(seq);
+    else pending = true;
+    sendBinaryFrame(streamMask);
+  }
+}
+
 static void handleCommand(char *cmd) {
   // Trim leading whitespace
   while (*cmd == ' ' || *cmd == '\t') {
     cmd++;
   }
   if (*cmd == '\0') {
+    return;
+  }
+
+  if (!strcmp(cmd, "0")) return stopAndZeroOutputs();
+  if (*cmd == '!') return scheduleCommand(cmd);
+  if (mode) return failSchedule(3);
+  if (!strcmp(cmd, "H")) {
+    Serial.println(F("PYDAQ3-S1"));
     return;
   }
 
@@ -249,11 +406,6 @@ static void handleCommand(char *cmd) {
 
   if (cmd[0] == 'V' && cmd[1] == '\0') {
     Serial.println(F("PYDAQ2.1"));
-    return;
-  }
-
-  if (cmd[0] == '0' && cmd[1] == '\0') {
-    stopAndZeroOutputs();
     return;
   }
 
@@ -350,6 +502,7 @@ void setup() {
 
 void loop() {
   pollSerialCommands();
+  serviceSchedule();
 
   if (streaming) {
     uint32_t now = micros();
