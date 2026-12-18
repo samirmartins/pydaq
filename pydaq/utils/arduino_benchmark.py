@@ -42,14 +42,31 @@ def qualify(trial, floor, start, *, control=False):
                 hi = mid
             else:
                 lo = mid
+        if control:
+            from .benchmark import nice_period
+
+            # A quick probe only brackets the full confirmation search.
+            if not check(hi, True):
+                lo = hi
+                for _ in range(8):
+                    hi = max(lo + 1, math.ceil(lo * 1.25))
+                    if check(hi, True):
+                        break
+                    lo = hi
+                else:
+                    return None, None
+                while hi - lo > max(1, hi // 100):
+                    mid = (hi + lo) // 2
+                    if check(mid, True):
+                        hi = mid
+                    else:
+                        lo = mid
+            safer = round(nice_period(2 * hi * 4e-6) / 4e-6)
+            return hi, safer if check(safer, True) else None
+
         nearest = hi + 1
         while hi <= 10000:
-            if control:
-                from .benchmark import nice_period
-                # Reserve one complete cycle for host scheduling and USB stalls.
-                safer = round(nice_period(2 * hi * 4e-6) / 4e-6)
-            else:
-                safer = math.ceil(hi * 1.1)
+            safer = math.ceil(hi * 1.1)
             if check(hi, True) and check(safer, True):
                 return hi, safer
             hi = nearest if hi < nearest else safer
