@@ -120,3 +120,16 @@ def test_transfer_function_draws_its_fraction_bars():
 
     # Y[z]/X[z] and the numerator over the denominator share one row of bars
     assert list(bar_rows())
+
+
+def test_diverging_model_is_flagged(monkeypatch):
+    """A model whose free run diverges must say so instead of showing NaN metrics silently."""
+    from sysidentpy.model_structure_selection import FROLS
+
+    u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
+    y = lfilter([0, 0.3], [1, -0.5], u)
+    monkeypatch.setattr(FROLS, "predict", lambda self, X, y: np.full((len(y), 1), np.inf))
+    model = GetModel(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+    model._identify(list(u), list(y))
+    assert "diverges" in model.results_window.warning.text()
+    assert not model.results_window.warning.isHidden()
