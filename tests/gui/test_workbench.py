@@ -1204,3 +1204,33 @@ def test_previews_are_drawn_at_the_screen_pixel_ratio(desk, tmp_path, monkeypatc
     pixmap = drawn[name]
     assert pixmap.devicePixelRatio() == 2.0
     assert (pixmap.width(), pixmap.height()) == (640, 180)
+
+
+ARDUINO_INPUTS = [f"A{i}" for i in range(16)]
+ARDUINO_OUTPUTS = [f"D{i}" for i in range(2, 54)]
+ARDUINO_PWM = [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]
+
+
+@pytest.mark.parametrize("index,inputs,outputs", [
+    (0, ARDUINO_INPUTS, None), (1, None, ARDUINO_OUTPUTS), (2, ARDUINO_INPUTS, ARDUINO_OUTPUTS),
+    (3, ARDUINO_INPUTS, ARDUINO_OUTPUTS), (4, ARDUINO_INPUTS, ARDUINO_PWM),
+    (5, ARDUINO_INPUTS, ARDUINO_PWM), (6, ARDUINO_INPUTS, ARDUINO_PWM),
+])
+def test_arduino_forms_offer_the_pins_of_every_supported_board(desk, index, inputs, outputs):
+    from pydaq.guis.workbench import OPERATIONS
+    f = getattr(desk.window, OPERATIONS[index].forms[0])
+    offered = getattr(f, "available_channels", None)
+    if inputs:
+        assert getattr(f, "available_ai_channels", offered) == inputs
+    if outputs:
+        assert getattr(f, "available_ao_channels", offered) == outputs
+
+
+def test_arduino_reads_at_most_six_inputs_at_once(desk):
+    f = desk.form
+    for action in f.channel_actions[:7]:
+        action.setChecked(True)
+    assert "Arduino reads at most 6 analog inputs at once." in desk.status.text()
+    assert not desk.actions.isEnabled()
+    f.channel_actions[6].setChecked(False)
+    assert desk.actions.isEnabled()

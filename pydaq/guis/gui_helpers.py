@@ -11,7 +11,11 @@ from .error_window_gui import Error_window
 from .realtime_plot import RealtimePlotWindow
 
 # Arduino Uno pins with hardware PWM, the only ones that give a continuous control effort.
-ARDUINO_PWM_PINS = ["D3", "D5", "D6", "D9", "D10", "D11"]
+# Pins of every supported board (Uno, Nano, Mega and Leonardo). The user picks the ones of their board.
+ARDUINO_ANALOG_INPUTS = [f"A{i}" for i in range(16)]
+ARDUINO_DIGITAL_PINS = [f"D{i}" for i in range(2, 54)]
+ARDUINO_PWM_PINS = [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]
+ARDUINO_DEFAULT_PWM_PIN = "D3"  # PWM on every supported board
 
 
 class GuiSignals(QObject):
@@ -152,7 +156,7 @@ def reload_nidaq_devices(widget):
 
 
 def setup_channel_selector(
-    parent, combo, channels, show_menu_cb, update_text_cb, menu_attr, actions_attr
+    parent, combo, channels, show_menu_cb, update_text_cb, menu_attr, actions_attr, default=None
 ):
     """Configure a combo box with a checkable multi-channel dropdown menu."""
     combo.setEditable(True)
@@ -178,7 +182,8 @@ def setup_channel_selector(
     combo.showPopup = show_menu_cb
 
     if actions:
-        actions[0].setChecked(True)
+        first = [a for a in actions if a.text() == default] or actions
+        first[0].setChecked(True)
     else:
         combo.lineEdit().clear()
 

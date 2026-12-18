@@ -10,7 +10,7 @@ from ..guis.lqr_reference_widget import Select_LQR_Reference_Widget
 from .error_window_gui import Error_window
 
 from ..lqr_control import LQRControl
-from .gui_helpers import ARDUINO_PWM_PINS, GuiSignals, apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo, update_lqr_plot_options
+from .gui_helpers import ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo, update_lqr_plot_options
 
 class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
     def __init__(self, *args):
@@ -37,7 +37,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
         )
 
         # Available channels (Arduino logic)
-        self.available_ai_channels = [f"A{i}" for i in range(6)]
+        self.available_ai_channels = list(ARDUINO_ANALOG_INPUTS)
         self.available_ao_channels = list(ARDUINO_PWM_PINS)
 
         self._setup_ai_selector()
@@ -246,7 +246,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
         setup_channel_selector(
             self, self.ao_channel_combo, self.available_ao_channels,
             self._show_ao_menu, self._update_ao_text,
-            'ao_menu', 'ao_actions',
+            'ao_menu', 'ao_actions', default=ARDUINO_DEFAULT_PWM_PIN,
         )
 
     def _show_ao_menu(self):

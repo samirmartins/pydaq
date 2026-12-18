@@ -8,7 +8,7 @@ from ..uis.ui_PyDAQ_step_response_Arduino_widget import Ui_Arduino_StepResponse_
 from .error_window_gui import Error_window
 
 from ..step_response import StepResponse
-from .gui_helpers import GuiSignals, locate_directory, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, GuiSignals, locate_directory, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
 
 
 class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
@@ -33,8 +33,8 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
         )
 
         # Available channels (Arduino logic)
-        self.available_ai_channels = [f"A{i}" for i in range(6)]
-        self.available_ao_channels = [f"D{i}" for i in range(2, 14)]
+        self.available_ai_channels = list(ARDUINO_ANALOG_INPUTS)
+        self.available_ao_channels = list(ARDUINO_DIGITAL_PINS)
 
         self._setup_ai_selector()
         self._setup_ao_selector()

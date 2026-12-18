@@ -10,7 +10,7 @@ from ..utils import *
 from ..get_model import ESTIMATORS, GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
-from .gui_helpers import locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, show_error, update_com_ports_combo
+from .gui_helpers import ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, show_error, update_com_ports_combo
 
 
 class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
@@ -49,8 +49,8 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         )
 
         # Available channels (Arduino logic)
-        self.available_ai_channels = [f"A{i}" for i in range(6)]
-        self.available_ao_channels = [f"D{i}" for i in range(2, 14)]
+        self.available_ai_channels = list(ARDUINO_ANALOG_INPUTS)
+        self.available_ao_channels = list(ARDUINO_DIGITAL_PINS)
 
         # Updating combo boxes for single channel selection
         self.ao_channel_combo.clear()
