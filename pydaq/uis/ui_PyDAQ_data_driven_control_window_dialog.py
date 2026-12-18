@@ -168,25 +168,11 @@ class Ui_Dialog_Plot_Data_Driven_Window(object):
         fr.setHorizontalSpacing(12)
         fr.setVerticalSpacing(7)
 
-        # rho is a one-line vector result. A QPlainTextEdit created an internal
-        # vertical scrollbar, so the global PyDAQ scrollbar arrows appeared at
-        # the right and made this field look like a numeric spin box.
-        self.edit_rho=QLineEdit(self.group_result)
-        self.edit_rho.setObjectName('edit_rho')
+        self.edit_rho = QPlainTextEdit(self.group_result)
+        self.edit_rho.setObjectName("edit_rho")
         self.edit_rho.setReadOnly(True)
-        self.edit_rho.setPlaceholderText('Controller not estimated')
-        self.edit_rho.setStyleSheet(
-            'QLineEdit#edit_rho {'
-            ' min-height: 44px;'
-            ' background-color: rgb(77, 77, 77);'
-            ' color: white;'
-            ' border-top: 1.5px solid rgb(46, 46, 46);'
-            ' border-left: 1.5px solid rgb(46, 46, 46);'
-            ' border-bottom: 1.5px solid rgb(166, 166, 166);'
-            ' border-right: 1.5px solid rgb(166, 166, 166);'
-            ' padding: 2px 6px;'
-            '}'
-        )
+        self.edit_rho.setPlaceholderText("Controller not estimated")
+        self.edit_rho.setMinimumHeight(76)
 
         self.label_samples_used=QLabel('0',self.group_result)
         self.label_estimation_time=QLabel('0.00000 s',self.group_result)
