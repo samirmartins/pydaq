@@ -10,6 +10,7 @@ from PySide6.QtGui import QFontDatabase, QIcon
 from PySide6.QtWidgets import QApplication, QWidget
 
 from pydaq.uis.ui_PyDAQ_Benchmarking import Ui_Form
+from pydaq.utils.arduino_blocks import CLOCK_TOLERANCE_2M
 from pydaq.utils.base import System, is_nidaq_available
 from pydaq.utils.benchmark_boards import FirmwareRequired, benchmark_arduino, benchmark_nidaq
 
@@ -96,7 +97,8 @@ def _pydaq4_report(result):
              f"Board clock {clock}, corrected in saved times · link "
              + " / ".join(dict.fromkeys(_link(p.baud) for p in profiles))]
     if abs(drift) > .5:
-        lines.append(f"! Board clock {clock}: outside the usual oscillator tolerance.")
+        lines.append(f"! Board clock {clock}: outside the usual oscillator tolerance."
+                     + (" Sessions on this board use at most 1 Mbaud." if abs(drift) > CLOCK_TOLERANCE_2M * 100 else ""))
     if not result.calibrated:
         lines.append("! Not saved for this board: no stable device ID or no verified setting.")
 

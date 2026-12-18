@@ -508,6 +508,7 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
                               *result.profiles[1:]))
     report = report_text(noisy)
     assert "Board clock 1.24% slow" in report and "outside the usual oscillator tolerance" in report
+    assert "Sessions on this board use at most 1 Mbaud." in report
     assert "ADC noise (SD) Precision 0.5 codes · Performance 1.2 codes" in report and "rail" not in report
     row = next(line for line in report.splitlines() if line.strip().startswith("Precision"))
     assert row.endswith("buffer overflow")
