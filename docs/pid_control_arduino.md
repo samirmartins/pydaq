@@ -51,7 +51,7 @@ With **Simulation** selected, no device is required. Enter the plant transfer fu
 
 ## Real-Time Control
 
-The control window plots the measurement and the error. Edit the gains, setpoint or disturbance and select **Apply changes**. **Stop** pauses the loop and **Save and close** ends the session.
+The control window plots the measurement and the error. Edit the gains, setpoint or disturbance and select **Apply changes**. The integral action carries over: a new Ki rescales the accumulated integral so the control effort does not jump, and it only restarts when the integral term is switched on or off. **Stop** pauses the loop and **Save and close** ends the session.
 
 A disturbance input can also be simulated during real-time control. It acts as a negative signal added after the control signal, as illustrated in the figure below.
 
