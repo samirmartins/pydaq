@@ -24,13 +24,13 @@ The Arduino runs saved in these notebooks use a Mega 2560 with PYDAQ4.1. Connect
 
 | Topic | Level | Notebook |
 | --- | --- | --- |
-| Data acquisition (`GetData`), with an optional digital filter | Beginner | [example_data_acquisition.ipynb](hardware/example_data_acquisition.ipynb) |
-| Signal generation (`SendData`) | Beginner | [example_signal_generation.ipynb](hardware/example_signal_generation.ipynb) |
-| Step response and Ziegler-Nichols gains (`StepResponse`) | Beginner | [example_step_response.ipynb](hardware/example_step_response.ipynb) |
-| System identification (`GetModel` + SysIdentPy) | Intermediate | [example_system_identification.ipynb](hardware/example_system_identification.ipynb) |
-| PID control (`PIDControl`) | Intermediate | [Arduino](hardware/example_pid_control_arduino.ipynb) · [NI-DAQ](hardware/example_pid_control_nidaq.ipynb) |
-| LQR control (`LQRControl`) | Advanced | [example_lqr_control.ipynb](hardware/example_lqr_control.ipynb) |
-| Data-driven control (`DataDrivenControl`, NCbT) | Advanced | [Arduino](hardware/example_data_driven_control_arduino.ipynb) · [NI-DAQ](hardware/example_data_driven_control_nidaq.ipynb) |
+| Data acquisition, with an optional digital filter | Beginner | [example_data_acquisition.ipynb](hardware/example_data_acquisition.ipynb) |
+| Signal generation | Beginner | [example_signal_generation.ipynb](hardware/example_signal_generation.ipynb) |
+| Step response and Ziegler-Nichols gains | Beginner | [example_step_response.ipynb](hardware/example_step_response.ipynb) |
+| System identification (SysIdentPy) | Intermediate | [example_system_identification.ipynb](hardware/example_system_identification.ipynb) |
+| PID control | Intermediate | [Arduino](hardware/example_pid_control_arduino.ipynb) · [NI-DAQ](hardware/example_pid_control_nidaq.ipynb) |
+| LQR control | Advanced | [example_lqr_control.ipynb](hardware/example_lqr_control.ipynb) |
+| Data-driven control (NCbT) | Advanced | [Arduino](hardware/example_data_driven_control_arduino.ipynb) · [NI-DAQ](hardware/example_data_driven_control_nidaq.ipynb) |
 
 ## Sample Data
 
