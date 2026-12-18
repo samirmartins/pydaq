@@ -1,5 +1,4 @@
 import re
-import time
 import numpy as np
 import scipy.signal as signal
 from pydaq.utils.arduino_protocol import encode_poll, poll
@@ -98,7 +97,6 @@ class PIDControl(Base):
         self.ard_ao_max, self.ard_ao_min = 5, 0 # Arduino analog input max and min
         self.ard_vpb = (self.ard_ao_max - self.ard_ao_min) / ((2 ** self.arduino_ai_bits)-1) # Value per bit - Arduino
 
-        time.sleep(0.5)  # Wait for the serial connection to initialize
         if hasattr(self, '_verify_arduino_firmware') and not self._verify_arduino_firmware():
             self.ser.close()
             warnings.warn(FIRMWARE_MISSING)
