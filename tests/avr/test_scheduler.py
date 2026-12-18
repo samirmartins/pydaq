@@ -302,3 +302,57 @@ def test_negotiated_speed_reverts_on_missing_confirmation(firmware):
     assert firmware.linkSpeed() == 1000000
     port.write(b"0\n")
     assert firmware.linkSpeed() == 500000
+
+
+class ContinuousPort(Port):
+    """Drive the compiled ADC ISR adapter at the programmed conversion cadence."""
+
+    baudrate = 500000
+    words = 0
+    port = "native"
+
+    def flush(self):
+        pass
+
+    def reset_output_buffer(self):
+        pass
+
+    def close(self):
+        self.is_open = False
+
+    def write(self, command, dt=0):
+        if command.startswith(b"!F"):
+            mask = int(command[22:24], 16)
+            self.channels = [c for c in range(6) if mask & 1 << c]
+            self.dt = int(command[18:22], 16) // len(self.channels)
+            self.words = int(command[26:28], 16) * len(self.channels)
+        elif command == b"0\n":
+            self.words = 0
+        return super().write(command, dt)
+
+    def read(self, n):
+        if self.words and not self.rx:
+            for i in range(self.words):
+                self.firmware.conversion(self.dt, 1023 - self.channels[i % len(self.channels)])
+            self.write(b"")
+        return super().read(n)
+
+
+@pytest.mark.parametrize("profile, period", [("precision", 240), ("performance", 40)])
+def test_continuous_export_uses_each_trigger_and_stops(firmware, tmp_path, profile, period):
+    import json
+    import numpy as np
+    from pydaq.get_data import GetData
+    port = ContinuousPort(firmware)
+    obj = GetData(device="Arduino", channels=["A2", "A0"], ts=period / 1e6,
+                  session_duration=100 * period / 1e6, adc_profile=profile)
+    obj.path = str(tmp_path)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    obj.get_data_arduino()
+    assert not port.is_open and firmware.linkSpeed() == 500000
+    t = np.loadtxt(tmp_path / "time.dat")
+    np.testing.assert_allclose(t[:, 1], np.arange(101) * period / 1e6)
+    np.testing.assert_allclose(t[:, 0] - t[:, 1], period / 2e6)
+    assert np.allclose(np.loadtxt(tmp_path / "data.dat"), [5 * 1021 / 1023, 5])
+    info = json.loads((tmp_path / "timing.json").read_text())
+    assert info["valid"] and info["protocol"] == "PYDAQ4" and info["adc_profile"] == profile

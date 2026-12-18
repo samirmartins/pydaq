@@ -1,6 +1,7 @@
 """Continuous, timer-triggered PYDAQ4 scans. All wire times are in microseconds."""
 
 from binascii import crc_hqx
+from collections import deque
 import struct
 import time
 
@@ -24,7 +25,7 @@ class BlockParser(MeasurementParser):
         if remainder or not 0 < period <= 65535:
             raise ValueError("Choose an integral ADC slot per channel")
         self.high_water = 0
-        self.anchors = []
+        self.anchors = deque(maxlen=4096)
         self.protocol = "PYDAQ4"
 
     def _reject(self, reason):
@@ -32,11 +33,20 @@ class BlockParser(MeasurementParser):
         raise RuntimeError(f"Invalid PYDAQ4 stream: {reason}")
 
     def feed(self, chunk):
+        frames = []
+        for start, data in self.decode(chunk):
+            offsets = tuple(self.order.index(c) * self.spacing for c in self.channels)
+            for seq, row in enumerate(data.tolist(), start):
+                frames.append(Measurement(seq, dict(zip(self.order, row)),
+                                          tuple(seq * self.period + t for t in offsets), None, None))
+        return frames
+
+    def decode(self, chunk):
         now = time.monotonic()
         self.check_clock(now)
         buf = self.buf
         buf.extend(chunk)
-        frames = []
+        blocks = []
         width = len(self.order)
         while len(buf) >= OVERHEAD:
             if not buf.startswith(MAGIC):
@@ -72,18 +82,14 @@ class BlockParser(MeasurementParser):
             if counts.max() > 1023:
                 self._reject("out-of-range ADC code")
             del buf[:size]
-            data = (counts.reshape(count, width) * self.scale).tolist()
-            offsets = tuple(self.order.index(c) * self.spacing for c in self.channels)
-            for row in data:
-                frames.append(Measurement(self.frames_received, dict(zip(self.order, row)),
-                                          tuple(elapsed + t for t in offsets), None, None))
-                self.frames_received += 1
-                elapsed += period
-            self.elapsed = elapsed - period
+            counts *= self.scale
+            blocks.append((self.frames_received, counts.reshape(count, width)))
+            self.frames_received += count
+            self.elapsed = (self.frames_received - 1) * period
             self.last_seq = self.frames_received - 1
             self.tick = (self.origin + self.elapsed) & 0xffffffff
             self.last_host = now
-        return frames
+        return blocks
 
 
 def negotiate_link(port, parser, ceiling=2000000):
@@ -120,3 +126,52 @@ def negotiate_link(port, parser, ceiling=2000000):
                 port.reset_input_buffer()
     finally:
         port.timeout = original
+
+
+ADC_PROFILES = {"precision": 7, "performance": 4}
+
+
+def conversion_floor(divider):
+    # Conversion plus room to service the interrupt. Candidate, not a rate guarantee.
+    return 14 * (1 << (divider - 4)) + 4
+
+
+def block_count(board, width, period):
+    capacity = 96 if board in ("MEGA2560", "MEGA1280") else 48
+    return max(1, min(capacity // width, 10000 // period))
+
+
+def begin_blocks(port, session, channels, period, profile, baud, **scale):
+    from .arduino_schedule import packet
+
+    divider = ADC_PROFILES[profile]
+    p = BlockParser(session.session, channels, period, **scale)
+    p.board, p.profile, p.baud = session.board, profile, baud
+    width = len(p.order)
+    if p.spacing < conversion_floor(divider) or p.spacing > 32768:
+        raise ValueError(f"Unsupported {profile} ADC spacing. Choose at least {conversion_floor(divider)} µs per channel.")
+    p.scans = block_count(p.board, width, period)
+    p.size = OVERHEAD + p.scans * width * 2
+    if baud and p.size * 10000000 > baud * period * p.scans:
+        raise ValueError("The negotiated serial rate cannot carry this stream. Increase the sample period.")
+    port.timeout = .05
+    port.write(packet("F", p.session, 0, f"{period:04X}{p.mask:02X}{divider:02X}{p.scans:02X}"))
+    return p
+
+
+def read_blocks(port, parser, stopped):
+    """Read up to 10 ms at a time, retaining partial blocks across USB transfers."""
+    missing = 0
+    while not stopped():
+        waiting = getattr(port, "in_waiting", 0)
+        chunk = port.read(max(parser.size, min(waiting, 8192)))
+        if not chunk:
+            missing += 1
+            if missing >= 5:
+                parser.timeouts += 1
+                raise TimeoutError("No PYDAQ4 block received. Check the connection and sampling rate.")
+            continue
+        missing = 0
+        blocks = parser.decode(chunk)
+        if blocks:
+            yield blocks[0][0], np.concatenate([v for _, v in blocks]) if len(blocks) > 1 else blocks[0][1]

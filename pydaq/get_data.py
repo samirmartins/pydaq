@@ -47,9 +47,11 @@ class GetData(Base):
         session_duration=10.0,
         save=True,
         plot_mode="no",  # Options: "realtime", "end", "no"
+        adc_profile="precision",
     ):
         super().__init__()
         self.device = device
+        self.adc_profile = adc_profile
         self.ts = ts
         self.session_duration = session_duration
         self.save = save
@@ -202,6 +204,32 @@ class GetData(Base):
             else:
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
 
+    def _continuous_blocks(self, period, buffer, stop_event, filt, filt_buffer):
+        from pydaq.utils.arduino_blocks import begin_blocks, negotiate_link, read_blocks
+        from pydaq.utils.arduino_protocol import negotiate_timing
+        from pydaq.utils.streaming import BoardTime
+
+        session = negotiate_timing(self.ser, self.channels)
+        baud = negotiate_link(self.ser, session)
+        parser = begin_blocks(self.ser, session, self.channels, period, self.adc_profile, baud,
+                              vref=self.ard_ai_max - self.ard_ai_min, adc_max=2**self.arduino_ai_bits - 1)
+        self.timing = BoardTime(parser, self.channels, self.ts, period)
+        self.st_worker = time.perf_counter()
+        for start, block in read_blocks(self.ser, parser, stop_event.is_set):
+            block = block[:self.cycles - start]
+            ticks = np.arange(start, start + len(block), dtype=np.int64) * period
+            values = {}
+            for ch, pin in zip(self.channels, parser.channels):
+                col = parser.order.index(pin)
+                self.timing.ticks[ch].frombytes((ticks + col * parser.spacing).tobytes())
+                values[ch] = block[:, col]
+            t = ticks / 1e6
+            if filt is not None and filt_buffer is not None:
+                filt_buffer.append_chunk(t, {ch: filt.filter_chunk(ch, v) for ch, v in values.items()})
+            buffer.append_chunk(t, values)
+            if buffer.count >= self.cycles or not self.acquisition_running:
+                break
+
     def _acquisition_worker_arduino(self, buffer, stop_event, filt, filt_buffer):
         """Acquire hardware-timed Arduino PYDAQ3 binary frames on a worker thread."""
         num_cycles_performed = 0
@@ -218,6 +246,9 @@ class GetData(Base):
                 return
 
             fs = 1.0 / self.ts
+            period_us = round(self.ts * 1e6)
+            if getattr(self.ser, "pydaq4", False) and period_us <= min(65535, 32768 * len(self.channels)):
+                return self._continuous_blocks(period_us, buffer, stop_event, filt, filt_buffer)
             period_us = stream_period_us(self.ts, len(self.channels))
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
             parser = self._board_time(self.channels, period_us,
@@ -452,8 +483,11 @@ class GetData(Base):
         """Acquire data from Arduino using the unified streaming session."""
         if self._default_channels and self.channels == ["ai0"]:
             self.channels = ["A0"]
-        stream_period_us(self.ts, len(self.channels))
-
+        from pydaq.utils.arduino_blocks import ADC_PROFILES, conversion_floor
+        if self.adc_profile not in ADC_PROFILES:
+            raise ValueError("Choose the precision or performance ADC profile.")
+        if round(self.ts * 1e6) < len(self.channels) * conversion_floor(ADC_PROFILES[self.adc_profile]):
+            raise ValueError(f"Sample period too short for the {self.adc_profile} ADC profile.")
         return self._run_acquisition(
             self._acquisition_worker_arduino,
             realtime_title=f"PYDAQ - Data Acquisition. Arduino, Port: {self.com_port}",
