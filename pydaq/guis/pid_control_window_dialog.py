@@ -215,6 +215,14 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.go_back()
         event.accept()         # The event needs to be explicitly accepted for PySide6 to close the window
 
+    def _set_ki(self, ki):
+        """Change Ki keeping Ki * integral, so the control effort does not jump."""
+        if self.pid.Ki and ki:
+            self.pid.integral *= self.pid.Ki / ki
+        elif self.pid.Ki != ki:
+            self.pid.integral = 0.0  # the integral action starts or ends here
+        self.pid.Ki = ki
+
     def apply_parameters(self): #apply all pid parameters while the event goes on
         try:
             self.setpoint = self.doubleSpinBox_SetpointDialog.value()
@@ -232,13 +240,10 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 self.pid.Kp = 0
         if self.doubleSpinBox_KiDialog.isEnabled():
             self.ki = self.doubleSpinBox_KiDialog.value()
-            if self.pid is not None:
-                self.pid.integral = 0.0
-                self.pid.Ki = self.ki
         else:
             self.ki = None
-            if self.pid is not None:
-                self.pid.Ki = 0
+        if self.pid is not None:
+            self._set_ki(self.ki or 0)
         if self.doubleSpinBox_KdDialog.isEnabled():
             self.kd = self.doubleSpinBox_KdDialog.value()
             if self.pid is not None:
