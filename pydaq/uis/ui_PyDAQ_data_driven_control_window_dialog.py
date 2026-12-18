@@ -175,9 +175,9 @@ class Ui_Dialog_Plot_Data_Driven_Window(object):
         self.edit_rho.setObjectName('edit_rho')
         self.edit_rho.setReadOnly(True)
         self.edit_rho.setPlaceholderText('Controller not estimated')
-        self.edit_rho.setMinimumHeight(25)
         self.edit_rho.setStyleSheet(
             'QLineEdit#edit_rho {'
+            ' min-height: 44px;'
             ' background-color: rgb(77, 77, 77);'
             ' color: white;'
             ' border-top: 1.5px solid rgb(46, 46, 46);'
