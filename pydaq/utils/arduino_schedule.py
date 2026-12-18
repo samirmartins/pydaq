@@ -204,6 +204,9 @@ def receive(port, clock, command):
     if pairs and clock.host_events:
         clock.host_events[-1].append(received)
     clock.host_events.append([received, time.perf_counter()])
+    if len(clock.host_events) % 256 == 0:
+        # What the session keeps would lengthen the next full collection past a cycle.
+        gc.freeze()
     return raw, frames
 
 
