@@ -13,7 +13,7 @@ You only need to upload this code to your Arduino once, and it will work seamles
 ## Key Features
 
 * **One Firmware for Everything:** A single `.ino` file handles all data acquisition and control routines simultaneously.
-* **Multi-Channel Support:** It supports reading from up to 6 Analog Inputs (`A0` to `A5`) and writing to up to 12 Digital/PWM Outputs (`D2` to `D13`) at the same time. Serial RX/TX pins `D0` and `D1` are protected by the firmware to preserve USB communication; PWM requires PWM-capable pins (`D3`, `D5`, `D6`, `D9`, `D10`, `D11` on Arduino Uno).
+* **Multi-Channel Support:** It reads up to 6 analog inputs at once, chosen among all inputs of the board (`A0` to `A5` on Uno, `A7` on Nano, `A11` on Leonardo, `A15` on Mega), and writes up to 12 digital/PWM outputs per command, from `D2` to the last pin of the board (`D53` on Mega). Serial RX/TX pins `D0` and `D1` are protected by the firmware to preserve USB communication. PWM requires PWM-capable pins: `D3`, `D5`, `D6`, `D9`, `D10`, `D11` on every board, plus `D13` on Leonardo and `D2` to `D13` and `D44` to `D46` on Mega. The interface lists the pins of every supported board, so pick the ones of yours. When the board does not have a selected input or pin, the session stops before it starts and names the available range.
 * **Dynamic Configuration:** You **do not** need to edit the C++ code to change pins. Channel selection is handled dynamically within your Python script or the PYDAQ GUI.
 * **Hardware-Timed Sampling:** The board times the samples itself and sends them as numbered binary frames with a checksum, at 500000 baud. PYDAQ3 records the board clock at each analog input. Frame numbers detect gaps.
 * **Default Specifications:** Operates with a 10-bit ADC resolution (0 to 1023) mapping to a 0 V to 5 V input/output range.
@@ -49,14 +49,15 @@ Commands are newline-terminated ASCII at 500000 baud. Use `0` before opening ano
 | Command | Action |
 |---|---|
 | `V` | Legacy presence check, replies `PYDAQ2.1` |
-| `T:<nonce>` | Clear outputs, warm the ADC and select measured frames. Replies `PYDAQ3,<nonce>,<board>` |
-| `S:<period_us>,<mask>` | Start streaming A0–A5 according to bits 0–5 |
-| `W:<pin>:<value>,...` | Write D2–D13 with values from 0 to 255 |
+| `T:<nonce>` | Clear outputs, warm the ADC and select measured frames. Replies `PYDAQ3,<nonce>,<board>,<analog inputs>,<digital pins>` |
+| `A:<input>,...` | Read these analog inputs (`0` is `A0`) into channels 0, 1, ... Without it, channel N reads AN. `T` and `0` restore the default |
+| `S:<period_us>,<mask>` | Start streaming the channels in bits 0–5 |
+| `W:<pin>:<value>,...` | Write D2 to the last pin of the board with values from 0 to 255 |
 | `Q:<sample>,<pin>:<value>,...` | Apply after a scan. The queue holds 128 pin changes |
 | `P:<mask>,<request>\|<pin>:<value>,...` | Optionally actuate, then scan and echo the request number |
 | `0` | Stop streaming, clear the queue, switch off outputs and return to legacy mode |
 
-A PYDAQ3 frame has **22 + 4N bytes** for N inputs. After `AA 55`, the fields are mask (bit 7 marks PYDAQ3, bit 6 reports late output), sequence or request (16 bits), session nonce, first tick, applied command index (32 bits each), flags (bit 0 confirms an event, bit 1 signals overflow), event tick (32 bits), N−1 offsets and N ADC readings (16 bits each). Fields are little-endian. CRC-16/CCITT with initial value 0xFFFF covers the payload and is sent high byte first. Legacy clients that skip `T` retain XOR frames.
+A PYDAQ3 frame has **22 + 4N bytes** for N inputs. After `AA 55`, the fields are mask (bit 7 marks PYDAQ3, bit 6 reports late output), sequence or request (16 bits), session nonce, first tick, applied command index (32 bits each), flags (bit 0 confirms an event, bit 1 signals overflow), event tick (32 bits), N−1 offsets and N ADC readings (16 bits each). Fields are little-endian. CRC-16/CCITT with initial value 0xFFFF covers the payload and is sent high byte first. Legacy clients that skip `T` retain XOR frames. PYDAQ sends `A` only when an input above `A5` is selected, and firmware that replies `PYDAQ3,<nonce>,<board>` without the counts is limited to `A0`–`A5` and `D2`–`D13`; upload the current firmware to use the other inputs and pins.
 
 ## Sampling Limits
 

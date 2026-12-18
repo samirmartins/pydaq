@@ -11,7 +11,7 @@ description: Send user-defined signals through Arduino digital outputs using the
 **NOTE 1**: before using PYDAQ with an Arduino board, make sure the board is recognized by your operating system as a USB/serial device. If the COM port does not appear in PYDAQ, install the required USB driver for your board, such as the Arduino IDE drivers or the CH340/CH341 driver for compatible boards, and reconnect the device.
 
 **NOTE 2**: to acquire/send data with an Arduino board, the unified firmware provided here (located
-at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. Starting from v0.0.7, this single firmware supports multi-channel acquisition (`A0` to `A5`) and output (`D2` to `D13`, with UART pins `D0` and `D1` protected; PWM on `D3`, `D5`, `D6`, `D9`, `D10`, `D11`) simultaneously via serial communication. There is no need to modify the `.ino` code to change ports; channel selection is handled entirely within your Python script or GUI.
+at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. Starting from v0.0.7, this single firmware supports multi-channel acquisition (up to 6 inputs at once, from `A0` to the last input of the board, `A15` on a Mega) and output (`D2` to the last pin of the board, with UART pins `D0` and `D1` protected; PWM on `D3`, `D5`, `D6`, `D9`, `D10`, `D11` of every board, plus the other PWM pins of the Mega and Leonardo) simultaneously via serial communication. There is no need to modify the `.ino` code to change ports; channel selection is handled entirely within your Python script or GUI.
 
 **NOTE 3**: since digital output ports are used, the output will be
 0V if data < 2.5 and 5V otherwise.
@@ -30,7 +30,7 @@ Select **Signal Generation** in the left rail, choose **Arduino** in the device 
 
 ![Signal Generation Arduino — interface preview](img/send_data_arduino_gui.png)
 
-- **Signal routing**: digital output pins (`D2` to `D13`).
+- **Signal routing**: digital output pins (`D2` to `D53`; use the ones your board has).
 - **Sampling**: sample period.
 - **Signal file**: plot option and the `.dat` file, one value per line. Values above 2.5 V set the pin to 5 V; the others set it to 0 V. The workbench reads the file as soon as it is selected: the summary shows its samples, columns, duration (samples × sample period) and range, a preview draws the waveform, and Signal Generation stays disabled while the file is missing, unreadable, or has more than one column but not one column per selected output.
 
