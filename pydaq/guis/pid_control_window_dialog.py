@@ -65,7 +65,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
 
     def _layout_workbench(self):
-        from PySide6.QtWidgets import QHBoxLayout, QLabel
+        from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
 
         self.resize(1140, 700)
         self.mode_label = QLabel("PID Control")
@@ -89,11 +89,21 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.widget_image.setMinimumSize(0, 0)
         self.plot_widget.setMinimumSize(300, 240)
         self.widget_3.setMinimumWidth(0)
-        self.saturation = QLabel(self.widget)
+        self.verticalLayout_3.removeWidget(self.pushButton_apply)
+        field_container = self.doubleSpinBox_DisturbeDialog.parentWidget()
+        field_index = self.gridLayout.indexOf(field_container)
+        row, column, _, _ = self.gridLayout.getItemPosition(field_index)
+        margins = field_container.layout().contentsMargins()
+        actions = QVBoxLayout()
+        actions.setContentsMargins(margins.left(), margins.top(), margins.right(), 0)
+        actions.addWidget(self.pushButton_apply, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        self.saturation = QLabel(self.widget_2)
         self.saturation.setAccessibleName("Control saturation")
         self.saturation.setWordWrap(True)
         self.saturation.hide()
-        self.verticalLayout_3.addWidget(self.saturation)
+        actions.addWidget(self.saturation)
+        self.gridLayout.addLayout(actions, row + 1, column)
         self.verticalLayout_3.addStretch()
 
     def stopstart(self):
