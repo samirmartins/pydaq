@@ -20,6 +20,8 @@ Most notebooks run on both boards: set `board = "arduino"` or `board = "nidaq"` 
 
 > **Arduino users:** Upload the PYDAQ firmware with **Tools → Hardware Setup** in the desktop interface. Never use `D0` or `D1` (reserved for UART); PWM pins on Arduino Uno are `D3`, `D5`, `D6`, `D9`, `D10`, and `D11`.
 
+The Arduino runs saved in these notebooks use a Mega 2560 with PYDAQ4.1. Connect D9 through a 2 kΩ resistor to A0, and a 22 µF capacitor from A0 to Arduino GND. The acquisition example also reads A1, connected to 3.3 V for the saved run. Set `PYDAQ_ARDUINO_PORT` or edit the port in the notebook before rerunning. The nominal RC time constant is 44 ms.
+
 | Topic | Level | Notebook |
 | --- | --- | --- |
 | Data acquisition (`GetData`), with an optional digital filter | Beginner | [example_get_data.ipynb](hardware/example_get_data.ipynb) |
