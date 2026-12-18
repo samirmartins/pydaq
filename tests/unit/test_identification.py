@@ -87,3 +87,36 @@ def test_incomplete_recording_is_flagged():
     assert "5 of 10 samples" in model._recording_warning(5)
     # Arduino pairs inputs from the second frame, so nine samples are a complete session
     assert model._recording_warning(9) is None and model._recording_warning(10) is None
+
+
+def test_transfer_function_draws_its_fraction_bars():
+    from PySide6 import QtGui, QtWidgets
+
+    model = GetModel()
+    model.acquired_model = SimpleNamespace(
+        basis_function=SimpleNamespace(degree=1),
+        final_model=np.array([[1001], [2001]]),
+        theta=np.array([0.5, 0.3]).reshape(-1, 1),
+        n_terms=2,
+    )
+    win = model.show_results([["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0"], ["x1(k-1)", "0.3", "0"]])
+    label = next(lbl for lbl in win.findChildren(QtWidgets.QLabel) if "H</i>[" in lbl.text())
+    win.show()
+    QtWidgets.QApplication.processEvents()
+    image = label.grab().toImage()
+    ink = QtGui.QColor("#16325F")
+
+    def bar_rows():
+        # A fraction bar is a horizontal run of text colour far longer than any glyph
+        for y in range(image.height()):
+            run = 0
+            for x in range(image.width()):
+                c = image.pixelColor(x, y)
+                close = max(abs(c.red() - ink.red()), abs(c.green() - ink.green()), abs(c.blue() - ink.blue())) < 40
+                run = run + 1 if close else 0
+                if run >= 30:
+                    yield y
+                    break
+
+    # Y[z]/X[z] and the numerator over the denominator share one row of bars
+    assert list(bar_rows())

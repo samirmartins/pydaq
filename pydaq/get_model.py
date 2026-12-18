@@ -918,6 +918,15 @@ class GetModel(Base):
             text = re.sub(r"_([A-Za-z0-9]+)", r"<sub>\1</sub>", text)
             return text
 
+        def _fraction_html(numerator, denominator):
+            # Qt rich text draws borders only on table cells, in the text colour of the results windows
+            return (
+                "<table cellspacing='0' cellpadding='3'>"
+                f"<tr><td align='center' style='border-bottom: 1px solid #16325F;'>{numerator}</td></tr>"
+                f"<tr><td align='center'>{denominator}</td></tr>"
+                "</table>"
+            )
+
         equation_texts = ["Mathematical Model"]
         html_blocks = []
         for entry in string_list:
@@ -930,15 +939,9 @@ class GetModel(Base):
                 html_blocks.append(
                     "<table align='center' cellspacing='6'><tr>"
                     "<td valign='middle'><i>H</i>[<i>z</i>] = </td>"
-                    "<td align='center'>"
-                    "<div style='border-bottom: 1px solid white; padding: 0 6px;'><i>Y</i>[<i>z</i>]</div>"
-                    "<div style='padding: 0 6px;'><i>X</i>[<i>z</i>]</div>"
-                    "</td>"
+                    f"<td valign='middle'>{_fraction_html('<i>Y</i>[<i>z</i>]', '<i>X</i>[<i>z</i>]')}</td>"
                     "<td valign='middle'> = </td>"
-                    "<td align='center'>"
-                    f"<div style='border-bottom: 1px solid white; padding: 0 6px;'>{num_html}</div>"
-                    f"<div style='padding: 0 6px;'>{den_html}</div>"
-                    "</td>"
+                    f"<td valign='middle'>{_fraction_html(num_html, den_html)}</td>"
                     "</tr></table>"
                 )
             else:
