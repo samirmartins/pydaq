@@ -56,6 +56,23 @@ def test_speed_falls_back_and_checks_echo_crc(monkeypatch):
     assert negotiate_link(port, p) is None
 
 
+@pytest.mark.parametrize("tick_us, baud", [(1.0124, 1000000), (.9876, 1000000), (1.002, 2000000)])
+def test_off_nominal_board_clock_keeps_the_link_at_1_mbaud(monkeypatch, tick_us, baud):
+    """A board clock 1.24 % slow passed every echo at 2 Mbaud but corrupted long streams with outputs."""
+    from pydaq.utils.arduino_blocks import negotiate_link
+    from types import SimpleNamespace
+    calls = []
+    def write(command):
+        calls.append((port.baudrate, command[:2]))
+    def read(size):
+        body = struct.pack("<IIIB", 42, len([b for b, c in calls if c == b"!E" and b == port.baudrate]), 0, 0)
+        return b"\xa5Z" + body + struct.pack(">H", crc_hqx(body, 65535))
+    port = SimpleNamespace(baudrate=500000, timeout=.05, write=write, read=read, tick_us=tick_us,
+                           reset_input_buffer=lambda: None, flush=lambda: None)
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    assert negotiate_link(port, SimpleNamespace(session=42, board="MEGA2560")) == baud
+
+
 def test_search_crosses_50khz_and_rechecks_recommendation():
     from pydaq.utils.arduino_benchmark import qualify
     seen = []

@@ -123,6 +123,9 @@ def calibrate_clock(port, session):
     return port.tick_us
 
 
+CLOCK_TOLERANCE_2M = .01  # board clock deviation above which 2 Mbaud is not used
+
+
 def negotiate_link(port, parser, ceiling=2000000):
     """Prove both directions before using a faster UART. CDC has no UART divider."""
     from .arduino_schedule import packet, confirm
@@ -131,6 +134,10 @@ def negotiate_link(port, parser, ceiling=2000000):
     if parser.board == "LEONARDO":
         return None
     ceiling = min(ceiling, getattr(port, "link_ceiling", ceiling))
+    if abs(getattr(port, "tick_us", 1.) - 1) > CLOCK_TOLERANCE_2M:
+        # The board clock alone uses most of the UART timing margin. Short echoes still pass at
+        # 2 Mbaud, but long streams with outputs had CRC errors on a Mega 1.24 % slow.
+        ceiling = min(ceiling, 1000000)
     original = port.timeout
     try:
         port.timeout = .12
