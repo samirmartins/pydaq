@@ -527,9 +527,12 @@ def test_good_echo_with_corrupt_stream_falls_back_before_calibration(firmware, m
     from pydaq.utils.arduino_protocol import verify_firmware_v2
 
     class NoisyLink(ContinuousPort):
+        received = 0
+
         def read(self, n):
             data = super().read(n)
-            if self.words and self.baudrate == 2000000:
+            self.received += self.words
+            if self.received > 1100 and self.words and self.baudrate == 2000000:
                 return data[:-1] + bytes([data[-1] ^ 1])
             return data
 

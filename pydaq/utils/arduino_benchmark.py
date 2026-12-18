@@ -6,8 +6,9 @@ import time
 
 import numpy as np
 
-from .arduino_blocks import ADC_PROFILES, begin_blocks, conversion_floor, negotiate_link, read_blocks
-from .arduino_protocol import BAUD_RATE_V2, encode_stop, negotiate_timing
+from .arduino_blocks import (ADC_PROFILES, begin_blocks, conversion_floor, negotiate_link,
+                             read_blocks, stop_trial, verify_stream_link)
+from .arduino_protocol import BAUD_RATE_V2, negotiate_timing
 from .benchmark_boards import StreamCheck, StreamResult
 
 
@@ -63,15 +64,6 @@ class Profile:
         return 1 / self.stream.ts if self.stream.ts else None
 
 
-def stop_trial(port):
-    port.write(encode_stop())
-    port.flush()
-    if port.baudrate != BAUD_RATE_V2:
-        port.baudrate = BAUD_RATE_V2
-    time.sleep(.03)
-    port.reset_input_buffer()
-
-
 def measure(port, parser, duration, stop):
     rate = 1e6 / (parser.period * parser.tick_us)
     expected = max(5 * parser.scans, math.ceil(duration * rate))
@@ -112,7 +104,7 @@ def measure(port, parser, duration, stop):
 
 def compare_clocks(port, channels, stop):
     """Use the same scan period for all four clocks. Report variation in ADC codes."""
-    results = []
+    results = verify_stream_link(port, channels[0], stop.is_set)
     divider = 7
     while divider >= 4:
         if stop.is_set():

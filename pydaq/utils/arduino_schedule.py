@@ -131,6 +131,7 @@ def suspend(port, clock):
         port.write(b"0\n")
         if getattr(port, "pydaq4", False):
             port.flush()
+            time.sleep(.01)
             port.baudrate = 500000
         clock.active = False
 
