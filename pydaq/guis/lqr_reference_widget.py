@@ -6,7 +6,7 @@ from PySide6.QtGui import QIcon
 # Ensure this matches your generated UI file name
 from ..uis.ui_PYDAQ_lqr_reference_state_widget import Ui_Select_LQR_References
 from .error_window_gui import Error_window
-from .gui_helpers import GuiSignals
+from .gui_helpers import with_details, GuiSignals
 
 class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
 
@@ -227,7 +227,7 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
             if "columns, expected" in err_msg:
                 error_w.ui.confirm.setText("Dimension mismatch: The reference file columns do not match the system dimensions (n or m).")
             elif "mandatory" in err_msg:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure the reference file path is properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure the reference file path is properly defined.", e))
             else:
                 error_w.ui.confirm.setText("Reference configuration error: Please check your input data.")
             error_w.exec()

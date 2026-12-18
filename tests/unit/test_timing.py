@@ -132,23 +132,31 @@ def test_coarse_event_wait_does_not_delay_the_sample(seconds):
 def test_coarse_sleep_does_not_delay_the_sample(monkeypatch):
     """Python 3.10 on Windows: time.sleep is as coarse as Event.wait."""
 
+    # A virtual clock keeps the check exact on every platform. A real sleep is already
+    # coarse on Windows before 3.11, so adding the error on top of it counted it twice.
+    now = 0.0
     yields = []
 
+    def clock():
+        return now
+
     def coarse_sleep(seconds):
+        nonlocal now
         if seconds:
-            timing_real_sleep(seconds + 0.015)
+            now += seconds + 0.015
         else:
             yields.append(1)
-            timing_real_sleep(0)
+            now += 1e-5
 
-    timing_real_sleep = timing._REAL_SLEEP
+    monkeypatch.setattr(timing, "_REAL_PERF_COUNTER", clock)
     monkeypatch.setattr(timing, "_REAL_SLEEP", coarse_sleep)
     monkeypatch.setattr(timing, "_SLEEP_ERROR_S", 0.016)
-    target = time.perf_counter() + 0.025
-    assert precise_sleep_until(target, sleeper=coarse_sleep) is True
-    assert 0 <= time.perf_counter() - target < 0.01
+    assert precise_sleep_until(0.025, clock=clock, sleeper=coarse_sleep) is True
+    assert 0 <= now - 0.025 < 0.01
+    assert yields  # the remainder is a polite loop, not a sleep that overshoots
 
     yields.clear()
-    start = time.perf_counter()
-    assert precise_sleep_until(start + 0.002, sleeper=coarse_sleep) is True
+    start = now
+    assert precise_sleep_until(start + 0.002, clock=clock, sleeper=coarse_sleep) is True
     assert yields  # the window gets its turn even when the period is too short to sleep
+    assert 0 <= now - (start + 0.002) < 0.01

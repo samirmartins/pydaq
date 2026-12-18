@@ -245,7 +245,7 @@ def _arduino_stream(ser, channels, period, duration_s, stop_event):
 
 
 def _arduino_cycle(ser, channels, pin):
-    parser = negotiate_timing(ser, channels)
+    parser = negotiate_timing(ser, channels, pins=[pin])
     frame_len = parser.size
     load = ControlLoad(len(channels))
     duty = [0]  # the output found in one cycle is written in the next, as in the control loops

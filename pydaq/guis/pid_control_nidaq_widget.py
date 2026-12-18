@@ -7,7 +7,7 @@ from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq
 from ..uis.ui_PyDAQ_pid_control_NIDAQ_widget import Ui_NIDAQ_PID_Control
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
 from .realtime_plot import show_pid_equation_label
-from .gui_helpers import GuiSignals, apply_pid_values, locate_directory, populate_nidaq_info, reload_nidaq_devices, set_pid_parameter_fields_enabled, show_error, update_pid_type_fields, update_pid_unit_visibility
+from .gui_helpers import with_details, GuiSignals, apply_pid_values, locate_directory, populate_nidaq_info, reload_nidaq_devices, set_pid_parameter_fields_enabled, show_error, update_pid_type_fields, update_pid_unit_visibility
 
 class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
     def __init__(self, *args):
@@ -42,7 +42,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
                 ).ao_physical_chans.channel_names
             else:
                 self.available_ao_channels = []
-        except BaseException:
+        except Exception:
             self.available_ao_channels = []
 
         # Discover AI channels
@@ -53,7 +53,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
                 ).ai_physical_chans.channel_names
             else:
                 self.available_ai_channels = []
-        except BaseException:
+        except Exception:
             self.available_ai_channels = []
 
         # Setup channel selectors for single channel
@@ -171,14 +171,16 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             plot_window.set_parameters(self.kp, self.ki, self.kd, self.index, self.numerator, self.denominator, self.setpoint, self.unit, self.equationvu, self.equationuv, self.period, self.path, self.save)
             plot_window.send_values.connect(self.update_values)
             plot_window.exec()
+            if plot_window.pid is not None:
+                self.signals.returned.emit(plot_window.pid)
 
-        except BaseException as e:
+        except Exception as e:
             # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg: 
                 warnings.warn(err_msg)
 
-            show_error("Missing configuration: Please ensure device, channels, and save path are properly defined.")
+            show_error(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
@@ -210,7 +212,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
                 new_ai = nidaqmx.system.device.Device(dev_name).ai_physical_chans.channel_names
             else:
                 new_ai = []
-        except BaseException:
+        except Exception:
             new_ao = []
             new_ai = []
 

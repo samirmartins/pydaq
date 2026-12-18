@@ -712,7 +712,4 @@ class LQRControl(Base):
             self._dim_error(f"[PYDAQ] Matrix B must be {n_states}x{n_inputs} to match AI and AO channels!")
             return False
 
-        print(A.ndim, A.shape)
-        print(B.ndim, B.shape)
-
         return True

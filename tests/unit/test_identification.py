@@ -79,3 +79,11 @@ def test_nonlinear_model_shows_only_the_equation():
     texts = shown_texts([([0], "1"), ([1001], "y(k-1)")], [2.0, 0.5], degree=2)
     assert any(t.startswith("$y_k = 2.0000+0.5000 y_{k-1}") for t in texts)
     assert not any("H[z]" in t for t in texts)
+
+
+def test_incomplete_recording_is_flagged():
+    model = GetModel()
+    model.cycles = 10
+    assert "5 of 10 samples" in model._recording_warning(5)
+    # Arduino pairs inputs from the second frame, so nine samples are a complete session
+    assert model._recording_warning(9) is None and model._recording_warning(10) is None

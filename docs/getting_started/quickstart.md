@@ -28,6 +28,8 @@ The window opens on **Data Acquisition**. Pick the device family and device at t
 
 For acquisition, select the input channels, sample period and duration. Choose real-time or end-of-session plotting, and an output directory if saving data. Use a safe input voltage within your specific device's limits. Check the channel units and time axis before using the recorded data for identification.
 
+When a session ends, a notice shows where the data was saved, whether the board kept time (dropped frames, late outputs, host overruns or an incomplete session are listed; otherwise **Valid**) and, after a step response, the Ziegler–Nichols gains of each channel. `timing.json` in the saved folder holds the details.
+
 ![Recorded Arduino voltage measurements](../img/acquired_data_arduino.png)
 
 ## 4. Continue the workflow

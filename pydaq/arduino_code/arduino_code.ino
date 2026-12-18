@@ -9,16 +9,18 @@
  * - ADC prescaler 64 on AVR (~56 us per analogRead, 2x faster)
  * - Drift-free micros() accumulator timing (preserves all 6 PWM pins D3/5/6/9/10/11)
  * - Zero dynamic String allocations (fixed char buffer)
- * - UART pin protection (D0/D1 never touched; D2..D13 constrained to 0..255)
+ * - UART pin protection (D0/D1 never touched; D2 to the last pin of the board, values 0..255)
  *
  * Commands (PC -> Arduino, terminated by '\n'):
  *   V                        -> Handshake: replies "PYDAQ2.1\n"
+ *   T:<session>              -> Measured time: replies "PYDAQ3,<session>,<board>,<analog inputs>,<digital pins>"
+ *   A:<input>,...            -> Read these analog inputs (0 = A0) into channels 0, 1, ... (default A0..A5)
  *   S:<period_us>,<ai_mask>  -> Start hardware-timed binary streaming
- *   W:<pin>:<val>,...        -> Update digital/PWM outputs (D2..D13)
+ *   W:<pin>:<val>,...        -> Update digital/PWM outputs (D2 to the last pin of the board)
  *   <pin>:<val>,...          -> Legacy alias for W:
  *   Q:<sample>,<pin>:<val>,... -> Same, but only right after the given sample of the stream is read
  *   P:<ai_mask>[|<pin>:<val>,...] -> Actuate (optional) and return 1 binary frame
- *   0                        -> Stop streaming and set D2..D13 LOW
+ *   0                        -> Stop streaming, set D2..D13 and every other pin used LOW
  *
  * Binary Frame (Arduino -> PC):
  *   [0xAA][0x55][ai_mask][seq_lo][seq_hi][adc0_lo][adc0_hi]...[xor_checksum]
@@ -37,8 +39,11 @@ static void append(uint8_t *frame, uint8_t &pos, uint32_t value, uint8_t bytes =
   pos += bytes;
 }
 
-static const uint8_t ANALOG_PINS[6] = {A0, A1, A2, A3, A4, A5};
-static const uint8_t CMD_BUF_SIZE = 128; // fits a command with the 12 output pins
+// Analog input read into each channel of the frame, set by A:
+static uint8_t analogInputs[6] = {0, 1, 2, 3, 4, 5};
+// Pins above D13 that were driven, to set them LOW again on stop
+static uint8_t usedPins[(NUM_DIGITAL_PINS + 7) / 8];
+static const uint8_t CMD_BUF_SIZE = 128; // fits a command with 12 output pins
 
 static char cmdBuf[CMD_BUF_SIZE];
 static uint8_t cmdLen = 0;
@@ -118,11 +123,21 @@ static void stopAndZeroOutputs() {
     pinMode(i, OUTPUT);
     digitalWrite(i, LOW);
   }
+  for (int i = 14; i < NUM_DIGITAL_PINS; i++) {
+    if (usedPins[i / 8] & (1 << (i % 8))) {
+      digitalWrite(i, LOW);
+    }
+  }
+  memset(usedPins, 0, sizeof(usedPins));
+  for (uint8_t ch = 0; ch < 6; ch++) {
+    analogInputs[ch] = ch;
+  }
 }
 
 static void setOutput(uint8_t pin, uint8_t val) {
   pinMode(pin, OUTPUT);
   analogWrite(pin, val);
+  usedPins[pin / 8] |= 1 << (pin % 8);
 }
 
 static void queueOutput(uint16_t sample, uint8_t pin, uint8_t val) {
@@ -177,7 +192,7 @@ static void applyPinPairs(const char *pairs, bool queued = false, uint16_t sampl
     int pin = atoi(p);
     int val = atoi(colon + 1);
 
-    if (pin >= 2 && pin <= 13) {
+    if (pin >= 2 && pin < NUM_DIGITAL_PINS) {
       val = constrain(val, 0, 255);
       if (queued) {
         queueOutput(sample, pin, val);
@@ -218,7 +233,7 @@ static void sendBinaryFrame(uint8_t mask) {
     for (uint8_t ch = 0; ch < 6; ++ch) {
       if (!(mask & (1 << ch))) continue;
       uint32_t tick = micros();
-      counts[n] = analogRead(ANALOG_PINS[ch]);
+      counts[n] = analogRead(A0 + analogInputs[ch]);
       if (!n++) {
         first = tick;
         memcpy(frame + 9, &tick, 4);
@@ -230,7 +245,7 @@ static void sendBinaryFrame(uint8_t mask) {
     pos += 2 * n;
   } else for (uint8_t ch = 0; ch < 6; ch++) {
     if ((mask >> ch) & 0x01) {
-      uint16_t raw = (uint16_t)analogRead(ANALOG_PINS[ch]);
+      uint16_t raw = (uint16_t)analogRead(A0 + analogInputs[ch]);
       frame[pos++] = (uint8_t)(raw & 0xFF);
       frame[pos++] = (uint8_t)((raw >> 8) & 0xFF);
     }
@@ -618,18 +633,38 @@ static void handleCommand(char *cmd) {
     Serial.print(F("PYDAQ3,"));
     Serial.print(session);
 #if defined(ARDUINO_AVR_UNO)
-    Serial.println(F(",UNO"));
+    Serial.print(F(",UNO"));
 #elif defined(ARDUINO_AVR_NANO)
-    Serial.println(F(",NANO"));
+    Serial.print(F(",NANO"));
 #elif defined(ARDUINO_AVR_MEGA2560)
-    Serial.println(F(",MEGA2560"));
+    Serial.print(F(",MEGA2560"));
 #elif defined(ARDUINO_AVR_MEGA)
-    Serial.println(F(",MEGA1280"));
+    Serial.print(F(",MEGA1280"));
 #elif defined(ARDUINO_AVR_LEONARDO)
-    Serial.println(F(",LEONARDO"));
+    Serial.print(F(",LEONARDO"));
 #else
-    Serial.println(F(",UNKNOWN"));
+    Serial.print(F(",UNKNOWN"));
 #endif
+    Serial.print(',');
+    Serial.print(NUM_ANALOG_INPUTS);
+    Serial.print(',');
+    Serial.println(NUM_DIGITAL_PINS);
+    return;
+  }
+
+  if (cmd[0] == 'A' && cmd[1] == ':') {
+    const char *p = cmd + 2;
+    for (uint8_t ch = 0; ch < 6 && *p != '\0'; ch++) {
+      int input = atoi(p);
+      if (input >= 0 && input < NUM_ANALOG_INPUTS) {
+        analogInputs[ch] = (uint8_t)input;
+      }
+      p = strchr(p, ',');
+      if (p == nullptr) {
+        break;
+      }
+      p++;
+    }
     return;
   }
 

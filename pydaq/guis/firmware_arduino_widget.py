@@ -231,7 +231,8 @@ class FirmwareCheckWorker(QThread):
         self.board = None
         self.port = port
         self.ready = False
-        self.message = "Firmware not detected. Check the model before uploading."
+        self.message = ("Firmware not detected. Check the model before uploading. If the upload fails, "
+                        "select the exact model and bootloader; some boards also need a reset.")
 
     def run(self):
         from pydaq.utils.arduino_protocol import BAUD_RATE_V2, verify_firmware_v2, negotiate_timing
@@ -251,8 +252,8 @@ class FirmwareCheckWorker(QThread):
         if ready:
             self.board = board
             self.ready = True
-            self.message = ("PYDAQ4 firmware verified." if connection.pydaq4 else
-                            "PYDAQ3 firmware verified. Select Upload firmware to enable PYDAQ4 ADC profiles.")
+            self.message = (f"Firmware verified: PYDAQ4 · {board}." if connection.pydaq4 else
+                            f"Firmware verified: PYDAQ3 · {board}. Select Upload firmware to enable PYDAQ4 ADC profiles.")
 
 
 class FirmwareUploadWidget(QWidget, Ui_Firmware):

@@ -10,13 +10,14 @@ from ..utils import *
 from ..get_model import ESTIMATORS, GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
-from .gui_helpers import locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, show_error, update_com_ports_combo
+from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, show_error, update_com_ports_combo
 
 
 class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
     def __init__(self, *args):
         super(GetModel_Arduino_Widget, self).__init__()
         self.setupUi(self)
+        self.signals = GuiSignals()
 
         # Connecting signals
         self.config_signal_button.released.connect(self.open_sig_config)
@@ -49,8 +50,8 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         )
 
         # Available channels (Arduino logic)
-        self.available_ai_channels = [f"A{i}" for i in range(6)]
-        self.available_ao_channels = [f"D{i}" for i in range(2, 14)]
+        self.available_ai_channels = list(ARDUINO_ANALOG_INPUTS)
+        self.available_ao_channels = list(ARDUINO_DIGITAL_PINS)
 
         # Updating combo boxes for single channel selection
         self.ao_channel_combo.clear()
@@ -146,7 +147,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.out_read = []
             g.error_path = False
 
-        except BaseException as e:
+        except Exception as e:
             # Standardized GUI Error Window
             import warnings
             err_msg = str(e)
@@ -161,7 +162,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             elif "Firmware" in err_msg:
                 error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload PYDAQ3.")
             else:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
             error_w.exec()
             
             # Use locals() check in case 'g' failed to instantiate
@@ -175,3 +176,5 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.get_model_arduino()
             if g.identification_error:
                 show_error(f"The model could not be identified: {g.identification_error}.")
+            else:
+                self.signals.returned.emit(g)

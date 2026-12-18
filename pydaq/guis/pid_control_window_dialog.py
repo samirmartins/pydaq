@@ -2,10 +2,11 @@ import os
 import warnings
 import time
 import threading
+import numpy as np
 from pydaq.utils.base import get_default_desktop_path, Base
 from pydaq.utils.streaming import GrowableChannelBuffer, StopEvent
 from pydaq.utils.timing import precise_sleep_until
-from PySide6.QtWidgets import QDialog, QSizePolicy
+from PySide6.QtWidgets import QDialog, QLabel, QSizePolicy
 from PySide6.QtGui import *
 from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_pid_control_window_dialog import Ui_Dialog_Plot_PID_Window
@@ -40,11 +41,16 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.path = get_default_desktop_path() # Defining default path
         self.plot_widget = RealtimePlotWidget(parent=self)
         self.plot_widget.add_panel("output", ylabel="Voltage (V)")
-        self.plot_widget.add_panel("error", ylabel="Error", xlabel="Time (s)", link_x_to="output")
+        self.plot_widget.add_panel("error", ylabel="Error", link_x_to="output")
+        self.plot_widget.add_panel("control", ylabel="Control u (V)", xlabel="Time (s)", link_x_to="output")
         self.plot_widget.add_curve("output", "output", label="Output", color="#4EA8DE")
         self.plot_widget.add_curve("output", "setpoint", label="Setpoint", color="#FF9F1C", dashed=True)
         self.plot_widget.add_curve("error", "error", label="Error", color="#E71D36")
+        self.plot_widget.add_curve("control", "control", label="u(t)")
         self.image_layout.addWidget(self.plot_widget)
+        self.saturation = QLabel(self)
+        self.saturation.setAccessibleName("Control saturation")
+        self.image_layout.addWidget(self.saturation)
         self.plot_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.plot_widget.setMinimumHeight(400)
         self._layout_workbench()
@@ -133,9 +139,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self._already_closed = True
         self._join_threads()  # the board is released only after the loop stops using it
 
+        time_var, data = self.buffer.to_lists()
+        if self.pid is not None:  # what the tab returns, as LQRControl does
+            self.pid.time_var, self.pid.data = time_var, data
         if getattr(self, "save", False) and self.buffer.count > 0: #save if wanted and if there is data
             print("\n[PYDAQ] Saving data ...")
-            time_var, data = self.buffer.to_lists()
             self._save_data(time_var, "time.dat") # Saving time_var and data
             if getattr(self.pid, "timing", None):
                 self.pid.timing.save(self.path)
@@ -215,6 +223,14 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.go_back()
         event.accept()         # The event needs to be explicitly accepted for PySide6 to close the window
 
+    def _set_ki(self, ki):
+        """Change Ki keeping Ki * integral, so the control effort does not jump."""
+        if self.pid.Ki and ki:
+            self.pid.integral *= self.pid.Ki / ki
+        elif self.pid.Ki != ki:
+            self.pid.integral = 0.0  # the integral action starts or ends here
+        self.pid.Ki = ki
+
     def apply_parameters(self): #apply all pid parameters while the event goes on
         try:
             self.setpoint = self.doubleSpinBox_SetpointDialog.value()
@@ -232,13 +248,10 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 self.pid.Kp = 0
         if self.doubleSpinBox_KiDialog.isEnabled():
             self.ki = self.doubleSpinBox_KiDialog.value()
-            if self.pid is not None:
-                self.pid.integral = 0.0
-                self.pid.Ki = self.ki
         else:
             self.ki = None
-            if self.pid is not None:
-                self.pid.Ki = 0
+        if self.pid is not None:
+            self._set_ki(self.ki or 0)
         if self.doubleSpinBox_KdDialog.isEnabled():
             self.kd = self.doubleSpinBox_KdDialog.value()
             if self.pid is not None:
@@ -479,3 +492,19 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.plot_widget.update_curve("output", t, data["output"])
         self.plot_widget.update_curve("setpoint", t, data["setpoint"])
         self.plot_widget.update_curve("error", t, data["error"])
+        self.plot_widget.update_curve("control", t, data["control"])
+        self._show_saturation(np.asarray(data["control"], dtype=float))
+
+    def _show_saturation(self, control):
+        """Hardware outputs are clamped to 0–5 V; say when u(t) sits at a limit and for how long."""
+        self.saturation.setHidden(self.simulate or not control.size)
+        if self.saturation.isHidden():
+            return
+        share = np.mean((control <= 0) | (control >= 5)) * 100
+        if control[-1] >= 5:
+            state = "u(t) at the upper limit, 5 V."
+        elif control[-1] <= 0:
+            state = "u(t) at the lower limit, 0 V."
+        else:
+            state = "u(t) within 0–5 V."
+        self.saturation.setText(f"{state} Saturated in {share:.0f}% of samples.")

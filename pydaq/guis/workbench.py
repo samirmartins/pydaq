@@ -1,8 +1,14 @@
 """Native desktop navigation. Forms retain their own signals and experiment state."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 from html import escape
+import math
+import os
+import warnings
 import webbrowser
+
+import numpy as np
 
 from PySide6 import QtGui as G
 from PySide6.QtSvg import QSvgRenderer
@@ -103,6 +109,15 @@ def row(*controls):
     return box
 
 
+def preview_canvas(label):
+    """A 320 × 90 canvas at the screen pixel ratio, so previews stay sharp on high-density screens."""
+    ratio = label.devicePixelRatioF()
+    image = G.QPixmap(round(320 * ratio), round(90 * ratio))
+    image.setDevicePixelRatio(ratio)
+    image.fill(G.QColor("#D0DFE9"))
+    return image
+
+
 def step_preview(form):
     """Draw the requested command only. No samples are acquired or simulated."""
     label = W.QLabel(objectName="stepPreview")
@@ -113,14 +128,13 @@ def step_preview(form):
         if hasattr(form, "step_range_min_in"):
             start, end = form.step_range_min_in.value(), form.step_range_max_in.value()
         moment, duration = form.step_on_s_in.value(), form.sesh_dur_in.value()
-        if duration <= 0 or moment > duration:
+        if duration <= 0 or moment >= duration:
             label.setText("Requested step outside session duration")
             label.setAccessibleName(label.text())
             return
         title = f"Requested step: {start:g} → {end:g} V at {moment:g} s"
         label.setAccessibleName(title)
-        image = G.QPixmap(320, 90)
-        image.fill(G.QColor("#D0DFE9"))
+        image = preview_canvas(label)
         painter = G.QPainter(image)
         painter.setPen(G.QColor("#16325F"))
         painter.drawText(12, 20, title)
@@ -134,6 +148,69 @@ def step_preview(form):
     for name in ("step_on_s_in", "sesh_dur_in", "step_range_min_in", "step_range_max_in"):
         if hasattr(form, name):
             getattr(form, name).valueChanged.connect(refresh)
+    refresh()
+    return label
+
+
+def read_signal_file(path):
+    """Return the samples of a signal file and no reason, or no samples and the reason."""
+    path = path.strip()
+    if not path:
+        return None, "Select a signal file."
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None, "Signal file not found."
+    return _load_signal_file(path, stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=4)
+def _load_signal_file(path, mtime, size):
+    # The modification time and size are part of the key, so an edited file is read again.
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # NumPy warns about empty files; the reason below says it
+            samples = np.loadtxt(path, dtype=float)
+    except (OSError, ValueError) as exc:
+        return None, f"Signal file cannot be read: {exc}"
+    if samples.size == 0:
+        return None, "Signal file is empty."
+    if not np.all(np.isfinite(samples)):
+        return None, "Signal file has values that are not finite numbers."
+    samples.setflags(write=False)
+    return samples, None
+
+
+def signal_preview(form):
+    """Draw the signal file, one line per column, or say why it cannot be sent."""
+    label = W.QLabel(objectName="signalPreview")
+    label.setAlignment(C.Qt.AlignCenter)
+
+    def refresh(*_):
+        samples, problem = read_signal_file(form.path_line_edit.text())
+        if problem:
+            label.setText(problem)
+            label.setAccessibleName(problem)
+            return
+        columns = samples.reshape(len(samples), -1)
+        low, high = float(columns.min()), float(columns.max())
+        title = f"Signal file: {len(columns)} samples, {low:.3g} to {high:.3g} V"
+        label.setAccessibleName(title)
+        image = preview_canvas(label)
+        painter = G.QPainter(image)
+        painter.setPen(G.QColor("#16325F"))
+        painter.drawText(12, 20, title)
+        index = np.linspace(0, len(columns) - 1, min(len(columns), 292)).round().astype(int)
+        x = np.linspace(14, 306, len(index)) if len(index) > 1 else np.array([14.0, 306.0])
+        for column, color in zip(columns.T, ("#005452", "#16325F", "#8A5A00", "#7A2E5C")):
+            values = column[index] if len(index) > 1 else np.repeat(column[0], 2)
+            y = 54 - 18 * (2 * (values - low) / (high - low) - 1) if high > low else np.full(len(values), 54.0)
+            painter.setPen(G.QPen(G.QColor(color), 2))
+            painter.drawPolyline([C.QPointF(a, b) for a, b in zip(x, y)])
+        painter.end()
+        label.setPixmap(image)
+
+    form.path_line_edit.textChanged.connect(refresh)
     refresh()
     return label
 
@@ -208,6 +285,8 @@ def experiment(form, key):
     form.path_line_edit.setAccessibleName("Signal file" if key == "send" else "Save folder")
     grid.addLayout(row(form.path_line_edit, form.path_folder_browse), 17, 0, 1, 2)
     grid.addWidget(form.label_warning, 18, 0, 1, 2)
+    if key == "send":
+        grid.addWidget(signal_preview(form), 19, 0, 1, 2)
     for button in (form.yes_rt_plot_radio, form.yes_ate_plot_radio, form.no_plot_radio):
         button.setProperty("segment", True)
     form.yes_rt_plot_radio.setText("Real time")
@@ -282,7 +361,7 @@ def control_form(form, key, ni):
             for gain in ("kp", "ki", "kd"):
                 getattr(form, "label_" + gain).setBuddy(getattr(form, "doubleSpinBox_" + gain))
         else:
-            form.pushButton_confirm.setText("Review structure" if ni else "Estimate controller")
+            form.pushButton_confirm.setText("Estimate controller")
     grid = form.label_simulate.parentWidget().layout()
     sections = {0: "Operating mode"}
     if key == "lqr":
@@ -302,7 +381,92 @@ def control_form(form, key, ni):
     if key == "lqr":
         # As in the experiments, the timing warning closes the form instead of splitting the plot choices.
         grid.addWidget(form.label_warning, grid.rowCount(), 0, 1, -1)
+        edit = W.QPushButton("Edit reference…", objectName="editReference")
+        edit.setEnabled(form.yes_reference_radio.isChecked())
+        edit.clicked.connect(form.openReferenceWindow)
+        form.yes_reference_radio.toggled.connect(edit.setEnabled)
+        options = form.yes_reference_radio.parentWidget().layout()
+        if isinstance(options, W.QGridLayout):
+            r, c, _, _ = options.getItemPosition(options.indexOf(form.no_reference_radio))
+            options.addWidget(edit, r, c + 1)
+        else:
+            options.addWidget(edit)
     return form
+
+
+def identification_split_problem(f):
+    """Mirror GetModel's training/validation split, so a session too short to identify is not started."""
+    from ..utils.timing import sample_count
+    count = sample_count(f.sesh_dur_in.value(), f.Ts_in.value())
+    first = int(np.searchsorted(np.arange(count) * f.Ts_in.value(), f.save_time_in.value()))
+    split = math.floor(count - count * f.perc_value / 100)
+    lag = max(f.out_lag, f.inp_lag)
+    training, validation = split - first, count - split
+    if min(training, validation) <= lag:
+        return (f"{max(training, 0)} samples for training and {validation} for validation: both must exceed "
+                f"the maximum lag, {lag}. Lengthen the session, start saving earlier or change the validation share.")
+    return None
+
+
+def timing_quality(result):
+    """Summarize how well the board kept time, or None for a simulated session."""
+    board, ni = getattr(result, "timing", None), getattr(result, "ni_timing", None)
+    if board is not None and hasattr(board, "parser"):
+        p = board.parser
+        counts = [(p.dropped_frames, "dropped"), (p.late_outputs, "late output"), (p.timeouts, "timeout"),
+                  (p.checksum_errors, "CRC error"), (p.rejected, "rejected frame"), (p.overflow, "full queue"),
+                  (board.overruns, "host overrun")]
+        flags = [(not board.complete, "incomplete"), (not board.regular, "irregular"),
+                 (not getattr(board, "confirmed", True), "outputs not confirmed")]
+    elif ni is not None:
+        counts = [(ni.dropped, "dropped"), (ni.host_overruns, "host overrun")]
+        flags = [(ni.error, f"error: {ni.error}"), (not ni.paired, "input and output not synchronized")]
+    else:
+        return None
+    issues = [f"{n} {label}{'s' if n > 1 and label != 'dropped' else ''}" for n, label in counts if n]
+    return " · ".join(issues + [label for on, label in flags if on]) or "Valid"
+
+
+def session_report(result):
+    """Lines for the end-of-session notice: where the data went, timing quality and tuning results."""
+    lines = []
+    save = getattr(result, "save", None)
+    if save is not None:
+        lines.append(f"Saved to {result.path}" if save else "Data in memory only")
+    timing = timing_quality(result)
+    if timing:
+        lines.append("Timing   " + timing)
+    for channel, (kp, ki, kd) in (getattr(result, "pid_parameters", None) or {}).items():
+        lines.append(f"Ziegler–Nichols {channel}   Kp {kp:.4g} · Ki {ki:.4g} · Kd {kd:.4g}")
+    return lines
+
+
+def reference_model_check(numerator, denominator):
+    """Flag a reference model M(q) the loop cannot follow: unstable, or with a DC gain away from 1."""
+    try:
+        num, den = np.asarray(numerator.values(), float), np.asarray(denominator.values(), float)
+    except ValueError:
+        return "Reference model   Check M(q)"
+    if not np.all(np.abs(np.roots(den)) < 1):
+        return "Reference model   Unstable M(q): a pole lies outside the unit circle"
+    gain = num.sum() / den.sum()
+    if abs(gain - 1) > 0.05:
+        return f"Reference model   M(1) = {gain:.3g}: the output settles away from the reference"
+    return f"Reference model   Stable, M(1) = {gain:.3g}"
+
+
+def filter_description(settings):
+    """One line naming the applied filter design, or a prompt while none is applied."""
+    if not settings:
+        return "Configure"
+    iir = "_iir" if settings["filter"] == "IIR" else ""
+    kind = settings["type" + iir]
+    if kind.startswith("band"):
+        cutoff = f"{settings['Fc1' + iir]}–{settings['Fc2' + iir]} Hz"
+    else:
+        cutoff = f"{settings['Cutoff' + iir]} Hz"
+    return (f"{settings['filter']} {settings['design' + iir]} {kind} · "
+            f"order {settings['numtaps' + (iir or '_fir')]} · {cutoff}")
 
 
 class Workbench(C.QObject):
@@ -310,6 +474,7 @@ class Workbench(C.QObject):
         super().__init__(window)
         self.body = W.QWidget()
         self.window = window
+        self.notice = None
         window.setLocale(C.QLocale.c())
         window.setCentralWidget(self.body)
         window.resize(1360, 800)
@@ -357,7 +522,7 @@ class Workbench(C.QObject):
         self.forms = W.QStackedWidget()
         self.session = W.QFrame(objectName="session")
         self.session.setFixedWidth(310)
-        session_layout = W.QVBoxLayout(self.session)
+        session_layout = self.session_layout = W.QVBoxLayout(self.session)
         session_layout.setContentsMargins(18, 20, 18, 18)
         scroll = W.QScrollArea()
         scroll.setWidgetResizable(True)
@@ -379,7 +544,7 @@ class Workbench(C.QObject):
         self.help_button = W.QPushButton("Help")
         self.help_button.setToolTip("Open the guide for this operation and board")
         self.help_button.clicked.connect(self.help)
-        header = row(self.heading, self.family, self.devices, self.help_button)
+        header = self.header = row(self.heading, self.family, self.devices, self.help_button)
         header.setSpacing(10)
         header.setStretch(0, 1)
         header.setContentsMargins(24, 16, 24, 16)
@@ -509,9 +674,14 @@ class Workbench(C.QObject):
             if arduino_acquisition and result is not previous:
                 self.verified_port = result.com_port
             self.sync()
-        if self.op.key == "get" and result is not previous:
-            self.status.setText("Acquisition complete   /   " + (
-                f"Saved to {result.path}" if result.save else "Data in memory only"))
+        if result is not previous and result is not None:
+            lines = session_report(result)
+            self.status.setText("   /   ".join(["Session complete", *lines[:1]]))
+            if self.notice is None:
+                self.notice = W.QMessageBox(W.QMessageBox.Information, "Session complete", "", parent=self.window)
+                self.notice.setWindowModality(C.Qt.NonModal)
+            self.notice.setText("\n".join(["Session complete", *lines]))
+            self.notice.show()
 
         if result is not previous and self.op.key == "send" and getattr(result, "output_source", None):
             self.status.setText(f"Generation   /   {result.output_source}")
@@ -544,6 +714,12 @@ class Workbench(C.QObject):
             compact = obj.width() < 1150 or obj.height() < 650
             self.session.setHidden(compact)
             self.summary.setHidden(compact)
+            # The hardware button leaves the hidden panel for the header, keeping its state.
+            if compact != (self.header.indexOf(self.board_setup) >= 0):
+                if compact:
+                    self.header.insertWidget(self.header.indexOf(self.help_button), self.board_setup)
+                else:
+                    self.session_layout.addWidget(self.board_setup)
             rail_size = self.rail.widget().minimumSizeHint()
             width = rail_size.width() + 2 * self.rail.frameWidth()
             if rail_size.height() > obj.height():
@@ -653,6 +829,11 @@ class Workbench(C.QObject):
             if combo is not None:
                 channels[key] = combo.currentText()
         error = "" if simulation else self.op.blocked(channels) if device else "Select a device or refresh the list."
+        if not error and not self.family.currentIndex():
+            if len(channels.get("inputs", "").split(",")) > 6:
+                error = "Arduino reads at most 6 analog inputs at once."
+            elif len(channels.get("outputs", "").split(",")) > 12:
+                error = "Arduino drives at most 12 outputs at once."
         if device and not simulation and hasattr(f, "channel_actions") and not f.channel_actions:
             error = f"No physical {self.op.requires[0]} available. Check the device or refresh the list."
             channels.clear()
@@ -668,6 +849,32 @@ class Workbench(C.QObject):
                 error = f"Check the coefficient table. {exc}"
         if self.op.key == "lqr" and f.A is None:
             error = "Define the system and LQR matrices."
+        elif self.op.key == "lqr" and not simulation and not error:
+            n, m = np.shape(f.A)[0], np.shape(f.B)[1]
+            if (len(f.get_selected_ai()), len(f.get_selected_ao())) != (n, m):
+                error = (f"The LQR matrices have {n} states and {m} inputs: select {n} analog "
+                         f"input{'s' if n > 1 else ''} and {m} output{'s' if m > 1 else ''}.")
+        if self.op.key == "step" and not error:
+            if f.step_on_s_in.value() >= f.sesh_dur_in.value():
+                error = "Step time must be shorter than the session duration."
+            elif hasattr(f, "step_range_min_in") and f.step_range_min_in.value() == f.step_range_max_in.value():
+                error = "Initial and final voltages are equal, so there is no step."
+        if self.op.key == "model" and not error:
+            error = identification_split_problem(f)
+        signal = None
+        if self.op.key == "send":
+            signal, problem = read_signal_file(f.path_line_edit.text())
+            if signal is not None:
+                columns = signal.shape[1] if signal.ndim == 2 else 1
+                outputs = len(f.get_selected_channels())
+                if columns > 1 and outputs and columns != outputs:
+                    problem = (f"The signal file has {columns} columns but {outputs} output "
+                               + ("channel is selected." if outputs == 1 else "channels are selected."))
+                elif hasattr(f, "out_range_min_in") and (
+                        signal.min() < f.out_range_min_in.value() or signal.max() > f.out_range_max_in.value()):
+                    problem = (f"Signal values from {signal.min():.3g} to {signal.max():.3g} V are outside "
+                               "the output range.")
+            error = error or problem or ""
         if not error and hasattr(f, "yes_save_radio") and f.yes_save_radio.isChecked() and not f.path_line_edit.text().strip():
             error = "Select a save folder or turn off saving."
         period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
@@ -712,10 +919,11 @@ class Workbench(C.QObject):
             lines.append("Reference   " + ("On" if f.yes_reference_radio.isChecked() else "Off"))
         elif self.op.key == "ddc":
             lines.append(f"Instrument length   {f.spinBox_l.value()}")
+            lines.append(reference_model_check(f.lineEdit_num_M, f.lineEdit_den_M))
             paths = [key for key in "uyrt" if getattr(f, f"lineEdit_{key}_data_path").text().strip()]
             if paths:
                 lines.append("Files selected   " + ", ".join(paths))
-                if not self.family.currentIndex() and "u" in paths and "y" in paths:
+                if "u" in paths and "y" in paths:
                     lines.append("Method   " + ("Closed loop" if "r" in paths else "Open loop"))
                     lines.append("Time   " + ("File t" if "t" in paths else "Sample period"))
                 for key in "uy":
@@ -730,6 +938,8 @@ class Workbench(C.QObject):
         elif self.op.key == "model":
             lines.append("Excitation   " + f.inp_signal_combo.currentText())
             lines.append(f"Bits   {f.signal_bits}   /   Seed   {f.signal_seed}")
+            if hasattr(f, "prbs_low"):
+                lines.append(f"Levels   {f.prbs_low:g} → {f.prbs_high:g} V")
             lines.append("Estimator   " + f.estimator)
             lines.append(f"Validation   {f.perc_value:g}%")
             if f.yes_save_radio.isChecked():
@@ -743,7 +953,8 @@ class Workbench(C.QObject):
         if self.op.key == "get":
             if hasattr(f, "adc_profile") and f.adc_profile.currentData() == "performance":
                 lines.append("Faster ADC clock may reduce effective resolution.")
-            lines.append("Filter   " + ((f.filter or "Configure") if f.yes_radio.isChecked() else "Off"))
+            lines.append("Filter   " + (filter_description(getattr(f, "filter_settings", None))
+                                         if f.yes_radio.isChecked() else "Off"))
         if self.op.key == "send":
             if hasattr(f, "out_range_min_in"):
                 lines.append(f"Output range   {f.out_range_min_in.value():g} to {f.out_range_max_in.value():g} V")
@@ -752,6 +963,12 @@ class Workbench(C.QObject):
                 lines.append("Clock   Firmware S1 if supported, otherwise host")
                 lines.append("Digital output   5 V above 2.5 V, otherwise 0 V")
             lines.append("Signal file   " + f.path_line_edit.text())
+            if signal is not None:
+                samples, columns = signal.shape[0], (signal.shape[1] if signal.ndim == 2 else 1)
+                lines.append(f"Signal   {samples} samples × {columns} column" + ("s" if columns > 1 else ""))
+                if period and period.value() > 0:
+                    lines.append(f"Duration   {samples * period.value():g} s")
+                lines.append(f"Range   {signal.min():.3g} to {signal.max():.3g} V")
         if hasattr(f, "yes_save_radio"):
             lines.append("Save to   " + f.path_line_edit.text() if f.yes_save_radio.isChecked() else "Save data   Off")
         summary = ['<b style="color:#005452">SESSION SUMMARY</b>',

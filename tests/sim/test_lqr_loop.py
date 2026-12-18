@@ -246,3 +246,11 @@ def test_ni_lqr_uses_read_completion_before_slow_write(lqr, clock, monkeypatch, 
     run(lqr("nidaq"), "nidaq")
     np.testing.assert_allclose(load("time.dat"), np.arange(51) * .1, atol=1e-10)
     np.testing.assert_allclose(load("control_time.dat"), np.arange(51) * .1 + .025)
+
+
+def test_dimension_check_prints_nothing(capsys):
+    control = LQRControl(ts=0.1, session_duration=5)
+    control.channels, control.ao_channels = ["A0"], ["D3"]
+    control.A, control.B = [[0.9]], [[0.1]]
+    assert control._check_lqr_dimensions()
+    assert capsys.readouterr().out == ""

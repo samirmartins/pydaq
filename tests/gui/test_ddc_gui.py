@@ -203,6 +203,8 @@ def test_every_offered_output_pin_is_usable(tab, qtbot):
     qtbot.addWidget(dialog)
     offered = {tab.ao_channel_combo.itemText(i) for i in range(tab.ao_channel_combo.count())}
     assert offered <= {dialog.combo_pwm.itemText(i) for i in range(dialog.combo_pwm.count())}
+    assert dialog.combo_pwm.currentText() == "D3"
+    assert dialog.combo_ai.itemText(dialog.combo_ai.count() - 1) == "A15"
 
 
 # --- Arduino experiment ------------------------------------------------------
@@ -538,7 +540,7 @@ def finish_nidaq(window, qtbot):
 
 def test_nidaq_simulated_cycle(ni_dialog, qtbot, errors, nidaq):
     result = finish_nidaq(ni_dialog(True), qtbot)
-    assert not errors and len(result["rho"]) == 6 and len(result["data"]["yt"]) == 101
+    assert not errors and len(result["rho"]) == 6 and len(result["data"]["measurement"]) == 101
     assert not nidaq.tasks
 
 
@@ -651,7 +653,7 @@ def test_nidaq_dialog_applies_config_saves_clears_and_closes_tasks(ni_dialog, qt
     assert window.prbs_buffer.snapshot()[0][0] != 999.0
     assert (tmp_path / "rho.dat").is_file()
     assert (tmp_path / "beta.txt").is_file()
-    assert (tmp_path / "ut.dat").is_file()
+    assert (tmp_path / "control_action.dat").is_file()
 
     # Worker finally must close both ao and ai even if ao.write(SAFE) raises
     real_write = fakes.FakeTask.write
@@ -695,7 +697,7 @@ def test_nidaq_plots_the_samples_that_are_saved(ni_dialog, qtbot):
     window = ni_dialog(True)
     data = finish_nidaq(window, qtbot)["data"]
     t, control = window.control_buffer.snapshot()
-    assert len(t) == 101 and data["tt"] == t.tolist() and data["ut"] == control["u"].tolist()
+    assert len(t) == 101 and data["control_time"] == t.tolist() and data["control_action"] == control["u"].tolist()
 
 
 def test_negotiation_is_outside_collection_schedule(dialog, arduino, clock, monkeypatch):
@@ -724,12 +726,12 @@ def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_
     result = finish_nidaq(window, qtbot)
     window.save_data(tmp_path)
     data = result["data"]
-    assert data["ut"][0] == 0
-    np.testing.assert_allclose(data["ut"][1:], data["requested_control"][:-1])
-    assert np.all(np.array(data["control_write_time"]) <= data["tt"])
-    assert np.all(np.array(data["collection_write_time"]) <= data["tc"])
+    assert data["control_action"][0] == 0
+    np.testing.assert_allclose(data["control_action"][1:], data["requested_control"][:-1])
+    assert np.all(np.array(data["control_write_time"]) <= data["control_time"])
+    assert np.all(np.array(data["collection_write_time"]) <= data["collection_time"])
     meta = json.loads((tmp_path / "timing.json").read_text())
-    assert meta["control"]["samples"] == len(data["tt"])
+    assert meta["control"]["samples"] == len(data["control_time"])
 
 
 def test_ni_irregular_prbs_stops_before_design(ni_dialog, clock, monkeypatch):
@@ -746,4 +748,49 @@ def test_ni_irregular_prbs_stops_before_design(ni_dialog, clock, monkeypatch):
     assert messages and "Irregular" in messages[0]
     assert results[0]["rho"] is None
     assert not results[0]["timing"]["collection"]["regular"]
-    assert len(results[0]["data"]["tc"]) == 100
+    assert len(results[0]["data"]["collection_time"]) == 100
+
+
+def test_output_pin_the_board_lacks_stops_before_driving_it(dialog, arduino):
+    cfg = config(dialog, pwm_pin=44)
+    assert "UNO has D2 to D19" in run_worker(cfg)[0]
+    assert not any(c.startswith("P:") and "44:" in c for c in arduino.sent)
+
+
+@pytest.mark.parametrize("finished", [True, False])
+def test_arduino_tab_returns_the_result_of_the_session(tab, monkeypatch, finished):
+    result = {"ok": True, "rho": [0.5, 0.1], "data": {"reference": [1.0]}}
+    monkeypatch.setattr(ArduinoDialog, "exec", lambda self: setattr(self, "last_result", result if finished else None))
+    received = []
+    tab.signals.returned.connect(received.append)
+    tab.yes_simulate_radio.click()
+    tab.pushButton_start.clicked.emit()
+    assert received == ([{"rho": [0.5, 0.1], "data": {"reference": [1.0]}}] if finished else [])
+
+
+@pytest.mark.parametrize("finished", [True, False])
+def test_nidaq_tab_returns_the_result_of_the_session(ni_tab, monkeypatch, finished):
+    result = {"rho": [0.5], "data": {"reference": [1.0]}}
+    monkeypatch.setattr(NidaqDialog, "exec", lambda self: setattr(self, "result", result if finished else None))
+    received = []
+    ni_tab.signals.returned.connect(received.append)
+    ni_tab.yes_simulate_radio.click()
+    ni_tab.pushButton_start.click()
+    assert received == ([result] if finished else [])
+
+
+@pytest.mark.parametrize("files, mode", [(dict(u="u.dat", y="y.dat"), "Open-loop"),
+                                         (dict(u="u.dat", y="y.dat", t="t.dat"), "Open-loop"),
+                                         (dict(u="u.dat", y="y.dat", r="r.dat"), "Closed-loop")])
+def test_nidaq_estimates_rho_from_files(ni_tab, errors, experiment_data, files, mode):
+    fill_paths(ni_tab, experiment_data, **files)
+    ni_tab.pushButton_confirm.click()
+    assert not errors and len(ni_tab.rho) == 6 and np.all(np.isfinite(ni_tab.rho))
+    assert mode in ni_tab.plainTextEdit_rho.toPlainText()
+
+
+def test_nidaq_estimation_problems_are_reported(ni_tab, errors, experiment_data):
+    fill_paths(ni_tab, experiment_data, u="u.dat", y="y.dat", r="short.dat")
+    with pytest.warns(UserWarning):
+        ni_tab.pushButton_confirm.click()
+    assert "same length" in errors[0] and ni_tab.rho is None

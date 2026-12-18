@@ -10,12 +10,13 @@ from .error_window_gui import Error_window
 from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
 from .realtime_plot import show_pid_equation_label
-from .gui_helpers import ARDUINO_PWM_PINS, apply_pid_values, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
+from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, apply_pid_values, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
 
 class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     def __init__(self, *args):
         super(PID_Control_Arduino_Widget, self).__init__()
         self.setupUi(self)
+        self.signals = GuiSignals()
 
         # Calling the functions
         self.update_com_ports()
@@ -38,7 +39,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         self.ki = 0.0
         self.kd = 0.0
         # Available channels (Arduino logic)
-        self.available_ai_channels = [f"A{i}" for i in range(6)]
+        self.available_ai_channels = list(ARDUINO_ANALOG_INPUTS)
         self.available_ao_channels = list(ARDUINO_PWM_PINS)
 
         # Updating combo boxes for single channel selection
@@ -46,6 +47,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         self.ao_channel_combo.clear()
         self.ai_channel_combo.addItems(self.available_ai_channels)
         self.ao_channel_combo.addItems(self.available_ao_channels)
+        self.ao_channel_combo.setCurrentText(ARDUINO_DEFAULT_PWM_PIN)
 
     def update_com_ports(self):
         update_com_ports_combo(self.comboBox_arduino)
@@ -168,8 +170,10 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             plot_window.set_parameters(self.kp, self.ki, self.kd, self.index, self.numerator, self.denominator, self.setpoint, self.unit, self.equationvu, self.equationuv, self.period, self.path, self.save)
             plot_window.send_values.connect(self.update_values)
             plot_window.exec()
+            if plot_window.pid is not None:
+                self.signals.returned.emit(plot_window.pid)
 
-        except BaseException as e:
+        except Exception as e:
             # Standardized GUI Error Window
             import warnings
             err_msg = str(e)
@@ -182,7 +186,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             if "Firmware" in err_msg:
                 error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload PYDAQ3.")
             else:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
             error_w.exec()
 
     def locate_path(self):

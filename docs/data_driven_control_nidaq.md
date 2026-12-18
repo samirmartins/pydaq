@@ -46,7 +46,7 @@ Select **Data-Driven Control** in the left rail, choose **NI-DAQ** in the device
 
 - **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
 
-- **NCbT Data Files**: To estimate the controller from an earlier experiment, load its data files. **Review structure** checks them against the configured structure.
+- **NCbT Data Files**: To estimate the controller from an earlier experiment, load its `u` and `y` files, plus `r` for a closed-loop experiment and `t` for its timestamps. **Estimate controller** runs NCbT on them and shows ρ. Without files, it lists the configured structure.
 
   - **`u`**: Input signal applied to the plant.
   - **`y`**: Measured plant output.
@@ -91,7 +91,7 @@ During the experiment, the graph on the right displays the applied excitation si
 
 This phase shows the estimation settings chosen in the main window.
 
-It lists the controller basis, reference model, instrument length, and other NCbT settings. The user can also configure the minimum and maximum control limits to ensure that the signal applied to the board and the connected plant remains within a safe operating range.
+It lists the controller basis, reference model, instrument length, and other NCbT settings. The user can also configure the minimum and maximum control limits to ensure that the signal applied to the board and the connected plant remains within a safe operating range. The session summary checks the reference model M(q): it warns when a pole lies outside the unit circle, or when the DC gain M(1) differs from 1 by more than 5%, since the output would then settle away from the reference.
 
 After the PRBS collection is complete, PYDAQ uses the collected open-loop input and output data to estimate the controller parameters. The resulting \(\rho\) vector is listed here.
 
@@ -257,4 +257,4 @@ Inspect the excitation data, tuned coefficients and tracking response. Confirm t
 ## Recording times
 > With [hardware input timing](get_data_nidaq.md#feedback-clocks), both phases use DAQmx scan times in place of host read completion. Check `strategy` separately for each phase. The host timing convention follows below.
 
-Collection and control each have a separate clock in seconds. `tc.dat` and `tt.dat` record read completion. `collection_write_time.dat` and `control_write_time.dat` record the preceding write. `ut.dat` contains the action sent before each reading. The command calculated for the next cycle is in `requested_control.dat`. Earlier releases stored this next command in `ut.dat`. `timing.json` describes each phase. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+Collection and control each have a separate clock in seconds. `collection_time.dat` and `control_time.dat` record read completion. `collection_write_time.dat` and `control_write_time.dat` record the preceding write. `control_action.dat` contains the action sent before each reading. The command calculated for the next cycle is in `requested_control.dat`. The other files are `collection_input.dat`, `collection_output.dat`, `reference.dat` and `measurement.dat`, the same names Arduino uses. Releases up to 0.0.7 saved these files as `tc`, `uc`, `yc`, `tt`, `rr`, `yt` and `ut`, and stored the next command in `ut.dat`. `timing.json` describes each phase. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

@@ -251,3 +251,13 @@ def test_ni_software_prbs_uses_on_demand_input(model, nidaq, tmp_path):
     run(obj, "nidaq")
     assert not any(t.timing.configured for t in nidaq.tasks if t.ai_channels.names)
     assert np.all(np.loadtxt(tmp_path / "input_time.dat") <= np.loadtxt(tmp_path / "time.dat"))
+
+
+def test_identification_opens_one_results_window(model, monkeypatch):
+    from pydaq.guis import realtime_plot
+
+    monkeypatch.setattr(realtime_plot, "show_equation_window", lambda *a, **k: pytest.fail("second window"))
+    obj = model("arduino", plot_mode="no")
+    run(obj, "arduino")
+    assert obj.results_window.err_table.rowCount() == obj.n_terms
+    assert obj.results_window.warning.isHidden()

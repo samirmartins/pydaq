@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.linalg import LinAlgError, solve_discrete_are
 from ..uis.ui_PYDAQ_lqr_matrices_widget import Ui_Select_LQR_Matrices_Widget
 from PySide6.QtWidgets import QWidget, QTableWidgetItem, QHeaderView
 from PySide6.QtCore import Signal
@@ -54,6 +55,8 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
         self._review()
 
     def _review(self):
+        problem = self._lqr_problem()
+        self.select_button.setEnabled(problem is None)
         dimensions = []
         for key in "ABQRCD":
             table = getattr(self, "table" + key)
@@ -67,7 +70,43 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
                         self.context.setText(f"CHECK COEFFICIENT\n\n{key}[{row+1}, {col+1}]\n\n"
                                              "Enter a number. Blank or invalid cells are read as zero.")
                         return
-        self.context.setText("DIMENSIONS\n\n" + "\n\n".join(dimensions))
+        if problem:
+            self.context.setText("CHECK MATRICES\n\n" + problem)
+            return
+        self.context.setText(self._gain_text() + "\n\nDIMENSIONS\n\n" + "\n\n".join(dimensions))
+
+    def _gain_text(self):
+        """Gain and closed-loop poles of the matrices as they are, before applying them."""
+        A, B, K = self._A, self._B, self._K
+        poles = np.linalg.eigvals(A - B @ K)
+        rows = "\n".join("   ".join(f"{k:.4g}" for k in row) for row in K)
+        listed = "\n".join(
+            f"{p.real:.4g}{'' if abs(p.imag) < 1e-12 else f' {chr(43) if p.imag > 0 else chr(8722)} {abs(p.imag):.4g}j'}"
+            f"   |λ| = {abs(p):.4g}" for p in poles)
+        verdict = "Stable: every |λ| < 1." if np.all(np.abs(poles) < 1) else "Unstable: some |λ| ≥ 1."
+        return f"GAIN K\n\n{rows}\n\nCLOSED-LOOP POLES (A − BK)\n\n{listed}\n\n{verdict}"
+
+    def _lqr_problem(self):
+        """Return why the LQR gain cannot be computed, or None when it can."""
+        A, B, Q, R = (self.read_matrix(getattr(self, "table" + key)) for key in "ABQR")
+        if not np.allclose(Q, Q.T):
+            return "Q must be symmetric."
+        if np.linalg.eigvalsh(Q).min() < -1e-12:
+            return "Q must be positive semidefinite."
+        if not np.allclose(R, R.T):
+            return "R must be symmetric."
+        if np.linalg.eigvalsh(R).min() <= 1e-12:
+            return "R must be positive definite."
+        try:
+            P = solve_discrete_are(A, B, Q, R)
+        except (LinAlgError, ValueError):
+            P = None
+        if P is None or not np.all(np.isfinite(P)):
+            return "No LQR solution for these matrices. Check that (A, B) is stabilizable."
+        # Same gain as LQRControl computes for the session
+        self._A, self._B = A, B
+        self._K = np.linalg.solve(B.T @ P @ B + R, B.T @ P @ A)
+        return None
 
     def update_sizes(self):
 
