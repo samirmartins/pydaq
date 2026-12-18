@@ -76,7 +76,7 @@ def report_text(result):
             lines.append(f"ADC codes · 128 scans at {2000 / len(result.inputs) / result.tick_us:.1f} Hz per channel")
             lines.extend(f"  {row}" for row in result.comparison)
             lines.append("  Use a steady input away from the rails. Variation includes the input signal.")
-        lines.append("Acquisition · continuous stream · measured per channel, three confirmations per finalist")
+        lines.append("Acquisition · continuous stream · measured per channel, three short trials per finalist")
         for profile in result.profiles:
             precision = profile.name == "precision"
             heading = "Maximum precision · ADC 125 kHz" if precision else "Maximum performance · ADC 1000 kHz"
@@ -134,7 +134,8 @@ def report_text(result):
         lines.append(f"  {transport} · requested {format_rate(1 / last.ts)}, measured {format_rate(last.measured_hz)}")
         lines.append(f"  ADC to action p99 {last.action_us:.1f} µs · Python work p99 {last.compute_us:.1f} µs · "
                      f"command to confirmation p99 {last.ack_us:.1f} µs")
-        lines.append(f"  Recommended control period: {format_period(control.recommended_s)} · zero missed deadlines")
+        lines.append(f"  Recommended control period: {format_period(control.recommended_s)} · at least twice the shortest verified period")
+        lines.append("  Zero missed deadlines in the short confirmation trials. Retest for the intended duration.")
     lines.append("  Measured without the real-time plot, which adds load. Near this Ts, leave some margin.")
     return "\n".join(lines)
 
@@ -333,7 +334,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         if result.profiles and result.profiles[0].recommended_hz:
             rate = result.profiles[0].recommended_hz
             self.acquisition_card.show_answer(
-                f"Ts ≥ {format_period(1 / rate)}", f"{format_rate(rate)} · precision, input only. See both profiles in details.", ok=True)
+                f"Ts ≥ {format_period(1 / rate)}", f"{format_rate(rate)} · precision, short input test. See both profiles in details.", ok=True)
         elif stream.ts:
             self.acquisition_card.show_answer(
                 f"Ts ≥ {format_period(stream.ts)}", f"{format_rate(1 / stream.ts)}, {LIMITS[stream.limit]}", ok=True)
@@ -343,7 +344,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         if control.recommended_s:
             self.control_card.show_answer(
                 f"Ts ≥ {format_period(control.recommended_s)}",
-                f"{format_rate(1 / control.recommended_s)} · recommended with the benchmark load", ok=True)
+                f"{format_rate(1 / control.recommended_s)} · short benchmark with control margin", ok=True)
         elif control.ts:
             self.control_card.show_answer(
                 f"Ts ≥ {format_period(control.ts)}",
