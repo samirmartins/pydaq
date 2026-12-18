@@ -154,6 +154,7 @@ class _BenchmarkThread(QThread):
             result = self._run(self.progress.emit)
         except Exception as err:
             result = err
+        self._run = None  # Release the window captured by the one-shot callback.
         self.finished_result.emit(result)  # always, because it enables the Start button again
 
 
