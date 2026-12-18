@@ -11,7 +11,7 @@ from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 
 from ..get_data import GetData
 
-from .gui_helpers import with_details, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import with_details, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
 class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def __init__(self, *args):
@@ -40,6 +40,9 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             get_default_desktop_path()
         )
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
+        offer_ni_inputs(self)
+        self.terminal_config_combo.currentTextChanged.connect(
+            lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
 
         # Connecting Signals
         self.path_folder_browse.released.connect(self.locate_path)
@@ -119,6 +122,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             else:
                 raise ValueError("[PYDAQ] Missing configuration: Please ensure device and channel are properly defined.")
 
+            check_ni_inputs(selected, self.terminal_config_combo.currentText())
             g.terminal = g.term_map[self.terminal_config_combo.currentText()]
             g.ts = self.Ts_in.value()
             g.session_duration = self.sesh_dur_in.value()
@@ -209,6 +213,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             self.channel_actions[0].setChecked(True)
         else:
             self.channel_combo.lineEdit().clear()
+        offer_ni_inputs(self)
 
     def reload_devices_handler(self):
         reload_nidaq_devices(self)

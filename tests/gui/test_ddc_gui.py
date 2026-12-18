@@ -656,6 +656,21 @@ def test_nidaq_invalid_form(ni_dialog, errors):
     assert errors and window.worker is None
 
 
+def test_nidaq_dialog_rechecks_selected_input(ni_dialog, nidaq, errors):
+    from nidaqmx.constants import TerminalConfiguration as Terminal
+
+    nidaq.ai_term_cfgs["Dev1/ai1"] = [Terminal.RSE]
+    window = ni_dialog(False)
+    assert window.combo_ai.findText("Dev1/ai1") == -1
+    window.combo_terminal.setCurrentText("RSE")
+    window.combo_ai.setCurrentText("Dev1/ai1")
+    window.combo_terminal.setCurrentText("Diff")
+    assert not window.combo_ai.currentText()
+    window.button_start.click()
+    assert not nidaq.tasks and window.worker is None
+    assert any("Dev1/ai1" in error and "Diff" in error for error in errors)
+
+
 def test_nidaq_close_stops_the_experiment_first(ni_dialog, qtbot):
     window = ni_dialog(True)
     window.spin_control_time.setValue(3600)

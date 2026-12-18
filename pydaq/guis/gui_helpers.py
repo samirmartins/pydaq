@@ -124,15 +124,114 @@ def populate_nidaq_info(widget, nidaq_available, nidaqmx_module):
         widget.device_type = []
 
 
+def ni_inputs_accepting(device, terminal):
+    """Analog inputs of an NI-DAQ device that accept a terminal configuration ("Diff", "RSE" or "NRSE")."""
+    import nidaqmx
+    from nidaqmx.constants import TerminalConfiguration
+
+    wanted = TerminalConfiguration[{"Diff": "DIFF"}.get(terminal, terminal)]
+    return [c.name for c in nidaqmx.system.device.Device(device).ai_physical_chans if wanted in c.ai_term_cfgs]
+
+
+def check_ni_inputs(channels, terminal):
+    """Raise before any task is created when a selected input does not accept the terminal configuration."""
+    refused = []
+    for device in dict.fromkeys(c.split("/")[0] for c in channels):
+        accepted = ni_inputs_accepting(device, terminal)
+        refused += [c for c in channels if c.startswith(device + "/") and c not in accepted]
+    if refused:
+        raise ValueError(f"{', '.join(refused)} do not accept the {terminal} terminal configuration. "
+                         "Select other analog inputs or another terminal configuration.")
+
+
+def _ni_device_name(widget):
+    combo = widget.device_combo
+    if combo.currentData():
+        return combo.currentData()
+    try:
+        return widget.device_names[widget.device_type.index(combo.currentText())]
+    except (AttributeError, ValueError):
+        return None
+
+
+def selected_ni_inputs(widget):
+    """Inputs selected on an NI-DAQ form, whether it picks one input or several."""
+    actions = getattr(widget, "channel_actions", getattr(widget, "ai_actions", None))
+    if actions is not None:
+        return [a.text() for a in actions if a.isChecked()]
+    text = widget.ai_channel_combo.currentText()
+    return [text] if text else []
+
+
+def _ni_inputs_or_none(device, terminal):
+    if not device:
+        return []
+    try:
+        return ni_inputs_accepting(device, terminal)
+    except Exception:  # no driver or no device
+        return []
+
+
+def _report_refused(combo, inputs, selected, terminal):
+    refused = [c for c in selected or () if c not in inputs]
+    combo.setToolTip(f"Removed: {', '.join(refused)} do not accept {terminal}." if refused else "")
+
+
+def fill_ni_input_combo(combo, device, terminal, selected=None):
+    """Offer in a single-input combo only the inputs that accept the terminal configuration.
+
+    The input in `selected` stays selected if it is still offered. Otherwise it is named in the tooltip and
+    nothing is selected. Without `selected` (a new device) the first input is selected.
+    """
+    inputs = _ni_inputs_or_none(device, terminal)
+    kept = inputs[:1] if selected is None else [c for c in selected if c in inputs]
+    combo.clear()
+    combo.addItems(inputs)
+    combo.setCurrentIndex(combo.findText(kept[0]) if kept else -1)
+    _report_refused(combo, inputs, selected, terminal)
+
+
+def offer_ni_inputs(widget, selected=None):
+    """Offer on an NI-DAQ form only the analog inputs that accept its terminal configuration.
+
+    Same rules as fill_ni_input_combo, for forms that pick one input or several.
+    """
+    terminal = widget.terminal_config_combo.currentText()
+    if hasattr(widget, "channel_actions"):
+        names = ("channel_combo", "channel_menu", "channel_actions", "available_channels", "_update_channel_text")
+    elif hasattr(widget, "ai_actions"):
+        names = ("ai_channel_combo", "ai_menu", "ai_actions", "available_ai_channels", "_update_ai_text")
+    else:
+        fill_ni_input_combo(widget.ai_channel_combo, _ni_device_name(widget), terminal, selected)
+        return
+    inputs = _ni_inputs_or_none(_ni_device_name(widget), terminal)
+    kept = inputs[:1] if selected is None else [c for c in selected if c in inputs]
+    combo_name, menu, actions, available, update = names
+    combo = getattr(widget, combo_name)
+    setattr(widget, available, inputs)
+    _repopulate_channel_menu(widget, getattr(widget, menu), combo, inputs, getattr(widget, update), actions)
+    for action in getattr(widget, actions):
+        action.blockSignals(True)  # the selector would check the first input again
+        action.setChecked(action.text() in kept)
+        action.blockSignals(False)
+    combo.lineEdit().setText(", ".join(kept))
+    _report_refused(combo, inputs, selected, terminal)
+
+
 def reload_nidaq_devices(widget):
     """Refresh a widget's NI-DAQ device combo box without triggering spurious channel updates."""
     combo = widget.device_combo
     index = combo.currentIndex()
     selected = widget.device_names[index] if index >= 0 else None
     checked = {}
+    has_inputs = hasattr(widget, "terminal_config_combo")
     if selected:
         for attr in ("channel_actions", "ai_actions", "ao_actions"):
             checked[attr] = {a.text() for a in getattr(widget, attr, ()) if a.isChecked()}
+        if has_inputs:
+            checked.pop("channel_actions" if hasattr(widget, "channel_actions") else "ai_actions", None)
+            previous_inputs = selected_ni_inputs(widget)
+        output = widget.ao_channel_combo.currentText() if hasattr(widget, "ao_channel_combo") else ""
     widget._nidaq_info()
     widget.device_combo.currentIndexChanged.disconnect(widget.update_channels)
     widget.device_combo.clear()
@@ -143,6 +242,11 @@ def reload_nidaq_devices(widget):
         combo.setCurrentIndex(widget.device_names.index(selected) if found else -1)
     widget.device_combo.currentIndexChanged.connect(widget.update_channels)
     widget.update_channels()
+    if selected and selected == _ni_device_name(widget):
+        if has_inputs:
+            offer_ni_inputs(widget, previous_inputs)
+        if output and not hasattr(widget, "ao_actions") and widget.ao_channel_combo.findText(output) >= 0:
+            widget.ao_channel_combo.setCurrentText(output)
     for attr, names in checked.items():
         actions = getattr(widget, attr, ())
         if names and names.issubset(a.text() for a in actions):

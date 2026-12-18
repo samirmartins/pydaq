@@ -6,7 +6,7 @@ from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq
 from ..uis.ui_PyDAQ_pid_control_NIDAQ_widget import Ui_NIDAQ_PID_Control
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
 from .realtime_plot import show_pid_equation_label
-from .gui_helpers import with_details, GuiSignals, apply_pid_values, locate_directory, populate_nidaq_info, reload_nidaq_devices, set_pid_parameter_fields_enabled, show_error, update_pid_type_fields, update_pid_unit_visibility
+from .gui_helpers import with_details, GuiSignals, apply_pid_values, locate_directory, populate_nidaq_info, reload_nidaq_devices, set_pid_parameter_fields_enabled, show_error, update_pid_type_fields, update_pid_unit_visibility, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
 class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
     def __init__(self, *args):
@@ -62,6 +62,9 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
         self.ai_channel_combo.addItems(self.available_ai_channels)
         
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
+        offer_ni_inputs(self)
+        self.terminal_config_combo.currentTextChanged.connect(
+            lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
 
     def on_unit_change(self):
         update_pid_unit_visibility(self)
@@ -142,6 +145,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
                 
                 if not ao_ch or not ai_ch:
                     raise ValueError("[PYDAQ] Dimension mismatch: Invalid channel format selected.")
+                check_ni_inputs([ai_ch], self.terminal_config_combo.currentText())
                 
                 # Formatting channels for the core module
                 self.channels = [ai_ch.split("/")[1]]
@@ -228,6 +232,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             self.ao_channel_combo.setCurrentIndex(0)
         if self.available_ai_channels:
             self.ai_channel_combo.setCurrentIndex(0)
+        offer_ni_inputs(self)
 
     def reload_devices_handler(self):
         reload_nidaq_devices(self)

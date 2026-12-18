@@ -7,7 +7,7 @@ from ..uis.ui_PyDAQ_step_response_NIDAQ_widget import Ui_NIDAQ_StepResponse_W
 from .error_window_gui import Error_window
 
 from ..step_response import StepResponse
-from .gui_helpers import with_details, GuiSignals, locate_directory, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import with_details, GuiSignals, locate_directory, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
 
 class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
@@ -44,6 +44,9 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
         )
 
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
+        offer_ni_inputs(self)
+        self.terminal_config_combo.currentTextChanged.connect(
+            lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
         # Setup multichannel selectors
         self._setup_ao_selector()
         self._setup_ai_selector()
@@ -104,6 +107,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
             else:
                 raise ValueError("[PYDAQ] Missing configuration: Please ensure device and channel are properly defined.")
 
+            check_ni_inputs(selected_ai, self.terminal_config_combo.currentText())
             s.terminal = s.term_map[self.terminal_config_combo.currentText()]
             s.step_max = self.step_range_max_in.value()
             s.step_min = self.step_range_min_in.value()
@@ -157,6 +161,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
 
     def update_channels(self):
         refresh_nidaq_dual_channels(self, NIDAQ_AVAILABLE, nidaqmx)
+        offer_ni_inputs(self)
 
     def reload_devices_handler(self):
         reload_nidaq_devices(self)
