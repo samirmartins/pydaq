@@ -73,7 +73,18 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
         if problem:
             self.context.setText("CHECK MATRICES\n\n" + problem)
             return
-        self.context.setText("DIMENSIONS\n\n" + "\n\n".join(dimensions))
+        self.context.setText(self._gain_text() + "\n\nDIMENSIONS\n\n" + "\n\n".join(dimensions))
+
+    def _gain_text(self):
+        """Gain and closed-loop poles of the matrices as they are, before applying them."""
+        A, B, K = self._A, self._B, self._K
+        poles = np.linalg.eigvals(A - B @ K)
+        rows = "\n".join("   ".join(f"{k:.4g}" for k in row) for row in K)
+        listed = "\n".join(
+            f"{p.real:.4g}{'' if abs(p.imag) < 1e-12 else f' {chr(43) if p.imag > 0 else chr(8722)} {abs(p.imag):.4g}j'}"
+            f"   |λ| = {abs(p):.4g}" for p in poles)
+        verdict = "Stable: every |λ| < 1." if np.all(np.abs(poles) < 1) else "Unstable: some |λ| ≥ 1."
+        return f"GAIN K\n\n{rows}\n\nCLOSED-LOOP POLES (A − BK)\n\n{listed}\n\n{verdict}"
 
     def _lqr_problem(self):
         """Return why the LQR gain cannot be computed, or None when it can."""
@@ -92,6 +103,9 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
             P = None
         if P is None or not np.all(np.isfinite(P)):
             return "No LQR solution for these matrices. Check that (A, B) is stabilizable."
+        # Same gain as LQRControl computes for the session
+        self._A, self._B = A, B
+        self._K = np.linalg.solve(B.T @ P @ B + R, B.T @ P @ A)
         return None
 
     def update_sizes(self):

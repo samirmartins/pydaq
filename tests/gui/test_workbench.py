@@ -1234,3 +1234,29 @@ def test_arduino_reads_at_most_six_inputs_at_once(desk):
     assert not desk.actions.isEnabled()
     f.channel_actions[6].setChecked(False)
     assert desk.actions.isEnabled()
+
+
+def test_matrix_editor_shows_the_gain_and_closed_loop_poles_live(qtbot):
+    import numpy as np
+    from scipy.linalg import solve_discrete_are
+    from pydaq.guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
+
+    editor = Select_LQR_Matrices_Widget()
+    qtbot.addWidget(editor)
+    A, B = editor.default_matrices["A"], editor.default_matrices["B"]
+
+    def expected(Q):
+        P = solve_discrete_are(A, B, Q, np.eye(2))
+        K = np.linalg.solve(B.T @ P @ B + np.eye(2), B.T @ P @ A)
+        return K, np.linalg.eigvals(A - B @ K)
+
+    K, poles = expected(np.eye(2))
+    text = editor.context.text()
+    assert "GAIN K" in text and "CLOSED-LOOP POLES" in text and "Stable" in text
+    assert all(f"{k:.4g}" in text for k in K.ravel())
+    assert all(f"{abs(p):.4g}" in text for p in poles)
+    editor.tableQ.item(0, 0).setText("50")
+    K, _ = expected(np.diag([50.0, 1.0]))
+    assert f"{K[0, 0]:.4g}" in editor.context.text()
+    editor.tableR.item(1, 1).setText("-1")
+    assert "GAIN K" not in editor.context.text()
