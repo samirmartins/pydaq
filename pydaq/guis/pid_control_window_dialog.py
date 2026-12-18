@@ -47,9 +47,6 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.plot_widget.add_curve("error", "error", label="Error", color="#E71D36")
         self.plot_widget.add_curve("control", "control", label="u(t)")
         self.image_layout.addWidget(self.plot_widget)
-        self.saturation = QLabel(self)
-        self.saturation.setAccessibleName("Control saturation")
-        self.image_layout.addWidget(self.saturation)
         self.plot_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.plot_widget.setMinimumHeight(400)
         self._layout_workbench()
@@ -92,6 +89,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.widget_image.setMinimumSize(0, 0)
         self.plot_widget.setMinimumSize(300, 240)
         self.widget_3.setMinimumWidth(0)
+        self.saturation = QLabel(self.widget)
+        self.saturation.setAccessibleName("Control saturation")
+        self.saturation.setWordWrap(True)
+        self.saturation.hide()
+        self.verticalLayout_3.addWidget(self.saturation)
         self.verticalLayout_3.addStretch()
 
     def stopstart(self):
