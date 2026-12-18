@@ -541,7 +541,8 @@ def finish_nidaq(window, qtbot):
 def assert_nidaq_estimation(window, result):
     assert window.label_design_status.text() == "Valid"
     assert int(window.label_samples_used.text()) == len(result["data"]["collection_time"])
-    assert float(window.label_estimation_time.text().removesuffix(" s")) > 0
+    elapsed_text = window.label_estimation_time.text()
+    assert elapsed_text.endswith(" s") and len(elapsed_text[:-2].split(".")[-1]) == 5 and float(elapsed_text[:-2]) >= 0
     displayed_rho = np.fromstring(window.edit_rho.toPlainText().strip("[]"), sep=" ")
     np.testing.assert_allclose(displayed_rho, result["rho"], atol=1e-8)
 
