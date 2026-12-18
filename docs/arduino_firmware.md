@@ -6,84 +6,63 @@ description: Prepare an Arduino for the PYDAQ serial protocol using the cross-pl
 
 # Arduino Unified Firmware
 
-To use Arduino boards with PYDAQ, a specific firmware must be flashed onto the microcontroller. This firmware acts as a bridge, translating high-level Python commands into hardware actions, such as reading analog sensors or writing PWM/digital signals.
-
-You only need to upload this code to your Arduino once, and it will work seamlessly across all PYDAQ tools (Data Acquisition, Digital Filters, Signal Generation, Step Response, System Identification, PID Control, LQR Control, and Data-Driven Control).
+PYDAQ talks to Arduino boards through its own firmware. Upload it once and every PYDAQ tool works with the board: acquisition, filters, signal generation, step response, identification, and PID, LQR and Data-Driven control. Pins are chosen in the interface or in Python; the sketch never needs editing.
 
 ## Key Features
 
-* **One Firmware for Everything:** A single `.ino` file handles all data acquisition and control routines simultaneously.
-* **Multi-Channel Support:** It reads up to 6 analog inputs at once, chosen among all inputs of the board (`A0` to `A5` on Uno, `A7` on Nano, `A11` on Leonardo, `A15` on Mega), and writes up to 12 digital/PWM outputs per command, from `D2` to the last pin of the board (`D53` on Mega). Serial RX/TX pins `D0` and `D1` are protected by the firmware to preserve USB communication. PWM requires PWM-capable pins: `D3`, `D5`, `D6`, `D9`, `D10`, `D11` on every board, plus `D13` on Leonardo and `D2` to `D13` and `D44` to `D46` on Mega. The interface lists the pins of every supported board, so pick the ones of yours. When the board does not have a selected input or pin, the session stops before it starts and names the available range.
-* **Dynamic Configuration:** You **do not** need to edit the C++ code to change pins. Channel selection is handled dynamically within your Python script or the PYDAQ GUI.
-* **Hardware-Timed Sampling:** The board times the samples itself and sends them as numbered binary frames with a checksum, starting at 500000 baud. The firmware records the board clock at each analog input. Frame numbers detect gaps.
-* **Default Specifications:** Operates with a 10-bit ADC resolution (0 to 1023) mapping to a 0 V to 5 V input/output range.
+* **Inputs and outputs:** up to 6 analog inputs at once and up to 12 outputs per command, from `D2` to the last digital pin of the board. `D0` and `D1` stay reserved for the USB link. Values between 0 V and 5 V need a PWM pin:
 
-**Upgrading from PYDAQ2.1 or earlier** — Select **Tools → Hardware Setup**, upload the bundled sketch for your board, then wait for automatic verification. Use **Check firmware** to repeat it. A successful check names the protocol and the board the firmware reports, for example `PYDAQ4 · UNO`. If the firmware is not detected, check the selected model and bootloader before uploading again. Acquisition and feedback control require PYDAQ3 or later. Signal Generation can still use PYDAQ2.1. There is no automatic upload.
+    | Board | Analog inputs | PWM pins |
+    | --- | --- | --- |
+    | Uno | `A0`–`A5` | `D3`, `D5`, `D6`, `D9`, `D10`, `D11` |
+    | Nano | `A0`–`A7` | `D3`, `D5`, `D6`, `D9`, `D10`, `D11` |
+    | Leonardo | `A0`–`A11` | `D3`, `D5`, `D6`, `D9`, `D10`, `D11`, `D13` |
+    | Mega | `A0`–`A15` | `D2`–`D13`, `D44`–`D46` |
+
+    If the board lacks a selected pin, the session does not start and PYDAQ names the available range.
+* **Board-timed sampling:** the board times every sample and sends it in numbered frames with a checksum, so lost or corrupted samples are detected.
+* **Resolution:** 10-bit ADC (0 to 1023) over 0 V to 5 V.
+
+If PYDAQ reports that the firmware is missing or outdated, upload it again as shown below and press **Check firmware**. A successful check shows the protocol and board, for example `PYDAQ4 · UNO`.
 
 ## How to Upload the Firmware
 
-There are two ways to flash the firmware onto your Arduino board:
-
 ### Method 1: Automated Upload via PYDAQ GUI (Recommended)
-On both **Windows and Linux**, the easiest way to get your board ready is through the PYDAQ interface. PYDAQ uses `arduino-cli` automatically — if `arduino-cli` is not already installed on your system `PATH` or local cache, PYDAQ downloads the official binary for your operating system on demand and handles board indexing, core installation, compilation, and flashing.
 
-#### Uploading the Firmware using Graphical User Interface (GUI)
-Run `pydaq` in your terminal or open the interface from Python:
+<span id="uploading-the-firmware-using-graphical-user-interface-gui"></span><span id="execution-steps"></span>
 
-```python
-import pydaq
+On Windows and Linux, PYDAQ uploads the firmware itself. It downloads `arduino-cli` the first time if it is not installed.
 
-pydaq.gui()
-```
-
-Choose **Arduino** in the device family list at the top, then select **Hardware Setup** under **Tools** in the left rail to open the firmware manager.
+1. Connect the Arduino by USB and run `pydaq` in a terminal (or `pydaq.gui()` in Python).
+2. Choose **Arduino** at the top and open **Hardware Setup** under **Tools**.
+3. Select the serial port (**Refresh** if it is missing) and the **Board model**: Uno, Mega (ATmega2560 or ATmega1280), Nano (new or old bootloader) or Leonardo.
+4. Press **Upload firmware** and wait for **Upload complete**.
 
 ![Arduino firmware — interface preview](img/arduino_firmware_gui.png)
 
-> **⚠️ First-Time Setup Note:** If this is your first time using an Arduino on this computer, PYDAQ will need to download the essential core packages in the background. During this initial process, **Windows may show security prompts** asking for permission to install USB drivers or allow network access. Approve only verified driver installations that you intended to start.
-
-#### Execution Steps:
-1. Connect your Arduino to the computer via USB.
-2. Launch the interface with `pydaq` in your terminal or `pydaq.gui()` in Python.
-3. Choose **Arduino** at the top and select **Hardware Setup** under **Tools**.
-4. Select your board's COM port (use **Refresh** if it doesn't appear).
-5. Select your Arduino board model from the **Board model** dropdown menu. The available boards are:
-   * Arduino Uno
-   * Arduino Mega
-   * Arduino Nano
-   * Arduino Leonardo
-6. Select **Upload firmware** and wait for **Upload complete**.
+The first upload on a computer also downloads the Arduino core packages. Windows may ask permission to install USB drivers or to access the network; approve only the installations you started.
 
 <figure class="demo-media"><video controls preload="none" poster="/img/arduino_firmware_gui.png" aria-label="Arduino unified firmware — recorded walkthrough"><source src="/img/upload_firmware.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Arduino unified firmware — recorded walkthrough. <a href="/img/upload_firmware.mp4">Download video</a></figcaption></figure>
 
 ### Method 2: Manual Upload via Arduino IDE
-If you prefer the traditional method or are facing USB permission issues on your operating system:
 
-1. Download the unified firmware from the official repository: [PYDAQ Arduino Code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code).
-2. Open the `arduino_code.ino` file in the **Arduino IDE**.
-3. Go to `Tools > Board` and select your Arduino model (e.g., Arduino Uno).
-4. Go to `Tools > Port` and select the port your board is connected to.
-5. Click the **Upload** button (right arrow icon) and wait for the "Done uploading" message.
+Use this if the automatic upload fails, for example because of USB permissions:
 
-Once the upload is complete, your board is fully ready to be used with any PYDAQ application!
+1. Download [`arduino_code.ino`](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code) and open it in the **Arduino IDE**.
+2. Select your board in **Tools > Board** and its port in **Tools > Port**.
+3. Press **Upload** and wait for "Done uploading".
 
 ## Reading a recording
 
-`time.dat` contains seconds since the first valid ADC scan. Each column follows the requested channel order. The board scans inputs in ascending pin order. For example, if A0 precedes A2 by 60 µs, selecting A2 then A0 gives a first row of `0.000060 0.000000`. Gaps are retained.
-
-For per-scan frames the timestamp is a `micros()` reading immediately before `analogRead()`. The clock has a 4 µs step on the supported 16 MHz AVR targets. The exact ADC aperture and oscillator accuracy require independent calibration.
-
-`timing.json` records firmware, board, channels, clock origin, requested and programmed periods, interval statistics, communication errors and validity. Inspect it before fitting a model. An older file without this sidecar has unknown timing provenance.
-
-Step Response and System Identification omit the initial unexcited scan. `time.dat` follows **output.dat**. `input.dat` gives the equivalent command in volts at that scan. `input_time.dat` dates the last confirmed PWM update, repeated while held. The timestamp refers to completion of the pin writes. Electrical settling depends on the circuit. A command before the first received scan can have negative time. Unknown pairs use `NaN`.
+* `time.dat` has one column per channel, in the order you selected them, in seconds from the first scan. The board reads inputs one after the other in ascending pin order, so columns can differ by tens of microseconds: if `A0` is read 60 µs before `A2`, selecting `A2` then `A0` gives a first row of `0.000060 0.000000`. Gaps stay in the file.
+* `timing.json` records the firmware, board, channels, requested and programmed periods, interval statistics, communication errors and whether the timing is valid. Check it before fitting a model.
+* Step Response and System Identification save the measured output in `output.dat` (timed by `time.dat`), the command in volts in `input.dat` and the time of each confirmed output change in `input_time.dat`. Values that could not be paired are `NaN`.
 
 ## Sampling Limits
 
-For the PYDAQ3 path at 500000 baud and 8N1 the wire alone takes 20 µs per byte. The host also allows for sequential conversions and firmware work. On Uno the acquisition floors for one through six inputs are 900, 1000, 1100, 1200, 1500 and 1500 µs. Other targets use a conservative bandwidth estimate. Step Response adds 50 µs. System Identification requires at least 3 ms to accommodate PRBS command traffic. These are admission checks. Run [Performance Benchmark](benchmarking.md) and verify each actual experiment, especially with frequent output changes.
-
-Sampling periods are rounded to whole microseconds. A deviation greater than 10% or 16 µs, whichever is larger, invalidates uniform streaming analysis. Missing or corrupt frames and late or unconfirmed changes also prevent automatic analysis. Use a longer period and repeat.
-
-* Outputs between 0 V and 5 V are PWM signals (490 Hz or 980 Hz on an Arduino Uno). Use a low-pass filter, and a sample period longer than the PWM period, when the experiment needs intermediate voltages.
+* PYDAQ refuses periods too short for the board and the number of inputs, and says the shortest one allowed. Step Response needs a slightly longer period, and System Identification at least 3 ms. Run the [Performance Benchmark](benchmarking.md) for the limits of your board and computer.
+* A recording with missing or corrupt frames, irregular intervals or unconfirmed output changes is kept but not analyzed automatically. Use a longer period and repeat.
+* PWM outputs switch at a few hundred hertz (490 Hz or 980 Hz on an Uno). For an intermediate voltage, add a low-pass (RC) filter and use a sample period longer than the PWM period.
 
 ## Protocol reference
 
