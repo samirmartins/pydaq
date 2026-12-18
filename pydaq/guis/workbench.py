@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from functools import lru_cache
 from html import escape
+import math
 import os
 import warnings
 import webbrowser
@@ -385,6 +386,20 @@ def control_form(form, key, ni):
         else:
             options.addWidget(edit)
     return form
+
+
+def identification_split_problem(f):
+    """Mirror GetModel's training/validation split, so a session too short to identify is not started."""
+    from ..utils.timing import sample_count
+    count = sample_count(f.sesh_dur_in.value(), f.Ts_in.value())
+    first = int(np.searchsorted(np.arange(count) * f.Ts_in.value(), f.save_time_in.value()))
+    split = math.floor(count - count * f.perc_value / 100)
+    lag = max(f.out_lag, f.inp_lag)
+    training, validation = split - first, count - split
+    if min(training, validation) <= lag:
+        return (f"{max(training, 0)} samples for training and {validation} for validation: both must exceed "
+                f"the maximum lag, {lag}. Lengthen the session, start saving earlier or change the validation share.")
+    return None
 
 
 def timing_quality(result):
@@ -838,6 +853,8 @@ class Workbench(C.QObject):
                 error = "Step time must be shorter than the session duration."
             elif hasattr(f, "step_range_min_in") and f.step_range_min_in.value() == f.step_range_max_in.value():
                 error = "Initial and final voltages are equal, so there is no step."
+        if self.op.key == "model" and not error:
+            error = identification_split_problem(f)
         signal = None
         if self.op.key == "send":
             signal, problem = read_signal_file(f.path_line_edit.text())
