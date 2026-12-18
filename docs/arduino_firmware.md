@@ -18,7 +18,7 @@ You only need to upload this code to your Arduino once, and it will work seamles
 * **Hardware-Timed Sampling:** The board times the samples itself and sends them as numbered binary frames with a checksum, at 500000 baud. PYDAQ3 records the board clock at each analog input. Frame numbers detect gaps.
 * **Default Specifications:** Operates with a 10-bit ADC resolution (0 to 1023) mapping to a 0 V to 5 V input/output range.
 
-**Upgrading from PYDAQ2.1 or earlier** — Select **Tools → Hardware Setup**, upload the bundled sketch for your board, then select **Check firmware**. Acquisition and feedback control require PYDAQ3. Signal Generation can still use PYDAQ2.1. There is no automatic upload.
+**Upgrading from PYDAQ2.1 or earlier** — Select **Tools → Hardware Setup**, upload the bundled sketch for your board, then select **Check firmware**. A successful check names the protocol and the board the firmware reports, for example `PYDAQ3 · UNO`. If the firmware is not detected, check the selected model and bootloader before uploading again. Acquisition and feedback control require PYDAQ3. Signal Generation can still use PYDAQ2.1. There is no automatic upload.
 
 ## Reading a recording
 
