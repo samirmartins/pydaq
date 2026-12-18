@@ -362,11 +362,11 @@ def poll(ser, parser, command: bytes, frame_len=None):
 def verify_firmware_v2(ser, attempts: int = 10) -> bool:
     """Stop the board and return ``True`` if it answers ``PYDAQ2.1`` to the ``V\\n`` handshake.
 
-    Opening the port resets most boards, which stay silent while the bootloader
-    runs, so the question is repeated for ``attempts * HANDSHAKE_TIMEOUT_S`` seconds.
+    Repeated traffic every 500 ms can keep the Mega bootloader active.
+    Allow a longer first read. Boards that are ready still respond immediately.
     """
     original_timeout = ser.timeout
-    ser.timeout = HANDSHAKE_TIMEOUT_S
+    ser.timeout = 1.5
     try:
         ser.reset_input_buffer()
         ser.reset_output_buffer()
@@ -375,6 +375,8 @@ def verify_firmware_v2(ser, attempts: int = 10) -> bool:
             ser.write(HANDSHAKE_CMD)
             for _ in range(5):
                 line = ser.readline()
+                if ser.timeout != HANDSHAKE_TIMEOUT_S:
+                    ser.timeout = HANDSHAKE_TIMEOUT_S
                 if not line:
                     break
                 if HANDSHAKE_REPLY in line:
