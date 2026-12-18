@@ -128,7 +128,7 @@ def enable(port, clock, outputs=()):
 
 def suspend(port, clock):
     if clock and getattr(clock, "active", False):
-        port.write(b"0\n")
+        port.write(b"\n0\n" if getattr(port, "pydaq4", False) else b"0\n")
         if getattr(port, "pydaq4", False):
             port.flush()
             time.sleep(.01)

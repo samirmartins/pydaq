@@ -558,3 +558,24 @@ def test_clock_scale_changes_hardware_period_and_export_without_changing_trigger
     meta = json.loads((tmp_path / "timing.json").read_text())
     assert meta["tick_us"] == port.tick_us and port.dt == 988
     np.testing.assert_allclose(np.diff(np.loadtxt(tmp_path / "time.dat")), 988 * port.tick_us / 1e6)
+
+
+def test_late_binary_command_cannot_swallow_stop_after_watchdog(firmware):
+    from pydaq.utils.arduino_schedule import packet, _action, confirm
+    from pydaq.utils.arduino_protocol import negotiate_timing
+
+    port = Port(firmware)
+    port.pydaq4 = True
+    port.write(b"T:42\n")
+    port.readline()
+    port.write(packet("U", 42, 1000000))
+    port.write(packet("C", 42, 0, "0000271001"))
+    port.readline()
+    port.write(b"", 10000)
+    with pytest.raises(RuntimeError, match="deadline"):
+        confirm(port, 42, 0)
+    port.write(_action(port, 42, 0, "9:255"))
+    port.write(b"0\n")
+    port.reset_input_buffer()
+    assert firmware.linkSpeed() == 500000 and firmware.pin(9) == 0
+    assert negotiate_timing(port, [0]).session is not None
