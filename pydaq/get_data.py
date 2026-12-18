@@ -204,7 +204,7 @@ class GetData(Base):
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
 
     def _continuous_blocks(self, session, period, buffer, stop_event, filt, filt_buffer):
-        from pydaq.utils.arduino_blocks import begin_blocks, negotiate_link, read_blocks, verify_stream_link
+        from pydaq.utils.arduino_blocks import begin_blocks, negotiate_link, read_blocks, stream_ceiling, verify_stream_link
         from pydaq.utils.arduino_protocol import negotiate_timing
         from pydaq.utils.streaming import BoardTime
 
@@ -212,7 +212,9 @@ class GetData(Base):
 
         config = settings(self.ser, session.board, session.channels, [], None, self.adc_profile, "acquisition")
         plain = filt is None and self.plot_mode != "realtime"
-        ceiling = preferred_link(config) if plain else 2000000
+        ceiling = stream_ceiling(session.board, len(self.channels), period)
+        if plain:
+            ceiling = min(ceiling, preferred_link(config))
         for note in verify_stream_link(self.ser, self.channels[0], stop_event.is_set, ceiling):
             warnings.warn(note)
         if stop_event.is_set():

@@ -186,6 +186,19 @@ def block_count(board, width, period):
     return max(1, min(capacity // width, 10000 // period))
 
 
+def stream_ceiling(board, width, period):
+    """Choose the lowest UART rate with ten percent headroom for complete blocks."""
+    scans = block_count(board, width, period)
+    return required_link(OVERHEAD + 2 * scans * width, period * scans)
+
+
+def required_link(size, interval_us):
+    for baud in (500000, 1000000):
+        if size * 11000000 <= baud * interval_us:
+            return baud
+    return 2000000
+
+
 def begin_blocks(port, session, channels, period, profile, baud, *, divider=None, **scale):
     from .arduino_schedule import packet
 
