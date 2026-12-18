@@ -113,29 +113,148 @@ def read_ai_chunk(
 
 
 class SingleSampleIO:
-    """One reading and one writing per cycle, for closed loops.
+    """Closed-loop I/O. Select a clock before feedback begins, never mid-cycle."""
 
-    The tasks stay started and the arrays are allocated only once, so each cycle
-    costs little more than the driver call.
-    """
-
-    def __init__(self, task_ai, n_ai: int, task_ao=None, n_ao: int = 1) -> None:
+    def __init__(self, task_ai, n_ai: int, task_ao=None, n_ao: int = 1, *, clock=None):
+        self.ai, self.ao = task_ai, task_ao
         self._reader = stream_readers.AnalogMultiChannelReader(task_ai.in_stream)
         self._inputs = np.zeros(n_ai, dtype=np.float64)
-        task_ai.start()
+        self.clock = None
+        self.hardware = self.started = False
+        self.deadline = None
         if task_ao is not None:
             self._writer = stream_writers.AnalogMultiChannelWriter(task_ao.out_stream)
             self._outputs = np.zeros(n_ao, dtype=np.float64)
             task_ao.start()
+        self.begin(clock)
+
+    def begin(self, clock, excitation=False):
+        from nidaqmx.system import Device
+        if self.started:
+            self.ai.stop()
+        self.started = False
+        self.clock = clock
+        self.excitation = excitation
+        self.deadline = None
+        self.offset = 0.
+        self.hardware = False
+        if clock:
+            device = Device(clock.device)
+            clock.strategy = "C"
+            clock.output_source = "host write completion"
+            clock.host_events = []
+            clock.host_fields = ["read_start", "received", "calculation_start", "command", "write_end"]
+            clock.host_clock = "perf_counter seconds, independent of DAQmx"
+            clock.capabilities = {}
+            for key in ("ai_samp_modes", "ao_samp_modes", "ai_trig_usage", "ao_trig_usage",
+                        "ai_simultaneous_sampling_supported", "ci_physical_chans"):
+                try:
+                    value = getattr(device, key)
+                    if key == "ci_physical_chans":
+                        value = len(value)
+                    clock.capabilities[key] = [v.name for v in value] if isinstance(value, list) else value
+                except (AttributeError, DaqError):
+                    clock.capabilities[key] = None
+            modes = clock.capabilities["ai_samp_modes"] or []
+            if "CONTINUOUS" in modes:
+                self._configure()
+            if not self.hardware:
+                clock.fallback = getattr(clock, "fallback", "No continuous input clock")
+            print(f"[PYDAQ] {clock.device} {'[simulated]' if clock.simulated else ''} "
+                  f"control {clock.strategy}: {clock.source}, {clock.output_source}")
+        if not self.hardware:
+            self.ai.start()
+            self.started = True
         self.origin = time.perf_counter()
 
+    def _configure(self):
+        from nidaqmx.constants import SampleTimingType
+        clock = self.clock
+        try:
+            if not configure_ai_continuous(self.ai, 1 / clock.requested_s):
+                clock.fallback = "Continuous AI configuration rejected"
+                return
+            self.ai.start()
+            try:
+                self.period = 1 / clock.start_clock(self.ai)
+                clock.buffer_samples = getattr(self.ai.in_stream, "input_buf_size", None)
+                # Test the actual delivery granularity before applying any feedback.
+                if self.period < .1:
+                    for _ in range(3):
+                        self._reader.read_one_sample(self._inputs, timeout=.25)
+                        if self.ai.in_stream.avail_samp_per_chan:
+                            raise ValueError("Driver delivers groups of scans")
+            finally:
+                self.ai.stop()
+            clock.strategy = "B"
+            clock.output_source = "host write completion relative to scan receipt (estimated)"
+            self.hardware = True
+        except (DaqError, ValueError) as exc:
+            clock.fallback = str(exc)
+            clock.source = "host read completion"
+            clock.rate_hz = clock.channel_interval_s = None
+            self.ai.timing.samp_timing_type = SampleTimingType.ON_DEMAND
+
+    def pause(self):
+        if self.hardware and self.started:
+            self.ai.stop()
+            self.started = False
+            self.deadline = None
+            self.ao.write(0.)
+
+    def _fresh(self):
+        backlog = self.ai.in_stream.avail_samp_per_chan
+        if backlog:
+            self.clock.dropped += backlog
+            self.clock.error = "NI-DAQ scan backlog"
+            raise RuntimeError(self.clock.error)
+        if self.deadline is not None and time.perf_counter() >= self.deadline:
+            self.clock.host_overruns += 1
+            self.clock.error = "NI-DAQ feedback deadline missed"
+            raise RuntimeError(self.clock.error)
+
     def read(self) -> np.ndarray:
-        """Return one sample per channel. The next reading overwrites the same array."""
-        self._reader.read_one_sample(self._inputs)
-        self.read_time = time.perf_counter() - self.origin
+        """Return one scan, rejecting stale and discontinuous feedback."""
+        if self.hardware and not self.started:
+            self.ai.start()
+            self.started = True
+            self.clock.position = 0
+            self.offset = time.perf_counter() - self.origin if self.clock.host_events else 0.
+            if self.excitation:
+                self.offset += self.period
+        start = time.perf_counter()
+        if self.hardware:
+            self._reader.read_one_sample(self._inputs, timeout=self.period + .25)
+        else:
+            self._reader.read_one_sample(self._inputs)
+        self.received = time.perf_counter()
+        self.read_time = self.received - self.origin
+        if self.hardware:
+            self.read_time = self.offset + self.clock.scans(self.ai, 1)[0]
+            if self.clock.dropped:
+                self.clock.error = "NI-DAQ scan gap"
+                raise RuntimeError(self.clock.error)
+            self.deadline = self.received + self.period
+            self._fresh()
+        if self.clock:
+            event = [start, self.received, time.perf_counter()]
+            if self.excitation:
+                event.extend(self.last_write)
+            self.clock.host_events.append(event)
         return self._inputs
 
     def write(self, values) -> None:
         self._outputs[:] = values
+        if self.hardware:
+            self._fresh()
+        start = time.perf_counter()
         self._writer.write_one_sample(self._outputs)
-        self.write_time = time.perf_counter() - self.origin
+        end = time.perf_counter()
+        self.write_time = end - self.origin
+        if self.hardware and self.deadline is not None:
+            self._fresh()
+            self.write_time = self.read_time + (end - self.received)
+        if self.clock:
+            self.last_write = [start, end]
+            if not self.excitation:
+                self.clock.host_events[-1].extend(self.last_write)
