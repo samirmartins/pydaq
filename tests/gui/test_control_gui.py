@@ -530,3 +530,23 @@ def test_every_experiment_tab_returns_its_result_to_the_caller(qtbot, arduino, n
             sentinel = object()
             getattr(window, name).signals.returned.emit(sentinel)
             assert window.fetched_object is sentinel, name
+
+
+def test_pid_dialog_plots_the_control_action_and_flags_saturation(qtbot):
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    dialog.simulate, dialog.board = False, "arduino"
+    for k, u in enumerate([1.0, 5.0]):
+        dialog.buffer.append_sample(k * 0.1, {"output": 0.0, "error": 1.0, "setpoint": 1.0, "control": u})
+    dialog._update_plot_gui_safe()
+    assert list(dialog.plot_widget.curve("control").getData()[1]) == [1.0, 5.0]
+    assert "at the upper limit" in dialog.saturation.text() and "50%" in dialog.saturation.text()
+    dialog.buffer.append_sample(0.2, {"output": 0.0, "error": 1.0, "setpoint": 1.0, "control": 2.0})
+    dialog._update_plot_gui_safe()
+    assert "within 0–5 V" in dialog.saturation.text() and "33%" in dialog.saturation.text()
+    dialog.simulate = True
+    dialog.buffer.append_sample(0.3, {"output": 0.0, "error": 1.0, "setpoint": 1.0, "control": 9.0})
+    dialog._update_plot_gui_safe()
+    assert dialog.saturation.isHidden()
