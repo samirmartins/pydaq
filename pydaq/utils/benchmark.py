@@ -168,10 +168,14 @@ class ControlResult:
     latencies: np.ndarray  # round trip of each cycle, in seconds
 
     recommended_s: float | None = None
+    verified_s: float | None = None
+    adaptive: bool = False
 
     @property
     def ts(self):
         """Shortest period checked without late cycles, or None."""
+        if self.adaptive:
+            return self.verified_s
         return self.checks[-1].ts if self.checks and self.checks[-1].ok else None
 
 

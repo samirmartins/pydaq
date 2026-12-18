@@ -99,6 +99,7 @@ def negotiate_link(port, parser, ceiling=2000000):
 
     if parser.board == "LEONARDO":
         return None
+    ceiling = min(ceiling, getattr(port, "link_ceiling", ceiling))
     original = port.timeout
     try:
         port.timeout = .12
@@ -113,6 +114,7 @@ def negotiate_link(port, parser, ceiling=2000000):
                 for challenge in range(1, 4):
                     port.write(packet("E", parser.session, challenge))
                     confirm(port, parser.session, challenge)
+                port.link_ceiling = speed
                 return speed
             except (RuntimeError, OSError, ValueError):
                 # An unsupported host divider leaves the AVR waiting for its
@@ -141,10 +143,11 @@ def block_count(board, width, period):
     return max(1, min(capacity // width, 10000 // period))
 
 
-def begin_blocks(port, session, channels, period, profile, baud, **scale):
+def begin_blocks(port, session, channels, period, profile, baud, *, divider=None, **scale):
     from .arduino_schedule import packet
 
-    divider = ADC_PROFILES[profile]
+    if divider is None:
+        divider = ADC_PROFILES[profile]
     p = BlockParser(session.session, channels, period, **scale)
     p.board, p.profile, p.baud = session.board, profile, baud
     width = len(p.order)

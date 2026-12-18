@@ -439,6 +439,8 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     assert "Maximum precision" in report and "Maximum performance" in report
     assert "125 kHz" in report and "1000 kHz" in report
     assert "reference" in report and "PYDAQ4" in report
+    assert "250 kHz" in report and "500 kHz" in report
+    assert "A0" in report and "1023" in report and "100.0% at rails" in report
     assert result.control.ts and result.control.recommended_s > result.control.ts
     assert not port.is_open and firmware.pin(9) == 0
 

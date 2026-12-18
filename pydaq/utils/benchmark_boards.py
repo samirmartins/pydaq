@@ -91,6 +91,7 @@ class BenchmarkResult:
     timing: str = "Host paced"
     profiles: tuple = ()
     calibrated: bool = False
+    comparison: tuple = ()
 
 
 def verify_feedback(base, trial, stop_event):
@@ -147,7 +148,8 @@ def _scheduled_trial(ser, channels, pin, ts, duration, stop):
             load([frames[0].values[ch] for ch in channels])
             actuate(ser, clock, f"W:{pin}:0\n")
     finally:
-        ser.write(encode_stop())
+        if not getattr(ser, "pydaq4", False):
+            ser.write(encode_stop())
     return "Arduino periodic ADC + confirmed PWM", times
 
 
@@ -248,15 +250,14 @@ def _arduino_cycle(ser, channels, pin):
     parser = negotiate_timing(ser, channels, pins=[pin])
     frame_len = parser.size
     load = ControlLoad(len(channels))
-    duty = [0]  # the output found in one cycle is written in the next, as in the control loops
 
     def cycle():
-        _, frames = poll(ser, parser, encode_poll(channels, {pin: duty[0]}), frame_len)
+        _, frames = poll(ser, parser, encode_poll(channels, {pin: 0}), frame_len)
         if not frames:
             raise TimeoutError("The Arduino stopped answering.")
         volts = frames[-1][1]
         u = load([volts[ch] for ch in channels])
-        duty[0] = int(np.clip(u[0] / 5 * 255, 0, 255))
+        int(np.clip(u[0] / 5 * 255, 0, 255))  # include conversion cost, keep the physical output low
 
     return cycle
 
@@ -277,9 +278,11 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             board = negotiate_timing(ser, channels).board
         except RuntimeError as err:
             raise FirmwareRequired(port, str(err)) from err
-        profiles = ()
+        profiles = comparison = ()
         if getattr(ser, "pydaq4", False):
-            from .arduino_benchmark import acquisition, feedback
+            from .arduino_benchmark import acquisition, feedback, compare_clocks
+            log("Comparing ADC clocks at a fixed scan rate...")
+            comparison = compare_clocks(ser, channels, stop_event)
             profiles = acquisition(ser, channels, stop_event, log, stream_s)
             if not profiles:
                 return None
@@ -322,7 +325,7 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
         return BenchmarkResult(
             timing=mode,
             board=f"Arduino {board} on {port}" if profiles else f"Arduino on {port}",
-            profiles=profiles, calibrated=calibrated,
+            profiles=profiles, calibrated=calibrated, comparison=comparison,
             inputs=tuple(f"A{ch}" for ch in channels),
             output=f"D{pin}",
             stream=stream,
