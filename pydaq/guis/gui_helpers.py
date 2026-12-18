@@ -205,6 +205,7 @@ def update_channel_selector_text(combo, actions, selected):
 def apply_filter_config(widget, data):
     """Store digital filter parameters emitted by the filter configuration dialog."""
     widget.filter = data["filter"]
+    widget.filter_settings = dict(data)
 
     # The legacy signal key carries the order entered in the editor.
     widget.orderfir = int(data["numtaps_fir"])
