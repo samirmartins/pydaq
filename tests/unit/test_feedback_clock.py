@@ -54,3 +54,53 @@ def test_synchronized_output_index(monkeypatch, offset):
     else:
         io.write(1.)
         assert clock.generated == 1 and io.read_time <= io.write_time < io.read_time + .02
+
+
+@pytest.mark.parametrize("supported", [True, False])
+def test_driver_must_accept_combined_tasks(monkeypatch, supported):
+    from nidaqmx.errors import DaqError
+    point = AcquisitionType.HW_TIMED_SINGLE_POINT
+    monkeypatch.setattr(FakeDevice, "ai_samp_modes", [point, AcquisitionType.CONTINUOUS], raising=False)
+    monkeypatch.setattr(FakeDevice, "ao_samp_modes", [point], raising=False)
+
+    class Input(FakeTask):
+        avail_samp_per_chan = 0
+
+        def start(self):
+            self._read_pos = 0
+            super().start()
+
+        def read(self):
+            self._read_pos += 1
+            return 1.
+
+    class Output(FakeTask):
+        def start(self):
+            self.generated = 0
+            super().start()
+
+        def write(self, values):
+            self.generated += 1
+
+        @property
+        def total_samp_per_chan_generated(self):
+            return self.generated
+
+    ai, ao = Input(), Output()
+    ai.ai_channels.add_ai_voltage_chan("Dev1/ai0")
+    ao.ao_channels.add_ao_voltage_chan("Dev1/ao0")
+    if not supported:
+        def reject(*args, **kwargs):
+            raise DaqError("unsupported shared route", -200077)
+        ao.timing.cfg_samp_clk_timing = reject
+    clock = NITiming("Dev1", .01, ["ai0"])
+    io = SingleSampleIO(ai, 1, ao, clock=clock)
+    assert clock.strategy == ("A" if supported else "B")
+    assert not clock.host_events
+    io.read()
+    io.write(1.)
+    assert clock.position == 1 and len(clock.host_events) == 1
+    io.pause()
+    io.read()
+    io.write(1.)
+    assert len(clock.host_events) == 2
