@@ -42,11 +42,12 @@ def qualify(trial, floor, start):
                 hi = mid
             else:
                 lo = mid
+        nearest = hi + 1
         while hi <= 10000:
             safer = math.ceil(hi * 1.1)
             if check(hi, True) and check(safer, True):
                 return hi, safer
-            hi = safer
+            hi = nearest if hi < nearest else safer
     except InterruptedError:
         pass
     return None, None
