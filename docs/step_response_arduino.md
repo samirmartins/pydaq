@@ -61,7 +61,7 @@ will_plot = "end" # Can be realtime, end or no
 ```
 
 
-Then, instantiate a class with defined parameters and send the data
+Then, instantiate a class with defined parameters and run the experiment
 
 ```python
 # Class StepResponse
@@ -78,7 +78,7 @@ s = StepResponse(com=com_port_arduino,
 s.step_response_arduino()
 ```
 
-If you choose to plot you can see the data sent on screen, as shown below:
+If you choose to plot, the applied step and the measured response appear on screen, as shown below:
 
 ![Step Response arduino](img/step_response_arduino.png)
 

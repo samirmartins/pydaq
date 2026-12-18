@@ -14,12 +14,12 @@ description: Use PRBS excitation and SysIdentPy to estimate and validate dynamic
 at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. This firmware handles communication via serial. To maintain theoretical rigor in System Identification, the System Identification module operates strictly as a Single-Input Single-Output (SISO) system. Therefore, you must select exactly one analog input channel (e.g., A0) and one digital PWM output channel (e.g., D3).
 
 **NOTE 3:** PYDAQ is programmed to use 10 bits as an ADC resolution, and 0 V and 5 V as the input range.
-To change this, the user can alter the following variables:
+To change this, set these attributes on the object (`g` in the example below) before starting:
 
 ```python
-self.arduino_ai_bits = 10
-self.ard_ai_max = 5
-self.ard_ai_min = 0
+g.arduino_ai_bits = 10
+g.ard_ai_max = 5
+g.ard_ai_min = 0
 ```
 
 ## System Identification using Graphical User Interface (GUI) { #obtaining-the-model-using-graphical-user-interface-gui }

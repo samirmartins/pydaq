@@ -34,7 +34,7 @@ Select **Data-Driven Control** in the left rail, choose **NI-DAQ** in the device
 
 - **Device**: The device chosen at the top of the window. It must be recognized by NI-DAQmx.
 
-- **Terminal Configuration**: Select the analog-input terminal configuration supported by the device and wiring. The available options are Differential (`Diff`), Referenced Single-Ended (`RSE`), and Non-Referenced Single-Ended (`NRSE`).
+- **Terminal Configuration**: Select the analog-input terminal configuration supported by the device and wiring. The available options are Differential (`Diff`), Referenced Single-Ended (`RSE`), and Non-Referenced Single-Ended (`NRSE`). The input list offers only the channels that accept the selected configuration.
 
 - **Setpoint**: Define the desired reference value for the controlled system.
 
@@ -71,7 +71,7 @@ The footer button opens the cycle window. **Start complete cycle** runs three ph
 - **02 NCbT estimation**;
 - **03 Closed-loop control**.
 
-**Stop** ends the cycle and **Close** returns to the main window.
+**Stop** ends the cycle and **Close** returns to the main window. A stopped cycle keeps its partial data, and the main window reports **Session cancelled** with the samples of each phase.
 
 <span id="prbs-experiment"></span>
 
@@ -132,52 +132,31 @@ app = QApplication(sys.argv)
 plot_window = Data_Driven_Control_NIDAQ_Window_Dialog()
 
 
-# 1. Hardware configuration
-plot_window.check_board(
-    board="nidaq",
-    hardware_id="Dev1",
-    ai=["ai0"],
-    ao=["ao0"],
-    terminal="RSE",
-    simulate=False,
-)
-
-
-# 2. Controller and experiment parameters
+# 1. Device, controller and reference model
 plot_window.set_parameters(
-    rho=None,
+    device="Dev1",
+    ai="Dev1/ai0",
+    ao="Dev1/ao0",
+    terminal="RSE",
+    Ts=0.05,
+    sp=3.0,
     beta=[
         ([1], [1, -1]),
         ([0, 1], [1, -1]),
         ([0, 0, 1], [1, -1]),
     ],
-
-    # Required by the current interface, but ignored when simulate=False.
-    numerator="[1.0]",
-    denominator="[1.0, 1.0]",
-
-    setpoint=3.0,
-    unit="Voltage (V)",
-    period=0.05,
-
-    # Disable automatic data saving.
-    path=None,
-    save=False,
-
-    # Leave empty to perform a new PRBS experiment.
-    u_data_path=None,
-    y_data_path=None,
-    r_data_path=None,
-    t_data_path=None,
-
-    # Discrete-time reference model and NCbT instrument length.
-    num_M=[0, 0.0327838995],
-    den_M=[1, -0.9672161005],
+    numM=[0, 0.0327838995],
+    denM=[1, -0.9672161005],
     l=20,
+    simulate=False,
+    pn="[0, 0.1]",  # simulated plant, used only when simulate=True
+    pd="[1, -0.9]",
+    path="",
+    save=False,
 )
 
 
-# 3. PRBS parameters
+# 2. PRBS parameters
 plot_window.spin_prbs_bits.setValue(6)
 plot_window.spin_prbs_seed.setValue(101)
 plot_window.spin_var_tb.setValue(8)
@@ -186,40 +165,31 @@ plot_window.spin_vmin.setValue(0.0)
 plot_window.spin_vmax.setValue(4.0)
 
 
-# 4. Real-time control parameters
+# 3. Real-time control parameters
 plot_window.spin_umin.setValue(0.0)
 plot_window.spin_umax.setValue(4.0)
 plot_window.spin_control_time.setValue(30.0)
 
 
-# 5. Launch the application
+# 4. Launch the application
 plot_window.exec()
 ```
 
 #### Understanding the Methods
 
-##### `check_board()`
-
-This method configures the hardware used by the experiment.
-
-- **`board`**: Hardware type. Use `"nidaq"` for this workflow.
-- **`hardware_id`**: Name of the NI-DAQ device configured in NI MAX, such as `"Dev1"`.
-- **`ai` / `ao`**: Single-element lists defining the analog input and analog output channels. In this example, `ai0` measures the plant output and `ao0` applies the excitation and control action.
-- **`terminal`**: Analog-input terminal configuration. Common options are `"RSE"`, `"Diff"`, and `"NRSE"`.
-- **`simulate`**: Set to `False` to use the physical NI-DAQ device and connected plant.
-
 ##### `set_parameters()`
 
-This method configures the NCbT and control parameters.
+This method configures the hardware, the controller and the reference model.
 
-- **`rho`**: Initial controller parameters. Use `None` to estimate them from a new PRBS experiment.
+- **`device`**: Name of the NI-DAQ device configured in NI MAX, such as `"Dev1"`.
+- **`ai` / `ao`**: Physical channels, such as `"Dev1/ai0"` for the plant output and `"Dev1/ao0"` for the excitation and control action.
+- **`terminal`**: Analog-input terminal configuration: `"Diff"`, `"RSE"` or `"NRSE"`. The input must accept it.
+- **`Ts` / `sp`**: Sample period in seconds and setpoint.
 - **`beta`**: Discrete-time controller basis.
-- **`numerator` / `denominator`**: Simulated-plant fields required by the current interface but ignored when `simulate=False`.
-- **`setpoint` / `period`**: Desired output and sampling period.
-- **`num_M` / `den_M`**: Discrete-time reference model.
+- **`numM` / `denM`**: Discrete-time reference model.
 - **`l`**: NCbT instrument length.
+- **`simulate`, `pn` / `pd`**: Set `simulate=True` to replace the device with the plant `pn/pd`.
 - **`path` / `save`**: Output directory and data-saving option.
-- **Data paths**: Leave as `None` to perform a new PRBS collection.
 
 ##### PRBS and control parameters
 
@@ -227,22 +197,9 @@ The example uses a 20-second PRBS experiment from `0 V` to `4 V`, followed by a 
 
 ##### `exec()`
 
-Opens the Data-Driven Control execution window. Select **Start complete cycle** to run:
+Opens the Data-Driven Control execution window. **Start complete cycle** collects the PRBS data, estimates ρ and runs the closed loop.
 
-```text
-PRBS collection
-→ NCbT estimation
-→ Controller construction
-→ Real-time control
-```
-
-#### Summary of Execution
-
-- **`check_board()`**: Selects NI-DAQ and configures the device, channels, and terminal mode.
-- **`set_parameters()`**: Sets the controller structure, reference model, setpoint, sampling period, and saving options.
-- **PRBS configuration**: Defines the excitation signal and collection duration.
-- **Control configuration**: Defines the analog-output limits and control duration.
-- **`exec()`**: Opens the Data-Driven Control execution window.
+<span id="summary-of-execution"></span>
 
 ## Expected results
 

@@ -25,7 +25,7 @@ PYDAQ opens on **Data Acquisition**. Choose **NI-DAQ** in the device family list
 
 ![Data Acquisition NI-DAQ — interface preview](img/get_data_nidaq.png)
 
-- **Analog inputs**: channels and terminal configuration (Differential, RSE or NRSE).
+- **Analog inputs**: channels and terminal configuration (Differential, RSE or NRSE). The channel list offers only the inputs that the driver accepts in the selected configuration: a USB-6453 offers 16 inputs in Diff and 32 in RSE or NRSE. Changing the configuration keeps the inputs that still apply and names the removed ones in the selector tooltip.
 - **Sampling**: sample period, session duration and the optional **Digital filter**. Selecting the filter again reopens its editor with the design last applied, and the session summary names that design (type, window or family, response, order and cutoff).
 - **Output**: plot in real time, at the end or not at all, and the folder for saved data.
 

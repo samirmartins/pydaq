@@ -14,12 +14,12 @@ description: Configure Arduino analog channels, sample period and session durati
 at [arduino_code](https://github.com/samirmartins/pydaq/tree/main/pydaq/arduino_code)) must be uploaded to the Arduino first. Starting from v0.0.7, this single firmware supports multi-channel acquisition (up to 6 inputs at once, from `A0` to the last input of the board, `A15` on a Mega) and output (`D2` to the last pin of the board, with UART pins `D0` and `D1` protected) simultaneously via serial communication. There is no need to modify the `.ino` code to change ports; channel selection is handled entirely within your Python script or GUI.
 
 **NOTE 3**: PYDAQ is programmed to use 10 bits as an ADC resolution, and 0 V and 5 V as the input range.
-To change this, the user can alter the following variables:
+To change this, set these attributes on the object (`g` in the example below) before starting:
 
 ```python
-self.arduino_ai_bits = 10
-self.ard_ai_max = 5
-self.ard_ai_min = 0
+g.arduino_ai_bits = 10
+g.ard_ai_max = 5
+g.ard_ai_min = 0
 ```
 
 ## Data Acquisition using Graphical User Interface (GUI)

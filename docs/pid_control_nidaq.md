@@ -41,7 +41,7 @@ With **Simulation** selected, no device is required. Enter the plant transfer fu
 
 The control window plots the measurement, the error and the control action u(t). On hardware, a line under the plots says when u(t) sits at the 0 V or 5 V limit and the share of samples spent saturated. Edit the gains, setpoint or disturbance and select **Apply changes**. The integral action carries over: a new Ki rescales the accumulated integral so the control effort does not jump, and it only restarts when the integral term is switched on or off. **Stop** pauses the loop and **Save and close** ends the session.
 
-A disturbance input can also be simulated during real-time control. It acts as a negative signal added after the control signal, as illustrated in the figure below.
+A disturbance input can also be simulated during real-time control. It acts as a negative signal added after the control signal.
 
 <span id="example-gif"></span>
 

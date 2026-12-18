@@ -67,7 +67,7 @@ s = SendData(data=data,
 s.send_data_nidaq()
 ```
 
-If you choose to plot you can see the data sent on screen, as shown below:
+If you choose to plot, the generated signal appears on screen, as shown below:
 
 ![Signal Generation nidaq](img/sending_data_nidaq.png)
 
