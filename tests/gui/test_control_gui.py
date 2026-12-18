@@ -552,26 +552,31 @@ def test_pid_dialog_plots_the_control_action_and_flags_saturation(qtbot):
     assert dialog.saturation.isHidden()
 
 
-def test_pid_saturation_is_below_apply_and_preserves_plot_width(qtbot):
+@pytest.mark.parametrize("board, port, outputs, inputs", [
+    ("arduino", "COM1", ["D9"], ["A0"]),
+    ("nidaq", "Dev1", ["ao0"], ["ai0"]),
+])
+def test_pid_actions_align_with_fields_without_moving_plot(qtbot, board, port, outputs, inputs):
     from PySide6.QtCore import QPoint
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 
     dialog = PID_Control_Window_Dialog()
-    qtbot.addWidget(dialog)
+    qtbot.addWidget(dialog, before_close_func=lambda widget: setattr(widget, "simulate", True))
     dialog.show()
     dialog._show_saturation(np.array([2.5]))
     qtbot.waitUntil(dialog.plot_widget.isVisible)
     qtbot.wait(1)
-    simulation_width = dialog.plot_widget.width()
-    assert simulation_width >= dialog.width() * 0.54
+    plot_geometry = (dialog.plot_widget.mapTo(dialog, QPoint()), dialog.plot_widget.size())
+    assert dialog.plot_widget.width() >= dialog.width() * 0.54
 
-    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
+    dialog.check_board(board, port, outputs, inputs, None, False)
     for control in (np.array([2.5]), np.array([5.0])):
         dialog._show_saturation(control)
         qtbot.wait(1)
-        plot_right = dialog.plot_widget.mapTo(dialog, QPoint(dialog.plot_widget.width(), 0)).x()
+        left = dialog.comboBox_TypeDialog.mapTo(dialog, QPoint()).x()
+        button_origin = dialog.pushButton_apply.mapTo(dialog, QPoint())
         label_origin = dialog.saturation.mapTo(dialog, QPoint())
-        button_bottom = dialog.pushButton_apply.mapTo(dialog, QPoint(0, dialog.pushButton_apply.height())).y()
-        assert label_origin.y() >= button_bottom
-        assert label_origin.x() >= plot_right
-        assert dialog.plot_widget.width() == simulation_width
+        assert dialog.doubleSpinBox_DisturbeDialog.mapTo(dialog, QPoint()).x() == left
+        assert button_origin.x() == label_origin.x() == left
+        assert label_origin.y() >= button_origin.y() + dialog.pushButton_apply.height()
+        assert (dialog.plot_widget.mapTo(dialog, QPoint()), dialog.plot_widget.size()) == plot_geometry
