@@ -13,6 +13,7 @@ from pydaq.utils.arduino_protocol import (
     stream_period_us,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import compute_chunk_size
@@ -427,6 +428,9 @@ class StepResponse(Base):
         task_ao = None
         task_ai = None
 
+        self.input_time = []
+        self.ni_timing = NITiming(self.device, self.ts, self.channels)
+        clock = self.ni_timing
         try:
             task_ao = nidaqmx.Task()
             task_ai = nidaqmx.Task()
@@ -447,27 +451,21 @@ class StepResponse(Base):
             n_ai = len(self.channels)
             n_ao = len(self.ao_channels)
             fs = 1.0 / self.ts
-
-            after_step = np.arange(self.cycles, dtype=np.float64) * self.ts >= float(self.step_time)
+            ai_hw = configure_ai_continuous(task_ai, fs)
+            if ai_hw:
+                fs = clock.start_clock(task_ai)
+            ao_hw = ai_hw and configure_ao_finite(
+                task_ao, fs, self.cycles, source=f"/{self.device}/ai/SampleClock"
+            )
+            after_step = np.arange(self.cycles, dtype=np.float64) / fs >= float(self.step_time)
             u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
             step_idx = int(np.count_nonzero(~after_step))
 
-            ai_hw = configure_ai_continuous(task_ai, fs=fs)
-            ao_hw = configure_ao_finite(task_ao, fs=fs, n_samples=self.cycles)
-
             st_worker = time.perf_counter()
-
-            if ai_hw and ao_hw:
-                try:
-                    task_ao.triggers.start_trigger.cfg_dig_edge_start_trig(
-                        f"/{self.device}/ai/StartTrigger"
-                    )
-                except Exception as err:
-                    warnings.warn(f"[PYDAQ] The input and the output are not synchronized. Details: {err}")
+            if ao_hw:
                 ao_payload = u_wave if n_ao == 1 else np.tile(u_wave, (n_ao, 1))
-                task_ao.write(ao_payload, auto_start=False)
-                task_ao.start()
-                task_ai.start()
+                fs = clock.start_pair(task_ai, task_ao, ao_payload)
+                st_worker = time.perf_counter()
 
                 while num_cycles_performed < self.cycles:
                     if stop_event.is_set() or not self.acquisition_running:
@@ -478,19 +476,25 @@ class StepResponse(Base):
                     n_got = arr.shape[1]
                     start = num_cycles_performed
                     end = start + n_got
-                    t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
+                    t_chunk = clock.paired_scans(task_ai, n_got)
+                    self.input_time.extend(t_chunk.tolist())
                     chunk_data = {"__input__": u_wave[start:end]}
                     for i, ch in enumerate(self.channels):
                         chunk_data[ch] = arr[i]
                     buffer.append_chunk(t_chunk, chunk_data)
                     num_cycles_performed = end
-                    self._pace_chunks(st_worker, num_cycles_performed, stop_event)
+                    self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
             elif ai_hw:
                 # USB-6008 / USB-6009 path: hardware-timed AI + transition-only AO writes
                 def _write_ao(val):
                     task_ao.write(float(val) if n_ao == 1 else [float(val)] * n_ao)
 
+                clock.paired = False
+                clock.output_source = "host write completion relative to AI start request"
                 _write_ao(u_wave[0] if self.cycles > 0 else self.step_min)
+                written = time.perf_counter()
+                st_worker = time.perf_counter()
+                sent_time = written - st_worker
                 step_applied = step_idx == 0
                 task_ai.start()
 
@@ -499,6 +503,7 @@ class StepResponse(Base):
                         break
                     if not step_applied and num_cycles_performed >= step_idx:
                         _write_ao(self.step_max)
+                        sent_time = time.perf_counter() - st_worker
                         step_applied = True
                     remaining = self.cycles - num_cycles_performed
                     if not step_applied:
@@ -508,14 +513,16 @@ class StepResponse(Base):
                     n_got = arr.shape[1]
                     start = num_cycles_performed
                     end = start + n_got
-                    t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
+                    t_chunk = clock.paired_scans(task_ai, n_got)
+                    self.input_time.extend([sent_time] * n_got)
                     chunk_data = {"__input__": u_wave[start:end]}
                     for i, ch in enumerate(self.channels):
                         chunk_data[ch] = arr[i]
                     buffer.append_chunk(t_chunk, chunk_data)
                     num_cycles_performed = end
-                    self._pace_chunks(st_worker, num_cycles_performed, stop_event)
+                    self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
             else:
+                clock.output_source = "host write completion"
                 for k in range(self.cycles):
                     if stop_event.is_set() or not self.acquisition_running:
                         break
@@ -526,7 +533,9 @@ class StepResponse(Base):
                     else:
                         task_ao.write([sent_val] * n_ao)
 
+                    sent_time = time.perf_counter() - st_worker
                     temp = task_ai.read()
+                    self.input_time.append(sent_time)
                     if n_ai == 1:
                         temp = [temp]
 
@@ -541,8 +550,10 @@ class StepResponse(Base):
                     if wait_time > 0:
                         stop_event.sleep(wait_time)
                     else:
+                        clock.host_overruns += 1
                         warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
         except Exception as err:
+            clock.error = str(err)
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task_ao is not None:
@@ -606,6 +617,8 @@ class StepResponse(Base):
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
             self._save_data(self.time_var, "time.dat")
+            self._save_data(self.input_time, "input_time.dat")
+            self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)
             self._save_data(self.input, "input.dat")
             self._save_data(self.output, "output.dat")
             print("\n[PYDAQ] Data saved ...")
@@ -614,7 +627,13 @@ class StepResponse(Base):
 
             self.pid_parameters = {}  # === NEW ===
 
-            for ch in self.channels:  # === NEW ===
+            times = self.time_var[self.channels[0]]
+            reliable = self.ni_timing.summary(times, self.cycles)["valid"]
+            reliable = reliable and not self.ni_timing.host_overruns and self.step_max in self.input[self.channels[0]]
+            if not reliable:
+                warnings.warn("Step timing is incomplete or unsynchronized. Skipping PID tuning.")
+
+            for ch in self.channels if reliable else []:
 
                 if len(self.time_var[ch]) < 3:
                     continue
@@ -624,7 +643,7 @@ class StepResponse(Base):
                 Kp, Ki, Kd, tangent_plot = self.get_parameters(
                     self.time_var[ch],
                     self.output[ch],
-                    self.step_time,
+                    self.input_time[self.input[ch].index(self.step_max)],
                     self.sintony_type,
                     self.step_min,
                     self.step_max,

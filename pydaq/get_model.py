@@ -12,6 +12,7 @@ from pydaq.utils.arduino_protocol import (
     stream_period_us,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
@@ -362,6 +363,9 @@ class GetModel(Base):
         st_worker = None
         num_cycles_performed = 0
 
+        self.input_time = []
+        self.ni_timing = NITiming(self.device, self.ts, self.channels)
+        clock = self.ni_timing
         try:
             task_ao = nidaqmx.Task()
             task_ai = nidaqmx.Task()
@@ -373,22 +377,15 @@ class GetModel(Base):
             task_ai.ai_channels.add_ai_voltage_chan(ai_str, terminal_config=self.terminal)
 
             fs = 1.0 / self.ts
-            u_arr = np.asarray(signal_to_send, dtype=np.float64)[: self.cycles]
-            ai_hw = configure_ai_continuous(task_ai, fs=fs)
-            ao_hw = configure_ao_finite(task_ao, fs=fs, n_samples=self.cycles)
+            u_arr = np.asarray(signal_to_send, dtype=np.float64).ravel()[:self.cycles]
+            ao_hw = configure_ao_finite(task_ao, fs, self.cycles, source=f"/{self.device}/ai/SampleClock")
+            if ao_hw and not configure_ai_continuous(task_ai, fs):
+                raise ValueError("Cannot clock the buffered output without an AI sample clock")
 
             st_worker = time.perf_counter()
-
-            if ai_hw and ao_hw:
-                try:
-                    task_ao.triggers.start_trigger.cfg_dig_edge_start_trig(
-                        f"/{self.device}/ai/StartTrigger"
-                    )
-                except Exception as err:
-                    warnings.warn(f"[PYDAQ] The input and the output are not synchronized. Details: {err}")
-                task_ao.write(u_arr, auto_start=False)
-                task_ao.start()
-                task_ai.start()
+            if ao_hw:
+                fs = clock.start_pair(task_ai, task_ao, u_arr)
+                st_worker = time.perf_counter()
 
                 while num_cycles_performed < self.cycles:
                     if stop_event.is_set() or not self.acquisition_running:
@@ -399,12 +396,14 @@ class GetModel(Base):
                     n_got = arr.shape[1]
                     start = num_cycles_performed
                     end = start + n_got
-                    t_chunk = np.arange(start, end, dtype=np.float64) * self.ts
+                    t_chunk = clock.paired_scans(task_ai, n_got)
+                    self.input_time.extend(t_chunk.tolist())
                     buffer.append_chunk(t_chunk, {"inp": u_arr[start:end], "out": arr[0]})
                     num_cycles_performed = end
-                    self._pace_chunks(st_worker, num_cycles_performed, stop_event)
+                    self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
             else:
                 # USB-6008 / USB-6009 fallback: precise software-paced AO + AI
+                clock.output_source = "host write completion"
                 task_ao.write(self.ao_min)
                 for k in range(self.cycles):
                     if stop_event.is_set() or not self.acquisition_running:
@@ -412,9 +411,11 @@ class GetModel(Base):
 
                     sent_value = float(u_arr[k])
                     task_ao.write(sent_value)
+                    sent_time = time.perf_counter() - st_worker
                     read_value = task_ai.read()
 
                     time_now = time.perf_counter() - st_worker
+                    self.input_time.append(sent_time)
                     buffer.append_sample(time_now, {"inp": sent_value, "out": read_value})
 
                     num_cycles_performed += 1
@@ -422,8 +423,10 @@ class GetModel(Base):
                     if target > time.perf_counter():
                         precise_sleep_until(target, stop_event=stop_event)
                     else:
+                        clock.host_overruns += 1
                         warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
         except Exception as err:
+            clock.error = str(err)
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task_ao is not None:
@@ -611,7 +614,7 @@ class GetModel(Base):
 
         # adapts the time at which data starts to be saved to obtain the model
         time_save = (np.searchsorted(self.time_var[self.timing.first_pair:], self.start_save_time)
-                     if getattr(self, "timing", None) else int(self.start_save_time / self.ts))
+                     if getattr(self, "timing", None) else np.searchsorted(self.time_var, self.start_save_time))
 
         print(f"\n[PYDAQ] Identifying model...")
         data_x = np.array(inp)
@@ -774,6 +777,8 @@ class GetModel(Base):
             print("\n[PYDAQ] Saving data ...")
             # Saving time_var and data
             self._save_data(self.time_var, "time.dat")
+            self._save_data(self.input_time, "input_time.dat")
+            self.ni_timing.save(self.path, self.time_var, self.cycles)
             self._save_data(self.inp_read, "input.dat")
             self._save_data(self.out_read, "output.dat")
             print("\n[PYDAQ] Data saved ...")
@@ -795,6 +800,10 @@ class GetModel(Base):
             )
             self._show_final_plot()
 
+        if not self.ni_timing.summary(self.time_var, self.cycles)["valid"] or self.ni_timing.host_overruns:
+            self.identification_error = "not enough samples with reliable input/output timing"
+            warnings.warn(self.identification_error)
+            return
         self._try_identify(self.inp_read, self.out_read)
 
     def show_results(self, results):

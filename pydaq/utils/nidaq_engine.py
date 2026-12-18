@@ -50,6 +50,7 @@ def configure_ao_finite(
     task,
     fs: float,
     n_samples: int,
+    source: str = "",
 ) -> bool:
     """Configure finite hardware-timed sample clock on an AO task.
 
@@ -61,6 +62,7 @@ def configure_ao_finite(
     try:
         task.timing.cfg_samp_clk_timing(
             rate=float(fs),
+            source=source,
             sample_mode=AcquisitionType.FINITE,
             samps_per_chan=int(n_samples),
         )

@@ -290,6 +290,7 @@ class _FakeTiming:
                 "Requested value is not a supported value for this property (AO hardware timing unsupported).",
                 -200077,
             )
+        self.source = source
         self.rate = float(rate)
         self.sample_mode = sample_mode
         self.samps_per_chan = int(samps_per_chan)
