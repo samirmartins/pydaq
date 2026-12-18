@@ -512,6 +512,10 @@ class MeasurementParser:
         return frames
 
 
+class LinkError(RuntimeError):
+    """The board runs session firmware, but its reply was lost or mixed on the way."""
+
+
 def negotiate_timing(ser, channels, pins=(), **scale):
     """After the legacy presence check, require an echoed fresh session nonce.
 
@@ -524,6 +528,9 @@ def negotiate_timing(ser, channels, pins=(), **scale):
     ser.write(f"T:{session}\n".encode())
     reply = ser.readline().strip().split(b",")
     if len(reply) not in (3, 5) or reply[:2] != [b"PYDAQ3", str(session).encode()]:
+        if getattr(ser, "pydaq4", False):
+            # The presence check already identified PYDAQ4, so an upload would not help.
+            raise LinkError("No valid reply from the board. Check the USB cable and connection, then try again.")
         raise RuntimeError("PYDAQ3 required for measured time. Upload firmware in Tools > Hardware Setup.")
     parser = MeasurementParser(session, channels, **scale)
     parser.board = reply[2].decode("ascii")
