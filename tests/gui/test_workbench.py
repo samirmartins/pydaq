@@ -1440,3 +1440,31 @@ def test_identification_waits_until_training_and_validation_fit(desk, board):
     assert "samples for training" in desk.status.text()
     f.sesh_dur_in.setValue(20)
     assert "samples for training" not in desk.status.text()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_excitation_dialog_previews_the_prbs(desk, monkeypatch, board):
+    import numpy as np
+    from pydaq.guis.prbs_config_widget import PRBSConfig_W
+    from pydaq.utils.signals import Signal
+
+    seen = {}
+
+    def look(dialog):
+        x, y = dialog.preview._curves["prbs"].getData()
+        seen["first"] = (len(x), set(np.round(y, 6)))
+        dialog.ui.prbs_bits_in.setValue(9)
+        seen["after"] = dialog.preview._curves["prbs"].getData()[1]
+        seen["text"] = dialog.context.text()
+        return 0
+
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(3).click()
+    desk.form.Ts_in.setValue(0.1)
+    desk.form.sesh_dur_in.setValue(20)
+    monkeypatch.setattr(PRBSConfig_W, "exec", look)
+    desk.form.open_sig_config()
+    assert seen["first"] == (201, {0.0, 5.0})
+    expected = Signal(9, desk.form.signal_seed, desk.form.signal_var_tb).prbs_final(201, 5, 0)
+    np.testing.assert_array_equal(seen["after"], expected)
+    assert "511 samples" in seen["text"] and "0.39 periods" in seen["text"]

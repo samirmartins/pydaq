@@ -384,6 +384,45 @@ def add_prbs_levels(config, low, high):
     config.high_in.valueChanged.connect(lambda v: config.low_in.setMaximum(v - 0.001))
 
 
+def add_prbs_preview(config, period, duration):
+    """Plot the excitation the session will apply and how many sequence periods it holds."""
+    import warnings
+    from PySide6.QtWidgets import QVBoxLayout
+    from pydaq.utils.signals import Signal
+    from pydaq.utils.timing import sample_count
+    from .realtime_plot import RealtimePlotWidget
+
+    panel = QVBoxLayout()
+    config.layout().removeWidget(config.context)
+    config.context.setFixedWidth(350)
+    panel.addWidget(config.context, 1)
+    config.preview = RealtimePlotWidget(parent=config)
+    config.preview.add_panel("prbs", ylabel="Output (V)", xlabel="Time (s)")
+    config.preview.add_curve("prbs", "prbs", label="PRBS")
+    config.preview.setFixedSize(350, 260)
+    panel.addWidget(config.preview)
+    config.layout().addLayout(panel, 1, 1)
+    count = sample_count(duration, period)
+
+    def draw():
+        low, high = (config.low_in.value(), config.high_in.value()) if hasattr(config, "low_in") else (0, 5)
+        seed = config.ui.prbs_seed_in.text().strip()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # The dialog only offers available lengths
+            signal = Signal(config.ui.prbs_bits_in.value(), int(seed) if seed else None, config.ui.prbs_tb_var_in.value())
+        config.preview.curve("prbs").setData(np.arange(count) * period, signal.prbs_final(count, high, low),
+                                             stepMode="right")
+        length = len(signal.sinal_prbs)
+        config.context.setText(f"PRBS\n\nSequence of {length} samples ({length * period:g} s).\n\n"
+                               f"The session holds {count / length:.2g} periods of it.")
+
+    for field in (config.ui.prbs_bits_in, config.ui.prbs_tb_var_in, *(
+            [config.low_in, config.high_in] if hasattr(config, "low_in") else [])):
+        field.valueChanged.connect(draw)
+    config.ui.prbs_seed_in.textChanged.connect(draw)
+    draw()
+
+
 def open_prbs_config_dialog(widget, dialog_cls):
     """Open the PRBS configuration dialog and store updated settings on widget."""
     if widget.inp_signal_combo.currentText() == "PRBS":
@@ -395,6 +434,7 @@ def open_prbs_config_dialog(widget, dialog_cls):
         config.ui.prbs_seed_in.setCursorPosition(len(str(widget.signal_seed)))
         if hasattr(widget, "prbs_low"):
             add_prbs_levels(config, widget.prbs_low, widget.prbs_high)
+        add_prbs_preview(config, widget.Ts_in.value(), widget.sesh_dur_in.value())
 
         if config.exec() == 0:
             return
