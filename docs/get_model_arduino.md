@@ -115,7 +115,7 @@ g.get_model_arduino()
 
 If the user chooses to plot, this screen will appear:
 
-![System Identification signal](img/get_model_signal.jpg)
+![System Identification signal](img/get_model_signal_arduino.jpg)
 
 At the end of the session, PYDAQ shows the validation results and the model equation.
 
@@ -123,7 +123,7 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System Identification with Arduino — illustrative walkthrough"><source src="/img/getmodel_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System Identification with Arduino — illustrative walkthrough. <a href="/img/getmodel_arduino_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal_arduino.jpg" aria-label="System Identification with Arduino — recorded walkthrough"><source src="/img/getmodel_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System Identification with Arduino — recorded walkthrough. <a href="/img/getmodel_arduino_gif.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

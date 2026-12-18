@@ -95,11 +95,11 @@ The toolbar above every plot resets the view, shows a crosshair with the coordin
 
 Data will also be saved as depicted below:
 
-![Data](img/data.png)
+![Data](img/data_arduino.png)
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_arduino.png" aria-label="Data Acquisition with Arduino — illustrative walkthrough"><source src="/img/getdata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data Acquisition with Arduino — illustrative walkthrough. <a href="/img/getdata_arduino.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_arduino.png" aria-label="Data Acquisition with Arduino — recorded walkthrough"><source src="/img/getdata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data Acquisition with Arduino — recorded walkthrough. <a href="/img/getdata_arduino.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

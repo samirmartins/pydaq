@@ -46,9 +46,9 @@ Select **Data-Driven Control** in the left rail, choose **Arduino** in the devic
 
 - **Unit** *(optional)*: Define the unit of measurement used for the setpoint and measured output, such as °C, rpm, volts, or amperes.
 
-- **β**: Define the controller structure using a matrix of discrete-time basis functions. Each β represents a basis function of the controller. In the example below, the matrix contains three β functions, corresponding to the proportional, integral, and derivative terms of a PID controller in the discrete-time domain:
+- **β**: Define the controller structure using a matrix of discrete-time basis functions. Each β represents a basis function of the controller. In the example below, from the Arduino RC experiment, the matrix contains six β functions, \(q^{-i}/(1 - q^{-1})\) for \(i = 0, \dots, 5\):
 
-![Data-Driven Control beta function — interface preview](img/data_driven_control_beta_function.png)
+![Data-Driven Control beta function — interface preview](img/data_driven_control_beta_function_arduino.png)
 
 - **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
 
@@ -89,7 +89,7 @@ The PRBS signal applied to the simulated or physical plant is configured here, t
 
 During the experiment, the graph on the right displays the applied excitation signal and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
 
-![Data-Driven Control PRBS — interface preview](img/data_driven_control_PRBS.png)
+![Data-Driven Control PRBS — interface preview](img/data_driven_control_PRBS_arduino.png)
 
 <span id="ncbt"></span>
 
@@ -111,13 +111,13 @@ After estimation, PYDAQ builds the controller and starts the closed loop.
 
 The setpoint can be changed while the experiment is running. The graph in the upper-right area compares the controlled-system output with the selected setpoint. The graph in the lower-right area displays the control action applied.
 
-![Data-Driven Control real-time — interface preview](img/data_driven_control_real-time.png)
+![Data-Driven Control real-time — interface preview](img/data_driven_control_real-time_arduino.png)
 
 <span id="example-gif"></span>
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-Driven Control with Arduino — illustrative walkthrough"><source src="/img/data_driven_control_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data-Driven Control with Arduino — illustrative walkthrough. <a href="/img/data_driven_control_arduino_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS_arduino.png" aria-label="Data-Driven Control with Arduino — recorded walkthrough"><source src="/img/data_driven_control_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data-Driven Control with Arduino — recorded walkthrough. <a href="/img/data_driven_control_arduino_gif.mp4">Download video</a></figcaption></figure>
 
 ## Data-Driven Control with Arduino (GUI via code)
 
