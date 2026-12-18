@@ -253,7 +253,7 @@ def test_estimated_rho_is_shown(dialog, qtbot):
         keep = dialog.worker
         qtbot.waitUntil(lambda: dialog.last_result is not None, timeout=20000)
         wait_thread(qtbot, thread)
-    assert not raised and dialog.edit_rho.text()
+    assert not raised and dialog.edit_rho.toPlainText()
 
 
 @pytest.mark.parametrize("simulate", [True, False], ids=["simulated", "hardware"])
@@ -864,3 +864,23 @@ def test_controller_result_has_room_for_rho(qtbot, dialog_type):
     qtbot.addWidget(window)
     window.show()
     qtbot.waitUntil(lambda: window.edit_rho.height() >= 48)
+
+
+def test_rho_vector_wraps_in_the_arduino_estimation_tab(qtbot):
+    from PySide6.QtWidgets import QPlainTextEdit
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    main = PYDAQ_Global_GUI()
+    qtbot.addWidget(main)
+    window = ArduinoDialog(main)
+    qtbot.addWidget(window)
+    window.tabs.setCurrentWidget(window.tab_ncbt)
+    rho = np.array([1.5410680228, -1.3459185441, .1003240906, -.0094011484, .0034505935, -.0071081708])
+    window._designed((rho, 1531, .1))
+    window.show()
+    assert isinstance(window.edit_rho, QPlainTextEdit)
+    values = np.fromstring(window.edit_rho.toPlainText().strip("[]").replace(",", " "), sep=" ")
+    np.testing.assert_allclose(values, rho)
+    qtbot.waitUntil(lambda: window.edit_rho.document().firstBlock().layout().lineCount() > 1)
+    assert window.edit_rho.isReadOnly()
+    assert window.edit_rho.verticalScrollBar().maximum() == 0
