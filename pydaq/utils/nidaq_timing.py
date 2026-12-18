@@ -1,0 +1,56 @@
+"""Time in seconds relative to a DAQmx task or a host-paced session."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+
+
+class NITiming:
+    def __init__(self, device, period, channels, *, source="host read completion"):
+        from nidaqmx.system import Device
+
+        self.device = device
+        self.simulated = Device(device).is_simulated
+        self.channels = list(channels)
+        self.requested_s = period
+        self.source = source
+        self.rate_hz = None
+        self.position = 0
+        self.dropped = 0
+        self.host_overruns = 0
+        self.pauses = 0
+        self.error = None
+        self.output_source = None
+
+    def start_clock(self, task):
+        rate = float(task.timing.samp_clk_rate)
+        if not np.isfinite(rate) or rate <= 0:
+            raise ValueError("Invalid DAQmx sample clock rate")
+        self.rate_hz = rate
+        self.source = "DAQmx sample clock"
+        return rate
+
+    def scans(self, task, count):
+        """DAQmx reports the position of the next scan, even after short reads."""
+        if count == 0:
+            raise ValueError("Empty DAQmx read")
+        end = task.in_stream.curr_read_pos
+        start = end - count
+        if start < self.position:
+            raise ValueError("DAQmx read position moved backwards")
+        self.dropped += start - self.position
+        self.position = end
+        return np.arange(start, end, dtype=np.float64) / self.rate_hz
+
+    def summary(self, times, expected=None):
+        delta = np.diff(times)
+        complete = self.error is None and (expected is None or len(times) == expected)
+        valid = bool(complete and len(times) and not self.dropped and np.all(delta > 0))
+        return dict(vars(self), unit="s", samples=len(times), complete=complete, valid=valid,
+                    intervals_s=dict(min=float(delta.min()), max=float(delta.max()),
+                                     p99=float(np.percentile(delta, 99))) if delta.size else {})
+
+    def save(self, path, times, expected=None):
+        report = self.summary(times, expected)
+        Path(path, "timing.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
