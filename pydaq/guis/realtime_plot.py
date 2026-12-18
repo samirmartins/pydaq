@@ -115,6 +115,7 @@ def _style_axes(plot_item, style):
         axis.setTextPen(pg.mkPen(fg))
         axis.setZValue(plot_item.vb.zValue() - 1)
         axis.setStyle(maxTickLevel=1)
+        axis.enableAutoSIPrefix(False)  # the label gives the unit; "(x0.001)" read as a second unit
 
     plot_item.showGrid(x=True, y=True, alpha=1.0)
 
@@ -220,6 +221,8 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         plot_item.showAxis("right")
         right_axis = plot_item.getAxis("right")
         right_axis.setLabel(ylabel, color=fg)
+        right_axis.enableAutoSIPrefix(False)
+        right_axis.setGrid(False)  # its lines fell between the primary ones and doubled the grid
         right_axis.setPen(pg.mkPen(fg))
         right_axis.setTextPen(pg.mkPen(fg))
 
@@ -271,9 +274,16 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
             raise KeyError(f"Unknown panel: {panel_name!r}")
 
         if color is None:
+            # Skip the colors already in the panel, including the ones given explicitly
+            used = {c.opts["pen"].color().name() for cid, c in self._curves.items()
+                    if self._curve_panel[cid] == panel_name}
             idx = self._panel_color_idx[panel_name]
-            color = DEFAULT_PALETTE[idx % len(DEFAULT_PALETTE)]
-            self._panel_color_idx[panel_name] = idx + 1
+            for _ in range(len(DEFAULT_PALETTE)):
+                color = DEFAULT_PALETTE[idx % len(DEFAULT_PALETTE)]
+                idx += 1
+                if _INK.get(color, color).lower() not in used:
+                    break
+            self._panel_color_idx[panel_name] = idx
 
         color = _INK.get(color, color)
         pen_style = QtCore.Qt.PenStyle.DashLine if dashed else QtCore.Qt.PenStyle.SolidLine

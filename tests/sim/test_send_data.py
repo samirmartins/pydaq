@@ -194,3 +194,17 @@ def test_arduino_pin_the_board_lacks_is_refused(send, arduino, board, message):
     with pytest.warns(UserWarning, match=message):
         send([5, 0], channels=["D44"]).send_data_arduino()
     assert not any(c.startswith("44:") for c in arduino.sent)
+
+
+@pytest.mark.parametrize("mode", ["realtime", "end"])
+def test_sent_signal_is_drawn_as_held_steps(send, arduino, mode, monkeypatch):
+    """Each sample is held until the next one: ramps between samples showed values never sent."""
+    from pydaq.guis import realtime_plot
+
+    windows = []
+    original = realtime_plot.RealtimePlotWindow.__init__
+    monkeypatch.setattr(realtime_plot.RealtimePlotWindow, "__init__",
+                        lambda self, *a, **k: (original(self, *a, **k), windows.append(self))[0])
+    obj = send([0, 5, 0], plot_mode=mode)
+    obj.send_data_arduino()
+    assert windows[-1].plot_widget.curve("y1:D9").opts["stepMode"] == "right"

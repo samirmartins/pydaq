@@ -264,6 +264,7 @@ class SendData(Base):
                 d_map,
                 y1_label="Sent Data",
                 channel_names=self.channels,
+                step=True,  # each sample is held until the next
             )
 
         def _pump_events():
@@ -295,6 +296,7 @@ class SendData(Base):
                 self.sent_data_history,
                 y1_label="Sent Data",
                 channel_names=self.channels,
+                step=True,  # each sample is held until the next
             )
             self._show_final_plot()
 
