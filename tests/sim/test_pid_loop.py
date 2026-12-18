@@ -276,3 +276,30 @@ def test_pid_distinguishes_stale_feedback_from_measurements(arduino, clock):
     arduino.frame = None
     control.update_plot_arduino()
     assert control.measurement_time == .002036
+
+
+def test_periodic_ni_feedback_preserves_control_law(loop, monkeypatch):
+    """The new clock must not change saturation, tracking or controller history."""
+    import numpy as np
+    from nidaqmx.constants import AcquisitionType
+
+    def response():
+        controller, step = loop("nidaq")
+        rows = []
+        for k in range(120):
+            controller.setpoint = 20. if k < 5 else 2.
+            rows.append((*step(), getattr(controller, "integral", 0.)))
+        return controller, np.array(rows)
+
+    host, reference = response()
+    assert host.ni_timing.strategy == "C"
+    original = fakes.FakeTask.read
+    def read(task):
+        task._read_pos += 1
+        return original(task)
+    monkeypatch.setattr(fakes.FakeTask, "read", read)
+    monkeypatch.setattr(fakes.FakeTask, "avail_samp_per_chan", 0, raising=False)
+    monkeypatch.setattr(fakes.FakeDevice, "ai_samp_modes", [AcquisitionType.CONTINUOUS], raising=False)
+    periodic, result = response()
+    assert periodic.ni_timing.strategy == "B"
+    np.testing.assert_allclose(result, reference, rtol=1e-12, atol=1e-12)
