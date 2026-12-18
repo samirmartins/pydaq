@@ -140,6 +140,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self._save_data(time_var, "time.dat") # Saving time_var and data
             if getattr(self.pid, "timing", None):
                 self.pid.timing.save(self.path)
+                if hasattr(self.pid.timing, "host_events"):
+                    self._save_data([t / 1e6 for _, t in self.pid.timing.events], "control_time.dat")
             elif self.ni_timing:
                 self._save_data(self.control_times, "control_time.dat")
                 self.ni_timing.save(self.path, time_var)
@@ -346,6 +348,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                         time_now, {"output": outputs, "error": errors, "setpoint": setpoints, "control": controls}
                     )
 
+                if getattr(getattr(self.pid, "timing", None), "active", False):
+                    self.k += 1
+                    continue
                 target_time = st_worker + (self.k + 1) * self.ts
                 if target_time > time.perf_counter():
                     precise_sleep_until(target_time, stop_event=self._stop_event)
@@ -366,6 +371,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.control_failed.emit(str(e))
 
         finally:
+            if getattr(getattr(self.pid, "timing", None), "active", False):
+                from pydaq.utils.arduino_schedule import suspend
+                suspend(self.pid.ser, self.pid.timing)
             # PROTECTION: Only calculates the time if the acquisition has actually started.
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker

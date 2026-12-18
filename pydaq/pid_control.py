@@ -4,6 +4,7 @@ import numpy as np
 import scipy.signal as signal
 from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.nidaq_engine import SingleSampleIO
+from pydaq.utils.arduino_schedule import actuate
 from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 import warnings
 
@@ -143,8 +144,7 @@ class PIDControl(Base):
         pin_num = self.ao_channels[0].replace("D", "")
         msg = f"W:{pin_num}:{duty}\n"
 
-        self.ser.write(msg.encode())
-        self._parser.commands_sent += 1
+        actuate(self.ser, self.timing, msg)
 
         return (self.feedback_calibrated, self.error, self.setpoint, self.control)
 

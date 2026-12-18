@@ -10,6 +10,7 @@ import ast
 from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.base import Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_engine import SingleSampleIO
+from pydaq.utils.arduino_schedule import actuate
 
 
 
@@ -656,8 +657,7 @@ class DataDrivenControl(Base):
         pin_num = self.ao_channels[0].replace("D", "")
         msg = f"W:{pin_num}:{duty}\n"
 
-        self.ser.write(msg.encode())
-        self._parser.commands_sent += 1
+        actuate(self.ser, self.timing, msg)
 
         return (
             self.feedback_calibrated,
