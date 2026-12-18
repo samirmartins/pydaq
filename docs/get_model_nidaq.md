@@ -122,3 +122,7 @@ The experiment collects input/output data and reports a candidate model and vali
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
+
+## Recording times
+
+`time.dat` records the response. `input_time.dat` records the corresponding scheduled excitation edge or host write completion. If buffered output is unavailable, PYDAQ writes and reads on demand. It skips fitting after incomplete or unpaired recordings or a missed software deadline. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

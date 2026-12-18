@@ -124,3 +124,7 @@ Observe the reference, measured output, tracking error and control action. Verif
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
+
+## Recording times
+
+`time.dat` records host read completion in seconds, including pauses. `control_time.dat` records host write completion for the command computed from that reading. Check `pauses` and `host_overruns` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
