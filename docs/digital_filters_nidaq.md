@@ -55,3 +55,7 @@ The filtered signal should show the intended attenuation relative to the unfilte
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
+
+## Recording times
+
+Filtered and raw data share timestamps. PYDAQ suppresses the filtered recording if the driver reports an acquisition error or a gap in scan positions. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

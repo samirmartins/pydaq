@@ -99,3 +99,18 @@ The selected input channels contain time-stamped measurements. Check the voltage
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
+
+## Reading NI timestamps
+
+Each row of `time.dat` corresponds to the same row in `data.dat` and, when available, `data_filtered.dat`. Times are in seconds. Columns follow task channel order.
+
+For buffered reads, PYDAQ divides the DAQmx scan position by the effective sample rate. Scan zero is the origin. On multiplexed inputs, the conversion clock adds a channel offset. For example, at 50 kHz the second channel follows the first by 20 µs. USB delivery delays affect when Python receives the block. For on-demand reads, all channels in a read share the host read completion time.
+
+Check `timing.json` alongside the recording.
+
+- `source`, `simulated`, `requested_s` and `rate_hz` identify the clock, DAQmx device mode, requested period and effective hardware rate. A null rate indicates host timing.
+- `channel_interval_s` gives the spacing between channels. Zero means simultaneous sampling. A null value means only scan or host time is available.
+- `dropped` counts skipped scan positions. A driver error may interrupt acquisition without revealing the number of lost samples. Check `error`, `complete` and `valid` together.
+- `intervals_s` describes successive scan or host times. `host_overruns` counts missed host deadlines. A valid sequence can include pauses or late host cycles.
+
+The simulator exercises configuration and file alignment. Physical latency, oscillator error and analog settling require measurements on the target device.

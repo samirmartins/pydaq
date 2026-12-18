@@ -93,3 +93,7 @@ The input step and measured output are plotted against time. Inspect the transie
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
+
+## Recording times
+
+Buffered output uses the AI sample clock. `input_time.dat` records scheduled output edges in seconds. With on-demand output it records host write completion. A hardware input clock combined with software output leaves the physical transition uncertain. PYDAQ records the planned step and skips automatic tuning in this case. Inspect `paired` and `output_source` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

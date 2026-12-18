@@ -84,3 +84,7 @@ The selected outputs follow the generated commands; confirm the actual signal wi
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
+
+## Recording times
+
+The plot and `time_var` use the generated sample count and effective output rate for buffered generation. Software-paced output uses host write completion. These times stay in memory. The selected file supplies the waveform. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

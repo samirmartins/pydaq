@@ -106,3 +106,7 @@ Inspect the state trajectories and control effort. Validate dimensions, discrete
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
+
+## Recording times
+
+`time.dat` records host read completion for the state vector. `control_time.dat` records when the corresponding write returned. Both use the same monotonic origin. Their difference includes calculation and driver time. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
