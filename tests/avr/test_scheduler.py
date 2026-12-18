@@ -150,7 +150,7 @@ def test_generation_refill_and_rollover(firmware):
     np.testing.assert_allclose([t for t, _ in rows], np.arange(len(data)) * .01)
     assert [list(v.values()) for _, v in rows] == [[0, 5], [5, 0]] * 101
     assert firmware.pin(13) == firmware.pin(2) == 0
-    assert port.baudrate == 2000000
+    assert port.baudrate == 500000
 
 
 def test_control_cycles_and_pause(firmware):
