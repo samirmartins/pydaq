@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import os
 import sys
+import time
 from typing import Callable, Mapping, Sequence
 
 import numpy as np
@@ -161,6 +162,9 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         self._secondary_views: dict[str, pg.ViewBox] = {}
         self._secondary_scales: dict[str, float] = {}
         self._row_count = 0
+        self._time_window: float | None = None
+        self._x_end: float | None = None
+        self.on_update: Callable[[np.ndarray], None] | None = None
 
     def add_panel(
         self,
@@ -304,12 +308,26 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
             y_arr = y_arr[:n]
 
         curve.setData(x_arr, y_arr)
+        self._x_end = float(x_arr[-1])
+        if self._time_window is not None:
+            self.follow_last(self._time_window)
+        if self.on_update is not None:
+            self.on_update(x_arr)
 
         panel_name = self._curve_panel[curve_id]
         if panel_name in self._secondary_views:
             _, (y_min, y_max) = self._panels[panel_name].vb.viewRange()
             scale = self._secondary_scales[panel_name]
             self._secondary_views[panel_name].setYRange(y_min * scale, y_max * scale, padding=0.0)
+
+    def follow_last(self, seconds: float | None) -> None:
+        """Show only the last ``seconds`` of data, or everything with ``None``."""
+        self._time_window = seconds
+        for panel in self._panels.values():
+            if seconds is None:
+                panel.enableAutoRange(axis="x")
+            elif self._x_end is not None:
+                panel.setXRange(self._x_end - seconds, self._x_end, padding=0.0)
 
     def set_curve_visible(self, curve_id: str, visible: bool) -> None:
         self._curves[curve_id].setVisible(bool(visible))
@@ -330,6 +348,7 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         title: str = "PYDAQ Real-Time Plot",
         size: tuple[int, int] = (960, 560),
         parent: QtWidgets.QWidget | None = None,
+        live: bool = False,
     ) -> None:
         ensure_qapplication()
         super().__init__(parent=parent)
@@ -340,7 +359,96 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         self.plot_widget = RealtimePlotWidget(parent=self)
         self.setCentralWidget(self.plot_widget)
         self._is_closed = False
+        self._build_tools(live)
         _OPEN_WINDOWS.append(self)
+
+    def _build_tools(self, live: bool) -> None:
+        """View tools for every plot; time windows and sampling status only for live acquisition."""
+        bar = self.addToolBar("View")
+        bar.setMovable(False)
+        bar.addAction("Reset view", self.reset_view)
+        if live:
+            group = QtGui.QActionGroup(self)
+            for text, seconds in (("Full", None), ("Last 10 s", 10.0), ("Last 30 s", 30.0)):
+                action = bar.addAction(text)
+                action.setCheckable(True)
+                action.setChecked(seconds is None)
+                group.addAction(action)
+                action.triggered.connect(lambda _=False, s=seconds: self.plot_widget.follow_last(s))
+        self._crosshair = bar.addAction("Crosshair")
+        self._crosshair.setCheckable(True)
+        self._crosshair.toggled.connect(self._toggle_crosshair)
+        bar.addAction("Save PNG…", self.save_png)
+        spacer = QtWidgets.QWidget()
+        spacer.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
+        bar.addWidget(spacer)
+        self.readout = QtWidgets.QLabel()
+        # Room for the widest reading, so the toolbar does not clip it after layout
+        self.readout.setMinimumWidth(self.readout.fontMetrics().horizontalAdvance("x -0.0000e-00   y -0.0000e-00  "))
+        bar.addWidget(self.readout)
+        self._lines: dict[str, tuple[pg.InfiniteLine, pg.InfiniteLine]] = {}
+        self.plot_widget.scene().sigMouseMoved.connect(self._move_crosshair)
+        if live:
+            self.stats = QtWidgets.QLabel()
+            self.statusBar().addPermanentWidget(self.stats)
+            self._stats_x = np.empty(0)
+            self._stats_at = -math.inf
+            self._stats_timer = QtCore.QTimer(self, singleShot=True, interval=500)
+            self._stats_timer.timeout.connect(self._show_stats)
+            self.plot_widget.on_update = self._queue_stats
+
+    def reset_view(self) -> None:
+        for panel in self.plot_widget._panels.values():
+            panel.enableAutoRange(axis="y")
+        self.plot_widget.follow_last(self.plot_widget._time_window)
+
+    def save_png(self) -> None:
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save plot", "plot.png", "PNG image (*.png)")
+        if path:
+            self.plot_widget.grab().save(path, "PNG")
+
+    def _toggle_crosshair(self, on: bool) -> None:
+        pen = pg.mkPen(_STYLE["foreground"], width=1, style=QtCore.Qt.PenStyle.DashLine)
+        for name, panel in self.plot_widget._panels.items():
+            if name not in self._lines:
+                self._lines[name] = (pg.InfiniteLine(angle=90, pen=pen), pg.InfiniteLine(angle=0, pen=pen))
+                for line in self._lines[name]:
+                    panel.addItem(line, ignoreBounds=True)
+            for line in self._lines[name]:
+                line.setVisible(on)
+        if not on:
+            self.readout.setText("")
+
+    def _move_crosshair(self, pos: QtCore.QPointF) -> None:
+        if not self._crosshair.isChecked():
+            return
+        for name, panel in self.plot_widget._panels.items():
+            if panel.sceneBoundingRect().contains(pos):
+                point = panel.vb.mapSceneToView(pos)
+                vertical, horizontal = self._lines[name]
+                vertical.setPos(point.x())
+                horizontal.setPos(point.y())
+                self.readout.setText(f"x {point.x():.4g}   y {point.y():.4g}")
+                return
+
+    def _queue_stats(self, x: np.ndarray) -> None:
+        # Recomputing on every frame would cost time on long sessions; refresh at most twice a second.
+        self._stats_x = x
+        if time.monotonic() - self._stats_at >= 0.5:
+            self._show_stats()
+        elif not self._stats_timer.isActive():
+            self._stats_timer.start()
+
+    def _show_stats(self) -> None:
+        self._stats_at = time.monotonic()
+        x = self._stats_x
+        steps = np.diff(x)
+        if not steps.size:
+            self.stats.setText(f"Samples {x.size}")
+            return
+        period = float(np.median(steps))
+        gaps = int(np.count_nonzero(steps > 1.5 * period))
+        self.stats.setText(f"Samples {x.size}  ·  Period {period * 1e3:.3g} ms  ·  Gaps {gaps}")
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         self._is_closed = True
@@ -597,9 +705,15 @@ def show_model_results_window(
     data_color: str = "#4EA8DE",
     model_color: str = "#FF9F1C",
     linewidth: float = 1.8,
+    model_panel: Mapping | None = None,
 ) -> _TrackedMainWindow:
-    """Display system identification validation plots, residuals, and metrics table."""
-    win = _TrackedMainWindow("PYDAQ - System Identification Results", size=(1120, 680))
+    """Display system identification validation plots, residuals, and metrics table.
+
+    ``model_panel`` adds the model equation, its ERR table, a warning about the recording,
+    and buttons to copy the LaTeX equation or export a Markdown report.
+    """
+    win = _TrackedMainWindow("PYDAQ - System Identification Results",
+                             size=(1360, 720) if model_panel else (1120, 680))
     central = QtWidgets.QWidget(win)
     h_layout = QtWidgets.QHBoxLayout(central)
 
@@ -693,13 +807,79 @@ def show_model_results_window(
         table.setItem(row_idx, 1, QtWidgets.QTableWidgetItem(str(m_val)))
     table.horizontalHeader().setStretchLastSection(True)
     table.resizeColumnsToContents()
-    h_layout.addWidget(table, stretch=1)
+    if model_panel:
+        h_layout.addWidget(_model_panel(win, central, table, model_panel), stretch=2)
+    else:
+        h_layout.addWidget(table, stretch=1)
 
     win.setCentralWidget(central)
     win.plot_layout = glw
     win.metrics_table = table
     win.show_blocking()
     return win
+
+
+def _model_panel(win, parent, metrics_table, panel):
+    """Side column of the results window: warning, equation, ERR table, metrics and report actions."""
+    column = QtWidgets.QWidget(parent)
+    layout = QtWidgets.QVBoxLayout(column)
+    layout.setContentsMargins(0, 0, 0, 0)
+    win.warning = QtWidgets.QLabel(panel.get("warning") or "", column)
+    win.warning.setWordWrap(True)
+    win.warning.setStyleSheet("color:#85390F; background:#FFF2E9; padding:6px;")
+    win.warning.setHidden(not panel.get("warning"))
+    layout.addWidget(win.warning)
+    for block in panel["html_blocks"]:
+        label = QtWidgets.QLabel(block, column)
+        label.setWordWrap(True)
+        label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        label.setStyleSheet("font-size: 15px; font-family: Georgia, 'Times New Roman', serif; padding: 2px;")
+        layout.addWidget(label)
+    header, *rows = panel["err_rows"]
+    win.err_table = QtWidgets.QTableWidget(len(rows), len(header), column)
+    win.err_table.setHorizontalHeaderLabels(header)
+    win.err_table.verticalHeader().setVisible(False)
+    win.err_table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+    win.err_table.setStyleSheet(metrics_table.styleSheet())
+    for r, row in enumerate(rows):
+        for c, value in enumerate(row):
+            win.err_table.setItem(r, c, QtWidgets.QTableWidgetItem(str(value).strip()))
+    win.err_table.horizontalHeader().setStretchLastSection(True)
+    win.err_table.resizeColumnsToContents()
+    layout.addWidget(win.err_table, 2)
+    layout.addWidget(metrics_table, 1)
+    win.equation_texts = list(panel["equation_texts"])
+    latex = "\n".join(text.strip("$") for text in win.equation_texts[1:])
+    copy = QtWidgets.QPushButton("Copy LaTeX", column)
+    copy.clicked.connect(lambda: QtWidgets.QApplication.clipboard().setText(latex))
+    export = QtWidgets.QPushButton("Export report…", column)
+    export.clicked.connect(lambda: _export_model_report(win, metrics_table, panel))
+    buttons = QtWidgets.QHBoxLayout()
+    buttons.addWidget(copy)
+    buttons.addWidget(export)
+    layout.addLayout(buttons)
+    return column
+
+
+def _export_model_report(win, metrics_table, panel):
+    path, _ = QtWidgets.QFileDialog.getSaveFileName(win, "Export report", "model_report.md", "Markdown (*.md)")
+    if not path:
+        return
+
+    def table(rows):
+        rows = [[str(v).strip() for v in row] for row in rows]
+        return "\n".join(["| " + " | ".join(rows[0]) + " |", "|" + " --- |" * len(rows[0]),
+                          *("| " + " | ".join(row) + " |" for row in rows[1:])])
+
+    metrics = [["Metric", "Value"]] + [[metrics_table.item(r, 0).text(), metrics_table.item(r, 1).text()]
+                                       for r in range(metrics_table.rowCount())]
+    parts = ["# PYDAQ identification report", ""]
+    if panel.get("warning"):
+        parts += [f"> {panel['warning']}", ""]
+    parts += ["## Model", "", *(f"{text}\n" for text in panel["equation_texts"][1:]),
+              "## Regressors", "", table(panel["err_rows"]), "", "## Validation metrics", "", table(metrics), ""]
+    with open(path, "w", encoding="utf-8") as report:
+        report.write("\n".join(parts))
 
 
 def show_equation_window(

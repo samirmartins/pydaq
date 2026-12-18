@@ -26,7 +26,7 @@ PYDAQ opens on **Data Acquisition**. Choose **NI-DAQ** in the device family list
 ![Data Acquisition NI-DAQ — interface preview](img/get_data_nidaq.png)
 
 - **Analog inputs**: channels and terminal configuration (Differential, RSE or NRSE).
-- **Sampling**: sample period, session duration and the optional **Digital filter**.
+- **Sampling**: sample period, session duration and the optional **Digital filter**. Selecting the filter again reopens its editor with the design last applied, and the session summary names that design (type, window or family, response, order and cutoff).
 - **Output**: plot in real time, at the end or not at all, and the folder for saved data.
 
 The panel on the right summarizes the session. **Start acquisition** in the footer is enabled once the settings are valid.
@@ -81,6 +81,8 @@ print(f"\nFirst 10 values of data (Channel Ai0): \n {g.data['ai0'][0:10]}")
 If you choose to plot, you can see acquired data on screen, as shown below:
 
 ![Acquired data nidaq](img/acquired_data_nidaq.png)
+
+The toolbar above every plot resets the view, shows a crosshair with the coordinates under the cursor and saves the plot as PNG. During a real-time plot, **Full**, **Last 10 s** and **Last 30 s** choose how much of the session stays in view, and the status bar shows the samples received, the measured sample period and the gaps between them.
 
 Data will also be saved as depicted as shown below:
 

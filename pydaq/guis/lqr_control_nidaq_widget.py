@@ -10,7 +10,7 @@ from ..guis.lqr_reference_widget import Select_LQR_Reference_Widget
 from .error_window_gui import Error_window
 from ..guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
 from ..lqr_control import LQRControl
-from .gui_helpers import GuiSignals, apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_lqr_plot_options
+from .gui_helpers import with_details, GuiSignals, apply_lqr_matrices, apply_lqr_reference_values, auto_update_lqr_duration, locate_directory, open_lqr_matrices_window, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_lqr_plot_options
 
 
 class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
@@ -25,7 +25,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
             self.available_ao_channels = nidaqmx.system.device.Device(
                 self.device_names[0]
             ).ao_physical_chans.channel_names
-        except BaseException:
+        except Exception:
             self.available_ao_channels = []
 
         # Discover AI channels
@@ -33,7 +33,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
             self.available_ai_channels = nidaqmx.system.device.Device(
                 self.device_names[0]
             ).ai_physical_chans.channel_names
-        except BaseException:
+        except Exception:
             self.available_ai_channels = []
 
         # ----------------------------
@@ -218,7 +218,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
             l.lqr_control_nidaq()
             self.signals.returned.emit(l)
 
-        except BaseException as e:
+        except Exception as e:
             # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg: 
@@ -234,7 +234,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
             elif "Trajectory File Mismatch" in err_msg:
                 error_w.ui.confirm.setText("Trajectory File Mismatch: Session duration must match the uploaded trajectory file.")
             else:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
 
             error_w.exec()
             return # Exit function to prevent execution

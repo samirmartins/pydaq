@@ -222,6 +222,10 @@ def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, mon
     port.write.assert_called_with(b"T:123\n" if reply.startswith(b"PYDAQ") else HANDSHAKE_CMD)
     port.close.assert_called_once()
     assert ("verified" if ready else "PYDAQ3" if reply.startswith(b"PYDAQ") else "not detected") in widget.context.text()
+    if ready:
+        assert "PYDAQ3 · UNO" in widget.context.text()
+    elif not reply.startswith(b"PYDAQ"):
+        assert "bootloader" in widget.context.text()
     assert widget.upload_button.isEnabled() and widget.cancel_button.isEnabled()
 
 

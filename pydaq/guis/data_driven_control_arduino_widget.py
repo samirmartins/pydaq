@@ -15,7 +15,7 @@ from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_data_driven_control_Arduino_widget import Ui_Arduino_Data_Driven_Control
 from ..guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 from ..data_driven_control import DataDrivenControl
-from .gui_helpers import list_serial_ports, port_label
+from .gui_helpers import ARDUINO_ANALOG_INPUTS, list_serial_ports, port_label
 
 
 def load_vector_file(path, field_name):
@@ -40,7 +40,85 @@ def load_vector_file(path, field_name):
     return data
 
 from .ddc_matrix_inputs import install_matrix_inputs
-from .gui_helpers import ARDUINO_PWM_PINS, locate_directory, show_error
+from .gui_helpers import ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, locate_directory, show_error
+
+def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_M, period, l,
+                            numerator, denominator, setpoint, unit):
+    """Run NCbT on recorded u and y (closed loop when r is given) and describe the estimate."""
+    # u and y are required
+    if not u_path or not y_path:
+        raise ValueError("Missing u or y data files. Both are required for NCbT.")
+
+    # Report which file failed to load
+    try:
+        u = load_vector_file(u_path, "u")
+    except Exception as e:
+        raise ValueError(f"Failed to load u file '{u_path}': {e}")
+
+    try:
+        y = load_vector_file(y_path, "y")
+    except Exception as e:
+        raise ValueError(f"Failed to load y file '{y_path}': {e}")
+
+    # t is optional
+    if t_path:
+        try:
+            t = load_vector_file(t_path, "t")
+        except Exception as e:
+            raise ValueError(f"Failed to load t file '{t_path}': {e}")
+    else:
+        t = None
+
+    # Controller without rho; NCbT estimates it below
+    ddc = DataDrivenControl(
+        rho=None,
+        beta=beta,
+        setpoint=setpoint,
+        numerator=numerator,
+        denominator=denominator,
+        calibration_equation_vu="1*x",
+        calibration_equation_uv="1*x",
+        unit=unit,
+        period=period
+    )
+
+    # Closed loop when r is given
+    if r_path:
+        try:
+            r = load_vector_file(r_path, "r")
+        except Exception as e:
+            raise ValueError(f"Failed to load r file '{r_path}': {e}")
+
+        # Every vector must have the same length
+        if len(u) != len(y) or len(u) != len(r) or (t is not None and len(u) != len(t)):
+            raise ValueError("u, y, r and t (if provided) must have the same length.")
+
+        rho = ddc.tune_ncbt_closed_loop(
+            u=u, y=y, r=r,
+            num_M=num_M, den_M=den_M,
+            Ts=period, t=t, l=l, beta=beta
+        )
+        mode_text = "NCbT mode: Closed-loop"
+        call_text = f"NCbT_closed(u, y, r, num_M, den_M, Ts={period}, l={l})"
+    else:
+        # Open loop: no r
+        if t is not None and len(u) != len(t):
+            raise ValueError("u, y and t must have the same length.")
+
+        rho = ddc.tune_ncbt_open_loop(
+            u=u, y=y,
+            num_M=num_M, den_M=den_M,
+            Ts=period, t=t, l=l, beta=beta
+        )
+        mode_text = "NCbT mode: Open-loop"
+        call_text = f"NCbT_open(u, y, num_M, den_M, Ts={period}, l={l})"
+
+    # Text shown in the rho box
+    rho_display = f"{mode_text}\nUsing: {call_text}\n\nEstimated rho:\n"
+    for i, val in enumerate(rho):
+        rho_display += f"rho[{i}] = {val:.10g}\n"
+    return ddc, rho, rho_display
+
 
 class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control):
     """
@@ -58,6 +136,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
     def __init__(self, *args):
         super(Data_Driven_Control_Arduino_Widget, self).__init__()
         self.setupUi(self)
+        self.signals = GuiSignals()
         install_matrix_inputs(self, [('lineEdit_numerator','vector'),('lineEdit_denominator','vector'),('plainTextEdit_beta','beta'),('lineEdit_num_M','vector'),('lineEdit_den_M','vector')])
 
         # Hide old equation/image preview for now.
@@ -132,7 +211,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self._set_default_ncbt_fields()
 
         # Available channels - Arduino logic
-        self.available_ai_channels = [f"A{i}" for i in range(6)]
+        self.available_ai_channels = list(ARDUINO_ANALOG_INPUTS)
         self.available_ao_channels = list(ARDUINO_PWM_PINS)
 
         # Updating combo boxes for single channel selection
@@ -140,6 +219,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.ao_channel_combo.clear()
         self.ai_channel_combo.addItems(self.available_ai_channels)
         self.ao_channel_combo.addItems(self.available_ao_channels)
+        self.ao_channel_combo.setCurrentText(ARDUINO_DEFAULT_PWM_PIN)
 
     def _set_default_ncbt_fields(self):
         """
@@ -251,81 +331,13 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             r_path = self.lineEdit_r_data_path.text().strip() if hasattr(self, "lineEdit_r_data_path") else ""
             t_path = self.lineEdit_t_data_path.text().strip() if hasattr(self, "lineEdit_t_data_path") else ""
 
-            # Validação obrigatória: u e y
-            if not u_path or not y_path:
-                raise ValueError("Missing u or y data files. Both are required for NCbT.")
-
-            # Carrega os arquivos com tratamento de erro individual
-            try:
-                u = load_vector_file(u_path, "u")
-            except Exception as e:
-                raise ValueError(f"Failed to load u file '{u_path}': {e}")
-
-            try:
-                y = load_vector_file(y_path, "y")
-            except Exception as e:
-                raise ValueError(f"Failed to load y file '{y_path}': {e}")
-
-            # t é opcional
-            if t_path:
-                try:
-                    t = load_vector_file(t_path, "t")
-                except Exception as e:
-                    raise ValueError(f"Failed to load t file '{t_path}': {e}")
-            else:
-                t = None
-
-            # Cria controlador sem rho (será estimado)
-            ddc = DataDrivenControl(
-                rho=None,
-                beta=self.beta,
-                setpoint=self.setpoint,
-                numerator=self.numerator,
-                denominator=self.denominator,
-                calibration_equation_vu=self.equationvu,
-                calibration_equation_uv=self.equationuv,
-                unit=self.unit,
-                period=self.period
-            )
-
-            # Decide modo com base na existência de r
-            if r_path:
-                try:
-                    r = load_vector_file(r_path, "r")
-                except Exception as e:
-                    raise ValueError(f"Failed to load r file '{r_path}': {e}")
-
-                # Valida tamanhos
-                if len(u) != len(y) or len(u) != len(r) or (t is not None and len(u) != len(t)):
-                    raise ValueError("u, y, r and t (if provided) must have the same length.")
-
-                rho = ddc.tune_ncbt_closed_loop(
-                    u=u, y=y, r=r,
-                    num_M=self.num_M, den_M=self.den_M,
-                    Ts=self.period, t=t, l=self.l, beta=self.beta
-                )
-                mode_text = "NCbT mode: Closed-loop"
-                call_text = f"NCbT_closed(u, y, r, num_M, den_M, Ts={self.period}, l={self.l})"
-            else:
-                # Modo open-loop (r não fornecido)
-                if t is not None and len(u) != len(t):
-                    raise ValueError("u, y and t must have the same length.")
-
-                rho = ddc.tune_ncbt_open_loop(
-                    u=u, y=y,
-                    num_M=self.num_M, den_M=self.den_M,
-                    Ts=self.period, t=t, l=self.l, beta=self.beta
-                )
-                mode_text = "NCbT mode: Open-loop"
-                call_text = f"NCbT_open(u, y, num_M, den_M, Ts={self.period}, l={self.l})"
-
+            ddc, rho, rho_display = estimate_rho_from_files(
+                u_path, y_path, r_path, t_path, beta=self.beta, num_M=self.num_M, den_M=self.den_M,
+                period=self.period, l=self.l, numerator=self.numerator, denominator=self.denominator,
+                setpoint=self.setpoint, unit=self.unit)
             self.ddc = ddc
             self.rho = rho
 
-            # Monta texto para exibir
-            rho_display = f"{mode_text}\nUsing: {call_text}\n\nEstimated rho:\n"
-            for i, val in enumerate(rho):
-                rho_display += f"rho[{i}] = {val:.10g}\n"
             self.plainTextEdit_rho.setPlainText(rho_display)
 
             # Opcional: mostrar mensagem de sucesso (pode ser via status bar)
@@ -423,6 +435,9 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             )
             plot_window.send_values.connect(self.update_values)
             plot_window.exec()
+            result = getattr(plot_window, "last_result", None)
+            if result and result.get("ok", True):
+                self.signals.returned.emit({"rho": result.get("rho"), "data": result.get("data")})
         except Exception as e:
             err_msg = f"[PYDAQ] Error starting data-driven control:\n{str(e)}"
             warnings.warn(err_msg)

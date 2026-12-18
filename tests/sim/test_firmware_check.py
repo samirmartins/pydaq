@@ -233,14 +233,14 @@ def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino
 
 
 def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
-    """Firmware must skip D0/D1, validate pin in [2..13], constrain PWM [0..255], and Python must clamp duty (B40, B42)."""
+    """Firmware must skip D0/D1, validate pin in [2..last pin of the board], constrain PWM [0..255], and Python must clamp duty (B40, B42)."""
     from fakes import Plant
     from pydaq.step_response import StepResponse
     from pydaq.get_model import GetModel
 
     sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
     assert "for (int i = 2; i <= 13; i++)" in sketch or "for(int i = 2; i <= 13; i++)" in sketch
-    assert "pin >= 2 && pin <= 13" in sketch
+    assert "pin >= 2 && pin < NUM_DIGITAL_PINS" in sketch
     assert "constrain(val, 0, 255)" in sketch
 
     arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=1)
@@ -366,8 +366,8 @@ def test_firmware_counts_the_samples_it_had_to_skip():
     assert "seq += skipped" in loop
 
 
-def test_firmware_accepts_a_command_for_every_pin():
-    longest = "P:63|" + ",".join(f"{pin}:255" for pin in range(2, 14))
+def test_firmware_accepts_a_command_for_twelve_pins():
+    longest = "P:63,4294967295|" + ",".join(f"{pin}:255" for pin in range(42, 54))
     size = int(re.search(r"CMD_BUF_SIZE = (\d+)", _sketch()).group(1))
     assert len(longest) < size <= 255  # the length is kept in a uint8_t
 
@@ -385,3 +385,11 @@ def test_timing_reply_identifies_the_supported_avr_targets():
     sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text()
     for board in ["UNO", "NANO", "MEGA2560", "MEGA1280", "LEONARDO"]:
         assert f'F(",{board}")' in sketch
+
+
+def test_firmware_reads_any_input_and_drives_any_pin_of_its_board():
+    sketch = _sketch()
+    assert "Serial.print(NUM_ANALOG_INPUTS)" in sketch and "Serial.println(NUM_DIGITAL_PINS)" in sketch
+    assert "cmd[0] == 'A' && cmd[1] == ':'" in sketch
+    assert "analogRead(A0 + analogInputs[ch])" in sketch and "ANALOG_PINS" not in sketch
+    assert "pin >= 2 && pin < NUM_DIGITAL_PINS" in sketch

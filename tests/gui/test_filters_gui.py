@@ -157,7 +157,7 @@ def test_spectrum_frequencies(tab, board, kind):
 
 def test_iir_spectrum_names_the_channel(tab):
     _, _, windows = spectra(tab, "nidaq", "IIR")
-    assert "ai0" in windows[0].plot_widget.panel("orig").titleLabel.text
+    assert any(key.startswith("orig:") and "ai0" in key for key in windows[0].plot_widget._curves)
 
 
 @pytest.mark.parametrize("board", TABS)
@@ -224,14 +224,15 @@ def test_filter_window_fields_follow_the_type(qtbot, cls):
 
 
 @pytest.mark.parametrize(
-    "design, disabled", [("Chebyshev Type I", "rs"), ("Chebyshev Type II", "rp"), ("Elliptic", None)]
+    "design, disabled",
+    [("Chebyshev Type I", ["rs"]), ("Chebyshev Type II", ["rp"]), ("Elliptic", []), ("Butterworth", ["rp", "rs"])],
 )
 def test_unused_ripple_is_disabled(qtbot, design, disabled):
     window = digital_filters_nidaq_widget.Digital_Filters_NIDAQ_Widget()
     qtbot.addWidget(window)
-    window.designbox_iir.setCurrentText("Butterworth")
+    window.designbox_iir.setCurrentText("Elliptic")
     window.designbox_iir.setCurrentText(design)
-    assert [n for n in ("rp", "rs") if not getattr(window, n).isEnabled()] == ([disabled] if disabled else [])
+    assert [n for n in ("rp", "rs") if not getattr(window, n).isEnabled()] == disabled
     for kind, two in (("bandpass", True), ("highpass", False)):
         window.typebox_iir.setCurrentText(kind)
         assert window.fc_widget_2.isVisibleTo(window.fc_widget_2.parentWidget()) is two
@@ -318,3 +319,34 @@ def test_iir_frequency_response_guards_short_data(tab, monkeypatch, tmp_path):
     np.savetxt(tmp_path / "data.dat", [1.0])
     np.savetxt(tmp_path / "data_filtered.dat", [1.0])
     plot_frequency_response(widget)
+
+
+@pytest.mark.parametrize("kind", ["FIR", "IIR"])
+def test_frequency_response_is_one_window_for_all_channels(qtbot, monkeypatch, kind):
+    from types import SimpleNamespace
+    from PySide6 import QtWidgets
+    from scipy.signal import firwin, freqz
+    from pydaq.guis import gui_helpers, realtime_plot
+
+    monkeypatch.setattr(realtime_plot.RealtimePlotWindow, "show_blocking", lambda self: None)
+    t = np.arange(200) * 0.01
+    widget = SimpleNamespace(fr=True, filter=kind, get_selected_channels=lambda: ["A0", "A1"])
+    if kind == "FIR":
+        widget.fir_coeff = firwin(11, 10, fs=100)
+        coeffs = (widget.fir_coeff, 1.0)
+    else:
+        widget.b, widget.a = coeffs = butter(2, 10, fs=100)
+    result = SimpleNamespace(channels=["A0", "A1"], time_var={"A0": t.tolist(), "A1": t.tolist()},
+                             data={"A0": np.sin(2 * np.pi * 5 * t), "A1": np.zeros_like(t)},
+                             data_filtered={"A0": np.sin(2 * np.pi * 5 * t), "A1": np.zeros_like(t)})
+    win = gui_helpers.plot_frequency_response(widget, getdata_obj=result)
+    qtbot.addWidget(win)
+    curves = win.plot_widget._curves
+    assert {"orig:A0", "orig:A1", "filt:A0", "filt:A1", "filter"} <= set(curves)
+    assert all(np.all(np.isfinite(c.getData()[1])) for c in curves.values())  # constant A1 has no NaN
+    f, gain = curves["filter"].getData()
+    np.testing.assert_allclose(gain, abs(freqz(*coeffs, worN=f, fs=100)[1]), atol=1e-12)
+    linear = curves["orig:A0"].getData()[1].copy()
+    {a.text(): a for a in win.findChild(QtWidgets.QToolBar).actions()}["dB"].trigger()
+    db = curves["orig:A0"].getData()[1]
+    assert db.max() == pytest.approx(20 * np.log10(linear.max())) and np.all(np.isfinite(db))

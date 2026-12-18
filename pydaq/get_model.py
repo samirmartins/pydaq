@@ -98,7 +98,8 @@ def plot_combined_results_with_metrics(
     figsize: Tuple[int, int] = (14, 8),
     style: str = "default",
     facecolor: str = "white",
-) -> None:
+    model_panel: dict | None = None,
+):
     """Plot combined results with three stacked subplots and a metrics table."""
 
     if len(y) == 0 or len(yhat) == 0:
@@ -123,6 +124,7 @@ def plot_combined_results_with_metrics(
         title_cross_corr=title_cross_corr,
         xlabel_main=xlabel_main,
         ylabel_main="y, y\u0302" if "$" in ylabel_main else ylabel_main,
+        model_panel=model_panel,
         ylabel_residuals="e\u00b2" if "$" in ylabel_residuals else ylabel_residuals,
         ylabel_cross_corr="x\u2081e" if "$" in ylabel_cross_corr else ylabel_cross_corr,
         data_color=data_color,
@@ -718,7 +720,8 @@ class GetModel(Base):
                 except Exception:
                     continue
 
-        plot_combined_results_with_metrics(
+        equation_texts, html_blocks = self._model_equation(results_data)
+        self.results_window = plot_combined_results_with_metrics(
             y=y_valid,
             yhat=yhat,
             residuals=ee,
@@ -737,8 +740,9 @@ class GetModel(Base):
             linewidth=1.5,
             metrics_namelist=metrics_namelist,
             metrics_vallist=metrics_vallist,
+            model_panel=dict(html_blocks=html_blocks, equation_texts=equation_texts, err_rows=results_data,
+                             warning=self._recording_warning(len(data_x))),
         )
-        self.show_results(results_data)
 
     def get_model_nidaq(self):
         
@@ -807,8 +811,23 @@ class GetModel(Base):
             return
         self._try_identify(self.inp_read, self.out_read)
 
-    def show_results(self, results):
+    def _recording_warning(self, recorded):
+        """Say when the session stopped before every requested sample was recorded."""
+        expected = getattr(self, "cycles", None)
+        # Arduino pairs inputs from the second frame, so one sample less is still complete.
+        if expected and recorded < expected - 1:
+            return f"Recording incomplete: {recorded} of {expected} samples. The model uses only what was recorded."
+        return None
 
+    def show_results(self, results):
+        """Show the identified model on its own."""
+        from pydaq.guis.realtime_plot import show_equation_window
+
+        equation_texts, html_blocks = self._model_equation(results)
+        return show_equation_window(equation_texts=equation_texts, html_blocks=html_blocks)
+
+    def _model_equation(self, results):
+        """Model equation as LaTeX lines and HTML blocks, plus H[z] for a linear input-output model."""
         model = self.acquired_model
 
         r = np.array(results[1:], dtype="U50")
@@ -926,6 +945,4 @@ class GetModel(Base):
                 html_blocks.append(_term_to_html(entry))
 
         self._last_equation_texts = equation_texts
-        from pydaq.guis.realtime_plot import show_equation_window
-
-        return show_equation_window(equation_texts=equation_texts, html_blocks=html_blocks)
+        return equation_texts, html_blocks

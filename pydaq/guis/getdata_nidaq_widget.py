@@ -12,7 +12,7 @@ from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 
 from ..get_data import GetData
 
-from .gui_helpers import GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import with_details, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
 
 class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def __init__(self, *args):
@@ -31,11 +31,11 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             else:
                 chan = []
                 defchan = ""
-        except BaseException:
+        except Exception:
             chan = []
             defchan = ""
 
-        except BaseException:
+        except Exception:
             chan = ""
             defchan = ""
 
@@ -88,6 +88,8 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             
     def openFilterWindow(self):
         self.filterWindow = Digital_Filters_NIDAQ_Widget()
+        if getattr(self, "filter_settings", None):
+            self.filterWindow.load(self.filter_settings)
         self.filterWindow.dataEntered.connect(self.update_values)
         self.filterWindow.show()
             
@@ -141,12 +143,12 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             g.time_var = []
             g.error_path = False
 
-        except BaseException as e :
+        except Exception as e :
             # Standardized GUI Error Window
             if str(e): # Only warn if there is a specific message
                 warnings.warn(str(e))
 
-            show_error("Missing configuration: Please ensure device, channel, and path are properly defined.")
+            show_error(with_details("Missing configuration: Please ensure device, channel, and path are properly defined.", e))
 
             g.error_path = True
             return
@@ -194,7 +196,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                 new_ai_channels = nidaqmx.system.device.Device(dev_name).ai_physical_chans.channel_names
             else:
                 new_ai_channels = []
-        except BaseException:
+        except Exception:
             new_ai_channels = []
 
         self.available_channels = new_ai_channels

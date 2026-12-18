@@ -125,11 +125,11 @@ def test_control_phases(device):
     worker.run()
     assert [results[0]["timing"][phase]["strategy"] for phase in ("collection", "control")] == ["B", "B"]
     data = results[0]["data"]
-    for phase, key, count in [("collection", "tc", 101), ("control", "tt", 21)]:
+    for phase, key, count in [("collection", "collection_time", 101), ("control", "control_time", 21)]:
         assert len(data[key]) == count and np.all(np.diff(data[key]) > 0)
         assert np.all(np.asarray(data[phase + "_write_time"]) <= data[key])
         assert results[0]["timing"][phase]["simulated"]
-    np.testing.assert_array_equal(data["ut"][1:], data["requested_control"][:-1])
+    np.testing.assert_array_equal(data["control_action"][1:], data["requested_control"][:-1])
 
 
 def test_simulated_benchmark_is_labeled(device):

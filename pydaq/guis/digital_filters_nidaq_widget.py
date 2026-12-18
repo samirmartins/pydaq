@@ -114,6 +114,17 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
             'Fc2_iir': self.fc2_line_iir.text(),
         }
         
+    def load(self, settings):
+        """Show the design last applied, so reopening the editor does not reset it."""
+        for name, key in (("order_fir", "numtaps_fir"), ("cutoff_fir", "Cutoff"), ("order_iir", "numtaps_iir"),
+                          ("cutoff_iir", "Cutoff_iir"), ("rp", "rp"), ("rs", "rs"), ("fc1_line", "Fc1"),
+                          ("fc2_line", "Fc2"), ("fc1_line_iir", "Fc1_iir"), ("fc2_line_iir", "Fc2_iir")):
+            getattr(self, name).setText(settings[key])
+        for name, key in (("design_box", "design"), ("type_box", "type"), ("designbox_iir", "design_iir"),
+                          ("typebox_iir", "type_iir"), ("type_filter", "filter")):
+            getattr(self, name).setCurrentText(settings[key])
+        (self.yes_fr if settings["fr"] else self.no_fr).setChecked(True)
+
     def send_data(self):
         self.dataEntered.emit(self.settings())
         self.close()
@@ -153,5 +164,5 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
             
     
     def design_iir(self, text):
-        self.rs.setDisabled(text == 'Chebyshev Type I')
-        self.rp.setDisabled(text == 'Chebyshev Type II')
+        self.rs.setDisabled(text in ('Chebyshev Type I', 'Butterworth'))
+        self.rp.setDisabled(text in ('Chebyshev Type II', 'Butterworth'))

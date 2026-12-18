@@ -27,7 +27,7 @@ Select **Signal Generation** in the left rail, choose **NI-DAQ** in the device f
 
 - **Signal routing**: analog output channels and the minimum and maximum voltage.
 - **Sampling**: sample period.
-- **Signal file**: plot option and the `.dat` file, one value per line, inside the output range.
+- **Signal file**: plot option and the `.dat` file, one value per line, inside the output range. The workbench reads the file as soon as it is selected: the summary shows its samples, columns, duration (samples × sample period) and range, a preview draws the waveform, and Signal Generation stays disabled while the file is missing, unreadable, or has more than one column but not one column per selected output. Values outside the output range also keep it disabled.
 
 Select **Signal Generation** in the footer to start.
 

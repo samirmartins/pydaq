@@ -8,7 +8,7 @@ from ..uis.ui_PyDAQ_step_response_NIDAQ_widget import Ui_NIDAQ_StepResponse_W
 from .error_window_gui import Error_window
 
 from ..step_response import StepResponse
-from .gui_helpers import GuiSignals, locate_directory, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import with_details, GuiSignals, locate_directory, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
 
 
 class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
@@ -24,7 +24,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
             self.available_ao_channels = nidaqmx.system.device.Device(
                 self.device_names[0]
             ).ao_physical_chans.channel_names
-        except BaseException:
+        except Exception:
             self.available_ao_channels = []
 
         # Discover AI channels
@@ -32,7 +32,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
             self.available_ai_channels = nidaqmx.system.device.Device(
                 self.device_names[0]
             ).ai_physical_chans.channel_names
-        except BaseException:
+        except Exception:
             self.available_ai_channels = []
 
         # ----------------------------
@@ -129,7 +129,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
             s.step_response_nidaq()
             self.signals.returned.emit(s)
 
-        except BaseException as e:
+        except Exception as e:
             # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg: 
@@ -141,7 +141,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
             if "Dimension mismatch" in err_msg:
                 error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
             else:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
             
             error_w.exec()
             

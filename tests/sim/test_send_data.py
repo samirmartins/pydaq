@@ -180,3 +180,17 @@ def test_ni_send_reports_only_generated_scans(send, monkeypatch, tmp_path):
     assert obj.time_var["ao0"] == [0., .08]
     assert obj.sent_data_history["ao0"] == [1, 2]
     assert not (tmp_path / "time.dat").exists()
+
+
+def test_arduino_mega_drives_pins_above_d13(send, arduino):
+    arduino.board = "MEGA2560,16,70"
+    send([5, 0], channels=["D44"]).send_data_arduino()
+    assert arduino.sent[-3:] == ["44:255", "44:0", "44:0"]
+
+
+@pytest.mark.parametrize("board,message", [("UNO,6,20", "UNO has D2 to D19"), ("UNO", "Upload the current firmware")])
+def test_arduino_pin_the_board_lacks_is_refused(send, arduino, board, message):
+    arduino.board = board
+    with pytest.warns(UserWarning, match=message):
+        send([5, 0], channels=["D44"]).send_data_arduino()
+    assert not any(c.startswith("44:") for c in arduino.sent)

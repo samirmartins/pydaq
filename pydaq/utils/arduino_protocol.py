@@ -46,9 +46,13 @@ SYNC_HEADER = bytes((SYNC_BYTE_1, SYNC_BYTE_2))
 
 ADC_MAX = 1023.0
 ADC_VREF = 5.0
-MAX_ANALOG_CHANNELS = 6
+MAX_ANALOG_CHANNELS = 6  # channels in one frame
+MAX_ANALOG_INPUT = 15  # A15, the last input of the Mega
 MIN_DIGITAL_PIN = 2
-MAX_DIGITAL_PIN = 13
+MAX_DIGITAL_PIN = 53  # D53, the last header pin of the Mega
+MAX_PINS_PER_COMMAND = 12  # what fits in the command buffer of the firmware
+LEGACY_ANALOG_INPUTS = 6  # firmware that does not report its board reads only A0 to A5
+LEGACY_DIGITAL_PINS = 14  # and drives only D2 to D13
 ADC_READ_US = 56  # one analogRead with the firmware's ADC prescaler of 64
 STREAM_MARGIN = 1.5  # spare time for the board's loop and the commands it receives
 
@@ -63,9 +67,9 @@ def _parse_analog_channel(ch: int | str) -> int:
         idx = ch
     else:
         raise ValueError(f"[PYDAQ] Invalid analog channel: {ch!r}")
-    if not (0 <= idx < MAX_ANALOG_CHANNELS):
+    if not (0 <= idx <= MAX_ANALOG_INPUT):
         raise ValueError(
-            f"[PYDAQ] Analog channel out of range (0..{MAX_ANALOG_CHANNELS - 1}): {ch!r}"
+            f"[PYDAQ] Analog channel out of range (A0..A{MAX_ANALOG_INPUT}): {ch!r}"
         )
     return idx
 
@@ -82,19 +86,38 @@ def _parse_digital_pin(pin: int | str) -> int:
         raise ValueError(f"[PYDAQ] Invalid digital pin: {pin!r}")
     if not (MIN_DIGITAL_PIN <= idx <= MAX_DIGITAL_PIN):
         raise ValueError(
-            f"[PYDAQ] Digital pin {idx} is invalid or reserved (allowed: D2..D13; D0/D1 are UART)."
+            f"[PYDAQ] Digital pin {idx} is invalid or reserved (allowed: D2..D{MAX_DIGITAL_PIN}; D0/D1 are UART)."
         )
     return idx
 
 
-def channels_to_mask(channels: Sequence[int | str]) -> int:
-    """Convert analog channel indices/names (e.g. [0, 2] or ['A0', 'A2']) into a 6-bit mask."""
-    if not channels:
+def _analog_inputs(channels: Sequence[int | str]) -> tuple[int, ...]:
+    inputs = tuple(sorted({_parse_analog_channel(ch) for ch in channels}))
+    if not inputs:
         raise ValueError("[PYDAQ] At least one analog channel must be specified.")
-    mask = 0
-    for ch in channels:
-        mask |= 1 << _parse_analog_channel(ch)
-    return mask
+    if len(inputs) > MAX_ANALOG_CHANNELS:
+        raise ValueError(f"[PYDAQ] Arduino reads at most {MAX_ANALOG_CHANNELS} analog inputs at once.")
+    return inputs
+
+
+def channels_to_mask(channels: Sequence[int | str]) -> int:
+    """Convert analog channel indices/names (e.g. [0, 2] or ['A0', 'A2']) into a 6-bit mask.
+
+    Up to A5 each bit is its input. With an input above A5 the board reads the inputs,
+    in ascending order, into the first channels (see ``encode_analog_map``).
+    """
+    inputs = _analog_inputs(channels)
+    if inputs[-1] < MAX_ANALOG_CHANNELS:
+        return sum(1 << i for i in inputs)
+    return (1 << len(inputs)) - 1
+
+
+def encode_analog_map(channels: Sequence[int | str]) -> bytes | None:
+    """Encode ``A:<input>,...\n``, which tells the board what each channel reads, if needed."""
+    inputs = _analog_inputs(channels)
+    if inputs[-1] < MAX_ANALOG_CHANNELS:
+        return None
+    return ("A:" + ",".join(map(str, inputs)) + "\n").encode("ascii")
 
 
 def mask_to_channels(mask: int) -> tuple[int, ...]:
@@ -159,6 +182,8 @@ def _format_pin_pairs(
         pin = _parse_digital_pin(raw_pin)
         val = max(0, min(255, int(round(raw_val))))
         parts.append(f"{pin}:{val}")
+    if len(parts) > MAX_PINS_PER_COMMAND:
+        raise ValueError(f"[PYDAQ] Arduino drives at most {MAX_PINS_PER_COMMAND} pins in one command.")
     return ",".join(parts)
 
 
@@ -407,7 +432,7 @@ class MeasurementParser:
         self.session = session
         self.channels = tuple(map(_parse_analog_channel, channels))
         self.mask = channels_to_mask(self.channels)
-        self.order = mask_to_channels(self.mask)
+        self.order = _analog_inputs(self.channels)
         self.size = measurement_size(len(self.order))
         self.layout = struct.Struct(f"<BHIIIBI{2 * len(self.order) - 1}H")
         self.scale = vref / adc_max
@@ -487,14 +512,40 @@ class MeasurementParser:
         return frames
 
 
-def negotiate_timing(ser, channels, **scale):
-    """After the legacy presence check, require an echoed fresh session nonce."""
+def negotiate_timing(ser, channels, pins=(), **scale):
+    """After the legacy presence check, require an echoed fresh session nonce.
+
+    The current firmware also reports how many analog inputs and digital pins its board
+    has. Inputs and pins beyond them, or beyond A5 and D13 on older firmware, are refused
+    before the session starts, so nothing reads or drives the wrong pin.
+    """
     import secrets
     session = secrets.randbits(32)
     ser.write(f"T:{session}\n".encode())
     reply = ser.readline().strip().split(b",")
-    if len(reply) != 3 or reply[:2] != [b"PYDAQ3", str(session).encode()]:
+    if len(reply) not in (3, 5) or reply[:2] != [b"PYDAQ3", str(session).encode()]:
         raise RuntimeError("PYDAQ3 required for measured time. Upload firmware in Tools > Hardware Setup.")
     parser = MeasurementParser(session, channels, **scale)
     parser.board = reply[2].decode("ascii")
+    parser.analog_inputs, parser.digital_pins = (int(reply[3]), int(reply[4])) if len(reply) == 5 else (None, None)
+    _check_board(parser, [_parse_digital_pin(p) for p in pins])
+    command = encode_analog_map(parser.channels)
+    if command:
+        ser.write(command)
     return parser
+
+
+def _check_board(parser, pins):
+    inputs, digital = parser.analog_inputs, parser.digital_pins
+    if inputs is None:
+        if parser.order[-1] >= LEGACY_ANALOG_INPUTS or any(p >= LEGACY_DIGITAL_PINS for p in pins):
+            raise ValueError("[PYDAQ] Upload the current firmware in Tools > Hardware Setup "
+                             "to use inputs above A5 or pins above D13.")
+        return
+    if parser.order[-1] >= inputs:
+        raise ValueError(f"[PYDAQ] {parser.board} has A0 to A{inputs - 1}; "
+                         f"A{parser.order[-1]} is not available.")
+    missing = [p for p in pins if p >= digital]
+    if missing:
+        raise ValueError(f"[PYDAQ] {parser.board} has D2 to D{digital - 1}; "
+                         f"D{missing[0]} is not available.")

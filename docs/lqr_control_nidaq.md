@@ -43,7 +43,7 @@ Select **LQR Control** in the left rail, choose **NI-DAQ** in the device family 
 ![LQR Control NI-DAQ — interface preview](img/lqr_control_nidaq_gui.png)
 
 - **Operating mode**: hardware or **Simulation**, plus the input and output channels and terminal configuration.
-- **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq).
+- **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq). The editor keeps **Apply matrices** disabled while Q is not symmetric positive semidefinite, R is not positive definite, or no LQR gain exists for (A, B). While the matrices are valid, its side panel shows the gain K the session will use and the closed-loop poles of A − BK with their magnitudes, so you can check stability before applying. With the reference on, **Edit reference…** reopens its values. On hardware, select as many analog inputs as states and as many outputs as inputs of the matrices; until then the start button stays disabled.
 - **Plot and recording**: plots and the folder for saved data.
 
 The footer button reads **Start hardware** or **Start simulation**.

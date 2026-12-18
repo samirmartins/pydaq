@@ -10,7 +10,7 @@ from ..uis.ui_PyDAQ_send_data_NIDAQ_widget import Ui_NIDAQ_SendData_W
 from .error_window_gui import Error_window
 
 from ..send_data import SendData
-from .gui_helpers import GuiSignals, locate_dat_file, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .gui_helpers import with_details, GuiSignals, locate_dat_file, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
 
 
 class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
@@ -25,7 +25,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             self.available_channels = nidaqmx.system.device.Device(
                 self.device_names[0]
             ).ao_physical_chans.channel_names
-        except BaseException:
+        except Exception:
             self.available_channels = []
 
         # Setting the starting values 
@@ -99,7 +99,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
                 s.plot_mode = 'no'
             s.error_path = False
 
-        except BaseException as e:
+        except Exception as e:
             err_msg = str(e)
             if err_msg: 
                 warnings.warn(err_msg)
@@ -110,7 +110,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             if "Dimension mismatch" in err_msg:
                 error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
             else:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure device, channel, and data path are properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channel, and data path are properly defined.", e))
 
             error_w.exec()
 
@@ -142,7 +142,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
                 new_ao_channels = nidaqmx.system.device.Device(dev_name).ao_physical_chans.channel_names
             else:
                 new_ao_channels = []
-        except BaseException:
+        except Exception:
             new_ao_channels = []
 
         self.available_channels = new_ao_channels

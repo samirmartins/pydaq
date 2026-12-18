@@ -69,6 +69,12 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
         self.step_nidaq_placeholder.signals.returned.connect(self.fetch_object)
         self.lqr_arduino_placeholder.signals.returned.connect(self.fetch_object)
         self.lqr_nidaq_placeholder.signals.returned.connect(self.fetch_object)
+        self.getm_arduino_placeholder.signals.returned.connect(self.fetch_object)
+        self.getm_nidaq_placeholder.signals.returned.connect(self.fetch_object)
+        self.widget_3.signals.returned.connect(self.fetch_object)
+        self.widget_4.signals.returned.connect(self.fetch_object)
+        self.data_driven_arduino_placeholder.signals.returned.connect(self.fetch_object)
+        self.data_driven_nidaq_placeholder.signals.returned.connect(self.fetch_object)
 
         self.nidaq_warning_shown = False
         self.workbench = Workbench(self)

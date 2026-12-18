@@ -4,14 +4,18 @@ import numpy as np
 import serial.tools.list_ports
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QFileDialog, QLineEdit, QMenu
+from PySide6.QtWidgets import QFileDialog, QLineEdit, QMenu, QToolBar
 from scipy import signal
 
 from .error_window_gui import Error_window
 from .realtime_plot import RealtimePlotWindow
 
 # Arduino Uno pins with hardware PWM, the only ones that give a continuous control effort.
-ARDUINO_PWM_PINS = ["D3", "D5", "D6", "D9", "D10", "D11"]
+# Pins of every supported board (Uno, Nano, Mega and Leonardo). The user picks the ones of their board.
+ARDUINO_ANALOG_INPUTS = [f"A{i}" for i in range(16)]
+ARDUINO_DIGITAL_PINS = [f"D{i}" for i in range(2, 54)]
+ARDUINO_PWM_PINS = [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]
+ARDUINO_DEFAULT_PWM_PIN = "D3"  # PWM on every supported board
 
 
 class GuiSignals(QObject):
@@ -152,7 +156,7 @@ def reload_nidaq_devices(widget):
 
 
 def setup_channel_selector(
-    parent, combo, channels, show_menu_cb, update_text_cb, menu_attr, actions_attr
+    parent, combo, channels, show_menu_cb, update_text_cb, menu_attr, actions_attr, default=None
 ):
     """Configure a combo box with a checkable multi-channel dropdown menu."""
     combo.setEditable(True)
@@ -178,7 +182,8 @@ def setup_channel_selector(
     combo.showPopup = show_menu_cb
 
     if actions:
-        actions[0].setChecked(True)
+        first = [a for a in actions if a.text() == default] or actions
+        first[0].setChecked(True)
     else:
         combo.lineEdit().clear()
 
@@ -200,6 +205,7 @@ def update_channel_selector_text(combo, actions, selected):
 def apply_filter_config(widget, data):
     """Store digital filter parameters emitted by the filter configuration dialog."""
     widget.filter = data["filter"]
+    widget.filter_settings = dict(data)
 
     # The legacy signal key carries the order entered in the editor.
     widget.orderfir = int(data["numtaps_fir"])
@@ -299,64 +305,118 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
         return
     fs = 1 / ts
 
-    if is_fir:
-        signal.freqz(widget.fir_coeff, 1.0, worN=None, fs=fs)
-    else:
-        signal.freqz(widget.b, widget.a, worN=None, fs=fs)
-
-    dt = 1 / fs
+    b, a = (widget.fir_coeff, 1.0) if is_fir else (widget.b, widget.a)
+    response_f, response = signal.freqz(b, a, worN=512, fs=fs)
     channels_selected = widget.get_selected_channels() if (is_fir or use_selected_channels_for_iir) else None
 
-    windows = []
+    def spectrum(column):
+        magnitude = np.abs(np.fft.rfft(column))[: len(column) // 2]
+        if is_fir:
+            # Percent of the peak; a constant zero signal has no peak to divide by
+            peak = magnitude.max()
+            magnitude = magnitude / peak * 100 if peak > 0 else magnitude
+        return magnitude
+
+    freqs = np.fft.rfftfreq(y2.shape[0], 1 / fs)[: y2.shape[0] // 2]
+    win = RealtimePlotWindow(title="PYDAQ - Frequency Response", size=(900, 780))
+    unit = "Magnitude (%)" if is_fir else "Magnitude"
+    win.plot_widget.add_panel("orig", ylabel=unit, title="Original signal")
+    win.plot_widget.add_panel("filt", ylabel=unit, title="Filtered signal", link_x_to="orig")
+    win.plot_widget.add_panel("filter", ylabel="Gain", xlabel="Frequency (Hz)", title="Filter response",
+                              link_x_to="orig")
+    linear = {"filter": (response_f, np.abs(response))}
     for i in range(num_channels):
         if channels_selected is not None:
             ch_name = channels_selected[i] if i < len(channels_selected) else f"CH {i}"
         else:
             ch_name = widget.channels[i] if hasattr(widget, "channels") and i < len(widget.channels) else f"CH {i}"
+        linear[f"orig:{ch_name}"] = (freqs, spectrum(y2[:, i]))
+        linear[f"filt:{ch_name}"] = (freqs, spectrum(y[:, i]))
+        win.plot_widget.add_curve("orig", f"orig:{ch_name}", label=ch_name)
+        win.plot_widget.add_curve("filt", f"filt:{ch_name}", label=ch_name)
+    win.plot_widget.add_curve("filter", "filter", label="|H(f)|")
 
-        orig_col = y2[:, i]
-        filt_col = y[:, i]
+    def draw(decibels):
+        for curve_id, (f, magnitude) in linear.items():
+            # Floor at 1e-12 so silent bins stay finite in dB
+            values = 20 * np.log10(np.maximum(magnitude, 1e-12)) if decibels else magnitude
+            win.plot_widget.update_curve(curve_id, f, values)
+        for name in ("orig", "filt"):
+            win.plot_widget.set_panel_ylabel(name, "Magnitude (dB)" if decibels else unit)
+        win.plot_widget.set_panel_ylabel("filter", "Gain (dB)" if decibels else "Gain")
 
-        fft_data = np.fft.fft(orig_col)
-        freqs = np.fft.fftfreq(len(orig_col), dt)
-        fft_data_filtered = np.fft.fft(filt_col)
+    bar = win.findChild(QToolBar)
+    decibels = bar.addAction("dB")
+    bar.insertAction(next(a for a in bar.actions() if a.text() == "Save PNG…"), decibels)
+    decibels.setCheckable(True)
+    decibels.toggled.connect(draw)
+    draw(False)
+    win.show_blocking()
+    return win
 
-        positive_freqs = freqs[: len(freqs) // 2]
-        fft_data_magnitude = np.abs(fft_data[: len(freqs) // 2])
-        fft_data_filtered_magnitude = np.abs(fft_data_filtered[: len(freqs) // 2])
 
-        if is_fir:
-            orig_plot = (fft_data_magnitude / np.max(fft_data_magnitude)) * 100
-            filt_plot = (fft_data_filtered_magnitude / np.max(fft_data_filtered_magnitude)) * 100
-        else:
-            orig_plot = fft_data_magnitude
-            filt_plot = fft_data_filtered_magnitude
+def with_details(message, error):
+    """Append the actual error to a generic configuration message."""
+    detail = str(error).replace("[PYDAQ] ", "").strip()
+    return f"{message}\n\nDetails: {detail}" if detail else message
 
-        win = RealtimePlotWindow(title=f"PYDAQ - Frequency Response ({ch_name})", size=(820, 600))
-        win.plot_widget.add_panel(
-            "orig",
-            ylabel="Magnitude",
-            xlabel="Frequency (Hz)",
-            title=f"Original Signal in Frequency - {ch_name}",
-        )
-        win.plot_widget.add_panel(
-            "filt",
-            ylabel="Magnitude",
-            xlabel="Frequency (Hz)",
-            title=f"Filtered Signal in Frequency - {ch_name}",
-            link_x_to="orig",
-        )
-        win.plot_widget.add_curve("orig", "orig", label=f"FFT Original ({ch_name})", color="#E71D36")
-        win.plot_widget.update_curve("orig", positive_freqs, orig_plot)
-        win.plot_widget.add_curve("filt", "filt", label=f"FFT Filtered ({ch_name})", color="#E71D36")
-        win.plot_widget.update_curve("filt", positive_freqs, filt_plot)
-        windows.append(win)
 
-    for win in windows[:-1]:
-        win.show()
-        win.process_events()
-    if windows:
-        windows[-1].show_blocking()
+def add_prbs_levels(config, low, high):
+    """Add the PRBS low and high output levels to the excitation dialog; each stays on its side of the other."""
+    from PySide6.QtWidgets import QDoubleSpinBox, QLabel
+    grid = config.ui.prbs_tb_var_in.parentWidget().layout()
+    row = grid.rowCount()
+    for offset, (name, text, value) in enumerate((("low_in", "Low level (V)", low), ("high_in", "High level (V)", high))):
+        spin = QDoubleSpinBox(config.ui.prbs_tb_var_in.parentWidget(), decimals=3, singleStep=0.1, suffix=" V")
+        spin.setRange(-10, 10)
+        spin.setValue(value)
+        spin.setAccessibleName(text)
+        setattr(config, name, spin)
+        grid.addWidget(QLabel(text), row + 2 * offset, 0)
+        grid.addWidget(spin, row + 2 * offset + 1, 0)
+    config.low_in.setMaximum(high - 0.001)
+    config.high_in.setMinimum(low + 0.001)
+    config.low_in.valueChanged.connect(lambda v: config.high_in.setMinimum(v + 0.001))
+    config.high_in.valueChanged.connect(lambda v: config.low_in.setMaximum(v - 0.001))
+
+
+def add_prbs_preview(config, period, duration):
+    """Plot the excitation the session will apply and how many sequence periods it holds."""
+    import warnings
+    from PySide6.QtWidgets import QVBoxLayout
+    from pydaq.utils.signals import Signal
+    from pydaq.utils.timing import sample_count
+    from .realtime_plot import RealtimePlotWidget
+
+    panel = QVBoxLayout()
+    config.layout().removeWidget(config.context)
+    config.context.setFixedWidth(350)
+    panel.addWidget(config.context, 1)
+    config.preview = RealtimePlotWidget(parent=config)
+    config.preview.add_panel("prbs", ylabel="Output (V)", xlabel="Time (s)")
+    config.preview.add_curve("prbs", "prbs", label="PRBS")
+    config.preview.setFixedSize(350, 260)
+    panel.addWidget(config.preview)
+    config.layout().addLayout(panel, 1, 1)
+    count = sample_count(duration, period)
+
+    def draw():
+        low, high = (config.low_in.value(), config.high_in.value()) if hasattr(config, "low_in") else (0, 5)
+        seed = config.ui.prbs_seed_in.text().strip()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # The dialog only offers available lengths
+            signal = Signal(config.ui.prbs_bits_in.value(), int(seed) if seed else None, config.ui.prbs_tb_var_in.value())
+        config.preview.curve("prbs").setData(np.arange(count) * period, signal.prbs_final(count, high, low),
+                                             stepMode="right")
+        length = len(signal.sinal_prbs)
+        config.context.setText(f"PRBS\n\nSequence of {length} samples ({length * period:g} s).\n\n"
+                               f"The session holds {count / length:.2g} periods of it.")
+
+    for field in (config.ui.prbs_bits_in, config.ui.prbs_tb_var_in, *(
+            [config.low_in, config.high_in] if hasattr(config, "low_in") else [])):
+        field.valueChanged.connect(draw)
+    config.ui.prbs_seed_in.textChanged.connect(draw)
+    draw()
 
 
 def open_prbs_config_dialog(widget, dialog_cls):
@@ -368,9 +428,14 @@ def open_prbs_config_dialog(widget, dialog_cls):
         config.ui.prbs_seed_in.setText(str(widget.signal_seed))
         config.ui.prbs_tb_var_in.setValue(widget.signal_var_tb)
         config.ui.prbs_seed_in.setCursorPosition(len(str(widget.signal_seed)))
+        if hasattr(widget, "prbs_low"):
+            add_prbs_levels(config, widget.prbs_low, widget.prbs_high)
+        add_prbs_preview(config, widget.Ts_in.value(), widget.sesh_dur_in.value())
 
         if config.exec() == 0:
             return
+        if hasattr(widget, "prbs_low"):
+            widget.prbs_low, widget.prbs_high = config.low_in.value(), config.high_in.value()
 
         widget.signal_bits = config.ui.prbs_bits_in.value()
         seed_text = config.ui.prbs_seed_in.text().strip()
@@ -441,7 +506,7 @@ def refresh_nidaq_dual_channels(widget, nidaq_available, nidaqmx_module):
         else:
             new_ao = []
             new_ai = []
-    except BaseException:
+    except Exception:
         new_ao = []
         new_ai = []
 

@@ -46,7 +46,9 @@ Select **System Identification** in the left rail, choose **Arduino** in the dev
 A pseudorandom binary sequence (PRBS) is a deterministic signal that alternates between two values and exhibits characteristics similar to white noise. The PRBS signal is inherently periodic, with a maximum period length of 2ⁿ–1, where n represents the order of the PRBS.
 For more information: [Nonlinear System Identification: Theory and Practice with SysIdentPy](https://sysidentpy.org/book/0%20-%20Preface/).
 
-**Configure signal** sets the PRBS bits, seed and `Tb_var`.
+**Configure signal** sets the PRBS bits, seed and `Tb_var`. Its side panel plots the sequence over the session and says how many periods of it the session holds.
+
+The start button stays disabled while the samples saved for training or for validation would not exceed the largest lag of the model; the status line says how many each would have.
 
 ### Advanced Settings
 The library used for obtaining mathematical models is [SysIdentPy](https://sysidentpy.org). It is a Python module for System Identification using NARMAX models, built on top of NumPy and distributed under the 3-Clause BSD license. **Advanced settings** sets its model order, estimator and validation split. Read more about this in the [SysIdentPy documentation](https://sysidentpy.org/).
@@ -126,6 +128,8 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 ## Expected results
 
 The experiment collects input/output data and reports a candidate model and validation metrics. Inspect the predicted response and validation residuals before drawing conclusions.
+
+One results window holds the free-run validation, the residual analysis, the model equation with H[z] when the model is linear, the regressors with their parameters and ERR, and the validation metrics. A warning on top says when the recording stopped early and the model used only part of the session. **Copy LaTeX** copies the equation, and **Export report…** saves the equation and both tables as a Markdown file.
 
 The fit uses confirmed command and output pairs. The start threshold applies to the measured output times. A gap or late command leaves the recording available for inspection and skips the fit.
 
