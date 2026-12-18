@@ -375,22 +375,40 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
             control.setEnabled(not busy)
 
     def check_firmware(self):
-        if not self.check_button.isEnabled():
-            return
+        if self.check_button.isEnabled():
+            self._start_check()
+
+    def _start_check(self, *, after_upload=False):
         self._set_busy(True)
-        self._phase("Checking firmware…")
-        self.worker = FirmwareCheckWorker(self.device_combo.currentData())
-        self.worker.finished.connect(self._check_finished)
-        self.worker.start()
+        self._phase("Upload complete. Checking firmware…" if after_upload else "Checking firmware…")
+        self._after_upload = after_upload
+        self._checker = FirmwareCheckWorker(self.device_combo.currentData())
+        self._checker.finished.connect(self._check_finished)
+        self._checker.start()
 
     def _check_finished(self):
         self._set_busy(False)
-        if self.worker.board == "NANO":
-            self._show_models(NANO)
-        elif self.worker.board in BOARDS:
-            self._show_models((self.worker.board,))
-        self._phase(self.worker.message)
-        self.firmware_checked.emit(self.worker.port, self.worker.ready)
+        check = self._checker
+        models = NANO if check.board == "NANO" else (check.board,) if check.board in BOARDS else ()
+        if not self._after_upload:
+            if models:
+                self._show_models(models)
+            self._phase(check.message)
+            self.firmware_checked.emit(check.port, check.ready)
+            return
+
+        target = self.board_combo.currentData()
+        verified = check.ready and any(BOARDS[key][1] == target for key in models)
+        self.firmware_checked.emit(check.port, verified)
+        if verified:
+            message = "Firmware successfully uploaded and verified."
+            self._phase(message)
+            QMessageBox.information(self, "Success", message)
+        else:
+            reason = f"The board reported {check.board} instead of the selected model." if check.ready else check.message
+            message = f"Upload complete. {reason}\n\nSelect Check firmware to try again."
+            self._phase(message)
+            QMessageBox.warning(self, "Firmware not verified", message)
 
     def start_upload(self):
         """Initializes the background upload process."""
@@ -443,22 +461,20 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
     def upload_finished(self, success, message):
         """Finalizes the UI state based on success or failure."""
         self.smooth_timer.stop()
-        self._set_busy(False)
-        self._phase("Upload complete. Select Check firmware to verify the board."
-                    if success else "Upload failed. Check the board and port before retrying.")
-
         if success:
             self.progressBar.setValue(100)
             self.upload_button.setText("Finished")
-            QMessageBox.information(self, "Success", message)
+            self._start_check(after_upload=True)
         else:
+            self._set_busy(False)
+            self._phase("Upload failed. Check the board and port before retrying.")
             self.progressBar.setValue(0)
             self.upload_button.setText("Retry")
             QMessageBox.critical(self, "Error", message)
 
     def closeEvent(self, event):
-        worker = getattr(self, "worker", None)
-        if worker is not None and worker.isRunning():
+        workers = (getattr(self, "worker", None), getattr(self, "_checker", None))
+        if any(worker is not None and worker.isRunning() for worker in workers):
             event.ignore()
             return
         self.smooth_timer.stop()

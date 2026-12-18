@@ -831,6 +831,21 @@ def test_summary_opens_setup_on_exact_port_and_expires_verification(desk, qtbot,
     assert "Check firmware" in desk.board_setup.text()
 
 
+@pytest.mark.parametrize("target, responding", [("Arduino Uno", True), ("Arduino Mega 2560", True), ("Arduino Uno", False)])
+def test_successful_upload_verifies_the_active_port_automatically(desk, qtbot, arduino, target, responding):
+    desk.setup()
+    editor = desk.window.firmware_upload
+    qtbot.addWidget(editor)
+    editor.board_combo.setCurrentText(target)
+    arduino.legacy_firmware = not responding
+    ready = responding and target == "Arduino Uno"
+    with qtbot.waitSignal(editor.firmware_checked, timeout=2000) as signal:
+        editor.upload_finished(True, "Firmware successfully uploaded!")
+    assert signal.args == [desk.form.device_combo.currentData(), ready]
+    assert ("Verified" in desk.board_setup.text()) == ready
+    assert editor.check_button.isEnabled() and not arduino.is_open
+
+
 def test_missing_session_port_requires_explicit_choice(desk, qtbot, monkeypatch):
     replacements = [SimpleNamespace(device=name, description="Uno") for name in ("COM9", "COM10")]
     monkeypatch.setattr(helpers, "list_serial_ports", lambda: replacements)

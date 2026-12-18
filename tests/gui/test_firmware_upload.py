@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from pydaq.guis.firmware_arduino_widget import FirmwareUploadWidget
 
-pytestmark = pytest.mark.usefixtures("native_cli", "bundled_files")
+pytestmark = pytest.mark.usefixtures("native_cli", "bundled_files", "arduino")
 
 
 @pytest.fixture
@@ -34,6 +34,7 @@ def upload(widget, qtbot):
 
 
 def test_successful_upload_with_the_chosen_board(widget, qtbot, monkeypatch, errors):
+    monkeypatch.setattr("pydaq.utils.arduino_protocol.negotiate_timing", lambda *_: SimpleNamespace(board="MEGA2560"))
     calls = fake_cli(monkeypatch)
     widget.board_combo.setCurrentText("Arduino Mega 2560")
     upload(widget, qtbot)
@@ -66,6 +67,8 @@ def test_usb_model_tracks_selected_port_and_refresh(widget, monkeypatch):
     (None, None, None),
 ])
 def test_generic_usb_requires_unique_signature_or_user_choice(widget, qtbot, monkeypatch, chip, baud, target):
+    board = {"atmega2560": "MEGA2560", "atmega1280": "MEGA1280"}.get(chip, "NANO")
+    monkeypatch.setattr("pydaq.utils.arduino_protocol.negotiate_timing", lambda *_: SimpleNamespace(board=board))
     calls = []
 
     def run(command, **kwargs):
@@ -234,7 +237,8 @@ def test_busy_port_does_not_suggest_missing_firmware(widget, qtbot, monkeypatch)
     assert widget.check_button.isEnabled()
 
 
-def test_firmware_guidance_tracks_target_and_progress(widget, qtbot, monkeypatch, errors):
+def test_firmware_guidance_tracks_target_and_progress(widget, qtbot, monkeypatch, errors, arduino):
+    arduino.legacy_firmware = True
     assert widget.reload_devices.text() == "Refresh"
     assert "replaces" in widget.label_2.text()
     assert "reset" in widget.label_2.text()
@@ -242,6 +246,7 @@ def test_firmware_guidance_tracks_target_and_progress(widget, qtbot, monkeypatch
     widget.board_combo.setCurrentText("Arduino Uno")
     upload(widget, qtbot)
     assert "Check firmware" in widget.context.text()
+    assert "not detected" in errors[-1]
     widget.board_combo.setCurrentIndex(1)
     assert widget.progressBar.value() == 0
     assert widget.upload_button.text() == "Upload firmware"
