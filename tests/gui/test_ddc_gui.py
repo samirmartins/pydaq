@@ -715,3 +715,18 @@ def test_negotiation_is_outside_collection_schedule(dialog, arduino, clock, monk
     monkeypatch.setattr(worker, "_wait", lambda target: setattr(clock, "now", max(clock.now, target)))
     worker._collect()
     assert starts[1] - starts[0] == pytest.approx(worker.cfg["Ts"])
+
+
+def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_path):
+    import json
+
+    window = ni_dialog(False)
+    result = finish_nidaq(window, qtbot)
+    window.save_data(tmp_path)
+    data = result["data"]
+    assert data["ut"][0] == 0
+    np.testing.assert_allclose(data["ut"][1:], data["requested_control"][:-1])
+    assert np.all(np.array(data["control_write_time"]) <= data["tt"])
+    assert np.all(np.array(data["collection_write_time"]) <= data["tc"])
+    meta = json.loads((tmp_path / "timing.json").read_text())
+    assert meta["control"]["samples"] == len(data["tt"])

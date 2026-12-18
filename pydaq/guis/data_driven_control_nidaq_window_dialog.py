@@ -1,5 +1,7 @@
 import ast,time,threading,traceback
+import json
 import numpy as np
+from pydaq.utils.nidaq_timing import NITiming
 from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QSpinBox, QDoubleSpinBox, QAbstractSpinBox
 from scipy import signal as ss
@@ -28,6 +30,28 @@ class Worker(QObject):
  def data(self):
   tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()
   return {'tc':tc,'uc':prbs['u'],'yc':prbs['y'],'tt':tt,'rr':ctl['r'],'yt':ctl['y'],'ut':ctl['u']}
+ def result(self,rho):
+  data=self.data()
+  data.update(collection_write_time=self.collection_writes,control_write_time=self.control_writes,
+              requested_control=self.requested)
+  reports={}
+  for phase,key in (("collection","tc"),("control","tt")):
+   if phase in self.clocks:
+    clock,expected=self.clocks[phase]
+    reports[phase]=clock.summary(data[key],expected)
+   elif self.c['simulate']:
+    reports[phase]=dict(source="simulation",unit="s",samples=len(data[key]))
+  return dict(rho=rho,data=data,timing=reports)
+
+ def start_phase(self,io,phase,expected):
+  if io is None:
+   return
+  clock=NITiming(self.c['ai'].split('/')[0],self.c['Ts'],[self.c['ai']])
+  clock.output_source="host write completion"
+  self.clocks[phase]=(clock,expected)
+  self.phase_clock=clock
+  io.origin=time.perf_counter()
+
  def sim(self):
   # Plant coefficients are discrete-time q^-1 vectors, matching the GUI.
   b=np.asarray(self.c['pn'],dtype=float).reshape(-1);a=np.asarray(self.c['pd'],dtype=float).reshape(-1)
@@ -43,21 +67,32 @@ class Worker(QObject):
   return value
  def wait(self,t):
   if t > time.perf_counter():precise_sleep_until(t, stop_event=self.stop)
-  else:self.over+=1
+  else:
+   self.over+=1
+   if self.phase_clock is not None:self.phase_clock.host_overruns+=1
  @Slot()
  def run(self):
-  ao=ai=None;rho=None
+  ao=ai=io=None;rho=None
+  self.phase_clock=None
+  self.clocks={}
+  self.collection_writes=[]
+  self.control_writes=[]
+  self.requested=[]
   try:
    c=self.c;simstate=self.sim() if c['simulate'] else None
    if not c['simulate']:
     ao=nidaqmx.Task();ai=nidaqmx.Task();ao.ao_channels.add_ao_voltage_chan(c['ao'],min_val=c['umin'],max_val=c['umax']);ai.ai_channels.add_ai_voltage_chan(c['ai'],terminal_config={'Diff':TerminalConfiguration.DIFF,'RSE':TerminalConfiguration.RSE,'NRSE':TerminalConfiguration.NRSE}[c['terminal']]);io=SingleSampleIO(ai,1,ao);io.write(SAFE)
-   self.state.emit('COLLECTING');g=PydaqSignal(c['bits'],c['seed'],c['tb']);p=np.asarray(g.prbs_final(cycles=c['cycles'],ao_max=c['vmax']-c['vmin'])).ravel();p=np.resize(p,c['cycles'])+c['vmin'];start=time.perf_counter();last_pct=-1;last_ui=0.0
+   self.state.emit('COLLECTING');g=PydaqSignal(c['bits'],c['seed'],c['tb']);p=np.asarray(g.prbs_final(cycles=c['cycles'],ao_max=c['vmax']-c['vmin'])).ravel();p=np.resize(p,c['cycles'])+c['vmin'];last_pct=-1;last_ui=0.0
+   self.start_phase(io,'collection',c['cycles'])
+   start=time.perf_counter()
    for k,u in enumerate(p):
     if self.stop.is_set():raise ExperimentStopped
     u=float(np.clip(u,c['umin'],c['umax']));
     if c['simulate']:y=self.simstep(u,simstate)
     else:io.write(u);y=float(io.read()[0])
-    t=time.perf_counter()-start;self.prbs_buffer.append_sample(t,{'u':u,'y':y})
+    t=k*c['Ts'] if io is None else io.read_time
+    self.collection_writes.append(t if io is None else io.write_time)
+    self.prbs_buffer.append_sample(t,{'u':u,'y':y})
     now_ui=time.monotonic()
     if k==0 or k==c['cycles']-1 or now_ui-last_ui>=0.02:last_ui=now_ui;self.sample.emit((k+1,c['cycles'],t,u,y))
     pct=int(100*(k+1)/c['cycles'])
@@ -67,20 +102,30 @@ class Worker(QObject):
    tc,prbs=self.prbs_buffer.snapshot()
    if np.ptp(prbs['y'])<.01:raise ValueError('Measured output is constant. NCbT was not executed.')
    self.state.emit('DESIGNING');d=DataDrivenControl(beta=c['beta'],setpoint=c['sp'],period=c['Ts']);rho=np.asarray(d.tune_ncbt_open_loop(prbs['u'],prbs['y'],c['numM'],c['denM'],c['Ts'],tc,c['l'],c['beta']));ctrl=DataDrivenController(rho,c['beta']);self.designed.emit(rho)
-   self.state.emit('CONTROLLING');self.progress.emit(0);n=int(c['ct']/c['Ts'])+1;u=SAFE;start=time.perf_counter();last_pct=-1;last_ui=0.0
+   self.state.emit('CONTROLLING');self.progress.emit(0);n=int(c['ct']/c['Ts'])+1;u=SAFE;last_pct=-1;last_ui=0.0
+   self.start_phase(io,'control',n)
+   start=time.perf_counter()
    for k in range(n):
     if self.stop.is_set():break
     if c['simulate']:y=self.simstep(u,simstate)
     else:io.write(u);y=float(io.read()[0])
-    sp=self.current_setpoint();raw=ctrl.update(sp-y);u=float(np.clip(raw,c['umin'],c['umax']));t=time.perf_counter()-start;self.control_buffer.append_sample(t,{'r':sp,'y':y,'u':u})
+    t=k*c['Ts'] if io is None else io.read_time
+    applied=u
+    sp=self.current_setpoint()
+    u=float(np.clip(ctrl.update(sp-y),c['umin'],c['umax']))
+    self.control_writes.append(t if io is None else io.write_time)
+    self.requested.append(u)
+    self.control_buffer.append_sample(t,{'r':sp,'y':y,'u':applied})
     now_ui=time.monotonic()
-    if k==0 or k==n-1 or now_ui-last_ui>=0.02:last_ui=now_ui;self.ctl.emit((k+1,n,t,sp,y,u,self.over))
+    if k==0 or k==n-1 or now_ui-last_ui>=0.02:last_ui=now_ui;self.ctl.emit((k+1,n,t,sp,y,applied,self.over))
     pct=int(100*(k+1)/n)
     if pct!=last_pct:last_pct=pct;self.progress.emit(pct)
     self.wait(start+(k+1)*c['Ts'])
-   self.state.emit('FINISHED');self.finished.emit({'rho':rho,'data':self.data()})
-  except ExperimentStopped:self.state.emit('STOPPED');self.finished.emit({'rho':rho,'data':self.data()})
-  except Exception as e:traceback.print_exc();self.error.emit(f'{type(e).__name__}: {e}');self.finished.emit({'rho':rho,'data':self.data()})
+   self.state.emit('FINISHED');self.finished.emit(self.result(rho))
+  except ExperimentStopped:self.state.emit('STOPPED');self.finished.emit(self.result(rho))
+  except Exception as e:
+   if self.phase_clock is not None:self.phase_clock.error=str(e)
+   traceback.print_exc();self.error.emit(f'{type(e).__name__}: {e}');self.finished.emit(self.result(rho))
   finally:
    if ao is not None:
     try:ao.write(SAFE)
@@ -222,6 +267,8 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   out=Path(path);out.mkdir(parents=True,exist_ok=True)
   if not self.result:return
   for name,values in self.result.get('data',{}).items():np.savetxt(out/f'{name}.dat',np.asarray(values),delimiter=',')
+  if 'timing' in self.result:
+   (out/'timing.json').write_text(json.dumps(self.result['timing'],indent=2)+'\n',encoding='utf-8')
   if self.result.get('rho') is not None:np.savetxt(out/'rho.dat',np.asarray(self.result['rho']),delimiter=',')
   (out/'beta.txt').write_text(self.edit_beta.toPlainText(),encoding='utf-8')
  def browse(self):

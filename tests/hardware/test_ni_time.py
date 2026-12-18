@@ -69,3 +69,61 @@ def test_output_clock(device):
     obj = SendData(data=np.ones(247), device=device, ts=1/1234)
     obj.send_data_nidaq()
     np.testing.assert_array_equal(obj.time_var["ao0"], np.arange(247) / rate)
+
+
+@pytest.mark.parametrize("kind", ["pid", "lqr"])
+def test_feedback_before_command(device, kind, qtbot, tmp_path):
+    if kind == "pid":
+        from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+        dialog = PID_Control_Window_Dialog()
+        qtbot.addWidget(dialog)
+        dialog.check_board("nidaq", device, ["ao0"], ["ai0"], "Diff", False)
+        dialog.set_parameters(1, 0, 0, 0, "1", "s+1", 2., "V", "", "", .01, str(tmp_path), True)
+        try:
+            qtbot.waitUntil(lambda: dialog.buffer.count >= 10, timeout=3000)
+            dialog.stopstart()
+            dialog.control_thread.join(1)
+            count = dialog.buffer.count
+            qtbot.wait(100)
+            dialog.stopstart()
+            qtbot.waitUntil(lambda: dialog.buffer.count >= count + 10, timeout=3000)
+        finally:
+            dialog.go_back()
+    else:
+        from pydaq.lqr_control import LQRControl
+
+        obj = LQRControl(device=device, ts=.01, session_duration=.2)
+        obj.channels, obj.ao_channels = ["ai0", "ai1"], ["ao0", "ao1"]
+        obj.A, obj.B, obj.Q, obj.R = (np.eye(2) * k for k in (.9, .5, 1, 1))
+        obj.use_reference = False
+        obj.path = str(tmp_path)
+        obj.lqr_control_nidaq()
+    times = np.loadtxt(tmp_path / "time.dat")
+    writes = np.loadtxt(tmp_path / "control_time.dat")
+    assert len(times) >= 20 and np.all(np.diff(times) > 0)
+    assert np.all(writes >= times) and np.all(writes[:-1] <= times[1:])
+    meta = json.loads((tmp_path / "timing.json").read_text())
+    assert meta["simulated"] and meta["valid"]
+    if kind == "pid":
+        assert meta["pauses"] == 1 and max(np.diff(times)) >= .1
+
+
+def test_control_phases(device):
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import Worker
+
+    worker = Worker(dict(
+        simulate=False, ai=device + "/ai0", ao=device + "/ao0", terminal="Diff",
+        umin=0., umax=5., vmin=0., vmax=5., bits=6, seed=100, tb=1,
+        cycles=301, Ts=.005, sp=1., beta=[([1], [1, -1])],
+        numM=[0, 0, 0, .2], denM=[1, -1.2, .4], l=6, ct=.1,
+    ))
+    results = []
+    worker.finished.connect(results.append)
+    worker.run()
+    data = results[0]["data"]
+    for phase, key, count in [("collection", "tc", 301), ("control", "tt", 21)]:
+        assert len(data[key]) == count and np.all(np.diff(data[key]) > 0)
+        assert np.all(np.asarray(data[phase + "_write_time"]) <= data[key])
+        assert results[0]["timing"][phase]["simulated"]
+    np.testing.assert_array_equal(data["ut"][1:], data["requested_control"][:-1])
