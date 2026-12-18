@@ -71,7 +71,7 @@ def test_search_crosses_50khz_and_rechecks_recommendation():
 
 def test_search_rejects_intermittent_rate_and_cancellation():
     from pydaq.utils.arduino_benchmark import qualify
-    assert qualify(lambda t, full: t > 20 or not full, 20, 50)[0] > 20
+    assert qualify(lambda t, full: t >= (124 if full else 123), 111, 500) == (124, 137)
     assert qualify(lambda *_: None, 20, 50) == (None, None)
     assert qualify(lambda *_: False, 20, 50) == (None, None)
 
