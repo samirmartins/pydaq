@@ -48,7 +48,7 @@ Quick reference for common PYDAQ errors and how to fix them. Terminal messages s
 
 | Error Reference | GUI Message | Terminal Message | Module | How to Fix |
 |----------------|------------|-----------------|--------|------------|
-| Firmware Not Detected | Firmware not detected or outdated. Open Tools > Hardware Setup to upload PYDAQ3. | [PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware. | Arduino: Data Acquisition, Step Response, System Identification, PID, LQR | Upload the current firmware in **Tools → Hardware Setup** and press **Check firmware**. |
+| Firmware Not Detected | Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware. | [PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware. | Arduino: Data Acquisition, Step Response, System Identification, PID, LQR | Upload the current firmware in **Tools → Hardware Setup** and press **Check firmware**. |
 | Firmware Not Detected | Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware. | [PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware. | Arduino: Signal Generation, PID window | Same as above. The Data-Driven Control window shows the terminal message. |
 | No Reply from the Board | — | No valid reply from the board. Check the USB cable and connection, then try again. | Arduino | The firmware is present but the board did not answer. Reconnect the cable and try again. |
 | Old Firmware | — | PYDAQ3 required for measured time. Upload firmware in Tools > Hardware Setup. | Arduino | The board has an old firmware. Upload the current one. |
