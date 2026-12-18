@@ -332,6 +332,10 @@ class FakeTask:
     def stop(self):
         self.started = False
 
+    @property
+    def total_samp_per_chan_generated(self):
+        return self._ao_buffer.shape[-1]
+
     def is_task_done(self):
         return True
 

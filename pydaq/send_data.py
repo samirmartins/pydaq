@@ -129,17 +129,28 @@ class SendData(Base):
             if hw_timed:
                 arr = np.asarray(self.data, dtype=np.float64)
                 payload = arr.ravel() if n_channels == 1 else arr.T
-                task.write(payload, auto_start=False)
+                written = task.write(payload, auto_start=False)
+                if written is not None and written != cycles:
+                    raise ValueError("Incomplete DAQmx generation buffer")
                 task.start()
                 st_worker = time.perf_counter()  # the waveform only starts now
+                fs = float(task.timing.samp_clk_rate)
+                deadline = st_worker + cycles / fs + 1.0
 
                 while num_cycles_performed < cycles:
                     if stop_event.is_set() or not self.sending_running:
                         break
                     remaining = cycles - num_cycles_performed
                     chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
-                    end = num_cycles_performed + chunk_n
-                    t_chunk = np.arange(num_cycles_performed, end, dtype=np.float64) * self.ts
+                    done = task.is_task_done()
+                    generated = task.out_stream.total_samp_per_chan_generated
+                    end = min(num_cycles_performed + chunk_n, generated)
+                    if end <= num_cycles_performed:
+                        if done or time.perf_counter() >= deadline:
+                            raise RuntimeError("DAQmx generation stopped before the final sample")
+                        stop_event.sleep(min(0.005, 1 / fs))
+                        continue
+                    t_chunk = np.arange(num_cycles_performed, end, dtype=np.float64) / fs
                     if n_channels == 1:
                         vals = {self.channels[0]: payload[num_cycles_performed:end]}
                     else:
@@ -149,7 +160,7 @@ class SendData(Base):
                         }
                     buffer.append_chunk(t_chunk, vals)
                     num_cycles_performed = end
-                    self._pace_chunks(st_worker, num_cycles_performed, stop_event)
+                    self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
             else:
                 if cycles >= 2:
                     warnings.warn(

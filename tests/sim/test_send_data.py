@@ -166,3 +166,17 @@ def test_nidaq_plays_the_whole_signal_before_stopping(send, nidaq, monkeypatch, 
     obj = send([1, 2, 3, 4], channels=["ao0"], plot_mode="no")
     obj.send_data_nidaq()
     assert moments["stop"] - moments["start"] >= 0.4 - 1e-9
+
+
+def test_ni_send_reports_only_generated_scans(send, monkeypatch, tmp_path):
+    import fakes
+
+    monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", 12.5)
+    monkeypatch.setattr(fakes.FakeTask, "total_samp_per_chan_generated", 2, raising=False)
+    obj = send([1, 2, 3, 4], channels=["ao0"])
+    obj.path = str(tmp_path)
+    with pytest.warns(UserWarning, match="generation"):
+        obj.send_data_nidaq()
+    assert obj.time_var["ao0"] == [0., .08]
+    assert obj.sent_data_history["ao0"] == [1, 2]
+    assert not (tmp_path / "time.dat").exists()
