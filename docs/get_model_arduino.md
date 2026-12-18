@@ -46,7 +46,9 @@ Select **System Identification** in the left rail, choose **Arduino** in the dev
 A pseudorandom binary sequence (PRBS) is a deterministic signal that alternates between two values and exhibits characteristics similar to white noise. The PRBS signal is inherently periodic, with a maximum period length of 2ⁿ–1, where n represents the order of the PRBS.
 For more information: [Nonlinear System Identification: Theory and Practice with SysIdentPy](https://sysidentpy.org/book/0%20-%20Preface/).
 
-**Configure signal** sets the PRBS bits, seed and `Tb_var`.
+**Configure signal** sets the PRBS bits, seed and `Tb_var`. Its side panel plots the sequence over the session and says how many periods of it the session holds.
+
+The start button stays disabled while the samples saved for training or for validation would not exceed the largest lag of the model; the status line says how many each would have.
 
 ### Advanced Settings
 The library used for obtaining mathematical models is [SysIdentPy](https://sysidentpy.org). It is a Python module for System Identification using NARMAX models, built on top of NumPy and distributed under the 3-Clause BSD license. **Advanced settings** sets its model order, estimator and validation split. Read more about this in the [SysIdentPy documentation](https://sysidentpy.org/).
