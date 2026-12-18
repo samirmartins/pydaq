@@ -32,7 +32,7 @@ Select **Signal Generation** in the left rail, choose **Arduino** in the device 
 
 - **Signal routing**: digital output pins (`D2` to `D13`).
 - **Sampling**: sample period.
-- **Signal file**: plot option and the `.dat` file, one value per line. Values above 2.5 V set the pin to 5 V; the others set it to 0 V.
+- **Signal file**: plot option and the `.dat` file, one value per line. Values above 2.5 V set the pin to 5 V; the others set it to 0 V. The workbench reads the file as soon as it is selected: the summary shows its samples, columns, duration (samples × sample period) and range, a preview draws the waveform, and Signal Generation stays disabled while the file is missing, unreadable, or has more than one column but not one column per selected output.
 
 Select **Signal Generation** in the footer to start.
 
