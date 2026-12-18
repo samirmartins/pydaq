@@ -171,7 +171,7 @@ class GetData(Base):
                     else:
                         self.ni_timing.host_overruns += 1
                         warnings.warn(
-                            "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
+                            "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals."
                         )
         except Exception as err:
             if self.ni_timing:

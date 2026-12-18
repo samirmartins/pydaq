@@ -166,11 +166,11 @@ class LQRControl(Base):
         target = start + (k + 1) * self.ts
         if target > time.perf_counter():
             precise_sleep_until(target, stop_event=stop_event)
-        elif self.timing:
-            self.timing.overruns += 1
-            warnings.warn("[PYDAQ] Host missed an LQR deadline. Check the measured cycle intervals.")
         else:
-            self.ni_timing.host_overruns += 1
+            if self.timing:
+                self.timing.overruns += 1
+            else:
+                self.ni_timing.host_overruns += 1
             warnings.warn("[PYDAQ] Host missed an LQR deadline. Check the measured cycle intervals.")
 
     def _lqr_control_worker_arduino(self, buffer, stop_event):

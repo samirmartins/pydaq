@@ -424,7 +424,7 @@ class GetModel(Base):
                         precise_sleep_until(target, stop_event=stop_event)
                     else:
                         clock.host_overruns += 1
-                        warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+                        warnings.warn("[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.")
         except Exception as err:
             clock.error = str(err)
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")

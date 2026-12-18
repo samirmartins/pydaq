@@ -187,7 +187,7 @@ class SendData(Base):
                     if target > time.perf_counter():
                         precise_sleep_until(target, stop_event=stop_event)
                     else:
-                        warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+                        warnings.warn("[PYDAQ] Host missed an output deadline. Check the send intervals.")
         except Exception as err:
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
@@ -361,7 +361,7 @@ class SendData(Base):
                 if target > time.perf_counter():
                     precise_sleep_until(target, stop_event=stop_event)
                 else:
-                    warnings.warn("[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat")
+                    warnings.warn("[PYDAQ] Host missed an output deadline. Check the send intervals.")
         except serial.SerialException as e:
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
             self.sending_running = False
