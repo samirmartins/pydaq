@@ -231,7 +231,8 @@ class FirmwareCheckWorker(QThread):
         self.board = None
         self.port = port
         self.ready = False
-        self.message = "Firmware not detected. Check the model before uploading."
+        self.message = ("Firmware not detected. Check the model before uploading. If the upload fails, "
+                        "select the exact model and bootloader; some boards also need a reset.")
 
     def run(self):
         from pydaq.utils.arduino_protocol import BAUD_RATE_V2, verify_firmware_v2, negotiate_timing
@@ -251,7 +252,7 @@ class FirmwareCheckWorker(QThread):
         if ready:
             self.board = board
             self.ready = True
-            self.message = "Firmware verified. No upload needed."
+            self.message = f"Firmware verified: PYDAQ3 · {board}. No upload needed."
 
 
 class FirmwareUploadWidget(QWidget, Ui_Firmware):
