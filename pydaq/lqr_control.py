@@ -300,7 +300,7 @@ class LQRControl(Base):
                         pin_num = ch.replace("D", "")
                         stop_parts.append(f"{pin_num}:0")
                     self.ser.write((",".join(stop_parts) + "\n").encode())
-                except:
+                except Exception:
                     pass
                 self.ser.close()
             if st_worker is not None:
