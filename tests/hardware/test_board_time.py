@@ -1,9 +1,11 @@
 """Explicit opt-in. Uno with A0 at 5 V, all other pins unloaded."""
 import binascii
+import json
 import os
 import struct
 import time
 
+import numpy as np
 import pytest
 import serial
 
@@ -19,7 +21,7 @@ def uno():
         time.sleep(2)
         try:
             board.write(b"0\nT:123\n")
-            assert board.readline().strip() == b"PYDAQ3,123,UNO"
+            assert board.readline().strip().startswith(b"PYDAQ3,123,UNO")
             yield board
         finally:
             board.write(b"0\n")
@@ -55,6 +57,10 @@ def decode(wire, channels):
         if wire.startswith(b"PYDAQ3,"):
             line, _, wire = wire.partition(b"\n")
             nonce = int(line.split(b",")[1])
+            # Clock calibration echoes precede the first scan of a session.
+            if b"\xaa\x55" not in wire:
+                break
+            wire = wire[wire.index(b"\xaa\x55"):]
         record, wire = wire[:width], wire[width:]
         assert record[:2] == b"\xaa\x55"
         assert binascii.crc_hqx(record[2:-2], 65535) == int.from_bytes(record[-2:], "big")
@@ -75,6 +81,40 @@ def decode(wire, channels):
         result.append(([first + offsets[sorted(channels).index(ch)] for ch in channels],
                        (stamp - origin) % 2**32 if flags & 1 else None))
     return result
+
+
+def decode_blocks(wire, channels):
+    """Independent decoder for the PYDAQ4 acquisition session, the last one captured."""
+    head = wire.rindex(b"PYDAQ3,")
+    nonce = int(wire[head:].split(b",")[1])
+    wire = wire[wire.index(b"\xd4\x4b", head):]
+    order = sorted(channels)
+    ticks = {ch: [] for ch in channels}
+    scans = 0
+    # The last block can be cut by the stop command.
+    while wire.startswith(b"\xd4\x4b") and len(wire) >= 22:
+        session, first, tick, period, mask, count, status, _ = struct.unpack_from("<IIIH4B", wire, 2)
+        size = 22 + 2 * count * len(order)
+        if len(wire) < size:
+            break
+        assert binascii.crc_hqx(wire[2:size-2], 65535) == int.from_bytes(wire[size-2:size], "big")
+        assert (session, mask, status, first) == (nonce, sum(1 << c for c in channels), 0, scans)
+        if not scans:
+            origin = tick
+        # Each block anchors the ADC timer to micros(), which has 4 µs resolution.
+        assert abs((tick - origin) % 2**32 - first * period) <= 4
+        for scan in range(first, first + count):
+            for ch in channels:
+                ticks[ch].append(scan * period + order.index(ch) * period // len(order))
+        scans += count
+        wire = wire[size:]
+    return np.array([ticks[ch] for ch in channels]).T
+
+
+def tick_us(path, phase=None):
+    """The calibrated board tick saved with the run, in host microseconds."""
+    record = json.loads((path / "timing.json").read_text())
+    return (record[phase] if phase else record)["tick_us"]
 
 
 @pytest.mark.parametrize("kind", ["raw", "fir", "iir", "step", "model", "lqr"])
@@ -119,19 +159,31 @@ def test_every_saved_tick(port, tmp_path, monkeypatch, kind):
     obj.path = str(tmp_path)
     run()
     (tmp_path / "wire.bin").write_bytes(wire)
+    scale = tick_us(tmp_path) / 1e6
+    if kind in ("raw", "fir", "iir"):
+        saved = np.loadtxt(tmp_path / "time.dat", ndmin=2)
+        decoded = decode_blocks(wire, channels)
+        from pydaq.utils.timing import sample_count
+        # The calibrated scan period decides whether the 1 s endpoint is reached.
+        period = (decoded[1] - decoded[0])[0] * scale
+        assert len(saved) == sample_count(1, period) <= len(decoded)
+        np.testing.assert_allclose(saved, decoded[:len(saved)] * scale, rtol=0, atol=1e-12)
+        if kind != "raw":
+            assert np.loadtxt(tmp_path / "data_filtered.dat").shape == saved.shape
+        return
     decoded = decode(wire, channels)
     assert len(decoded) == 101
     if kind in ("model", "step"):
         decoded = decoded[1:]
-        assert np.array_equal(np.loadtxt(tmp_path / "input_time.dat"), np.array([d[1] for d in decoded]) / 1e6)
-    expected = np.array([d[0] for d in decoded]) / 1e6
+        np.testing.assert_allclose(np.loadtxt(tmp_path / "input_time.dat"),
+                                   np.array([d[1] for d in decoded]) * scale, rtol=0, atol=1e-12)
+    expected = np.array([d[0] for d in decoded]) * scale
     if kind == "lqr":
-        np.testing.assert_array_equal(np.loadtxt(tmp_path / "states_time.dat"), expected)
-        np.testing.assert_array_equal(np.loadtxt(tmp_path / "control_time.dat"), [d[1] / 1e6 for d in decoded])
+        np.testing.assert_allclose(np.loadtxt(tmp_path / "states_time.dat"), expected, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(np.loadtxt(tmp_path / "control_time.dat"),
+                                   [d[1] * scale for d in decoded], rtol=0, atol=1e-12)
         expected = expected.min(axis=1, keepdims=True)
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat", ndmin=2), expected)
-    if kind in ("fir", "iir"):
-        assert np.loadtxt(tmp_path / "data_filtered.dat").shape == expected.shape
+    np.testing.assert_allclose(np.loadtxt(tmp_path / "time.dat", ndmin=2), expected, rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize("observe", [False, True])
@@ -168,7 +220,8 @@ def test_pid_real_pauses(port, tmp_path, qtbot, monkeypatch, observe):
     assert np.all(np.diff(times) > 0) and sum(np.diff(times) >= .035) >= 20
     if observe:
         (tmp_path / "wire.bin").write_bytes(wire)
-        np.testing.assert_array_equal(times, [d[0][0] / 1e6 for d in decode(wire, [0])])
+        scale = tick_us(tmp_path) / 1e6
+        np.testing.assert_allclose(times, [d[0][0] * scale for d in decode(wire, [0])], rtol=0, atol=1e-12)
 
 
 def test_data_driven_phase_clocks(port, tmp_path, qtbot, monkeypatch):
@@ -209,7 +262,9 @@ def test_data_driven_phase_clocks(port, tmp_path, qtbot, monkeypatch):
     window.last_result = dict(ok=True, clocks=worker.clocks, data=worker.data())
     window.save_data(tmp_path)
     for phase, frames in expected.items():
-        np.testing.assert_array_equal(np.loadtxt(tmp_path / f"{phase}_time.dat"), [d[0][0] / 1e6 for d in frames])
+        scale = tick_us(tmp_path, phase) / 1e6
+        np.testing.assert_allclose(np.loadtxt(tmp_path / f"{phase}_time.dat"),
+                                   [d[0][0] * scale for d in frames], rtol=0, atol=1e-12)
 
 
 @pytest.mark.timeout(4500)
@@ -240,7 +295,7 @@ def test_queue_overflow_is_reported_and_stop_clears_it(uno):
     time.sleep(.1)
     uno.reset_input_buffer()
     uno.write(b"T:124\n")
-    assert uno.readline().strip() == b"PYDAQ3,124,UNO"
+    assert uno.readline().strip().startswith(b"PYDAQ3,124,UNO")
     uno.write(b"P:1,42\n")
     mask, request, session, _, _, flags, _ = struct.unpack_from("<BHIIIBI", uno.read(26), 2)
     assert (mask, request, session, flags) == (129, 42, 124, 0)
@@ -289,18 +344,22 @@ def test_scheduled_digital_output(port, monkeypatch, tmp_path):
     assert obj.output_source == "Arduino confirmed output"
     assert not (tmp_path / "time.dat").exists()
     packets = wire[wire.index(b"\xa5Z"):]
-    assert len(packets) == (len(data) + 1) * 17
-    ticks = []
-    for index in range(len(data) + 1):
-        ack = packets[index * 17:(index + 1) * 17]
+    acks = [packets[i:i + 17] for i in range(0, len(packets), 17)]
+    for ack in acks:
         assert ack[:2] == b"\xa5Z"
         assert binascii.crc_hqx(ack[2:-2], 65535) == int.from_bytes(ack[-2:], "big")
-        session, cycle, tick, status = struct.unpack("<IIIB", ack[2:-2])
+    fields = [struct.unpack("<IIIB", ack[2:-2]) for ack in acks]
+    # Clock calibration and link negotiation echoes precede the output session.
+    fields = fields[next(i for i, f in enumerate(fields) if f[1] == 0):]
+    assert len(fields) == len(data) + 1
+    ticks = []
+    for index, (session, cycle, tick, status) in enumerate(fields):
         if not index:
             nonce, first = session, tick
         assert (session, cycle, status) == (nonce, index, 5 if index == len(data) else 0)
-        ticks.append(((tick - first) % 2**32) / 1e6)
+        ticks.append((tick - first) % 2**32)
     assert np.all(np.diff(ticks) > 0)
+    times = np.array(ticks[:-1]) * obj.ser.tick_us / 1e6
     for i, pin in enumerate(obj.channels):
-        np.testing.assert_array_equal(obj.time_var[pin], ticks[:-1])
+        np.testing.assert_allclose(obj.time_var[pin], times, rtol=0, atol=1e-12)
         np.testing.assert_array_equal(obj.sent_data_history[pin], data[:, i])
