@@ -76,6 +76,23 @@ def test_search_rejects_intermittent_rate_and_cancellation():
     assert qualify(lambda *_: False, 20, 50) == (None, None)
 
 
+@pytest.mark.parametrize("peak, failed_margins, safe", [
+    (127, {140}, 153),      # Mega precision: 127 passed three times, 140 failed by CRC
+    (63, {70}, 77),         # Uno performance: 63 passed three times, 70 failed to negotiate
+    (63, {70, 77, 91, 119, 175}, None),
+])
+def test_acquisition_keeps_a_confirmed_peak_when_its_margin_fails(peak, failed_margins, safe):
+    from pydaq.utils.arduino_benchmark import qualify
+    seen = []
+
+    def trial(slot, full):
+        seen.append((slot, full))
+        return slot >= peak and not (full and slot in failed_margins)
+
+    assert qualify(trial, 17, 500) == (peak, safe)
+    assert seen.count((peak, True)) == 3
+
+
 def test_control_refines_between_failed_confirmation_and_a_slower_success():
     from pydaq.utils.arduino_benchmark import qualify
 

@@ -59,20 +59,19 @@ def qualify(trial, floor, start, *, control_margin=None):
                         hi = mid
                     else:
                         lo = mid
-            # Preserve the verified peak even if the independent margin trials fail.
-            extra = control_margin()
-            for _ in range(5):
-                if check(hi + extra, True):
-                    return hi, hi + extra
-                extra *= 2
-            return hi, None
-
-        nearest = hi + 1
-        while hi <= 10000:
-            safer = math.ceil(hi * 1.1)
-            if check(hi, True) and check(safer, True):
-                return hi, safer
-            hi = nearest if hi < nearest else safer
+        else:
+            nearest = hi + 1
+            while not check(hi, True):
+                hi = nearest if hi < nearest else math.ceil(hi * 1.1)
+                if hi > 10000:
+                    return None, None
+        # Preserve the verified peak even if the independent margin trials fail.
+        extra = control_margin() if control_margin is not None else math.ceil(hi * .1)
+        for _ in range(5):
+            if check(hi + extra, True):
+                return hi, hi + extra
+            extra *= 2
+        return hi, None
     except InterruptedError:
         pass
     return None, None

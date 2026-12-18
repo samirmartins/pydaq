@@ -471,6 +471,11 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     window._show_result(unconfirmed)
     assert "unconfirmed" in window.control_card.value.text().lower()
     assert "Fastest confirmed control" in report_text(unconfirmed)
+    precision = replace(result.profiles[0], recommended_hz=None)
+    unconfirmed = replace(result, profiles=(precision, *result.profiles[1:]))
+    window._show_result(unconfirmed)
+    assert "unconfirmed" in window.acquisition_card.value.text().lower()
+    assert "Margin unconfirmed. No recommended acquisition period." in report_text(unconfirmed)
     assert not port.is_open and firmware.pin(9) == 0
 
 
