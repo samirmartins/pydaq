@@ -909,6 +909,8 @@ class Workbench(C.QObject):
         elif self.op.key == "model":
             lines.append("Excitation   " + f.inp_signal_combo.currentText())
             lines.append(f"Bits   {f.signal_bits}   /   Seed   {f.signal_seed}")
+            if hasattr(f, "prbs_low"):
+                lines.append(f"Levels   {f.prbs_low:g} → {f.prbs_high:g} V")
             lines.append("Estimator   " + f.estimator)
             lines.append(f"Validation   {f.perc_value:g}%")
             if f.yes_save_radio.isChecked():

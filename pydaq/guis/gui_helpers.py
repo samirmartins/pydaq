@@ -365,6 +365,25 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
         windows[-1].show_blocking()
 
 
+def add_prbs_levels(config, low, high):
+    """Add the PRBS low and high output levels to the excitation dialog; each stays on its side of the other."""
+    from PySide6.QtWidgets import QDoubleSpinBox, QLabel
+    grid = config.ui.prbs_tb_var_in.parentWidget().layout()
+    row = grid.rowCount()
+    for offset, (name, text, value) in enumerate((("low_in", "Low level (V)", low), ("high_in", "High level (V)", high))):
+        spin = QDoubleSpinBox(config.ui.prbs_tb_var_in.parentWidget(), decimals=3, singleStep=0.1, suffix=" V")
+        spin.setRange(-10, 10)
+        spin.setValue(value)
+        spin.setAccessibleName(text)
+        setattr(config, name, spin)
+        grid.addWidget(QLabel(text), row + 2 * offset, 0)
+        grid.addWidget(spin, row + 2 * offset + 1, 0)
+    config.low_in.setMaximum(high - 0.001)
+    config.high_in.setMinimum(low + 0.001)
+    config.low_in.valueChanged.connect(lambda v: config.high_in.setMinimum(v + 0.001))
+    config.high_in.valueChanged.connect(lambda v: config.low_in.setMaximum(v - 0.001))
+
+
 def open_prbs_config_dialog(widget, dialog_cls):
     """Open the PRBS configuration dialog and store updated settings on widget."""
     if widget.inp_signal_combo.currentText() == "PRBS":
@@ -374,9 +393,13 @@ def open_prbs_config_dialog(widget, dialog_cls):
         config.ui.prbs_seed_in.setText(str(widget.signal_seed))
         config.ui.prbs_tb_var_in.setValue(widget.signal_var_tb)
         config.ui.prbs_seed_in.setCursorPosition(len(str(widget.signal_seed)))
+        if hasattr(widget, "prbs_low"):
+            add_prbs_levels(config, widget.prbs_low, widget.prbs_high)
 
         if config.exec() == 0:
             return
+        if hasattr(widget, "prbs_low"):
+            widget.prbs_low, widget.prbs_high = config.low_in.value(), config.high_in.value()
 
         widget.signal_bits = config.ui.prbs_bits_in.value()
         seed_text = config.ui.prbs_seed_in.text().strip()
