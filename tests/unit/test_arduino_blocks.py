@@ -76,6 +76,22 @@ def test_search_rejects_intermittent_rate_and_cancellation():
     assert qualify(lambda *_: False, 20, 50) == (None, None)
 
 
+def test_control_refines_between_failed_confirmation_and_a_slower_success():
+    from pydaq.utils.arduino_benchmark import qualify
+
+    seen = []
+
+    def trial(ticks, full):
+        seen.append((ticks, full))
+        # The Mega probe passed at 3.848 ms but longer trials needed more time.
+        return ticks >= (1175 if full else 962)
+
+    peak, safe = qualify(trial, 25, 1250, control=True)
+    assert 1175 <= peak <= 1187
+    assert safe > peak
+    assert seen.count((peak, True)) >= 3 and seen.count((safe, True)) >= 3
+
+
 def test_calibration_expires_for_another_board_transport_or_load(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from pydaq.utils import arduino_calibration as cal
