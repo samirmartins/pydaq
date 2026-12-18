@@ -376,12 +376,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             self.den_M = self.read_den_M_from_ui()
             self.l = self.read_l_from_ui()
 
-            # (Opcional: prints para depuração)
-            print(f"[DEBUG] beta = {self.beta}")
-            print(f"[DEBUG] num_M = {self.num_M}")
-            print(f"[DEBUG] den_M = {self.den_M}")
-            print(f"[DEBUG] l = {self.l}")
-
             # 4. Configuração do hardware (Arduino)
             if self.simulate:
                 self.channels = [" "]
