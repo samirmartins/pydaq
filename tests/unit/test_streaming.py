@@ -235,3 +235,19 @@ def test_channel_time_retains_origin_across_blocks(tmp_path):
     assert not recorder.valid
     recorder.save(tmp_path)
     assert json.loads((tmp_path / "timing.json").read_text())["origin_us"] == 9000
+
+
+def test_plot_selection_preserves_latest_sample_and_full_record():
+    buffer = GrowableChannelBuffer(["A0"])
+    x = np.arange(20001)
+    seen = []
+    session = AcquisitionSession(
+        worker_fn=lambda buf, _: buf.append_chunk(x, {"A0": x * 2}),
+        plot_mode="realtime", plot_limit=4096,
+        on_plot=lambda t, y: seen.append((t, y["A0"])),
+    )
+    session.run(buffer)
+    t, values = seen[-1]
+    assert len(t) <= 4096 and t[-1] == 20000
+    np.testing.assert_array_equal(values, 2 * x[session.plot_slice])
+    np.testing.assert_array_equal(buffer.snapshot()[0], x)
