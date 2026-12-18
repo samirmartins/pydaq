@@ -59,6 +59,8 @@ class StreamCheck:
     host_hz: float | None = None
     p99_us: float | None = None
     max_us: float | None = None
+    mean_us: float | None = None
+    high_water: int = 0
 
     @property
     def ok(self) -> bool:
@@ -87,6 +89,7 @@ class BenchmarkResult:
     stream: StreamResult
     control: ControlResult
     timing: str = "Host paced"
+    profiles: tuple = ()
 
 
 def verify_feedback(base, trial, stop_event):
@@ -273,11 +276,19 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             board = negotiate_timing(ser, channels).board
         except RuntimeError as err:
             raise FirmwareRequired(port, str(err)) from err
-        periods = _longer_periods(min_stream_period_us(n_inputs, board=board) * 1e-6, STREAM_TRIES)
-        stream = _stream_ladder(
-            lambda period: _arduino_stream(ser, channels, period, stream_s, stop_event),
-            periods, stop_event, log, first_limit="timed stream",
-        )
+        profiles = ()
+        if getattr(ser, "pydaq4", False):
+            from .arduino_benchmark import acquisition, feedback
+            profiles = acquisition(ser, channels, stop_event, log, stream_s)
+            if not profiles:
+                return None
+            stream = profiles[0].stream
+        else:
+            periods = _longer_periods(min_stream_period_us(n_inputs, board=board) * 1e-6, STREAM_TRIES)
+            stream = _stream_ladder(
+                lambda period: _arduino_stream(ser, channels, period, stream_s, stop_event),
+                periods, stop_event, log, first_limit="timed stream",
+            )
         if stream is None:
             return None
         ser.reset_input_buffer()
@@ -287,7 +298,12 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             return None
         from .arduino_schedule import supported
         mode = "Host paced"
-        if supported(ser, [pin]):
+        if profiles:
+            mode = "Arduino periodic ADC + confirmed PWM · PYDAQ4"
+            control = feedback(ser, channels, pin, control, stop_event, log, check_s)
+            if control is None:
+                return None
+        elif supported(ser, [pin]):
             log("Checking scheduled Arduino feedback...")
             control, mode = verify_feedback(
                 control, lambda t: _scheduled_trial(ser, channels, pin, t, check_s, stop_event), stop_event)
@@ -295,7 +311,8 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
                 return None
         return BenchmarkResult(
             timing=mode,
-            board=f"Arduino on {port}",
+            board=f"Arduino {board} on {port}" if profiles else f"Arduino on {port}",
+            profiles=profiles,
             inputs=tuple(f"A{ch}" for ch in channels),
             output=f"D{pin}",
             stream=stream,
