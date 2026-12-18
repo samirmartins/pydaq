@@ -92,6 +92,7 @@ class BenchmarkResult:
     profiles: tuple = ()
     calibrated: bool = False
     comparison: tuple = ()
+    tick_us: float = 1.
 
 
 def verify_feedback(base, trial, stop_event):
@@ -343,7 +344,7 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
         return BenchmarkResult(
             timing=mode,
             board=f"Arduino {board} on {port}" if profiles else f"Arduino on {port}",
-            profiles=profiles, calibrated=calibrated, comparison=comparison,
+            profiles=profiles, calibrated=calibrated, comparison=comparison, tick_us=getattr(ser, 'tick_us', 1.),
             inputs=tuple(f"A{ch}" for ch in channels),
             output=f"D{pin}",
             stream=stream,

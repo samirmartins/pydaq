@@ -290,7 +290,7 @@ class GetModel(Base):
                     self.ser.write(bytes(batch))
 
             enqueue(0)
-            self.ser.write(encode_start_stream(period_us, [idx]))
+            self.ser.write(encode_start_stream(self.timing.period, [idx]))
 
             st_worker = time.perf_counter()
             empty_reads = 0

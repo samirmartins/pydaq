@@ -216,6 +216,11 @@ class GetData(Base):
         baud = negotiate_link(self.ser, session, preferred_link(config) if plain else 2000000)
         if plain:
             warn_if_fast(dict(config, baud=baud), period)
+        from pydaq.utils.arduino_blocks import conversion_floor, ADC_PROFILES
+        width = len(self.channels)
+        period = width * max(conversion_floor(ADC_PROFILES[self.adc_profile]),
+                             round(period / width / session.tick_us))
+        self.cycles = sample_count(self.session_duration, period * session.tick_us / 1e6)
         parser = begin_blocks(self.ser, session, self.channels, period, self.adc_profile, baud,
                               vref=self.ard_ai_max - self.ard_ai_min, adc_max=2**self.arduino_ai_bits - 1)
         self.timing = BoardTime(parser, self.channels, self.ts, period)
@@ -228,7 +233,7 @@ class GetData(Base):
                 col = parser.order.index(pin)
                 self.timing.ticks[ch].frombytes((ticks + col * parser.spacing).tobytes())
                 values[ch] = block[:, col]
-            t = ticks / 1e6
+            t = ticks * parser.tick_us / 1e6
             if filt is not None and filt_buffer is not None:
                 filt_buffer.append_chunk(t, {ch: filt.filter_chunk(ch, v) for ch, v in values.items()})
             buffer.append_chunk(t, values)
@@ -275,7 +280,7 @@ class GetData(Base):
             stream_period_us(self.ts, len(self.channels), "acquisition", parser.board)
             frame_len = parser.size
             self.ser.reset_input_buffer()
-            command = encode_start_stream(period_us, ch_indices)
+            command = encode_start_stream(self.timing.period, ch_indices)
             if getattr(self.ser, "pydaq4", False):
                 from pydaq.utils.arduino_blocks import ADC_PROFILES
                 parser.profile = self.adc_profile

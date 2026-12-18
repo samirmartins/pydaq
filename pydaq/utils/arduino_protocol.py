@@ -529,6 +529,10 @@ def negotiate_timing(ser, channels, pins=(), **scale):
     parser.board = reply[2].decode("ascii")
     parser.analog_inputs, parser.digital_pins = (int(reply[3]), int(reply[4])) if len(reply) == 5 else (None, None)
     _check_board(parser, [_parse_digital_pin(p) for p in pins])
+    parser.tick_us = 1.
+    if getattr(ser, "pydaq4", False):
+        from .arduino_blocks import calibrate_clock
+        parser.tick_us = calibrate_clock(ser, session)
     command = encode_analog_map(parser.channels)
     if command:
         ser.write(command)

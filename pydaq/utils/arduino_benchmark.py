@@ -73,23 +73,27 @@ def stop_trial(port):
 
 
 def measure(port, parser, duration, stop):
-    rate = 1e6 / parser.period
+    rate = 1e6 / (parser.period * parser.tick_us)
     expected = max(5 * parser.scans, math.ceil(duration * rate))
     start = time.perf_counter()
-    now = start
+    arrivals = []
     for _, _values in read_blocks(port, parser, stop.is_set):
         now = time.perf_counter()
+        arrivals.append((parser.frames_received, now - start))
         if parser.frames_received >= expected or now - start > duration * 2 + .3:
             break
     if stop.is_set():
         return None
     anchors = np.asarray(parser.anchors, dtype=np.int64)
-    if len(anchors) < 2:
+    if len(anchors) < 2 or len(arrivals) < 2:
         return StreamCheck(rate, expected, parser.frames_received, error="Too few hardware anchors")
     scans, ticks, queue = anchors.T
-    errors = np.abs(np.diff(ticks) - np.diff(scans) * parser.period)
+    errors = np.abs(np.diff(ticks) - np.diff(scans) * parser.period) * parser.tick_us
     adc = (scans[-1] - scans[0]) * 1e6 / (ticks[-1] - ticks[0])
-    host = parser.frames_received / max(1e-9, now - start)
+    adc /= parser.tick_us
+    # Fit delivery over complete blocks. Startup latency belongs to the intercept.
+    counts, seconds = np.asarray(arrivals).T
+    host = 1 / max(1e-12, np.polyfit(counts, seconds, 1)[0])
     error = ""
     if abs(adc / rate - 1) > .01:
         error = "ADC rate outside 1% tolerance"
@@ -147,6 +151,7 @@ def compare_clocks(port, channels, stop):
 def acquisition(port, channels, stop, log, duration):
     profiles = []
     width = len(channels)
+    scale = port.tick_us
     for name, divider in ADC_PROFILES.items():
         checks = []
         baud = None
@@ -156,14 +161,14 @@ def acquisition(port, channels, stop, log, duration):
             if stop.is_set():
                 return None
             period = slot * width
-            log(f"Acquisition · {name} · {1e6/period:.1f} Hz" + (" · confirming" if full else ""))
+            log(f"Acquisition · {name} · {1e6/(period*scale):.1f} Hz" + (" · confirming" if full else ""))
             try:
                 session = negotiate_timing(port, channels)
                 baud = negotiate_link(port, session)
                 parser = begin_blocks(port, session, channels, period, name, baud)
                 result = measure(port, parser, duration if full else min(.15, duration), stop)
             except (RuntimeError, TimeoutError, ValueError) as exc:
-                result = StreamCheck(1e6 / period, 1, 0, error=str(exc))
+                result = StreamCheck(1e6 / (period * scale), 1, 0, error=str(exc))
             finally:
                 stop_trial(port)
             if result is None:
@@ -174,9 +179,9 @@ def acquisition(port, channels, stop, log, duration):
         peak, safe = qualify(trial, conversion_floor(divider), 500)
         if stop.is_set():
             return ()
-        stream = StreamResult(tuple(checks), peak * width / 1e6 if peak else None,
+        stream = StreamResult(tuple(checks), peak * width * scale / 1e6 if peak else None,
                               "highest tested" if peak == conversion_floor(divider) else "verified rate")
-        profiles.append(Profile(name, baud, stream, 1e6 / (safe * width) if safe else None))
+        profiles.append(Profile(name, baud, stream, 1e6 / (safe * width * scale) if safe else None))
     return tuple(profiles)
 
 

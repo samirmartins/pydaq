@@ -92,6 +92,37 @@ class BlockParser(MeasurementParser):
         return blocks
 
 
+def clock_scale(observations):
+    """Fit board microseconds to the host monotonic clock, excluding slow USB replies."""
+    sent, tick, received = np.asarray(observations, dtype=float).T
+    latency = received - sent
+    keep = latency <= np.percentile(latency, 75)
+    x = ((tick - tick[0]) % 2**32)[keep]
+    y = ((sent + received) * .5)[keep]
+    if len(x) < 8 or np.ptp(x) < 300000:
+        raise RuntimeError("Insufficient Arduino clock observations")
+    slope, intercept = np.polyfit(x, y, 1)
+    if not .95 < slope < 1.05 or np.std(y - x * slope - intercept) > .001 * np.ptp(x):
+        raise RuntimeError("Unstable Arduino clock reference. Check the USB connection.")
+    return float(slope)
+
+
+def calibrate_clock(port, session):
+    from .arduino_schedule import packet, confirm
+
+    if not hasattr(port, "tick_us"):
+        observations = []
+        for i in range(40):
+            command = packet("E", session, i + 1)
+            sent = time.monotonic_ns() / 1000
+            port.write(command)
+            tick = confirm(port, session, i + 1)
+            observations.append((sent, tick, time.monotonic_ns() / 1000))
+            time.sleep(.02)
+        port.tick_us = clock_scale(observations)
+    return port.tick_us
+
+
 def negotiate_link(port, parser, ceiling=2000000):
     """Prove both directions before using a faster UART. CDC has no UART divider."""
     from .arduino_schedule import packet, confirm
@@ -160,6 +191,7 @@ def begin_blocks(port, session, channels, period, profile, baud, *, divider=None
         divider = ADC_PROFILES[profile]
     p = BlockParser(session.session, channels, period, **scale)
     p.board, p.profile, p.baud = session.board, profile, baud
+    p.tick_us = getattr(session, "tick_us", 1.)
     width = len(p.order)
     if p.spacing < conversion_floor(divider) or p.spacing > 32768:
         raise ValueError(f"Unsupported {profile} ADC spacing. Choose at least {conversion_floor(divider)} µs per channel.")
