@@ -130,7 +130,7 @@ def test_all_routes_keep_their_original_controls(desk, qtbot):
                 assert desk.actions.currentWidget().text() == expected
             assert not any(label.isVisible() and label.text() == "Device:"
                            for label in f.findChildren(QtWidgets.QLabel))
-            ready = op.key != "lqr"  # LQR waits for matrices
+            ready = op.key not in ("lqr", "send")  # LQR waits for matrices, Signal Generation for its file
             if hasattr(f, "yes_simulate_radio"):
                 f.yes_simulate_radio.click()
                 assert desk.actions.isEnabled() == ready
@@ -1067,3 +1067,61 @@ def test_matrix_editor_releases_apply_once_matrices_are_repaired(qtbot):
     editor.tableR.item(1, 1).setText("1")
     assert editor.select_button.isEnabled()
     assert "DIMENSIONS" in editor.context.text()
+
+
+def open_signal_generation(desk, board, path):
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(1).click()
+    f = desk.form
+    f.Ts_in.setValue(0.1)
+    f.path_line_edit.setText(str(path))
+    return f
+
+
+@pytest.mark.parametrize("board", [0, 1])
+@pytest.mark.parametrize("content, reason", [
+    (None, "Signal file not found."),
+    ("1 a\n", "Signal file cannot be read"),
+    ("", "Signal file is empty."),
+    ("1 2\n3 4\n", "The signal file has 2 columns but 1 output channel is selected."),
+])
+def test_invalid_signal_file_blocks_generation_with_the_reason(desk, tmp_path, board, content, reason):
+    path = tmp_path / "signal.dat"
+    if content is not None:
+        path.write_text(content)
+    open_signal_generation(desk, board, path)
+    assert reason in desk.status.text()
+    assert not desk.actions.isEnabled()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_signal_file_with_one_column_per_selected_output_is_accepted(desk, tmp_path, board):
+    path = tmp_path / "signal.dat"
+    path.write_text("0 1\n2 3\n4 5\n")
+    f = open_signal_generation(desk, board, path)
+    f.channel_actions[1].setChecked(True)
+    assert desk.actions.isEnabled()
+    assert "3 samples × 2 columns" in desk.summary.text()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_summary_describes_the_signal_file(desk, tmp_path, board):
+    path = tmp_path / "signal.dat"
+    path.write_text("\n".join(["0", "1.5", "5", "2", "0"]))
+    open_signal_generation(desk, board, path)
+    text = desk.summary.text()
+    assert desk.actions.isEnabled()
+    assert "5 samples × 1 column" in text
+    assert "0.5 s" in text
+    assert "0 to 5 V" in text
+
+
+def test_ni_signal_outside_the_output_range_is_blocked(desk, tmp_path):
+    path = tmp_path / "signal.dat"
+    path.write_text("0\n6\n")
+    f = open_signal_generation(desk, 1, path)
+    f.out_range_max_in.setValue(5)
+    assert "outside the output range" in desk.status.text()
+    assert not desk.actions.isEnabled()
+    f.out_range_max_in.setValue(10)
+    assert desk.actions.isEnabled()

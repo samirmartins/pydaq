@@ -1,8 +1,13 @@
 """Native desktop navigation. Forms retain their own signals and experiment state."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 from html import escape
+import os
+import warnings
 import webbrowser
+
+import numpy as np
 
 from PySide6 import QtGui as G
 from PySide6.QtSvg import QSvgRenderer
@@ -136,6 +141,36 @@ def step_preview(form):
             getattr(form, name).valueChanged.connect(refresh)
     refresh()
     return label
+
+
+def read_signal_file(path):
+    """Return the samples of a signal file and no reason, or no samples and the reason."""
+    path = path.strip()
+    if not path:
+        return None, "Select a signal file."
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None, "Signal file not found."
+    return _load_signal_file(path, stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=4)
+def _load_signal_file(path, mtime, size):
+    # The modification time and size are part of the key, so an edited file is read again.
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # NumPy warns about empty files; the reason below says it
+            samples = np.loadtxt(path, dtype=float)
+    except (OSError, ValueError) as exc:
+        return None, f"Signal file cannot be read: {exc}"
+    if samples.size == 0:
+        return None, "Signal file is empty."
+    if not np.all(np.isfinite(samples)):
+        return None, "Signal file has values that are not finite numbers."
+    samples.setflags(write=False)
+    return samples, None
+
 
 
 def experiment(form, key):
@@ -662,6 +697,20 @@ class Workbench(C.QObject):
                 error = f"Check the coefficient table. {exc}"
         if self.op.key == "lqr" and f.A is None:
             error = "Define the system and LQR matrices."
+        signal = None
+        if self.op.key == "send":
+            signal, problem = read_signal_file(f.path_line_edit.text())
+            if signal is not None:
+                columns = signal.shape[1] if signal.ndim == 2 else 1
+                outputs = len(f.get_selected_channels())
+                if columns > 1 and outputs and columns != outputs:
+                    problem = (f"The signal file has {columns} columns but {outputs} output "
+                               + ("channel is selected." if outputs == 1 else "channels are selected."))
+                elif hasattr(f, "out_range_min_in") and (
+                        signal.min() < f.out_range_min_in.value() or signal.max() > f.out_range_max_in.value()):
+                    problem = (f"Signal values from {signal.min():.3g} to {signal.max():.3g} V are outside "
+                               "the output range.")
+            error = error or problem or ""
         if not error and hasattr(f, "yes_save_radio") and f.yes_save_radio.isChecked() and not f.path_line_edit.text().strip():
             error = "Select a save folder or turn off saving."
         period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
@@ -738,6 +787,12 @@ class Workbench(C.QObject):
                 lines.append("Clock   Firmware S1 if supported, otherwise host")
                 lines.append("Digital output   5 V above 2.5 V, otherwise 0 V")
             lines.append("Signal file   " + f.path_line_edit.text())
+            if signal is not None:
+                samples, columns = signal.shape[0], (signal.shape[1] if signal.ndim == 2 else 1)
+                lines.append(f"Signal   {samples} samples × {columns} column" + ("s" if columns > 1 else ""))
+                if period and period.value() > 0:
+                    lines.append(f"Duration   {samples * period.value():g} s")
+                lines.append(f"Range   {signal.min():.3g} to {signal.max():.3g} V")
         if hasattr(f, "yes_save_radio"):
             lines.append("Save to   " + f.path_line_edit.text() if f.yes_save_radio.isChecked() else "Save data   Off")
         summary = ['<b style="color:#005452">SESSION SUMMARY</b>',
