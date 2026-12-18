@@ -11,6 +11,7 @@ v0.0.8
 CHANGES
 ~~~~~~~
 
+- Corrected Arduino identification alignment and NCbT control timing, capped UART rates on boards with excessive clock drift, and improved plot readability and PID tuning feedback.
 - Added Data-Driven Control (NCbT via `pyncbt`) for Arduino, NI-DAQ, and offline simulation.
 - Cross-platform Arduino firmware uploader (Windows and Linux) with on-demand `arduino-cli` download, reducing the PyPI package size by ~94%.
 - Raised minimum Python version to 3.10 (`>=3.10`) and pruned unused dependencies.
