@@ -318,6 +318,8 @@ class SendData(Base):
 
     def _send_data_worker_arduino(self, buffer, stop_event):
         """Worker thread for Arduino data transmission."""
+        from .utils.arduino_schedule import generate, supported
+        scheduled = False
         n_channels = len(self.channels)
         cycles = self.data.shape[0]
         num_cycles_performed = 0
@@ -330,8 +332,16 @@ class SendData(Base):
                 warnings.warn(FIRMWARE_MISSING)
                 return
             time.sleep(0.5)
-
+            scheduled = supported(self.ser)
+            self.output_source = "Arduino confirmed output" if scheduled else "host write completion"
             st_worker = time.perf_counter()
+            if scheduled:
+                try:
+                    generate(self.ser, self.channels, self.data, self.ts, buffer,
+                             lambda: stop_event.is_set() or not self.sending_running)
+                finally:
+                    num_cycles_performed = buffer.count
+                return
 
             for k in range(cycles):
                 if stop_event.is_set() or not self.sending_running:
@@ -368,6 +378,8 @@ class SendData(Base):
         finally:
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
+                    if scheduled:
+                        self.ser.write(b"0\n")
                     stop_msg = ",".join(f"{ch.replace('D', '')}:0" for ch in self.channels) + "\n"
                     self.ser.write(stop_msg.encode())
                 except Exception:

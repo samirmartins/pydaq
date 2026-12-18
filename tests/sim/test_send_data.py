@@ -17,24 +17,24 @@ def test_arduino_output_is_digital(send, arduino, mode):
     obj = send([0, 5, 2.5], plot_mode=mode)
     obj.send_data_arduino()
     # Documented as digital output: 5 V above 2.5 V, otherwise 0 V.
-    assert arduino.sent == ["0", "V", "9:0", "9:255", "9:0", "9:0"]
+    assert arduino.sent == ["0", "V", "H", "9:0", "9:255", "9:0", "9:0"]
     assert obj.sent_data_history["D9"] == [0.0, 5.0, 0.0] and not arduino.is_open
     np.testing.assert_allclose(obj.time_var["D9"], [0, 0.1, 0.2], atol=1e-9)
 
 
 def test_arduino_broadcasts_to_all_channels(send, arduino):
     send([5, 0], channels=["D8", "D9"]).send_data_arduino()
-    assert arduino.sent[2:] == ["8:255,9:255", "8:0,9:0", "8:0,9:0"]
+    assert arduino.sent[3:] == ["8:255,9:255", "8:0,9:0", "8:0,9:0"]
 
 
 def test_arduino_matrix_per_channel(send, arduino):
     send([[5, 0]], channels=["D8", "D9"]).send_data_arduino()
-    assert arduino.sent[2] == "8:255,9:0"
+    assert arduino.sent[3] == "8:255,9:0"
 
 
 def test_arduino_single_column_matrix(send, arduino):
     send([[5], [0]]).send_data_arduino()
-    assert arduino.sent[2:4] == ["9:255", "9:0"]
+    assert arduino.sent[3:5] == ["9:255", "9:0"]
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

@@ -41,3 +41,40 @@ def period_us(seconds):
     if not 100 <= us < 2**31:
         raise ValueError("Unsupported Arduino schedule period")
     return us
+
+
+def generate(port, channels, data, seconds, buffer, stopped):
+    """Preload 64 samples. Return credits only for acknowledged executions."""
+    period = period_us(seconds)
+    pins = [int(ch[1:]) for ch in channels]
+    if len(set(pins)) != len(pins) or any(p not in range(2, 14) for p in pins):
+        raise ValueError("Select distinct digital pins D2 through D13")
+    bits = [1 << (p - 2) for p in pins]
+    rows = data.reshape(-1, len(bits))
+    total = len(rows)
+    if not 0 < total < 2**32:
+        raise ValueError("Unsupported Arduino waveform length")
+    session = negotiate_timing(port, [0]).session
+    port.timeout = seconds + .25
+    port.write(packet("G", session, 0, f"{period:08X}{sum(bits):03X}{total:08X}"))
+    sent = elapsed = 0
+    previous = None
+    for index, row in enumerate(rows):
+        if stopped():
+            return
+        while sent < total and sent - index <= 48:
+            block = rows[sent:sent + 16]
+            masks = [sum(bit for bit, x in zip(bits, r) if x > 2.5) for r in block]
+            port.write(packet("B", session, sent, "".join(f"{m:03X}" for m in masks)))
+            sent += len(block)
+        if not index:
+            port.write(packet("R", session, 0))
+        tick = confirm(port, session, index)
+        if previous is not None:
+            delta = (tick - previous) & 0xffffffff
+            if not 0 < delta < 2**31:
+                raise RuntimeError("Invalid Arduino output clock")
+            elapsed += delta
+        previous = tick
+        buffer.append_sample(elapsed / 1e6, {ch: 5. if x > 2.5 else 0. for ch, x in zip(channels, row)})
+    confirm(port, session, total, expected=5)

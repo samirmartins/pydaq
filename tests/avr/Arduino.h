@@ -39,3 +39,4 @@ extern "C" int step(uint32_t dt,const char *cmd,char *out){
   return n;
 }
 extern "C" int pin(int i){return pins[i];}
+extern "C" uint32_t now(){return tick;}
