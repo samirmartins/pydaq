@@ -380,6 +380,7 @@ def verify_firmware_v2(ser, attempts: int = 10) -> bool:
                 if not line:
                     break
                 if HANDSHAKE_REPLY in line:
+                    ser.pydaq4 = line.strip() == b"PYDAQ2.1,PYDAQ4"
                     return True
         return False
     finally:

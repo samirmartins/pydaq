@@ -86,6 +86,24 @@ static uint32_t total;
 static uint16_t outputMask;
 static uint8_t duties[14];
 
+static uint32_t baud = 500000, linkStarted;
+static bool awaitingEcho;
+
+static void setLink(uint32_t speed) {
+  if (speed == baud) return;
+#if defined(__AVR__) && !defined(USBCON)
+  Serial.flush();
+#endif
+  baud = speed;
+  Serial.begin(baud);
+  cmdLen = 0;
+  awaitingEcho = speed != 500000;
+  linkStarted = micros();
+}
+
+#ifndef __AVR__
+extern "C" uint32_t linkSpeed() { return baud; }
+#endif
 static void haltADC();
 static void stopAndZeroOutputs() {
   haltADC();
@@ -449,6 +467,15 @@ static void scheduleCommand(const char *cmd) {
   const char *data = cmd+18;
   n -= 22;
   if (!mode) {
+    if (op == 'U' && !n && (index == 500000 || index == 1000000 || index == 2000000)) {
+      setLink(index);
+      return;
+    }
+    if (op == 'E' && !n) {
+      awaitingEcho = false;
+      ack(0, index, micros());
+      return;
+    }
     if (op == 'F' && n == 10 && !index && !queueCount) {
       periodUs = hexField(data, 4);
       streamMask = hexField(data+4, 2);
@@ -546,7 +573,11 @@ static void handleCommand(char *cmd) {
     return;
   }
 
-  if (!strcmp(cmd, "0")) return stopAndZeroOutputs();
+  if (!strcmp(cmd, "0")) {
+    stopAndZeroOutputs();
+    setLink(500000);
+    return;
+  }
   if (*cmd == '!') return scheduleCommand(cmd);
   if (mode) return failSchedule(3);
   if (!strcmp(cmd, "H")) {
@@ -651,6 +682,7 @@ static void pollSerialCommands() {
   static bool discard;
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
+    linkStarted = micros();
     if (c == '\r' || c == '\n') {
       discard = false;
       if (cmdLen > 0) {
@@ -681,6 +713,8 @@ void setup() {
 }
 
 void loop() {
+  if (baud != 500000 && !mode && !streaming &&
+      micros() - linkStarted > (awaitingEcho ? 500000UL : 2000000UL)) setLink(500000);
   pollSerialCommands();
   if (capturing) return drainADC();
   serviceSchedule();

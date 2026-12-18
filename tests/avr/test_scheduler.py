@@ -284,3 +284,21 @@ def test_hardware_blocks_from_sketch(firmware):
         parser.feed(port.readline())
     port.write(b"0\n")
     assert not port.readline()
+
+
+def test_negotiated_speed_reverts_on_missing_confirmation(firmware):
+    from pydaq.utils.arduino_schedule import packet, confirm
+    port = Port(firmware)
+    port.write(b"T:51\n")
+    port.readline()
+    port.write(packet("U", 51, 2000000))
+    assert firmware.linkSpeed() == 2000000
+    port.write(b"", 600000)
+    assert firmware.linkSpeed() == 500000
+    port.write(packet("U", 51, 1000000))
+    port.write(packet("E", 51, 42))
+    confirm(port, 51, 42)
+    port.write(b"", 600000)
+    assert firmware.linkSpeed() == 1000000
+    port.write(b"0\n")
+    assert firmware.linkSpeed() == 500000

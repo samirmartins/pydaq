@@ -84,3 +84,39 @@ class BlockParser(MeasurementParser):
             self.tick = (self.origin + self.elapsed) & 0xffffffff
             self.last_host = now
         return frames
+
+
+def negotiate_link(port, parser, ceiling=2000000):
+    """Prove both directions before using a faster UART. CDC has no UART divider."""
+    from .arduino_schedule import packet, confirm
+    from .arduino_protocol import BAUD_RATE_V2
+
+    if parser.board == "LEONARDO":
+        return None
+    original = port.timeout
+    try:
+        port.timeout = .12
+        for speed in (2000000, 1000000, BAUD_RATE_V2):
+            if speed > ceiling:
+                continue
+            try:
+                port.write(packet("U", parser.session, speed))
+                port.flush()
+                time.sleep(.01)
+                port.baudrate = speed
+                for challenge in range(1, 4):
+                    port.write(packet("E", parser.session, challenge))
+                    confirm(port, parser.session, challenge)
+                return speed
+            except (RuntimeError, OSError, ValueError):
+                # An unsupported host divider leaves the AVR waiting for its
+                # first echo. A damaged return path can leave it confirmed.
+                if speed == BAUD_RATE_V2:
+                    raise
+                port.write(packet("U", parser.session, BAUD_RATE_V2))
+                port.flush()
+                time.sleep(2.05)
+                port.baudrate = BAUD_RATE_V2
+                port.reset_input_buffer()
+    finally:
+        port.timeout = original
