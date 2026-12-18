@@ -244,7 +244,8 @@ class _BenchmarkWindow(QWidget, Ui_Form):
 
         self.histogram = pg.PlotWidget(background="w")
         self.histogram.setFixedHeight(200)
-        self.histogram.setLabel("bottom", "Round trip of one control cycle (ms)")
+        # In seconds, so that pyqtgraph writes the prefix (µs, ms) that matches the ticks
+        self.histogram.setLabel("bottom", "Round trip of one control cycle", units="s")
         self.histogram.setLabel("left", "Cycles")
         self.histogram.setMouseEnabled(x=False, y=False)
         self.histogram.hideButtons()
@@ -356,14 +357,13 @@ class _BenchmarkWindow(QWidget, Ui_Form):
     def _plot_round_trip(self, control):
         plot = self.histogram
         plot.clear()
-        ms = np.asarray(control.latencies) * 1e3
-        ts_ms = (control.ts or control.checks[-1].ts) * 1e3
-        top = max(ts_ms, control.round_trip.p99 * 1e3) * 1.25
-        counts, edges = np.histogram(ms, bins=40, range=(0, top))
+        ts = control.ts or control.checks[-1].ts
+        top = max(ts, control.round_trip.p99) * 1.25
+        counts, edges = np.histogram(np.asarray(control.latencies), bins=40, range=(0, top))
         plot.addItem(pg.BarGraphItem(x0=edges[:-1], x1=edges[1:], height=counts, brush=TEAL, pen=None))
         plot.addItem(pg.InfiniteLine(
-            ts_ms, angle=90, pen=pg.mkPen(RED, width=2, style=C.Qt.DashLine),
-            label=f"Ts {format_period(ts_ms / 1e3)}", labelOpts={"position": 0.85, "color": RED}))
+            ts, angle=90, pen=pg.mkPen(RED, width=2, style=C.Qt.DashLine),
+            label=f"Ts {format_period(ts)}", labelOpts={"position": 0.85, "color": RED}))
         plot.setXRange(0, top, padding=0)
 
     def cancel_benchmark(self):

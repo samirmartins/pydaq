@@ -53,6 +53,13 @@ def test_the_answers_come_first(widget, qtbot):
     assert QApplication.clipboard().text() == report
 
 
+def test_round_trip_axis_names_the_unit_of_its_ticks(widget, qtbot):
+    widget.show()
+    run(widget, qtbot)  # simulated boards answer in microseconds
+    label = widget.histogram.getAxis("bottom").labelString()
+    assert "µs" in label and "x0.001" not in label
+
+
 def test_details_are_folded_until_asked_for(widget, qtbot):
     widget.show()
     run(widget, qtbot)
