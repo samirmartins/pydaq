@@ -86,6 +86,8 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             if not firmware_ok:
                 raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
 
+            if hasattr(self, "adc_profile"):
+                g.adc_profile = self.adc_profile.currentData()
             g.ts = self.Ts_in.value()
             g.session_duration = self.sesh_dur_in.value()
             if self.yes_rt_plot_radio.isChecked(): # Assumindo que 'yes_radio' agora significa 'Real time'
