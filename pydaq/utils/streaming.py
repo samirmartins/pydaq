@@ -114,12 +114,12 @@ class GrowableChannelBuffer:
             self._count = 0
             self._version += 1
 
-    def snapshot(self) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+    def snapshot(self, selection=slice(None)) -> tuple[np.ndarray, dict[str, np.ndarray]]:
         """Return a thread-safe copy of the valid time and channel slices."""
         with self._lock:
             n = self._count
-            t_copy = self._time[:n].copy()
-            d_copy = {ch: self._data[ch][:n].copy() for ch in self._channels}
+            t_copy = self._time[:n][selection].copy()
+            d_copy = {ch: self._data[ch][:n][selection].copy() for ch in self._channels}
             return t_copy, d_copy
 
     def to_lists(self) -> tuple[list[float], dict[str, list[float]]]:
@@ -200,11 +200,14 @@ class AcquisitionSession:
         on_plot: Callable[[np.ndarray, dict[str, np.ndarray]], None] | None = None,
         process_events: Callable[[], None] | None = None,
         plot_interval_s: float = 0.033,
+        plot_limit: int | None = None,
     ) -> None:
         self._worker_fn = worker_fn
         self.plot_mode = plot_mode
         self._on_plot = on_plot
         self._process_events = process_events
+        self.plot_slice = slice(None)
+        self._plot_limit = plot_limit
         self._plot_interval_s = max(0.005, float(plot_interval_s))
         self.stop_event = StopEvent()
         self.done_event = threading.Event()
@@ -218,6 +221,13 @@ class AcquisitionSession:
         """Start the worker thread, pump real-time plots if requested, and join."""
         self.done_event.clear()
         self.worker_error = None
+
+        def draw():
+            if self._plot_limit:
+                count = buffer.count
+                stride = max(1, (count + self._plot_limit - 1) // self._plot_limit)
+                self.plot_slice = slice((count - 1) % stride, count, stride)
+            self._on_plot(*buffer.snapshot(self.plot_slice))
 
         def _target() -> None:
             try:
@@ -239,8 +249,7 @@ class AcquisitionSession:
                 if ver != last_version and buffer.count > 0:
                     now = time.monotonic()
                     if last_draw == 0.0 or (now - last_draw) >= self._plot_interval_s:
-                        t_snap, d_snap = buffer.snapshot()
-                        self._on_plot(t_snap, d_snap)
+                        draw()
                         last_version = ver
                         last_draw = now
                 # A plot callback can close the window and request shutdown synchronously.
@@ -265,8 +274,7 @@ class AcquisitionSession:
             and buffer.version != last_version
             and buffer.count > 0
         ):
-            t_snap, d_snap = buffer.snapshot()
-            self._on_plot(t_snap, d_snap)
+            draw()
 
 
 class BoardTime:
@@ -333,7 +341,9 @@ class BoardTime:
         stamps = np.where(idx >= 0, np.asarray(self.actions[:count])[self.first_pair:] / 1e6, np.nan)
         return values.tolist(), stamps.tolist()
 
-    def columns(self, count):
+    def columns(self, count, selection=None):
+        if selection is not None:
+            return {ch: np.asarray(v[selection]) / 1e6 for ch, v in self.ticks.items()}
         if any(len(v) < count for v in self.ticks.values()):
             raise ValueError("Missing channel times")
         return {ch: (np.asarray(v[:count]) / 1e6).tolist() for ch, v in self.ticks.items()}

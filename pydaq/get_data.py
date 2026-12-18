@@ -319,6 +319,8 @@ class GetData(Base):
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
                     self.ser.write(encode_stop())
+                    if getattr(self.ser, "pydaq4", False):
+                        self.ser.flush()
                 except Exception:
                     pass
                 self.ser.close()
@@ -375,10 +377,10 @@ class GetData(Base):
             if self.ni_timing:
                 x_dict = self.ni_timing.columns(t_arr)
             else:
-                x_dict = self.timing.columns(len(t_arr)) if self.timing else {ch: t_arr for ch in self.channels}
+                x_dict = self.timing.columns(len(t_arr), session.plot_slice) if self.timing else {ch: t_arr for ch in self.channels}
             y2_dict = None
             if filt_buffer is not None and filt_buffer.count > 0:
-                _, f_map = filt_buffer.snapshot()
+                _, f_map = filt_buffer.snapshot(session.plot_slice)
                 if (not self.timing or self.timing.valid) and not (self.ni_timing and self.ni_timing.dropped):
                     y2_dict = {ch: values[:len(t_arr)] for ch, values in f_map.items()}
             self._update_plot(
@@ -399,6 +401,7 @@ class GetData(Base):
             plot_mode=self.plot_mode,
             on_plot=_on_plot if self.plot_mode == "realtime" else None,
             process_events=_pump_events if self.plot_mode == "realtime" else None,
+            plot_limit=8192 if worker_method == self._acquisition_worker_arduino else None,
             plot_interval_s=max(min(self.ts * 0.9, 0.1), 0.033),
         )
         self._session = session
