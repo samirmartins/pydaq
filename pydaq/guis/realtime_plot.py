@@ -705,9 +705,15 @@ def show_model_results_window(
     data_color: str = "#4EA8DE",
     model_color: str = "#FF9F1C",
     linewidth: float = 1.8,
+    model_panel: Mapping | None = None,
 ) -> _TrackedMainWindow:
-    """Display system identification validation plots, residuals, and metrics table."""
-    win = _TrackedMainWindow("PYDAQ - System Identification Results", size=(1120, 680))
+    """Display system identification validation plots, residuals, and metrics table.
+
+    ``model_panel`` adds the model equation, its ERR table, a warning about the recording,
+    and buttons to copy the LaTeX equation or export a Markdown report.
+    """
+    win = _TrackedMainWindow("PYDAQ - System Identification Results",
+                             size=(1360, 720) if model_panel else (1120, 680))
     central = QtWidgets.QWidget(win)
     h_layout = QtWidgets.QHBoxLayout(central)
 
@@ -801,13 +807,79 @@ def show_model_results_window(
         table.setItem(row_idx, 1, QtWidgets.QTableWidgetItem(str(m_val)))
     table.horizontalHeader().setStretchLastSection(True)
     table.resizeColumnsToContents()
-    h_layout.addWidget(table, stretch=1)
+    if model_panel:
+        h_layout.addWidget(_model_panel(win, central, table, model_panel), stretch=2)
+    else:
+        h_layout.addWidget(table, stretch=1)
 
     win.setCentralWidget(central)
     win.plot_layout = glw
     win.metrics_table = table
     win.show_blocking()
     return win
+
+
+def _model_panel(win, parent, metrics_table, panel):
+    """Side column of the results window: warning, equation, ERR table, metrics and report actions."""
+    column = QtWidgets.QWidget(parent)
+    layout = QtWidgets.QVBoxLayout(column)
+    layout.setContentsMargins(0, 0, 0, 0)
+    win.warning = QtWidgets.QLabel(panel.get("warning") or "", column)
+    win.warning.setWordWrap(True)
+    win.warning.setStyleSheet("color:#85390F; background:#FFF2E9; padding:6px;")
+    win.warning.setHidden(not panel.get("warning"))
+    layout.addWidget(win.warning)
+    for block in panel["html_blocks"]:
+        label = QtWidgets.QLabel(block, column)
+        label.setWordWrap(True)
+        label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        label.setStyleSheet("font-size: 15px; font-family: Georgia, 'Times New Roman', serif; padding: 2px;")
+        layout.addWidget(label)
+    header, *rows = panel["err_rows"]
+    win.err_table = QtWidgets.QTableWidget(len(rows), len(header), column)
+    win.err_table.setHorizontalHeaderLabels(header)
+    win.err_table.verticalHeader().setVisible(False)
+    win.err_table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+    win.err_table.setStyleSheet(metrics_table.styleSheet())
+    for r, row in enumerate(rows):
+        for c, value in enumerate(row):
+            win.err_table.setItem(r, c, QtWidgets.QTableWidgetItem(str(value).strip()))
+    win.err_table.horizontalHeader().setStretchLastSection(True)
+    win.err_table.resizeColumnsToContents()
+    layout.addWidget(win.err_table, 2)
+    layout.addWidget(metrics_table, 1)
+    win.equation_texts = list(panel["equation_texts"])
+    latex = "\n".join(text.strip("$") for text in win.equation_texts[1:])
+    copy = QtWidgets.QPushButton("Copy LaTeX", column)
+    copy.clicked.connect(lambda: QtWidgets.QApplication.clipboard().setText(latex))
+    export = QtWidgets.QPushButton("Export report…", column)
+    export.clicked.connect(lambda: _export_model_report(win, metrics_table, panel))
+    buttons = QtWidgets.QHBoxLayout()
+    buttons.addWidget(copy)
+    buttons.addWidget(export)
+    layout.addLayout(buttons)
+    return column
+
+
+def _export_model_report(win, metrics_table, panel):
+    path, _ = QtWidgets.QFileDialog.getSaveFileName(win, "Export report", "model_report.md", "Markdown (*.md)")
+    if not path:
+        return
+
+    def table(rows):
+        rows = [[str(v).strip() for v in row] for row in rows]
+        return "\n".join(["| " + " | ".join(rows[0]) + " |", "|" + " --- |" * len(rows[0]),
+                          *("| " + " | ".join(row) + " |" for row in rows[1:])])
+
+    metrics = [["Metric", "Value"]] + [[metrics_table.item(r, 0).text(), metrics_table.item(r, 1).text()]
+                                       for r in range(metrics_table.rowCount())]
+    parts = ["# PYDAQ identification report", ""]
+    if panel.get("warning"):
+        parts += [f"> {panel['warning']}", ""]
+    parts += ["## Model", "", *(f"{text}\n" for text in panel["equation_texts"][1:]),
+              "## Regressors", "", table(panel["err_rows"]), "", "## Validation metrics", "", table(metrics), ""]
+    with open(path, "w", encoding="utf-8") as report:
+        report.write("\n".join(parts))
 
 
 def show_equation_window(
