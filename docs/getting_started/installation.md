@@ -52,9 +52,3 @@ import pydaq
 
 pydaq.gui()
 ```
-
-Both options require a graphical desktop. If your terminal cannot find `pydaq`, activate the environment and check `python -m pip show pydaq`.
-
-In Spyder or Jupyter, see [how the launch function handles Qt sessions](../reference/index.md#desktop-interface).
-
-See the [quickstart](quickstart.md), [Arduino setup](arduino.md), [NI-DAQ setup](nidaq.md) or [offline simulation](simulation.md).
