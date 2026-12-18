@@ -132,7 +132,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             g.session_duration = self.sesh_dur_in.value()
             if self.yes_rt_plot_radio.isChecked(): # Assumindo que 'yes_radio' agora significa 'Real time'
                 g.plot_mode = 'realtime'
-            elif self.yes_ate_plot_radio.isChecked(): # Supondo que você criou um radio button com este nome
+            elif self.yes_ate_plot_radio.isChecked():
                 g.plot_mode = 'end'
             else: # self.No_radio.isChecked()
                 g.plot_mode = 'no'

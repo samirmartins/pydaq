@@ -743,10 +743,10 @@ class DataDrivenControl(Base):
 
     def simulate_system(self):
         """
-        Inicializa a simulação para um sistema discreto.
-        Espera que self.numerator e self.denominator sejam listas de coeficientes
-        no domínio q^-1 (ordem crescente de potências).
-        Exemplo: numerator = [1], denominator = [1, -0.8] representa:
+        Prepare the simulation of a discrete plant.
+        self.numerator and self.denominator hold coefficients in powers of q^-1, lowest first,
+        as lists or as strings such as "[1, 0.5]".
+        Example: numerator = [1], denominator = [1, -0.8] is
             G(q) = 1 / (1 - 0.8 q^-1)
         """
         self.feedback_voltages = []
@@ -763,10 +763,8 @@ class DataDrivenControl(Base):
 
         self.reset_controller()
 
-        # Converte as strings para listas de floats, se forem strings
         if isinstance(self.numerator, str):
-            # Assume que é uma representação de lista, ex: "[1, 0.5]"
-            # Usamos ast.literal_eval para segurança
+            # literal_eval reads only literals, never code
             import ast
             self.num_discrete = np.asarray(ast.literal_eval(self.numerator), dtype=float).flatten()
         else:
@@ -778,7 +776,7 @@ class DataDrivenControl(Base):
         else:
             self.den_discrete = np.asarray(self.denominator, dtype=float).flatten()
 
-        # Normaliza para que den[0] = 1
+        # Normalize so that den[0] = 1
         if self.num_discrete.size == 0 or self.den_discrete.size == 0:
             raise ValueError("[PYDAQ] Numerator and denominator cannot be empty.")
         if np.isclose(self.den_discrete[0], 0.0):
@@ -786,13 +784,12 @@ class DataDrivenControl(Base):
         self.num_discrete = self.num_discrete / self.den_discrete[0]
         self.den_discrete = self.den_discrete / self.den_discrete[0]
 
-        # Estado do filtro para simulação (zi)
+        # lfilter state, created at the first update
         self.zi = None
 
     def update_simulated_system(self):
         """
-        Atualiza a simulação de um sistema discreto por um período de amostragem.
-        Usa scipy.signal.lfilter para atualizar a saída.
+        Advance the simulated plant by one sample period.
         """
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)
 
@@ -811,12 +808,10 @@ class DataDrivenControl(Base):
         self.controls_voltages.append(self.control_voltage)
         self.feedback_voltages.append(self.feedback_value)
 
-        # Aplica o filtro discreto: y[k] = sum(b * x) - sum(a[1:] * y_anterior)
-        # Usamos lfilter com o estado inicial zi
+        # Discrete plant driven by the control action: y[k] = sum(b * u) - sum(a[1:] * previous y)
         if self.zi is None:
-            # Inicializa zi com zeros (condições iniciais nulas)
+            # Zero initial conditions
             self.zi = np.zeros(max(len(self.den_discrete)-1, len(self.num_discrete)-1))
-        # A entrada é o sinal de controle
         y_new, self.zi = signal.lfilter(self.num_discrete, self.den_discrete, [self.control], zi=self.zi)
         self.feedback_value = y_new[0]
 

@@ -206,7 +206,6 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 self.pid.ser.close() # Closing port
         elif self.board == 'nidaq':
             try:
-                # Usa hasattr para checar se a tarefa existe antes de tentar acessá-la
                 if hasattr(self.pid, 'task_ao') and self.pid.task_ao:
                     n_ao = len(self.ao_channels)
                     if n_ao == 1:

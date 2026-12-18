@@ -308,10 +308,9 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
     def confirm_parameters(self):
         """
-        Carrega os dados, executa NCbT (open ou closed) e exibe rho.
+        Load the recorded files, tune rho with NCbT (open or closed loop) and show it.
         """
         try:
-            # Lê parâmetros da UI
             self.beta = self.read_beta_from_ui()
             self.num_M = self.read_num_M_from_ui()
             self.den_M = self.read_den_M_from_ui()
@@ -325,7 +324,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             self.equationuv = "1*x"
             self.getunit()
 
-            # Caminhos dos arquivos
             u_path = self.lineEdit_u_data_path.text().strip()
             y_path = self.lineEdit_y_data_path.text().strip()
             r_path = self.lineEdit_r_data_path.text().strip() if hasattr(self, "lineEdit_r_data_path") else ""
@@ -340,7 +338,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
             self.plainTextEdit_rho.setPlainText(rho_display)
 
-            # Opcional: mostrar mensagem de sucesso (pode ser via status bar)
             print("[PYDAQ] Controller estimated successfully.")
 
         except Exception as e:
@@ -350,16 +347,13 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
     def show_graph_window(self):
         """
-        Abre a janela de execução.
-        Se rho ainda não foi estimado, a janela fará a coleta automática.
+        Open the control window. If rho has not been estimated, the window collects data and tunes it first.
         """
         try:
-            # 1. Validação do caminho
             if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
                 raise ValueError("Missing configuration: Empty save path.")
             self.path = self.path_line_edit.text()
 
-            # 2. Lê parâmetros gerais da UI
             self.setpoint = self.doubleSpinBox_setpoint.value()
             self.getunit()
             self.equationvu = "1*x"
@@ -370,13 +364,11 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             self.save = self.yes_save_radio.isChecked()
             self.simulate = self.yes_simulate_radio.isChecked()
 
-            # 3. Lê os parâmetros NCbT diretamente da UI (NOVO)
             self.beta = self.read_beta_from_ui()
             self.num_M = self.read_num_M_from_ui()
             self.den_M = self.read_den_M_from_ui()
             self.l = self.read_l_from_ui()
 
-            # 4. Configuração do hardware (Arduino)
             if self.simulate:
                 self.channels = [" "]
                 self.ao_channels = [" "]
@@ -395,7 +387,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
             self.board = 'arduino'
 
-            # 5. Cria a janela de controle
             plot_window = Data_Driven_Control_Window_Dialog(self)
             plot_window.check_board(
                 self.board,
@@ -406,9 +397,8 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                 self.simulate
             )
 
-            # 6. Passa todos os parâmetros (incluindo os NCbT lidos)
             plot_window.set_parameters(
-                rho=None,                      # ativa coleta automática
+                rho=None,                      # collect data and tune before control
                 beta=self.beta,
                 numerator=self.numerator,
                 denominator=self.denominator,
