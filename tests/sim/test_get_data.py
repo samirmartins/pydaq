@@ -386,3 +386,14 @@ def test_older_firmware_cannot_read_a6(arduino, clock):
                    plot_mode="no", save=False)
     with pytest.warns(UserWarning, match="Upload the current firmware"):
         assert data.get_data_arduino() is False
+
+
+def test_session_report_reads_real_timing(get_arduino, get_nidaq):
+    from pydaq.guis.workbench import session_report
+
+    get_arduino.plot_mode = "no"
+    get_arduino.get_data_arduino()
+    assert session_report(get_arduino)[1] == "Timing   Valid"
+    ni = get_nidaq(["Dev1/ai0"], plot_mode="no")
+    ni.get_data_nidaq()
+    assert session_report(ni)[1] == "Timing   Valid"

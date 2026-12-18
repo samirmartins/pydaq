@@ -387,6 +387,39 @@ def control_form(form, key, ni):
     return form
 
 
+def timing_quality(result):
+    """Summarize how well the board kept time, or None for a simulated session."""
+    board, ni = getattr(result, "timing", None), getattr(result, "ni_timing", None)
+    if board is not None and hasattr(board, "parser"):
+        p = board.parser
+        counts = [(p.dropped_frames, "dropped"), (p.late_outputs, "late output"), (p.timeouts, "timeout"),
+                  (p.checksum_errors, "CRC error"), (p.rejected, "rejected frame"), (p.overflow, "full queue"),
+                  (board.overruns, "host overrun")]
+        flags = [(not board.complete, "incomplete"), (not board.regular, "irregular"),
+                 (not getattr(board, "confirmed", True), "outputs not confirmed")]
+    elif ni is not None:
+        counts = [(ni.dropped, "dropped"), (ni.host_overruns, "host overrun")]
+        flags = [(ni.error, f"error: {ni.error}"), (not ni.paired, "input and output not synchronized")]
+    else:
+        return None
+    issues = [f"{n} {label}{'s' if n > 1 and label != 'dropped' else ''}" for n, label in counts if n]
+    return " · ".join(issues + [label for on, label in flags if on]) or "Valid"
+
+
+def session_report(result):
+    """Lines for the end-of-session notice: where the data went, timing quality and tuning results."""
+    lines = []
+    save = getattr(result, "save", None)
+    if save is not None:
+        lines.append(f"Saved to {result.path}" if save else "Data in memory only")
+    timing = timing_quality(result)
+    if timing:
+        lines.append("Timing   " + timing)
+    for channel, (kp, ki, kd) in (getattr(result, "pid_parameters", None) or {}).items():
+        lines.append(f"Ziegler–Nichols {channel}   Kp {kp:.4g} · Ki {ki:.4g} · Kd {kd:.4g}")
+    return lines
+
+
 def reference_model_check(numerator, denominator):
     """Flag a reference model M(q) the loop cannot follow: unstable, or with a DC gain away from 1."""
     try:
@@ -420,6 +453,7 @@ class Workbench(C.QObject):
         super().__init__(window)
         self.body = W.QWidget()
         self.window = window
+        self.notice = None
         window.setLocale(C.QLocale.c())
         window.setCentralWidget(self.body)
         window.resize(1360, 800)
@@ -619,9 +653,14 @@ class Workbench(C.QObject):
             if arduino_acquisition and result is not previous:
                 self.verified_port = result.com_port
             self.sync()
-        if self.op.key == "get" and result is not previous:
-            self.status.setText("Acquisition complete   /   " + (
-                f"Saved to {result.path}" if result.save else "Data in memory only"))
+        if result is not previous and result is not None:
+            lines = session_report(result)
+            self.status.setText("   /   ".join(["Session complete", *lines[:1]]))
+            if self.notice is None:
+                self.notice = W.QMessageBox(W.QMessageBox.Information, "Session complete", "", parent=self.window)
+                self.notice.setWindowModality(C.Qt.NonModal)
+            self.notice.setText("\n".join(["Session complete", *lines]))
+            self.notice.show()
 
         if result is not previous and self.op.key == "send" and getattr(result, "output_source", None):
             self.status.setText(f"Generation   /   {result.output_source}")
