@@ -123,12 +123,12 @@ def test_control_phases(device):
     results = []
     worker.finished.connect(results.append)
     worker.run()
+    assert [results[0]["timing"][phase]["strategy"] for phase in ("collection", "control")] == ["B", "B"]
     data = results[0]["data"]
     for phase, key, count in [("collection", "tc", 101), ("control", "tt", 21)]:
         assert len(data[key]) == count and np.all(np.diff(data[key]) > 0)
         assert np.all(np.asarray(data[phase + "_write_time"]) <= data[key])
         assert results[0]["timing"][phase]["simulated"]
-        assert results[0]["timing"][phase]["strategy"] == "B"
     np.testing.assert_array_equal(data["ut"][1:], data["requested_control"][:-1])
 
 

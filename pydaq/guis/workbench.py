@@ -735,7 +735,7 @@ class Workbench(C.QObject):
         if self.op.key == "send":
             if hasattr(f, "out_range_min_in"):
                 lines.append(f"Output range   {f.out_range_min_in.value():g} to {f.out_range_max_in.value():g} V")
-                lines.append("Clock   DAQmx if supported, otherwise host")
+                lines.append("Timing   Hardware-timed AO (software fallback if unsupported)")
             else:
                 lines.append("Clock   Firmware S1 if supported, otherwise host")
                 lines.append("Digital output   5 V above 2.5 V, otherwise 0 V")
