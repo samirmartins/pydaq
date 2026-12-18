@@ -112,3 +112,25 @@ def test_feedback_watchdog(firmware, fault):
     with pytest.raises(RuntimeError, match="deadline|invalid"):
         confirm(port, s, 1)
     assert firmware.pin(9) == 0
+
+
+def test_generation_refill_and_rollover(firmware):
+    from pydaq.utils.arduino_schedule import generate
+    from types import SimpleNamespace
+    import numpy as np
+
+    class TickPort(Port):
+        def read(self, n):
+            if not self.rx:
+                self.write(b"", 10000)
+            return super().read(n)
+
+    port = TickPort(firmware)
+    port.write(b"", (0xfffff000 - firmware.now()) & 0xffffffff)
+    rows = []
+    data = np.tile([[2.5, 5], [3, 0]], (101, 1))
+    buffer = SimpleNamespace(append_sample=lambda t, values: rows.append((t, values)))
+    generate(port, ["D13", "D2"], data, .01, buffer, lambda: False)
+    np.testing.assert_allclose([t for t, _ in rows], np.arange(len(data)) * .01)
+    assert [list(v.values()) for _, v in rows] == [[0, 5], [5, 0]] * 101
+    assert firmware.pin(13) == firmware.pin(2) == 0
