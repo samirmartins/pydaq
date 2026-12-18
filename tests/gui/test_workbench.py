@@ -1156,3 +1156,29 @@ def test_compact_layout_keeps_hardware_setup_in_the_header(desk, qtbot):
     qtbot.waitUntil(desk.session.isVisible)
     qtbot.waitUntil(desk.board_setup.isVisible)
     assert desk.session.isAncestorOf(desk.board_setup)
+
+
+@pytest.mark.parametrize("board", [0, 1])
+@pytest.mark.parametrize("moment", [10, 12])
+def test_step_at_or_after_the_end_of_the_session_is_blocked(desk, board, moment):
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(2).click()
+    f = desk.form
+    f.sesh_dur_in.setValue(10)
+    f.step_on_s_in.setValue(moment)
+    assert "Step time must be shorter than the session duration." in desk.status.text()
+    assert not desk.actions.isEnabled()
+    f.step_on_s_in.setValue(3)
+    assert desk.actions.isEnabled()
+
+
+def test_step_with_equal_initial_and_final_voltage_is_blocked(desk):
+    desk.family.setCurrentIndex(1)
+    desk.buttons.button(2).click()
+    f = desk.form
+    f.step_range_min_in.setValue(2)
+    f.step_range_max_in.setValue(2)
+    assert "Initial and final voltages are equal" in desk.status.text()
+    assert not desk.actions.isEnabled()
+    f.step_range_max_in.setValue(4)
+    assert desk.actions.isEnabled()
