@@ -76,12 +76,28 @@ def test_the_output_written_is_announced(widget):
     assert expected in widget.notice.text()
 
 
-def test_cancel_button_stops_the_benchmark(widget, qtbot):
+def test_cancel_button_stops_the_benchmark(widget, qtbot, monkeypatch):
+    import fakes
+
+    # Pause at the first real chunk request so an unpaced fake cannot starve Qt.
+    driver = fakes.FakeArduino if isinstance(widget, benchmarking_widget.BenchmarkingWidget) else fakes.FakeTask
+    read = driver.read
+    reading, release = threading.Event(), threading.Event()
+
+    def read_chunk(*args, **kwargs):
+        reading.set()
+        assert release.wait(5)
+        return read(*args, **kwargs)
+
+    monkeypatch.setattr(driver, "read", read_chunk)
     widget.show()
-    widget.start_benchmark_async(stream_s=3600, probe_s=3600, check_s=3600)
-    assert widget.cancel_button.isEnabled() and not widget.start_button.isEnabled()
-    qtbot.wait(100)
-    widget.cancel_button.click()
+    widget.start_benchmark_async(**FAST)
+    try:
+        qtbot.waitUntil(reading.is_set, timeout=3000)
+        assert widget.cancel_button.isEnabled() and not widget.start_button.isEnabled()
+        widget.cancel_button.click()
+    finally:
+        release.set()
     qtbot.waitUntil(widget.start_button.isEnabled, timeout=5000)
     assert widget.status.text() == "Benchmark cancelled."
     assert widget.acquisition_card.value.text() == "—" and not widget.histogram.isVisible()
