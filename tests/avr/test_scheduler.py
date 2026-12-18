@@ -462,6 +462,15 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     assert "PID + LQR + Data-Driven" in report and "ADC to action p99 56.0 µs" in report
     assert result.control.ts and result.control.recommended_s > result.control.ts
     assert "short trials" in report and "measured margin" in report
+    assert "Fastest confirmed control" in report and "Recommended control" in report
+    assert "USB" in report and "latency" in report and "peak" in window.control_card.detail.text()
+
+    # A verified peak alone must never be presented as a recommended setting.
+    from dataclasses import replace
+    unconfirmed = replace(result, control=replace(result.control, recommended_s=None))
+    window._show_result(unconfirmed)
+    assert "unconfirmed" in window.control_card.value.text().lower()
+    assert "Fastest confirmed control" in report_text(unconfirmed)
     assert not port.is_open and firmware.pin(9) == 0
 
 

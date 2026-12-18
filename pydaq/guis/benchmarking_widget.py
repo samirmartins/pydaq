@@ -130,14 +130,27 @@ def report_text(result):
         late = "—" if check.error else f"{check.late:.1%}"
         lines.append(f"  {format_period(check.ts):<12}{late:<8}{format_period(check.jitter):<20}{check.error or verdict}")
     lines.append(f"  Shortest Ts: {format_period(control.ts)}" if control.ts else "  Shortest Ts: not reached")
+    if control.adaptive and control.ts:
+        lines.append(f"  Fastest confirmed control · {format_rate(1 / control.ts)} "
+                     f"({round(control.ts * 1e6)} µs) · three successful trials")
+        if not control.recommended_s:
+            lines.append("  Margin unconfirmed. No recommended control period.")
     if control.recommended_s:
         last = control.checks[-1]
         transport = f"{last.baud} baud" if last.baud else "native USB CDC"
         lines.append(f"  {transport} · requested {format_rate(1 / last.ts)}, measured {format_rate(last.measured_hz)}")
         lines.append(f"  ADC to action p99 {last.action_us:.1f} µs · Python work p99 {last.compute_us:.1f} µs · "
                      f"command to confirmation p99 {last.ack_us:.1f} µs")
-        lines.append(f"  Recommended control period: {format_period(control.recommended_s)} · "
-                     f"measured margin {format_period(control.recommended_s - control.ts)}")
+        if len(result.inputs) > 1:
+            lines.append(f"  First to last ADC channel p99 {last.scan_span_us:.1f} µs")
+        lines.append("  Command confirmation includes USB, host scheduling and firmware. "
+                     "These intervals overlap and cannot isolate the USB delay.")
+        margin = control.recommended_s - control.ts
+        lines.append(f"  Recommended control · {format_rate(1 / control.recommended_s)} "
+                     f"({round(control.recommended_s * 1e6)} µs) · measured margin "
+                     f"{format_period(margin)} (+{margin / control.ts:.1%} period)")
+        lines.append("  The starting margin uses observed latency variation and scan jitter. "
+                     "Only the margin grows after a failed recommendation.")
         lines.append("  Zero missed deadlines in the short confirmation trials. Retest for the intended duration.")
     lines.append("  Measured without the real-time plot, which adds load. Near this Ts, leave some margin.")
     return "\n".join(lines)
@@ -347,7 +360,11 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         if control.recommended_s:
             self.control_card.show_answer(
                 f"Ts ≥ {format_period(control.recommended_s)}",
-                f"{format_rate(1 / control.recommended_s)} · short benchmark with control margin", ok=True)
+                f"{format_rate(1 / control.recommended_s)} recommended · "
+                f"{format_rate(1 / control.ts)} peak", ok=True)
+        elif control.adaptive and control.ts:
+            self.control_card.show_answer(
+                "Unconfirmed", f"{format_rate(1 / control.ts)} peak · no verified margin", ok=False)
         elif control.ts:
             self.control_card.show_answer(
                 f"Ts ≥ {format_period(control.ts)}",
@@ -363,7 +380,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
     def _plot_round_trip(self, control):
         plot = self.histogram
         plot.clear()
-        ts = control.ts or control.checks[-1].ts
+        ts = control.recommended_s or control.ts or control.checks[-1].ts
         top = max(ts, control.round_trip.p99) * 1.25
         counts, edges = np.histogram(np.asarray(control.latencies), bins=40, range=(0, top))
         plot.addItem(pg.BarGraphItem(x0=edges[:-1], x1=edges[1:], height=counts, brush=TEAL, pen=None))
