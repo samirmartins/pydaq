@@ -21,7 +21,7 @@ Explore examples grouped by purpose. Install PYDAQ in your notebook environment 
 | LQR Control | Advanced | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_lqr_control_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_lqr_control_nidaq.ipynb) | State-space regulation or trajectory tracking |
 | Data-Driven Control (NCbT) | Advanced | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/arduino/example_data_driven_control_arduino.ipynb) | [Notebook](https://github.com/samirmartins/pydaq/blob/main/examples/nidaq/example_data_driven_control_nidaq.ipynb) | Data-tuned closed-loop controller (`pyncbt`) |
 
-[Launch the GUI notebook](https://github.com/samirmartins/pydaq/blob/main/examples/example_pydaq_gui.ipynb) (beginner; desktop environment, includes built-in firmware upload and sampling benchmarking). Browse the [complete examples directory](https://github.com/samirmartins/pydaq/tree/main/examples).
+Browse the [complete examples directory](https://github.com/samirmartins/pydaq/tree/main/examples).
 
 ## Offline control and filtering examples
 
@@ -29,7 +29,6 @@ These notebooks run **100% offline** with zero hardware required (and are automa
 
 | Simulation notebook | Level | Topics covered |
 | --- | --- | --- |
-| [Quick Tour: Offline Control & Filtering](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_offline_control_and_filtering.ipynb) | Beginner | Compact 4-in-1 tour: `PIDControl`, `DiscreteFilter`, `LQRControl`, and `DataDrivenController` |
 | [PRBS & Signals](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_prbs_and_signals_simulation.ipynb) | Beginner / Intermediate | `Signal` PRBS generation, `var_tb`, and FFT bandwidth analysis |
 | [Digital Filters (FIR vs. IIR)](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_digital_filters_simulation.ipynb) | Beginner / Intermediate | FIR (`firwin`) vs. Butterworth IIR (`butter`), `DiscreteFilter`, and frequency response |
 | [PID Control Simulation](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_pid_control_simulation.ipynb) | Beginner / Intermediate | P vs. PI vs. PID, 0–5 V anti-windup clamping, and sensor calibration equations |
