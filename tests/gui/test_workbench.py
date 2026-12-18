@@ -1426,3 +1426,17 @@ def test_prbs_voltage_range_is_offered_only_on_nidaq(desk, monkeypatch, board):
         assert (desk.form.prbs_low, desk.form.prbs_high) == (-1, 2.5)
         desk.sync()
         assert "-1 → 2.5 V" in desk.summary.text()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_identification_waits_until_training_and_validation_fit(desk, board):
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(3).click()
+    f = desk.form
+    f.Ts_in.setValue(0.1)
+    f.sesh_dur_in.setValue(2)
+    f.save_time_in.setValue(1.5)
+    assert not desk.actions.isEnabled()
+    assert "samples for training" in desk.status.text()
+    f.sesh_dur_in.setValue(20)
+    assert "samples for training" not in desk.status.text()
