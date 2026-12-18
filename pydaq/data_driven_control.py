@@ -809,8 +809,9 @@ class DataDrivenControl(Base):
         if self.zi is None:
             # Zero initial conditions
             self.zi = np.zeros(max(len(self.den_discrete)-1, len(self.num_discrete)-1))
-        y_new, self.zi = signal.lfilter(self.num_discrete, self.den_discrete, [self.control], zi=self.zi)
-        self.feedback_value = y_new[0]
+        _, self.zi = signal.lfilter(self.num_discrete, self.den_discrete, [self.control], zi=self.zi)
+        # The next reading: what the control computed from this one drives, with the action held.
+        self.feedback_value = self.num_discrete[0] * self.control + (self.zi[0] if self.zi.size else 0.0)
 
         return (
             self.feedback_calibrated,
