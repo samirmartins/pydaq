@@ -4,7 +4,7 @@ import numpy as np
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QAction
-from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 
 from ..uis.ui_PyDAQ_send_data_NIDAQ_widget import Ui_NIDAQ_SendData_W
 from .error_window_gui import Error_window

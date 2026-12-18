@@ -1,9 +1,8 @@
-import os
 import warnings
 import numpy as np
 
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 
 from ..uis.ui_PyDAQ_lqr_control_NIDAQ_widget import Ui_NIDAQ_LQR_Control
 from ..guis.lqr_reference_widget import Select_LQR_Reference_Widget

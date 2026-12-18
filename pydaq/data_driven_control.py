@@ -5,7 +5,6 @@ import time
 import warnings
 import numpy as np
 import scipy.signal as signal
-import ast
 
 from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.base import Base, nidaqmx, FIRMWARE_MISSING

@@ -204,7 +204,6 @@ class ExperimentWorker(QObject):
         sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();next_control=self.cfg['safe'];last_pct=-1;last_ui=0.0
         for k in range(cycles):
             if self.stop_event.is_set():break
-            tick=time.perf_counter()
             if sim:
                 applied=float(np.clip(next_control,self.cfg['u_min'],self.cfg['u_max']))
                 measured=self._sim_step(applied,sim)

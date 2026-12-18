@@ -1,4 +1,3 @@
-import os
 import re
 import time
 import warnings
@@ -11,7 +10,7 @@ from pydaq.utils.arduino_protocol import (
     encode_stop,
     stream_period_us,
 )
-from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
@@ -867,10 +866,9 @@ class GetModel(Base):
         if has_transfer_fn:
             for i in range(model.n_terms):
                 if np.max(model.final_model[i]) < 1:
-                    tmp_regressor_str = str(1)
+                    continue  # the constant term has no place in the transfer function
                 else:
                     regressor_dic = Counter(model.final_model[i])
-                    regressor_string = []
                     for j in range(len(list(regressor_dic.keys()))):
                         regressor_key = list(regressor_dic.keys())[j]
                         if regressor_key < 1:

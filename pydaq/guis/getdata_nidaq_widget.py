@@ -1,10 +1,9 @@
-import os
 import warnings
 
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QAction
-from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, TerminalConfiguration, nidaqmx, System
+from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 
 
 from ..uis.ui_PyDAQ_get_data_NIDAQ_widget import Ui_NIDAQ_GetData_W
@@ -27,17 +26,13 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                 chan = nidaqmx.system.device.Device(
                     self.device_names[0]
                 ).ai_physical_chans.channel_names
-                defchan = chan[0]
             else:
                 chan = []
-                defchan = ""
         except Exception:
             chan = []
-            defchan = ""
 
         except Exception:
             chan = ""
-            defchan = ""
 
         # Setting the starting values for some widgets
         self.device_combo.addItems(self.device_type)

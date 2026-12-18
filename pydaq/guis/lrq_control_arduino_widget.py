@@ -1,5 +1,4 @@
 from pydaq.utils.base import get_default_desktop_path
-import os
 import numpy as np
 
 from PySide6.QtWidgets import QWidget

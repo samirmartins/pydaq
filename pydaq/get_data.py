@@ -1,4 +1,3 @@
-import os
 import time
 import warnings
 import numpy as np
@@ -10,7 +9,7 @@ from pydaq.utils.arduino_protocol import (
     encode_stop,
     stream_period_us,
 )
-from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, read_ai_chunk
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer, StatefulDigitalFilter

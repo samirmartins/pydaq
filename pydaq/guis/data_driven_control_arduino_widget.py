@@ -1,8 +1,5 @@
 from pydaq.utils.base import get_default_desktop_path
-import os
 import ast
-import serial
-import serial.tools.list_ports
 import warnings
 from pathlib import Path
 import numpy as np
