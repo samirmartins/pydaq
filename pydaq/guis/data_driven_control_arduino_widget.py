@@ -40,7 +40,7 @@ def load_vector_file(path, field_name):
     return data
 
 from .ddc_matrix_inputs import install_matrix_inputs
-from .gui_helpers import ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, locate_directory, show_error
+from .gui_helpers import ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, locate_directory, show_error
 
 class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control):
     """
@@ -58,6 +58,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
     def __init__(self, *args):
         super(Data_Driven_Control_Arduino_Widget, self).__init__()
         self.setupUi(self)
+        self.signals = GuiSignals()
         install_matrix_inputs(self, [('lineEdit_numerator','vector'),('lineEdit_denominator','vector'),('plainTextEdit_beta','beta'),('lineEdit_num_M','vector'),('lineEdit_den_M','vector')])
 
         # Hide old equation/image preview for now.
@@ -424,6 +425,9 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             )
             plot_window.send_values.connect(self.update_values)
             plot_window.exec()
+            result = getattr(plot_window, "last_result", None)
+            if result and result.get("ok", True):
+                self.signals.returned.emit({"rho": result.get("rho"), "data": result.get("data")})
         except Exception as e:
             err_msg = f"[PYDAQ] Error starting data-driven control:\n{str(e)}"
             warnings.warn(err_msg)

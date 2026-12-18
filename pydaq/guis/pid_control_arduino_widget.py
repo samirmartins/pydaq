@@ -10,12 +10,13 @@ from .error_window_gui import Error_window
 from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
 from .realtime_plot import show_pid_equation_label
-from .gui_helpers import ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, apply_pid_values, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
+from .gui_helpers import ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, apply_pid_values, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
 
 class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     def __init__(self, *args):
         super(PID_Control_Arduino_Widget, self).__init__()
         self.setupUi(self)
+        self.signals = GuiSignals()
 
         # Calling the functions
         self.update_com_ports()
@@ -169,6 +170,8 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             plot_window.set_parameters(self.kp, self.ki, self.kd, self.index, self.numerator, self.denominator, self.setpoint, self.unit, self.equationvu, self.equationuv, self.period, self.path, self.save)
             plot_window.send_values.connect(self.update_values)
             plot_window.exec()
+            if plot_window.pid is not None:
+                self.signals.returned.emit(plot_window.pid)
 
         except BaseException as e:
             # Standardized GUI Error Window

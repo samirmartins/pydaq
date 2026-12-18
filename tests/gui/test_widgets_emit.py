@@ -197,13 +197,15 @@ def test_identification_form(make, captured_model, errors, board):
     assert (model.ts, model.session_duration, model.start_save_time) == (0.1, 7, 2)
     assert (model.prbs_bits, model.prbs_seed, model.degree, model.plot_mode) == (8, 55, 1, "end")
     assert (model.out_lag, model.inp_lag, model.num_info_val, model.perc_value) == (4, 5, 9, 25)
+    assert widget.received == [model]
 
 
 @pytest.mark.parametrize("board", GETMODEL)
 def test_identification_failure_is_reported(make, errors, board):
+    widget = make(GETMODEL, board, duration=0.5)
     with pytest.warns(UserWarning, match="could not be identified"):
-        click(make(GETMODEL, board, duration=0.5))  # too short for the default lags
-    assert "not enough samples" in errors[0]
+        click(widget)  # too short for the default lags
+    assert "not enough samples" in errors[0] and widget.received == []
 
 
 @pytest.mark.parametrize("board", GETMODEL)

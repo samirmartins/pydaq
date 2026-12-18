@@ -47,6 +47,8 @@ def pid(qtbot, monkeypatch, arduino, nidaq, tmp_path):
         widget.doubleSpinBox_period.setValue(0.01)
         widget.doubleSpinBox_setpoint.setValue(2)
         widget.opened = []
+        widget.received = []
+        widget.signals.returned.connect(widget.received.append)
 
         def run_dialog(dialog):
             qtbot.waitUntil(lambda: dialog.buffer.count > 5, timeout=5000)
@@ -74,6 +76,11 @@ def test_pid_session(pid, errors, load, board, simulate, tmp_path):
     widget.pushButton_start.clicked.emit()
     dialog = widget.opened[0]
     assert not errors and (dialog.kp, dialog.ki, dialog.index) == (0.4, 0.2, 3)
+    from pydaq.pid_control import PIDControl
+    (result,) = widget.received
+    assert isinstance(result, PIDControl) and result is dialog.pid
+    assert set(result.data) == {"output", "error", "setpoint", "control"}
+    assert len(result.time_var) == len(result.data["control"]) == dialog.buffer.count
     assert len(load("output.dat")) == len(load("controls.dat")) >= 6
     if simulate:
         import json
@@ -509,3 +516,17 @@ def test_integral_restarts_when_the_integral_action_appears_or_disappears(tuning
     tuning.doubleSpinBox_KiDialog.setEnabled(change != "off")
     tuning.apply_parameters()
     assert tuning.pid.integral == 0.0
+
+
+def test_every_experiment_tab_returns_its_result_to_the_caller(qtbot, arduino, nidaq):
+    """pydaq.gui() returns what the last session produced, whatever the operation."""
+    from pydaq.guis.workbench import OPERATIONS
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    for op in OPERATIONS:
+        for name in op.forms:
+            sentinel = object()
+            getattr(window, name).signals.returned.emit(sentinel)
+            assert window.fetched_object is sentinel, name

@@ -10,13 +10,14 @@ from ..utils import *
 from ..get_model import ESTIMATORS, GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
-from .gui_helpers import ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, show_error, update_com_ports_combo
+from .gui_helpers import ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, show_error, update_com_ports_combo
 
 
 class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
     def __init__(self, *args):
         super(GetModel_Arduino_Widget, self).__init__()
         self.setupUi(self)
+        self.signals = GuiSignals()
 
         # Connecting signals
         self.config_signal_button.released.connect(self.open_sig_config)
@@ -175,3 +176,5 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.get_model_arduino()
             if g.identification_error:
                 show_error(f"The model could not be identified: {g.identification_error}.")
+            else:
+                self.signals.returned.emit(g)

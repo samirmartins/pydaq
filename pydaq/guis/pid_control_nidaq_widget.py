@@ -171,6 +171,8 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             plot_window.set_parameters(self.kp, self.ki, self.kd, self.index, self.numerator, self.denominator, self.setpoint, self.unit, self.equationvu, self.equationuv, self.period, self.path, self.save)
             plot_window.send_values.connect(self.update_values)
             plot_window.exec()
+            if plot_window.pid is not None:
+                self.signals.returned.emit(plot_window.pid)
 
         except BaseException as e:
             # Standardized GUI Error Window

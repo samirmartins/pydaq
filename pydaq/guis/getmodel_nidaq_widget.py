@@ -12,13 +12,14 @@ from ..utils import *
 from ..get_model import ESTIMATORS, GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
-from .gui_helpers import locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, populate_nidaq_info, reload_nidaq_devices, show_error
+from .gui_helpers import GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, populate_nidaq_info, reload_nidaq_devices, show_error
 
 
 class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
     def __init__(self, *args):
         super(GetModel_Nidaq_Widget, self).__init__()
         self.setupUi(self)
+        self.signals = GuiSignals()
 
         # Gathering nidaq info
         self._nidaq_info()
@@ -172,6 +173,8 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.get_model_nidaq()
             if g.identification_error:
                 show_error(f"The model could not be identified: {g.identification_error}.")
+            else:
+                self.signals.returned.emit(g)
 
     def _nidaq_info(self):
         populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
