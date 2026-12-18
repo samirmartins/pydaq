@@ -422,7 +422,7 @@ class Workbench(C.QObject):
         self.forms = W.QStackedWidget()
         self.session = W.QFrame(objectName="session")
         self.session.setFixedWidth(310)
-        session_layout = W.QVBoxLayout(self.session)
+        session_layout = self.session_layout = W.QVBoxLayout(self.session)
         session_layout.setContentsMargins(18, 20, 18, 18)
         scroll = W.QScrollArea()
         scroll.setWidgetResizable(True)
@@ -444,7 +444,7 @@ class Workbench(C.QObject):
         self.help_button = W.QPushButton("Help")
         self.help_button.setToolTip("Open the guide for this operation and board")
         self.help_button.clicked.connect(self.help)
-        header = row(self.heading, self.family, self.devices, self.help_button)
+        header = self.header = row(self.heading, self.family, self.devices, self.help_button)
         header.setSpacing(10)
         header.setStretch(0, 1)
         header.setContentsMargins(24, 16, 24, 16)
@@ -609,6 +609,12 @@ class Workbench(C.QObject):
             compact = obj.width() < 1150 or obj.height() < 650
             self.session.setHidden(compact)
             self.summary.setHidden(compact)
+            # The hardware button leaves the hidden panel for the header, keeping its state.
+            if compact != (self.header.indexOf(self.board_setup) >= 0):
+                if compact:
+                    self.header.insertWidget(self.header.indexOf(self.help_button), self.board_setup)
+                else:
+                    self.session_layout.addWidget(self.board_setup)
             rail_size = self.rail.widget().minimumSizeHint()
             width = rail_size.width() + 2 * self.rail.frameWidth()
             if rail_size.height() > obj.height():
