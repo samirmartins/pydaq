@@ -15,16 +15,16 @@ You only need to upload this code to your Arduino once, and it will work seamles
 * **One Firmware for Everything:** A single `.ino` file handles all data acquisition and control routines simultaneously.
 * **Multi-Channel Support:** It reads up to 6 analog inputs at once, chosen among all inputs of the board (`A0` to `A5` on Uno, `A7` on Nano, `A11` on Leonardo, `A15` on Mega), and writes up to 12 digital/PWM outputs per command, from `D2` to the last pin of the board (`D53` on Mega). Serial RX/TX pins `D0` and `D1` are protected by the firmware to preserve USB communication. PWM requires PWM-capable pins: `D3`, `D5`, `D6`, `D9`, `D10`, `D11` on every board, plus `D13` on Leonardo and `D2` to `D13` and `D44` to `D46` on Mega. The interface lists the pins of every supported board, so pick the ones of yours. When the board does not have a selected input or pin, the session stops before it starts and names the available range.
 * **Dynamic Configuration:** You **do not** need to edit the C++ code to change pins. Channel selection is handled dynamically within your Python script or the PYDAQ GUI.
-* **Hardware-Timed Sampling:** The board times the samples itself and sends them as numbered binary frames with a checksum, at 500000 baud. PYDAQ3 records the board clock at each analog input. Frame numbers detect gaps.
+* **Hardware-Timed Sampling:** The board times the samples itself and sends them as numbered binary frames with a checksum, starting at 500000 baud. PYDAQ3 records the board clock at each analog input. Frame numbers detect gaps.
 * **Default Specifications:** Operates with a 10-bit ADC resolution (0 to 1023) mapping to a 0 V to 5 V input/output range.
 
-**Upgrading from PYDAQ2.1 or earlier** — Select **Tools → Hardware Setup**, upload the bundled sketch for your board, then select **Check firmware**. A successful check names the protocol and the board the firmware reports, for example `PYDAQ3 · UNO`. If the firmware is not detected, check the selected model and bootloader before uploading again. Acquisition and feedback control require PYDAQ3. Signal Generation can still use PYDAQ2.1. There is no automatic upload.
+**Upgrading from PYDAQ2.1 or earlier** — Select **Tools → Hardware Setup**, upload the bundled sketch for your board, then wait for automatic verification. Use **Check firmware** to repeat it. A successful check names the protocol and the board the firmware reports, for example `PYDAQ4 · UNO`. If the firmware is not detected, check the selected model and bootloader before uploading again. Acquisition and feedback control require PYDAQ3 or later. Signal Generation can still use PYDAQ2.1. There is no automatic upload.
 
 ## Reading a recording
 
 `time.dat` contains seconds since the first valid ADC scan. Each column follows the requested channel order. The board scans inputs in ascending pin order. For example, if A0 precedes A2 by 60 µs, selecting A2 then A0 gives a first row of `0.000060 0.000000`. Gaps are retained.
 
-The timestamp is a `micros()` reading immediately before `analogRead()`. The clock has a 4 µs step on the supported 16 MHz AVR targets. The exact ADC aperture and oscillator accuracy require independent calibration.
+For per-scan frames the timestamp is a `micros()` reading immediately before `analogRead()`. The clock has a 4 µs step on the supported 16 MHz AVR targets. The exact ADC aperture and oscillator accuracy require independent calibration.
 
 `timing.json` records firmware, board, channels, clock origin, requested and programmed periods, interval statistics, communication errors and validity. Inspect it before fitting a model. An older file without this sidecar has unknown timing provenance.
 
@@ -44,11 +44,11 @@ The S1 command format is `!<op><session><index><payload><crc>\n`. Each integer u
 
 ## Serial Protocol
 
-Commands are newline-terminated ASCII at 500000 baud. Use `0` before opening another session.
+The initial commands are newline-terminated ASCII at 500000 baud. Use `0` before opening another session.
 
 | Command | Action |
 |---|---|
-| `V` | Legacy presence check, replies `PYDAQ2.1` |
+| `V` | Presence check, replies `PYDAQ2.1,PYDAQ4.1` on the bundled sketch |
 | `T:<nonce>` | Clear outputs, warm the ADC and select measured frames. Replies `PYDAQ3,<nonce>,<board>,<analog inputs>,<digital pins>` |
 | `A:<input>,...` | Read these analog inputs (`0` is `A0`) into channels 0, 1, ... Without it, channel N reads AN. `T` and `0` restore the default |
 | `S:<period_us>,<mask>` | Start streaming the channels in bits 0–5 |
@@ -59,9 +59,17 @@ Commands are newline-terminated ASCII at 500000 baud. Use `0` before opening ano
 
 A PYDAQ3 frame has **22 + 4N bytes** for N inputs. After `AA 55`, the fields are mask (bit 7 marks PYDAQ3, bit 6 reports late output), sequence or request (16 bits), session nonce, first tick, applied command index (32 bits each), flags (bit 0 confirms an event, bit 1 signals overflow), event tick (32 bits), N−1 offsets and N ADC readings (16 bits each). Fields are little-endian. CRC-16/CCITT with initial value 0xFFFF covers the payload and is sent high byte first. Legacy clients that skip `T` retain XOR frames. PYDAQ sends `A` only when an input above `A5` is selected, and firmware that replies `PYDAQ3,<nonce>,<board>` without the counts is limited to `A0`–`A5` and `D2`–`D13`; upload the current firmware to use the other inputs and pins.
 
+## Continuous input with PYDAQ4
+
+Data Acquisition and its digital filters use Timer1 compare B to trigger ADC conversions. The first conversion after enabling the ADC is discarded. The firmware restores Timer1 before PWM operations. Step Response and System Identification retain the per-scan path with commanded output events. Control uses the periodic scheduler with the calculation in Python. Signal Generation keeps its confirmed times in memory and on the plot.
+
+For timer blocks, `time.dat` dates the trigger relative to the first trigger. The reconstruction uses contiguous scan indices, the programmed slot and independent block clock checks. The actual analog aperture follows the trigger. Read `timing.json` for the source and channel spacing. One timer slot is an integer number of microseconds. A scan can round up by at most 1% to fit all channels. Longer periods outside the timer block range use per-scan timestamps.
+
+The host probes UART rates up to 2 Mbaud with U and validated E replies. Leonardo uses native USB. Command F starts a block stream. The D4 4B prefix precedes session, first scan and trigger anchor (32 bits each), period (16 bits), channel mask, scan count, status and queue depth (one byte each), then 16-bit ADC codes in scan order. The little-endian payload has a big-endian CRC-16/XMODEM seeded with 65535. A missing scan, checksum error, overflow or clock discontinuity stops acquisition. Compact feedback commands start with FE, followed by output count, session, cycle, pin and duty pairs, and CRC.
+
 ## Sampling Limits
 
-At 8N1 the wire alone takes 20 µs per byte. The host also allows for sequential conversions and firmware work. On Uno the acquisition floors for one through six inputs are 900, 1000, 1100, 1200, 1500 and 1500 µs. Other targets use a conservative bandwidth estimate. Step Response adds 50 µs. System Identification requires at least 3 ms to accommodate PRBS command traffic. These are admission checks. Run [Performance Benchmark](benchmarking.md) and verify each actual experiment, especially with frequent output changes.
+For the PYDAQ3 path at 500000 baud and 8N1 the wire alone takes 20 µs per byte. The host also allows for sequential conversions and firmware work. On Uno the acquisition floors for one through six inputs are 900, 1000, 1100, 1200, 1500 and 1500 µs. Other targets use a conservative bandwidth estimate. Step Response adds 50 µs. System Identification requires at least 3 ms to accommodate PRBS command traffic. These are admission checks. Run [Performance Benchmark](benchmarking.md) and verify each actual experiment, especially with frequent output changes.
 
 Sampling periods are rounded to whole microseconds. A deviation greater than 10% or 16 µs, whichever is larger, invalidates uniform streaming analysis. Missing or corrupt frames and late or unconfirmed changes also prevent automatic analysis. Use a longer period and repeat.
 
