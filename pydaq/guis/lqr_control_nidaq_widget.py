@@ -349,7 +349,7 @@ class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
         """
         self.RefWindow = Select_LQR_Reference_Widget(n_states=self.n_states, n_inputs=self.n_inputs)
         
-        # Lógica de persistência idêntica ao widget de Matrizes
+        # Reopen with the values already entered, as the matrix editor does
         if self.X_ref is not None and self.U_eq is not None:
             
             # Create a dictionary with current data to update the table defaults

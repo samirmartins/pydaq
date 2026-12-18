@@ -106,7 +106,7 @@ class StepResponse(Base):
         self.plot_closed_by_user = False
         self._session = None
 
-        # --- Lógica de Inicialização Segura (MIMO) ---
+        # --- Channels (MIMO) ---
         self._default_ai_channels = ai_channels is None
         if ai_channels is None:
             self.channels = ['A0'] if device == 'Arduino' else ['ai0']
@@ -719,7 +719,7 @@ class StepResponse(Base):
             k = delta_y / delta_input
 
         if n >= 5:
-            # escolher janela ímpar permitida
+            # odd window, no longer than the data
             window_size = min(7, n if n % 2 == 1 else n - 1)
             max_derivative_idx, derivative = self.get_max_derivative_idx(
                 time, system_value_normalized, step_time, window_size
@@ -781,7 +781,7 @@ class StepResponse(Base):
 
         if not (np.isfinite(Kp) and np.isfinite(Ki) and np.isfinite(Kd)) or Kp <= 0 or Ki < 0 or Kd < 0:
             print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
-            return 0, 0, 0, tangent_line_real  # Retorna PID=0
+            return 0, 0, 0, tangent_line_real
         
         print(f"\n[PYDAQ] Gains: Kp={Kp:.4f}, Ki={Ki:.4f}, Kd={Kd:.4f}")
         

@@ -195,7 +195,6 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
         # -----------------------------
         elif raw_data.ndim == 2:
             if raw_data.shape[1] != n_channels:
-                # Padronizado para o Terminal
                 raise ValueError(
                     f"[PYDAQ] Dimension mismatch: Number of selected channels incorrect. "
                     f"File has {raw_data.shape[1]} columns, but {n_channels} channels were selected."
