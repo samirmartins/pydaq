@@ -635,7 +635,7 @@ static void handleCommand(char *cmd) {
 
   if (cmd[0] == 'V' && cmd[1] == '\0') {
     Serial.print(F("PYDAQ2.1"));
-    Serial.println(F(",PYDAQ4"));
+    Serial.println(F(",PYDAQ4.1"));
     return;
   }
 

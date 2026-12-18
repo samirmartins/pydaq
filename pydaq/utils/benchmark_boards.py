@@ -90,6 +90,7 @@ class BenchmarkResult:
     control: ControlResult
     timing: str = "Host paced"
     profiles: tuple = ()
+    calibrated: bool = False
 
 
 def verify_feedback(base, trial, stop_event):
@@ -298,11 +299,20 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             return None
         from .arduino_schedule import supported
         mode = "Host paced"
+        calibrated = False
         if profiles:
             mode = "Arduino periodic ADC + confirmed PWM · PYDAQ4"
             control = feedback(ser, channels, pin, control, stop_event, log, check_s)
             if control is None:
                 return None
+            from .arduino_calibration import save, settings
+            for profile in profiles:
+                if profile.peak_hz:
+                    config = settings(ser, board, channels, [], profile.baud, profile.name, "acquisition")
+                    calibrated |= save(config, round(1e6 / profile.peak_hz), round(1e6 / profile.recommended_hz))
+            if control.ts:
+                config = settings(ser, board, channels, [pin], ser.control_baud, "control", "feedback")
+                calibrated |= save(config, round(control.ts * 1e6), round(control.recommended_s * 1e6))
         elif supported(ser, [pin]):
             log("Checking scheduled Arduino feedback...")
             control, mode = verify_feedback(
@@ -312,7 +322,7 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
         return BenchmarkResult(
             timing=mode,
             board=f"Arduino {board} on {port}" if profiles else f"Arduino on {port}",
-            profiles=profiles,
+            profiles=profiles, calibrated=calibrated,
             inputs=tuple(f"A{ch}" for ch in channels),
             output=f"D{pin}",
             stream=stream,

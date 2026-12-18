@@ -74,3 +74,20 @@ def test_search_rejects_intermittent_rate_and_cancellation():
     assert qualify(lambda t, full: t > 20 or not full, 20, 50)[0] > 20
     assert qualify(lambda *_: None, 20, 50) == (None, None)
     assert qualify(lambda *_: False, 20, 50) == (None, None)
+
+
+def test_calibration_expires_for_another_board_transport_or_load(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from pydaq.utils import arduino_calibration as cal
+    monkeypatch.setattr(cal, "directory", lambda: tmp_path)
+    device = SimpleNamespace(device="COM4", serial_number="123", vid=123, pid=5, location="a")
+    monkeypatch.setattr("serial.tools.list_ports.comports", lambda: [device])
+    config = dict(port="COM4", board="UNO", firmware="4.1", inputs=[0], outputs=[],
+                  baud=2000000, profile="precision", load="acquisition")
+    cal.save(config, 125, 140)
+    assert cal.read(config)["recommended_us"] == 140
+    for k, value in dict(board="MEGA2560", firmware="4.2", inputs=[1], outputs=[9],
+                         baud=500000, profile="performance", load="filters").items():
+        assert cal.read(dict(config, **{k: value})) is None
+    device.serial_number = None
+    assert cal.read(config) is None

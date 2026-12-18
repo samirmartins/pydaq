@@ -21,7 +21,7 @@ CONTEXT = ("WHAT IT MEASURES\n\n"
            "Acquisition: the shortest sample period the board streams without losing samples.\n\n"
            "Control: the shortest period this computer keeps while it reads the inputs and writes the "
            "output in every cycle.\n\n"
-           "It takes about 10 seconds. Cancel stops it.")
+           "PYDAQ4 tests both ADC profiles and repeats the finalists. Cancel stops the test.")
 LIMITS = {
     "timed stream": "timed acquisition only",
     "verified rate": "fastest passing acquisition test",
@@ -69,6 +69,8 @@ def report_text(result):
     ]
     if result.profiles:
         lines = lines[:-2]
+        lines.append("Matching profiles saved locally." if result.calibrated else
+                     "Session only. No stable device ID or no verified profile saved.")
         lines.append("Continuous acquisition · measured per channel, three confirmations per finalist")
         for profile in result.profiles:
             precision = profile.name == "precision"
@@ -381,7 +383,7 @@ class BenchmarkingWidget(_BenchmarkWindow):
         answer = W.QMessageBox.question(
             self, "Arduino firmware",
             f"PyDAQ could not detect compatible firmware on {port}.\n\n"
-            "Open Hardware Setup to upload PYDAQ3? Check the board model before uploading. "
+            "Open Hardware Setup to upload PYDAQ4? Check the board model before uploading. "
             "Uploading replaces the current sketch.",
             W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
         if answer != W.QMessageBox.Yes:

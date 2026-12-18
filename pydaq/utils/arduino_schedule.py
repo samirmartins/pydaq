@@ -107,7 +107,7 @@ def enable(port, clock, outputs=()):
         clock.period = period_us(clock.requested)
         if getattr(port, "pydaq4", False):
             from .arduino_blocks import negotiate_link
-            clock.parser.baud = negotiate_link(port, clock.parser)
+            port.control_baud = clock.parser.baud = negotiate_link(port, clock.parser)
         clock.parser.schedule = clock
         clock.active = False
         clock.host_events = []

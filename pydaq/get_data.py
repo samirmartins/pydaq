@@ -211,6 +211,10 @@ class GetData(Base):
 
         session = negotiate_timing(self.ser, self.channels)
         baud = negotiate_link(self.ser, session)
+        from pydaq.utils.arduino_calibration import settings, warn_if_fast
+        if filt is None and self.plot_mode != "realtime":
+            warn_if_fast(settings(self.ser, session.board, session.channels, [], baud, self.adc_profile,
+                                  "acquisition"), period)
         parser = begin_blocks(self.ser, session, self.channels, period, self.adc_profile, baud,
                               vref=self.ard_ai_max - self.ard_ai_min, adc_max=2**self.arduino_ai_bits - 1)
         self.timing = BoardTime(parser, self.channels, self.ts, period)
