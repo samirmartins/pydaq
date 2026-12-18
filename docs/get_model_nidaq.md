@@ -119,6 +119,8 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 
 The experiment collects input/output data and reports a candidate model and validation metrics. Inspect the predicted response and validation residuals before drawing conclusions.
 
+One results window holds the free-run validation, the residual analysis, the model equation with H[z] when the model is linear, the regressors with their parameters and ERR, and the validation metrics. A warning on top says when the recording stopped early and the model used only part of the session. **Copy LaTeX** copies the equation, and **Export report…** saves the equation and both tables as a Markdown file.
+
 ## Next steps
 
 - [Browse experiment examples](jupyter_notebooks.md)
