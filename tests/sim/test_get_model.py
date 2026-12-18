@@ -231,3 +231,23 @@ def test_reject_prbs_below_sustained_limit_before_opening_port(model, arduino, p
     with pytest.raises(ValueError, match="too short"):
         model("arduino", ts=period).get_model_arduino()
     assert not arduino.sent
+
+
+def test_ni_prbs_gap_blocks_identification(model, tmp_path, monkeypatch):
+    import json
+
+    positions = iter([1, 2, 4])
+    monkeypatch.setattr(fakes.FakeTask, "curr_read_pos", property(lambda task: next(positions)))
+    obj = model("nidaq")
+    monkeypatch.setattr(obj, "_try_identify", lambda *args: pytest.fail("invalid identification"))
+    run(obj, "nidaq")
+    assert not json.loads((tmp_path / "timing.json").read_text())["valid"]
+    assert obj.identification_error
+
+
+def test_ni_software_prbs_uses_on_demand_input(model, nidaq, tmp_path):
+    nidaq.ao_hw_timed = False
+    obj = model("nidaq")
+    run(obj, "nidaq")
+    assert not any(t.timing.configured for t in nidaq.tasks if t.ai_channels.names)
+    assert np.all(np.loadtxt(tmp_path / "input_time.dat") <= np.loadtxt(tmp_path / "time.dat"))

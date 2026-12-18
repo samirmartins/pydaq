@@ -199,3 +199,27 @@ def test_falling_step(step, nidaq, board, ao_hw_timed):
         assert measured[5] == pytest.approx(5) and measured[-1] == pytest.approx(0)
     limits = [t.ao_channels.config for t in nidaq.tasks if t.ao_channels.names]
     assert all(c["min_val"] < c["max_val"] for c in limits)
+
+
+def test_step_uses_actual_shared_scan_clock(step, monkeypatch, tmp_path, nidaq):
+    import fakes
+
+    monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", 10.4)
+    obj = step("nidaq")
+    run(obj, "nidaq")
+    times = np.arange(51) / 10.4
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat"), times)
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "input_time.dat"), times)
+    np.testing.assert_array_equal(obj.input["ai0"], np.where(times >= 1, 5, 0))
+    assert nidaq.tasks[0].timing.source == "/Dev1/ai/SampleClock"
+
+
+def test_step_rejects_uncertain_pairing(step, nidaq, tmp_path, monkeypatch):
+    import json
+
+    nidaq.ao_hw_timed = False
+    obj = step("nidaq")
+    obj.calculate_pid = True
+    monkeypatch.setattr(obj, "get_parameters", lambda *args: pytest.fail("uncertain pairing"))
+    run(obj, "nidaq")
+    assert not json.loads((tmp_path / "timing.json").read_text())["valid"]

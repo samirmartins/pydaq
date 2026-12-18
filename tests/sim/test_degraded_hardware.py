@@ -108,7 +108,7 @@ def test_failed_shutdown_closes_the_tasks(experiment, monkeypatch, nidaq, kind):
     def write(task, value, **kwargs):
         if type(value) is int and value == 0:  # only the shutdown writes the literal 0
             raise OSError("unplugged")
-        real(task, value, **kwargs)
+        return real(task, value, **kwargs)
 
     monkeypatch.setattr(fakes.FakeTask, "write", write)
     obj, run, count = experiment(kind, "nidaq")

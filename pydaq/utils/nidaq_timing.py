@@ -22,6 +22,7 @@ class NITiming:
         self.pauses = 0
         self.error = None
         self.output_source = None
+        self.paired = True
 
     def start_clock(self, task):
         rate = float(task.timing.samp_clk_rate)
@@ -43,10 +44,32 @@ class NITiming:
         self.position = end
         return np.arange(start, end, dtype=np.float64) / self.rate_hz
 
+    def start_pair(self, ai, ao, waveform):
+        """Arm output before the first AI sample clock edge."""
+        import warnings
+
+        self.output_source = "AI sample clock edges"
+        try:
+            ao.triggers.start_trigger.cfg_dig_edge_start_trig(f"/{self.device}/ai/StartTrigger")
+        except Exception as err:
+            self.paired = False
+            warnings.warn(f"[PYDAQ] The input and the output are not synchronized. Details: {err}")
+        if ao.write(waveform, auto_start=False) != waveform.shape[-1]:
+            raise ValueError("Incomplete DAQmx waveform write")
+        ao.start()
+        ai.start()
+        return self.start_clock(ai)
+
+    def paired_scans(self, task, count):
+        times = self.scans(task, count)
+        if self.dropped:
+            raise ValueError("DAQmx scan gap interrupted input/output alignment")
+        return times
+
     def summary(self, times, expected=None):
         delta = np.diff(times)
         complete = self.error is None and (expected is None or len(times) == expected)
-        valid = bool(complete and len(times) and not self.dropped and np.all(delta > 0))
+        valid = bool(complete and self.paired and len(times) and not self.dropped and np.all(delta > 0))
         return dict(vars(self), unit="s", samples=len(times), complete=complete, valid=valid,
                     intervals_s=dict(min=float(delta.min()), max=float(delta.max()),
                                      p99=float(np.percentile(delta, 99))) if delta.size else {})
