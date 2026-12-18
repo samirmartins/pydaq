@@ -11,6 +11,7 @@ from pydaq.utils.arduino_protocol import (
     stream_period_us,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, read_ai_chunk
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer, StatefulDigitalFilter
 from pydaq.utils.timing import compute_chunk_size
@@ -116,6 +117,7 @@ class GetData(Base):
         task = None
 
         try:
+            self.ni_timing = NITiming(self.device, self.ts, self.channels)
             task = nidaqmx.Task()
             channel_str = ",".join([f"{self.device}/{ch}" for ch in self.channels])
             task.ai_channels.add_ai_voltage_chan(channel_str, terminal_config=self.terminal)
@@ -125,6 +127,7 @@ class GetData(Base):
             hw_timed = configure_ai_continuous(task, fs=fs)
             if hw_timed:
                 task.start()
+                fs = self.ni_timing.start_clock(task)
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker
@@ -138,7 +141,7 @@ class GetData(Base):
                     chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
                     arr = read_ai_chunk(task, chunk_n, n_channels)
                     n_got = arr.shape[1]
-                    t_chunk = (num_cycles_performed + np.arange(n_got, dtype=np.float64)) * self.ts
+                    t_chunk = self.ni_timing.scans(task, n_got)
                     ch_data = {ch: arr[i] for i, ch in enumerate(self.channels)}
                     if filt is not None and filt_buffer is not None:
                         filt_vals = {ch: filt.filter_chunk(ch, ch_data[ch]) for ch in self.channels}
@@ -146,7 +149,7 @@ class GetData(Base):
                     buffer.append_chunk(t_chunk, ch_data)
                     num_cycles_performed += n_got
 
-                    self._pace_chunks(st_worker, num_cycles_performed, stop_event)
+                    self._pace_chunks(st_worker, self.ni_timing.position, stop_event, rate=fs)
                 else:
                     temp = task.read()
                     time_now = time.perf_counter() - st_worker
@@ -166,10 +169,13 @@ class GetData(Base):
                     if wait_time > 0:
                         stop_event.sleep(wait_time)
                     else:
+                        self.ni_timing.host_overruns += 1
                         warnings.warn(
                             "[PYDAQ] Time spent to append data and update interface was greater than ts. You CANNOT trust time.dat"
                         )
         except Exception as err:
+            if self.ni_timing:
+                self.ni_timing.error = str(err)
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task is not None:
@@ -313,6 +319,7 @@ class GetData(Base):
 
         self._check_path()
         self.timing = None
+        self.ni_timing = None
         period = round(self.ts * 1e6) / 1e6 if worker_method == self._acquisition_worker_arduino else self.ts
         self.cycles = int(np.floor(self.session_duration / period)) + 1
 
@@ -334,7 +341,7 @@ class GetData(Base):
             y2_dict = None
             if filt_buffer is not None and filt_buffer.count > 0:
                 _, f_map = filt_buffer.snapshot()
-                if not self.timing or self.timing.valid:
+                if (not self.timing or self.timing.valid) and not (self.ni_timing and self.ni_timing.dropped):
                     y2_dict = {ch: values[:len(t_arr)] for ch, values in f_map.items()}
             self._update_plot(
                 x_dict,
@@ -369,6 +376,9 @@ class GetData(Base):
             if has_filter and not self.timing.valid:
                 warnings.warn("Irregular Arduino data. Uniform filtering disabled for this recording.")
                 filt_buffer = None
+        if self.ni_timing and (self.ni_timing.dropped or self.ni_timing.error):
+            warnings.warn('Incomplete NI-DAQ stream. Check timing.json before analysis.')
+            filt_buffer = None
         if filt_buffer is not None and filt_buffer.count > 0:
             _, self.data_filtered = filt_buffer.to_dict_lists()
 
@@ -377,6 +387,8 @@ class GetData(Base):
             self._save_data(self.time_var, "time.dat")
             if self.timing:
                 self.timing.save(self.path)
+            if self.ni_timing:
+                self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)
             self._save_data(self.data, "data.dat")
             if any(self.data_filtered.values()):
                 self._save_data(self.data_filtered, "data_filtered.dat")

@@ -304,3 +304,32 @@ def test_measured_adc_times_with_jitter_and_loss(get_arduino, arduino, load):
         data.get_data_arduino([.5, .5])
     np.testing.assert_array_equal(load("time.dat"), [[.000060, 0], [.001068, .001008], [.003072, .003012]])
     assert not data.timing.valid and not any(data.data_filtered.values())
+
+
+@pytest.mark.parametrize("coefficients", [None, [.5, .5], ([.5], [1., -.5])])
+def test_ni_actual_rate_and_scan_positions(get_nidaq, monkeypatch, tmp_path, coefficients):
+    import json
+    import fakes
+
+    monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", 9.876543, raising=False)
+    obj = get_nidaq(["ai1", "ai0"], save=True)
+    obj.get_data_nidaq(coefficients)
+    expected = np.arange(11) / 9.876543
+    np.testing.assert_allclose(obj.time_var["ai1"], expected, rtol=1e-14)
+    np.testing.assert_allclose(np.loadtxt(tmp_path / "time.dat"), np.column_stack([expected]*2), atol=1e-12, rtol=0)
+    meta = json.loads((tmp_path / "timing.json").read_text())
+    assert meta["valid"] and meta["rate_hz"] == 9.876543 and meta["requested_s"] == .1
+
+
+def test_ni_gap_retains_positions_and_invalidates_filter(get_nidaq, monkeypatch, tmp_path):
+    import json
+    import fakes
+
+    positions = iter([1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13])
+    monkeypatch.setattr(fakes.FakeTask, "curr_read_pos", property(lambda task: next(positions)), raising=False)
+    obj = get_nidaq(["ai0"], save=True)
+    obj.get_data_nidaq([.5, .5])
+    assert obj.time_var["ai0"][2] == pytest.approx(.4)
+    meta = json.loads((tmp_path / "timing.json").read_text())
+    assert meta["dropped"] == 2 and not meta["valid"]
+    assert not (tmp_path / "data_filtered.dat").exists()

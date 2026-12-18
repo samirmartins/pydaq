@@ -271,6 +271,10 @@ def _index(name):
 
 
 class _FakeTiming:
+    @property
+    def samp_clk_rate(self):
+        return self.rate
+
     def __init__(self, task):
         self._task = task
         self.rate = None
@@ -301,8 +305,13 @@ class _FakeStartTrigger:
 
 
 class FakeTask:
+    @property
+    def curr_read_pos(self):
+        return self._read_pos
+
     def __init__(self, *args):
         self.ai_channels, self.ao_channels = _Channels(), _Channels()
+        self._read_pos = 0
         self.timing = _FakeTiming(self)
         self.triggers = SimpleNamespace(start_trigger=_FakeStartTrigger())
         self.started = False
@@ -332,6 +341,7 @@ class FakeTask:
             return values[0] if len(values) == 1 else values
 
         n = int(number_of_samples_per_channel)
+        self._read_pos += n
         n_ch = len(self.ai_channels.names)
         # If an AO task on this board buffered a waveform, step the plant per sample
         ao_wave = getattr(board, "_active_ao_wave", None)
@@ -438,6 +448,7 @@ class _PhysicalChannels(list):
 
 
 class FakeDevice:
+    is_simulated = True
     product_category = "USBDAQ"
     product_type = "USB-FAKE"
 

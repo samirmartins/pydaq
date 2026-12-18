@@ -163,7 +163,7 @@ class Base:
         if not self.ser.isOpen():  # Open port if not openned
             self.ser.open()  # Opening port
 
-    def _pace_chunks(self, start, n_samples, stop_event):
+    def _pace_chunks(self, start, n_samples, stop_event, *, rate=None):
         """Wait for the end of the samples already read from a board that keeps its own time.
 
         Samples always arrive a few milliseconds late, which does not change their
@@ -171,6 +171,8 @@ class Base:
         """
         timing = getattr(self, "timing", None)
         period = timing.period / 1e6 if timing and timing.period else self.ts
+        if rate is not None:
+            period = 1.0 / rate
         ahead = start + n_samples * period - time.perf_counter()
         if ahead > 0:
             stop_event.sleep(ahead)
@@ -307,7 +309,7 @@ class Base:
                         row_vals = []
                         for ch in channels:
                             val = data[ch][i] if i < len(data[ch]) else 0.0
-                            row_vals.append(f"{val:.6f}")
+                            row_vals.append(str(float(val)) if name.endswith("time.dat") else f"{val:.6f}")
                         file.write(" ".join(row_vals) + "\n")
                         
                 # Handle lists (1D Arrays: single column)
