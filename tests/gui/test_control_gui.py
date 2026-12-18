@@ -474,3 +474,38 @@ def test_ni_pid_keeps_pause_in_read_clock(pid, qtbot, tmp_path, load):
     assert np.all(np.diff(times) > 0) and max(np.diff(times)) >= .08
     assert np.all(load("control_time.dat") >= times)
     assert json.loads((tmp_path / "timing.json").read_text())["pauses"] == 1
+
+
+@pytest.fixture
+def tuning(qtbot):
+    from types import SimpleNamespace
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    dialog.doubleSpinBox_KiDialog.setEnabled(True)
+    dialog.doubleSpinBox_KiDialog.setValue(0.5)
+    dialog.pid = SimpleNamespace(Kp=1.0, Ki=0.5, Kd=0.0, integral=4.0, setpoint=0.0, disturbe=0.0)
+    return dialog
+
+
+def test_setpoint_and_disturbance_keep_the_integral_action(tuning):
+    tuning.doubleSpinBox_SetpointDialog.setValue(3)
+    tuning.doubleSpinBox_DisturbeDialog.setValue(0.2)
+    tuning.apply_parameters()
+    assert tuning.pid.integral == 4.0
+
+
+def test_new_ki_keeps_the_integral_action_without_a_jump(tuning):
+    tuning.doubleSpinBox_KiDialog.setValue(2.0)
+    tuning.apply_parameters()
+    assert tuning.pid.Ki * tuning.pid.integral == pytest.approx(0.5 * 4.0)
+
+
+@pytest.mark.parametrize("start,change", [(0.5, "zero"), (0.5, "off"), (0.0, "on")])
+def test_integral_restarts_when_the_integral_action_appears_or_disappears(tuning, start, change):
+    tuning.pid.Ki = start
+    tuning.doubleSpinBox_KiDialog.setValue({"zero": 0.0, "off": 0.5, "on": 1.0}[change])
+    tuning.doubleSpinBox_KiDialog.setEnabled(change != "off")
+    tuning.apply_parameters()
+    assert tuning.pid.integral == 0.0
