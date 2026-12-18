@@ -393,6 +393,8 @@ class LQRControl(Base):
                     self._save_data(self.timing.columns(len(self.time_var)), "states_time.dat")
             if self.ni_timing:
                 self.ni_timing.save(self.path, self.time_var, self.cycles)
+                if self.ni_timing.channel_interval_s is not None:
+                    self._save_data(self.ni_timing.columns(self.time_var), "states_time.dat")
                 self._save_data(self.control_times, "control_time.dat")
             self._save_data(self.state_h, "states.dat")
             if save_error:
@@ -453,9 +455,8 @@ class LQRControl(Base):
             task_ao.ao_channels.add_ao_voltage_chan(ao_str, min_val=0, max_val=5)
             n_ai = len(self.channels)
             self.ni_timing = NITiming(self.device, self.ts, self.channels)
-            self.ni_timing.output_source = "host write completion"
             self.control_times = []
-            io = SingleSampleIO(task_ai, n_ai, task_ao, n_ao)
+            io = SingleSampleIO(task_ai, n_ai, task_ao, n_ao, clock=self.ni_timing)
 
             C_mat = np.array(self.C) if self.C is not None else np.eye(n_ai)
             n_outputs = C_mat.shape[0]
@@ -515,7 +516,8 @@ class LQRControl(Base):
                 buffer.append_sample(time_now, sample)
 
                 num_cycles_performed += 1
-                self._wait_for_next_cycle(st_worker, k, stop_event)
+                if not io.hardware:
+                    self._wait_for_next_cycle(st_worker, k, stop_event)
         except Exception as err:
             if self.ni_timing:
                 self.ni_timing.error = str(err)

@@ -203,6 +203,8 @@ class SingleSampleIO:
             self.ao.write(0.)
 
     def _fresh(self):
+        if not self.started:
+            return
         backlog = self.ai.in_stream.avail_samp_per_chan
         if backlog:
             self.clock.dropped += backlog
