@@ -161,6 +161,8 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         self._secondary_views: dict[str, pg.ViewBox] = {}
         self._secondary_scales: dict[str, float] = {}
         self._row_count = 0
+        self._time_window: float | None = None
+        self._x_end: float | None = None
 
     def add_panel(
         self,
@@ -304,12 +306,24 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
             y_arr = y_arr[:n]
 
         curve.setData(x_arr, y_arr)
+        self._x_end = float(x_arr[-1])
+        if self._time_window is not None:
+            self.follow_last(self._time_window)
 
         panel_name = self._curve_panel[curve_id]
         if panel_name in self._secondary_views:
             _, (y_min, y_max) = self._panels[panel_name].vb.viewRange()
             scale = self._secondary_scales[panel_name]
             self._secondary_views[panel_name].setYRange(y_min * scale, y_max * scale, padding=0.0)
+
+    def follow_last(self, seconds: float | None) -> None:
+        """Show only the last ``seconds`` of data, or everything with ``None``."""
+        self._time_window = seconds
+        for panel in self._panels.values():
+            if seconds is None:
+                panel.enableAutoRange(axis="x")
+            elif self._x_end is not None:
+                panel.setXRange(self._x_end - seconds, self._x_end, padding=0.0)
 
     def set_curve_visible(self, curve_id: str, visible: bool) -> None:
         self._curves[curve_id].setVisible(bool(visible))
@@ -330,6 +344,7 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         title: str = "PYDAQ Real-Time Plot",
         size: tuple[int, int] = (960, 560),
         parent: QtWidgets.QWidget | None = None,
+        live: bool = False,
     ) -> None:
         ensure_qapplication()
         super().__init__(parent=parent)
@@ -340,7 +355,69 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         self.plot_widget = RealtimePlotWidget(parent=self)
         self.setCentralWidget(self.plot_widget)
         self._is_closed = False
+        self._build_tools(live)
         _OPEN_WINDOWS.append(self)
+
+    def _build_tools(self, live: bool) -> None:
+        """View tools for every plot; time windows only for live acquisition."""
+        bar = self.addToolBar("View")
+        bar.setMovable(False)
+        bar.addAction("Reset view", self.reset_view)
+        if live:
+            group = QtGui.QActionGroup(self)
+            for text, seconds in (("Full", None), ("Last 10 s", 10.0), ("Last 30 s", 30.0)):
+                action = bar.addAction(text)
+                action.setCheckable(True)
+                action.setChecked(seconds is None)
+                group.addAction(action)
+                action.triggered.connect(lambda _=False, s=seconds: self.plot_widget.follow_last(s))
+        self._crosshair = bar.addAction("Crosshair")
+        self._crosshair.setCheckable(True)
+        self._crosshair.toggled.connect(self._toggle_crosshair)
+        bar.addAction("Save PNG…", self.save_png)
+        spacer = QtWidgets.QWidget()
+        spacer.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
+        bar.addWidget(spacer)
+        self.readout = QtWidgets.QLabel()
+        # Room for the widest reading, so the toolbar does not clip it after layout
+        self.readout.setMinimumWidth(self.readout.fontMetrics().horizontalAdvance("x -0.0000e-00   y -0.0000e-00  "))
+        bar.addWidget(self.readout)
+        self._lines: dict[str, tuple[pg.InfiniteLine, pg.InfiniteLine]] = {}
+        self.plot_widget.scene().sigMouseMoved.connect(self._move_crosshair)
+
+    def reset_view(self) -> None:
+        for panel in self.plot_widget._panels.values():
+            panel.enableAutoRange(axis="y")
+        self.plot_widget.follow_last(self.plot_widget._time_window)
+
+    def save_png(self) -> None:
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save plot", "plot.png", "PNG image (*.png)")
+        if path:
+            self.plot_widget.grab().save(path, "PNG")
+
+    def _toggle_crosshair(self, on: bool) -> None:
+        pen = pg.mkPen(_STYLE["foreground"], width=1, style=QtCore.Qt.PenStyle.DashLine)
+        for name, panel in self.plot_widget._panels.items():
+            if name not in self._lines:
+                self._lines[name] = (pg.InfiniteLine(angle=90, pen=pen), pg.InfiniteLine(angle=0, pen=pen))
+                for line in self._lines[name]:
+                    panel.addItem(line, ignoreBounds=True)
+            for line in self._lines[name]:
+                line.setVisible(on)
+        if not on:
+            self.readout.setText("")
+
+    def _move_crosshair(self, pos: QtCore.QPointF) -> None:
+        if not self._crosshair.isChecked():
+            return
+        for name, panel in self.plot_widget._panels.items():
+            if panel.sceneBoundingRect().contains(pos):
+                point = panel.vb.mapSceneToView(pos)
+                vertical, horizontal = self._lines[name]
+                vertical.setPos(point.x())
+                horizontal.setPos(point.y())
+                self.readout.setText(f"x {point.x():.4g}   y {point.y():.4g}")
+                return
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         self._is_closed = True

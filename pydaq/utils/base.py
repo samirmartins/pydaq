@@ -203,7 +203,7 @@ class Base:
         """Start an interactive pyqtgraph real-time plot window."""
         from pydaq.guis.realtime_plot import RealtimePlotWindow
 
-        self.fig = RealtimePlotWindow(title=title_str)
+        self.fig = RealtimePlotWindow(title=title_str, live=True)
         self.fig._label = "iter_plot"
         self.ax = self.fig.configure_standard(ylabel="Voltage (V)", xlabel="Time (s)", title=title_str)
         self.fig.show()
@@ -381,7 +381,7 @@ class Base:
             return
 
         self.title = title_str
-        self.fig = RealtimePlotWindow(title=title_str, size=(960, max(360, 220 * len(self.active_plots))))
+        self.fig = RealtimePlotWindow(title=title_str, size=(960, max(360, 220 * len(self.active_plots))), live=True)
         self.fig.configure_lqr(active_plots=self.active_plots, show_pwm_axis=show_pwm_axis)
         self.ax_map = self.fig.plot_widget._panels
         if show_pwm_axis and 'u' in self.fig.plot_widget._secondary_views:

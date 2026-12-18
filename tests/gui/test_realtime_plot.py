@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PySide6 import QtGui
+from PySide6 import QtCore, QtGui
 
 from PySide6 import QtWidgets
 
@@ -379,3 +379,57 @@ def test_short_panels_keep_y_ticks_readable_and_aligned(qtbot):
         assert min(b - a for a, b in zip(labels, labels[1:])) >= 18, (index, labels)
         widths.add(axis.width())
     assert len(widths) == 1
+
+
+def live_window(qtbot, live=True):
+    win = RealtimePlotWindow(live=live)
+    qtbot.addWidget(win)
+    win.configure_standard()
+    win.plot_widget.add_curve("main", "A0")
+    return win, {a.text(): a for a in win.findChild(QtWidgets.QToolBar).actions()}
+
+
+def test_live_window_follows_the_last_seconds(qtbot):
+    win, actions = live_window(qtbot)
+    panel = win.plot_widget.panel("main")
+    x = np.arange(0, 60, 0.1)
+    actions["Last 10 s"].trigger()
+    win.plot_widget.update_curve("A0", x, np.sin(x))
+    np.testing.assert_allclose(panel.vb.viewRange()[0], [x[-1] - 10, x[-1]])
+    actions["Last 30 s"].trigger()
+    np.testing.assert_allclose(panel.vb.viewRange()[0], [x[-1] - 30, x[-1]])
+    actions["Full"].trigger()
+    assert panel.vb.state["autoRange"][0]
+    panel.setXRange(1, 2)
+    actions["Reset view"].trigger()
+    assert all(panel.vb.state["autoRange"])
+
+
+def test_plain_window_offers_only_the_view_tools(qtbot):
+    win, actions = live_window(qtbot, live=False)
+    assert {"Reset view", "Crosshair", "Save PNG…"} <= set(actions)
+    assert "Last 10 s" not in actions
+
+
+def test_window_saves_the_plot_as_png(qtbot, monkeypatch, tmp_path):
+    win, actions = live_window(qtbot)
+    target = tmp_path / "plot.png"
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
+    actions["Save PNG…"].trigger()
+    assert QtGui.QImage(str(target)).width() > 0
+
+
+def test_crosshair_reads_the_point_under_the_cursor(qtbot):
+    win, actions = live_window(qtbot)
+    win.show()
+    x = np.arange(0, 10, 0.1)
+    win.plot_widget.update_curve("A0", x, x)
+    qtbot.waitExposed(win)
+    QtWidgets.QApplication.processEvents()
+    panel = win.plot_widget.panel("main")
+    actions["Crosshair"].trigger()
+    win.plot_widget.scene().sigMouseMoved.emit(panel.vb.mapViewToScene(QtCore.QPointF(5, 2.5)))
+    assert "x 5" in win.readout.text() and "y 2.5" in win.readout.text()
+    actions["Crosshair"].trigger()
+    assert win.readout.text() == ""
+
