@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import os
 import sys
+import time
 from typing import Callable, Mapping, Sequence
 
 import numpy as np
@@ -163,6 +164,7 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         self._row_count = 0
         self._time_window: float | None = None
         self._x_end: float | None = None
+        self.on_update: Callable[[np.ndarray], None] | None = None
 
     def add_panel(
         self,
@@ -309,6 +311,8 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         self._x_end = float(x_arr[-1])
         if self._time_window is not None:
             self.follow_last(self._time_window)
+        if self.on_update is not None:
+            self.on_update(x_arr)
 
         panel_name = self._curve_panel[curve_id]
         if panel_name in self._secondary_views:
@@ -359,7 +363,7 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         _OPEN_WINDOWS.append(self)
 
     def _build_tools(self, live: bool) -> None:
-        """View tools for every plot; time windows only for live acquisition."""
+        """View tools for every plot; time windows and sampling status only for live acquisition."""
         bar = self.addToolBar("View")
         bar.setMovable(False)
         bar.addAction("Reset view", self.reset_view)
@@ -384,6 +388,14 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         bar.addWidget(self.readout)
         self._lines: dict[str, tuple[pg.InfiniteLine, pg.InfiniteLine]] = {}
         self.plot_widget.scene().sigMouseMoved.connect(self._move_crosshair)
+        if live:
+            self.stats = QtWidgets.QLabel()
+            self.statusBar().addPermanentWidget(self.stats)
+            self._stats_x = np.empty(0)
+            self._stats_at = -math.inf
+            self._stats_timer = QtCore.QTimer(self, singleShot=True, interval=500)
+            self._stats_timer.timeout.connect(self._show_stats)
+            self.plot_widget.on_update = self._queue_stats
 
     def reset_view(self) -> None:
         for panel in self.plot_widget._panels.values():
@@ -418,6 +430,25 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
                 horizontal.setPos(point.y())
                 self.readout.setText(f"x {point.x():.4g}   y {point.y():.4g}")
                 return
+
+    def _queue_stats(self, x: np.ndarray) -> None:
+        # Recomputing on every frame would cost time on long sessions; refresh at most twice a second.
+        self._stats_x = x
+        if time.monotonic() - self._stats_at >= 0.5:
+            self._show_stats()
+        elif not self._stats_timer.isActive():
+            self._stats_timer.start()
+
+    def _show_stats(self) -> None:
+        self._stats_at = time.monotonic()
+        x = self._stats_x
+        steps = np.diff(x)
+        if not steps.size:
+            self.stats.setText(f"Samples {x.size}")
+            return
+        period = float(np.median(steps))
+        gaps = int(np.count_nonzero(steps > 1.5 * period))
+        self.stats.setText(f"Samples {x.size}  ·  Period {period * 1e3:.3g} ms  ·  Gaps {gaps}")
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         self._is_closed = True

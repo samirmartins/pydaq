@@ -408,7 +408,7 @@ def test_live_window_follows_the_last_seconds(qtbot):
 def test_plain_window_offers_only_the_view_tools(qtbot):
     win, actions = live_window(qtbot, live=False)
     assert {"Reset view", "Crosshair", "Save PNG…"} <= set(actions)
-    assert "Last 10 s" not in actions
+    assert "Last 10 s" not in actions and not win.statusBar().isVisible()
 
 
 def test_window_saves_the_plot_as_png(qtbot, monkeypatch, tmp_path):
@@ -433,3 +433,9 @@ def test_crosshair_reads_the_point_under_the_cursor(qtbot):
     actions["Crosshair"].trigger()
     assert win.readout.text() == ""
 
+
+def test_live_status_counts_samples_period_and_gaps(qtbot):
+    win, _ = live_window(qtbot)
+    x = np.delete(np.arange(0, 60, 0.1), range(100, 105))
+    win.plot_widget.update_curve("A0", x, np.zeros_like(x))
+    assert win.stats.text() == "Samples 595  ·  Period 100 ms  ·  Gaps 1"
