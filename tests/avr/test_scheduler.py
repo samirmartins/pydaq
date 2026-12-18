@@ -495,15 +495,15 @@ def test_multichannel_scan_reports_quantization_and_filters_every_sample(firmwar
     obj = GetData(device="Arduino", channels=["A2", "A1", "A0"], ts=.001, session_duration=.1)
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
-    with pytest.warns(UserWarning, match="1002"):
+    with pytest.warns(UserWarning, match="999"):
         obj.get_data_arduino(filter_coefs=[.5, .5])
     info = json.loads((tmp_path / "timing.json").read_text())
-    assert info["requested_s"] == .001 and info["programmed_us"] == 1002
+    assert info["requested_s"] == .001 and info["programmed_us"] == 999
     times = np.loadtxt(tmp_path / "time.dat")
-    assert times.shape == (100, 3)
-    np.testing.assert_allclose(times[:, 0], (np.arange(100) * 1002 + 668) / 1e6)
+    assert times.shape == (101, 3)
+    np.testing.assert_allclose(times[:, 0], (np.arange(101) * 999 + 666) / 1e6)
     filtered = np.loadtxt(tmp_path / "data_filtered.dat")
-    np.testing.assert_allclose(filtered[:, 2], [2.5] + [5.] * 99)
+    np.testing.assert_allclose(filtered[:, 2], [2.5] + [5.] * 100)
 
 
 def test_missed_trigger_inside_final_block_invalidates_that_block(firmware):

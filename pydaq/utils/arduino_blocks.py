@@ -169,14 +169,16 @@ def conversion_floor(divider):
     return ((27 << (divider - 4)) + 1) // 2 + 3
 
 
-def scan_period(period, width):
-    """Round up to whole trigger slots within the scan tolerance."""
-    actual = ((period + width - 1) // width) * width
-    if actual > 65535 or actual // width > 32768:
+def scan_period(period, width, tick_us=1., profile="precision"):
+    """Convert host microseconds to equal ADC slots in calibrated board ticks."""
+    slot = max(conversion_floor(ADC_PROFILES[profile]), round(period / width / tick_us))
+    ticks = slot * width
+    if ticks > 65535 or slot > 32768:
         return None
-    if (actual - period) * 100 > period:
-        raise ValueError(f"Choose a multiple of {width} µs, for example {actual} µs.")
-    return actual
+    actual = ticks * tick_us
+    if abs(actual - period) > max(.5, period * .01):
+        raise ValueError(f"The {profile} period must be a multiple of {width * tick_us:.4g} µs. Try {actual:.2f} µs.")
+    return ticks
 
 
 def block_count(board, width, period):

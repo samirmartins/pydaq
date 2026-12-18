@@ -203,14 +203,13 @@ class GetData(Base):
             else:
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
 
-    def _continuous_blocks(self, period, buffer, stop_event, filt, filt_buffer):
+    def _continuous_blocks(self, session, period, buffer, stop_event, filt, filt_buffer):
         from pydaq.utils.arduino_blocks import begin_blocks, negotiate_link, read_blocks, verify_stream_link
         from pydaq.utils.arduino_protocol import negotiate_timing
         from pydaq.utils.streaming import BoardTime
 
         from pydaq.utils.arduino_calibration import preferred_link, settings, warn_if_fast
 
-        session = negotiate_timing(self.ser, self.channels)
         config = settings(self.ser, session.board, session.channels, [], None, self.adc_profile, "acquisition")
         plain = filt is None and self.plot_mode != "realtime"
         ceiling = preferred_link(config) if plain else 2000000
@@ -221,11 +220,7 @@ class GetData(Base):
         session = negotiate_timing(self.ser, self.channels)
         baud = negotiate_link(self.ser, session, ceiling)
         if plain:
-            warn_if_fast(dict(config, baud=baud), period)
-        from pydaq.utils.arduino_blocks import conversion_floor, ADC_PROFILES
-        width = len(self.channels)
-        period = width * max(conversion_floor(ADC_PROFILES[self.adc_profile]),
-                             round(period / width / session.tick_us))
+            warn_if_fast(dict(config, baud=baud), period * session.tick_us)
         self.cycles = sample_count(self.session_duration, period * session.tick_us / 1e6)
         parser = begin_blocks(self.ser, session, self.channels, period, self.adc_profile, baud,
                               vref=self.ard_ai_max - self.ard_ai_min, adc_max=2**self.arduino_ai_bits - 1)
@@ -262,15 +257,16 @@ class GetData(Base):
                 return
 
             fs = 1.0 / self.ts
-            period_us = round(self.ts * 1e6)
             if getattr(self.ser, "pydaq4", False):
                 from pydaq.utils.arduino_blocks import scan_period
-                actual = scan_period(period_us, len(self.channels))
+                from pydaq.utils.arduino_protocol import negotiate_timing
+                session = negotiate_timing(self.ser, self.channels)
+                actual = scan_period(self.ts * 1e6, len(self.channels), session.tick_us, self.adc_profile)
                 if actual is not None:
-                    if actual != period_us:
-                        warnings.warn(f"PYDAQ4 programmed {actual} µs to use equal ADC slots.")
-                        self.cycles = sample_count(self.session_duration, actual / 1e6)
-                    self._continuous_blocks(actual, buffer, stop_event, filt, filt_buffer)
+                    programmed = actual * session.tick_us
+                    if abs(programmed - self.ts * 1e6) >= .5:
+                        warnings.warn(f"PYDAQ4 programmed {programmed:.6g} µs to use equal ADC slots.")
+                    self._continuous_blocks(session, actual, buffer, stop_event, filt, filt_buffer)
                     st_worker = self.st_worker
                     num_cycles_performed = buffer.count
                     return
