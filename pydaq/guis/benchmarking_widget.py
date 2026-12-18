@@ -151,7 +151,7 @@ def report_text(result):
                      f"{format_period(margin)} (+{margin / control.ts:.1%} period)")
         lines.append("  The starting margin uses observed latency variation and scan jitter. "
                      "Only the margin grows after a failed recommendation.")
-        lines.append("  Zero missed deadlines in the short confirmation trials. Retest for the intended duration.")
+        lines.append("  No deadlines missed in the three final trials. Test the intended duration before use.")
     lines.append("  Measured without the real-time plot, which adds load. Near this Ts, leave some margin.")
     return "\n".join(lines)
 
@@ -360,7 +360,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         if control.recommended_s:
             self.control_card.show_answer(
                 f"Ts ≥ {format_period(control.recommended_s)}",
-                f"{format_rate(1 / control.recommended_s)} recommended · "
+                f"{format_rate(1 / control.recommended_s)} recommended (short trial) · "
                 f"{format_rate(1 / control.ts)} peak", ok=True)
         elif control.adaptive and control.ts:
             self.control_card.show_answer(

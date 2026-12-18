@@ -55,14 +55,18 @@ def test_the_answers_come_first(widget, qtbot):
 
 def test_round_trip_axis_names_the_unit_of_its_ticks(widget, qtbot):
     widget.show()
-    from types import SimpleNamespace
+    from pydaq.utils.benchmark import ControlResult, summarize_round_trip
 
     # Use known durations so host load and coverage cannot change the axis scale.
     for period, unit in ((200e-6, "µs"), (0.02, "ms")):
-        widget._plot_round_trip(SimpleNamespace(
-            ts=period, round_trip=SimpleNamespace(p99=period),
-            latencies=[period / 2, period],
+        latencies = [period / 2, period]
+        widget._plot_round_trip(ControlResult(
+            summarize_round_trip(latencies), (), latencies,
+            recommended_s=period, verified_s=period / 2, adaptive=True,
         ))
+        markers = [item for item in widget.histogram.getPlotItem().items
+                   if isinstance(item, benchmarking_widget.pg.InfiniteLine)]
+        assert [marker.value() for marker in markers] == [period]
         label = widget.histogram.getAxis("bottom").labelString()
         assert f"({unit})" in label and "x0.001" not in label
 
