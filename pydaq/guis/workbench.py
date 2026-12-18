@@ -374,6 +374,16 @@ def control_form(form, key, ni):
     if key == "lqr":
         # As in the experiments, the timing warning closes the form instead of splitting the plot choices.
         grid.addWidget(form.label_warning, grid.rowCount(), 0, 1, -1)
+        edit = W.QPushButton("Edit reference…", objectName="editReference")
+        edit.setEnabled(form.yes_reference_radio.isChecked())
+        edit.clicked.connect(form.openReferenceWindow)
+        form.yes_reference_radio.toggled.connect(edit.setEnabled)
+        options = form.yes_reference_radio.parentWidget().layout()
+        if isinstance(options, W.QGridLayout):
+            r, c, _, _ = options.getItemPosition(options.indexOf(form.no_reference_radio))
+            options.addWidget(edit, r, c + 1)
+        else:
+            options.addWidget(edit)
     return form
 
 
@@ -751,6 +761,11 @@ class Workbench(C.QObject):
                 error = f"Check the coefficient table. {exc}"
         if self.op.key == "lqr" and f.A is None:
             error = "Define the system and LQR matrices."
+        elif self.op.key == "lqr" and not simulation and not error:
+            n, m = np.shape(f.A)[0], np.shape(f.B)[1]
+            if (len(f.get_selected_ai()), len(f.get_selected_ao())) != (n, m):
+                error = (f"The LQR matrices have {n} states and {m} inputs: select {n} analog "
+                         f"input{'s' if n > 1 else ''} and {m} output{'s' if m > 1 else ''}.")
         if self.op.key == "step" and not error:
             if f.step_on_s_in.value() >= f.sesh_dur_in.value():
                 error = "Step time must be shorter than the session duration."
