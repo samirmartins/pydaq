@@ -24,6 +24,11 @@ def firmware(tmp_path_factory):
 
 
 class Port:
+    baudrate = 500000
+
+    def flush(self):
+        pass
+
     timeout = .1
     is_open = True
 
@@ -34,7 +39,7 @@ class Port:
 
     def write(self, command, dt=0):
         buf = ctypes.create_string_buffer(4096)
-        size = self.firmware.step(dt, command, buf)
+        size = self.firmware.step(dt, command, buf, len(command))
         self.rx += buf.raw[:size]
         return len(command)
 
@@ -356,3 +361,25 @@ def test_continuous_export_uses_each_trigger_and_stops(firmware, tmp_path, profi
     assert np.allclose(np.loadtxt(tmp_path / "data.dat"), [5 * 1021 / 1023, 5])
     info = json.loads((tmp_path / "timing.json").read_text())
     assert info["valid"] and info["protocol"] == "PYDAQ4" and info["adc_profile"] == profile
+
+
+def test_compact_feedback_duty_bytes_are_not_serial_commands(firmware):
+    from pydaq.utils.arduino_protocol import negotiate_timing, verify_firmware_v2, poll
+    from pydaq.utils.arduino_schedule import enable, actuate
+    from pydaq.utils.streaming import BoardTime
+    port = ContinuousPort(firmware)
+    assert verify_firmware_v2(port)
+    parser = negotiate_timing(port, [0])
+    clock = BoardTime(parser, ["A0"], .001)
+    enable(port, clock, ["D9", "D10"])
+    assert firmware.linkSpeed() == 2000000
+    for index, duty in enumerate((10, 13, 0, 255)):
+        if index:
+            port.write(b"", 944)
+        _, frames = poll(port, parser, b"P:1\n")
+        clock.extend(frames)
+        actuate(port, clock, f"W:9:{duty},10:13\n")
+        assert firmware.pin(9) == duty and firmware.pin(10) == 13
+    assert clock.events[-1] == (3, 3056)
+    port.write(b"0\n")
+    assert firmware.pin(9) == 0 and firmware.linkSpeed() == 500000

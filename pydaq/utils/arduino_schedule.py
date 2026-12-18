@@ -105,6 +105,9 @@ def generate(port, channels, data, seconds, buffer, stopped):
 def enable(port, clock, outputs=()):
     if supported(port, outputs):
         clock.period = period_us(clock.requested)
+        if getattr(port, "pydaq4", False):
+            from .arduino_blocks import negotiate_link
+            clock.parser.baud = negotiate_link(port, clock.parser)
         clock.parser.schedule = clock
         clock.active = False
         clock.host_events = []
@@ -114,6 +117,9 @@ def enable(port, clock, outputs=()):
 def suspend(port, clock):
     if clock and getattr(clock, "active", False):
         port.write(b"0\n")
+        if getattr(port, "pydaq4", False):
+            port.flush()
+            port.baudrate = 500000
         clock.active = False
 
 
@@ -127,6 +133,16 @@ def _outputs(pairs):
     return result
 
 
+def _action(port, session, index, pairs):
+    encoded = _outputs(pairs)
+    if not getattr(port, "pydaq4", False):
+        return packet("A", session, index, encoded)
+    body = bytearray(struct.pack("<BBII", 0xfe, len(encoded) // 3, session, index))
+    for i in range(0, len(encoded), 3):
+        body.extend((int(encoded[i], 16), int(encoded[i+1:i+3], 16)))
+    return bytes(body) + struct.pack(">H", crc_hqx(body, 65535))
+
+
 def receive(port, clock, command):
     p = clock.parser
     index = p.frames_received
@@ -136,6 +152,9 @@ def receive(port, clock, command):
         if index:
             port.reset_input_buffer()
             reply = negotiate_timing(port, p.channels)
+            if getattr(port, "pydaq4", False):
+                from .arduino_blocks import negotiate_link
+                p.baud = negotiate_link(port, reply)
             p.session = reply.session
             p.event = p.event_time = None
         clock.active = True
@@ -143,7 +162,7 @@ def receive(port, clock, command):
     if pairs:
         if clock.host_events:
             clock.host_events[-1].extend([time.perf_counter(), time.perf_counter()])
-        port.write(packet("A", p.session, index, _outputs(pairs)))
+        port.write(_action(port, p.session, index, pairs))
         p.commands_sent += 1
     raw = _read(port, p.size, getattr(clock, "stopped", lambda: False), clock.requested + .25)
     if raw is None:
@@ -172,7 +191,7 @@ def actuate(port, clock, message):
     index = p.last_seq
     host = clock.host_events[-1]
     host.append(time.perf_counter())
-    body = packet("A", p.session, index, _outputs(message.strip()[2:]))
+    body = _action(port, p.session, index, message.strip()[2:])
     clock.confirmed = False
     try:
         host.append(time.perf_counter())
