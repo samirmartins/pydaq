@@ -93,7 +93,7 @@ def _stream_ladder(check, periods, stop_event, log, first_limit):
             return None
         checks.append(result)
         if result.ok:
-            return StreamResult(tuple(checks), ts=period, limit=first_limit if len(checks) == 1 else ("verified rate" if first_limit == "timed stream" else "this computer"))
+            return StreamResult(tuple(checks), ts=1 / result.rate_hz, limit=first_limit if len(checks) == 1 else ("verified rate" if first_limit == "timed stream" else "this computer"))
     return StreamResult(tuple(checks), ts=None, limit=None)
 
 
@@ -244,12 +244,19 @@ def _nidaq_stream(names, period, duration_s, stop_event):
         if not configure_ai_continuous(task, fs=rate):
             return StreamCheck(rate_hz=rate, expected=expected, received=0, error="The device refused this rate.")
         task.start()
+        rate = float(task.timing.samp_clk_rate)
+        expected = max(2, round(rate * duration_s))
         deadline = time.perf_counter() + 1.5 * duration_s + 0.2
         while received < expected and time.perf_counter() < deadline:
             if stop_event.is_set():
                 return None
             chunk = compute_chunk_size(rate, chunk_s=0.03, remaining=expected - received)
-            received += read_ai_chunk(task, chunk, len(names)).shape[1]
+            count = read_ai_chunk(task, chunk, len(names)).shape[1]
+            received += count
+            offset = task.in_stream.curr_read_pos - received
+            if not count or offset:
+                return StreamCheck(rate_hz=rate, expected=expected, received=received,
+                                   lost=max(0, offset), error="Discontinuous DAQmx sample positions.")
             arrivals.append((time.perf_counter(), received))
     except DaqError as err:  # for example, the buffer overflowed because this computer did not keep up
         return StreamCheck(rate_hz=rate, expected=expected, received=received,
@@ -313,7 +320,7 @@ def benchmark_nidaq(channel, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.
     if control is None:
         return None
     return BenchmarkResult(
-        board=f"{device.product_type} ({device_name})",
+        board=f"{device.product_type} ({device_name})" + (" [simulated]" if device.is_simulated else ""),
         inputs=tuple(names),
         output=output,
         stream=stream,

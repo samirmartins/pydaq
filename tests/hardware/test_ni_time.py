@@ -127,3 +127,13 @@ def test_control_phases(device):
         assert np.all(np.asarray(data[phase + "_write_time"]) <= data[key])
         assert results[0]["timing"][phase]["simulated"]
     np.testing.assert_array_equal(data["ut"][1:], data["requested_control"][:-1])
+
+
+def test_simulated_benchmark_is_labeled(device):
+    import threading
+    from pydaq.utils.benchmark_boards import benchmark_nidaq
+
+    result = benchmark_nidaq(device + "/ai0", 2, threading.Event(), lambda message: None,
+                             stream_s=.2, probe_s=.2, check_s=.2)
+    assert "simulated" in result.board.lower()
+    assert result.stream.checks and result.stream.checks[0].received > 0
