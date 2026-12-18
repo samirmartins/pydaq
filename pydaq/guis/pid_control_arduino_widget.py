@@ -161,7 +161,6 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             self.period = self.doubleSpinBox_period.value()
             self.index = self.comboBox_type.currentIndex()
             self.save = True if self.save_radio_group.checkedId() == -2 else False
-            print('Save? ', self.save)
             self.board = 'arduino'
 
             print(f"\n[PYDAQ] Opening PID Control Dialog ...")
