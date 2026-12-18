@@ -10,6 +10,7 @@ import ast
 from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.base import Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_engine import SingleSampleIO
+from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.arduino_schedule import actuate
 
 
@@ -692,7 +693,8 @@ class DataDrivenControl(Base):
             min_val=0.0,
             max_val=5.0
         )
-        self._io = SingleSampleIO(self.task_ai, 1, self.task_ao)
+        self.ni_timing = NITiming(self.device, self.period, self.channels[:1])
+        self._io = SingleSampleIO(self.task_ai, 1, self.task_ao, clock=self.ni_timing)
 
         self.feedback_value = 0.0
         self.feedback_calibrated = 0.0

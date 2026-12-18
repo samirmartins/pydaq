@@ -4,6 +4,7 @@ import numpy as np
 import scipy.signal as signal
 from pydaq.utils.arduino_protocol import encode_poll, poll
 from pydaq.utils.nidaq_engine import SingleSampleIO
+from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.arduino_schedule import actuate
 from pydaq.utils.base import Base, NIDAQ_AVAILABLE, TerminalConfiguration, nidaqmx, FIRMWARE_MISSING
 import warnings
@@ -171,7 +172,8 @@ class PIDControl(Base):
                 min_val=0.0,
                 max_val=5.0
             )
-            self._io = SingleSampleIO(self.task_ai, 1, self.task_ao)
+            self.ni_timing = NITiming(self.device, self.period, self.channels[:1])
+            self._io = SingleSampleIO(self.task_ai, 1, self.task_ao, clock=self.ni_timing)
         except Exception:
             self._close_nidaq_tasks()
             raise

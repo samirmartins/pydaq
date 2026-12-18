@@ -106,6 +106,7 @@ def test_feedback_before_command(device, kind, qtbot, tmp_path):
     assert np.all(writes >= times) and np.all(writes[:-1] <= times[1:])
     meta = json.loads((tmp_path / "timing.json").read_text())
     assert meta["simulated"] and meta["valid"]
+    assert meta["strategy"] == "B" and meta["rate_hz"] == 100
     if kind == "pid":
         assert meta["pauses"] == 1 and max(np.diff(times)) >= .1
 
@@ -127,6 +128,7 @@ def test_control_phases(device):
         assert len(data[key]) == count and np.all(np.diff(data[key]) > 0)
         assert np.all(np.asarray(data[phase + "_write_time"]) <= data[key])
         assert results[0]["timing"][phase]["simulated"]
+        assert results[0]["timing"][phase]["strategy"] == "B"
     np.testing.assert_array_equal(data["ut"][1:], data["requested_control"][:-1])
 
 

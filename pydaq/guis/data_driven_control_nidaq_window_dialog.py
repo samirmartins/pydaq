@@ -50,7 +50,7 @@ class Worker(QObject):
   clock.output_source="host write completion"
   self.clocks[phase]=(clock,expected)
   self.phase_clock=clock
-  io.origin=time.perf_counter()
+  io.begin(clock, excitation=True)
 
  def sim(self):
   # Plant coefficients are discrete-time q^-1 vectors, matching the GUI.
@@ -66,6 +66,7 @@ class Worker(QObject):
   if not np.isfinite(value):raise FloatingPointError('The simulated plant produced a non-finite output.')
   return value
  def wait(self,t):
+  if self.phase_clock and self.phase_clock.rate_hz:return
   if t > time.perf_counter():precise_sleep_until(t, stop_event=self.stop)
   else:
    self.over+=1
@@ -98,7 +99,9 @@ class Worker(QObject):
     pct=int(100*(k+1)/c['cycles'])
     if pct!=last_pct:last_pct=pct;self.progress.emit(pct)
     self.wait(start+(k+1)*c['Ts'])
-   if ao:ao.write(SAFE)
+   if ao:
+    io.pause()
+    ao.write(SAFE)
    tc,prbs=self.prbs_buffer.snapshot()
    if self.phase_clock is not None and not self.phase_clock.regular(tc):
     raise ValueError("Irregular NI-DAQ collection. Increase Ts before controller design.")

@@ -4,7 +4,6 @@ import time
 import threading
 from pydaq.utils.base import get_default_desktop_path, Base
 from pydaq.utils.streaming import GrowableChannelBuffer, StopEvent
-from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.timing import precise_sleep_until
 from PySide6.QtWidgets import QDialog, QSizePolicy
 from PySide6.QtGui import *
@@ -348,7 +347,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                         time_now, {"output": outputs, "error": errors, "setpoint": setpoints, "control": controls}
                     )
 
-                if getattr(getattr(self.pid, "timing", None), "active", False):
+                if (getattr(getattr(self.pid, "timing", None), "active", False)
+                        or (self.ni_timing and self.pid._io.hardware)):
                     self.k += 1
                     continue
                 target_time = st_worker + (self.k + 1) * self.ts
@@ -374,6 +374,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             if getattr(getattr(self.pid, "timing", None), "active", False):
                 from pydaq.utils.arduino_schedule import suspend
                 suspend(self.pid.ser, self.pid.timing)
+            if self.ni_timing and self.pid._io.hardware:
+                self.pid._io.pause()
             # PROTECTION: Only calculates the time if the acquisition has actually started.
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
@@ -412,8 +414,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.pid.terminal = self.pid.term_map[self.terminal]
             if not self.pid.pid_control_nidaq():
                 return False
-            self.ni_timing = NITiming(self.device, self.period, self.channels[:1])
-            self.ni_timing.output_source = "host write completion"
+            self.ni_timing = self.pid.ni_timing
             return True
 
 # Changing the text of the pid parameters inputs
