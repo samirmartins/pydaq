@@ -367,3 +367,22 @@ def test_software_read_jitter_preserves_times_and_blocks_filter(get_nidaq, monke
     assert obj.time_var["ai0"][2] == pytest.approx(.24)
     assert not (tmp_path / "data_filtered.dat").exists()
     assert not json.loads((tmp_path / "timing.json").read_text())["regular"]
+
+
+def test_mega_reads_inputs_above_a5(arduino, clock, tmp_path):
+    arduino.board = "MEGA2560,16,70"
+    arduino.plant = constant(ch2=1.0, ch12=3.0)
+    data = GetData(device="Arduino", channels=["A12", "A2"], ts=0.1, session_duration=1,
+                   plot_mode="no", save=False)
+    data.get_data_arduino()
+    np.testing.assert_allclose(data.data["A12"], np.full(11, 3.0), atol=5 / 1023)
+    np.testing.assert_allclose(data.data["A2"], np.full(11, 1.0), atol=5 / 1023)
+    assert "A:2,12" in arduino.sent
+
+
+def test_older_firmware_cannot_read_a6(arduino, clock):
+    arduino.board = "UNO"
+    data = GetData(device="Arduino", channels=["A6"], ts=0.1, session_duration=1,
+                   plot_mode="no", save=False)
+    with pytest.warns(UserWarning, match="Upload the current firmware"):
+        assert data.get_data_arduino() is False

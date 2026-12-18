@@ -40,9 +40,9 @@ def test_constants_and_channel_masks():
     with pytest.raises(ValueError):
         channels_to_mask([])
     with pytest.raises(ValueError):
-        channels_to_mask([6])
-    with pytest.raises(ValueError):
-        channels_to_mask(["A9"])
+        channels_to_mask(["A16"])
+    with pytest.raises(ValueError, match="at most 6"):
+        channels_to_mask(range(7))
     with pytest.raises(ValueError):
         channels_to_mask([-1])
 
@@ -56,7 +56,7 @@ def test_command_encoders_and_uart_pin_protection():
     assert encode_actuate({"D9": 64}) == b"W:9:64\n"
 
     # Must reject UART pins D0 and D1 and out-of-range pins
-    for bad_pin in (0, 1, 14, -1):
+    for bad_pin in (0, 1, 54, -1):
         with pytest.raises(ValueError):
             encode_actuate({bad_pin: 100})
 
@@ -329,3 +329,70 @@ def test_admission_uses_each_profile_and_the_negotiated_target(n):
                 stream_period_us((us-1)/1e6, n, profile, target)
             for extra in (0, 1):
                 assert stream_period_us((us+extra)/1e6, n, profile, target) == us+extra
+
+
+def test_inputs_above_a5_share_the_six_channels_of_the_frame():
+    from pydaq.utils.arduino_protocol import encode_analog_map
+    # Up to A5 the channel bit is the input, as every firmware expects
+    assert channels_to_mask(["A0", "A5"]) == 0b100001
+    assert encode_analog_map(["A0", "A5"]) is None
+    # Above A5 the board reads the inputs into the first channels, in ascending order
+    assert channels_to_mask(["A15", "A2"]) == 0b11
+    assert encode_analog_map(["A15", "A2"]) == b"A:2,15\n"
+    assert encode_start_stream(900, ["A7"]) == b"S:900,1\n"
+    assert encode_poll(["A7"], {"D44": 255}) == b"P:1|44:255\n"
+
+
+def test_outputs_reach_every_header_pin_of_the_mega():
+    assert encode_actuate({"D44": 128, 53: 1}) == b"W:44:128,53:1\n"
+
+
+class _Board:
+    """Answers the session request like a firmware that reports its inputs and pins."""
+
+    def __init__(self, reply):
+        self.reply, self.sent = reply, []
+
+    def write(self, data):
+        self.sent.append(data)
+        if data.startswith(b"T:"):
+            self.session = data[2:-1].decode()
+
+    def readline(self):
+        return self.reply.format(self.session).encode() + b"\r\n"
+
+
+def test_session_maps_inputs_above_a5_and_learns_the_board():
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    board = _Board("PYDAQ3,{},MEGA2560,16,70")
+    parser = negotiate_timing(board, ["A12", "A3"], pins=["D44"])
+    assert (parser.board, parser.analog_inputs, parser.digital_pins) == ("MEGA2560", 16, 70)
+    assert board.sent[-1] == b"A:3,12\n"
+    assert parser.order == (3, 12) and parser.mask == 0b11
+
+
+def test_session_without_extra_inputs_sends_no_map():
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    board = _Board("PYDAQ3,{},UNO,6,20")
+    negotiate_timing(board, ["A0", "A4"], pins=["D19"])
+    assert not any(command.startswith(b"A:") for command in board.sent)
+
+
+@pytest.mark.parametrize("channels,pins,message", [
+    (["A6"], [], "UNO has A0 to A5"),
+    (["A0"], ["D20"], "UNO has D2 to D19"),
+])
+def test_session_refuses_inputs_and_pins_the_board_lacks(channels, pins, message):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    with pytest.raises(ValueError, match=message):
+        negotiate_timing(_Board("PYDAQ3,{},UNO,6,20"), channels, pins=pins)
+
+
+@pytest.mark.parametrize("channels,pins", [(["A6"], []), (["A0"], ["D14"])])
+def test_older_firmware_asks_for_an_update_instead_of_reading_the_wrong_input(channels, pins):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    board = _Board("PYDAQ3,{},MEGA2560")
+    with pytest.raises(ValueError, match="Upload the current firmware"):
+        negotiate_timing(board, channels, pins=pins)
+    parser = negotiate_timing(board, ["A5"], pins=["D13"])
+    assert parser.analog_inputs is None

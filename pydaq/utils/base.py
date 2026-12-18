@@ -401,7 +401,8 @@ class Base:
         from .arduino_protocol import negotiate_timing
         from .streaming import BoardTime
         try:
-            parser = negotiate_timing(self.ser, channels, **scale)
+            pins = [p for p in getattr(self, "ao_channels", None) or [] if str(p).upper().startswith("D")]
+            parser = negotiate_timing(self.ser, channels, pins=pins, **scale)
         except Exception:
             self.ser.close()
             raise

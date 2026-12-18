@@ -747,3 +747,9 @@ def test_ni_irregular_prbs_stops_before_design(ni_dialog, clock, monkeypatch):
     assert results[0]["rho"] is None
     assert not results[0]["timing"]["collection"]["regular"]
     assert len(results[0]["data"]["tc"]) == 100
+
+
+def test_output_pin_the_board_lacks_stops_before_driving_it(dialog, arduino):
+    cfg = config(dialog, pwm_pin=44)
+    assert "UNO has D2 to D19" in run_worker(cfg)[0]
+    assert not any(c.startswith("P:") and "44:" in c for c in arduino.sent)

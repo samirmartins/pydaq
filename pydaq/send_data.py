@@ -334,6 +334,16 @@ class SendData(Base):
                 self.ser.close()
                 warnings.warn(FIRMWARE_MISSING)
                 return
+            if any(int(ch.upper().lstrip("D")) > 13 for ch in self.channels):
+                # Older firmware ignores pins above D13, so ask the board which pins it has
+                from pydaq.utils.arduino_protocol import negotiate_timing
+                try:
+                    negotiate_timing(self.ser, [0], pins=self.channels)
+                except (ValueError, RuntimeError) as e:
+                    self.ser.close()
+                    warnings.warn(str(e))
+                    return
+                self.ser.write(b"0\n")
             time.sleep(0.5)
             scheduled = supported(self.ser, self.channels)
             self.output_source = "Arduino confirmed output" if scheduled else "host write completion"

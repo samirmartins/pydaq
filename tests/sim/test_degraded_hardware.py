@@ -262,7 +262,7 @@ def test_unexpected_worker_error_is_reported(arduino, clock):
 
     data = GetData(ts=0.1, session_duration=1, plot_mode="no", save=False)
     data.channels = ["A9"]
-    with pytest.warns(UserWarning, match="IndexError|out of range"):
+    with pytest.warns(UserWarning, match="UNO has A0 to A5; A9 is not available"):
         assert data.get_data_arduino() is False
 
 

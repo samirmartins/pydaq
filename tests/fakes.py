@@ -62,6 +62,8 @@ class FakeArduino:
         self.fail_open = False
         self.legacy_firmware = False
         self.timing_supported = True
+        self.board = "UNO,6,20"  # name, analog inputs and digital pins it reports; "UNO" for older firmware
+        self.inputs = None      # inputs read into the channels of the frame, set by A:
         self.session = self.event = None
         self.jitter = {}
         self.sent, self.duty, self.reads = [], {}, 0
@@ -105,10 +107,10 @@ class FakeArduino:
         return len(self._rx_buf)
 
     def _current_counts(self):
-        counts = [0] * 6
+        counts = [0] * 16
         for ch, volts in (self.plant.read() if self.plant else {}).items():
             counts[ch] = int(round(min(max(volts, 0), 5) / 5 * 1023))
-        return counts
+        return [counts[i] for i in self.inputs] if self.inputs else counts
 
     def _make_v2_frame(self, mask):
         from pydaq.utils.arduino_protocol import build_binary_frame, mask_to_channels
@@ -179,7 +181,8 @@ class FakeArduino:
                 self.session = int(text[2:])
                 self.event = None
                 self._seq = 0
-                self._pending_lines.append(f"PYDAQ3,{self.session},UNO\n".encode())
+                self.inputs = None
+                self._pending_lines.append(f"PYDAQ3,{self.session},{self.board}\n".encode())
             return
         if text == "V":
             if self.frame is not None:
@@ -189,8 +192,12 @@ class FakeArduino:
             else:
                 self._pending_lines.append(b"0,0,0,0,0,0\r\n")
             return
+        if text.startswith("A:") and self.board.count(",") == 2:
+            self.inputs = [int(i) for i in text[2:].split(",")]
+            return
         if text == "0":
             self.session = None
+            self.inputs = None
             self._stream_mask = 0
             self.duty.clear()
             self._rx_buf.clear()
