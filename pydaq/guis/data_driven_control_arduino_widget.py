@@ -307,7 +307,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         """
         Load the recorded files, tune rho with NCbT (open or closed loop) and show it.
         """
-        self.rho = None
         try:
             self.beta = self.read_beta_from_ui()
             self.num_M = self.read_num_M_from_ui()
@@ -333,7 +332,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                 setpoint=self.setpoint, unit=self.unit)
             self.ddc = ddc
             self.rho = rho
-            self._confirmed_design = self._design_settings()
 
             self.plainTextEdit_rho.setPlainText(rho_display)
 
@@ -343,11 +341,6 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             err_msg = f"[PYDAQ] Error estimating data-driven controller:\n{str(e)}"
             warnings.warn(err_msg)
             show_error(err_msg)
-
-    def _design_settings(self):
-        """What rho depends on: Start reuses the confirmed rho only while these are unchanged."""
-        return (repr(self.read_beta_from_ui()), repr(self.read_num_M_from_ui()), repr(self.read_den_M_from_ui()),
-                self.read_l_from_ui(), self.doubleSpinBox_period.value())
 
     def show_graph_window(self):
         """
@@ -401,9 +394,8 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                 self.simulate
             )
 
-            confirmed = self.rho is not None and getattr(self, "_confirmed_design", None) == self._design_settings()
             plot_window.set_parameters(
-                rho=self.rho if confirmed else None,  # without a confirmed rho: collect and tune first
+                rho=None,                      # collect data and tune before control
                 beta=self.beta,
                 numerator=self.numerator,
                 denominator=self.denominator,
