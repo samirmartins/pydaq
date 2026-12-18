@@ -1,5 +1,6 @@
 import ast
 import os
+import warnings
 import numpy as np
 from PySide6.QtWidgets import QWidget, QFileDialog, QMessageBox
 from pathlib import Path
@@ -9,7 +10,8 @@ from .data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_W
 
 from .ddc_matrix_inputs import install_matrix_inputs
 
-from .gui_helpers import GuiSignals, restore_device
+from .data_driven_control_arduino_widget import estimate_rho_from_files
+from .gui_helpers import GuiSignals, restore_device, show_error
 
 class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
     def __init__(self, parent=None):
@@ -103,8 +105,23 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
             b=self._beta(); n=self._vec(self.lineEdit_num_M,'num_M'); d=self._vec(self.lineEdit_den_M,'den_M')
             for field, label in [('lineEdit_u_data_path','u'),('lineEdit_y_data_path','y'),('lineEdit_r_data_path','r'),('lineEdit_t_data_path','t')]:
                 if hasattr(self, field): self.validate_data_path(getattr(self, field).text(), label)
-            self.plainTextEdit_rho.setPlainText(f'beta entries: {len(b)}\nnum_M: {n.tolist()}\nden_M: {d.tolist()}')
-        except Exception as exc: QMessageBox.warning(self,'Configuration',str(exc))
+            self.rho=None
+            u,y,r,t=(self.lineEdit_u_data_path.text().strip(),self.lineEdit_y_data_path.text().strip(),
+                     self.lineEdit_r_data_path.text().strip(),self.lineEdit_t_data_path.text().strip())
+            if not (u or y):
+                self.plainTextEdit_rho.setPlainText(f'beta entries: {len(b)}\nnum_M: {n.tolist()}\nden_M: {d.tolist()}')
+                return
+        except Exception as exc:
+            QMessageBox.warning(self,'Configuration',str(exc)); return
+        try:
+            _,self.rho,text=estimate_rho_from_files(
+                u,y,r,t,beta=b,num_M=n,den_M=d,period=self.doubleSpinBox_period.value(),l=self.spinBox_l.value(),
+                numerator=self.lineEdit_numerator.text().strip(),denominator=self.lineEdit_denominator.text().strip(),
+                setpoint=self.doubleSpinBox_setpoint.value(),unit=self.comboBox_setpoint.currentText())
+            self.plainTextEdit_rho.setPlainText(text)
+        except Exception as exc:
+            message=f"[PYDAQ] Error estimating data-driven controller:\n{exc}"
+            warnings.warn(message); show_error(message)
 
     def show_graph_window(self):
         simulate=self.yes_simulate_radio.isChecked()

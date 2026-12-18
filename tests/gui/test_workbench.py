@@ -360,9 +360,7 @@ def test_controller_configuration_is_distinct_from_start(desk, qtbot):
         desk.buttons.button(5).click()
         assert desk.form.insert_matrices.text() == "Edit matrices"
         desk.buttons.button(6).click()
-        assert desk.form.pushButton_confirm.text() == (
-            "Review structure" if board else "Estimate controller"
-        )
+        assert desk.form.pushButton_confirm.text() == "Estimate controller"
 
 
 def test_board_setup_displays_the_actual_target(desk, qtbot):
@@ -1353,3 +1351,16 @@ def test_ddc_summary_checks_the_reference_model(desk, board, num, den, expected)
     desk.form.lineEdit_den_M.setText(den)
     desk.sync()
     assert expected in desk.summary.text()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_ddc_summary_names_the_offline_method(desk, board):
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(6).click()
+    desk.form.lineEdit_u_data_path.setText("u.dat")
+    desk.form.lineEdit_y_data_path.setText("y.dat")
+    desk.sync()
+    assert "Open loop" in desk.summary.text()
+    desk.form.lineEdit_r_data_path.setText("r.dat")
+    desk.sync()
+    assert "Closed loop" in desk.summary.text()
