@@ -210,3 +210,9 @@ def test_ni_benchmark_uses_effective_rate_and_rejects_skipped_scans(nidaq, monke
     monkeypatch.setattr(fakes.FakeTask, "curr_read_pos", property(lambda t: t._read_pos + 1))
     result = run_nidaq()
     assert result.stream.ts is None and all(c.lost == 1 for c in result.stream.checks)
+
+
+def test_arduino_output_the_board_lacks_is_not_driven(arduino):
+    with pytest.raises(Exception, match="UNO has D2 to D19"):
+        benchmark_arduino("COM1", 1, threading.Event(), lambda message: None, **FAST, pin=44)
+    assert not any("44:" in c for c in arduino.sent)
