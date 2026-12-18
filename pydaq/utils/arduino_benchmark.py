@@ -1,5 +1,6 @@
 """Bounded search over realizable timer slots, independent of board marketing rates."""
 
+from collections import namedtuple
 from dataclasses import dataclass
 import math
 import time
@@ -128,10 +129,13 @@ def measure(port, parser, duration, stop):
                        mean_us=float(errors.mean()), high_water=parser.high_water)
 
 
+ClockRow = namedtuple("ClockRow", "khz pin mean sd rails")
+
+
 def compare_clocks(port, channels, stop):
     """Use the same scan period for all four clocks. Report variation in ADC codes."""
-    results = verify_stream_link(port, channels[0], stop.is_set)
-    saturated = set()
+    verify_stream_link(port, channels[0], stop.is_set)
+    results = []
     divider = 7
     while divider >= 4:
         if stop.is_set():
@@ -152,22 +156,15 @@ def compare_clocks(port, channels, stop):
                 break
             data = np.concatenate(chunks)[:128]
             for pin, x in zip(parser.order, data.T):
-                rails = np.mean((x == 0) | (x == 1023))
-                if rails == 1:
-                    saturated.add(pin)
-                results.append(f"{frequency} kHz · A{pin} · {x.min():.0f}–{x.max():.0f} · "
-                               f"mean {x.mean():.2f} · SD {x.std():.2f} · {rails:.1%} at rails")
-        except (RuntimeError, TimeoutError, ValueError) as exc:
+                rails = float(np.mean((x == 0) | (x == 1023)))
+                results.append(ClockRow(frequency, pin, float(x.mean()), float(x.std()), rails))
+        except (RuntimeError, TimeoutError, ValueError):
             if baud and baud > BAUD_RATE_V2:
                 port.link_ceiling = baud // 2
-                results.append(f"{frequency} kHz · {baud} baud failed ({exc}). Retrying at {baud // 2}.")
                 continue
-            results.append(f"{frequency} kHz · unavailable ({exc})")
         finally:
             stop_trial(port)
         divider -= 1
-    for pin in sorted(saturated):
-        results.append(f"A{pin} saturated at one or more ADC clocks. These samples cannot assess precision.")
     return tuple(results)
 
 
