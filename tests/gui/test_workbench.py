@@ -681,7 +681,7 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
     from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
     for cls, names in [(Data_Driven_Control_Window_Dialog, ("collection_time", "control_time")),
-                       (Data_Driven_Control_NIDAQ_Window_Dialog, ("tc", "tt"))]:
+                       (Data_Driven_Control_NIDAQ_Window_Dialog, ("collection_time", "control_time"))]:
         dialog = cls()
         qtbot.addWidget(dialog)
         finish = getattr(dialog, "_finished", None) or dialog.done

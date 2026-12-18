@@ -29,13 +29,14 @@ class Worker(QObject):
  def halt(self):self.stop.set()
  def data(self):
   tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()
-  return {'tc':tc,'uc':prbs['u'],'yc':prbs['y'],'tt':tt,'rr':ctl['r'],'yt':ctl['y'],'ut':ctl['u']}
+  return {'collection_time':tc,'collection_input':prbs['u'],'collection_output':prbs['y'],'control_time':tt,
+          'reference':ctl['r'],'measurement':ctl['y'],'control_action':ctl['u']}
  def result(self,rho):
   data=self.data()
   data.update(collection_write_time=self.collection_writes,control_write_time=self.control_writes,
               requested_control=self.requested)
   reports={}
-  for phase,key in (("collection","tc"),("control","tt")):
+  for phase,key in (("collection","collection_time"),("control","control_time")):
    if phase in self.clocks:
     clock,expected=self.clocks[phase]
     reports[phase]=clock.summary(data[key],expected)
@@ -266,7 +267,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  def done(self,r):
   self.result=r;self.button_stop.setEnabled(False)
   from .presentation import finish_cycle
-  finish_cycle(self, r, "tc", "tt")
+  finish_cycle(self, r, "collection_time", "control_time")
  def save_data(self,path):
   from pathlib import Path
   out=Path(path);out.mkdir(parents=True,exist_ok=True)
