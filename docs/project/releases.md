@@ -18,7 +18,7 @@ The [PyPI package page](https://pypi.org/project/pydaq/) is the official source 
 - **NI-DAQ:** hardware-timed acquisition and generation, outputs back to 0 V after each session, and inputs filtered by terminal configuration.
 - **Performance Benchmark** for acquisition and control on Arduino and NI-DAQ.
 - **Better results and plots:** identification report with LaTeX export, live PID terms, LQR gain and poles while editing, and reset view, crosshair and PNG export on every plot.
-- **Documentation and examples:** new site with real Arduino sessions, error dictionary, and 14 Jupyter notebooks.
+- **Documentation and examples:** new site with real Arduino sessions, error dictionary, and 12 Jupyter notebooks.
 - **Python ≥ 3.10**, 80+ bug fixes and more than 1,500 automated tests on Linux and Windows.
 
 ### Earlier versions
