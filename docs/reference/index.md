@@ -32,7 +32,7 @@ result = pydaq.gui()
 
 Importing `pydaq` alone does not load Qt. The return value depends on the session.
 
-- **Standalone script:** execution resumes when the interface closes. The function returns the last acquisition, generation, step response or LQR object, or `None` if no object was returned.
+- **Standalone script:** execution resumes when the interface closes. The function returns the result of the last session: the `GetData`, `SendData`, `StepResponse`, identified `GetModel`, `PIDControl` (with `time_var` and `data`) or `LQRControl` object, the data-driven dictionary (`result['rho']`, `result['data']`), or `None` if no session finished.
 - **Active PySide6 event loop:** the function returns the window immediately. Use `result.fetched_object` to access the latest result. Calling `pydaq.gui()` again brings the same window forward.
 - **PyQt5, PyQt6 or PySide2 already loaded:** PYDAQ opens in a separate process to avoid mixing Qt bindings. The function returns a `subprocess.Popen` handle. Experiment objects stay in that process.
 
