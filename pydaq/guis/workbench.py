@@ -354,7 +354,7 @@ def control_form(form, key, ni):
             for gain in ("kp", "ki", "kd"):
                 getattr(form, "label_" + gain).setBuddy(getattr(form, "doubleSpinBox_" + gain))
         else:
-            form.pushButton_confirm.setText("Review structure" if ni else "Estimate controller")
+            form.pushButton_confirm.setText("Estimate controller")
     grid = form.label_simulate.parentWidget().layout()
     sections = {0: "Operating mode"}
     if key == "lqr":
@@ -855,7 +855,7 @@ class Workbench(C.QObject):
             paths = [key for key in "uyrt" if getattr(f, f"lineEdit_{key}_data_path").text().strip()]
             if paths:
                 lines.append("Files selected   " + ", ".join(paths))
-                if not self.family.currentIndex() and "u" in paths and "y" in paths:
+                if "u" in paths and "y" in paths:
                     lines.append("Method   " + ("Closed loop" if "r" in paths else "Open loop"))
                     lines.append("Time   " + ("File t" if "t" in paths else "Sample period"))
                 for key in "uy":

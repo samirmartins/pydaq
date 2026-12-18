@@ -777,3 +777,20 @@ def test_nidaq_tab_returns_the_result_of_the_session(ni_tab, monkeypatch, finish
     ni_tab.yes_simulate_radio.click()
     ni_tab.pushButton_start.click()
     assert received == ([result] if finished else [])
+
+
+@pytest.mark.parametrize("files, mode", [(dict(u="u.dat", y="y.dat"), "Open-loop"),
+                                         (dict(u="u.dat", y="y.dat", t="t.dat"), "Open-loop"),
+                                         (dict(u="u.dat", y="y.dat", r="r.dat"), "Closed-loop")])
+def test_nidaq_estimates_rho_from_files(ni_tab, errors, experiment_data, files, mode):
+    fill_paths(ni_tab, experiment_data, **files)
+    ni_tab.pushButton_confirm.click()
+    assert not errors and len(ni_tab.rho) == 6 and np.all(np.isfinite(ni_tab.rho))
+    assert mode in ni_tab.plainTextEdit_rho.toPlainText()
+
+
+def test_nidaq_estimation_problems_are_reported(ni_tab, errors, experiment_data):
+    fill_paths(ni_tab, experiment_data, u="u.dat", y="y.dat", r="short.dat")
+    with pytest.warns(UserWarning):
+        ni_tab.pushButton_confirm.click()
+    assert "same length" in errors[0] and ni_tab.rho is None

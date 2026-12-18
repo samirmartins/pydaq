@@ -42,6 +42,84 @@ def load_vector_file(path, field_name):
 from .ddc_matrix_inputs import install_matrix_inputs
 from .gui_helpers import ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, locate_directory, show_error
 
+def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_M, period, l,
+                            numerator, denominator, setpoint, unit):
+    """Run NCbT on recorded u and y (closed loop when r is given) and describe the estimate."""
+    # u and y are required
+    if not u_path or not y_path:
+        raise ValueError("Missing u or y data files. Both are required for NCbT.")
+
+    # Report which file failed to load
+    try:
+        u = load_vector_file(u_path, "u")
+    except Exception as e:
+        raise ValueError(f"Failed to load u file '{u_path}': {e}")
+
+    try:
+        y = load_vector_file(y_path, "y")
+    except Exception as e:
+        raise ValueError(f"Failed to load y file '{y_path}': {e}")
+
+    # t is optional
+    if t_path:
+        try:
+            t = load_vector_file(t_path, "t")
+        except Exception as e:
+            raise ValueError(f"Failed to load t file '{t_path}': {e}")
+    else:
+        t = None
+
+    # Controller without rho; NCbT estimates it below
+    ddc = DataDrivenControl(
+        rho=None,
+        beta=beta,
+        setpoint=setpoint,
+        numerator=numerator,
+        denominator=denominator,
+        calibration_equation_vu="1*x",
+        calibration_equation_uv="1*x",
+        unit=unit,
+        period=period
+    )
+
+    # Closed loop when r is given
+    if r_path:
+        try:
+            r = load_vector_file(r_path, "r")
+        except Exception as e:
+            raise ValueError(f"Failed to load r file '{r_path}': {e}")
+
+        # Every vector must have the same length
+        if len(u) != len(y) or len(u) != len(r) or (t is not None and len(u) != len(t)):
+            raise ValueError("u, y, r and t (if provided) must have the same length.")
+
+        rho = ddc.tune_ncbt_closed_loop(
+            u=u, y=y, r=r,
+            num_M=num_M, den_M=den_M,
+            Ts=period, t=t, l=l, beta=beta
+        )
+        mode_text = "NCbT mode: Closed-loop"
+        call_text = f"NCbT_closed(u, y, r, num_M, den_M, Ts={period}, l={l})"
+    else:
+        # Open loop: no r
+        if t is not None and len(u) != len(t):
+            raise ValueError("u, y and t must have the same length.")
+
+        rho = ddc.tune_ncbt_open_loop(
+            u=u, y=y,
+            num_M=num_M, den_M=den_M,
+            Ts=period, t=t, l=l, beta=beta
+        )
+        mode_text = "NCbT mode: Open-loop"
+        call_text = f"NCbT_open(u, y, num_M, den_M, Ts={period}, l={l})"
+
+    # Text shown in the rho box
+    rho_display = f"{mode_text}\nUsing: {call_text}\n\nEstimated rho:\n"
+    for i, val in enumerate(rho):
+        rho_display += f"rho[{i}] = {val:.10g}\n"
+    return ddc, rho, rho_display
+
+
 class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control):
     """
     Arduino widget for PYDAQ Data-Driven Control using NCbT.
@@ -253,81 +331,13 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             r_path = self.lineEdit_r_data_path.text().strip() if hasattr(self, "lineEdit_r_data_path") else ""
             t_path = self.lineEdit_t_data_path.text().strip() if hasattr(self, "lineEdit_t_data_path") else ""
 
-            # Validação obrigatória: u e y
-            if not u_path or not y_path:
-                raise ValueError("Missing u or y data files. Both are required for NCbT.")
-
-            # Carrega os arquivos com tratamento de erro individual
-            try:
-                u = load_vector_file(u_path, "u")
-            except Exception as e:
-                raise ValueError(f"Failed to load u file '{u_path}': {e}")
-
-            try:
-                y = load_vector_file(y_path, "y")
-            except Exception as e:
-                raise ValueError(f"Failed to load y file '{y_path}': {e}")
-
-            # t é opcional
-            if t_path:
-                try:
-                    t = load_vector_file(t_path, "t")
-                except Exception as e:
-                    raise ValueError(f"Failed to load t file '{t_path}': {e}")
-            else:
-                t = None
-
-            # Cria controlador sem rho (será estimado)
-            ddc = DataDrivenControl(
-                rho=None,
-                beta=self.beta,
-                setpoint=self.setpoint,
-                numerator=self.numerator,
-                denominator=self.denominator,
-                calibration_equation_vu=self.equationvu,
-                calibration_equation_uv=self.equationuv,
-                unit=self.unit,
-                period=self.period
-            )
-
-            # Decide modo com base na existência de r
-            if r_path:
-                try:
-                    r = load_vector_file(r_path, "r")
-                except Exception as e:
-                    raise ValueError(f"Failed to load r file '{r_path}': {e}")
-
-                # Valida tamanhos
-                if len(u) != len(y) or len(u) != len(r) or (t is not None and len(u) != len(t)):
-                    raise ValueError("u, y, r and t (if provided) must have the same length.")
-
-                rho = ddc.tune_ncbt_closed_loop(
-                    u=u, y=y, r=r,
-                    num_M=self.num_M, den_M=self.den_M,
-                    Ts=self.period, t=t, l=self.l, beta=self.beta
-                )
-                mode_text = "NCbT mode: Closed-loop"
-                call_text = f"NCbT_closed(u, y, r, num_M, den_M, Ts={self.period}, l={self.l})"
-            else:
-                # Modo open-loop (r não fornecido)
-                if t is not None and len(u) != len(t):
-                    raise ValueError("u, y and t must have the same length.")
-
-                rho = ddc.tune_ncbt_open_loop(
-                    u=u, y=y,
-                    num_M=self.num_M, den_M=self.den_M,
-                    Ts=self.period, t=t, l=self.l, beta=self.beta
-                )
-                mode_text = "NCbT mode: Open-loop"
-                call_text = f"NCbT_open(u, y, num_M, den_M, Ts={self.period}, l={self.l})"
-
+            ddc, rho, rho_display = estimate_rho_from_files(
+                u_path, y_path, r_path, t_path, beta=self.beta, num_M=self.num_M, den_M=self.den_M,
+                period=self.period, l=self.l, numerator=self.numerator, denominator=self.denominator,
+                setpoint=self.setpoint, unit=self.unit)
             self.ddc = ddc
             self.rho = rho
 
-            # Monta texto para exibir
-            rho_display = f"{mode_text}\nUsing: {call_text}\n\nEstimated rho:\n"
-            for i, val in enumerate(rho):
-                rho_display += f"rho[{i}] = {val:.10g}\n"
             self.plainTextEdit_rho.setPlainText(rho_display)
 
             # Opcional: mostrar mensagem de sucesso (pode ser via status bar)
