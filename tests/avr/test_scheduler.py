@@ -193,3 +193,9 @@ def test_periodic_benchmark_exercises_firmware(firmware):
     mode, times = _scheduled_trial(TickPort(firmware), [0], 9, .01, .1, Event())
     assert "Arduino" in mode and times == pytest.approx([i / 100 for i in range(10)])
     assert firmware.pin(9) == 0
+
+
+def test_malformed_line_cannot_reactivate_pin(firmware):
+    port = Port(firmware)
+    port.write(b"!" * 128 + b"9:255\n")
+    assert firmware.pin(9) == 0
