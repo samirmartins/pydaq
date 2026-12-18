@@ -136,7 +136,7 @@ def test_search(browser, server, query, target):
 
 
 def select_scheme(page, scheme):
-    if scheme == 'slate':
+    if page.locator('body').get_attribute('data-md-color-scheme') != scheme:
         page.locator('label[for^="__palette"]:visible').first.click()
     expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
 
@@ -211,10 +211,9 @@ def test_brand_theme_switch(browser, server, width):
     page = browser.new_page(viewport={'width': width, 'height': 844})
     mobile = width == 390
     page.goto(server if mobile else server + '/getting_started/installation/', wait_until='networkidle')
-    for scheme, filename in [('default', 'logo.png'), ('slate', 'logo-dark.png')]:
-        if scheme == 'slate':
-            page.locator('label[for^="__palette"]:visible').first.click()
-            expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
+    for scheme, filename in [('slate', 'logo-dark.png'), ('default', 'logo.png')]:
+        if scheme == 'default':
+            select_scheme(page, scheme)
             page.reload(wait_until='networkidle')
         expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
         if mobile:
@@ -245,10 +244,8 @@ def test_brand_theme_switch(browser, server, width):
 def test_documentation_layout(browser, server, route, width):
     page = browser.new_page(viewport={'width': width, 'height': 844})
     page.goto(f'{server}/{route}/', wait_until='networkidle')
-    for scheme in ['default', 'slate']:
-        if scheme == 'slate':
-            page.locator('label[for^="__palette"]:visible').first.click()
-        expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
+    for scheme in ['slate', 'default']:
+        select_scheme(page, scheme)
         capture(page, f'{route.split("/")[-1]}-{width}-{scheme}')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), (route, width)
     page.close()
