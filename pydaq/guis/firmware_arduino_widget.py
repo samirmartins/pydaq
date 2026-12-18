@@ -282,10 +282,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         self.upload_button.released.connect(self.start_upload)
         self.reload_devices.released.connect(self.update_com_ports)
         
-        self.device_combo.setProperty("confirmPort", True)
-        self.device_combo.activated.connect(self._confirm_port)
         editor_layout(self, "Hardware Setup   /   Arduino", [self.upload_button], "", 920, 540)
-        self.upload_button.setMaximumWidth(16777215)
         self.widget.hide()
         self.gridLayout.setContentsMargins(24, 20, 24, 20)
         self.label.setText("Arduino firmware")
@@ -319,7 +316,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
     def _target(self, *_):
         self.progressBar.setValue(0)
         self.upload_button.setText("Upload firmware")
-        selected = self.device_combo.currentData() and not self.device_combo.property("selectionLost")
+        selected = self.device_combo.currentData()
         self.upload_button.setEnabled(bool(selected))
         self.check_button.setEnabled(bool(selected))
         if not self.device_combo.count():
@@ -335,17 +332,16 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
                              f"{message}")
 
     def update_com_ports(self):
-        """Refresh the list without trusting a replacement port."""
         self.target_invalidated.emit()
+        previous = self.device_combo.currentData()
         update_com_ports_combo(self.device_combo)
-        if self.device_combo.property("selectionLost"):
-            self.device_combo.setCurrentIndex(0)
-        self._target()
+        self.select_port(previous)
 
-    def _confirm_port(self):
-        if self.device_combo.property("selectionLost"):
-            self.device_combo.setProperty("selectionLost", False)
-            self._target()
+    def select_port(self, port):
+        """Use the sole port or an exact match. Leave ambiguous choices blank."""
+        combo = self.device_combo
+        combo.setCurrentIndex(0 if combo.count() == 1 else combo.findData(port))
+        self._target()
 
     def _set_busy(self, busy):
         for control in (self.upload_button, self.check_button, self.cancel_button,
