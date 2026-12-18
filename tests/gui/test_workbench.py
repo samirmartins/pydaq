@@ -1306,3 +1306,35 @@ def test_lqr_reference_can_be_edited_again(desk, qtbot, board):
     f.RefWindow.close()
     f.no_reference_radio.click()
     assert not button.isEnabled()
+
+
+def test_reopened_filter_keeps_the_applied_design(desk, qtbot):
+    form = desk.form
+    form.yes_radio.click()
+    dialog = form.filterWindow
+    dialog.type_filter.setCurrentText("IIR")
+    dialog.designbox_iir.setCurrentText("Butterworth")
+    dialog.typebox_iir.setCurrentText("bandpass")
+    dialog.order_iir.setText("4")
+    dialog.fc1_line_iir.setText("5")
+    dialog.fc2_line_iir.setText("12")
+    dialog.save_button.click()
+    assert "IIR Butterworth bandpass · order 4 · 5–12 Hz" in desk.summary.text()
+    form.yes_radio.click()
+    dialog = form.filterWindow
+    assert dialog.type_filter.currentText() == "IIR" and dialog.iir_widget.isVisibleTo(dialog)
+    assert dialog.typebox_iir.currentText() == "bandpass" and dialog.fc2_line_iir.text() == "12"
+    dialog.order_iir.setText("8")
+    dialog.close()
+    form.yes_radio.click()
+    assert form.filterWindow.order_iir.text() == "4"
+    form.filterWindow.close()
+
+
+def test_filter_summary_names_the_fir_design(desk, qtbot):
+    form = desk.form
+    form.yes_radio.click()
+    dialog = form.filterWindow
+    dialog.cutoff_fir.setText("2.5")
+    dialog.save_button.click()
+    assert "FIR Hamming lowpass · order 10 · 2.5 Hz" in desk.summary.text()

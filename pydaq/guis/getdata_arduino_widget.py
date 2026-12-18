@@ -45,6 +45,8 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             
     def openFilterWindow(self):
         self.filterWindow = Digital_Filters_NIDAQ_Widget()
+        if getattr(self, "filter_settings", None):
+            self.filterWindow.load(self.filter_settings)
         self.filterWindow.dataEntered.connect(self.update_values)
         self.filterWindow.show()
 

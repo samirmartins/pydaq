@@ -387,6 +387,20 @@ def control_form(form, key, ni):
     return form
 
 
+def filter_description(settings):
+    """One line naming the applied filter design, or a prompt while none is applied."""
+    if not settings:
+        return "Configure"
+    iir = "_iir" if settings["filter"] == "IIR" else ""
+    kind = settings["type" + iir]
+    if kind.startswith("band"):
+        cutoff = f"{settings['Fc1' + iir]}–{settings['Fc2' + iir]} Hz"
+    else:
+        cutoff = f"{settings['Cutoff' + iir]} Hz"
+    return (f"{settings['filter']} {settings['design' + iir]} {kind} · "
+            f"order {settings['numtaps' + (iir or '_fir')]} · {cutoff}")
+
+
 class Workbench(C.QObject):
     def __init__(self, window):
         super().__init__(window)
@@ -852,7 +866,8 @@ class Workbench(C.QObject):
         if hasattr(f, "sesh_dur_in"):
             lines.append(f"Duration   {f.sesh_dur_in.value():g} s")
         if self.op.key == "get":
-            lines.append("Filter   " + ((f.filter or "Configure") if f.yes_radio.isChecked() else "Off"))
+            lines.append("Filter   " + (filter_description(getattr(f, "filter_settings", None))
+                                         if f.yes_radio.isChecked() else "Off"))
         if self.op.key == "send":
             if hasattr(f, "out_range_min_in"):
                 lines.append(f"Output range   {f.out_range_min_in.value():g} to {f.out_range_max_in.value():g} V")
