@@ -91,7 +91,7 @@ During the experiment, the graph on the right displays the applied excitation si
 
 This phase shows the estimation settings chosen in the main window.
 
-It lists the controller basis, reference model, instrument length, and other NCbT settings. The user can also configure the minimum and maximum control limits to ensure that the signal applied to the board and the connected plant remains within a safe operating range.
+It lists the controller basis, reference model, instrument length, and other NCbT settings. The user can also configure the minimum and maximum control limits to ensure that the signal applied to the board and the connected plant remains within a safe operating range. The session summary checks the reference model M(q): it warns when a pole lies outside the unit circle, or when the DC gain M(1) differs from 1 by more than 5%, since the output would then settle away from the reference.
 
 After the PRBS collection is complete, PYDAQ uses the collected open-loop input and output data to estimate the controller parameters. The resulting \(\rho\) vector is listed here.
 
