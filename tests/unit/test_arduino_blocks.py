@@ -115,6 +115,11 @@ def test_invalid_timer_or_transport_never_starts_stream():
     from pydaq.utils.arduino_blocks import begin_blocks, scan_period
     session = SimpleNamespace(board="UNO", session=42)
     assert scan_period(40000, 1) is None
+    # The displayed recommendation is rounded in host units. Quantize only once.
+    assert scan_period(97, 2, 1.01237, "performance") == 96
+    assert scan_period(41.5, 1, 1.01237, "performance") == 41
+    with pytest.raises(ValueError, match="precision"):
+        scan_period(20, 1, 1.01237, "precision")
     with pytest.raises(ValueError, match="multiple"):
         scan_period(103, 6)
     with pytest.raises(ValueError, match="spacing"):
