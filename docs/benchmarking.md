@@ -14,6 +14,8 @@ Open it from **Performance Benchmark** under **Tools** in the left rail. Choose 
 
 The window shows each answer as **Ts ≥** a period, with what limits it, and a histogram of the control round trip with the recommended Ts marked. **Show details** opens the report with every period tried, and **Copy report** puts it on the clipboard.
 
+For scheduled feedback, PYDAQ repeats the candidate period twice with the active I/O path, including output confirmation where available. A failed clock check advances to a longer period. The round-trip histogram describes the initial host probe. Clock checks use the 99th percentile of the absolute scan interval error. The simulated NI label means the result only describes driver behavior on this computer. Test actual hardware before selecting a physical operating limit.
+
 The control check runs without the real-time plot, which adds load while an experiment runs. If you choose a Ts close to the recommended one, leave some margin.
 
 !!! warning

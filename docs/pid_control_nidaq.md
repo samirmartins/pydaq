@@ -127,4 +127,4 @@ Observe the reference, measured output, tracking error and control action. Verif
 
 ## Recording times
 
-`time.dat` records host read completion in seconds, including pauses. `control_time.dat` records host write completion for the command computed from that reading. Check `pauses` and `host_overruns` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+`time.dat` records scan times or host reads in seconds, including pauses. `control_time.dat` records the associated output observation. Check the [feedback mode](get_data_nidaq.md#feedback-clocks) before interpreting latency. Check `pauses` and `host_overruns` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

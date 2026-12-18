@@ -256,4 +256,6 @@ Inspect the excitation data, tuned coefficients and tracking response. Confirm t
 
 ## Recording times
 
+With [hardware input timing](get_data_nidaq.md#feedback-clocks), both phases use DAQmx scan times in place of host read completion. Check `strategy` separately for each phase. The host timing convention follows below.
+
 Collection and control each have a separate clock in seconds. `tc.dat` and `tt.dat` record read completion. `collection_write_time.dat` and `control_write_time.dat` record the preceding write. `ut.dat` contains the action sent before each reading. The command calculated for the next cycle is in `requested_control.dat`. Earlier releases stored this next command in `ut.dat`. `timing.json` describes each phase. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).

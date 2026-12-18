@@ -113,4 +113,18 @@ Check `timing.json` alongside the recording.
 - `dropped` counts skipped scan positions. A driver error may interrupt acquisition without revealing the number of lost samples. Check `error`, `complete` and `valid` together.
 - `intervals_s` describes successive scan or host times. `host_overruns` counts missed host deadlines. A valid sequence can include pauses or late host cycles.
 
+### Feedback clocks
+
+The controller checks device capabilities and tests the selected configuration before feedback. Check `strategy` in `timing.json` for each session or phase.
+
+| Mode | Measurement | Output |
+| --- | --- | --- |
+| A | Hardware-timed single point | Falling edge of the shared clock, only after three zero-output trials confirm one generation in each cycle without regeneration |
+| B | Continuous DAQmx clock | On-demand write after calculation, or before the next scan for staged excitation |
+| C | Host read completion | Host write completion |
+
+A and B use scan positions and the effective rate. The first scan is zero for feedback. For excitation the first scan is placed one period after the phase origin to include the preceding write. After a pause, the new segment uses the host clock to estimate the gap. A gap, a queued newer reading or a missed feedback deadline interrupts clocked operation. Hardware with grouped delivery may select C before the experiment.
+
+For A and B, control times estimate the instant of the host observation relative to each received scan. They add the elapsed host time from scan receipt to generation confirmation (A) or write completion (B) to the reconstructed scan time. This excludes unknown input transport delay. The first excitation write uses elapsed host time from phase start. These observations cannot establish physical switching time. `host_fields` labels the independent monotonic `host_events` records. Use differences within one clock domain. The phase of an electrical edge requires a separate measurement.
+
 The simulator exercises configuration and file alignment. Physical latency, oscillator error and analog settling require measurements on the target device.

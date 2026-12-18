@@ -102,7 +102,7 @@ If you choose to plot, you can see the system states and the control effort sent
 
 Inspect the state trajectories and control effort. Validate dimensions, discrete-time matrices, weighting matrices, and any actuator bounds before using hardware.
 
-The cycle time in `time.dat` is the first ADC reading of the scan. For multiple states, `states_time.dat` follows the columns of `states.dat`. Calculated outputs share the cycle time.
+The cycle time in `time.dat` is the first ADC reading of the scan. For multiple states, `states_time.dat` follows the columns of `states.dat`. The plots group outputs by measurement cycle. [S1](arduino_firmware.md#scheduled-output-and-feedback) records completion of each group of pin writes separately in `control_time.dat`.
 
 ## Next steps
 
