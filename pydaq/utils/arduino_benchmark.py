@@ -12,7 +12,7 @@ from .arduino_protocol import BAUD_RATE_V2, negotiate_timing
 from .benchmark_boards import StreamCheck, StreamResult
 
 
-def qualify(trial, floor, start, *, control=False):
+def qualify(trial, floor, start, *, control_margin=None):
     """Bracket and bisect integer periods, then independently confirm peak and margin."""
     def check(slot, full=False):
         for _ in range(3 if full else 1):
@@ -42,9 +42,7 @@ def qualify(trial, floor, start, *, control=False):
                 hi = mid
             else:
                 lo = mid
-        if control:
-            from .benchmark import nice_period
-
+        if control_margin is not None:
             # A quick probe only brackets the full confirmation search.
             if not check(hi, True):
                 lo = hi
@@ -61,8 +59,13 @@ def qualify(trial, floor, start, *, control=False):
                         hi = mid
                     else:
                         lo = mid
-            safer = round(nice_period(2 * hi * 4e-6) / 4e-6)
-            return hi, safer if check(safer, True) else None
+            # Preserve the verified peak even if the independent margin trials fail.
+            extra = control_margin()
+            for _ in range(5):
+                if check(hi + extra, True):
+                    return hi, hi + extra
+                extra *= 2
+            return hi, None
 
         nearest = hi + 1
         while hi <= 10000:
@@ -213,6 +216,12 @@ def feedback(port, channels, pin, base, stop, log, duration):
 
     checks = []
 
+    def margin_ticks():
+        # Reproduce the largest observed latency excursion plus scan jitter.
+        return max(1, math.ceil(max(
+            c.latency_spread_us + c.jitter * 1e6 for c in checks if c.ok
+        ) / 4))
+
     def trial(period, full):
         if stop.is_set():
             return None
@@ -242,7 +251,7 @@ def feedback(port, channels, pin, base, stop, log, duration):
         return ok
 
     # Search timer ticks, with a 4 µs resolution on the 16 MHz AVR.
-    peak, safe = qualify(lambda ticks, full: trial(ticks * 4, full), 25, 1250, control=True)
+    peak, safe = qualify(lambda ticks, full: trial(ticks * 4, full), 25, 1250, control_margin=margin_ticks)
     if stop.is_set():
         return None
     return ControlResult(base.round_trip, tuple(checks), base.latencies,
