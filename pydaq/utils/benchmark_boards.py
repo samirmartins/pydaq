@@ -278,7 +278,7 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             return None
         from .arduino_schedule import supported
         mode = "Host paced"
-        if supported(ser):
+        if supported(ser, [pin]):
             log("Checking scheduled Arduino feedback...")
             control, mode = verify_feedback(
                 control, lambda t: _scheduled_trial(ser, channels, pin, t, check_s, stop_event), stop_event)

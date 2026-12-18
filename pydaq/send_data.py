@@ -332,7 +332,7 @@ class SendData(Base):
                 warnings.warn(FIRMWARE_MISSING)
                 return
             time.sleep(0.5)
-            scheduled = supported(self.ser)
+            scheduled = supported(self.ser, self.channels)
             self.output_source = "Arduino confirmed output" if scheduled else "host write completion"
             st_worker = time.perf_counter()
             if scheduled:
