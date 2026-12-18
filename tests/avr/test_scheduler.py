@@ -255,3 +255,32 @@ def test_long_output_wait_honors_stop(firmware):
     buffer = SimpleNamespace(append_sample=lambda *args: None)
     generate(port, ["D9"], np.array([5., 5.]), 10., buffer, lambda: port.stopped)
     assert firmware.pin(9) == 0
+
+
+def test_hardware_blocks_from_sketch(firmware):
+    from pydaq.utils.arduino_schedule import packet
+    from pydaq.utils.arduino_blocks import BlockParser
+
+    port = Port(firmware)
+    port.write(b"V\n")
+    assert b"PYDAQ4" in port.readline()
+    port.write(b"T:42\n")
+    port.readline()
+    # 80 us per scan, A0/A2, divide by 16, two scans per block.
+    port.write(packet("F", 42, 0, "0050050402"))
+    parser = BlockParser(42, [2, 0], 80)
+    for _ in range(2):
+        for code in [1023, 0, 512, 100]:
+            firmware.conversion(40, code)
+        port.write(b"")
+        frames = parser.feed(port.readline())
+        assert len(frames) == 2 and frames[0].values == {0: 5., 2: 0.}
+    assert frames[-1].times == (280, 240)
+    # Stall the consumer until the ring is exhausted.
+    for _ in range(64):
+        firmware.conversion(40, 10)
+    port.write(b"")
+    with pytest.raises(RuntimeError, match="overflow"):
+        parser.feed(port.readline())
+    port.write(b"0\n")
+    assert not port.readline()

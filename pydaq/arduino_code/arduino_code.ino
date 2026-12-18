@@ -1,5 +1,5 @@
 /*
- * PyDAQ Firmware PYDAQ3 (also supports PYDAQ2.1) — High-Speed Hardware-Timed Binary Protocol
+ * PyDAQ Firmware PYDAQ4 (PYDAQ3 compatible) (also supports PYDAQ2.1) — High-Speed Hardware-Timed Binary Protocol
  * Author: Samir Angelo Milani Martins
  * - https://www.samirmartins.com.br
  * - https://www.github.com/samirmartins/
@@ -57,7 +57,23 @@ struct OutputChange {
 };
 static const uint8_t OUTPUT_QUEUE_SIZE = 128;
 static const uint8_t LATE_FLAG = 0x40;
-static union { OutputChange changes[OUTPUT_QUEUE_SIZE]; uint16_t digital[64]; } storage;
+#if defined(ARDUINO_AVR_MEGA2560) || defined(ARDUINO_AVR_MEGA)
+static const uint8_t RING_SIZE = 16, BLOCK_WORDS = 96;
+#else
+static const uint8_t RING_SIZE = 4, BLOCK_WORDS = 48;
+#endif
+struct __attribute__((packed)) ScanBlock {
+  uint16_t magic;
+  uint32_t nonce, first, tick;
+  uint16_t period;
+  uint8_t mask, count, error, depth;
+  uint16_t data[BLOCK_WORDS], crc;
+};
+static union {
+  OutputChange changes[OUTPUT_QUEUE_SIZE];
+  uint16_t digital[64];
+  volatile ScanBlock blocks[RING_SIZE];
+} storage;
 static uint8_t queueHead = 0;
 static uint8_t queueCount = 0;
 static bool outputLate = false;
@@ -70,7 +86,9 @@ static uint32_t total;
 static uint16_t outputMask;
 static uint8_t duties[14];
 
+static void haltADC();
 static void stopAndZeroOutputs() {
+  haltADC();
   mode = 0;
   pending = running = false;
   streaming = timed = false;
@@ -266,6 +284,154 @@ static void applyControl(uint32_t index) {
   pending = false;
 }
 
+// PYDAQ4 uses Timer1 only for continuous input. Restore its PWM configuration
+// before another operation. The ISR owns the next slot until it publishes it.
+static volatile uint8_t produced, consumed, fault, wordIndex, muxIndex;
+static volatile bool capturing;
+static uint8_t muxList[6], width, wordsPerBlock, scansPerBlock;
+static uint16_t slotUs;
+static uint32_t scanNumber;
+static volatile uint32_t blockTick;
+#if defined(__AVR__)
+static uint8_t oldA, oldB, oldADC, oldTrigger, oldMux;
+static uint16_t oldTop, oldCompare;
+#endif
+
+static void haltADC() {
+  if (!capturing) return;
+#if defined(__AVR__)
+  uint8_t saved = SREG;
+  cli();
+  TCCR1B = 0;
+  ADCSRA = 0;
+  ADCSRB = oldTrigger;
+  ADMUX = oldMux;
+  ADCSRA = oldADC | _BV(ADIF);
+  TCCR1A = oldA;
+  OCR1A = oldTop;
+  OCR1B = oldCompare;
+  TCNT1 = 0;
+  TCCR1B = oldB;
+  SREG = saved;
+#endif
+  capturing = false;
+}
+
+static void captureWord(uint16_t value) {
+  if (fault) return;
+  uint8_t slot = produced;
+  if ((slot + 1) % RING_SIZE == consumed) {
+    fault = 1;
+    return;
+  }
+  if (!wordIndex) {
+    uint32_t anchor = micros();
+#if defined(__AVR__)
+    // OCF1B at TOP. The next timer tick starts at zero, at 2 MHz.
+    anchor -= (TCNT1 + 1U) >> 1;
+#endif
+    if (scanNumber) {
+      int32_t drift = anchor - blockTick - scansPerBlock * periodUs;
+      if (drift < -4 || drift > 4) {
+        fault = 2;
+        return;
+      }
+    }
+    blockTick = anchor;
+    storage.blocks[slot].tick = anchor;
+    storage.blocks[slot].first = scanNumber;
+  }
+  storage.blocks[slot].data[wordIndex++] = value;
+  if (wordIndex == wordsPerBlock) {
+    wordIndex = 0;
+    scanNumber += scansPerBlock;
+    produced = (slot + 1) % RING_SIZE;
+  }
+}
+
+#if defined(__AVR__)
+ISR(ADC_vect) {
+  uint16_t value = ADC;
+  if (width > 1) {
+    if (++muxIndex == width) muxIndex = 0;
+    ADMUX = _BV(REFS0) | muxList[muxIndex];
+  }
+  TIFR1 = _BV(OCF1B);
+  captureWord(value);
+}
+#else
+extern "C" void conversion(uint32_t dt, uint16_t value) {
+  tick += dt;
+  if (capturing) captureWord(value);
+}
+#endif
+
+static bool startADC(uint8_t divider) {
+  if (!streamMask || streamMask > 63 || !scansPerBlock || divider < 4 || divider > 7) return false;
+  width = 0;
+  for (uint8_t i=0; i<6; i++) {
+    if (!(streamMask & (1 << i))) continue;
+#if defined(ARDUINO_AVR_LEONARDO)
+    muxList[width++] = analogPinToChannel(i);
+#else
+    muxList[width++] = i;
+#endif
+  }
+  if (periodUs % width || periodUs / width > 32768 || scansPerBlock > BLOCK_WORDS / width) return false;
+  slotUs = periodUs / width;
+  if (slotUs < 14U * (1U << (divider - 4)) + 4) return false;
+  wordsPerBlock = width * scansPerBlock;
+  produced = consumed = wordIndex = muxIndex = fault = 0;
+  scanNumber = 0;
+  capturing = true;
+#if defined(__AVR__)
+  oldA = TCCR1A;
+  oldB = TCCR1B;
+  oldTop = OCR1A;
+  oldCompare = OCR1B;
+  oldADC = ADCSRA;
+  oldTrigger = ADCSRB;
+  oldMux = ADMUX;
+  TCCR1B = TCCR1A = 0;
+  TCNT1 = 0;
+  OCR1A = OCR1B = 2UL * slotUs - 1;
+  ADCSRA = 0;
+  ADCSRB = 0;
+  ADMUX = _BV(REFS0) | muxList[0];
+  ADCSRA = _BV(ADEN) | _BV(ADSC) | divider;
+  while (ADCSRA & _BV(ADSC)) {}  // discard the first 25-cycle conversion
+  TIFR1 = _BV(OCF1B);
+  ADCSRB = _BV(ADTS2) | _BV(ADTS0);
+  ADCSRA = _BV(ADEN) | _BV(ADATE) | _BV(ADIE) | _BV(ADIF) | divider;
+  TCCR1B = _BV(WGM12) | _BV(CS11);
+#endif
+  return true;
+}
+
+static void drainADC() {
+  uint8_t slot = consumed;
+  uint8_t depth = (produced + RING_SIZE - slot) % RING_SIZE;
+  if (!depth && !fault) return;
+  volatile ScanBlock &b = storage.blocks[slot];
+  uint8_t *frame = (uint8_t *)&b;
+  frame[0] = 0xd4;
+  frame[1] = 0x4b;
+  b.nonce = session;
+  b.period = periodUs;
+  b.mask = streamMask;
+  b.count = scansPerBlock;
+  b.error = fault;
+  b.depth = depth;
+  uint8_t end = 20 + 2 * wordsPerBlock;
+  uint16_t crc = 0xffff;
+  for (uint8_t i=2; i<end; ++i) crc = _crc_xmodem_update(crc, frame[i]);
+  frame[end] = highByte(crc);
+  frame[end+1] = lowByte(crc);
+  Serial.write(frame, end + 2);
+  consumed = (slot + 1) % RING_SIZE;
+  if (b.error) stopAndZeroOutputs();
+}
+
 static void scheduleCommand(const char *cmd) {
   uint8_t n = strlen(cmd);
   if (!timed || streaming || n < 22) return failSchedule(3);
@@ -283,6 +449,14 @@ static void scheduleCommand(const char *cmd) {
   const char *data = cmd+18;
   n -= 22;
   if (!mode) {
+    if (op == 'F' && n == 10 && !index && !queueCount) {
+      periodUs = hexField(data, 4);
+      streamMask = hexField(data+4, 2);
+      scansPerBlock = hexField(data+8, 2);
+      mode = 'F';
+      if (!startADC(hexField(data+6, 2))) failSchedule(3);
+      return;
+    }
     if (!((op == 'G' && n == 19) || ((op == 'C' || op == 'D') && n == 10)))
       return failSchedule(3);
     periodUs = hexField(data, 8);
@@ -405,7 +579,8 @@ static void handleCommand(char *cmd) {
   }
 
   if (cmd[0] == 'V' && cmd[1] == '\0') {
-    Serial.println(F("PYDAQ2.1"));
+    Serial.print(F("PYDAQ2.1"));
+    Serial.println(F(",PYDAQ4"));
     return;
   }
 
@@ -507,6 +682,7 @@ void setup() {
 
 void loop() {
   pollSerialCommands();
+  if (capturing) return drainADC();
   serviceSchedule();
 
   if (streaming) {
