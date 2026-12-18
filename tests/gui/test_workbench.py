@@ -1125,3 +1125,17 @@ def test_ni_signal_outside_the_output_range_is_blocked(desk, tmp_path):
     assert not desk.actions.isEnabled()
     f.out_range_max_in.setValue(10)
     assert desk.actions.isEnabled()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_signal_preview_draws_the_file_and_explains_problems(desk, tmp_path, board):
+    path = tmp_path / "signal.dat"
+    f = open_signal_generation(desk, board, path)
+    preview = desk.forms.currentWidget().findChild(QtWidgets.QLabel, "signalPreview")
+    assert preview is not None and preview.pixmap().isNull()
+    assert "not found" in preview.text()
+    path.write_text("0\n5\n0\n5\n")
+    f.path_line_edit.setText(str(path))
+    f.path_line_edit.textChanged.emit(str(path))
+    assert not preview.pixmap().isNull()
+    assert "4 samples" in preview.accessibleName()
