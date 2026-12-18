@@ -454,6 +454,7 @@ class _PhysicalChannels(list):
 
 class FakeDevice:
     is_simulated = True
+    ai_simultaneous_sampling_supported = True
     product_category = "USBDAQ"
     product_type = "USB-FAKE"
 

@@ -333,3 +333,17 @@ def test_ni_gap_retains_positions_and_invalidates_filter(get_nidaq, monkeypatch,
     meta = json.loads((tmp_path / "timing.json").read_text())
     assert meta["dropped"] == 2 and not meta["valid"]
     assert not (tmp_path / "data_filtered.dat").exists()
+
+
+def test_multiplexed_scan_offsets_follow_task_order(get_nidaq, monkeypatch, tmp_path):
+    import fakes
+
+    monkeypatch.setattr(fakes.FakeDevice, "ai_simultaneous_sampling_supported", False, raising=False)
+    monkeypatch.setattr(fakes._FakeTiming, "ai_conv_rate", 50000., raising=False)
+    obj = get_nidaq(["ai1", "ai0"], save=True, plot_mode="realtime")
+    plotted = []
+    monkeypatch.setattr(obj, "_update_plot", lambda x, *args, **kwargs: plotted.append(x))
+    obj.get_data_nidaq()
+    times = np.loadtxt(tmp_path / "time.dat")
+    np.testing.assert_allclose(times[:, 1] - times[:, 0], 20e-6)
+    np.testing.assert_array_equal(plotted[-1]["ai0"], times[:, 1])

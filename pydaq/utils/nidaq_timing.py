@@ -1,20 +1,22 @@
 """Time in seconds relative to a DAQmx task or a host-paced session."""
 
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
 
 
 class NITiming:
-    def __init__(self, device, period, channels, *, source="host read completion"):
+    def __init__(self, device, period, channels):
         from nidaqmx.system import Device
 
         self.device = device
         self.simulated = Device(device).is_simulated
         self.channels = list(channels)
         self.requested_s = period
-        self.source = source
+        self.source = "host read completion"
+        self.channel_interval_s = None
         self.rate_hz = None
         self.position = 0
         self.dropped = 0
@@ -30,7 +32,24 @@ class NITiming:
             raise ValueError("Invalid DAQmx sample clock rate")
         self.rate_hz = rate
         self.source = "DAQmx sample clock"
+        if len(self.channels) > 1:
+            from nidaqmx.errors import DaqError
+            from nidaqmx.system import Device
+
+            try:
+                if Device(self.device).ai_simultaneous_sampling_supported:
+                    self.channel_interval_s = 0.
+                else:
+                    self.channel_interval_s = 1. / task.timing.ai_conv_rate
+            except (AttributeError, DaqError):
+                warnings.warn("Channel conversion timing unavailable. Reporting scan times.")
         return rate
+
+    def columns(self, times):
+        """Each scan starts at its first conversion in task channel order."""
+        times = np.asarray(times)
+        interval = self.channel_interval_s or 0.
+        return {ch: times + i * interval for i, ch in enumerate(self.channels)}
 
     def scans(self, task, count):
         """DAQmx reports the position of the next scan, even after short reads."""
@@ -46,8 +65,6 @@ class NITiming:
 
     def start_pair(self, ai, ao, waveform):
         """Arm output before the first AI sample clock edge."""
-        import warnings
-
         self.output_source = "AI sample clock edges"
         try:
             ao.triggers.start_trigger.cfg_dig_edge_start_trig(f"/{self.device}/ai/StartTrigger")
