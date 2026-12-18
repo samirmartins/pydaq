@@ -12,6 +12,13 @@ QLineEdit, QAbstractSpinBox, QComboBox, QTableView, QTextEdit, QPlainTextEdit, Q
     background: white; color: #102942;
     selection-background-color: #005E5D; selection-color: white;
 }
+QComboBox { combobox-popup: 0; }
+QComboBox QAbstractItemView, QComboBox QMenu {
+    background: white; color: #102942; border: 1px solid #526C83;
+}
+QComboBox QAbstractItemView::item { min-height: 24px; padding: 2px 6px; }
+QMenu::item { color: #102942; background: white; padding: 5px 14px; }
+QMenu::item:selected { color: white; background: #005E5D; }
 QHeaderView::section, QTabBar::tab { background: #CCDCE6; color: #102942; padding: 5px; }
 QPushButton { background: #F5F8FA; border: 1px solid #526C83; border-radius: 4px; }
 QPushButton:hover { background: #CBE4EA; border-color: #005E5D; }
