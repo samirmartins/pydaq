@@ -1182,3 +1182,25 @@ def test_step_with_equal_initial_and_final_voltage_is_blocked(desk):
     assert not desk.actions.isEnabled()
     f.step_range_max_in.setValue(4)
     assert desk.actions.isEnabled()
+
+
+@pytest.mark.parametrize("name", ["stepPreview", "signalPreview"])
+def test_previews_are_drawn_at_the_screen_pixel_ratio(desk, tmp_path, monkeypatch, name):
+    monkeypatch.setattr(QtWidgets.QLabel, "devicePixelRatioF", lambda self: 2.0)
+    drawn = {}
+    set_pixmap = QtWidgets.QLabel.setPixmap
+    # The label rescales to its own screen, which is 1:1 offscreen, so keep what the preview hands it.
+    monkeypatch.setattr(QtWidgets.QLabel, "setPixmap",
+                        lambda self, pixmap: (drawn.__setitem__(self.objectName(), pixmap), set_pixmap(self, pixmap)))
+    path = tmp_path / "signal.dat"
+    path.write_text("0\n5\n")
+    desk.family.setCurrentIndex(1)
+    desk.buttons.button(2 if name == "stepPreview" else 1).click()
+    f = desk.form
+    if name == "stepPreview":
+        f.step_on_s_in.setValue(4)
+    else:
+        f.path_line_edit.setText(str(path))
+    pixmap = drawn[name]
+    assert pixmap.devicePixelRatio() == 2.0
+    assert (pixmap.width(), pixmap.height()) == (640, 180)

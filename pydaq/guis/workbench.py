@@ -108,6 +108,15 @@ def row(*controls):
     return box
 
 
+def preview_canvas(label):
+    """A 320 × 90 canvas at the screen pixel ratio, so previews stay sharp on high-density screens."""
+    ratio = label.devicePixelRatioF()
+    image = G.QPixmap(round(320 * ratio), round(90 * ratio))
+    image.setDevicePixelRatio(ratio)
+    image.fill(G.QColor("#D0DFE9"))
+    return image
+
+
 def step_preview(form):
     """Draw the requested command only. No samples are acquired or simulated."""
     label = W.QLabel(objectName="stepPreview")
@@ -124,8 +133,7 @@ def step_preview(form):
             return
         title = f"Requested step: {start:g} → {end:g} V at {moment:g} s"
         label.setAccessibleName(title)
-        image = G.QPixmap(320, 90)
-        image.fill(G.QColor("#D0DFE9"))
+        image = preview_canvas(label)
         painter = G.QPainter(image)
         painter.setPen(G.QColor("#16325F"))
         painter.drawText(12, 20, title)
@@ -187,8 +195,7 @@ def signal_preview(form):
         low, high = float(columns.min()), float(columns.max())
         title = f"Signal file: {len(columns)} samples, {low:.3g} to {high:.3g} V"
         label.setAccessibleName(title)
-        image = G.QPixmap(320, 90)
-        image.fill(G.QColor("#D0DFE9"))
+        image = preview_canvas(label)
         painter = G.QPainter(image)
         painter.setPen(G.QColor("#16325F"))
         painter.drawText(12, 20, title)
