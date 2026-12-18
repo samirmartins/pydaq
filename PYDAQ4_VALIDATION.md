@@ -37,6 +37,12 @@ The primary input recommendation uses the precision profile. The performance pro
 
 The combined control test performs PID, LQR and a three-filter data-driven update on each scan, holds the output low, and requires an acknowledged command before the next scan. It measures the board interval with tolerance of 16 µs or 10% of the period, whichever is larger, and an average rate tolerance of 1%. The control recommendation is a reference workload. Verify actual controller order, calibration expressions and number of outputs separately. D2 through D13 support scheduled feedback and generation. Higher pins use the direct path. Step Response and GetModel preserve their own output event protocol and conservative floors because a timer-only input test cannot qualify a PWM transition or a PRBS queue.
 
+## Regression record
+
+On Linux, Python 3.10.22 and 3.13.9 each passed 437 native and unit tests, 424 simulated device tests and 608 GUI tests. Coverage including branches was 92.83% and 92.85% respectively. Run the three groups sequentially with a separate coverage data file per Python version. Use `python -m coverage run --append -m pytest` with `tests/avr tests/unit`, then `tests/sim`, then `tests/gui`, followed by `python -m coverage report`. Use a fresh data file for each complete pass. Concurrent runs exhausted this machine's memory. A separate single-process run on Python 3.13.9 passed all 1,469 tests with 92.82% coverage and 42 hardware tests deselected.
+
+All 14 documentation source tests passed. A local wheel build contained byte-identical copies of the tested sketch and the new parser, benchmark and calibration modules. Windows and physical-device tests remain pending.
+
 ## Physical acceptance matrix
 
 1. Start with Mega 2560 and Uno R3. Test Mega 1280, both Nano bootloaders and Leonardo independently as available. Verify the intended board, safe connections and reset behavior before energizing any outputs.
