@@ -1,10 +1,6 @@
 # PYDAQ Example Notebooks
 
-This directory contains didactic Jupyter notebooks covering every major feature of **PYDAQ** across **offline simulation**, **Arduino**, **NI-DAQ**, and the **Desktop GUI**.
-
-## Desktop GUI
-
-- [example_pydaq_gui.ipynb](example_pydaq_gui.ipynb) — Launch the interface with `pydaq.gui()`, upload Arduino firmware automatically, run sampling benchmarks, and use every operation of the workbench.
+This directory contains didactic Jupyter notebooks covering every major feature of **PYDAQ** in **offline simulation** and on **Arduino** and **NI-DAQ** boards. To open the desktop interface, run `pydaq` in a terminal or `pydaq.gui()` in Python.
 
 ## Offline Simulation (No Hardware Required)
 
@@ -12,7 +8,6 @@ All notebooks in `simulation/` run out of the box on any Python environment with
 
 | Notebook | Level | Description |
 | --- | --- | --- |
-| [example_offline_control_and_filtering.ipynb](simulation/example_offline_control_and_filtering.ipynb) | Beginner | Quick 4-in-1 tour: `PIDControl`, `DiscreteFilter`, `LQRControl`, and `DataDrivenController` |
 | [example_prbs_and_signals_simulation.ipynb](simulation/example_prbs_and_signals_simulation.ipynb) | Beginner / Intermediate | PRBS generation (`Signal`), `var_tb`, and FFT spectrum analysis |
 | [example_digital_filters_simulation.ipynb](simulation/example_digital_filters_simulation.ipynb) | Beginner / Intermediate | FIR (`firwin`) vs. IIR (`butter`) design, `DiscreteFilter`, and magnitude response |
 | [example_pid_control_simulation.ipynb](simulation/example_pid_control_simulation.ipynb) | Beginner / Intermediate | P vs. PI vs. PID, anti-windup saturation, and sensor calibration equations |
