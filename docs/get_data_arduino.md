@@ -91,6 +91,8 @@ If you choose to plot you can see acquired data on screen, as shown below:
 
 ![Acquired data arduino](img/acquired_data_arduino.png)
 
+The toolbar above every plot resets the view, shows a crosshair with the coordinates under the cursor and saves the plot as PNG. During a real-time plot, **Full**, **Last 10 s** and **Last 30 s** choose how much of the session stays in view, and the status bar shows the samples received, the measured sample period and the gaps between them.
+
 Data will also be saved as depicted below:
 
 ![Data](img/data.png)
