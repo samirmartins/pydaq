@@ -39,6 +39,12 @@ class BenchmarkError(Exception):
     """The benchmark could not measure the board; the message says why."""
 
 
+class FirmwareRequired(BenchmarkError):
+    def __init__(self, port, message):
+        super().__init__(message)
+        self.port = port
+
+
 @dataclass(frozen=True)
 class StreamCheck:
     """A hardware-timed stream, like Data Acquisition, Filters, Step Response and System Identification."""
@@ -260,10 +266,13 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
         raise BenchmarkError(f"It was not possible to open {port}: {err}") from err
     try:
         if not verify_firmware_v2(ser):
-            raise BenchmarkError(FIRMWARE_MISSING.removeprefix("[PYDAQ] "))
+            raise FirmwareRequired(port, FIRMWARE_MISSING.removeprefix("[PYDAQ] "))
         if stop_event.is_set():
             return None
-        board = negotiate_timing(ser, channels).board
+        try:
+            board = negotiate_timing(ser, channels).board
+        except RuntimeError as err:
+            raise FirmwareRequired(port, str(err)) from err
         periods = _longer_periods(min_stream_period_us(n_inputs, board=board) * 1e-6, STREAM_TRIES)
         stream = _stream_ladder(
             lambda period: _arduino_stream(ser, channels, period, stream_s, stop_event),
