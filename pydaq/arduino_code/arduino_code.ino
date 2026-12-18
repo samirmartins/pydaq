@@ -767,8 +767,9 @@ static void pollSerialCommands() {
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
     linkStarted = micros();
-    if (!discard && (mode == 'C' || mode == 'D') &&
-        (uint8_t)(cmdLen ? cmdBuf[0] : c) == 0xfe) {
+    // A late binary action can arrive after the watchdog cleared the mode.
+    // Consume the entire packet so its bytes cannot become text commands.
+    if (!discard && (uint8_t)(cmdLen ? cmdBuf[0] : c) == 0xfe) {
       cmdBuf[cmdLen++] = c;
       if (cmdLen == 2 && (!c || (uint8_t)c > 12)) {
         cmdLen = 0;
