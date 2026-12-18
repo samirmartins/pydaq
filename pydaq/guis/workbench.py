@@ -172,6 +172,40 @@ def _load_signal_file(path, mtime, size):
     return samples, None
 
 
+def signal_preview(form):
+    """Draw the signal file, one line per column, or say why it cannot be sent."""
+    label = W.QLabel(objectName="signalPreview")
+    label.setAlignment(C.Qt.AlignCenter)
+
+    def refresh(*_):
+        samples, problem = read_signal_file(form.path_line_edit.text())
+        if problem:
+            label.setText(problem)
+            label.setAccessibleName(problem)
+            return
+        columns = samples.reshape(len(samples), -1)
+        low, high = float(columns.min()), float(columns.max())
+        title = f"Signal file: {len(columns)} samples, {low:.3g} to {high:.3g} V"
+        label.setAccessibleName(title)
+        image = G.QPixmap(320, 90)
+        image.fill(G.QColor("#D0DFE9"))
+        painter = G.QPainter(image)
+        painter.setPen(G.QColor("#16325F"))
+        painter.drawText(12, 20, title)
+        index = np.linspace(0, len(columns) - 1, min(len(columns), 292)).round().astype(int)
+        x = np.linspace(14, 306, len(index)) if len(index) > 1 else np.array([14.0, 306.0])
+        for column, color in zip(columns.T, ("#005452", "#16325F", "#8A5A00", "#7A2E5C")):
+            values = column[index] if len(index) > 1 else np.repeat(column[0], 2)
+            y = 54 - 18 * (2 * (values - low) / (high - low) - 1) if high > low else np.full(len(values), 54.0)
+            painter.setPen(G.QPen(G.QColor(color), 2))
+            painter.drawPolyline([C.QPointF(a, b) for a, b in zip(x, y)])
+        painter.end()
+        label.setPixmap(image)
+
+    form.path_line_edit.textChanged.connect(refresh)
+    refresh()
+    return label
+
 
 def experiment(form, key):
     body = W.QWidget()
@@ -237,6 +271,8 @@ def experiment(form, key):
     form.path_line_edit.setAccessibleName("Signal file" if key == "send" else "Save folder")
     grid.addLayout(row(form.path_line_edit, form.path_folder_browse), 17, 0, 1, 2)
     grid.addWidget(form.label_warning, 18, 0, 1, 2)
+    if key == "send":
+        grid.addWidget(signal_preview(form), 19, 0, 1, 2)
     for button in (form.yes_rt_plot_radio, form.yes_ate_plot_radio, form.no_plot_radio):
         button.setProperty("segment", True)
     form.yes_rt_plot_radio.setText("Real time")
