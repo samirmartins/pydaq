@@ -314,6 +314,10 @@ class StepResponse(Base):
             self.input[ch] = list(inp_list)
             self.output[ch] = d_lists[ch]
     
+    def _report_tuning_issue(self, message):
+        self.pid_tuning_notice = message
+        warnings.warn(message, stacklevel=2)
+
     def step_response_arduino(self):
         """
         This method performs the step response using an Arduino board for given parameters.
@@ -341,10 +345,13 @@ class StepResponse(Base):
             align_arduino=True,
         )
 
+        self.pid_tuning_notice = None
         count = len(self.time_var[self.channels[0]])
         if self.calculate_pid:
             self.pid_parameters = {}
         if not self.timing or count <= self.timing.first_pair:
+            if self.calculate_pid:
+                self._report_tuning_issue("PID tuning skipped: no usable step measurements.")
             return
         applied, stamps = self.timing.pairs(count)
         time_save = {ch: self.time_var[ch][self.timing.first_pair:] for ch in self.channels}
@@ -359,8 +366,10 @@ class StepResponse(Base):
             print("\n[PYDAQ] Data saved ...")
 
         transition = next((stamp for index, stamp in self.timing.events if index > 0 or self.step_time == 0), None)
-        if self.calculate_pid and (not self.timing.valid or transition is None):
-            warnings.warn("PID tuning disabled: irregular sampling or unconfirmed step.")
+        if self.calculate_pid and not self.timing.valid:
+            self._report_tuning_issue("PID tuning skipped: the recording is incomplete, irregular or has timing errors.")
+        elif self.calculate_pid and transition is None:
+            self._report_tuning_issue("PID tuning skipped: the step transition was not confirmed.")
         elif self.calculate_pid:
 
             # === NEW: dict to store pid per channel ===
@@ -370,8 +379,9 @@ class StepResponse(Base):
 
             for ch in self.channels:   # === NEW: loop per channel ===
 
-                if len(self.time_var[ch]) < 3:
-                    continue  # safety
+                if len(time_save[ch]) < 3:
+                    self._report_tuning_issue("PID tuning skipped: fewer than three aligned measurements.")
+                    continue
 
                 channel_name=ch  
 
@@ -625,20 +635,21 @@ class StepResponse(Base):
             self._save_data(self.output, "output.dat")
             print("\n[PYDAQ] Data saved ...")
 
+        self.pid_tuning_notice = None
         if self.calculate_pid:
-
-            self.pid_parameters = {}  # === NEW ===
+            self.pid_parameters = {}
 
             times = self.time_var[self.channels[0]]
             record = self.ni_timing.summary(times, self.cycles)
             reliable = record["valid"] and record["regular"]
             reliable = reliable and not self.ni_timing.host_overruns and self.step_max in self.input[self.channels[0]]
             if not reliable:
-                warnings.warn("Step timing is incomplete or unsynchronized. Skipping PID tuning.")
+                self._report_tuning_issue("PID tuning skipped: step timing is incomplete or unsynchronized.")
 
             for ch in self.channels if reliable else []:
 
                 if len(self.time_var[ch]) < 3:
+                    self._report_tuning_issue("PID tuning skipped: fewer than three aligned measurements.")
                     continue
 
                 channel_name  = ch  # === NEW: for better error messages ===

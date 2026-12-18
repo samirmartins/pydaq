@@ -436,6 +436,9 @@ def session_report(result):
     timing = timing_quality(result)
     if timing:
         lines.append("Timing   " + timing)
+    tuning_notice = getattr(result, "pid_tuning_notice", None)
+    if tuning_notice:
+        lines.append(tuning_notice)
     for channel, (kp, ki, kd) in (getattr(result, "pid_parameters", None) or {}).items():
         lines.append(f"Ziegler–Nichols {channel}   Kp {kp:.4g} · Ki {ki:.4g} · Kd {kd:.4g}")
     return lines
