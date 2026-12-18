@@ -4,38 +4,41 @@ description: Find the shortest sample period that your board and computer sustai
   acquisition and for closed-loop control.
 ---
 
-# Performance Benchmark – Minimum Supported Sampling Period Evaluation { #benchmarking-minimum-supported-sampling-period-evaluation }
-The benchmark answers two questions for the selected board and the number of inputs your experiment uses:
+# Performance Benchmark { #benchmarking-minimum-supported-sampling-period-evaluation }
 
-* **Acquisition** checks the selected inputs. On Arduino the report separates ADC rate and interval statistics from host delivery. The measured board rate must be within 1% of the request with regular intervals and no detected losses. This check does not exercise scheduled output changes. Allow additional time for [Step Response and PRBS](arduino_firmware.md#sampling-limits). NI-DAQ starts at the fastest rate the driver reports.
-* **Control** (PID, LQR and Data-Driven Control). The computer reads the inputs, computes the control law and writes the output in every cycle. The baseline probe measures that round trip and recommends 1.5 times the time that 99% of the cycles stay under, rounded up to 1, 2 or 5 × 10ⁿ. It then runs at that period, doing in every cycle the same work as an LQR cycle. It keeps the period if at most 1% of the cycles end late, and otherwise tries the next value, for up to 10 seconds.
+The benchmark finds the shortest sample period (Ts) that your board and computer sustain, for the number of inputs your experiment uses:
 
-Open it from **Performance Benchmark** under **Tools** in the left rail. Choose the device and the number of inputs, then press **Start**. Duration depends on the number of rates tested. Use **Cancel** to stop.
-
-The window shows each answer as **Ts ≥** a period, with what limits it, and a histogram of the control round trip with the recommended Ts marked. **Show details** opens the report with every period tried, and **Copy report** puts it on the clipboard.
-
-For scheduled feedback on PYDAQ3 and NI-DAQ, PYDAQ repeats the candidate period twice with the active I/O path, including output confirmation where available. A failed clock check advances to a longer period. The round-trip histogram describes the initial host probe. Clock checks use the 99th percentile of the absolute scan interval error. The simulated NI label means the result only describes driver behavior on this computer. Test actual hardware before selecting a physical operating limit.
-
-The control check runs without the real-time plot, which adds load while an experiment runs. If you choose a Ts close to the recommended one, leave some margin.
-
-## Reading the PYDAQ4 results
-
-The **Acquisition** card recommends a continuous input period with **Maximum precision** selected. **Show details** compares that profile (125 kHz ADC clock) with **Maximum performance** (1 MHz ADC clock). Select performance explicitly in Data Acquisition. A faster conversion can reduce effective resolution. The clock frequency differs from the rate of completed scans. The report gives the rate per channel and the total conversion rate.
-
-The comparison uses 128 scans at a common nominal aggregate rate of 2,000 conversions/s for each of four ADC clocks. The report shows the rate corrected for the measured board clock relative to the host. Use a stable input away from the rails. The range, mean, standard deviation and fraction of codes at 0 or 1023 describe the observed input. Changes in the source also contribute to the spread. Measuring absolute accuracy or effective bits requires an independent reference.
-
-PYDAQ searches integer timer periods, including rates above 50 kS/s when feasible. Each peak and its recommendation must pass three consecutive trials each. The recommended period adds at least 10% to the peak period. A result at the shortest candidate period gives the highest tested rate. These are short confirmations. Retest the intended recording duration with the actual filters, plot and outputs.
-
-The **Control** card uses a separate search with confirmed actions, a combined PID, LQR and three-filter Data-Driven workload, and zero missed deadlines. The card shows the fastest confirmed rate and the recommended rate separately. If a short probe fails confirmation, PYDAQ increases the period until three trials pass, then bisects the interval between failure and success to within 1% or one timer step. Timing variation can change the result between runs.
-
-For each successful trial PYDAQ measures the largest delay above the median for ADC-to-action and for host receipt through acknowledgement. It adds the larger of these two excursions to the 99th percentile of absolute scan interval error. The largest such sum across successful trials sets the initial margin, rounded up to a 4 µs step. The recommendation must pass three independent trials. On failure, only the margin doubles. If the margin cannot be confirmed, the peak remains visible without a recommendation. Validate the intended controller and duration before relying on a short result.
-
-The physical command stays at zero. The details separate board time from ADC read to action, Python processing and command acknowledgement. The histogram comes from the initial host probe.
-
-PYDAQ stores recommendations under the user cache directory in `pydaq/benchmarks` when a unique serial number is available. Reuse requires matching board, firmware, computer, port, channels, workload and link. A generic bridge without a unique ID requires a new measurement. Use the acquisition result for continuous input only. Scheduled changes and generation have their own timing constraints.
+* **Acquisition**: reading the inputs at a fixed rate, with no lost samples and regular intervals.
+* **Control** (PID, LQR and Data-Driven Control): reading the inputs, computing the control law and writing the output in every cycle, without missing deadlines.
 
 !!! warning
-    The control test holds `D9` (Arduino) or the first analog output of the selected device (NI-DAQ) at 0 V. NI-DAQ devices without analog outputs are tested with readings only.
+    The control test holds `D9` (Arduino) or the first analog output of the selected device (NI-DAQ) at 0 V. Make sure the connected circuit accepts that. NI-DAQ devices without analog outputs are tested with readings only.
+
+## Running it
+
+Open **Performance Benchmark** under **Tools** in the left rail. Choose the device and the number of inputs, then press **Start**. The duration depends on how many periods it tries. **Cancel** stops it.
+
+## Reading the result
 
 ![Performance Benchmark result with an Arduino Mega 2560](img/benchmarking.png)
 
+Each card shows **Ts ≥** the period to use and, below it, the rate. On Arduino with the current firmware this is the recommended period, which adds a safety margin to the fastest rate that passed (shown as *peak*). **Unconfirmed** means the margin could not be verified: only the peak is known.
+
+The **Acquisition** card refers to the **Maximum precision** ADC profile. **Show details** compares it with **Maximum performance**, which converts faster with less resolution; select that profile in Data Acquisition if you need it.
+
+The histogram shows how long the computer takes to read, compute and write one control cycle, with the recommended Ts marked. **Show details** lists every period tried, and **Copy report** puts the report on the clipboard.
+
+## Limits
+
+* The trials are short. Before relying on a period close to the recommendation, run the real experiment with its duration, filters and outputs, and leave some margin.
+* The control test runs without the real-time plot, which adds load during an experiment.
+* The acquisition result covers continuous input only. Step Response and System Identification change the output during the recording and need [longer periods](arduino_firmware.md#sampling-limits).
+* Results depend on the computer and may vary between runs.
+* On Arduino, PYDAQ stores the recommendations and reuses them only for the same board, firmware, computer, port, channels and link. Boards without a unique serial number are measured again each time.
+* With a simulated NI-DAQ device, the result only describes the driver on this computer.
+
+## How the search works
+
+**Acquisition.** On Arduino the measured board rate must stay within 1% of the request, with regular intervals and no losses. Each rate and its recommendation must pass three consecutive trials, and the recommendation adds at least 10% to the fastest period. NI-DAQ starts at the fastest rate the driver reports.
+
+**Control.** PYDAQ first measures the round trip on the computer and starts from 1.5 times the time that 99% of the cycles stay under, rounded up to 1, 2 or 5 × 10ⁿ. It then confirms the period with the board. With PYDAQ4 firmware, each trial applies confirmed actions with the PID, LQR and Data-Driven workloads combined, and must not miss any deadline; after a failure PYDAQ lengthens the period, then bisects between failure and success to within 1%. The recommendation adds a margin measured from the trials and must pass three trials. With older firmware and on NI-DAQ, the candidate period is repeated twice through the real input and output path.
