@@ -396,3 +396,9 @@ def test_older_firmware_asks_for_an_update_instead_of_reading_the_wrong_input(ch
         negotiate_timing(board, channels, pins=pins)
     parser = negotiate_timing(board, ["A5"], pins=["D13"])
     assert parser.analog_inputs is None
+
+
+def test_one_command_drives_at_most_twelve_pins():
+    assert encode_actuate({pin: 255 for pin in range(42, 54)}).count(b":") == 13
+    with pytest.raises(ValueError, match="at most 12"):
+        encode_actuate({pin: 255 for pin in range(41, 54)})

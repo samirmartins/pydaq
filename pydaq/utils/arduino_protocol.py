@@ -50,6 +50,7 @@ MAX_ANALOG_CHANNELS = 6  # channels in one frame
 MAX_ANALOG_INPUT = 15  # A15, the last input of the Mega
 MIN_DIGITAL_PIN = 2
 MAX_DIGITAL_PIN = 53  # D53, the last header pin of the Mega
+MAX_PINS_PER_COMMAND = 12  # what fits in the command buffer of the firmware
 LEGACY_ANALOG_INPUTS = 6  # firmware that does not report its board reads only A0 to A5
 LEGACY_DIGITAL_PINS = 14  # and drives only D2 to D13
 ADC_READ_US = 56  # one analogRead with the firmware's ADC prescaler of 64
@@ -181,6 +182,8 @@ def _format_pin_pairs(
         pin = _parse_digital_pin(raw_pin)
         val = max(0, min(255, int(round(raw_val))))
         parts.append(f"{pin}:{val}")
+    if len(parts) > MAX_PINS_PER_COMMAND:
+        raise ValueError(f"[PYDAQ] Arduino drives at most {MAX_PINS_PER_COMMAND} pins in one command.")
     return ",".join(parts)
 
 
