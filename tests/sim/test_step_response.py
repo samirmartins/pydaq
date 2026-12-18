@@ -223,3 +223,15 @@ def test_step_rejects_uncertain_pairing(step, nidaq, tmp_path, monkeypatch):
     monkeypatch.setattr(obj, "get_parameters", lambda *args: pytest.fail("uncertain pairing"))
     run(obj, "nidaq")
     assert not json.loads((tmp_path / "timing.json").read_text())["valid"]
+
+
+def test_final_notice_explains_skipped_tuning_on_incomplete_record(step, arduino):
+    from pydaq.guis.workbench import session_report
+
+    obj = step("arduino", save=False)
+    obj.calculate_pid = True
+    arduino.lost = (20,)
+    with pytest.warns(UserWarning, match="dropped"):
+        run(obj, "arduino")
+    assert not obj.pid_parameters
+    assert any("PID tuning skipped" in line and "incomplete" in line for line in session_report(obj))
