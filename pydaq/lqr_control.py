@@ -348,6 +348,9 @@ class LQRControl(Base):
             self._start_updatable_plot_lqr(title_str=self.title, show_pwm_axis=show_pwm_axis)
             if self.fig is not None:
                 self._connect_plot_close(self._on_plot_close)
+                # Allocate curves before the first feedback deadline.
+                self.fig.update_lqr([], self.output_h, self.state_h, self.error_h, self.input_h)
+                self.fig.process_events()
 
         def _on_plot(t_arr, d_map):
             self._update_plot_lqr(
@@ -367,7 +370,7 @@ class LQRControl(Base):
             plot_mode=self.plot_mode,
             on_plot=_on_plot if self.plot_mode == "realtime" else None,
             process_events=_pump_events if self.plot_mode == "realtime" else None,
-            plot_interval_s=max(min(self.ts * 0.9, 0.1), 0.033),
+            plot_interval_s=.1,
         )
         self._session = session
         try:
