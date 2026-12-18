@@ -186,3 +186,14 @@ def test_benchmark_rejects_slow_board_even_if_usb_is_fast(arduino):
     arduino.jitter = {k: min(k, 200) * 200 for k in range(1, 65536)}
     check = run_arduino().stream.checks[0]
     assert not check.ok and check.measured_hz < check.rate_hz
+
+
+def test_ni_benchmark_uses_effective_rate_and_rejects_skipped_scans(nidaq, monkeypatch):
+    monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", 19500.)
+    nidaq.devices[0].ai_max_single_chan_rate = 20000.
+    result = run_nidaq()
+    assert result.stream.ts == pytest.approx(1 / 19500)
+    assert "simulated" in result.board.lower()
+    monkeypatch.setattr(fakes.FakeTask, "curr_read_pos", property(lambda t: t._read_pos + 1))
+    result = run_nidaq()
+    assert result.stream.ts is None and all(c.lost == 1 for c in result.stream.checks)
