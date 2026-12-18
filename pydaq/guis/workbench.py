@@ -387,6 +387,20 @@ def control_form(form, key, ni):
     return form
 
 
+def reference_model_check(numerator, denominator):
+    """Flag a reference model M(q) the loop cannot follow: unstable, or with a DC gain away from 1."""
+    try:
+        num, den = np.asarray(numerator.values(), float), np.asarray(denominator.values(), float)
+    except ValueError:
+        return "Reference model   Check M(q)"
+    if not np.all(np.abs(np.roots(den)) < 1):
+        return "Reference model   Unstable M(q): a pole lies outside the unit circle"
+    gain = num.sum() / den.sum()
+    if abs(gain - 1) > 0.05:
+        return f"Reference model   M(1) = {gain:.3g}: the output settles away from the reference"
+    return f"Reference model   Stable, M(1) = {gain:.3g}"
+
+
 def filter_description(settings):
     """One line naming the applied filter design, or a prompt while none is applied."""
     if not settings:
@@ -837,6 +851,7 @@ class Workbench(C.QObject):
             lines.append("Reference   " + ("On" if f.yes_reference_radio.isChecked() else "Off"))
         elif self.op.key == "ddc":
             lines.append(f"Instrument length   {f.spinBox_l.value()}")
+            lines.append(reference_model_check(f.lineEdit_num_M, f.lineEdit_den_M))
             paths = [key for key in "uyrt" if getattr(f, f"lineEdit_{key}_data_path").text().strip()]
             if paths:
                 lines.append("Files selected   " + ", ".join(paths))
