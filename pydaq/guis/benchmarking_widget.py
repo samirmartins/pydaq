@@ -102,7 +102,7 @@ def report_text(result):
                   "  These tests measure timing. Accuracy and noise require a known external reference.",
                   "  The acquisition card uses precision. Select performance explicitly for faster acquisition.",
                   "  Filters, output events and graphs add load. Validate them in the target experiment.",
-                  "  The control test uses an LQR calculation with zero gain and one output.",
+                  "  Combined control load: PID + LQR + Data-Driven (three basis filters), one output held low.",
                   "  The round-trip histogram uses the baseline serial link. Feedback is timed separately."]
     for check in (() if result.profiles else stream.checks):
         verdict = "passed" if check.ok else f"failed: {_stream_failure(check)}"
@@ -124,9 +124,15 @@ def report_text(result):
     ]
     for check in control.checks:
         verdict = "passed" if check.ok else "failed"
-        lines.append(f"  {format_period(check.ts):<12}{check.late:<8.1%}{format_period(check.jitter):<20}{verdict}")
+        late = "—" if check.error else f"{check.late:.1%}"
+        lines.append(f"  {format_period(check.ts):<12}{late:<8}{format_period(check.jitter):<20}{check.error or verdict}")
     lines.append(f"  Shortest Ts: {format_period(control.ts)}" if control.ts else "  Shortest Ts: not reached")
     if control.recommended_s:
+        last = control.checks[-1]
+        transport = f"{last.baud} baud" if last.baud else "native USB CDC"
+        lines.append(f"  {transport} · requested {format_rate(1 / last.ts)}, measured {format_rate(last.measured_hz)}")
+        lines.append(f"  ADC to action p99 {last.action_us:.1f} µs · Python work p99 {last.compute_us:.1f} µs · "
+                     f"command to confirmation p99 {last.ack_us:.1f} µs")
         lines.append(f"  Recommended control period: {format_period(control.recommended_s)} · zero missed deadlines")
     lines.append("  Measured without the real-time plot, which adds load. Near this Ts, leave some margin.")
     return "\n".join(lines)

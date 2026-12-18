@@ -128,9 +128,14 @@ def verify_feedback(base, trial, stop_event):
     return ControlResult(base.round_trip, tuple(checks), base.latencies), mode
 
 
-def _scheduled_trial(ser, channels, pin, ts, duration, stop):
+def _scheduled_trial(ser, channels, pin, ts, duration, stop, metrics=None):
     from .arduino_schedule import enable, actuate
     from .streaming import BoardTime
+    if metrics is not None:
+        from pydaq.pid_control import PIDControl
+        from pydaq.data_driven_control import DataDrivenController
+        pid = PIDControl(1., .1, .01, period=ts)
+        dd = DataDrivenController([1., .1, .01], [([1], [1]), ([1], [1, -.9]), ([1, -1], [1])])
     ser.reset_input_buffer()
     parser = negotiate_timing(ser, channels)
     clock = BoardTime(parser, channels, ts)
@@ -145,11 +150,22 @@ def _scheduled_trial(ser, channels, pin, ts, duration, stop):
                 break
             _, frames = poll(ser, parser, encode_poll(channels))
             times.append(clock.extend(frames)[0])
-            load([frames[0].values[ch] for ch in channels])
+            readings = [frames[0].values[ch] for ch in channels]
+            load(readings)
+            if metrics is not None:
+                _, error = pid.update(readings[0])
+                dd.update(error)
             actuate(ser, clock, f"W:{pin}:0\n")
     finally:
         if not getattr(ser, "pydaq4", False):
             ser.write(encode_stop())
+    if metrics is not None and times:
+        host = np.asarray(clock.host_events)
+        actions = np.asarray(clock.events)[:, 1]
+        metrics.update(action_us=float(np.percentile(actions - np.asarray(times) * 1e6, 99)),
+                       compute_us=float(np.percentile(host[:, 2] - host[:, 1], 99) * 1e6),
+                       ack_us=float(np.percentile(host[:, 4] - host[:, 3], 99) * 1e6),
+                       baud=parser.baud)
     return "Arduino periodic ADC + confirmed PWM", times
 
 
@@ -314,7 +330,7 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
                     config = settings(ser, board, channels, [], profile.baud, profile.name, "acquisition")
                     calibrated |= save(config, round(1e6 / profile.peak_hz), round(1e6 / profile.recommended_hz))
             if control.ts:
-                config = settings(ser, board, channels, [pin], ser.control_baud, "control", "feedback")
+                config = settings(ser, board, channels, [pin], ser.control_baud, "control", "pid-lqr-dd-v1")
                 calibrated |= save(config, round(control.ts * 1e6), round(control.recommended_s * 1e6))
         elif supported(ser, [pin]):
             log("Checking scheduled Arduino feedback...")
