@@ -76,10 +76,9 @@ def measure(port, parser, duration, stop):
     rate = 1e6 / parser.period
     expected = max(5 * parser.scans, math.ceil(duration * rate))
     start = time.perf_counter()
-    arrivals = []
+    now = start
     for _, _values in read_blocks(port, parser, stop.is_set):
         now = time.perf_counter()
-        arrivals.append((now, parser.frames_received))
         if parser.frames_received >= expected or now - start > duration * 2 + .3:
             break
     if stop.is_set():
@@ -90,7 +89,7 @@ def measure(port, parser, duration, stop):
     scans, ticks, queue = anchors.T
     errors = np.abs(np.diff(ticks) - np.diff(scans) * parser.period)
     adc = (scans[-1] - scans[0]) * 1e6 / (ticks[-1] - ticks[0])
-    host = parser.frames_received / max(1e-9, arrivals[-1][0] - start)
+    host = parser.frames_received / max(1e-9, now - start)
     error = ""
     if abs(adc / rate - 1) > .01:
         error = "ADC rate outside 1% tolerance"
@@ -105,6 +104,37 @@ def measure(port, parser, duration, stop):
     return StreamCheck(rate, expected, parser.frames_received, measured_hz=adc, host_hz=host,
                        error=error, p99_us=float(np.percentile(errors, 99)), max_us=float(errors.max()),
                        mean_us=float(errors.mean()), high_water=parser.high_water)
+
+
+def compare_clocks(port, channels, stop):
+    """Use the same scan period for all four clocks. Report variation in ADC codes."""
+    results = []
+    for divider in (7, 6, 5, 4):
+        if stop.is_set():
+            break
+        frequency = 16000 >> divider
+        try:
+            session = negotiate_timing(port, channels)
+            baud = negotiate_link(port, session)
+            parser = begin_blocks(port, session, channels, 500 * len(channels), "comparison", baud,
+                                  divider=divider, vref=1023)
+            chunks = []
+            for _, values in read_blocks(port, parser, stop.is_set):
+                chunks.append(values)
+                if parser.frames_received >= 128:
+                    break
+            if stop.is_set():
+                break
+            data = np.concatenate(chunks)[:128]
+            for pin, x in zip(parser.order, data.T):
+                rails = np.mean((x == 0) | (x == 1023))
+                results.append(f"{frequency} kHz · A{pin} · {x.min():.0f}–{x.max():.0f} · "
+                               f"mean {x.mean():.2f} · SD {x.std():.2f} · {rails:.1%} at rails")
+        except (RuntimeError, TimeoutError, ValueError) as exc:
+            results.append(f"{frequency} kHz · unavailable ({exc})")
+        finally:
+            stop_trial(port)
+    return tuple(results)
 
 
 def acquisition(port, channels, stop, log, duration):
@@ -138,7 +168,7 @@ def acquisition(port, channels, stop, log, duration):
         if stop.is_set():
             return ()
         stream = StreamResult(tuple(checks), peak * width / 1e6 if peak else None,
-                              "timed stream" if peak == conversion_floor(divider) else "verified rate")
+                              "highest tested" if peak == conversion_floor(divider) else "verified rate")
         profiles.append(Profile(name, baud, stream, 1e6 / (safe * width) if safe else None))
     return tuple(profiles)
 
@@ -176,9 +206,5 @@ def feedback(port, channels, pin, base, stop, log, duration):
     peak, safe = qualify(lambda ticks, full: trial(ticks * 4, full), 25, 1250)
     if stop.is_set():
         return None
-    if peak:
-        # Preserve the existing ControlResult contract: the final check sets Ts.
-        checks.append(next(c for c in reversed(checks) if c.ok and c.ts == peak * 4 / 1e6))
-    elif checks and checks[-1].ok:
-        checks.append(PeriodCheck(checks[-1].ts, 0, 1., 0.))
-    return ControlResult(base.round_trip, tuple(checks), base.latencies, safe * 4 / 1e6 if safe else None)
+    return ControlResult(base.round_trip, tuple(checks), base.latencies,
+                         safe * 4 / 1e6 if safe else None, peak * 4 / 1e6 if peak else None, adaptive=True)

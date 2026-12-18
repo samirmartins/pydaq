@@ -71,6 +71,10 @@ def report_text(result):
         lines = lines[:-2]
         lines.append("Matching profiles saved locally." if result.calibrated else
                      "Session only. No stable device ID or no verified profile saved.")
+        if result.comparison:
+            lines.append(f"ADC codes · 128 scans at {2000 / len(result.inputs):.1f} Hz per channel")
+            lines.extend(f"  {row}" for row in result.comparison)
+            lines.append("  Use a steady input away from the rails. Variation includes the input signal.")
         lines.append("Continuous acquisition · measured per channel, three confirmations per finalist")
         for profile in result.profiles:
             precision = profile.name == "precision"
@@ -78,6 +82,8 @@ def report_text(result):
             transport = f"{profile.baud} baud" if profile.baud else "native USB CDC"
             lines.append(f"  {heading} · {transport}")
             if profile.peak_hz:
+                if profile.stream.limit == "highest tested":
+                    lines.append("    Reached the shortest candidate period. Hardware maximum unknown.")
                 lines.append(f"    Fastest verified {format_rate(profile.peak_hz)} · recommended "
                              f"{format_rate(profile.recommended_hz)} ({format_period(1 / profile.recommended_hz)})")
                 lines.append(f"    Aggregate {format_rate(profile.peak_hz * len(result.inputs))} · "
