@@ -1,7 +1,6 @@
 # pydaq/data_driven_control.py
 
 import re
-import time
 import warnings
 import numpy as np
 import scipy.signal as signal
@@ -604,7 +603,6 @@ class DataDrivenControl(Base):
             / ((2 ** self.arduino_ai_bits) - 1)
         )
 
-        time.sleep(0.5)
 
         if hasattr(self, '_verify_arduino_firmware') and not self._verify_arduino_firmware():
             self.ser.close()
