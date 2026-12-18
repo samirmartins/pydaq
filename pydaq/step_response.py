@@ -793,6 +793,12 @@ class StepResponse(Base):
             print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
             return 0, 0, 0, tangent_line_real
         
+        ratio = L_adjusted / T
+        if not 0.1 <= ratio <= 1:
+            self._report_tuning_issue(
+                f"Ziegler–Nichols {channel_name}: L/T = {ratio:.3g} is outside the recommended range [0.1, 1]."
+            )
+
         print(f"\n[PYDAQ] Gains: Kp={Kp:.4f}, Ki={Ki:.4f}, Kd={Kd:.4f}")
         
         return Kp, Ki, Kd, tangent_line_real

@@ -96,3 +96,13 @@ def test_get_parameters_handles_too_few_samples_and_duplicate_timestamps(t, y):
     kp, ki, kd, tangent = StepResponse().get_parameters(t, y, 0.0, 2, 0.0, 5.0, "a0")
     assert (kp, ki, kd) == (0, 0, 0)
     assert len(tangent) == len(y)
+
+
+@pytest.mark.parametrize("delay", [0.08, 3.0])
+def test_warns_when_reaction_curve_ratio_is_outside_ziegler_nichols_range(delay):
+    values = 1 - np.exp(-np.clip(TIME - STEP - delay, 0, None) / TAU)
+    step = StepResponse()
+    with pytest.warns(UserWarning, match=r"L/T.*outside.*0\.1.*1"):
+        kp, ki, kd, _ = step.get_parameters(TIME, values, STEP, "PID", 0, 1, "A0")
+    assert kp > 0 and ki > 0 and kd > 0
+    assert "L/T" in step.pid_tuning_notice
