@@ -22,7 +22,7 @@ def _path(config):
     if not identity or sum(getattr(p, "serial_number", None) == identity for p in ports) != 1:
         return None
     key = [platform.node(), platform.system(), platform.release(), platform.machine(), platform.python_version(), serial.VERSION,
-           identity, device.vid, device.pid, device.location, config]
+           identity, device.vid, device.pid, device.location, {k: v for k, v in config.items() if k != "baud"}]
     return directory() / (hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".json")
 
 
@@ -30,6 +30,9 @@ def save(config, peak_us, recommended_us):
     try:
         path = _path(config)
         if path is None:
+            return False
+        if peak_us is None or recommended_us is None:
+            path.unlink(missing_ok=True)
             return False
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
@@ -53,13 +56,21 @@ def read(config):
     return None
 
 
+def preferred_link(config):
+    """Re-probe at the most recent passing speed for this workload."""
+    for baud in (2000000, 1000000, 500000):
+        if read(dict(config, baud=baud)):
+            return baud
+    return 2000000
+
+
 def settings(port, board, inputs, outputs, baud, profile, load):
-    return dict(port=port.port, board=board, firmware=port.pydaq_version, inputs=list(inputs),
+    return dict(port=getattr(port, "port", None), board=board, firmware=port.pydaq_version, inputs=list(inputs),
                 outputs=list(outputs), baud=baud, profile=profile, load=load)
 
 
 def warn_if_fast(config, period):
     record = read(config)
     if record and period < record["recommended_us"]:
-        warnings.warn(f"Arduino benchmark recommends at least {record['recommended_us']} µs "
+        warnings.warn(f"Arduino {config['load']} benchmark recommends at least {record['recommended_us']} µs "
                       f"for this configuration. Requested {period} µs.")

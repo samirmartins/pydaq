@@ -89,5 +89,35 @@ def test_calibration_expires_for_another_board_transport_or_load(tmp_path, monke
     for k, value in dict(board="MEGA2560", firmware="4.2", inputs=[1], outputs=[9],
                          baud=500000, profile="performance", load="filters").items():
         assert cal.read(dict(config, **{k: value})) is None
+    with pytest.warns(UserWarning, match="140"):
+        cal.warn_if_fast(config, 130)
+    cal.save(config, None, None)
+    assert cal.read(config) is None
+    cal.save(config, 125, 140)
+    assert cal.preferred_link(config) == 2000000
     device.serial_number = None
     assert cal.read(config) is None
+
+
+def test_silent_adc_times_out_and_cancel_returns_without_samples():
+    from types import SimpleNamespace
+    from pydaq.utils.arduino_blocks import read_blocks
+    parser = BlockParser(42, [0, 2], 40)
+    port = SimpleNamespace(read=lambda n: b"")
+    with pytest.raises(TimeoutError, match="PYDAQ4"):
+        next(read_blocks(port, parser, lambda: False))
+    assert parser.timeouts == 1 and parser.frames_received == 0
+    assert not list(read_blocks(port, parser, lambda: True))
+
+
+def test_invalid_timer_or_transport_never_starts_stream():
+    from types import SimpleNamespace
+    from pydaq.utils.arduino_blocks import begin_blocks, scan_period
+    session = SimpleNamespace(board="UNO", session=42)
+    assert scan_period(40000, 1) is None
+    with pytest.raises(ValueError, match="multiple"):
+        scan_period(103, 6)
+    with pytest.raises(ValueError, match="spacing"):
+        begin_blocks(None, session, [0], 20, "precision", 2000000)
+    with pytest.raises(ValueError, match="serial rate"):
+        begin_blocks(None, session, [0], 20, "performance", 1000000)
