@@ -55,9 +55,16 @@ def test_the_answers_come_first(widget, qtbot):
 
 def test_round_trip_axis_names_the_unit_of_its_ticks(widget, qtbot):
     widget.show()
-    run(widget, qtbot)  # simulated boards answer in microseconds
-    label = widget.histogram.getAxis("bottom").labelString()
-    assert "µs" in label and "x0.001" not in label
+    from types import SimpleNamespace
+
+    # Use known durations so host load and coverage cannot change the axis scale.
+    for period, unit in ((200e-6, "µs"), (0.02, "ms")):
+        widget._plot_round_trip(SimpleNamespace(
+            ts=period, round_trip=SimpleNamespace(p99=period),
+            latencies=[period / 2, period],
+        ))
+        label = widget.histogram.getAxis("bottom").labelString()
+        assert f"({unit})" in label and "x0.001" not in label
 
 
 def test_details_are_folded_until_asked_for(widget, qtbot):
