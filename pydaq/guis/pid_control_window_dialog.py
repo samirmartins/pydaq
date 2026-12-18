@@ -2,10 +2,11 @@ import os
 import warnings
 import time
 import threading
+import numpy as np
 from pydaq.utils.base import get_default_desktop_path, Base
 from pydaq.utils.streaming import GrowableChannelBuffer, StopEvent
 from pydaq.utils.timing import precise_sleep_until
-from PySide6.QtWidgets import QDialog, QSizePolicy
+from PySide6.QtWidgets import QDialog, QLabel, QSizePolicy
 from PySide6.QtGui import *
 from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_pid_control_window_dialog import Ui_Dialog_Plot_PID_Window
@@ -40,11 +41,16 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.path = get_default_desktop_path() # Defining default path
         self.plot_widget = RealtimePlotWidget(parent=self)
         self.plot_widget.add_panel("output", ylabel="Voltage (V)")
-        self.plot_widget.add_panel("error", ylabel="Error", xlabel="Time (s)", link_x_to="output")
+        self.plot_widget.add_panel("error", ylabel="Error", link_x_to="output")
+        self.plot_widget.add_panel("control", ylabel="Control u (V)", xlabel="Time (s)", link_x_to="output")
         self.plot_widget.add_curve("output", "output", label="Output", color="#4EA8DE")
         self.plot_widget.add_curve("output", "setpoint", label="Setpoint", color="#FF9F1C", dashed=True)
         self.plot_widget.add_curve("error", "error", label="Error", color="#E71D36")
+        self.plot_widget.add_curve("control", "control", label="u(t)")
         self.image_layout.addWidget(self.plot_widget)
+        self.saturation = QLabel(self)
+        self.saturation.setAccessibleName("Control saturation")
+        self.image_layout.addWidget(self.saturation)
         self.plot_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.plot_widget.setMinimumHeight(400)
         self._layout_workbench()
@@ -486,3 +492,19 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.plot_widget.update_curve("output", t, data["output"])
         self.plot_widget.update_curve("setpoint", t, data["setpoint"])
         self.plot_widget.update_curve("error", t, data["error"])
+        self.plot_widget.update_curve("control", t, data["control"])
+        self._show_saturation(np.asarray(data["control"], dtype=float))
+
+    def _show_saturation(self, control):
+        """Hardware outputs are clamped to 0–5 V; say when u(t) sits at a limit and for how long."""
+        self.saturation.setHidden(self.simulate or not control.size)
+        if self.saturation.isHidden():
+            return
+        share = np.mean((control <= 0) | (control >= 5)) * 100
+        if control[-1] >= 5:
+            state = "u(t) at the upper limit, 5 V."
+        elif control[-1] <= 0:
+            state = "u(t) at the lower limit, 0 V."
+        else:
+            state = "u(t) within 0–5 V."
+        self.saturation.setText(f"{state} Saturated in {share:.0f}% of samples.")
