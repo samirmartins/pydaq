@@ -56,3 +56,16 @@ def test_scan_clock(device, tmp_path, kind):
         np.testing.assert_array_equal(np.loadtxt(tmp_path / "input_time.dat"), expected)
     if kind in ("fir", "iir"):
         assert np.loadtxt(tmp_path / "data_filtered.dat").shape == times.shape
+
+
+def test_output_clock(device):
+    import nidaqmx
+    from pydaq.send_data import SendData
+
+    with nidaqmx.Task() as reference:
+        reference.ao_channels.add_ao_voltage_chan(device + "/ao0")
+        reference.timing.cfg_samp_clk_timing(1234, samps_per_chan=247)
+        rate = reference.timing.samp_clk_rate
+    obj = SendData(data=np.ones(247), device=device, ts=1/1234)
+    obj.send_data_nidaq()
+    np.testing.assert_array_equal(obj.time_var["ao0"], np.arange(247) / rate)
