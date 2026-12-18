@@ -102,9 +102,15 @@ def test_nidaq_usb6008_fallback_software_paced(send, nidaq):
     ],
 )
 def test_nidaq_matrix(send, nidaq, data, channels, expected_first):
-    send(data, channels=channels, ao_max=4).send_data_nidaq()
-    np.testing.assert_allclose(nidaq.written[0], expected_first)
+    obj = send(data, channels=channels, ao_max=4)
+    obj.send_data_nidaq()
+    payload = nidaq.written[0]
+    assert payload.dtype == np.float64 and payload.flags.c_contiguous
+    np.testing.assert_array_equal(payload, expected_first)
+    for channel, samples in zip(channels, np.atleast_2d(expected_first)):
+        np.testing.assert_array_equal(obj.sent_data_history[channel], samples)
     assert nidaq.tasks[-1].ao_channels.config == {"min_val": 0.0, "max_val": 4.0}
+    assert not any(nidaq.ao_now.values()) and nidaq.closed == len(nidaq.tasks)
 
 
 def test_nidaq_without_driver(send, no_nidaq, errors, nidaq):

@@ -131,7 +131,7 @@ class SendData(Base):
 
             if hw_timed:
                 arr = np.asarray(self.data, dtype=np.float64)
-                payload = arr.ravel() if n_channels == 1 else arr.T
+                payload = arr.ravel() if n_channels == 1 else np.ascontiguousarray(arr.T)
                 written = task.write(payload, auto_start=False)
                 if written is not None and written != cycles:
                     raise ValueError("Incomplete DAQmx generation buffer")
