@@ -318,6 +318,15 @@ class StepResponse(Base):
         self.pid_tuning_notice = message
         warnings.warn(message, stacklevel=2)
 
+    @staticmethod
+    def _plot_tuning_tangent(plot, time, tangent, response):
+        low, high = sorted((response[0], response[-1]))
+        low = max(low, tangent[0])
+        high = min(high, tangent[-1])
+        if low < high:
+            bounds = [low, high]
+            plot.update_curve("tan", np.interp(bounds, tangent, time), bounds)
+
     def step_response_arduino(self):
         """
         This method performs the step response using an Arduino board for given parameters.
@@ -408,7 +417,7 @@ class StepResponse(Base):
                     zn_win.plot_widget.add_curve("main", "tan", label=f"Tangent Line - {ch}", color="#E71D36", dashed=True)
                     zn_win.plot_widget.update_curve("out", time_save[ch], output_save[ch])
                     zn_win.plot_widget.update_curve("inp", time_save[ch], applied)
-                    zn_win.plot_widget.update_curve("tan", time_save[ch], tangent_plot)
+                    self._plot_tuning_tangent(zn_win.plot_widget, time_save[ch], tangent_plot, output_save[ch])
                     zn_win.show()
                     zn_win.process_events()
 
@@ -676,7 +685,7 @@ class StepResponse(Base):
                     zn_win.plot_widget.add_curve("main", "tan", label="Tangent", color="#E71D36", dashed=True)
                     zn_win.plot_widget.update_curve("out", self.time_var[ch], self.output[ch])
                     zn_win.plot_widget.update_curve("inp", self.time_var[ch], self.input[ch])
-                    zn_win.plot_widget.update_curve("tan", self.time_var[ch], tangent_plot)
+                    self._plot_tuning_tangent(zn_win.plot_widget, self.time_var[ch], tangent_plot, self.output[ch])
                     zn_win.show()
                     zn_win.process_events()
 

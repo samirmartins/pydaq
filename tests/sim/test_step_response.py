@@ -235,3 +235,28 @@ def test_final_notice_explains_skipped_tuning_on_incomplete_record(step, arduino
         run(obj, "arduino")
     assert not obj.pid_parameters
     assert any("PID tuning skipped" in line and "incomplete" in line for line in session_report(obj))
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_tuning_plot_shows_only_the_tangent_between_response_endpoints(step, monkeypatch, board):
+    from pydaq.guis.realtime_plot import RealtimePlotWidget
+
+    pin = 9 if board == "arduino" else 0
+    plant = Plant(A=0.9, B=0.08, inputs=(pin,), outputs=(0,), delay=6)
+    obj = step(board, plant=plant, ts=0.05, plot_mode="end")
+    obj.calculate_pid = True
+    curves = {}
+    update = RealtimePlotWidget.update_curve
+
+    def track(plot, curve, x, y):
+        if curve in {"out", "tan"}:
+            curves[curve] = np.asarray(y)
+        return update(plot, curve, x, y)
+
+    monkeypatch.setattr(RealtimePlotWidget, "update_curve", track)
+    run(obj, board)
+    response, tangent = curves["out"], curves["tan"]
+    low, high = sorted([response[0], response[-1]])
+    assert 2 <= len(tangent) < len(response)
+    assert np.all((low <= tangent) & (tangent <= high))
+    assert np.all(np.diff(tangent) > 0)
