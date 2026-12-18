@@ -8,7 +8,7 @@ from ..uis.ui_PyDAQ_send_data_Arduino_widget import Ui_Arduino_SendData_W
 from .error_window_gui import Error_window
 
 from ..send_data import SendData
-from .gui_helpers import ARDUINO_DIGITAL_PINS, GuiSignals, locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import with_details, ARDUINO_DIGITAL_PINS, GuiSignals, locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
 
 
 class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
@@ -92,7 +92,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
                 s.plot_mode = 'no'
             s.error_path = False
 
-        except BaseException as e:
+        except Exception as e:
             # Standardized GUI Error Window
             import warnings
             err_msg = str(e)
@@ -107,7 +107,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             elif "Firmware" in err_msg:
                 error_w.ui.confirm.setText("Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware.")
             else:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure device, channel, and data path are properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channel, and data path are properly defined.", e))
             
             error_w.exec()
             

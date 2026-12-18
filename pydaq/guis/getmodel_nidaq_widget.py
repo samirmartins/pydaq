@@ -12,7 +12,7 @@ from ..utils import *
 from ..get_model import ESTIMATORS, GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
-from .gui_helpers import GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, populate_nidaq_info, reload_nidaq_devices, show_error
+from .gui_helpers import with_details, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, populate_nidaq_info, reload_nidaq_devices, show_error
 
 
 class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
@@ -32,7 +32,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             self.available_ai_channels = nidaqmx.system.device.Device(
                 self.device_names[0]
             ).ai_physical_chans.channel_names
-        except BaseException:
+        except Exception:
             self.available_ao_channels = []
             self.available_ai_channels = []
 
@@ -151,7 +151,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.out_read = []
             g.error_path = False
 
-        except BaseException as e:
+        except Exception as e:
             # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg: 
@@ -162,7 +162,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             if "Dimension mismatch" in err_msg:
                 error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
             else:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure device, channels, and save path are properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
             error_w.exec()
             
             # Use locals() check in case 'g' failed to instantiate
@@ -192,7 +192,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             else:
                 new_ao = []
                 new_ai = []
-        except BaseException:
+        except Exception:
             new_ao = []
             new_ai = []
 

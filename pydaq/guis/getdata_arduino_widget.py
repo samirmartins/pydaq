@@ -10,7 +10,7 @@ from .error_window_gui import Error_window
 from ..get_data import GetData
 
 
-from .gui_helpers import ARDUINO_ANALOG_INPUTS, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
 
 class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W): 
     def __init__(self, *args):
@@ -105,7 +105,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
 
             g.channels = self.get_selected_channels()
 
-        except BaseException as e :
+        except Exception as e :
             # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg: 
@@ -116,7 +116,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             if "Firmware" in err_msg:
                 error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload PYDAQ3.")
             else:
-                error_w.ui.confirm.setText("Missing configuration: Please ensure device, channel, and path are properly defined.")
+                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channel, and path are properly defined.", e))
             error_w.exec()
 
             # Use locals() check in case 'g' failed to instantiate
