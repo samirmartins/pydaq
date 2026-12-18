@@ -192,6 +192,7 @@ class SendData(Base):
                     else:
                         warnings.warn("[PYDAQ] Host missed an output deadline. Check the send intervals.")
         except Exception as err:
+            self.ni_generation_error = str(err) or type(err).__name__
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task is not None:
@@ -306,6 +307,9 @@ class SendData(Base):
 
     def send_data_nidaq(self):
         """Send experimental data using Python + NI-DAQ boards."""
+        self.ni_generation_expected = None
+        self.ni_generation_error = None
+        self.output_source = None
         if not self._check_nidaq_availability():
             return
 
@@ -315,6 +319,7 @@ class SendData(Base):
         if not self._validate_and_prepare_data():
             return
 
+        self.ni_generation_expected = self.data.shape[0]
         self._run_send(
             self._send_data_worker_nidaq,
             realtime_title=f"PYDAQ - Signal Generation. {self.device}, Channels: {self.channels}",

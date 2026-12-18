@@ -677,16 +677,33 @@ class Workbench(C.QObject):
             if arduino_acquisition and result is not previous:
                 self.verified_port = result.com_port
             self.sync()
+        ni_generation = self.op.key == "send" and self.family.currentIndex() == 1
         if result is not previous and result is not None:
+            heading = "Session complete"
+            icon = W.QMessageBox.Information
             lines = session_report(result)
-            self.status.setText("   /   ".join(["Session complete", *lines[:1]]))
+            if ni_generation:
+                generated = len(next(iter(result.sent_data_history.values()), ()))
+                error = result.ni_generation_error
+                if error and not generated:
+                    heading, icon = "Generation failed", W.QMessageBox.Critical
+                elif error or generated != result.ni_generation_expected:
+                    heading, icon = "Generation incomplete", W.QMessageBox.Warning
+                lines.insert(0, f"{generated}/{result.ni_generation_expected} samples per channel")
+                if result.output_source:
+                    lines.append(result.output_source)
+                if error:
+                    lines.append(error)
+            self.status.setText("   /   ".join([heading, *lines[:1]]))
             if self.notice is None:
-                self.notice = W.QMessageBox(W.QMessageBox.Information, "Session complete", "", parent=self.window)
+                self.notice = W.QMessageBox(icon, heading, "", parent=self.window)
                 self.notice.setWindowModality(C.Qt.NonModal)
-            self.notice.setText("\n".join(["Session complete", *lines]))
+            self.notice.setIcon(icon)
+            self.notice.setWindowTitle(heading)
+            self.notice.setText("\n".join([heading, *lines]))
             self.notice.show()
 
-        if result is not previous and self.op.key == "send" and getattr(result, "output_source", None):
+        if result is not previous and self.op.key == "send" and not ni_generation and getattr(result, "output_source", None):
             self.status.setText(f"Generation   /   {result.output_source}")
         if result is not previous and self.op.key == "lqr":
             from .presentation import feedback_mode

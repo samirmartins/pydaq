@@ -121,7 +121,8 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
         if not s.error_path:
             # Calling send data method
             s.send_data_nidaq()
-            self.signals.returned.emit(s)
+            if s.ni_generation_expected is not None:
+                self.signals.returned.emit(s)
 
 
     def locate_path(self):

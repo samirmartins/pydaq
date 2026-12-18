@@ -1113,6 +1113,59 @@ def test_signal_file_with_one_column_per_selected_output_is_accepted(desk, tmp_p
     assert "3 samples × 2 columns" in desk.summary.text()
 
 
+@pytest.mark.parametrize("generated, heading, error", [
+    (0, "Generation failed", "Device disconnected"),
+    (0, "Generation failed", "Waveform rejected"),
+    (2, "Generation incomplete", "generation stopped before the final sample"),
+    (3, "Session complete", None),
+])
+def test_ni_generation_reports_the_confirmed_sample_count(
+    desk, tmp_path, clock, nidaq, monkeypatch, generated, heading, error,
+):
+    from fakes import FakeTask
+
+    path = tmp_path / "signal.dat"
+    path.write_text("0 1\n2 3\n4 5\n")
+    form = open_signal_generation(desk, 1, path)
+    form.channel_actions[1].setChecked(True)
+    form.no_plot_radio.click()
+
+    if error == "Device disconnected":
+        def fail_to_open(task, *args):
+            raise OSError(error)
+
+        monkeypatch.setattr(FakeTask, "__init__", fail_to_open)
+    elif generated == 0:
+        write = FakeTask.write
+
+        def reject_buffer(task, values, **kwargs):
+            if task.timing.configured:
+                raise TypeError(error)
+            return write(task, values, **kwargs)
+
+        monkeypatch.setattr(FakeTask, "write", reject_buffer)
+    else:
+        monkeypatch.setattr(FakeTask, "total_samp_per_chan_generated", generated)
+
+    button = desk.actions.currentWidget()
+    assert button.isEnabled()
+    if error:
+        with pytest.warns(UserWarning, match=error):
+            button.click()
+    else:
+        button.click()
+
+    assert desk.status.text().startswith(heading)
+    assert desk.notice.isVisible() and desk.notice.windowTitle() == heading
+    assert f"{generated}/3 samples per channel" in desk.notice.text()
+    if error:
+        assert error in desk.notice.text()
+    assert desk.window.fetched_object.sent_data_history == {
+        "ao0": [0., 2., 4.][:generated], "ao1": [1., 3., 5.][:generated],
+    }
+    assert not any(nidaq.ao_now.values()) and nidaq.closed == len(nidaq.tasks)
+
+
 @pytest.mark.parametrize("board", [0, 1])
 def test_summary_describes_the_signal_file(desk, tmp_path, board):
     path = tmp_path / "signal.dat"
