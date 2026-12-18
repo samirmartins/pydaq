@@ -29,7 +29,7 @@ Select **Step Response** in the left rail, choose **NI-DAQ** in the device famil
 - **Sampling**: sample period and session duration.
 - **Output**: plot option and the folder for saved data.
 
-A preview below the form draws the requested step. Select **Step Response** in the footer to start.
+A preview below the form draws the requested step. Select **Step Response** in the footer to start; it stays disabled while the step time is not shorter than the session duration or the initial and final voltages are equal.
 
 **NOTE 2:** The standard Step Response supports arbitrary MIMO (Multiple-Input Multiple-Output) configurations (e.g., selecting 2 inputs and 1 output). However, if **Estimate PID parameters** is enabled, the system requires a strictly Single-Input Single-Output (SISO) configuration (exactly 1 AI and 1 AO channel).
 
