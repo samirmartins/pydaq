@@ -188,7 +188,9 @@ def test_bancada_previews():
             declared = int(image['width']), int(image['height'])
             assert image_size(DOCS / image['src']) == declared, (path, image['src'])
         for video in soup.select('video'):
-            assert 'illustrative' in video['aria-label'].lower(), path
+            # Arduino recordings are real sessions; NI-DAQ ones are still illustrative.
+            expected = 'illustrative' if 'nidaq' in path.stem else 'recorded'
+            assert expected in video['aria-label'].lower(), path
             assert video.has_attr('controls') and video.get('preload') == 'none', path
             assert (DOCS / video['poster'].lstrip('/')).is_file(), path
             assert video.select_one('source')['src'] == video.parent.select_one('a')['href'], path

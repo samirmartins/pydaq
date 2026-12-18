@@ -24,7 +24,7 @@ CHANGES
 - Lost Arduino samples are reported and no longer shift `time.dat`.
 - Benchmarking reports separate limits for open loop (acquisition) and closed loop (control).
 - NI-DAQ outputs return to 0 V after Send Data, Step Response and Get Model, with a warning if that fails.
-- Updated documentation, publications (JOSS 2023, SBAI 2025, CBA 2026), and automated GitHub Pages deployment on `main`.
+- Updated documentation, with Arduino screenshots and recordings from real sessions, publications (JOSS 2023, SBAI 2025, CBA 2026), and automated GitHub Pages deployment on `main`.
 - The firmware reads any analog input up to A15 (at most 6 at once) and drives digital pins up to D53 on boards that have them, such as the Mega. It reports the board's inputs and pins, so the GUI offers every pin and blocks the ones the board lacks. Upload the firmware again to use inputs above A5 or pins above D13.
 - Workbench: end-of-session notice with the save folder, the timing quality and the Ziegler-Nichols gains; session summary names the filter design, the PRBS levels and checks the data-driven reference model M(q).
 - Plots: Reset view, crosshair and PNG export on every plot window; live plots follow the last 10 or 30 s and show the sample count, measured period and gaps. The frequency response shows every channel and the filter's |H(f)| in one window, in linear or dB.

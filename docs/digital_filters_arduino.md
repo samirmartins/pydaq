@@ -20,7 +20,7 @@ pydaq.gui()
 
 In **Data Acquisition**, set **Digital filter** to **Configure…** to open the filter window. Closing it without applying the settings leaves the filter **Off**.
 
-![Digital filter window — interface preview](img/digital_filter_window.png)
+![Digital filter window — interface preview](img/digital_filter_window_arduino.png)
 
 ## Parameters
 
@@ -40,7 +40,7 @@ In **Data Acquisition**, set **Digital filter** to **Configure…** to open the 
 
 After configuring the digital filter parameters, they will be applied to the real-time data acquisition, as shown in the image below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/digital_filter_window.png" aria-label="Digital filtering with Arduino — illustrative walkthrough"><source src="/img/filters_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Digital filtering with Arduino — illustrative walkthrough. <a href="/img/filters_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/digital_filter_window_arduino.png" aria-label="Digital filtering with Arduino — recorded walkthrough"><source src="/img/filters_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Digital filtering with Arduino — recorded walkthrough. <a href="/img/filters_gif.mp4">Download video</a></figcaption></figure>
 
 
 

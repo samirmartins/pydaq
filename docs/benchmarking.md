@@ -37,5 +37,5 @@ PYDAQ stores recommendations under the user cache directory in `pydaq/benchmarks
 !!! warning
     The control test holds `D9` (Arduino) or the first analog output of the selected device (NI-DAQ) at 0 V. NI-DAQ devices without analog outputs are tested with readings only.
 
-<figure class="demo-media"><video controls preload="none" poster="/img/benchmarking.png" aria-label="Performance Benchmark — illustrative walkthrough"><source src="/img/benchmarking_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Performance Benchmark — illustrative walkthrough. <a href="/img/benchmarking_gif.mp4">Download video</a></figcaption></figure>
+![Performance Benchmark result with an Arduino Mega 2560](img/benchmarking.png)
 
