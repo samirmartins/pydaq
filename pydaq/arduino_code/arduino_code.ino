@@ -360,22 +360,27 @@ static void captureWord(uint16_t value) {
     fault = 1;
     return;
   }
-  if (!wordIndex) {
+  if (!wordIndex || wordIndex == wordsPerBlock - 1) {
     uint32_t anchor = micros();
 #if defined(__AVR__)
     // OCF1B at TOP. The next timer tick starts at zero, at 2 MHz.
     anchor -= (TCNT1 + 1U) >> 1;
 #endif
-    if (scanNumber) {
-      int32_t drift = anchor - blockTick - scansPerBlock * periodUs;
+    // Validate the final conversion before publishing, even if the host
+    // stops immediately after this block and there is no next anchor.
+    if (wordIndex || scanNumber) {
+      uint32_t expected = wordIndex ? wordIndex * slotUs : scansPerBlock * periodUs;
+      int32_t drift = anchor - blockTick - expected;
       if (drift < -4 || drift > 4) {
         fault = 2;
         return;
       }
     }
-    blockTick = anchor;
-    storage.blocks[slot].tick = anchor;
-    storage.blocks[slot].first = scanNumber;
+    if (!wordIndex) {
+      blockTick = anchor;
+      storage.blocks[slot].tick = anchor;
+      storage.blocks[slot].first = scanNumber;
+    }
   }
   storage.blocks[slot].data[wordIndex++] = value;
   if (wordIndex == wordsPerBlock) {
