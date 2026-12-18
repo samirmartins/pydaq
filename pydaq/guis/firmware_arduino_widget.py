@@ -161,15 +161,13 @@ class FirmwareUploadWorker(QThread):
                 self.finished_upload.emit(False, f"Critical Error: Firmware sketch not found at {sketch_path}")
                 return
 
-            # --- STEP 1: Core Update (Target: 20%) ---
-            self.status_update.emit("Updating Arduino index...")
-            subprocess.run([cli_path, "config", "init"], capture_output=True, creationflags=flags)
-            subprocess.run([cli_path, "core", "update-index"], capture_output=True, creationflags=flags)
-            self.step_reached.emit(20)
-
-            # --- STEP 2: Core Install (Target: 60%) ---
+            self.status_update.emit("Checking Arduino tools...")
             check = subprocess.run([cli_path, "core", "list"], capture_output=True, text=True, creationflags=flags)
+            self.step_reached.emit(20)
             if "arduino:avr" not in check.stdout:
+                self.status_update.emit("Updating Arduino index...")
+                subprocess.run([cli_path, "config", "init"], capture_output=True, creationflags=flags)
+                subprocess.run([cli_path, "core", "update-index"], capture_output=True, creationflags=flags)
                 self.status_update.emit("Installing AVR core (first run)...")
                 res = subprocess.run([cli_path, "core", "install", "arduino:avr"], capture_output=True, creationflags=flags)
                 if res.returncode != 0:

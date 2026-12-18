@@ -53,8 +53,8 @@ def test_upload_sequence(cli, installed):
     steps, (ok, message) = upload()
     assert ok and "successfully" in message and steps == [20, 60, 84, 100]
     names = [a[0] if a[0] != "core" else f"core {a[1]}" for a in cli.calls]
-    install = [] if installed else ["core install"]
-    assert names == ["config", "core update-index", "core list", *install, "compile", "upload"]
+    install = [] if installed else ["config", "core update-index", "core install"]
+    assert names == ["core list", *install, "compile", "upload"]
     assert cli.calls[-1][:5] == ["upload", "-p", "COM3", "--fqbn", "arduino:avr:nano"]
     assert cli.calls[-1][5].endswith("arduino_code.ino")
 
