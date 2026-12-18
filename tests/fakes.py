@@ -345,6 +345,9 @@ class FakeTask:
             values = [float(state.get(_index(n), 0.0)) for n in self.ai_channels.names]
             return values[0] if len(values) == 1 else values
 
+        # The driver blocks without the GIL until the samples exist. Yield it too, or a
+        # thread reading in a loop starves the Qt thread.
+        _real_sleep(0)
         n = int(number_of_samples_per_channel)
         self._read_pos += n
         n_ch = len(self.ai_channels.names)
