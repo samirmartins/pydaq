@@ -507,6 +507,12 @@ class Workbench(C.QObject):
             self.status.setText("Acquisition complete   /   " + (
                 f"Saved to {result.path}" if result.save else "Data in memory only"))
 
+        if result is not previous and self.op.key == "send" and getattr(result, "output_source", None):
+            self.status.setText(f"Generation   /   {result.output_source}")
+        if result is not previous and self.op.key == "lqr":
+            from .presentation import feedback_mode
+            self.status.setText("LQR   /   " + feedback_mode(result))
+
     def configure_filter(self, form):
         dialog = form.filterWindow
         dialog.hide()
@@ -729,8 +735,9 @@ class Workbench(C.QObject):
         if self.op.key == "send":
             if hasattr(f, "out_range_min_in"):
                 lines.append(f"Output range   {f.out_range_min_in.value():g} to {f.out_range_max_in.value():g} V")
-                lines.append("Software timing")
+                lines.append("Clock   DAQmx if supported, otherwise host")
             else:
+                lines.append("Clock   Firmware S1 if supported, otherwise host")
                 lines.append("Digital output   5 V above 2.5 V, otherwise 0 V")
             lines.append("Signal file   " + f.path_line_edit.text())
         if hasattr(f, "yes_save_radio"):

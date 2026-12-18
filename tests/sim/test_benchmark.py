@@ -39,7 +39,10 @@ def test_rates_are_written_in_the_unit_that_reads_best(hz, text):
 
 def test_the_answers_come_first(widget, qtbot):
     widget.show()
-    assert run(widget, qtbot) == "Done."
+    status = run(widget, qtbot)
+    assert "Host paced" in status
+    if isinstance(widget, benchmarking_widget.BenchmarkingNIWidget):
+        assert "[simulated]" in status
     for card in (widget.acquisition_card, widget.control_card):
         assert card.value.text().startswith("Ts ≥ ")
     assert widget.histogram.isVisible()
