@@ -46,7 +46,7 @@ Select **Data-Driven Control** in the left rail, choose **NI-DAQ** in the device
 
 - **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
 
-- **NCbT Data Files**: To estimate the controller from an earlier experiment, load its data files. **Review structure** checks them against the configured structure.
+- **NCbT Data Files**: To estimate the controller from an earlier experiment, load its `u` and `y` files, plus `r` for a closed-loop experiment and `t` for its timestamps. **Estimate controller** runs NCbT on them and shows ρ. Without files, it lists the configured structure.
 
   - **`u`**: Input signal applied to the plant.
   - **`y`**: Measured plant output.
