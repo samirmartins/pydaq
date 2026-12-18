@@ -596,7 +596,9 @@ class GetModel(Base):
             self.identification_error = "Irregular Arduino sampling or unconfirmed excitation. Identification skipped."
             warnings.warn(self.identification_error)
             return
-        self._try_identify(sliced_input, sliced_output)
+        # input.dat row k is the command in force at scan k, so it already drives output k. The model
+        # regresses y(k) on u(k-1), u(k-2)...: pair each output with the command applied after it.
+        self._try_identify(sliced_input[1:], sliced_output[:-1])
 
     def _try_identify(self, inp, out):
         """Identify the model; a failure is reported, since the data was already collected and saved."""
@@ -740,7 +742,7 @@ class GetModel(Base):
             metrics_namelist=metrics_namelist,
             metrics_vallist=metrics_vallist,
             model_panel=dict(html_blocks=html_blocks, equation_texts=equation_texts, err_rows=results_data,
-                             warning=self._recording_warning(len(data_x))),
+                             warning=self._results_warning(len(self.out_read or data_x), yhat)),
         )
 
     def get_model_nidaq(self):
@@ -809,6 +811,14 @@ class GetModel(Base):
             warnings.warn(self.identification_error)
             return
         self._try_identify(self.inp_read, self.out_read)
+
+    def _results_warning(self, recorded, yhat):
+        """Join the recording and the free-run warnings, or None when there is nothing to say."""
+        notes = [self._recording_warning(recorded)]
+        if not np.all(np.isfinite(yhat)):
+            notes.append("The model diverges in the free-run simulation, so its metrics are not finite. "
+                         "Review the lags, the degree and the excitation.")
+        return "\n".join(n for n in notes if n) or None
 
     def _recording_warning(self, recorded):
         """Say when the session stopped before every requested sample was recorded."""

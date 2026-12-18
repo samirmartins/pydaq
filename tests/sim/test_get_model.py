@@ -13,9 +13,9 @@ A, B = 0.5, 0.3
 @pytest.fixture
 def model(tmp_path, arduino, nidaq, clock):
     def make(board, **kwargs):
-        # Arduino readings carry one extra sample of delay, which the alignment removes (Q1).
+        # input.dat holds the command in force at each scan, which already drives that scan (RC on a Mega).
         if board == "arduino":
-            arduino.plant = Plant(A, B, inputs=(9,), delay=2)
+            arduino.plant = Plant(A, B, inputs=(9,))
             names = dict(ai_channels=["A0"], ao_channels=["D9"])
         else:
             nidaq.plant = Plant(A, B, inputs=(0,))
