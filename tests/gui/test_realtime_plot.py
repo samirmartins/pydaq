@@ -439,3 +439,25 @@ def test_live_status_counts_samples_period_and_gaps(qtbot):
     x = np.delete(np.arange(0, 60, 0.1), range(100, 105))
     win.plot_widget.update_curve("A0", x, np.zeros_like(x))
     assert win.stats.text() == "Samples 595  ·  Period 100 ms  ·  Gaps 1"
+
+
+def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch, tmp_path):
+    from pydaq.guis import realtime_plot as plots
+
+    monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
+    values = np.arange(8)
+    panel = dict(html_blocks=["<i>y</i>"], equation_texts=["Mathematical Model", "$y_k = 0.5 y_{k-1}$"],
+                 err_rows=[["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0.9"]],
+                 warning="Recording incomplete: 5 of 10 samples.")
+    win = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0.1"], model_panel=panel)
+    qtbot.addWidget(win)
+    assert win.err_table.rowCount() == 1 and win.err_table.item(0, 2).text() == "0.9"
+    assert "5 of 10" in win.warning.text()
+    buttons = {b.text(): b for b in win.findChildren(QtWidgets.QPushButton)}
+    buttons["Copy LaTeX"].click()
+    assert QtWidgets.QApplication.clipboard().text() == "y_k = 0.5 y_{k-1}"
+    target = tmp_path / "report.md"
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
+    buttons["Export report…"].click()
+    report = target.read_text()
+    assert all(text in report for text in ("$y_k = 0.5 y_{k-1}$", "| y(k-1) | 0.5 | 0.9 |", "| RRSE | 0.1 |", "5 of 10"))
