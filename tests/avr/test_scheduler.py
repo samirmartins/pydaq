@@ -458,7 +458,8 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     assert "250 kHz" in report and "500 kHz" in report
     assert "A0" in report and "1023" in report and "100.0% at rails" in report
     assert "PID + LQR + Data-Driven" in report and "ADC to action p99 56.0 µs" in report
-    assert result.control.ts and result.control.recommended_s > result.control.ts
+    assert result.control.ts and result.control.recommended_s >= 2 * result.control.ts
+    assert "short trials" in report and "at least twice" in report
     assert not port.is_open and firmware.pin(9) == 0
 
 

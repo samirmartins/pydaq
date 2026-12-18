@@ -12,7 +12,7 @@ from .arduino_protocol import BAUD_RATE_V2, negotiate_timing
 from .benchmark_boards import StreamCheck, StreamResult
 
 
-def qualify(trial, floor, start):
+def qualify(trial, floor, start, *, control=False):
     """Bracket and bisect integer periods, then independently confirm peak and margin."""
     def check(slot, full=False):
         for _ in range(3 if full else 1):
@@ -44,7 +44,12 @@ def qualify(trial, floor, start):
                 lo = mid
         nearest = hi + 1
         while hi <= 10000:
-            safer = math.ceil(hi * 1.1)
+            if control:
+                from .benchmark import nice_period
+                # Reserve one complete cycle for host scheduling and USB stalls.
+                safer = round(nice_period(2 * hi * 4e-6) / 4e-6)
+            else:
+                safer = math.ceil(hi * 1.1)
             if check(hi, True) and check(safer, True):
                 return hi, safer
             hi = nearest if hi < nearest else safer
@@ -214,7 +219,7 @@ def feedback(port, channels, pin, base, stop, log, duration):
         return ok
 
     # Search timer ticks, with a 4 µs resolution on the 16 MHz AVR.
-    peak, safe = qualify(lambda ticks, full: trial(ticks * 4, full), 25, 1250)
+    peak, safe = qualify(lambda ticks, full: trial(ticks * 4, full), 25, 1250, control=True)
     if stop.is_set():
         return None
     return ControlResult(base.round_trip, tuple(checks), base.latencies,
