@@ -1338,3 +1338,18 @@ def test_filter_summary_names_the_fir_design(desk, qtbot):
     dialog.cutoff_fir.setText("2.5")
     dialog.save_button.click()
     assert "FIR Hamming lowpass · order 10 · 2.5 Hz" in desk.summary.text()
+
+
+@pytest.mark.parametrize("board", [0, 1])
+@pytest.mark.parametrize("num, den, expected", [
+    ("[0, 0, 0, 0.2]", "[1, -1.2, 0.4]", "Stable, M(1) = 1<"),
+    ("[0, 0.5]", "[1, -1.5]", "Unstable M(q): a pole lies outside the unit circle"),
+    ("[0, 0.4]", "[1, -0.5]", "M(1) = 0.8: the output settles away from the reference"),
+])
+def test_ddc_summary_checks_the_reference_model(desk, board, num, den, expected):
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(6).click()
+    desk.form.lineEdit_num_M.setText(num)
+    desk.form.lineEdit_den_M.setText(den)
+    desk.sync()
+    assert expected in desk.summary.text()
