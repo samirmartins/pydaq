@@ -23,6 +23,15 @@ CHANGES
 - Benchmarking reports separate limits for open loop (acquisition) and closed loop (control).
 - NI-DAQ outputs return to 0 V after Send Data, Step Response and Get Model, with a warning if that fails.
 - Updated documentation, publications (JOSS 2023, SBAI 2025, CBA 2026), and automated GitHub Pages deployment on `main`.
+- The firmware reads any analog input up to A15 (at most 6 at once) and drives digital pins up to D53 on boards that have them, such as the Mega. It reports the board's inputs and pins, so the GUI offers every pin and blocks the ones the board lacks. Upload the firmware again to use inputs above A5 or pins above D13.
+- Workbench: end-of-session notice with the save folder, the timing quality and the Ziegler-Nichols gains; session summary names the filter design, the PRBS levels and checks the data-driven reference model M(q).
+- Plots: Reset view, crosshair and PNG export on every plot window; live plots follow the last 10 or 30 s and show the sample count, measured period and gaps. The frequency response shows every channel and the filter's |H(f)| in one window, in linear or dB.
+- Get Model: one results window with the model, the ERR table, a warning for incomplete recordings, Copy LaTeX and a Markdown report; PRBS preview; the session cannot start when training or validation would be too short; NI-DAQ sets the PRBS low and high levels.
+- PID: the control action u(t) is plotted with a saturation indicator, and changing Ki keeps the integral action.
+- LQR: the matrix editor shows the gain K and the closed-loop poles live; hardware channels must match the matrices; the reference can be edited again.
+- Data-Driven Control on NI-DAQ estimates rho offline from recorded files. Its saved files now use the Arduino names (`collection_time`, `collection_input`, `collection_output`, `control_time`, `reference`, `measurement`, `control_action`) instead of `tc`, `uc`, `yc`, `tt`, `rr`, `yt` and `ut`.
+- `pydaq.gui()` returns the identified model, the PID session and the data-driven result, as it already did for acquisition and LQR.
+- Error messages from the forms include the actual cause, and the firmware check names the detected protocol and board.
 
 v0.0.7 - v0.0.7.1
 -----------------
