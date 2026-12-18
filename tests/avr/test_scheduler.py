@@ -4,6 +4,7 @@ import ctypes
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -13,8 +14,10 @@ def firmware(tmp_path_factory):
     if not shutil.which("g++"):
         pytest.skip("native sketch tests require g++")
     root = Path(__file__).resolve().parents[2]
-    target = tmp_path_factory.mktemp("avr") / "board.so"
-    subprocess.run(["g++", "-shared", "-fPIC", "-x", "c++",
+    # Windows ctypes does not search the MinGW bin directory for runtime DLLs.
+    windows = sys.platform == "win32"
+    target = tmp_path_factory.mktemp("avr") / ("board.dll" if windows else "board.so")
+    subprocess.run(["g++", "-shared", "-static" if windows else "-fPIC", "-x", "c++",
                     "-I", str(root / "tests/avr"), str(root / "pydaq/arduino_code/arduino_code.ino"),
                     "-o", str(target)], check=True)
     return ctypes.CDLL(str(target))
