@@ -353,6 +353,12 @@ class BoardTime:
                       timeouts=p.timeouts, late=p.late_outputs, queue_full=p.overflow, pauses=p.pauses,
                       complete=self.complete, regular=self.regular, confirmed=self.confirmed, valid=self.valid,
                       output_events_us=self.events, host_overruns=self.overruns)
+        if hasattr(self, "host_events"):
+            record.update(mode="Arduino periodic", output_source="confirmed by firmware",
+                          host_clock="perf_counter seconds, independent of micros",
+                          host_fields=["received", "calculation_start", "calculation_end", "command", "ack"],
+                          host_events=self.host_events, commands_sent=p.commands_sent,
+                          commands_confirmed=len(self.events))
         if p.round_trips:
             record.update(commands_sent=p.commands_sent, commands_confirmed=len(self.events),
                           round_trip_us=dict(zip(("median", "p99", "max"),

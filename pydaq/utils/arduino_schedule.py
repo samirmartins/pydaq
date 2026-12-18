@@ -1,6 +1,7 @@
 """Optional S1 extension of the PYDAQ3 measurement protocol."""
 
 from binascii import crc_hqx
+import time
 import struct
 
 from .arduino_protocol import negotiate_timing
@@ -78,3 +79,85 @@ def generate(port, channels, data, seconds, buffer, stopped):
         previous = tick
         buffer.append_sample(elapsed / 1e6, {ch: 5. if x > 2.5 else 0. for ch, x in zip(channels, row)})
     confirm(port, session, total, expected=5)
+
+
+def enable(port, clock):
+    if supported(port):
+        clock.period = period_us(clock.requested)
+        clock.parser.schedule = clock
+        clock.active = False
+        clock.host_events = []
+        port.timeout = clock.requested + .25
+
+
+def suspend(port, clock):
+    if clock and getattr(clock, "active", False):
+        port.write(b"0\n")
+        clock.active = False
+
+
+def _outputs(pairs):
+    result = ""
+    for pair in pairs.split(","):
+        pin, duty = map(int, pair.split(":"))
+        if not 2 <= pin <= 13 or not 0 <= duty <= 255:
+            raise RuntimeError("Invalid Arduino control output")
+        result += f"{pin:X}{duty:02X}"
+    return result
+
+
+def receive(port, clock, command):
+    p = clock.parser
+    index = p.frames_received
+    pairs = command.decode().strip().partition("|")[2]
+    p.check_clock(time.monotonic())
+    if not clock.active:
+        if index:
+            port.reset_input_buffer()
+            reply = negotiate_timing(port, p.channels)
+            p.session = reply.session
+            p.event = p.event_time = None
+        clock.active = True
+        port.write(packet("D" if pairs else "C", p.session, index, f"{clock.period:08X}{p.mask:02X}"))
+    if pairs:
+        port.write(packet("A", p.session, index, _outputs(pairs)))
+        p.commands_sent += 1
+    raw = port.read(p.size)
+    received = time.perf_counter()
+    p.request = index
+    frames = p.feed(raw)
+    if not frames or frames[0].seq != index or (pairs and frames[0].applied != index):
+        clock.complete = clock.confirmed = False
+        p.timeouts += int(len(raw) < p.size)
+        suspend(port, clock)
+        raise RuntimeError("Missing or stale Arduino cycle. Check the control deadline.")
+    clock.host_events.append([received, time.perf_counter()])
+    return raw, frames
+
+
+def actuate(port, clock, message):
+    p = clock.parser
+    if not getattr(p, "schedule", None):
+        port.write(message.encode())
+        p.commands_sent += 1
+        return
+    index = p.last_seq
+    host = clock.host_events[-1]
+    host.append(time.perf_counter())
+    body = packet("A", p.session, index, _outputs(message.strip()[2:]))
+    clock.confirmed = False
+    try:
+        host.append(time.perf_counter())
+        port.write(body)
+        p.commands_sent += 1
+        stamp = confirm(port, p.session, index)
+        host.append(time.perf_counter())
+        delay = (stamp - p.tick) & 0xffffffff
+        if not p.last_offset <= delay < clock.period:
+            raise RuntimeError("Arduino control deadline missed")
+        clock.events.append((index, p.elapsed + delay))
+        clock.confirmed = True
+    except Exception:
+        clock.overruns += 1
+        suspend(port, clock)
+        raise

@@ -134,3 +134,47 @@ def test_generation_refill_and_rollover(firmware):
     np.testing.assert_allclose([t for t, _ in rows], np.arange(len(data)) * .01)
     assert [list(v.values()) for _, v in rows] == [[0, 5], [5, 0]] * 101
     assert firmware.pin(13) == firmware.pin(2) == 0
+
+
+def test_control_cycles_and_pause(firmware):
+    from pydaq.utils.arduino_protocol import negotiate_timing, poll
+    from pydaq.utils.arduino_schedule import enable, actuate, suspend
+    from pydaq.utils.streaming import BoardTime
+    port = Port(firmware)
+    parser = negotiate_timing(port, [1, 0])
+    clock = BoardTime(parser, ["A1", "A0"], .01)
+    enable(port, clock)
+    for i in range(3):
+        if i == 2:
+            suspend(port, clock)
+            port.write(b"", 30000)
+        elif i:
+            port.write(b"", 9888)
+        _, frames = poll(port, parser, b"P:3\n")
+        clock.extend(frames)
+        actuate(port, clock, "W:9:123,10:67\n")
+        assert firmware.pin(9) == 123 and firmware.pin(10) == 67
+    assert clock.events == [(0, 112), (1, 10112), (2, 40280)]
+    assert list(clock.ticks["A1"]) == [56, 10056, 40224]
+
+
+def test_staged_excitation(firmware):
+    from pydaq.utils.arduino_protocol import negotiate_timing, poll
+    from pydaq.utils.arduino_schedule import enable
+    from pydaq.utils.streaming import BoardTime
+
+    class TickPort(Port):
+        def read(self, n):
+            if not self.rx:
+                self.write(b"", 9944)
+            return super().read(n)
+
+    port = TickPort(firmware)
+    parser = negotiate_timing(port, [0])
+    clock = BoardTime(parser, ["A0"], .01)
+    enable(port, clock)
+    for i in range(3):
+        _, frames = poll(port, parser, f"P:1|9:{i}\n".encode())
+        assert firmware.pin(9) == i
+        clock.extend(frames)
+    assert clock.events == [(0, 0), (1, 10000), (2, 20000)]

@@ -332,6 +332,9 @@ def poll(ser, parser, command: bytes, frame_len=None):
     Whatever is left on the line belongs to an earlier answer and is discarded,
     so noise or a late frame never shifts the following readings.
     """
+    if getattr(parser, "schedule", None):
+        from .arduino_schedule import receive
+        return receive(ser, parser.schedule, command)
     ser.reset_input_buffer()
     if isinstance(parser, MeasurementParser):
         parser.check_clock(time.monotonic())
@@ -443,7 +446,7 @@ class MeasurementParser:
                 continue
             mask, seq, session, tick, event, flags, stamp, *fields = self.layout.unpack_from(buf, 2)
             del buf[:self.size]
-            if session != self.session or (self.request is not None and seq != self.request):
+            if session != self.session or (self.request is not None and seq != (self.request & 65535)):
                 self.rejected += 1
                 continue
             offsets = [0] + fields[:len(self.order)-1]
