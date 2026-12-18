@@ -33,9 +33,9 @@ struct Port {
   void write(uint8_t *p,int n){tx.append((char*)p,n);}
 } Serial;
 void loop();
-extern "C" int step(uint32_t dt,const char *cmd,char *out){
+extern "C" int step(uint32_t dt,const char *cmd,char *out,int length){
   tick+=dt;
-  Serial.rx+=cmd;
+  Serial.rx.append(cmd,length);
   loop();
   int n=Serial.tx.size();
   if(n>4096) std::abort();

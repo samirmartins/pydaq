@@ -450,6 +450,38 @@ static void drainADC() {
   if (b.error) stopAndZeroOutputs();
 }
 
+static void commitControl(uint32_t index) {
+  if (running && (int32_t)(micros()-nextTick) >= 0) return failSchedule(4);
+  if (mode == 'C') {
+    applyControl(index);
+    ack(0, index, eventTick);
+  } else {
+    pending = true;
+    if (!running) nextTick = micros();
+    running = true;
+  }
+}
+
+// Binary control reply: 0xfe, pin count, session, cycle, (pin,duty)*, CRC16.
+static void compactControl(const uint8_t *p, uint8_t len) {
+  uint16_t crc = 0xffff;
+  for (uint8_t i=0; i<len-2; i++) crc = _crc_xmodem_update(crc, p[i]);
+  uint32_t nonce, index;
+  memcpy(&nonce, p+2, 4);
+  memcpy(&index, p+6, 4);
+  if (p[len-2] != highByte(crc) || p[len-1] != lowByte(crc) || nonce != session ||
+      (mode == 'C' ? (!pending || index != seq-1) : (mode != 'D' || pending || index != seq)))
+    return failSchedule(3);
+  outputMask = 0;
+  for (uint8_t i=10; i<len-2; i+=2) {
+    uint8_t pin = p[i];
+    if (pin < 2 || pin > 13 || (outputMask & (1 << (pin-2)))) return failSchedule(3);
+    outputMask |= 1 << (pin-2);
+    duties[pin] = p[i+1];
+  }
+  commitControl(index);
+}
+
 static void scheduleCommand(const char *cmd) {
   uint8_t n = strlen(cmd);
   if (!timed || streaming || n < 22) return failSchedule(3);
@@ -526,15 +558,7 @@ static void scheduleCommand(const char *cmd) {
     outputMask |= 1 << (pin-2);
     duties[pin] = hexField(data+i+1, 2);
   }
-  if (running && (int32_t)(micros()-nextTick) >= 0) return failSchedule(4);
-  if (mode == 'C') {
-    applyControl(index);
-    ack(0, index, eventTick);
-  } else {
-    pending = true;
-    if (!running) nextTick = micros();
-    running = true;
-  }
+  commitControl(index);
 }
 
 static void serviceSchedule() {
@@ -683,6 +707,18 @@ static void pollSerialCommands() {
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
     linkStarted = micros();
+    if (!discard && (mode == 'C' || mode == 'D') &&
+        (uint8_t)(cmdLen ? cmdBuf[0] : c) == 0xfe) {
+      cmdBuf[cmdLen++] = c;
+      if (cmdLen == 2 && (!c || (uint8_t)c > 12)) {
+        cmdLen = 0;
+        failSchedule(3);
+      } else if (cmdLen >= 2 && cmdLen == 12 + 2 * cmdBuf[1]) {
+        compactControl((const uint8_t*)cmdBuf, cmdLen);
+        cmdLen = 0;
+      }
+      continue;
+    }
     if (c == '\r' || c == '\n') {
       discard = false;
       if (cmdLen > 0) {
