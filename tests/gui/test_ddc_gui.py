@@ -755,3 +755,25 @@ def test_output_pin_the_board_lacks_stops_before_driving_it(dialog, arduino):
     cfg = config(dialog, pwm_pin=44)
     assert "UNO has D2 to D19" in run_worker(cfg)[0]
     assert not any(c.startswith("P:") and "44:" in c for c in arduino.sent)
+
+
+@pytest.mark.parametrize("finished", [True, False])
+def test_arduino_tab_returns_the_result_of_the_session(tab, monkeypatch, finished):
+    result = {"ok": True, "rho": [0.5, 0.1], "data": {"reference": [1.0]}}
+    monkeypatch.setattr(ArduinoDialog, "exec", lambda self: setattr(self, "last_result", result if finished else None))
+    received = []
+    tab.signals.returned.connect(received.append)
+    tab.yes_simulate_radio.click()
+    tab.pushButton_start.clicked.emit()
+    assert received == ([{"rho": [0.5, 0.1], "data": {"reference": [1.0]}}] if finished else [])
+
+
+@pytest.mark.parametrize("finished", [True, False])
+def test_nidaq_tab_returns_the_result_of_the_session(ni_tab, monkeypatch, finished):
+    result = {"rho": [0.5], "data": {"reference": [1.0]}}
+    monkeypatch.setattr(NidaqDialog, "exec", lambda self: setattr(self, "result", result if finished else None))
+    received = []
+    ni_tab.signals.returned.connect(received.append)
+    ni_tab.yes_simulate_radio.click()
+    ni_tab.pushButton_start.click()
+    assert received == ([result] if finished else [])

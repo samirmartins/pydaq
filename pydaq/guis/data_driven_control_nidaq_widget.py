@@ -9,12 +9,13 @@ from .data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_W
 
 from .ddc_matrix_inputs import install_matrix_inputs
 
-from .gui_helpers import restore_device
+from .gui_helpers import GuiSignals, restore_device
 
 class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
+        self.signals = GuiSignals()
         # Match the Arduino DDC layout: the equation preview is not used here.
         if hasattr(self, 'frame_equation'):
             self.frame_equation.hide()
@@ -120,4 +121,6 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
                 self.spinBox_l.value(), simulate, self.lineEdit_numerator.text(), self.lineEdit_denominator.text(),
                 self.path_line_edit.text(), self.yes_save_radio.isChecked())
             w.exec()
+            if w.result:
+                self.signals.returned.emit(w.result)
         except Exception as exc: QMessageBox.critical(self,'Data-Driven Control NI-DAQ',str(exc))

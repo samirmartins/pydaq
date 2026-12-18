@@ -133,9 +133,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self._already_closed = True
         self._join_threads()  # the board is released only after the loop stops using it
 
+        time_var, data = self.buffer.to_lists()
+        if self.pid is not None:  # what the tab returns, as LQRControl does
+            self.pid.time_var, self.pid.data = time_var, data
         if getattr(self, "save", False) and self.buffer.count > 0: #save if wanted and if there is data
             print("\n[PYDAQ] Saving data ...")
-            time_var, data = self.buffer.to_lists()
             self._save_data(time_var, "time.dat") # Saving time_var and data
             if getattr(self.pid, "timing", None):
                 self.pid.timing.save(self.path)
