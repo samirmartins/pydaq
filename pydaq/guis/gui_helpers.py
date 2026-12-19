@@ -4,7 +4,7 @@ import numpy as np
 import serial.tools.list_ports
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QMenu, QScrollArea, QToolBar, QVBoxLayout, QWidget, QWidgetAction
+from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFileDialog, QLineEdit, QMenu, QScrollArea, QToolBar, QVBoxLayout, QWidget, QWidgetAction
 from scipy import signal
 
 from .error_window_gui import Error_window
@@ -783,6 +783,52 @@ def set_pid_parameter_fields_enabled(widget, kp_enabled, ki_enabled, kd_enabled)
         widget.doubleSpinBox_ki.setValue(0)
     if kd_enabled == False:
         widget.doubleSpinBox_kd.setValue(0)
+
+
+def bind_ddc_simulation_defaults(form):
+    """Give the simulated RC and its reference separate defaults from hardware."""
+    from pydaq.data_driven_control import create_default_ncbt_basis
+
+    groups = (
+        ((form.doubleSpinBox_period,), (0.01,)),
+        ((form.doubleSpinBox_setpoint,), (2.5,)),
+        ((form.lineEdit_numerator, form.lineEdit_denominator), ("[0, 0.2]", "[1, -0.8]")),
+        ((form.lineEdit_num_M, form.lineEdit_den_M), ("[0, 0.25]", "[1, -0.75]")),
+        ((form.plainTextEdit_beta,), (repr(create_default_ncbt_basis(order=2)),)),
+    )
+
+    def read(fields):
+        return tuple(field.value() if isinstance(field, QDoubleSpinBox) else field.text() for field in fields)
+
+    hardware_defaults = [read(fields) for fields, _ in groups]
+    drafts = {False: dict(enumerate(hardware_defaults)), True: {}}
+
+    def switch(simulate):
+        for index, (fields, example) in enumerate(groups):
+            try:
+                current = read(fields)
+            except ValueError:
+                continue  # Keep an unfinished coefficient edit in the form.
+            drafts[not simulate][index] = current
+            first = example if current == hardware_defaults[index] else current
+            for field, value in zip(fields, drafts[simulate].get(index, first)):
+                if isinstance(field, QDoubleSpinBox):
+                    field.setValue(value)
+                else:
+                    field.setText(value)
+
+    form.yes_simulate_radio.toggled.connect(switch)
+
+
+def configure_ddc_simulation_cycle(dialog):
+    """Set a complete PRBS period and a short closed-loop demonstration."""
+    bits, bit_samples = 5, 14
+    dialog.spin_prbs_bits.setValue(bits)
+    dialog.spin_prbs_seed.setValue(1)  # End the PRBS with zeros to let the simulated RC discharge.
+    dialog.spin_var_tb.setValue(bit_samples)
+    samples = (2**bits - 1) * bit_samples
+    dialog.spin_collection_time.setValue((samples - 1) * dialog.spin_ts.value())
+    dialog.spin_control_time.setValue(2)
 
 
 def set_ddc_sample_period(field, period):
