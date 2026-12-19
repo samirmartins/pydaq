@@ -154,7 +154,14 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
                 )
                 return
 
-        success = g.get_data_arduino(filter_coefs=filter_coefs)
+        try:
+            success = g.get_data_arduino(filter_coefs=filter_coefs)
+        except ValueError as exc:
+            show_error(with_details("Acquisition failed.", exc))
+            return
+        if g.acquisition_error is not None:
+            show_error(with_details("Acquisition failed.", g.acquisition_error))
+            return
 
         # 3. Handle the results
         if success:

@@ -199,6 +199,9 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
 
             l.lqr_control_arduino()
 
+            if getattr(l, "acquisition_error", None) is not None:
+                show_error(with_details("LQR control failed.", l.acquisition_error))
+                return
             self.signals.returned.emit(l)
 
         except Exception as e:

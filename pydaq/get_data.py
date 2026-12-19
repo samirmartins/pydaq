@@ -54,6 +54,7 @@ class GetData(Base):
         self.ts = ts
         self.session_duration = session_duration
         self.save = save
+        self.acquisition_error = None
         self.plot_mode = plot_mode
         self._default_channels = channels is None
         if channels is None:
@@ -367,6 +368,7 @@ class GetData(Base):
 
     def _run_acquisition(self, worker_method, realtime_title, end_title, filter_coefs=None):
         """Shared orchestrator for NI-DAQ and Arduino acquisition sessions."""
+        self.acquisition_error = None
         self.data = {ch: [] for ch in self.channels}
         self.time_var = {ch: [] for ch in self.channels}
         self.data_filtered = {ch: [] for ch in self.channels}
@@ -438,6 +440,7 @@ class GetData(Base):
         finally:
             self._session = None
             self.acquisition_running = False
+        self.acquisition_error = session.worker_error
 
         self.time_var, self.data = buffer.to_dict_lists()
         if self.timing:
@@ -476,7 +479,9 @@ class GetData(Base):
                     self._save_data({"coeffs": np.array(self.coeffs).tolist()}, "filter_coeffs.dat")
             print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
-        if self.plot_mode == "realtime" and not self.plot_closed_by_user:
+        if self.plot_mode == "realtime" and self.acquisition_error and not buffer.count:
+            self._close_plot_window()
+        elif self.plot_mode == "realtime" and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remaining open. Close window manually to exit.")
             self._show_final_plot()
 

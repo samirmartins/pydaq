@@ -380,6 +380,7 @@ class LQRControl(Base):
         finally:
             self._session = None
             self.acquisition_running = False
+        self.acquisition_error = session.worker_error
 
         self.time_var, d_lists = buffer.to_lists()
         self.state_h = {ch: d_lists[f"x:{ch}"] for ch in self.channels}
@@ -420,7 +421,9 @@ class LQRControl(Base):
             )
             self._show_final_plot()
 
-        if self.plot_mode == "realtime" and self.fig is not None and not self.plot_closed_by_user:
+        if self.plot_mode == "realtime" and self.acquisition_error and not buffer.count:
+            self._close_plot_window()
+        elif self.plot_mode == "realtime" and self.fig is not None and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
             self._show_final_plot()
 
