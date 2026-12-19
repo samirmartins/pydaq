@@ -553,6 +553,8 @@ def test_failed_cycle_shows_the_error(dialog, qtbot, errors, arduino, monkeypatc
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
     assert finish(dialog, qtbot)["ok"] is False
     assert "did not return" in errors[0] and dialog.button_start.isEnabled()
+    assert "did not return" in dialog.label_status.text()
+    assert dialog.tabs.currentWidget() is dialog.tab_prbs
 
 
 def test_worker_and_thread_cleared_only_after_thread_finished(dialog, qtbot):
@@ -727,8 +729,9 @@ def test_ni_estimation_failure_is_reported(ni_dialog, qtbot, errors, monkeypatch
     assert any(error in message for message in errors)
     assert window.label_state.text() == "FAILED"
     assert result["state"] == "FAILED" and error in result["error"]
-    assert "Failed" in window.label_status.text()
+    assert error in window.label_status.text()
     assert window.label_design_status.text() == "Failed"
+    assert window.tabs.currentWidget() is window.tab_prbs
 
 
 def nidaq_config(window, **changes):
@@ -1091,11 +1094,12 @@ def test_reference_model_columns_fit_long_coefficients(qtbot):
 def test_controller_result_has_room_for_rho(qtbot, dialog_type):
     window = dialog_type()
     qtbot.addWidget(window)
+    window.tabs.setCurrentWidget(window.tab_control)
     window.show()
     qtbot.waitUntil(lambda: window.edit_rho.height() >= 48)
 
 
-def test_rho_vector_wraps_in_the_arduino_estimation_tab(qtbot):
+def test_rho_vector_wraps_in_the_arduino_control_tab(qtbot):
     from PySide6.QtWidgets import QPlainTextEdit
     from pydaq.pydaq_global import PYDAQ_Global_GUI
 
@@ -1103,7 +1107,7 @@ def test_rho_vector_wraps_in_the_arduino_estimation_tab(qtbot):
     qtbot.addWidget(main)
     window = ArduinoDialog(main)
     qtbot.addWidget(window)
-    window.tabs.setCurrentWidget(window.tab_ncbt)
+    window.tabs.setCurrentWidget(window.tab_control)
     rho = np.array([1.5410680228, -1.3459185441, .1003240906, -.0094011484, .0034505935, -.0071081708])
     window._designed((rho, 1531, .1))
     window.show()

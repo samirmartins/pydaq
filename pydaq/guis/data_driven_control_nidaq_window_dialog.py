@@ -5,6 +5,7 @@ from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QSpinBox, QDoubleSpinBox, QAbstractSpinBox
 from scipy import signal as ss
 from .realtime_plot import RealtimePlotWidget
+from .presentation import prepare_cycle, show_cycle_configuration, show_cycle_stage
 from pydaq.utils.base import NIDAQ_AVAILABLE,get_default_desktop_path,is_nidaq_available,nidaqmx,TerminalConfiguration
 from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.signals import Signal as PydaqSignal
@@ -277,6 +278,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   if ai:self.combo_ai.setCurrentText(str(ai))
   if ao:self.combo_ao.setCurrentText(str(ao))
   self.edit_path.setText(path or (get_default_desktop_path() if save else ''));self.check_save.setChecked(save);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
+  show_cycle_configuration(self, simulate)
  def cfg(self):
   c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=sample_count(self.spin_collection_time.value(), self.spin_ts.value()),vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta']);return c
  def _setpoint_changed(self,value):
@@ -292,31 +294,24 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
     check_ni_inputs([c["ai"]], c["terminal"])
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
   self.result = None
-  self.edit_rho.clear()
-  self.label_samples_used.setText('0')
-  self.label_estimation_time.setText('0.0000 s')
-  self.label_design_status.setText('Not estimated')
+  prepare_cycle(self, c['simulate'])
   self.label_status.setText('Collecting PRBS data...')
-  self.cycle_summary.setText(self.file_groups)
   self.worker=Worker(c);self.prbs_buffer=self.worker.prbs_buffer;self.control_buffer=self.worker.control_buffer;self._dirty=True
   self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self._finished);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()
  @Slot(str)
- def worker_error(self,e):QMessageBox.critical(self,'NI-DAQ',e)
+ def worker_error(self,e):
+  self.label_status.setText(e)
+  QMessageBox.critical(self,'NI-DAQ',e)
  @Slot(object)
  def show_rho(self, estimate):
   rho, samples, elapsed = estimate
-  self.edit_rho.setPlainText(np.array2string(rho, precision=10))
+  self.edit_rho.setPlainText(np.array2string(rho, precision=10, max_line_width=10000))
   self.label_samples_used.setText(str(samples))
   self.label_estimation_time.setText(f'{elapsed:.5f} s')
   self.label_design_status.setText('Valid')
  @Slot(str)
  def state(self, state):
-  self.label_state.setText(state)
-  stages = {'COLLECTING': self.tab_prbs, 'DESIGNING': self.tab_ncbt, 'CONTROLLING': self.tab_control}
-  if state in stages:
-   self.tabs.setCurrentWidget(stages[state])
-  if state == 'DESIGNING':
-   self.label_design_status.setText('Estimating')
+  show_cycle_stage(self, state)
  def sample(self,v):self._dirty=True
  def control(self,v):k,n,t,r,y,u,o=v;self._dirty=True;self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_overruns.setText(str(o))
  def stop(self):
@@ -327,9 +322,9 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   from .presentation import finish_cycle
   finish_cycle(self, r, "collection_time", "control_time")
   state = self.label_state.text()
-  if state in ('FAILED', 'STOPPED') and self.label_design_status.text() == 'Estimating':
-   self.label_design_status.setText(state.title())
-  if self.cfg0.get('simulate'):
+  if r.get('error'):
+   self.label_status.setText(r['error'])
+  elif self.cfg0.get('simulate'):
    self.label_status.setText(f'Simulation • {state.title()}')
   elif state in ('FAILED', 'STOPPED'):
    self.label_status.setText(f'NI-DAQ • {state.title()}')

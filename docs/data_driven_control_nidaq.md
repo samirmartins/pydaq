@@ -22,7 +22,7 @@ import pydaq
 pydaq.gui()
 ```
 
-Select **Data-Driven Control** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device. The form groups the settings under **Operating mode**, **Reference and timing**, **Controller structure** and **Recording**. The footer button reads **Open hardware** or **Open simulation**.
+Select **Data-Driven Control** in the left rail, choose **NI-DAQ** and select the device. **Session** contains the operating mode, setpoint, sample period, channels and terminal configuration. Expand **Controller design** to edit the reference model and controller basis. Set the destination in **Recording** and open the cycle for the selected mode.
 
 ![Data-Driven Control NI-DAQ — interface preview](img/data_driven_control_nidaq_gui.png)
 
@@ -63,11 +63,9 @@ This mode is useful for testing the control strategy before applying it to a phy
 
 ## Data-Driven Control
 
-The footer button opens the cycle window. **Start complete cycle** runs three phases in order, each on its own tab:
+The cycle window shows the selected device, channels, terminal configuration, sample period and recording destination or **Save data off**. To change them, return to the main window.
 
-- **01 PRBS collection**;
-- **02 NCbT estimation**;
-- **03 Closed-loop control**.
+**Start complete cycle** collects PRBS data, estimates the controller and starts closed-loop control. The two tabs are **01 PRBS collection** and **02 Closed-loop control**.
 
 **Stop** ends the cycle and **Close** returns to the main window. A stopped cycle keeps its partial data, and the main window reports **Session cancelled** with the samples of each phase.
 
@@ -77,39 +75,35 @@ The footer button opens the cycle window. **Start complete cycle** runs three ph
 
 This phase configures and monitors the open-loop data collection.
 
-The PRBS signal applied to the simulated or physical plant is configured here, together with the experiment duration and the minimum and maximum voltage limits. The PRBS parameters are the same as in **System Identification**.
+Configure the PRBS duration and its two voltage levels here. The separate **Control limits** on this tab bound the output during both PRBS collection and closed-loop control.
 
 During the experiment, the graph on the right displays the applied excitation signal and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
 
-![Data-Driven Control PRBS — interface preview](img/data_driven_control_PRBS.png)
+![NI-DAQ simulation showing PRBS collection and control limits](img/data_driven_control_PRBS.png)
 
 <span id="ncbt"></span>
 
 ### NCbT estimation
 
-This phase shows the estimation settings chosen in the main window.
+PYDAQ estimates the controller from the collected open-loop input and output data. The cycle stays on the PRBS tab during estimation and shows any estimation error in the status line.
 
-It lists the controller basis, reference model, instrument length, and other NCbT settings. The user can also configure the minimum and maximum control limits to ensure that the signal applied to the board and the connected plant remains within a safe operating range. The session summary checks the reference model M(q): it warns when a pole lies outside the unit circle, or when the DC gain M(1) differs from 1 by more than 5%, since the output would then settle away from the reference.
-
-After the PRBS collection is complete, PYDAQ uses the collected open-loop input and output data to estimate the controller parameters. The resulting \(\rho\) vector is listed here.
-
-![Data-Driven Control NCbT NI-DAQ — interface preview](img/data_driven_control_NCbT_nidaq.png)
+The main-window summary checks the reference model M(q). It flags a pole outside the unit circle or a DC gain M(1) more than 5% away from unity.
 
 <span id="real-time-control"></span>
 
 ### Closed-loop control
 
-After estimation, PYDAQ builds the controller and starts the closed loop.
+When estimation succeeds, PYDAQ opens **02 Closed-loop control**. **Estimated controller** shows \(\rho\), the number of samples used, the estimation time and the design status. Expand **Controller settings** to inspect the reference model, basis and instrument length used by the cycle.
 
 The setpoint can be changed while the experiment is running. The graph in the upper-right area compares the controlled-system output with the selected setpoint. The graph in the lower-right area displays the control action applied.
 
-![Data-Driven Control real-time — interface preview](img/data_driven_control_real-time.png)
+![NI-DAQ simulation showing closed-loop tracking and the estimated controller](img/data_driven_control_real-time.png)
 
 <span id="example-gif"></span>
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-Driven Control with NI-DAQ — illustrative walkthrough"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data-Driven Control with NI-DAQ — illustrative walkthrough. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-Driven Control with NI-DAQ — illustrative walkthrough"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>NI-DAQ walkthrough with the earlier three-tab layout. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
 
 ## Data-Driven Control with NI-DAQ (GUI via code)
 

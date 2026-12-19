@@ -175,13 +175,83 @@ def editor_layout(dialog, title, actions, context, width=990, height=650):
     dialog.resize(width, height)
 
 
+def _cycle_sidebar(page, *groups):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
+
+    layout = page.layout()
+    old_sidebar = layout.takeAt(0).layout()
+    panel = QWidget()
+    fields = QVBoxLayout(panel)
+    fields.setContentsMargins(0, 0, 4, 0)
+    for group in groups:
+        fields.addWidget(group)
+    fields.addStretch()
+    old_sidebar.deleteLater()
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.NoFrame)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    scroll.setFixedWidth(306)
+    scroll.setWidget(panel)
+    layout.insertWidget(0, scroll)
+
+
+def show_cycle_configuration(dialog, simulate):
+    """Display the session and controller values passed to the cycle."""
+    if simulate:
+        target = "Simulation"
+    else:
+        if hasattr(dialog, "combo_terminal"):
+            device = dialog.combo_device.currentText()
+            output = dialog.combo_ao.currentText()
+            terminal = f"   /   Terminal: {dialog.combo_terminal.currentText()}"
+        else:
+            device = dialog.combo_serial.currentText()
+            output = dialog.combo_pwm.currentText()
+            terminal = ""
+        target = (f"{device or 'No device selected'}   /   "
+                  f"Input: {dialog.combo_ai.currentText() or '—'}   /   Output: {output or '—'}{terminal}")
+    dialog.cycle_target.setText(target)
+    dialog.cycle_target.setHidden(simulate)
+    dialog.cycle_settings.setPlainText(
+        f"Instrument length: {dialog.spin_l.value()}\n\n"
+        f"M(z) numerator: {dialog.edit_num_M.text()}\n"
+        f"M(z) denominator: {dialog.edit_den_M.text()}\n\n"
+        f"Controller basis β\n{dialog.edit_beta.toPlainText()}"
+    )
+
+
+def prepare_cycle(dialog, simulate):
+    show_cycle_configuration(dialog, simulate)
+    dialog.edit_rho.clear()
+    dialog.label_samples_used.setText("0")
+    dialog.label_estimation_time.setText("0.00000 s")
+    dialog.label_design_status.setText("Not estimated")
+    dialog.cycle_summary.setText("Starting cycle…")
+
+
+def show_cycle_stage(dialog, state):
+    dialog.label_state.setText(state)
+    if state in ("COLLECTING", "DESIGNING"):
+        dialog.tabs.setCurrentWidget(dialog.tab_prbs)
+    elif state == "CONTROLLING":
+        dialog.tabs.setCurrentWidget(dialog.tab_control)
+    if state == "DESIGNING":
+        dialog.label_status.setText("Estimating controller…")
+        dialog.label_design_status.setText("Estimating")
+    elif state in ("ERROR", "FAILED", "STOPPED") and dialog.label_design_status.text() == "Estimating":
+        dialog.label_design_status.setText("Stopped" if state == "STOPPED" else "Failed")
+
+
 def style_cycle(dialog, board):
     """Keep cycle navigation and status visible as the worker switches tabs."""
-    from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy
 
     style_dialog(dialog)
     dialog.setMinimumSize(760, 490)
-    dialog.resize(1160, 700)
+    dialog.resize(1160, 740)
     header = QFrame(objectName="cycleHeader")
     header.setStyleSheet("#cycleHeader {background:#16325F;} #cycleHeader QLabel {color:white;}")
     heading = QHBoxLayout(header)
@@ -192,6 +262,10 @@ def style_cycle(dialog, board):
     heading.addWidget(dialog.cycle_heading, 1)
     heading.addWidget(dialog.cycle_period)
     dialog.layout().insertWidget(0, header)
+    dialog.cycle_target = QLabel(wordWrap=True, textFormat=Qt.PlainText)
+    dialog.layout().insertWidget(1, dialog.cycle_target)
+    dialog.label_status.setTextFormat(Qt.PlainText)
+    dialog.label_status.setWordWrap(True)
 
     period_field = dialog.spin_ts
     dialog.group_prbs.layout().labelForField(period_field).hide()
@@ -206,11 +280,59 @@ def style_cycle(dialog, board):
     dialog.cycle_summary = QLabel()
     dialog.cycle_summary.setStyleSheet("background:#C7D7E2; padding:6px;")
     dialog.layout().insertWidget(dialog.layout().count() - 1, dialog.cycle_summary)
-    dialog.file_groups = "PRBS collection and closed-loop data are saved separately."
-    dialog.cycle_summary.setText(dialog.file_groups)
+    dialog.cycle_summary.setText("Ready to start")
     dialog.windowTitleChanged.connect(dialog.cycle_heading.setText)
-    for page, title in ((dialog.tab_prbs, "01   PRBS collection"), (dialog.tab_ncbt, "02   NCbT estimation"),
-                        (dialog.tab_control, "03   Closed-loop control")):
+
+    limits_note = QLabel("Applies to PRBS excitation and closed-loop output.", wordWrap=True)
+    dialog.group_limits.layout().addRow(limits_note)
+    result_fields = dialog.group_result.layout()
+    rho_row = result_fields.takeRow(dialog.edit_rho)
+    rho_label = rho_row.labelItem.widget()
+    rho_label.setText("Coefficients ρ")
+    rho_label.setBuddy(dialog.edit_rho)
+    result_fields.insertRow(0, rho_label)
+    result_fields.insertRow(1, dialog.edit_rho)
+    dialog.edit_rho.setFixedHeight(86)
+    stats = QGridLayout()
+    for column, value in enumerate((dialog.label_samples_used, dialog.label_estimation_time, dialog.label_design_status)):
+        field = result_fields.takeRow(value)
+        label = field.labelItem.widget()
+        if value is dialog.label_estimation_time:
+            label.setText("Estimation time")
+        stats.addWidget(label, 0, column)
+        stats.addWidget(value, 1, column)
+    result_fields.addRow(stats)
+    dialog.cycle_settings_button = QPushButton("Controller settings", checkable=True)
+    dialog.cycle_settings = QPlainTextEdit(readOnly=True)
+    dialog.cycle_settings.setAccessibleName("Controller settings used in this cycle")
+    dialog.cycle_settings.setFixedHeight(136)
+    dialog.cycle_settings.hide()
+    dialog.cycle_settings_button.toggled.connect(dialog.cycle_settings.setVisible)
+    _cycle_sidebar(dialog.tab_prbs, dialog.group_prbs, dialog.group_limits, dialog.group_collection)
+    _cycle_sidebar(dialog.tab_control, dialog.group_control, dialog.group_result, dialog.cycle_settings_button,
+                   dialog.cycle_settings, dialog.group_control_ind)
+    dialog.tabs.removeTab(dialog.tabs.indexOf(dialog.tab_ncbt))
+    dialog.tab_ncbt.hide()
+    dialog.group_ncbt.hide()
+    dialog.group_arduino.hide()
+
+    dialog.cycle_recording = QLabel(wordWrap=True, textFormat=Qt.PlainText)
+    dialog.cycle_recording.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+    footer = dialog.layout().itemAt(dialog.layout().count() - 1).layout()
+    footer.insertWidget(0, dialog.cycle_recording, 1)
+    for widget in (dialog.check_save, dialog.edit_path, dialog.button_browse):
+        widget.hide()
+
+    def update_recording():
+        path = dialog.edit_path.text().strip()
+        text = f"Save to   {path}" if path else "Save folder not set"
+        dialog.cycle_recording.setText(text if dialog.check_save.isChecked() else "Save data off")
+
+    dialog.check_save.toggled.connect(update_recording)
+    dialog.edit_path.textChanged.connect(update_recording)
+    update_recording()
+    show_cycle_configuration(dialog, False)
+    for page, title in ((dialog.tab_prbs, "01   PRBS collection"), (dialog.tab_control, "02   Closed-loop control")):
         dialog.tabs.setTabText(dialog.tabs.indexOf(page), title)
     dialog.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 8px 14px; font-weight:bold; }")
     dialog.button_start.setStyleSheet("QPushButton:enabled { background: #005E5D; color: white; padding: 7px; }")
@@ -291,6 +413,8 @@ def finish_cycle(dialog, result, collection_key, control_key):
         else:
             destination = "Saved"
     dialog.cycle_summary.setText(f"Collection {count} samples   /   Control {controlled} samples   /   {destination}")
+    if dialog.label_state.text() in ("ERROR", "FAILED"):
+        return  # Keep the diagnostic already shown by the worker.
     if result.get("clocks"):
         timing = result["clocks"]
         modes = [f"{phase} {'periodic' if hasattr(c, 'host_events') else 'polled'}" for phase, c in timing.items()]

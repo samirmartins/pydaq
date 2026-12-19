@@ -586,11 +586,16 @@ def test_cycle_navigation_identifies_board_and_current_stage(qtbot, desk):
         dialog = cls()
         qtbot.addWidget(dialog)
         assert board in dialog.cycle_heading.text()
+        assert dialog.tabs.count() == 2
+        assert dialog.tab_prbs.isAncestorOf(dialog.group_limits)
+        assert dialog.tab_control.isAncestorOf(dialog.group_result)
         change = getattr(dialog, "_state", None) or dialog.state
-        for index, state in enumerate(["COLLECTING", "DESIGNING", "CONTROLLING"]):
+        for index, state in [(0, "COLLECTING"), (0, "DESIGNING"), (1, "CONTROLLING")]:
             change(state)
             assert dialog.tabs.currentIndex() == index
             assert dialog.tabs.tabText(index).startswith(f"0{index + 1}")
+            if state == "DESIGNING":
+                assert "Estimating controller" in dialog.label_status.text()
 
 
 def test_firmware_progress_keeps_target_and_current_phase(desk, qtbot, monkeypatch):
@@ -778,6 +783,8 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
         folder = tmp_path / cls.__name__
         dialog.edit_path.setText(str(folder))
         dialog.check_save.setChecked(False)
+        assert all(widget.isHidden() for widget in (dialog.check_save, dialog.edit_path, dialog.button_browse))
+        assert dialog.cycle_recording.text() == "Save data off"
         result = {"data": {"collection_time": [0, 1, 2], "collection_input": [1, 3, 1],
                            "collection_output": [0, 1, 2], "control_time": [0.01],
                            "reference": [2.5], "measurement": [2], "control_action": [3]}}
@@ -787,6 +794,7 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
         assert "Memory only" in dialog.cycle_summary.text()
         assert not folder.exists()
         dialog.check_save.setChecked(True)
+        assert str(folder) in dialog.cycle_recording.text()
         finish(result)
         assert "Saved" in dialog.cycle_summary.text()
         np.testing.assert_array_equal(np.loadtxt(folder / "prbs.dat"), [[0, 1, 0], [1, 3, 1], [2, 1, 2]])
@@ -1251,6 +1259,20 @@ def test_ddc_session_opens_with_the_parameters_shown_in_the_workbench(desk, boar
     assert dialog.edit_num_M.values() == form.lineEdit_num_M.values()
     assert dialog.edit_den_M.values() == form.lineEdit_den_M.values()
     assert dialog.edit_path.text() == str(tmp_path) and dialog.check_save.isChecked()
+    assert dialog.group_arduino.isHidden() and dialog.group_ncbt.isHidden()
+    dialog.cycle_settings_button.click()
+    settings = dialog.cycle_settings.toPlainText()
+    assert dialog.cycle_settings.isReadOnly()
+    assert "Instrument length: 17" in settings
+    assert form.lineEdit_num_M.text() in settings
+    assert form.lineEdit_den_M.text() in settings
+    assert form.plainTextEdit_beta.toPlainText() in settings
+    if not simulation:
+        assert form.device_combo.currentText() in dialog.cycle_target.text()
+        assert form.ai_channel_combo.currentText() in dialog.cycle_target.text()
+        assert form.ao_channel_combo.currentText() in dialog.cycle_target.text()
+        if board:
+            assert form.terminal_config_combo.currentText() in dialog.cycle_target.text()
     if board:
         assert dialog.cfg0["simulate"] is simulation
         assert dialog.cfg0["device"] == form.device_combo.currentData()
