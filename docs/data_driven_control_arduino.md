@@ -227,7 +227,13 @@ Inspect the excitation data, tuned coefficients and tracking response. Confirm t
 
 **On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): the closed loop matched the reference model with a 97.3 % fit and at most 4.8 % overshoot.
 
-On Arduino, `collection_time.dat` and `control_time.dat` each start at their phase’s first ADC reading. The two origins are recorded separately in `timing.json`. With S1, `collection_write_time.dat` and `control_write_time.dat` record the confirmed PWM writes before the scans. The applied voltage is the equivalent of the quantized duty cycle.
+### Saved files
+
+- **PRBS collection** uses `prbs_measurement_time.dat`, `prbs_applied_voltage.dat` and `prbs_measurement.dat`. Use these files as `t`, `u` and `y` when estimating from saved data. `prbs_requested_voltage.dat` records the requested excitation.
+- **Closed-loop control** uses `measurement_time.dat`, `setpoint.dat`, `measurement.dat` and `control_action.dat`. `control_action_before_limits.dat` records the controller output before saturation. `control_pwm_count.dat` records the PWM command on a scale from 0 to 255.
+- **NCbT** saves the estimated coefficients in `controller_coefficients.dat` and the basis functions in `controller_basis.txt`.
+
+The time vectors each start at their phase’s first ADC reading. Their separate origins are recorded in `timing.json`. With S1, `prbs_write_time.dat` and `control_write_time.dat` record confirmed PWM writes. On hardware, the closed-loop control action represents the equivalent voltage of the quantized duty cycle.
 
 ## Next steps
 

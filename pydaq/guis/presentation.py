@@ -188,8 +188,7 @@ def style_cycle(dialog, board):
     dialog.cycle_summary = QLabel()
     dialog.cycle_summary.setStyleSheet("background:#C7D7E2; padding:6px;")
     dialog.layout().insertWidget(dialog.layout().count() - 1, dialog.cycle_summary)
-    dialog.file_groups = ("Collection: tc, uc, yc   /   Control: tt, rr, yt, ut" if board == "NI-DAQ"
-                          else "Collection: time, input, output   /   Control: time, reference, measurement, action")
+    dialog.file_groups = "PRBS collection and closed-loop data are saved separately."
     dialog.cycle_summary.setText(dialog.file_groups)
     dialog.windowTitleChanged.connect(dialog.cycle_heading.setText)
     for page, title in ((dialog.tab_prbs, "01   PRBS collection"), (dialog.tab_ncbt, "02   NCbT estimation"),
@@ -208,6 +207,28 @@ def feedback_mode(controller):
     if getattr(controller, "timing", None):
         return "Arduino periodic ADC" if hasattr(controller.timing, "host_events") else "Arduino host polling"
     return "Simulation"
+
+
+def save_ddc_signals(folder, result, basis):
+    """Write the same file names for both DDC dialogs, keeping their result keys."""
+    import numpy as np
+
+    names = {
+        "collection_time": "prbs_measurement_time",
+        "collection_write_time": "prbs_write_time",
+        "collection_input": "prbs_applied_voltage",
+        "collection_output": "prbs_measurement",
+        "requested_prbs": "prbs_requested_voltage",
+        "control_time": "measurement_time",
+        "reference": "setpoint",
+        "raw_control": "control_action_before_limits",
+        "pwm_level": "control_pwm_count",
+    }
+    for key, values in result.get("data", {}).items():
+        np.savetxt(folder / f"{names.get(key, key)}.dat", np.asarray(values), delimiter=",")
+    if result.get("rho") is not None:
+        np.savetxt(folder / "controller_coefficients.dat", np.asarray(result["rho"]), delimiter=",")
+    (folder / "controller_basis.txt").write_text(basis, encoding="utf-8")
 
 
 def finish_cycle(dialog, result, collection_key, control_key):
