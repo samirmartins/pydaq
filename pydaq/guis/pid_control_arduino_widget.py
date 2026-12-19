@@ -8,8 +8,7 @@ from .error_window_gui import Error_window
 
 from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
-from .realtime_plot import show_pid_equation_label
-from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, apply_pid_values, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
+from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, apply_pid_values, bind_pid_equation, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
 
 class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     def __init__(self, *args):
@@ -27,7 +26,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         self.on_simulate_change()
         self.on_type_combo_changed(0)
         self.comboBox_type.currentIndexChanged.connect(self.on_type_combo_changed)
-        self.pushButton_confirm.released.connect(self.show_pid_equation)
+        bind_pid_equation(self)
         self.pushButton_start.clicked.connect(self.show_graph_window)
         self.path_folder_browse.released.connect(self.locate_path)
         # Setting the starting values for some widgets
@@ -89,23 +88,6 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
 
     def enable_pid_parameters(self, kp_enabled, ki_enabled, kd_enabled):
         set_pid_parameter_fields_enabled(self, kp_enabled, ki_enabled, kd_enabled)
-
-# Method to create a image and show the pid equation
-    def show_pid_equation(self):
-# Condiction to read only the inputs enable and set 'None' on desable inputs
-        if self.doubleSpinBox_kp.isEnabled():
-            self.kp = self.doubleSpinBox_kp.value()
-        else:
-            self.kp = None
-        if self.doubleSpinBox_ki.isEnabled():
-            self.ki = self.doubleSpinBox_ki.value()
-        else:
-            self.ki = None
-        if self.doubleSpinBox_kd.isEnabled():
-            self.kd = self.doubleSpinBox_kd.value()
-        else:
-            self.kd = None
-        show_pid_equation_label(self.image_layout, self.kp, self.ki, self.kd)
 
 # Create the pid control window
     def show_graph_window(self):

@@ -26,7 +26,7 @@ Select **PID Control** in the left rail, choose **NI-DAQ** in the device family 
 
 - **Operating mode**: hardware or **Simulation**, plus the input and output channels and terminal configuration.
 - **Reference and timing**: sample period, setpoint, unit and an optional equation applied to the measurement.
-- **Controller gains**: controller type (P, PI, PD or PID) and the gains. **Preview PID equation** shows the resulting controller.
+- **Controller gains**: controller type (P, PI, PD or PID) and the gains. The equation updates as you change these settings.
 - **Recording**: save option and folder.
 
 The footer button reads **Start hardware** or **Start simulation**.

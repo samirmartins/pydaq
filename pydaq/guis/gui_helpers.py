@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QMenu, QScrollA
 from scipy import signal
 
 from .error_window_gui import Error_window
-from .realtime_plot import RealtimePlotWindow
+from .realtime_plot import RealtimePlotWindow, show_pid_equation_label
 
 # Arduino Uno pins with hardware PWM, the only ones that give a continuous control effort.
 # Pins of every supported board (Uno, Nano, Mega and Leonardo). The user picks the ones of their board.
@@ -783,6 +783,21 @@ def set_pid_parameter_fields_enabled(widget, kp_enabled, ki_enabled, kd_enabled)
         widget.doubleSpinBox_ki.setValue(0)
     if kd_enabled == False:
         widget.doubleSpinBox_kd.setValue(0)
+
+
+def bind_pid_equation(widget):
+    """Update the same equation label for changes to the controller type or gains."""
+    widget.pushButton_confirm.hide()
+    gains = (widget.doubleSpinBox_kp, widget.doubleSpinBox_ki, widget.doubleSpinBox_kd)
+
+    def update():
+        active = (gain.value() if gain.isEnabledTo(widget) else None for gain in gains)
+        show_pid_equation_label(widget.image_layout, *active)
+
+    widget.comboBox_type.currentIndexChanged.connect(update)
+    for gain in gains:
+        gain.valueChanged.connect(update)
+    update()
 
 
 def apply_pid_values(widget, value1, value2, value3, value4, value5):
