@@ -119,7 +119,9 @@ Observe the reference, measured output, tracking error and control action. Verif
 
 **On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): a PI designed by IMC tracked setpoint steps with 2–4 % overshoot, settled in 40–160 ms and held the error below 0.5 mV.
 
-Pauses remain visible in `time.dat`. With [S1](arduino_firmware.md#scheduled-output-and-feedback), `control_time.dat` contains confirmed pin update times including the final command. A missing frame stops the periodic loop. If the computer pauses and misses a control deadline, the board skips that cycle with a warning and the session goes on; the output can drop briefly while the loop restarts, and `timing.json` marks the recording as not valid. Older PYDAQ3 firmware polls from Python and can reuse the previous reading. Its final write has no following scan to confirm it.
+Pauses remain visible in `measurement_time.dat` (formerly `time.dat`). With [S1](arduino_firmware.md#scheduled-output-and-feedback), `control_write_time.dat` (formerly `control_time.dat`) contains confirmed pin update times including the final command. A missing frame stops the periodic loop. If the computer pauses and misses a control deadline, the board skips that cycle with a warning and the session goes on; the output can drop briefly while the loop restarts, and `timing.json` marks the recording as not valid. Older PYDAQ3 firmware polls from Python and can reuse the previous reading. Its final write has no following scan to confirm it.
+
+The signals are saved as `measurement.dat` (formerly `output.dat`), `tracking_error.dat` (formerly `error.dat`), `control_action.dat` (formerly `controls.dat`), and `setpoint.dat`.
 
 ## Next steps
 
