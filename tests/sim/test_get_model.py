@@ -149,7 +149,8 @@ def test_failed_acquisition_does_not_raise(model, arduino, nidaq, monkeypatch, l
         monkeypatch.setattr(get_model.FROLS, "fit", lambda *a, **k: 1 / 0)
     with pytest.warns(UserWarning):
         run(obj, board)
-    reason = {"unplugged": "not enough samples", "estimator": "division by zero"}.get(failure, "no data")
+    reason = {"unplugged": "not enough samples", "estimator": "division by zero",
+              "wrong firmware": "Firmware not detected", "busy port": "port busy"}[failure]
     assert obj.final_model is None and reason in obj.identification_error
     if failure in ("unplugged", "estimator"):  # what was collected is still saved
         assert len(load("output.dat")) == (5 if failure == "unplugged" else 200)
@@ -224,6 +225,20 @@ def test_prbs_limits_uart_bursts_and_keeps_commands_whole(model, arduino, monkey
     run(obj, "arduino")
     assert bursts and all(len(batch) <= 48 and batch.endswith(b"\n") for batch in bursts)
     assert obj.timing.valid
+
+
+def test_arduino_identification_preserves_the_worker_error(model, monkeypatch):
+    obj = model("arduino", ts=.003, plot_mode="realtime")
+
+    def reject(*args, **kwargs):
+        raise ValueError("Period rejected by the selected board.")
+
+    monkeypatch.setattr(obj, "_board_time", reject)
+    with pytest.warns(UserWarning, match="Period rejected"):
+        run(obj, "arduino")
+    assert obj.identification_error == "Period rejected by the selected board."
+    assert obj.acquired_model is None
+    assert not obj.fig.isVisible()
 
 
 @pytest.mark.parametrize("period", [.001, .0015, .002])

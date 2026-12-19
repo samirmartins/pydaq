@@ -994,8 +994,6 @@ class Workbench(C.QObject):
                 error = "Step time must be shorter than the session duration."
             elif hasattr(f, "step_range_min_in") and f.step_range_min_in.value() == f.step_range_max_in.value():
                 error = "Initial and final voltages are equal, so there is no step."
-        if self.op.key == "model" and not error:
-            error = identification_split_problem(f)
         signal = None
         if self.op.key == "send":
             signal, problem = read_signal_file(f.path_line_edit.text())
@@ -1016,6 +1014,8 @@ class Workbench(C.QObject):
         period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
         if period and period.value() <= 0:
             error = "Sample period must be greater than 0 s."
+        if self.op.key == "model" and not error:
+            error = identification_split_problem(f)
         if not error and hasattr(f, "adc_profile"):
             from pydaq.utils.arduino_blocks import ADC_PROFILES, conversion_floor
             profile = f.adc_profile.currentData()

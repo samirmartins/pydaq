@@ -208,6 +208,18 @@ def test_identification_failure_is_reported(make, errors, board):
     assert "not enough samples" in errors[0] and widget.received == []
 
 
+def test_arduino_identification_shows_a_rejected_period(make, errors, qtbot, monkeypatch):
+    def reject(model):
+        raise ValueError("[PYDAQ] ts is too short. Use at least 3 ms.")
+
+    monkeypatch.setattr(get_model.GetModel, "get_model_arduino", reject)
+    widget = make(GETMODEL, "arduino", ts=0.001)
+    with qtbot.capture_exceptions() as raised:
+        click(widget)
+    assert not raised and widget.received == []
+    assert "Use at least 3 ms" in errors[0]
+
+
 @pytest.mark.parametrize("board", GETMODEL)
 def test_signal_settings_dialog(make, monkeypatch, board):
     widget = make(GETMODEL, board)

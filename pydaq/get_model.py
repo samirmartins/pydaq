@@ -257,6 +257,7 @@ class GetModel(Base):
 
             if not self._verify_arduino_firmware():
                 self.ser.close()
+                self.identification_error = FIRMWARE_MISSING
                 warnings.warn(FIRMWARE_MISSING)
                 return
 
@@ -315,7 +316,8 @@ class GetModel(Base):
                     empty_reads += 1
                     if empty_reads >= 5:
                         parser.timeouts += 1
-                        warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
+                        self.identification_error = "Timeout waiting for binary data frames from Arduino."
+                        warnings.warn(f"[PYDAQ] {self.identification_error}")
                         break
                     continue
                 empty_reads = 0
@@ -330,7 +332,8 @@ class GetModel(Base):
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
             self._warn_stream_problems(parser)
         except serial.SerialException as e:
-            warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
+            self.identification_error = f"Serial communication failed on {self.com_port}: {e}"
+            warnings.warn(f"[PYDAQ] {self.identification_error}")
         finally:
             if self.timing:
                 self.timing.complete = buffer.count == self.cycles
@@ -514,6 +517,8 @@ class GetModel(Base):
             self._session = None
             self.acquisition_running = False
 
+        if is_arduino and session.worker_error is not None:
+            self.identification_error = str(session.worker_error) or type(session.worker_error).__name__
         self.time_var, d_lists = buffer.to_lists()
         self.inp_read = d_lists["inp"]
         self.out_read = d_lists["out"]
@@ -551,6 +556,7 @@ class GetModel(Base):
         sent_data_bytes = [str(int(np.clip((v / 5.0) * 255, 0, 255))) for v in signal_finale]
         
         self.title = f"PYDAQ - System Identification — Data Collection (Arduino)"
+        self.identification_error = None
         self._orchestrate_acquisition(self._acquisition_worker_arduino, (signal_finale, sent_data_bytes))
 
         self.acquired_model = None
@@ -558,10 +564,10 @@ class GetModel(Base):
         self.theta = None
         self.n_terms = None
 
-        self.identification_error = None
-
         if not self.timing or len(self.time_var) <= self.timing.first_pair:
-            self.identification_error = "no data was collected"
+            self.identification_error = self.identification_error or "no data was collected"
+            if self.plot_mode == "realtime" and not self.time_var:
+                self._close_plot_window()
             return
 
         sliced_input, stamps = self.timing.pairs(len(self.time_var))
@@ -592,6 +598,8 @@ class GetModel(Base):
             )
             self._show_final_plot()
 
+        if self.identification_error:
+            return
         if not self.timing.valid:
             self.identification_error = "Irregular Arduino sampling or unconfirmed excitation. Identification skipped."
             warnings.warn(self.identification_error)
