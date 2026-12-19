@@ -632,6 +632,44 @@ def test_clock_scale_changes_hardware_period_and_export_without_changing_trigger
     np.testing.assert_allclose(np.diff(np.loadtxt(tmp_path / "time.dat")), 988 * port.tick_us / 1e6)
 
 
+def test_one_millisecond_prbs_refills_the_compiled_firmware_queue(firmware, tmp_path, monkeypatch):
+    import numpy as np
+    from pydaq.get_model import GetModel
+
+    class PrbsPort(ContinuousPort):
+        period = None
+        link_ceiling = 1_000_000
+
+        def write(self, command, dt=0):
+            if command.startswith(b"S:"):
+                self.period = int(command[2:].split(b",", 1)[0])
+            elif command == b"0\n":
+                self.period = None
+            return super().write(command, dt)
+
+        def read(self, n):
+            if self.period and not self.rx:
+                self.write(b"", self.period - 56)
+            return super().read(n)
+
+    port = PrbsPort(firmware)
+    obj = GetModel(device="Arduino", ai_channels=["A0"], ao_channels=["D9"], ts=.001,
+                   session_duration=.5, var_tb=1, plot_mode="no")
+    obj.path = str(tmp_path)
+    monkeypatch.setattr(obj, "_open_serial", lambda: setattr(obj, "ser", port))
+    monkeypatch.setattr(obj, "_pace_chunks", lambda *args: None)
+    monkeypatch.setattr(obj, "_try_identify", lambda *args: None)
+
+    obj.get_model_arduino()
+
+    assert obj.timing.valid and obj.timing.parser.baud == 1_000_000
+    assert len(obj.timing.events) > 128  # the firmware had to refill its output queue
+    stamps = np.loadtxt(tmp_path / "time.dat")
+    assert len(stamps) == 500
+    np.testing.assert_allclose(np.diff(stamps), .001, atol=1e-9)
+    assert firmware.pin(9) == 0 and not port.is_open
+
+
 def test_late_binary_command_cannot_swallow_stop_after_watchdog(firmware):
     from pydaq.utils.arduino_schedule import packet, _action, confirm
     from pydaq.utils.arduino_protocol import negotiate_timing

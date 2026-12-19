@@ -118,8 +118,14 @@ def test_gui_channel_lists_take_precedence(model, arduino):
     assert "S:100000,1" in arduino.sent and any(m.startswith("Q:0,9:") for m in arduino.sent)
 
 
-def test_bad_frame_is_skipped(model, arduino):
-    obj = model("arduino")
+@pytest.mark.parametrize("ts", [.1, .001])
+def test_bad_frame_is_skipped(model, arduino, monkeypatch, ts):
+    obj = model("arduino", ts=ts, session_duration=2)
+    if ts == .001:
+        arduino.pydaq4 = True
+        arduino.tick_us = 1.0
+        monkeypatch.setattr(obj, "_verify_arduino_firmware", lambda: True)
+        monkeypatch.setattr("pydaq.utils.arduino_blocks.negotiate_link", lambda *_: 1_000_000)
     build = arduino._make_v2_frame
 
     def corrupt(mask):
@@ -132,7 +138,8 @@ def test_bad_frame_is_skipped(model, arduino):
     with pytest.warns(UserWarning, match="checksum"):
         run(obj, "arduino")
     assert obj.acquired_model is None and "skipped" in obj.identification_error
-    assert len(obj.time_var) == 200 and obj.time_var[-1] == pytest.approx(20)
+    assert len(obj.time_var) == obj.cycles - 1
+    assert obj.time_var[-1] == pytest.approx(obj.session_duration)
 
 
 @pytest.mark.parametrize("failure", ["wrong firmware", "busy port", "unplugged", "estimator"])
@@ -241,11 +248,36 @@ def test_arduino_identification_preserves_the_worker_error(model, monkeypatch):
     assert not obj.fig.isVisible()
 
 
-@pytest.mark.parametrize("period", [.001, .0015, .002])
-def test_reject_prbs_below_sustained_limit_before_opening_port(model, arduino, period):
+@pytest.mark.parametrize("period", [.00001, .000999])
+def test_reject_prbs_below_fast_candidate_limit_before_opening_port(model, arduino, period):
     with pytest.raises(ValueError, match="too short"):
         model("arduino", ts=period).get_model_arduino()
     assert not arduino.sent
+
+
+@pytest.mark.parametrize("baud,ts", [(1_000_000, .001), (2_000_000, .0015), (2_000_000, .002),
+                                   (500_000, .001), (500_000, .003), (None, .001)])
+def test_prbs_uses_confirmed_transport_limits(model, arduino, monkeypatch, load, baud, ts):
+    arduino.board = "LEONARDO,12,30" if baud is None else "MEGA2560,16,70"
+    arduino.pydaq4 = True
+    arduino.tick_us = 1.01
+    obj = model("arduino", ts=ts, var_tb=1, plot_mode="no", session_duration=3)
+    monkeypatch.setattr(obj, "_verify_arduino_firmware", lambda: True)
+    monkeypatch.setattr("pydaq.utils.arduino_blocks.negotiate_link", lambda *_: baud)
+    if baud == 500_000 and ts < .003:
+        with pytest.warns(UserWarning, match="using 500000 baud"):
+            run(obj, "arduino")
+        assert "use ts >= 0.003 s" in obj.identification_error
+        assert not any(cmd.startswith(("S:", "Q:")) for cmd in arduino.sent)
+        assert not arduino.is_open
+        return
+    run(obj, "arduino")
+    timing = obj.timing
+    assert timing.complete and timing.valid and timing.confirmed
+    assert f"S:{round(ts * 1e6 / timing.tick_us)},1" in arduino.sent
+    assert len(timing.events) > 100
+    stamps = load("time.dat")
+    assert np.median(np.diff(stamps)) == pytest.approx(timing.period * timing.tick_us * 1e-6)
 
 
 def test_ni_prbs_gap_blocks_identification(model, tmp_path, monkeypatch):

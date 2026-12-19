@@ -5,10 +5,11 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 from pydaq.utils.arduino_protocol import (
+    BAUD_RATE_V2,
     OutputSchedule,
     encode_start_stream,
     encode_stop,
-    stream_period_us,
+    min_stream_period_us,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_timing import NITiming
@@ -262,14 +263,21 @@ class GetModel(Base):
                 return
 
             fs = 1.0 / self.ts
-            period_us = stream_period_us(self.ts, 1, "prbs")
+            period_us = round(self.ts * 1e6)
             idx = int(self.channels[0].replace("A", ""))
             parser = self._board_time(self.channels[:1], period_us,
                 vref=self.ard_ai_max - self.ard_ai_min,
                 adc_max=(2**self.arduino_ai_bits) - 1,
             )
 
-            stream_period_us(self.ts, 1, "prbs", parser.board)
+            baud = getattr(parser, "baud", BAUD_RATE_V2)
+            minimum_us = min_stream_period_us(1, "prbs", parser.board, baud=baud)
+            if self.timing.period < round(minimum_us / self.timing.tick_us):
+                transport = "native USB CDC" if baud is None else f"{baud} baud"
+                raise ValueError(
+                    f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS using {transport}: "
+                    f"use ts >= {minimum_us * 1e-6:g} s (at most {1e6 / minimum_us:.2f} Hz)."
+                )
             frame_len = parser.size
             self.ser.reset_input_buffer()
             u_arr = np.asarray(signal_to_send, dtype=np.float64)
@@ -542,10 +550,16 @@ class GetModel(Base):
             self.ao_channels = self.output_channels
         elif self._default_ao_channels and self.ao_channels == ['ao0']:
             self.ao_channels = ['D9']
-        stream_period_us(self.ts, 1, "prbs")
+        if not np.isfinite(self.ts) or not 0 < self.ts < (2**30 - .5) / 1e6:
+            raise ValueError("[PYDAQ] Arduino PRBS sample period is outside the timer range.")
+        period_us = round(self.ts * 1e6)
+        shortest = min_stream_period_us(1, "prbs", board=None, baud=None)
+        if period_us < shortest:
+            raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS: "
+                             f"use ts >= {shortest * 1e-6:g} s.")
 
         self._check_path()
-        self.cycles = sample_count(self.session_duration, round(self.ts * 1e6) / 1e6)
+        self.cycles = sample_count(self.session_duration, period_us / 1e6)
 
         signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
         signal_finale = signal_generator.prbs_final(
