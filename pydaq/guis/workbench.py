@@ -349,7 +349,6 @@ def control_form(form, key, ni):
         form.doubleSpinBox_period.setAccessibleName("Sample period (s)")
         form.doubleSpinBox_setpoint.setAccessibleName("Setpoint")
         if key == "pid":
-            form.pushButton_confirm.setText("Preview PID equation")
             form.label_type.setText("Controller type")
             form.label_type.setBuddy(form.comboBox_type)
             for gain in ("kp", "ki", "kd"):
@@ -365,13 +364,20 @@ def control_form(form, key, ni):
         sections[12 if ni else 10] = "Controller gains" if key == "pid" else "Controller structure"
         sections[grid.getItemPosition(grid.indexOf(form.label_save))[0]] = "Recording"
 
-    # Insert section rows without changing control ownership or signal connections.
+    rows = []
+    for start, title in sorted(sections.items()):
+        if key == "pid" and title == "Recording":
+            form.layout().removeWidget(form.frame_equation)
+            form.frame_equation.setMinimumSize(0, 0)
+            rows.append((start, form.frame_equation))
+        rows.append((start, W.QLabel(title, objectName="section")))
+
     for index in reversed(range(grid.count())):
         r, col, height, width = grid.getItemPosition(index)
         item = grid.takeAt(index)
-        grid.addItem(item, r + sum(start <= r for start in sections), col, height, width, item.alignment())
-    for offset, (start, title) in enumerate(sorted(sections.items())):
-        grid.addWidget(W.QLabel(title, objectName="section"), start + offset, 0, 1, -1)
+        grid.addItem(item, r + sum(start <= r for start, _ in rows), col, height, width, item.alignment())
+    for offset, (start, widget) in enumerate(rows):
+        grid.addWidget(widget, start + offset, 0, 1, -1)
     if key == "lqr":
         # As in the experiments, the timing warning closes the form instead of splitting the plot choices.
         grid.addWidget(form.label_warning, grid.rowCount(), 0, 1, -1)
@@ -641,10 +647,6 @@ class Workbench(C.QObject):
         else:
             scroll.setWidget(control_form(form, op.key, form is getattr(self.window, op.forms[1])))
             form.show()
-        if op.key == "pid":
-            form.pushButton_confirm.clicked.connect(
-                lambda: C.QTimer.singleShot(0, scroll, lambda: scroll.ensureWidgetVisible(form.frame_equation))
-            )
         numeric_format(scroll)
         self.forms.addWidget(scroll)
         for control in [form.device_combo] + scroll.findChildren(W.QWidget):

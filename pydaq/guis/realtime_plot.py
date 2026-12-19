@@ -684,6 +684,11 @@ def show_pid_equation_label(
         return None
 
     html = "<i>u</i>(<i>t</i>) = " + " + ".join(parts)
+    item = layout.itemAt(0)
+    if item is not None and isinstance(item.widget(), QtWidgets.QLabel):
+        label = item.widget()
+        label.setText(html)
+        return label
     label = QtWidgets.QLabel(html)
     label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
     label.setWordWrap(True)

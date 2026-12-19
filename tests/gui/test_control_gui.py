@@ -72,7 +72,6 @@ def test_pid_session(pid, errors, load, board, simulate, tmp_path):
     widget.comboBox_type.setCurrentIndex(3)
     widget.doubleSpinBox_kp.setValue(0.4)
     widget.doubleSpinBox_ki.setValue(0.2)
-    widget.pushButton_confirm.released.emit()
     widget.pushButton_start.clicked.emit()
     dialog = widget.opened[0]
     assert not errors and (dialog.kp, dialog.ki, dialog.index) == (0.4, 0.2, 3)
@@ -136,7 +135,6 @@ def test_zero_proportional_gain_is_kept(pid):
     widget.comboBox_type.setCurrentIndex(1)
     widget.doubleSpinBox_kp.setValue(0)
     widget.doubleSpinBox_ki.setValue(0.5)
-    widget.pushButton_confirm.released.emit()
     widget.pushButton_start.clicked.emit()
     assert widget.opened[0].kp == 0
 
@@ -169,7 +167,6 @@ def test_pid_form_follows_the_options(qtbot, tmp_path, board):
         widget.comboBox_type.setCurrentIndex(index)
         boxes = (widget.doubleSpinBox_kp, widget.doubleSpinBox_ki, widget.doubleSpinBox_kd)
         assert tuple(b.isEnabled() for b in boxes) == expected
-        widget.pushButton_confirm.released.emit()
     assert widget.image_layout.count() == 1  # the equation is replaced, not stacked
     for index, custom_unit in ((0, False), (1, False), (2, True)):
         widget.comboBox_setpoint.setCurrentIndex(index)

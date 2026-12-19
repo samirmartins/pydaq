@@ -406,7 +406,7 @@ def test_controller_configuration_is_distinct_from_start(desk, qtbot):
         desk.family.setCurrentIndex(board)
         desk.buttons.button(4).click()
         desk.form.yes_simulate_radio.click()
-        assert desk.form.pushButton_confirm.text() == "Preview PID equation"
+        assert desk.form.pushButton_confirm.isHidden()
         assert "simulation" in desk.actions.currentWidget().text().lower()
         assert desk.form.label_type.buddy() is desk.form.comboBox_type
         desk.buttons.button(5).click()
@@ -689,15 +689,24 @@ def test_short_spectrum_explains_recovery_in_the_gui(desk, errors):
 
 
 @pytest.mark.parametrize("board", [0, 1])
-def test_pid_equation_is_revealed_after_preview(desk, board, qtbot):
+def test_pid_equation_updates_in_place_from_controller_gains(desk, board):
     desk.family.setCurrentIndex(board)
     desk.buttons.button(4).click()
-    desk.window.resize(960, 540)
     f = desk.form
-    f.comboBox_type.setCurrentIndex(3)
-    f.pushButton_confirm.click()
     equation = f.image_layout.itemAt(0).widget()
-    qtbot.waitUntil(lambda: not equation.visibleRegion().isEmpty(), timeout=500)
+    assert f.frame_equation.parentWidget() is f.widget_top
+    assert "middot;" in equation.text()
+    for index, terms in enumerate(((), ("&int;",), ("d/d",), ("&int;", "d/d"))):
+        f.comboBox_type.setCurrentIndex(index)
+        f.doubleSpinBox_ki.setValue(2)
+        f.doubleSpinBox_kd.setValue(3)
+        assert tuple(term for term in ("&int;", "d/d") if term in equation.text()) == terms
+    f.doubleSpinBox_kp.setValue(4.5)
+    assert "4.50" in equation.text()
+    f.update_values(7.25, 8.5, 0, 1, 2)
+    assert "7.25" in equation.text() and "8.50" in equation.text()
+    assert "d/d" not in equation.text()
+    assert f.image_layout.count() == 1 and f.image_layout.itemAt(0).widget() is equation
 
 
 def test_command_preview_distinguishes_physical_output_and_prediction(desk):
