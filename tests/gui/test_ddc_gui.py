@@ -192,6 +192,20 @@ def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate):
     assert dialog.combo_pwm.currentText() == ("D3" if simulate else "D9")
 
 
+@pytest.mark.parametrize("fixture,dialog_type", [("tab", ArduinoDialog), ("ni_tab", NidaqDialog)])
+def test_ddc_period_is_validated_before_opening_cycle(request, fixture, dialog_type, errors, monkeypatch):
+    widget = request.getfixturevalue(fixture)
+    opened = []
+    monkeypatch.setattr(dialog_type, "exec", lambda self: opened.append(self))
+    widget.doubleSpinBox_period.setValue(.0005)
+    widget.pushButton_start.click()
+    assert not opened and "at least 0.001 s" in errors[0]
+    widget.doubleSpinBox_period.setValue(.001)
+    widget.pushButton_start.click()
+    assert len(opened) == 1 and opened[0].spin_ts.value() == .001
+    opened[0].close()
+
+
 def test_start_without_port_shows_a_message(tab, qtbot, errors):
     tab.comboBox_arduino.clear()
     with qtbot.capture_exceptions() as raised:
