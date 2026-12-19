@@ -538,6 +538,12 @@ class Workbench(C.QObject):
         scroll.setWidget(self.summary)
         session_layout.addWidget(scroll, 1)
         self.verified_port = None
+        self._precheck_enabled = False
+        self._firmware_checks = {}
+        self._firmware_worker = None
+        self._close_after_precheck = False
+        self._precheck_timer = C.QTimer(self, singleShot=True)
+        self._precheck_timer.timeout.connect(self._start_firmware_precheck)
         self.board_setup = W.QPushButton()
         self.board_setup.clicked.connect(self.setup)
         self.board_setup.setMinimumHeight(32)
@@ -605,7 +611,7 @@ class Workbench(C.QObject):
         device.layout().setContentsMargins(0, 0, 0, 0)
         self.devices.addWidget(device)
         form.device_combo.currentIndexChanged.connect(self.invalidate_board)
-        form.reload_devices.clicked.connect(self.invalidate_board)
+        form.reload_devices.clicked.connect(self._reset_firmware_precheck)
         if op.key == "lqr":
             form.insert_matrices.clicked.connect(lambda: form.Matrices.dataEntered.connect(self.sync))
         if op.key == "get":
@@ -771,6 +777,12 @@ class Workbench(C.QObject):
             if not self.family.isEnabled():
                 event.ignore()
                 return True
+            self._precheck_timer.stop()
+            if self._firmware_worker is not None:
+                self._close_after_precheck = True
+                self._firmware_worker.requestInterruption()
+                event.ignore()
+                return True
             for name in ("benchmarking", "firmware_upload"):
                 tool = getattr(self.window, name, None)
                 if tool is not None and tool.isVisible() and not tool.close():
@@ -808,6 +820,8 @@ class Workbench(C.QObject):
         return False
 
     def benchmark(self):
+        if self._firmware_worker is not None and not self.family.currentIndex():
+            return
         if self.reopen("benchmarking"):
             return
         (self.window.open_benchmarking_arduino, self.window.open_benchmarking_nidaq)[self.family.currentIndex()]()
@@ -817,6 +831,8 @@ class Workbench(C.QObject):
         webbrowser.open(f"https://pydaq.org/{GUIDES[self.op.key]}_{board}/")
 
     def setup(self):
+        if self._firmware_worker is not None and not self.family.currentIndex():
+            return
         if not self.family.currentIndex() and self.reopen("firmware_upload"):
             return
         (self.window.open_firmware_upload_arduino, self.window.open_nidaq_drivers_website)[self.family.currentIndex()]()
@@ -829,8 +845,55 @@ class Workbench(C.QObject):
         editor.select_port(port)
         if not port or editor.device_combo.currentData() != port:
             self.invalidate_board()
-        editor.target_invalidated.connect(self.invalidate_board)
+        editor.target_invalidated.connect(self._reset_firmware_precheck)
         editor.firmware_checked.connect(self.firmware_checked)
+
+    def enable_firmware_precheck(self):
+        self._precheck_enabled = True
+        self.sync()
+
+    def _precheck_port(self):
+        simulation = getattr(self.form, "yes_simulate_radio", None)
+        if (not self._precheck_enabled or not self.window.isVisible() or not self.family.isEnabled()
+                or self.family.currentIndex() or self._firmware_worker is not None
+                or (simulation is not None and simulation.isChecked())):
+            return None
+        for name in ("firmware_upload", "benchmarking"):
+            tool = getattr(self.window, name, None)
+            if tool is not None and tool.isVisible():
+                return None
+        port = self.form.device_combo.currentData()
+        return port if port and port != self.verified_port and port not in self._firmware_checks else None
+
+    def _start_firmware_precheck(self):
+        from .firmware_arduino_widget import FirmwareCheckWorker
+
+        port = self._precheck_port()
+        if port:
+            self._firmware_worker = worker = FirmwareCheckWorker(port, identity_only=True)
+            self._discard_firmware_result = False
+            worker.setParent(self)
+            worker.finished.connect(self._firmware_precheck_finished)
+            worker.start()
+            self.sync()
+
+    def _firmware_precheck_finished(self):
+        worker, self._firmware_worker = self._firmware_worker, None
+        if not self._discard_firmware_result and not self._close_after_precheck:
+            self._firmware_checks[worker.port] = worker.ready
+        worker.deleteLater()
+        if self._close_after_precheck:
+            self._close_after_precheck = False
+            self.window.close()
+        else:
+            self.sync()
+
+    def _reset_firmware_precheck(self):
+        self._firmware_checks.clear()
+        if self._firmware_worker is not None:
+            self._discard_firmware_result = True
+            self._firmware_worker.requestInterruption()
+        self.invalidate_board()
 
     def invalidate_board(self):
         self.verified_port = None
@@ -842,6 +905,8 @@ class Workbench(C.QObject):
             self.form.reload_devices.click()
             combo.setCurrentIndex(combo.findData(port))
         self.verified_port = port if ready and combo.currentData() == port else None
+        if self._precheck_enabled:
+            self._firmware_checks[port] = ready
         self.sync()
 
     def update_board_action(self, simulation):
@@ -851,11 +916,14 @@ class Workbench(C.QObject):
             hint = "Open the NI-DAQmx driver download page"
         else:
             port = self.form.device_combo.currentData()
-            ready = port and port == self.verified_port
-            state = "Verified" if ready else "Check firmware" if port else "No port"
+            ready = port and (port == self.verified_port or self._firmware_checks.get(port, False))
+            checking = self._firmware_worker is not None and self._firmware_worker.port == port
+            state = "Checking firmware…" if checking else "Verified" if ready else "Check firmware" if port else "No port"
             text = f"Hardware Setup   ·   {state}"
             background = "#116448" if ready else "#864309"
             hint = "Check or upload Arduino firmware. Verified refers to the last successful check."
+        if self.family.isEnabled():
+            self.board_setup.setEnabled(bool(self.family.currentIndex()) or self._firmware_worker is None)
         if text != self.board_setup.text():
             self.board_setup.setText(text)
             self.board_setup.setToolTip(hint)
@@ -956,6 +1024,8 @@ class Workbench(C.QObject):
                 error = f"Choose at least {minimum} µs for the {profile} profile."
         if not self.family.isEnabled():
             return
+        if not error and not simulation and not self.family.currentIndex() and self._firmware_worker is not None:
+            error = "Checking Arduino firmware…"
         self.actions.setEnabled(not error)
         self.status.setText(error or f"{self.family.currentText()}   /   {device}")
         lines = []
@@ -1057,3 +1127,5 @@ class Workbench(C.QObject):
                 f'<td width="30%" align="right">{10*spacing:g} ms</td></tr></table>',
             ])
         self.summary.setText("".join(summary))
+        if self._precheck_port():
+            self._precheck_timer.start(0)

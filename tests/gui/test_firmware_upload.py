@@ -229,6 +229,44 @@ def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, mon
     assert widget.upload_button.isEnabled() and widget.cancel_button.isEnabled()
 
 
+@pytest.mark.parametrize(("traffic", "replies", "ready", "commands"), [
+    (b"", [b"PYDAQ2.1,PYDAQ4.1\n"], True, [b"V\n"]),
+    (b"", [b"PYDAQ2.1\n", b"PYDAQ3-S1\n"], True, [b"V\n", b"H\n"]),
+    (b"", [b"PYDAQ2.1\n", b""], False, [b"V\n", b"H\n"]),
+    (b"", [b"other firmware\n"], False, [b"V\n"]),
+    (b"\xaa", [], False, []),
+])
+def test_startup_probe_uses_version_queries_on_an_idle_port(monkeypatch, traffic, replies, ready, commands):
+    from unittest.mock import MagicMock
+    from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
+
+    connection = MagicMock()
+    connection.read.return_value = traffic
+    connection.readline.side_effect = replies
+    monkeypatch.setattr("serial.Serial", MagicMock(return_value=connection))
+    worker = FirmwareCheckWorker("COM1", identity_only=True)
+    worker.run()
+    assert worker.ready is ready
+    assert [call.args[0] for call in connection.write.call_args_list] == commands
+    assert connection.dtr is False and connection.rts is False
+    connection.open.assert_called_once()
+    connection.close.assert_called_once()
+
+
+def test_startup_probe_leaves_a_busy_port_unverified(monkeypatch):
+    from unittest.mock import MagicMock
+    from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
+
+    connection = MagicMock()
+    connection.open.side_effect = OSError("Port busy")
+    monkeypatch.setattr("serial.Serial", MagicMock(return_value=connection))
+    worker = FirmwareCheckWorker("COM1", identity_only=True)
+    worker.run()
+    assert not worker.ready
+    connection.write.assert_not_called()
+    connection.close.assert_called_once()
+
+
 def test_busy_port_does_not_suggest_missing_firmware(widget, qtbot, monkeypatch):
     def busy(*args, **kwargs):
         raise OSError("Access denied")

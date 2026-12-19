@@ -850,6 +850,45 @@ def test_filter_magnitude_stays_above_grid_in_unscaled_hertz(desk, board):
     editor.cancel_button.click()
 
 
+def test_firmware_precheck_applies_to_all_arduino_screens_and_the_selected_port(desk, qtbot, monkeypatch):
+    from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
+    from threading import Event
+
+    ports = [SimpleNamespace(device=p, description="Arduino") for p in ("COM1", "COM2")]
+    monkeypatch.setattr(helpers, "list_serial_ports", lambda: ports)
+    for form in (desk.form, desk.window.step_ino_placeholder):
+        form.reload_devices.click()
+    first_reply = Event()
+    probes = []
+
+    def run(worker):
+        probes.append(worker.port)
+        if worker.port == "COM1":
+            first_reply.wait(2)
+            worker.ready = True
+
+    monkeypatch.setattr(FirmwareCheckWorker, "run", run)
+    desk.family.setCurrentIndex(1)
+    desk.enable_firmware_precheck()
+    qtbot.wait(20)
+    assert probes == []
+    desk.family.setCurrentIndex(0)
+    qtbot.waitUntil(lambda: probes == ["COM1"])
+    assert "Checking firmware" in desk.board_setup.text() and not desk.actions.isEnabled()
+    try:
+        desk.buttons.button(2).click()
+        desk.form.device_combo.setCurrentIndex(1)
+    finally:
+        first_reply.set()
+    qtbot.waitUntil(lambda: probes == ["COM1", "COM2"] and desk._firmware_worker is None)
+    assert "Check firmware" in desk.board_setup.text()
+    for index in range(7):
+        desk.buttons.button(index).click()
+        desk.form.device_combo.setCurrentIndex(desk.form.device_combo.findData("COM1"))
+        assert "Verified" in desk.board_setup.text()
+    assert probes == ["COM1", "COM2"]
+
+
 def test_summary_opens_setup_on_exact_port_and_expires_verification(desk, qtbot, monkeypatch):
     ports = [SimpleNamespace(device=p, description="Uno") for p in ("COM1", "COM2")]
     monkeypatch.setattr(helpers, "list_serial_ports", lambda: ports)
