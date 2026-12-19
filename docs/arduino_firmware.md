@@ -56,7 +56,7 @@ Use this if the automatic upload fails, for example because of USB permissions:
 
 * `time.dat` has one column per channel, in the order you selected them, in seconds from the first scan. The board reads inputs one after the other in ascending pin order, so columns can differ by tens of microseconds: if `A0` is read 60 µs before `A2`, selecting `A2` then `A0` gives a first row of `0.000060 0.000000`. Gaps stay in the file.
 * `timing.json` records the firmware, board, channels, requested and programmed periods, interval statistics, communication errors and whether the timing is valid. Check it before fitting a model.
-* Step Response and System Identification save the measured output in `output.dat` (timed by `time.dat`), the command in volts in `input.dat` and the time of each confirmed output change in `input_time.dat`. Values that could not be paired are `NaN`.
+* Step Response and System Identification save the measured output in `output.dat` (timed by `time.dat`) and the command in volts in `input.dat`. Confirmed output changes are recorded in `output_events_us` in `timing.json`. System Identification also saves sample-by-sample input times in `input_time.dat`. Values that could not be paired are `NaN`.
 
 ## Sampling Limits
 

@@ -401,14 +401,13 @@ class StepResponse(Base):
             if self.calculate_pid:
                 self._report_tuning_issue("PID tuning skipped: no usable step measurements.")
             return
-        applied, stamps = self.timing.pairs(count)
+        applied, _ = self.timing.pairs(count)
         time_save = {ch: self.time_var[ch][self.timing.first_pair:] for ch in self.channels}
         input_save = {ch: applied for ch in self.channels}
         output_save = {ch: self.output[ch][self.timing.first_pair:] for ch in self.channels}
         if self.save:
             try:
                 self.timing.save(self.path)
-                self._save_data(stamps, "input_time.dat", raise_on_error=True)
                 self._save_data(time_save, "time.dat", raise_on_error=True)
                 self._save_data(input_save, "input.dat", raise_on_error=True)
                 self._save_data(output_save, "output.dat", raise_on_error=True)
@@ -680,10 +679,12 @@ class StepResponse(Base):
             align_arduino=False,
         )
 
+        transition = next((stamp for value, stamp in zip(self.input[self.channels[0]], self.input_time)
+                           if value == self.step_max), None)
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
             self._save_data(self.time_var, "time.dat")
-            self._save_data(self.input_time, "input_time.dat")
+            self.ni_timing.step_time_s = transition
             self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)
             self._save_data(self.input, "input.dat")
             self._save_data(self.output, "output.dat")
@@ -696,7 +697,7 @@ class StepResponse(Base):
             times = self.time_var[self.channels[0]]
             record = self.ni_timing.summary(times, self.cycles)
             reliable = record["valid"] and record["regular"]
-            reliable = reliable and not self.ni_timing.host_overruns and self.step_max in self.input[self.channels[0]]
+            reliable = reliable and not self.ni_timing.host_overruns and transition is not None
             if not reliable:
                 self._report_tuning_issue("PID tuning skipped: step timing is incomplete or unsynchronized.")
 
@@ -711,7 +712,7 @@ class StepResponse(Base):
                 Kp, Ki, Kd, tangent_plot = self.get_parameters(
                     self.time_var[ch],
                     self.output[ch],
-                    self.input_time[self.input[ch].index(self.step_max)],
+                    transition,
                     self.sintony_type,
                     self.step_min,
                     self.step_max,

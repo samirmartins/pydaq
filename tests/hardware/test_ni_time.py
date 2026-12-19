@@ -53,7 +53,10 @@ def test_scan_clock(device, tmp_path, kind):
     np.testing.assert_array_equal(times, np.column_stack([expected + i * interval for i in range(len(channels))]))
     meta = json.loads((tmp_path / "timing.json").read_text())
     assert meta["simulated"] and meta["valid"] and meta["dropped"] == 0
-    if kind in ("step", "model"):
+    if kind == "step":
+        assert not (tmp_path / "input_time.dat").exists()
+        assert meta["step_time_s"] == expected[np.searchsorted(expected, .08)]
+    elif kind == "model":
         np.testing.assert_array_equal(np.loadtxt(tmp_path / "input_time.dat"), expected)
     if kind in ("fir", "iir"):
         assert np.loadtxt(tmp_path / "data_filtered.dat").shape == times.shape

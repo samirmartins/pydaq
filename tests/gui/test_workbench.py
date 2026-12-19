@@ -1501,8 +1501,7 @@ def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path
     notice = desk.notice.text()
     if outcome == "saved":
         assert f"Saved to {target}" in notice
-        assert all((target / name).is_file()
-                   for name in ("timing.json", "input_time.dat", "time.dat", "input.dat", "output.dat"))
+        assert {item.name for item in target.iterdir()} == {"timing.json", "time.dat", "input.dat", "output.dat"}
     elif outcome == "rejected":
         assert "No data saved" in notice and "Saved to" not in notice
         assert sorted(item.name for item in target.iterdir()) == ["time.dat"]

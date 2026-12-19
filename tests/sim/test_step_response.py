@@ -26,7 +26,7 @@ def run(obj, board):
 
 @pytest.mark.parametrize("mode", ["no", "realtime", "end"])
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_step_response(step, load, board, mode):
+def test_step_response(step, load, tmp_path, board, mode):
     obj = step(board, plot_mode=mode)
     run(obj, board)
     ai, ao = obj.channels[0], obj.ao_channels[0]
@@ -36,6 +36,7 @@ def test_step_response(step, load, board, mode):
     # Arduino drops the last input and the first output to align the samples.
     assert len(load("output.dat")) == (50 if board == "arduino" else 51)
     assert len(load("input.dat")) == len(load("time.dat")) == len(load("output.dat"))
+    assert not (tmp_path / "input_time.dat").exists()
 
 
 @pytest.mark.parametrize("mode", ["no", "end"])
@@ -253,6 +254,7 @@ def test_falling_step(step, nidaq, board, ao_hw_timed):
 
 
 def test_step_uses_actual_shared_scan_clock(step, monkeypatch, tmp_path, nidaq):
+    import json
     import fakes
 
     monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", 10.4)
@@ -260,7 +262,9 @@ def test_step_uses_actual_shared_scan_clock(step, monkeypatch, tmp_path, nidaq):
     run(obj, "nidaq")
     times = np.arange(51) / 10.4
     np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat"), times)
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "input_time.dat"), times)
+    np.testing.assert_array_equal(obj.input_time, times)
+    timing = json.loads((tmp_path / "timing.json").read_text())
+    assert timing["step_time_s"] == pytest.approx(times[np.searchsorted(times, 1)])
     np.testing.assert_array_equal(obj.input["ai0"], np.where(times >= 1, 5, 0))
     assert nidaq.tasks[0].timing.source == "/Dev1/ai/SampleClock"
 
