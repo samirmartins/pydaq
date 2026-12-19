@@ -11,13 +11,6 @@ description: Configure Arduino analog channels, sample period and session durati
 **Note:** the firmware reads up to 6 inputs at once, from `A0` to the last input of the board (`A15` on a Mega). Channels are chosen in the interface or in Python; the sketch never needs editing.
 
 **Note:** PYDAQ is programmed to use 10 bits as an ADC resolution, and 0 V and 5 V as the input range.
-To change this, set these attributes on the object (`g` in the example below) before starting:
-
-```python
-g.arduino_ai_bits = 10
-g.ard_ai_max = 5
-g.ard_ai_min = 0
-```
 
 ## Data Acquisition using Graphical User Interface (GUI)
 
@@ -68,6 +61,11 @@ g = GetData(com=com_port_arduino,
             session_duration=session_duration_in_seconds,
             save=save_data,
             plot_mode=will_plot)
+
+# Optional ADC configuration (default values)
+g.arduino_ai_bits = 10
+g.ard_ai_max = 5
+g.ard_ai_min = 0
 
 # Method get_data_arduino
 g.get_data_arduino()
