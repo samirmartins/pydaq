@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QWidget
 
 
 from types import SimpleNamespace
+import numpy as np
 from scipy.signal import freqz
 from PySide6.QtWidgets import QComboBox, QLineEdit, QVBoxLayout
 from .gui_helpers import FirOrderError, GuiSignals, apply_filter_config, design_filter
@@ -53,17 +54,28 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
 
     def enable_preview(self, period):
         self.period = period
+        if hasattr(self, "response"):
+            self.preview()
+            return
         panel = QVBoxLayout()
         self.layout().removeWidget(self.context)
         self.context.setFixedWidth(350)
         panel.addWidget(self.context, 1)
         self.response = RealtimePlotWidget(parent=self)
-        plot = self.response.add_panel("filter", ylabel="Gain", xlabel="Frequency (Hz)")
+        plot = self.response.add_panel("filter", ylabel="Gain")
         plot.getAxis("bottom").enableAutoSIPrefix(False)
+        plot.getAxis("bottom").setStyle(showValues=False)
+        phase_plot = self.response.add_panel("phase", ylabel="Phase (°)", xlabel="Frequency (Hz)",
+                                             link_x_to="filter")
+        phase_plot.getAxis("bottom").enableAutoSIPrefix(False)
+        phase_plot.setDownsampling(auto=False)
         curve = self.response.add_curve("filter", "gain", label="Magnitude")
         curve.setData([], [], antialias=True)
-        self.response.setFixedSize(350, 300)
-        panel.addWidget(self.response)
+        curve = self.response.add_curve("phase", "phase", label="Phase")
+        curve.setData([], [], connect="finite", antialias=True)
+        self.response.setFixedWidth(350)
+        self.response.setMinimumHeight(300)
+        panel.addWidget(self.response, 3)
         self.layout().addLayout(panel, 1, 1)
         for field in self.editor_scroll.findChildren(QLineEdit):
             field.textChanged.connect(self.preview)
@@ -73,6 +85,7 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
 
     def preview(self):
         if self.period <= 0:
+            self._clear_response()
             self.context.setText("Set a positive sample period to preview the filter.")
             return
         fs = 1 / self.period
@@ -81,17 +94,28 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
             apply_filter_config(config, self.settings())
             coeffs = design_filter(config, fs, preview=True)
             b, a = (coeffs, 1) if config.filter == "FIR" else coeffs
-            x, gain = freqz(b, a, worN=512, fs=fs)
+            frequency, response = freqz(b, a, worN=512, fs=fs)
         except (ValueError, OverflowError, FloatingPointError) as exc:
-            self.response.update_curve("gain", [], [])
+            self._clear_response()
             order_error = isinstance(exc, FirOrderError)
             self.save_button.setEnabled(not order_error)
             self.context.setText(str(exc) if order_error else f"Check settings below {fs / 2:g} Hz.\n\n{exc}")
             return
         self.save_button.setEnabled(True)
-        self.response.update_curve("gain", x, abs(gain))
+        magnitude = np.abs(response)
+        phase = np.angle(response, deg=True)
+        # Leave gaps at effectively zero gain and between wrapped phase segments.
+        phase[~np.isfinite(magnitude) | (magnitude <= 1e-12)] = np.nan
+        wraps = np.flatnonzero(np.abs(np.diff(phase)) > 180) + 1
+        self.response.update_curve("gain", frequency, magnitude)
+        self.response.update_curve("phase", np.insert(frequency, wraps, frequency[wraps]),
+                                   np.insert(phase, wraps, np.nan))
         size = f"{len(b)} taps" if config.filter == "FIR" else config.design_iir
         self.context.setText(f"FILTER RESPONSE\n\n{config.filter}   /   {size}\n\nNyquist frequency   {fs / 2:g} Hz")
+
+    def _clear_response(self):
+        self.response.update_curve("gain", [], [])
+        self.response.update_curve("phase", [], [])
 
     def settings(self):
         return {
