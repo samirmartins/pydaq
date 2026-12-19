@@ -232,6 +232,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.t_data_path = ""
 
         self._set_default_ncbt_fields()
+        self.doubleSpinBox_setpoint.setValue(2.5)
         bind_ddc_simulation_defaults(self)
 
         # Available channels - Arduino logic
@@ -447,6 +448,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                 configure_ddc_simulation_cycle(plot_window)
             else:
                 plot_window.spin_vmax.setValue(5.0)
+                plot_window.spin_umax.setValue(5.0)
             plot_window.exec()
             result = getattr(plot_window, "last_result", None)
             if result and result.get("ok", True):
