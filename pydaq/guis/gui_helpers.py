@@ -4,7 +4,7 @@ import numpy as np
 import serial.tools.list_ports
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QFileDialog, QLineEdit, QMenu, QToolBar
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QMenu, QScrollArea, QToolBar, QVBoxLayout, QWidget, QWidgetAction
 from scipy import signal
 
 from .error_window_gui import Error_window
@@ -260,7 +260,7 @@ def reload_nidaq_devices(widget):
 
 
 def setup_channel_selector(
-    parent, combo, channels, show_menu_cb, update_text_cb, menu_attr, actions_attr, default=None
+    parent, combo, channels, show_menu_cb, update_text_cb, menu_attr, actions_attr, default=None, *, scrollable=False
 ):
     """Configure a combo box with a checkable multi-channel dropdown menu."""
     combo.setEditable(True)
@@ -278,8 +278,9 @@ def setup_channel_selector(
         action = QAction(channel, parent)
         action.setCheckable(True)
         action.toggled.connect(update_text_cb)
-        menu.addAction(action)
         actions.append(action)
+        if not scrollable:
+            menu.addAction(action)
 
     setattr(parent, menu_attr, menu)
     setattr(parent, actions_attr, actions)
@@ -290,6 +291,25 @@ def setup_channel_selector(
         first[0].setChecked(True)
     else:
         combo.lineEdit().clear()
+
+    if scrollable:
+        scroll = QScrollArea()
+        scroll.setAccessibleName("Arduino output pins")
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setFixedSize(140, 240)
+        pins = QWidget()
+        layout = QVBoxLayout(pins)
+        for action in actions:
+            checkbox = QCheckBox(action.text(), pins)
+            checkbox.setChecked(action.isChecked())
+            checkbox.toggled.connect(action.setChecked)
+            action.toggled.connect(lambda _, box=checkbox, pin=action: box.setChecked(pin.isChecked()))
+            layout.addWidget(checkbox)
+        scroll.setWidget(pins)
+        panel = QWidgetAction(menu)
+        panel.setDefaultWidget(scroll)
+        menu.addAction(panel)
 
 
 def show_channel_menu(menu, combo):
