@@ -148,10 +148,11 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             print(f"\n[PYDAQ] Opening PID Control Dialog ...")
             plot_window = PID_Control_Window_Dialog()
             plot_window.check_board(self.board, self.com_port, self.ao_channels, self.channels, None, self.simulate)
-            plot_window.set_parameters(self.kp, self.ki, self.kd, self.index, self.numerator, self.denominator, self.setpoint, self.unit, self.equationvu, self.equationuv, self.period, self.path, self.save)
+            if plot_window.set_parameters(self.kp, self.ki, self.kd, self.index, self.numerator, self.denominator, self.setpoint, self.unit, self.equationvu, self.equationuv, self.period, self.path, self.save) is False:
+                return
             plot_window.send_values.connect(self.update_values)
             plot_window.exec()
-            if plot_window.pid is not None:
+            if plot_window.pid is not None and not plot_window.control_error:
                 self.signals.returned.emit(plot_window.pid)
 
         except Exception as e:

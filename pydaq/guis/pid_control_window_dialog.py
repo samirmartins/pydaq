@@ -21,6 +21,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 # Signal to send back to QWidget the values
     send_values = Signal(float, float, float, int, float)
     control_failed = Signal(str)  # Emitted by the control thread if the board stops answering
+    control_warning = Signal(str)
 
 
     def __init__(self, *args):
@@ -36,6 +37,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.simulate = True  # No hardware is assigned until check_board runs.
         self.paused = False
         self.pid = None
+        self.control_error = None
         self.control_running = False
 
         self.path = get_default_desktop_path() # Defining default path
@@ -63,6 +65,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.plot_timer.setInterval(33)
         self.plot_timer.timeout.connect(self._update_plot_gui_safe)
         self.control_failed.connect(self._on_control_failed)
+        self.control_warning.connect(self.pause_hint.setText)
 
 
     def _layout_workbench(self):
@@ -192,14 +195,20 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             return
         self.plot_running = False
         self.control_running = False
+        self.control_error = message
+        self._stop_event.set()
         self.plot_timer.stop()
         self.pushButton_startstop.setEnabled(False)
+        self._join_threads()
         self._release_hardware()
-        warnings.warn(f"[PYDAQ] Hardware error: PID control stopped. Details: {message}")
-        show_error(f"PID control stopped, communication with the board failed: {message}")
+        warnings.warn(f"[PYDAQ] PID control stopped: {message}")
+        self.pause_hint.setText(message)
+        show_error(f"PID control stopped: {message}")
 
     def _release_hardware(self):
         """Turn the outputs off and close the port or the NI-DAQ tasks."""
+        if self.pid is None:
+            return
         if self.simulate == True:
             print('\n[PYDAQ] Closing simulation ...')
         elif self.board == 'arduino': # Stop the event and close the dialog
@@ -299,14 +308,14 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.unit = unit if unit else 'Voltage (V)'
         self.calibration_equation_vu = equationvu
         self.calibration_equation_uv = equationuv
-        self.period = period if period else 1 
+        self.period = period if period is not None else 1
         self.path = path if path else get_default_desktop_path()
         self.save = save
         self._check_path()
         self.set_text()
         self.on_type_combo_changed(self.index)
         self.init_plot()
-        self.start_control()
+        return self.start_control()
 
  # Inicializate variables and start controling 
     def start_control(self):
@@ -314,6 +323,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.buffer.clear()
             self.ni_timing = None
             self.control_times = []
+            if not np.isfinite(self.period) or self.period <= 0:
+                raise ValueError("Sample period must be greater than 0 s.")
 
             self.pid = PIDControl(
                 self.kp, self.ki, self.kd, self.setpoint,
@@ -324,8 +335,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             started = self.check_start()
         except Exception as e:
             started = False
+            self._release_hardware()
             warnings.warn(f"[PYDAQ] Error starting control: {e}")
-            show_error(f"Could not start the control: {e}")
+            show_error(f"Could not start PID control at Ts = {self.period:g} s: {e}")
 
         if started:
             from .presentation import feedback_mode
@@ -333,6 +345,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.start_threaded_control()
         else:
             self.pushButton_startstop.setEnabled(False)
+        return started
 
     def start_threaded_control(self):
         self.plot_running = True
@@ -351,6 +364,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         st_worker = time.perf_counter()
         self.t0 = st_worker
         self.k = 0
+        missed_deadlines = 0
         
         try:
             while not self.paused:
@@ -362,12 +376,20 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 elif self.board == 'arduino':
                     try:
                         outputs, errors, setpoints, controls = self.pid.update_plot_arduino()
-                    except DeadlineMissed:
-                        # The computer paused past the cycle (e.g. a window being dragged). Skip the
-                        # cycle: the next reading arms the board again.
-                        warnings.warn("[PYDAQ] Control deadline missed. The cycle was skipped.")
+                    except DeadlineMissed as exc:
+                        missed_deadlines += 1
+                        if missed_deadlines == 3:
+                            raise RuntimeError(f"Three consecutive Arduino control deadlines missed at "
+                                               f"Ts = {self.ts:g} s. Increase the sample period.") from exc
+                        message = "Control deadline missed. The cycle was skipped."
+                        warnings.warn(f"[PYDAQ] {message}")
+                        if missed_deadlines == 1:
+                            self.control_warning.emit(message)
                         self.k += 1
                         continue
+                    if missed_deadlines:
+                        missed_deadlines = 0
+                        self.control_warning.emit("Stop pauses the loop. Close ends the session.")
                 elif self.board == 'nidaq':
                     outputs, errors, setpoints, controls = self.pid.update_plot_nidaq()
 
