@@ -344,9 +344,15 @@ def test_frequency_response_is_one_window_for_all_channels(qtbot, monkeypatch, k
     curves = win.plot_widget._curves
     assert {"orig:A0", "orig:A1", "filt:A0", "filt:A1", "filter"} <= set(curves)
     assert all(np.all(np.isfinite(c.getData()[1])) for c in curves.values())  # constant A1 has no NaN
-    f, gain = curves["filter"].getData()
+    f, gain = curves["filter"].getOriginalDataset()
     np.testing.assert_allclose(gain, abs(freqz(*coeffs, worN=f, fs=100)[1]), atol=1e-12)
+    phase_f, phase = curves["phase"].getOriginalDataset()
+    valid = np.isfinite(phase)
+    expected = freqz(*coeffs, worN=len(f), fs=100)[1]
+    np.testing.assert_allclose(phase_f[valid], f[abs(expected) > 1e-12])
+    np.testing.assert_allclose(phase[valid], np.angle(expected[abs(expected) > 1e-12], deg=True), atol=1e-8)
     linear = curves["orig:A0"].getData()[1].copy()
     {a.text(): a for a in win.findChild(QtWidgets.QToolBar).actions()}["dB"].trigger()
     db = curves["orig:A0"].getData()[1]
     assert db.max() == pytest.approx(20 * np.log10(linear.max())) and np.all(np.isfinite(db))
+    assert curves["phase"].getOriginalDataset()[1] is phase
