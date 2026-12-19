@@ -186,6 +186,8 @@ def test_closing_the_plot_stops_the_experiment(step, monkeypatch, board, wait_fo
     monkeypatch.setattr(obj, "_update_plot", lambda *a, **k: obj._on_plot_close(None))
     run(obj, board)
     assert obj.plot_closed_by_user and len(obj.output[obj.channels[0]]) < 10001
+    if board == "arduino":
+        assert obj.arduino_step_state == "cancelled"
 
 
 def test_default_channels():

@@ -703,6 +703,25 @@ class Workbench(C.QObject):
                     lines.append(result.output_source)
                 if error:
                     lines.append(error)
+            if self.op.key == "step" and self.family.currentIndex() == 0:
+                state = result.arduino_step_state
+                if state == "rejected":
+                    heading, icon = "Configuration rejected", W.QMessageBox.Warning
+                elif state == "cancelled":
+                    heading, icon = "Session cancelled", W.QMessageBox.Warning
+                elif state == "incomplete":
+                    heading, icon = "Session incomplete", W.QMessageBox.Warning
+                elif state == "failed":
+                    heading, icon = "Session failed", W.QMessageBox.Critical
+                times = result.time_var.values()
+                received = len(next(iter(times), ()))
+                elapsed = max((channel[-1] for channel in times if channel), default=0.0)
+                lines[:0] = [
+                    f"{received}/{result.cycles} samples per channel",
+                    f"{elapsed:.6g} s measured / {result.session_duration:g} s requested",
+                ]
+                if result.arduino_step_error:
+                    lines.append(result.arduino_step_error)
             if self.op.key == "ddc" and self.family.currentIndex() == 1:
                 state = result.get("state")
                 if state == "STOPPED":

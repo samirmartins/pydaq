@@ -140,14 +140,19 @@ class StepResponse(Base):
             self._open_serial()
             if not self._verify_arduino_firmware():
                 self.ser.close()
+                self.arduino_step_error = FIRMWARE_MISSING
                 warnings.warn(FIRMWARE_MISSING)
                 return
 
             fs = 1.0 / self.ts
-            period_us = stream_period_us(self.ts, len(channels), "step")
+            period_us = round(self.ts * 1e6)
             ch_indices = [int(ch.replace("A", "")) for ch in channels]
-            parser = self._board_time(channels, period_us)
-            stream_period_us(self.ts, len(channels), "step", parser.board)
+            try:
+                parser = self._board_time(channels, period_us)
+                stream_period_us(self.ts, len(channels), "step", parser.board)
+            except ValueError:
+                self.arduino_step_state = "rejected"
+                raise
             frame_len = parser.size
 
             after_step = np.arange(self.cycles, dtype=np.float64) * period_us >= float(self.step_time) * 1e6
@@ -195,7 +200,8 @@ class StepResponse(Base):
                     empty_reads += 1
                     if empty_reads >= 5:
                         parser.timeouts += 1
-                        warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
+                        self.arduino_step_error = "Timeout waiting for binary data frames from Arduino."
+                        warnings.warn(f"[PYDAQ] {self.arduino_step_error}")
                         break
                     continue
                 empty_reads = 0
@@ -212,10 +218,21 @@ class StepResponse(Base):
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
             self._warn_stream_problems(parser)
         except serial.SerialException as e:
+            self.arduino_step_error = str(e) or type(e).__name__
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
+        except Exception as e:
+            self.arduino_step_error = str(e) or type(e).__name__
+            raise
         finally:
             if self.timing:
                 self.timing.complete = buffer.count == self.cycles
+            if self.arduino_step_state != "rejected":
+                if self.timing and self.timing.valid and not self.arduino_step_error:
+                    self.arduino_step_state = "complete"
+                elif stop_event.is_set() and not self.arduino_step_error:
+                    self.arduino_step_state = "cancelled"
+                elif buffer.count:
+                    self.arduino_step_state = "incomplete"
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
                     self.ser.write(encode_stop())
@@ -351,8 +368,11 @@ class StepResponse(Base):
             raise ValueError("[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO).")
         if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
             raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
-        stream_period_us(self.ts, len(self.channels), "step")
+        if not np.isfinite(self.ts) or not 0 < round(self.ts * 1e6) < 2**30:
+            raise ValueError("[PYDAQ] Arduino Step Response sample period is outside the timer range.")
 
+        self.arduino_step_state = "failed"
+        self.arduino_step_error = None
         self._run_step_session(
             self._step_response_worker_arduino,
             realtime_title=f"PYDAQ - Step Response (Arduino), Port: {self.com_port}.",
