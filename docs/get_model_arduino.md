@@ -11,13 +11,6 @@ description: Use PRBS excitation and SysIdentPy to estimate and validate dynamic
 **Note:** System Identification is SISO: select exactly one analog input (e.g. `A0`) and one PWM output (e.g. `D3`).
 
 **Note:** PYDAQ is programmed to use 10 bits as an ADC resolution, and 0 V and 5 V as the input range.
-To change this, set these attributes on the object (`g` in the example below) before starting:
-
-```python
-g.arduino_ai_bits = 10
-g.ard_ai_max = 5
-g.ard_ai_min = 0
-```
 
 ## System Identification using Graphical User Interface (GUI) { #obtaining-the-model-using-graphical-user-interface-gui }
 
@@ -103,6 +96,11 @@ g = GetModel(
     prbs_seed= prbs_seed,
     var_tb= var_tb
     )
+
+# Optional ADC configuration (default values)
+g.arduino_ai_bits = 10
+g.ard_ai_max = 5
+g.ard_ai_min = 0
 
 # Method get_model_arduino
 g.get_model_arduino()
