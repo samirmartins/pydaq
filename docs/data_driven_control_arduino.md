@@ -22,9 +22,9 @@ import pydaq
 pydaq.gui()
 ```
 
-Select **Data-Driven Control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port. The form groups the settings under **Operating mode**, **Reference and timing**, **Controller structure** and **Recording**. The footer button reads **Open hardware** or **Open simulation**.
+Select **Data-Driven Control** in the left rail, choose **Arduino** and select the serial port. **Session** contains the operating mode, setpoint, sample period and channels. Expand **Controller design** to edit the reference model and controller basis. Use **Recording** to choose where to save the run or **Estimate from recorded data** to use an existing recording. The footer opens the cycle for the selected mode.
 
-![Data-Driven Control Arduino — interface preview](img/data_driven_control_arduino_gui.png)
+![Arduino DDC session setup on the RC bench](img/data_driven_control_arduino_gui.png)
 
 ## Parameters
 
@@ -34,11 +34,13 @@ Select **Data-Driven Control** in the left rail, choose **Arduino** in the devic
 
 - **Setpoint**: Define the desired reference value for the controlled system.
 
+- **Sample period**: Set it on this screen. The cycle header displays the same period, which is used for PRBS collection, NCbT estimation and closed-loop control. Estimation from recorded data also uses the period set on this screen.
+
 - **Unit** *(optional)*: Define the unit of measurement used for the setpoint and measured output, such as °C, rpm, volts, or amperes.
 
 - **β**: Define the controller structure using a matrix of discrete-time basis functions. Each β represents a basis function of the controller. In the example below, from the Arduino RC experiment, the matrix contains six β functions, \(q^{-i}/(1 - q^{-1})\) for \(i = 0, \dots, 5\):
 
-![Data-Driven Control beta function — interface preview](img/data_driven_control_beta_function_arduino.png)
+![Six basis functions used for the RC bench experiment](img/data_driven_control_beta_function_arduino.png)
 
 - **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
 
@@ -75,11 +77,13 @@ The footer button opens the cycle window. **Start complete cycle** runs three ph
 
 This phase configures and monitors the open-loop data collection.
 
-The PRBS signal applied to the simulated or physical plant is configured here, together with the experiment duration and the minimum and maximum voltage limits. The PRBS parameters are the same as in **System Identification**.
+Set the number of bits, seed, `Tb_var` in samples, collection duration and the two excitation levels.
+
+On Arduino hardware, **Minimum** and **Maximum** are equivalent PWM voltages. PYDAQ applies the **Control limits** from the NCbT tab, then rounds `255 × voltage / 5` to a PWM count. The **PWM levels** row shows the resulting counts and duty cycles. For example, 0 V and 2.5 V give counts 0 and 128 when the control limits allow both levels. On the 5 V RC bench, the pin switches between approximately 0 V and 5 V and the RC smooths the pulses.
 
 During the experiment, the graph on the right displays the applied excitation signal and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
 
-![Data-Driven Control PRBS — interface preview](img/data_driven_control_PRBS_arduino.png)
+![PRBS collection on the Arduino RC bench, with applied PWM levels and a zoomed view of the signals](img/data_driven_control_PRBS_arduino.png)
 
 <span id="ncbt"></span>
 
@@ -91,7 +95,7 @@ It lists the controller basis, reference model, instrument length, and other NCb
 
 After the PRBS collection is complete, PYDAQ uses the collected open-loop input and output data to estimate the controller parameters. The resulting \(\rho\) vector is listed here.
 
-![Data-Driven Control NCbT Arduino — interface preview](img/data_driven_control_NCbT_arduino.png)
+![NCbT settings and estimated coefficients from the Arduino RC bench](img/data_driven_control_NCbT_arduino.png)
 
 <span id="real-time-control"></span>
 
@@ -99,9 +103,9 @@ After the PRBS collection is complete, PYDAQ uses the collected open-loop input 
 
 After estimation, PYDAQ builds the controller and starts the closed loop.
 
-The setpoint can be changed while the experiment is running. The graph in the upper-right area compares the controlled-system output with the selected setpoint. The graph in the lower-right area displays the control action applied.
+During the run, enter a new **Setpoint** and select **Apply**. The upper plot compares the measured output with the reference. The lower plot shows the applied control action.
 
-![Data-Driven Control real-time — interface preview](img/data_driven_control_real-time_arduino.png)
+![Arduino RC bench tracking setpoints of 1.5 V, 3.5 V and 2.5 V in closed loop](img/data_driven_control_real-time_arduino.png)
 
 <span id="example-gif"></span>
 
@@ -116,6 +120,7 @@ It is possible to open the Data-Driven Control execution window directly from Py
 ### Example
 
 ```python
+from math import exp
 import sys
 
 from PySide6.QtWidgets import QApplication
@@ -133,48 +138,46 @@ plot_window.check_board(
     board="arduino",
     hardware_id="COM7",
     ai=["A0"],
-    ao=["D3"],
+    ao=["D9"],
     terminal=None,
     simulate=False,
 )
 
 
 # 2. Controller and experiment parameters
+period = 0.01
+reference_pole = exp(-period / 0.03)
 plot_window.set_parameters(
     rho=None,  # not used: the cycle estimates rho from its own PRBS collection
-    beta=[
-        ([1], [1, -1]),
-        ([0, 1], [1, -1]),
-        ([0, 0, 1], [1, -1]),
-    ],
+    beta=[([0] * delay + [1], [1, -1]) for delay in range(6)],
     numerator="[1.0]",
     denominator="[1.0, 1.0]",
-    setpoint=3.0,
+    setpoint=1.5,
     unit="Voltage (V)",
     equationvu="1*x",
     equationuv="1*x",
-    period=0.05,
+    period=period,
     path=None,
     save=False,
-    num_M=[0, 0.0327838995],
-    den_M=[1, -0.9672161005],
+    num_M=[0, 1 - reference_pole],
+    den_M=[1, -reference_pole],
     l=20,
 )
 
 
 # 3. PRBS parameters
-plot_window.spin_prbs_bits.setValue(6)
+plot_window.spin_prbs_bits.setValue(9)
 plot_window.spin_prbs_seed.setValue(101)
-plot_window.spin_var_tb.setValue(8)
-plot_window.spin_collection_time.setValue(20.0)
-plot_window.spin_vmin.setValue(0.0)
-plot_window.spin_vmax.setValue(4.0)
+plot_window.spin_var_tb.setValue(2)
+plot_window.spin_collection_time.setValue(15.3)
+plot_window.spin_vmin.setValue(0.5)
+plot_window.spin_vmax.setValue(4.5)
 
 
 # 4. Real-time control parameters
 plot_window.spin_umin.setValue(0.0)
-plot_window.spin_umax.setValue(4.0)
-plot_window.spin_control_time.setValue(30.0)
+plot_window.spin_umax.setValue(5.0)
+plot_window.spin_control_time.setValue(6.0)
 
 
 # 5. Launch the application
@@ -206,7 +209,7 @@ This method configures the NCbT and control parameters.
 
 ##### PRBS and control parameters
 
-The example uses a 20-second PRBS experiment from `0 V` to `4 V`, followed by a 30-second control experiment with the control action limited to the same range.
+The example collects 15.3 s of PRBS data at equivalent levels of 0.5 V and 4.5 V, then runs closed-loop control for 6 s with output limits of 0 V and 5 V. To reproduce the tracking plot, start at 1.5 V and apply setpoints of 3.5 V and 2.5 V at approximately 2 s and 4 s of closed-loop control.
 
 ##### `exec()`
 
@@ -225,7 +228,7 @@ PRBS collection
 
 Inspect the excitation data, tuned coefficients and tracking response. Confirm the controller basis, reference model, and simulation or device configuration before relying on the result.
 
-**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): the closed loop matched the reference model with a 97.3 % fit and at most 4.8 % overshoot.
+**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms), this run recorded 1,531 PRBS samples and 601 closed-loop samples. The closed loop matched the reference model with a 97.1% fit and at most 4.3% overshoot.
 
 ### Saved files
 
