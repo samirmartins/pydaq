@@ -129,6 +129,36 @@ def test_arduino_step_schedules_all_mega_outputs_at_the_same_sample(step, arduin
     assert arduino.sent[-1] == "0" and not any(arduino.duty.values()) and not arduino.is_open
 
 
+@pytest.mark.parametrize(("baud", "tick_us", "ts", "minimum"), [
+    (1000000, 1.0, 0.001, None),
+    (500000, 1.0, 0.001, "0.00109 s"),
+    (500000, 1.01, 0.00109, "0.0011009 s"),
+])
+def test_arduino_step_admission_uses_link_and_programmed_period(
+    step, arduino, monkeypatch, baud, tick_us, ts, minimum,
+):
+    arduino.board = "MEGA2560,16,70"
+    arduino.pydaq4 = True
+    arduino.tick_us = tick_us
+    obj = step("arduino", ao_channels=["D9", "D12"], ts=ts, session_duration=10, step_time=3, save=False)
+    monkeypatch.setattr(obj, "_verify_arduino_firmware", lambda: True)
+    monkeypatch.setattr("pydaq.utils.arduino_blocks.negotiate_link", lambda *_: baud)
+
+    if minimum:
+        with pytest.warns(UserWarning, match=f"use ts >= {minimum}"):
+            obj.step_response_arduino()
+        assert obj.arduino_step_state == "rejected"
+        assert f"{baud} baud" in obj.arduino_step_error
+        assert not any(command.startswith("S:") for command in arduino.sent)
+    else:
+        obj.step_response_arduino()
+        assert obj.arduino_step_state == "complete" and obj.timing.valid
+        assert len(obj.time_var["A0"]) == 10001
+        assert obj.time_var["A0"][-1] == pytest.approx(10.0)
+        assert "S:1000,1" in arduino.sent
+        assert "Q:3000,9:255,12:255" in arduino.sent
+
+
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_outputs_are_turned_off(step, arduino, nidaq, board):
     obj = step(board)

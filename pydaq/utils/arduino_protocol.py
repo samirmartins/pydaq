@@ -145,11 +145,11 @@ def encode_start_stream(period_us: int, channels: Sequence[int | str]) -> bytes:
     return f"S:{period},{mask}\n".encode("ascii")
 
 
-def min_stream_period_us(n_channels, profile="acquisition", board="UNO"):
+def min_stream_period_us(n_channels, profile="acquisition", board="UNO", *, baud=BAUD_RATE_V2):
     """Conservative admission floors. A local check can require a slower rate."""
     if not 1 <= n_channels <= 6:
         raise ValueError("Expected 1 to 6 Arduino channels")
-    wire_us = measurement_size(n_channels) * 10 * 1e6 / BAUD_RATE_V2
+    wire_us = measurement_size(n_channels) * 10 * 1e6 / baud
     minimum = math.ceil(STREAM_MARGIN * max(wire_us, n_channels * ADC_READ_US))
     if board == "UNO":
         minimum = max(minimum, (900, 1000, 1100, 1200, 1500, 1500)[n_channels - 1])

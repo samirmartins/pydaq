@@ -6,11 +6,12 @@ import serial.tools.list_ports
 from scipy.signal import savgol_filter
 
 from pydaq.utils.arduino_protocol import (
+    BAUD_RATE_V2,
     MAX_PINS_PER_COMMAND,
     OutputSchedule,
     encode_start_stream,
     encode_stop,
-    stream_period_us,
+    min_stream_period_us,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_timing import NITiming
@@ -149,7 +150,14 @@ class StepResponse(Base):
             ch_indices = [int(ch.replace("A", "")) for ch in channels]
             try:
                 parser = self._board_time(channels, period_us)
-                stream_period_us(self.ts, len(channels), "step", parser.board)
+                baud = getattr(parser, "baud", None) or BAUD_RATE_V2
+                minimum_ticks = min_stream_period_us(len(channels), "step", parser.board, baud=baud)
+                if self.timing.period < minimum_ticks:
+                    minimum_s = minimum_ticks * self.timing.tick_us / 1e6
+                    raise ValueError(
+                        f"[PYDAQ] ts = {self.ts:g} s is too short for {len(channels)} Arduino channel(s) "
+                        f"using {baud} baud: use ts >= {minimum_s:.6g} s (at most {1 / minimum_s:.2f} Hz)."
+                    )
             except ValueError:
                 self.arduino_step_state = "rejected"
                 raise
