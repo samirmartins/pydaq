@@ -208,11 +208,11 @@ Inspect the excitation data, tuned coefficients and tracking response. Confirm t
 
 Collection and control each have a separate clock in seconds. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
 
-- `prbs.dat` contains the acquisition time, requested and applied excitation in volts, and measured response.
-- `measurement.dat` contains the closed-loop acquisition time, setpoint, and measured response.
-- `control_action.dat` contains the applied and requested control voltages. Each row corresponds to the measurement used to calculate that action.
-- `time.dat` repeats the first column of `measurement.dat` in seconds. It is empty if control did not start.
-- `timing.json` contains the timing source for each phase, the controller basis β and coefficients ρ, and timing diagnostics. `diagnostics.collection_write_time` and `diagnostics.control_write_time` contain the write times.
+- `prbs.dat` contains the acquisition time, applied excitation in volts, and measured response.
+- `measurement.dat` contains the closed-loop setpoint and measured response.
+- `control_action.dat` contains the applied control voltage. Each row corresponds to the measurement used to calculate that action.
+- `time.dat` contains the closed-loop measurement times in seconds. Its rows align with both closed-loop files. It is empty if control did not start.
+- `timing.json` contains the timing source for each phase, the controller basis β and coefficients ρ, and timing diagnostics. In device runs, `diagnostics.collection_write_time` and `diagnostics.control_write_time` contain the write times. Offline simulation uses the same sample times for reads and writes.
 
 To estimate from a saved PRBS run, select `prbs.dat` for **u** and leave **y** blank. PYDAQ reads the applied voltage, response, and time from that file. For closed-loop data, select `control_action.dat` for **u**, `measurement.dat` for **y** and **r**, and `time.dat` for **t**. Individual vector files from earlier runs remain supported.
 

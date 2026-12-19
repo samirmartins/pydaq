@@ -767,7 +767,8 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
         qtbot.addWidget(dialog)
         finish = dialog._finished
         dialog.check_save.setChecked(False)
-        result = {"data": {"collection_time": [0, 1, 2], "control_time": [0]}}
+        result = {"data": {"collection_time": [0, 1, 2], "control_time": [0],
+                           "reference": [2.5], "measurement": [0]}}
         finish(result)
         assert "Collection 3" in dialog.cycle_summary.text()
         assert "Control 1" in dialog.cycle_summary.text()

@@ -137,14 +137,26 @@ def test_estimate_controller_from_combined_ddc_recording(request, fixture, error
     np.testing.assert_array_equal(widget.rho, expected)
 
     r = np.loadtxt(experiment_data / "r.dat")
+    pwm = np.rint(255 * u / 5)
     np.savetxt(experiment_data / "measurement.dat", np.column_stack((t, r, y)),
                header="time_s setpoint_v measurement_v")
-    np.savetxt(experiment_data / "control_action.dat", np.column_stack((u, u + 1)),
+    np.savetxt(experiment_data / "control_action.dat", np.column_stack((pwm * 5. / 255, u + 1)),
                header="applied_voltage_v before_limits_v")
     fill_paths(widget, experiment_data, u="control_action.dat", y="measurement.dat",
                r="measurement.dat", t="measurement.dat")
     widget.pushButton_confirm.click()
     assert not errors and "Closed-loop" in widget.plainTextEdit_rho.toPlainText()
+    expected = widget.rho.copy()
+
+    np.savetxt(experiment_data / "measurement.dat", np.column_stack((r, y)),
+               header="setpoint_v measurement_v")
+    np.savetxt(experiment_data / "control_action.dat", np.column_stack((pwm, u + 1)),
+               header="pwm_count before_limits_v")
+    np.savetxt(experiment_data / "time.dat", t)
+    fill_paths(widget, experiment_data, t="time.dat")
+    widget.pushButton_confirm.click()
+    assert not errors and "Closed-loop" in widget.plainTextEdit_rho.toPlainText()
+    np.testing.assert_array_equal(widget.rho, expected)
 
 
 @pytest.mark.parametrize(
@@ -316,6 +328,12 @@ def test_complete_cycle(dialog, qtbot, errors, arduino, tmp_path, simulate):
         assert np.loadtxt(tmp_path / "prbs.dat")[1, 0] == .010008
         assert np.loadtxt(tmp_path / "time.dat")[0] == 0
         assert arduino.sent[-1] == "9:0" and not arduino.is_open
+        # S1 reports write events in the board clock and a copy in seconds.
+        result["clocks"]["control"].events = [(1, 12345)]
+        result["data"]["control_write_time"] = [0.012345]
+        confirmed = tmp_path / "confirmed"
+        dialog.save_data(confirmed)
+        assert_cycle_exports(confirmed, result, dialog.edit_beta.toPlainText())
     dialog._draw()
 
 
@@ -323,15 +341,23 @@ def assert_cycle_exports(path, result, basis):
     import ast
     import json
 
+    clocks = result.get("clocks", {})
+    timing = json.loads((path / "timing.json").read_text())
     tables = {
-        "prbs.dat": {"time_s": "collection_time", "requested_voltage_v": "requested_prbs",
-                     "applied_voltage_v": "collection_input", "measurement_v": "collection_output"},
-        "measurement.dat": {"time_s": "control_time", "setpoint_v": "reference", "measurement_v": "measurement"},
-        "control_action.dat": {"applied_voltage_v": "control_action", "requested_voltage_v": "requested_control",
-                               "before_limits_v": "raw_control", "pwm_count": "pwm_level"},
+        "prbs.dat": {"time_s": "collection_time", "applied_voltage_v": "collection_input",
+                     "measurement_v": "collection_output"},
+        "measurement.dat": {"setpoint_v": "reference", "measurement_v": "measurement"},
+        "control_action.dat": {
+            **({"pwm_count": "pwm_level"} if clocks else {"applied_voltage_v": "control_action"}),
+            "before_limits_v": "raw_control",
+        },
     }
     data = result["data"]
-    remaining = set(data)
+    diagnostics = {key: data[key] for key in ("valid_frames", "invalid_frames", "timeouts") if key in data}
+    for phase, summary in result.get("timing", {}).items():
+        if summary["source"] != "simulation":
+            key = f"{phase}_write_time"
+            diagnostics[key] = data[key]
     for filename, fields in tables.items():
         with (path / filename).open() as stream:
             columns = stream.readline().removeprefix("# ").split()
@@ -340,14 +366,15 @@ def assert_cycle_exports(path, result, basis):
         for column, name in enumerate(columns):
             key = fields[name]
             np.testing.assert_array_equal(matrix[:, column], data[key])
-            remaining.remove(key)
+        if filename == "control_action.dat" and clocks:
+            np.testing.assert_array_equal(matrix[:, 0] * 5. / 255, data["control_action"])
     np.testing.assert_array_equal(np.loadtxt(path / "time.dat"), data["control_time"])
-    timing = json.loads((path / "timing.json").read_text())
     np.testing.assert_array_equal(timing["controller_coefficients"], result["rho"])
     assert timing["controller_basis"] == json.loads(json.dumps(ast.literal_eval(basis)))
-    assert timing["diagnostics"] == {key: data[key] for key in remaining}
-    for phase, clock in result.get("clocks", {}).items():
+    assert timing["diagnostics"] == diagnostics
+    for phase, clock in clocks.items():
         assert timing[phase]["origin_us"] == clock.parser.origin
+        assert timing[phase]["output_events_us"] == json.loads(json.dumps(clock.events))
     for phase, summary in result.get("timing", {}).items():
         assert timing[phase] == summary
     assert {file.name for file in path.iterdir()} <= {*tables, "time.dat", "timing.json", "Desktop"}
@@ -873,7 +900,8 @@ def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_
     result = finish_nidaq(window, qtbot)
     window.save_data(tmp_path)
     data = result["data"]
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "prbs.dat", usecols=1), data["requested_prbs"])
+    assert_cycle_exports(tmp_path, result, window.edit_beta.toPlainText())
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "prbs.dat", usecols=1), data["collection_input"])
     # u(k) is written right after the reading y(k) it was computed from
     np.testing.assert_allclose(data["control_action"], data["requested_control"])
     assert np.all(np.array(data["control_write_time"]) >= data["control_time"])

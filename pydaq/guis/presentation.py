@@ -222,22 +222,29 @@ def save_ddc_recording(path, result, basis):
     if not result:
         return
     data = result.get("data", {}).copy()
+    time = data.pop("control_time", [])
+    clocks = result.get("clocks", {})
+    timing = result.get("timing", {}).copy()
+    timing.update({phase: clock.summary() for phase, clock in clocks.items()})
+    for key in ("requested_prbs", "requested_control", "control_action" if clocks else "pwm_level"):
+        data.pop(key, None)
+    for phase in ("collection", "control"):
+        # Arduino keeps the original firmware events. NI simulation uses the read time for both.
+        if phase in clocks or timing.get(phase, {}).get("source") == "simulation":
+            data.pop(f"{phase}_write_time", None)
+
+    applied = ("pwm_count", "pwm_level") if clocks else ("applied_voltage_v", "control_action")
     tables = {
-        "prbs.dat": (("time_s", "collection_time"), ("requested_voltage_v", "requested_prbs"),
+        "prbs.dat": (("time_s", "collection_time"),
                      ("applied_voltage_v", "collection_input"), ("measurement_v", "collection_output")),
-        "measurement.dat": (("time_s", "control_time"), ("setpoint_v", "reference"),
-                            ("measurement_v", "measurement")),
-        "control_action.dat": (("applied_voltage_v", "control_action"), ("requested_voltage_v", "requested_control"),
-                               ("before_limits_v", "raw_control"), ("pwm_count", "pwm_level")),
+        "measurement.dat": (("setpoint_v", "reference"), ("measurement_v", "measurement")),
+        "control_action.dat": (applied, ("before_limits_v", "raw_control")),
     }
-    time = data.get("control_time", [])
     for name, fields in tables.items():
         columns = {label: data.pop(key) for label, key in fields if key in data}
         if columns:
             np.savetxt(folder / name, np.column_stack(list(columns.values())), header=" ".join(columns))
     np.savetxt(folder / "time.dat", time)
-    timing = result.get("timing", {}).copy()
-    timing.update({phase: clock.summary() for phase, clock in result.get("clocks", {}).items()})
     if not timing and result.get("ok"):
         timing["source"] = "simulation"
     rho = result.get("rho")

@@ -229,13 +229,13 @@ Inspect the excitation data, tuned coefficients and tracking response. Confirm t
 
 ### Saved files
 
-- `prbs.dat` contains the acquisition time, requested and applied excitation in volts, and measured response.
-- `measurement.dat` contains the closed-loop acquisition time, setpoint, and measured response.
-- `control_action.dat` contains the applied voltage, controller output before saturation, and PWM count (0–255). Its rows align with `measurement.dat`. On hardware, the applied voltage represents the quantized duty cycle.
-- `time.dat` repeats the first column of `measurement.dat` in seconds. It is empty if control did not start.
-- `timing.json` contains the separate time origins for both phases, the controller basis β and coefficients ρ, and timing diagnostics. With S1, `diagnostics.collection_write_time` and `diagnostics.control_write_time` contain the confirmed PWM write times.
+- `prbs.dat` contains the acquisition time, applied excitation in volts, and measured response.
+- `measurement.dat` contains the closed-loop setpoint and measured response.
+- `control_action.dat` contains the controller output before saturation and the applied action. On hardware the applied action is saved as a PWM count (0–255), equivalent to `5 × count / 255` volts. In simulation it is saved in volts.
+- `time.dat` contains the closed-loop measurement times in seconds. Its rows align with both closed-loop files. It is empty if control did not start.
+- `timing.json` contains the separate time origins for both phases, the controller basis β and coefficients ρ, and timing diagnostics. With S1, `collection.output_events_us` and `control.output_events_us` contain confirmed PWM write events in microseconds.
 
-To estimate from a saved PRBS run, select `prbs.dat` for **u** and leave **y** blank. PYDAQ reads the applied voltage, response, and time from that file. For closed-loop data, select `control_action.dat` for **u**, `measurement.dat` for **y** and **r**, and `time.dat` for **t**. Individual vector files from earlier runs remain supported.
+To estimate from a saved PRBS run, select `prbs.dat` for **u** and leave **y** blank. PYDAQ reads the applied voltage, response, and time from that file. For closed-loop data, select `control_action.dat` for **u**, `measurement.dat` for **y** and **r**, and `time.dat` for **t**. PYDAQ converts PWM counts to volts on import. Individual vector files from earlier runs remain supported.
 
 ## Next steps
 

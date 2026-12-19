@@ -268,7 +268,7 @@ def test_data_driven_phase_clocks(port, tmp_path, qtbot, monkeypatch):
     qtbot.addWidget(window)
     window.last_result = dict(ok=True, clocks=worker.clocks, data=worker.data())
     window.save_data(tmp_path)
-    measurement_files = {"collection": "prbs.dat", "control": "measurement.dat"}
+    measurement_files = {"collection": "prbs.dat", "control": "time.dat"}
     for phase, frames in expected.items():
         scale = tick_us(tmp_path, phase) / 1e6
         np.testing.assert_allclose(np.loadtxt(tmp_path / measurement_files[phase], usecols=0),

@@ -16,12 +16,12 @@ from .gui_helpers import ARDUINO_ANALOG_INPUTS, bind_ddc_simulation_defaults, co
 
 
 def _recording_columns(path):
-    first_column = {"prbs.dat": "time_s", "measurement.dat": "time_s",
-                    "control_action.dat": "applied_voltage_v"}.get(path.name.lower())
-    if first_column and path.is_file():
+    first_columns = {"prbs.dat": ("time_s",), "measurement.dat": ("time_s", "setpoint_v"),
+                     "control_action.dat": ("applied_voltage_v", "pwm_count")}.get(path.name.lower())
+    if first_columns and path.is_file():
         with path.open(encoding="utf-8") as stream:
             header = stream.readline().split()
-        if header[:2] == ["#", first_column]:
+        if len(header) > 1 and header[0] == "#" and header[1] in first_columns:
             return header[1:]
     return []
 
@@ -39,9 +39,12 @@ def load_vector_file(path, field_name):
     columns = _recording_columns(file_path)
     if columns:
         name = {"u": "applied_voltage_v", "y": "measurement_v", "r": "setpoint_v", "t": "time_s"}[field_name]
-        if name not in columns:
+        if field_name == "u" and name not in columns and "pwm_count" in columns:
+            data = np.loadtxt(file_path, usecols=columns.index("pwm_count")) * 5. / 255
+        elif name not in columns:
             raise ValueError(f"[PYDAQ] {file_path.name} does not contain the {name} column.")
-        data = np.loadtxt(file_path, usecols=columns.index(name))
+        else:
+            data = np.loadtxt(file_path, usecols=columns.index(name))
     else:
         try:
             data = np.loadtxt(file_path, delimiter=",")
