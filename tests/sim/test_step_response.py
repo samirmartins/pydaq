@@ -52,13 +52,15 @@ def test_pid_tuning_from_step(step, board, mode):
     run(obj, board)
     gains = obj.pid_parameters[obj.channels[0]]
     assert len(gains) == 3 and all(g > 0 for g in gains)
-    if mode != "no":
-        tuning = next(window for window in get_open_plot_windows()
-                      if window.windowTitle().startswith("Ziegler-Nichols Tuning"))
-        for window in (obj.fig, tuning):
-            heading = window.plot_widget.panel("main").titleLabel.text
-            assert all(f"{name} {gain:.6g}" in heading
-                       for name, gain in zip(("Kp", "Ki", "Kd"), gains))
+    if mode == "no":
+        assert not get_open_plot_windows()
+    else:
+        assert get_open_plot_windows() == [obj.fig]
+        plot = obj.fig.plot_widget
+        assert plot.curve("tan").getData()[0].size > 0
+        heading = plot.panel("main").titleLabel.text
+        assert all(f"{name} {gain:.6g}" in heading
+                   for name, gain in zip(("Kp", "Ki", "Kd"), gains))
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -72,10 +74,14 @@ def test_unknown_controller_type_is_refused_before_the_experiment(step, arduino,
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_tuning_skips_too_short_records(step, board):
-    obj = step(board, session_duration=0.1)
+    from pydaq.guis.realtime_plot import get_open_plot_windows
+
+    obj = step(board, session_duration=0.1, plot_mode="end")
     obj.calculate_pid = True
     run(obj, board)
     assert obj.pid_parameters == {}
+    assert get_open_plot_windows() == [obj.fig]
+    assert "tan" not in obj.fig.plot_widget._curves
 
 
 def _tuning_limits(obj, board, monkeypatch):
@@ -313,13 +319,13 @@ def test_tuning_plot_shows_only_the_tangent_between_response_endpoints(step, mon
     update = RealtimePlotWidget.update_curve
 
     def track(plot, curve, x, y):
-        if curve in {"out", "tan"}:
+        if curve in {f"y1:{obj.channels[0]}", "tan"}:
             curves[curve] = np.asarray(y)
         return update(plot, curve, x, y)
 
     monkeypatch.setattr(RealtimePlotWidget, "update_curve", track)
     run(obj, board)
-    response, tangent = curves["out"], curves["tan"]
+    response, tangent = curves[f"y1:{obj.channels[0]}"], curves["tan"]
     low, high = sorted([response[0], response[-1]])
     assert 2 <= len(tangent) < len(response)
     assert np.all((low <= tangent) & (tangent <= high))
