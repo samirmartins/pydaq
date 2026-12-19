@@ -870,7 +870,7 @@ class Workbench(C.QObject):
         if not error and not self.family.currentIndex():
             if len(channels.get("inputs", "").split(",")) > 6:
                 error = "Arduino reads at most 6 analog inputs at once."
-            elif len(channels.get("outputs", "").split(",")) > 12:
+            elif self.op.key != "step" and len(channels.get("outputs", "").split(",")) > 12:
                 error = "Arduino drives at most 12 outputs at once."
         if device and not simulation and hasattr(f, "channel_actions") and not f.channel_actions:
             error = f"No physical {self.op.requires[0]} available. Check the device or refresh the list."

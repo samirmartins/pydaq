@@ -1409,6 +1409,15 @@ def test_arduino_step_outputs_can_be_selected_in_one_scrollable_menu(desk, qtbot
         menu.hide()
 
 
+def test_arduino_step_allows_selecting_every_mega_output(desk):
+    desk.buttons.button(2).click()
+    form = desk.form
+    for action in form.ao_actions:
+        action.setChecked(True)
+    assert form.get_selected_ao() == ARDUINO_OUTPUTS
+    assert desk.actions.isEnabled(), desk.status.text()
+
+
 def test_arduino_reads_at_most_six_inputs_at_once(desk):
     f = desk.form
     for action in f.channel_actions[:7]:

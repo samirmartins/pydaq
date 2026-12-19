@@ -6,6 +6,7 @@ import serial.tools.list_ports
 from scipy.signal import savgol_filter
 
 from pydaq.utils.arduino_protocol import (
+    MAX_PINS_PER_COMMAND,
     OutputSchedule,
     encode_start_stream,
     encode_stop,
@@ -133,6 +134,8 @@ class StepResponse(Base):
         num_cycles_performed = 0
         st_worker = None
         warned_checksum = False
+        output_groups = [self.ao_channels[start:start + MAX_PINS_PER_COMMAND]
+                         for start in range(0, len(self.ao_channels), MAX_PINS_PER_COMMAND)]
         try:
             self._open_serial()
             if not self._verify_arduino_firmware():
@@ -158,7 +161,11 @@ class StepResponse(Base):
             changes = [(0, _pins(u_wave[0]))]
             if 0 < step_idx < self.cycles:
                 changes.append((step_idx, _pins(self.step_max)))
-            schedule = OutputSchedule(changes)
+            schedule = OutputSchedule(
+                (sample, {pin: values[pin] for pin in group})
+                for sample, values in changes
+                for group in output_groups
+            )
 
             self.ser.reset_input_buffer()
             self.ser.write(schedule.next_commands(0))
@@ -212,8 +219,6 @@ class StepResponse(Base):
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
                     self.ser.write(encode_stop())
-                    stop_msg = ",".join(f"{ch.replace('D', '')}:0" for ch in self.ao_channels) + "\n"
-                    self.ser.write(stop_msg.encode())
                 except Exception:
                     pass
                 self.ser.close()
