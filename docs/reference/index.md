@@ -40,7 +40,7 @@ Existing scripts using `from pydaq.pydaq_global import PydaqGui` and `PydaqGui()
 
 ## Arduino time series
 
-Use `time_var` for raw measurements. Step and identification objects retain the original requested waveform in memory. For confirmed pairs, read `time.dat`, `output.dat`, `input.dat` and `input_time.dat` together. See [recording conventions](../arduino_firmware.md#reading-a-recording).
+Use `time_var` for raw measurements. Step and identification objects retain the original requested waveform in memory. Read `time.dat`, `output.dat` and `input.dat` together. Step Response records the transition in `timing.json`. System Identification also exports `input_time.dat` for sample-by-sample timing. See [recording conventions](../arduino_firmware.md#reading-a-recording).
 
 ## Technical guides
 

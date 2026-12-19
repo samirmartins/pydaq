@@ -87,7 +87,7 @@ The input step and measured output are plotted against time. Inspect the transie
 
 ## Recording times
 
-Buffered output uses the AI sample clock. `input_time.dat` records scheduled output edges in seconds. With on-demand output it records host write completion. A hardware input clock combined with software output leaves the physical transition uncertain. PYDAQ records the planned step and skips automatic tuning in this case. Inspect `paired` and `output_source` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+The `step_time_s` field in `timing.json` records the transition in seconds. It uses the AI sample clock for buffered output and host write completion for on-demand output. A hardware input clock combined with software output leaves the physical transition uncertain. PYDAQ records the planned step and skips automatic tuning in this case. Inspect `paired` and `output_source` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
 
 ## Next steps
 

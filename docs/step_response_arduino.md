@@ -88,7 +88,7 @@ The input step and measured output are plotted against time. Inspect the transie
 
 **On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): the rising step gave τ = 46.6 ms and the falling step 46.3 ms.
 
-The first saved output can occur after zero. Use `input_time.dat` for the actual step instant. Automatic tuning requires a confirmed transition and regular measurements.
+The first saved output can occur after zero. Find the confirmed step instant in `output_events_us` in `timing.json`. Automatic tuning requires a confirmed transition and regular measurements.
 
 ## Next steps
 

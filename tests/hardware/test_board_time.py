@@ -173,7 +173,14 @@ def test_every_saved_tick(port, tmp_path, monkeypatch, kind):
         return
     decoded = decode(wire, channels)
     assert len(decoded) == 101
-    if kind in ("model", "step"):
+    if kind == "step":
+        assert not (tmp_path / "input_time.dat").exists()
+        events = list(dict.fromkeys(stamp for _, stamp in decoded if stamp is not None))
+        metadata = json.loads((tmp_path / "timing.json").read_text())
+        np.testing.assert_allclose([stamp for _, stamp in metadata["output_events_us"]],
+                                   np.asarray(events) * scale * 1e6, rtol=0, atol=1e-9)
+        decoded = decoded[1:]
+    elif kind == "model":
         decoded = decoded[1:]
         np.testing.assert_allclose(np.loadtxt(tmp_path / "input_time.dat"),
                                    np.array([d[1] for d in decoded]) * scale, rtol=0, atol=1e-12)

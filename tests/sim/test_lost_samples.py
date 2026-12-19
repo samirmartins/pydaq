@@ -1,5 +1,6 @@
 """Hardware-timed acquisition: the time of a sample comes from the board, not from how many arrived."""
 
+import json
 import warnings
 
 import numpy as np
@@ -145,6 +146,11 @@ def test_transport_delay_is_not_a_timing_error(arduino, nidaq, clock, monkeypatc
     assert state["samples"] == 201 and not [w for w in caught if "CANNOT trust" in str(w.message)]
 
 
+def step_event(path, sample):
+    events = json.loads((path / "timing.json").read_text())["output_events_us"]
+    return dict(events)[sample] / 1e6
+
+
 @pytest.mark.parametrize("kind", ["step", "model"])
 def test_output_and_confirmed_input_clocks(kind, arduino, clock, tmp_path, monkeypatch):
     follow_input(arduino, monkeypatch)
@@ -153,7 +159,10 @@ def test_output_and_confirmed_input_clocks(kind, arduino, clock, tmp_path, monke
     arduino.jitter = {1: 8}
     run()
     assert np.loadtxt(tmp_path / "time.dat")[0] == .100008
-    assert np.loadtxt(tmp_path / "input_time.dat")[0] == .0001
+    if kind == "step":
+        assert step_event(tmp_path, 0) == .0001
+    else:
+        assert np.loadtxt(tmp_path / "input_time.dat")[0] == .0001
 
 
 def test_step_keeps_actuation_across_lost_transition(arduino, clock, tmp_path, monkeypatch):
@@ -164,7 +173,7 @@ def test_step_keeps_actuation_across_lost_transition(arduino, clock, tmp_path, m
     with pytest.warns(UserWarning, match="dropped"):
         run()
     assert np.loadtxt(tmp_path / "time.dat")[19] == 3
-    assert np.loadtxt(tmp_path / "input_time.dat")[19] == 2.5001
+    assert step_event(tmp_path, 25) == 2.5001
     assert np.loadtxt(tmp_path / "input.dat")[19] == 5
     assert np.loadtxt(tmp_path / "output.dat")[19] == 5
 
@@ -187,7 +196,10 @@ def test_first_received_frame_already_has_a_confirmed_input(kind, arduino, clock
         run()
     assert len(np.loadtxt(tmp_path / "output.dat")) == 50
     assert np.loadtxt(tmp_path / "time.dat")[0] == 0
-    assert np.loadtxt(tmp_path / "input_time.dat")[0] == pytest.approx(-.0999)
+    if kind == "step":
+        assert step_event(tmp_path, 0) == pytest.approx(-.0999)
+    else:
+        assert np.loadtxt(tmp_path / "input_time.dat")[0] == pytest.approx(-.0999)
 
 
 @pytest.mark.parametrize("kind", ["get", "step", "model"])
