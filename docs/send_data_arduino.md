@@ -11,7 +11,7 @@ description: Send user-defined signals through Arduino digital outputs using the
 **Note:** the firmware drives `D2` to the last pin of the board. `D0` and `D1` stay reserved for the USB serial link.
 
 **Note:** since digital output ports are used, the output will be
-0V if data < 2.5 and 5V otherwise.
+0 V if data <= 2.5 and 5 V otherwise.
 
 ## Signal Generation using Graphical User Interface (GUI) { #sending-data-using-graphical-user-interface-gui }
 
@@ -48,7 +48,7 @@ from pydaq.send_data import SendData
 sample_period_in_seconds = 1
 data = [0, 0, 5, 5, 0, 0, 5, 5, 0, 0, 5, 5]  # It can be either a list or a numpy array
 com_port_arduino = 'COM7'
-channels=['D2', 'D3'] # It can be either a list of strings or a list of integers (e.g., [2, 3])
+channels = ['D2', 'D3']
 will_plot = "realtime" # Can be realtime, end or no
 
 
