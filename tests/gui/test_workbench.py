@@ -1159,6 +1159,20 @@ def test_high_rate_acquisition_requires_explicit_performance_selection(desk):
     assert not hasattr(desk.form, "adc_profile")
 
 
+@pytest.mark.parametrize("index", [0, 2, 3])
+def test_arduino_experiments_offer_the_same_adc_choices(desk, index):
+    desk.buttons.button(index).click()
+    selector = desk.form.adc_profile
+    assert [selector.itemText(i) for i in range(selector.count())] == [
+        "Maximum precision", "Maximum performance",
+    ]
+    assert selector.currentData() == "precision"
+    selector.setCurrentIndex(1)
+    assert "may reduce effective resolution" in desk.summary.text()
+    desk.family.setCurrentIndex(1)
+    assert not hasattr(desk.form, "adc_profile")
+
+
 def test_ni_signal_generation_summary_reports_hardware_timing_with_fallback(desk):
     desk.family.setCurrentIndex(1)
     desk.buttons.button(1).click()

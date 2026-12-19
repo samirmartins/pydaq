@@ -4,11 +4,8 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 
-from pydaq.utils.arduino_protocol import (
-    encode_start_stream,
-    encode_stop,
-    stream_period_us,
-)
+from pydaq.utils.arduino_blocks import adc_scan_floor, profiled_stream_command, require_adc_profile
+from pydaq.utils.arduino_protocol import encode_stop, stream_period_us
 from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, read_ai_chunk
@@ -260,6 +257,7 @@ class GetData(Base):
                 return
 
             fs = 1.0 / self.ts
+            require_adc_profile(self.ser, self.adc_profile)
             if getattr(self.ser, "pydaq4", False):
                 from pydaq.utils.arduino_blocks import scan_period
                 from pydaq.utils.arduino_protocol import negotiate_timing
@@ -273,8 +271,6 @@ class GetData(Base):
                     st_worker = self.st_worker
                     num_cycles_performed = buffer.count
                     return
-            elif self.adc_profile == "performance":
-                raise ValueError("Upload PYDAQ4 firmware to enable the performance ADC profile.")
             period_us = stream_period_us(self.ts, len(self.channels))
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
             parser = self._board_time(self.channels, period_us,
@@ -285,12 +281,7 @@ class GetData(Base):
             stream_period_us(self.ts, len(self.channels), "acquisition", parser.board)
             frame_len = parser.size
             self.ser.reset_input_buffer()
-            command = encode_start_stream(self.timing.period, ch_indices)
-            if getattr(self.ser, "pydaq4", False):
-                from pydaq.utils.arduino_blocks import ADC_PROFILES
-                parser.profile = self.adc_profile
-                command = command.rstrip() + f",{ADC_PROFILES[self.adc_profile]}\n".encode()
-            self.ser.write(command)
+            self.ser.write(profiled_stream_command(self.ser, self.timing, ch_indices, self.adc_profile))
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker
@@ -523,10 +514,7 @@ class GetData(Base):
         """Acquire data from Arduino using the unified streaming session."""
         if self._default_channels and self.channels == ["ai0"]:
             self.channels = ["A0"]
-        from pydaq.utils.arduino_blocks import ADC_PROFILES, conversion_floor
-        if self.adc_profile not in ADC_PROFILES:
-            raise ValueError("Choose the precision or performance ADC profile.")
-        if round(self.ts * 1e6) < len(self.channels) * conversion_floor(ADC_PROFILES[self.adc_profile]):
+        if round(self.ts * 1e6) < adc_scan_floor(self.adc_profile, len(self.channels)):
             raise ValueError(f"Sample period too short for the {self.adc_profile} ADC profile.")
         return self._run_acquisition(
             self._acquisition_worker_arduino,

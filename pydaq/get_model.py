@@ -4,10 +4,10 @@ import warnings
 import numpy as np
 import serial
 import serial.tools.list_ports
+from pydaq.utils.arduino_blocks import adc_scan_floor, profiled_stream_command
 from pydaq.utils.arduino_protocol import (
     BAUD_RATE_V2,
     OutputSchedule,
-    encode_start_stream,
     encode_stop,
     min_stream_period_us,
 )
@@ -159,10 +159,12 @@ class GetModel(Base):
         prbs_bits=6,
         prbs_seed=101,
         perc_value=30,
+        adc_profile="precision",
     ):
 
         super().__init__()
         self.device = device
+        self.adc_profile = adc_profile
 
         self.ao_min = ao_min
         self.ao_max = ao_max
@@ -278,6 +280,7 @@ class GetModel(Base):
                     f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS using {transport}: "
                     f"use ts >= {minimum_us * 1e-6:g} s (at most {1e6 / minimum_us:.2f} Hz)."
                 )
+            command = profiled_stream_command(self.ser, self.timing, [idx], self.adc_profile)
             frame_len = parser.size
             self.ser.reset_input_buffer()
             u_arr = np.asarray(signal_to_send, dtype=np.float64)
@@ -299,7 +302,7 @@ class GetModel(Base):
                     self.ser.write(bytes(batch))
 
             enqueue(0)
-            self.ser.write(encode_start_stream(self.timing.period, [idx]))
+            self.ser.write(command)
 
             st_worker = time.perf_counter()
             empty_reads = 0
@@ -553,7 +556,8 @@ class GetModel(Base):
         if not np.isfinite(self.ts) or not 0 < self.ts < (2**30 - .5) / 1e6:
             raise ValueError("[PYDAQ] Arduino PRBS sample period is outside the timer range.")
         period_us = round(self.ts * 1e6)
-        shortest = min_stream_period_us(1, "prbs", board=None, baud=None)
+        shortest = max(min_stream_period_us(1, "prbs", board=None, baud=None),
+                       adc_scan_floor(self.adc_profile, 1))
         if period_us < shortest:
             raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS: "
                              f"use ts >= {shortest * 1e-6:g} s.")

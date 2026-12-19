@@ -29,6 +29,7 @@ Select **System Identification** in the left rail, choose **Arduino** in the dev
 
 - **Signal routing**: input and output channels, the **Excitation** signal, **Configure signal**, **Advanced settings** and the time to start saving data.
 - **Sampling**: sample period and session duration.
+- **ADC profile · PYDAQ4**: **Maximum precision** is the default. **Maximum performance** uses a faster ADC clock and may reduce effective resolution. The active profile is recorded in `timing.json`.
 - **Output**: plot option, save option and folder.
 
 ### Input Signal

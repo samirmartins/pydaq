@@ -119,6 +119,8 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             
             # 5. Remaining Parameters
             g.ts = self.Ts_in.value()
+            if hasattr(self, "adc_profile"):
+                g.adc_profile = self.adc_profile.currentData()
             g.start_save_time = self.save_time_in.value()
             g.session_duration = self.sesh_dur_in.value()
             if self.yes_rt_plot_radio.isChecked(): # Assumindo que 'yes_radio' agora significa 'Real time'

@@ -94,6 +94,8 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             
             # 5. Remaining Parameters
             s.ts = self.Ts_in.value()
+            if hasattr(self, "adc_profile"):
+                s.adc_profile = self.adc_profile.currentData()
             s.session_duration = self.sesh_dur_in.value()
             s.step_time = self.step_on_s_in.value()
             if self.yes_rt_plot_radio.isChecked(): 

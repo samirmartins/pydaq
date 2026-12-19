@@ -5,11 +5,11 @@ import serial
 import serial.tools.list_ports
 from scipy.signal import savgol_filter
 
+from pydaq.utils.arduino_blocks import adc_scan_floor, profiled_stream_command
 from pydaq.utils.arduino_protocol import (
     BAUD_RATE_V2,
     MAX_PINS_PER_COMMAND,
     OutputSchedule,
-    encode_start_stream,
     encode_stop,
     min_stream_period_us,
 )
@@ -68,10 +68,12 @@ class StepResponse(Base):
         com="COM1",
         plot_mode="no", # Options: "realtime", "end", "no"
         save=True,
+        adc_profile="precision",
     ):
 
         super().__init__()
         self.ts = ts
+        self.adc_profile = adc_profile
         self.session_duration = session_duration
         self.plot_mode = plot_mode
         self.step_time = step_time
@@ -165,6 +167,7 @@ class StepResponse(Base):
                         f"[PYDAQ] ts = {self.ts:g} s is too short for {len(channels)} Arduino channel(s) "
                         f"using {transport}: use ts >= {minimum_s:.6g} s (at most {1 / minimum_s:.2f} Hz)."
                     )
+                command = profiled_stream_command(self.ser, self.timing, ch_indices, self.adc_profile)
             except ValueError:
                 self.arduino_step_state = "rejected"
                 raise
@@ -189,7 +192,7 @@ class StepResponse(Base):
 
             self.ser.reset_input_buffer()
             self.ser.write(schedule.next_commands(0))
-            self.ser.write(encode_start_stream(self.timing.period, ch_indices))
+            self.ser.write(command)
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker
@@ -399,6 +402,7 @@ class StepResponse(Base):
             raise ValueError("[PYDAQ] Arduino Step Response sample period is outside the timer range.")
         # Reject impossible periods even at the fastest UART and calibrated clock.
         fastest_ticks = min_stream_period_us(len(self.channels), "step", board=None, baud=2_000_000)
+        fastest_ticks = max(fastest_ticks, adc_scan_floor(self.adc_profile, len(self.channels)))
         if round(round(self.ts * 1e6) / .95) < fastest_ticks:
             raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino Step Response.")
 
