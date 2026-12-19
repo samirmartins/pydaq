@@ -1,60 +1,121 @@
---------------------------------------------------------------------------------------------------------------
-File for tracking changes in PYDAQ
---------------------------------------------------------------------------------------------------------------
-
-Changes in PYDAQ
-=====================
+PYDAQ Changelog
+===============
 
 v0.0.8
 ------
 
-CHANGES
-~~~~~~~
+CONTRIBUTORS
+~~~~~~~~~~~~
 
-- Corrected Arduino identification alignment and NCbT control timing, capped UART rates on boards with excessive clock drift, and improved plot readability and PID tuning feedback.
-- Added Data-Driven Control (NCbT via `pyncbt`) for Arduino, NI-DAQ, and offline simulation.
-- Cross-platform Arduino firmware uploader (Windows and Linux) with on-demand `arduino-cli` download, reducing the PyPI package size by ~94%.
-- Raised minimum Python version to 3.10 (`>=3.10`) and pruned unused dependencies.
-- Resolved 80+ bugs across acquisition, identification, PID, LQR, DDC, digital filters, and GUI dialogs, including UART pin protection (`D0`/`D1`) and PWM clamping.
-- Expanded `examples/` to 12 short Jupyter notebooks: 5 offline simulations and 7 hardware experiments, each of which runs on Arduino or NI-DAQ by setting `board`. CI runs them all, on simulated boards, among nearly 1,500 tests on Linux and Windows.
-- PYDAQ4 adds continuous timer-triggered ADC blocks, negotiated UART rates, compact feedback commands and two acquisition profiles in Performance Benchmark. PYDAQ3 remains supported.
-- New Arduino firmware and serial protocol (500000 baud at startup, binary frames timed by the board). The firmware must be uploaded again: boards with the v0.0.7 firmware are no longer recognized.
-- Hardware-timed acquisition and signal generation on NI-DAQ, with software timing for devices without an output clock (e.g. USB-6008).
-- The Arduino applies the output changes of Step Response and Get Model at their exact samples, so the USB delay no longer distorts the identified model.
-- Lost Arduino samples are reported and no longer shift `time.dat`.
-- Benchmarking reports separate limits for open loop (acquisition) and closed loop (control).
-- NI-DAQ outputs return to 0 V after Send Data, Step Response and Get Model, with a warning if that fails.
-- Updated documentation, with Arduino screenshots and recordings from real sessions, publications (JOSS 2023, SBAI 2025, CBA 2026), and automated GitHub Pages deployment on `main`.
-- The firmware reads any analog input up to A15 (at most 6 at once) and drives digital pins up to D53 on boards that have them, such as the Mega. It reports the board's inputs and pins, so the GUI offers every pin and blocks the ones the board lacks. Upload the firmware again to use inputs above A5 or pins above D13.
-- Workbench: end-of-session notice with the save folder, the timing quality and the Ziegler-Nichols gains; session summary names the filter design, the PRBS levels and checks the data-driven reference model M(q).
-- Plots: Reset view, crosshair and PNG export on every plot window; live plots follow the last 10 or 30 s and show the sample count, measured period and gaps. The frequency response shows every channel and the filter's |H(f)| in one window, in linear or dB.
-- Get Model: one results window with the model, the ERR table, a warning for incomplete recordings, Copy LaTeX and a Markdown report; PRBS preview; the session cannot start when training or validation would be too short; NI-DAQ sets the PRBS low and high levels.
-- PID: the control action u(t) is plotted with a saturation indicator, and changing Ki keeps the integral action.
-- LQR: the matrix editor shows the gain K and the closed-loop poles live; hardware channels must match the matrices; the reference can be edited again.
-- Data-Driven Control on NI-DAQ estimates rho offline from recorded files. Its saved files now use the Arduino names (`collection_time`, `collection_input`, `collection_output`, `control_time`, `reference`, `measurement`, `control_action`) instead of `tc`, `uc`, `yc`, `tt`, `rr`, `yt` and `ut`.
-- `pydaq.gui()` returns the identified model, the PID session and the data-driven result, as it already did for acquisition and LQR.
-- Error messages from the forms include the actual cause, and the firmware check names the detected protocol and board.
+- @JoaoLeroy
+- @samirmartins
 
-v0.0.7 - v0.0.7.1
------------------
+BREAKING CHANGES
+~~~~~~~~~~~~~~~~
+
+- PYDAQ now requires Python 3.10 or later.
+- Boards running the v0.0.7 Arduino firmware must be reflashed. PYDAQ3 remains supported, but the new acquisition profiles require PYDAQ4.
+- NI-DAQ Data-Driven Control recordings now use the same filenames as Arduino.
+  Update scripts that read these files (old name -> new name).
+
+  tc -> collection_time
+  uc -> collection_input
+  yc -> collection_output
+  tt -> control_time
+  rr -> reference
+  yt -> measurement
+  ut -> control_action
 
 CHANGES
 ~~~~~~~
 
-- Added LQR control with 4-axis plotting and fixed/time-varying reference trajectory tracking.
-- Added multi-board FQBN support for Arduino firmware upload and SISO constraints for automatic PID tuning.
-- Overhauled hardware error handling, thread lifecycle management, and GUI error dictionary documentation.
-- Small packaging metadata correction in `pyproject.toml` (`v0.0.7.1`).
+- Added Data-Driven Control using NCbT via pyncbt for Arduino, NI-DAQ and simulation, developed by João Pedro Mendes Leroy. NI-DAQ users can also estimate rho from saved recordings.
+- Redesigned the workbench with session summaries, experiment-specific help and timing feedback. Launch it with pydaq or pydaq.gui(). The latter now also returns identification, PID and Data-Driven Control results.
+- Added standalone desktop builds for Windows (.exe) and Linux (.AppImage).
+- Added Arduino firmware upload from the workbench on Windows and Linux. PYDAQ downloads arduino-cli on demand and reports the detected board and protocol.
+- Added timer-triggered ADC sampling and negotiated serial rates in PYDAQ4. The interface supports inputs through A15 and digital pins through D53 where available and protects serial pins D0 and D1.
+- Scheduled Arduino output changes on the board for step response and system identification. Lost samples leave gaps in time.dat, and timing.json records session timing quality.
+- Added hardware-timed NI-DAQ acquisition and generation, with software timing for devices without an output clock. The interface filters inputs by terminal configuration and warns if outputs fail to return to 0 V after generation, step response or identification.
+- Updated Performance Benchmark to report separate acquisition and control limits on Arduino and NI-DAQ.
+- Added a crosshair, view reset and PNG export to plots. Live plots show sampling periods and gaps. Frequency response plots display all channels and the filter response in linear units or dB.
+- Added PRBS previews, recording length checks, an ERR table, LaTeX export and Markdown reports to system identification.
+- Added PID control action and saturation feedback. Changes to Ki preserve the integral contribution. The LQR editor now displays the gain and closed-loop poles and checks channel counts against matrix dimensions.
+- Updated the documentation with recorded Arduino sessions and an error reference. Added automated site deployment and expanded the examples to 12 notebooks, five for simulation and seven for either board.
 
-v0.0.6 - v0.0.6.1
------------------
+v0.0.7.1
+--------
+
+CONTRIBUTORS
+~~~~~~~~~~~~
+
+- @samirmartins
 
 CHANGES
 ~~~~~~~
 
-- Added real-time Digital Filters (FIR/IIR), PID Control, and sampling-rate Benchmarking widgets.
-- Introduced unified multi-channel Arduino firmware protocol and multi-channel acquisition/step-response workflows.
-- Made NI-DAQmx drivers optional at import time and updated SysIdentPy compatibility (`v0.0.6.1`).
+- Corrected package metadata in pyproject.toml.
+
+v0.0.7
+------
+
+CONTRIBUTORS
+~~~~~~~~~~~~
+
+- @CayoRw
+- @samirmartins
+
+CHANGES
+~~~~~~~
+
+- Added LQR control with four-axis plotting and tracking of fixed or time-varying references.
+- Added support for multiple Arduino board identifiers during firmware upload and restricted automatic PID tuning to SISO systems.
+- Made the NI-DAQmx driver optional when importing PYDAQ.
+- Improved hardware error handling, worker thread cleanup and the GUI error reference.
+
+v0.0.6.1
+--------
+
+CONTRIBUTORS
+~~~~~~~~~~~~
+
+- @CayoRw
+- @samirmartins
+
+CHANGES
+~~~~~~~
+
+- Updated compatibility with SysIdentPy and revised the documentation and publication list.
+
+v0.0.6
+------
+
+CONTRIBUTORS
+~~~~~~~~~~~~
+
+- @viniciusfs14
+- @CayoRw
+- @samirmartins
+
+CHANGES
+~~~~~~~
+
+- Added real-time FIR and IIR filters, PID control and sampling rate benchmarks.
+- Unified the Arduino firmware protocol and added multichannel acquisition and step response experiments.
+
+v0.0.5.1
+--------
+
+CONTRIBUTORS
+~~~~~~~~~~~~
+
+- @rafafariac
+- @samirmartins
+
+CHANGES
+~~~~~~~
+
+- Fixed issues in Get Model and its configuration dialog.
+- Corrected the Arduino guide and reduced GIF sizes in both identification guides.
 
 v0.0.5
 ------
@@ -68,12 +129,9 @@ CONTRIBUTORS
 CHANGES
 ~~~~~~~
 
-- New feature implemented - Get Model: obtaining mathematical models from empirical data.
-- Integration of SysIdentPy (www.sysidentpy.org) with PYDAQ.
-- Documentation of Get Model added to website.
-- Minor bugs corrections
+- Integrated SysIdentPy into Get Model to identify mathematical models from experimental data.
+- Added the Get Model guide and fixed minor bugs.
 
-------
 v0.0.4
 ------
 
@@ -86,20 +144,32 @@ CONTRIBUTORS
 CHANGES
 ~~~~~~~
 
-- Code improvements to enhance the reliability of the sample period, including a waiting period for Arduino/Pyserial startup.
-- Default baud rate changed to 115200 in both Arduino and PYDAQ
-- Change log created to track modifications and evolution of the code.
-- Plot type changed to scatter for a more accurate representation of discrete-time samples.
-- GIF added with detailed information on the documentation website to provide visual details of the project
-- PySimpleGui replaced by PySide6
-- Graphical User Interface completely remodelled
-- All PYDAQ functionalities are incorporated in a single window on the Graphical User Interface
+- Improved sample timing and allowed time for Arduino serial startup.
+- Changed the default serial rate to 115200 baud in PYDAQ and the Arduino firmware.
+- Replaced PySimpleGUI with PySide6 and brought all experiments into one window.
+- Switched to scatter plots to show discrete samples.
+- Introduced the changelog and added an animated demonstration to the documentation.
 
-------------------
+v0.0.3.1
+--------
+
+CONTRIBUTORS
+~~~~~~~~~~~~
+
+- @kyleniemeyer
+- @samirmartins
+
+CHANGES
+~~~~~~~
+
+- Improved sample timing, Arduino serial startup and buffer handling before transmission.
+- Added the nidaqmx dependency.
+- Revised the JOSS manuscript and bibliography.
+
 v0.0.1 - v0.0.3
-------------------
+---------------
 
-CONTRIBUTOR
+CONTRIBUTORS
 ~~~~~~~~~~~~
 
 - @samirmartins
@@ -107,12 +177,6 @@ CONTRIBUTOR
 CHANGES
 ~~~~~~~
 
-- Building the entire system from scratch.
-- Data acquisition with Arduino.
-- Data acquisition with NIDAQ boards.
-- Sending data with Arduino.
-- Sending data with NIDAQ boards.
-- Step response module.
-- Developing a website with comprehensive documentation.
-- Writing and submitting "paper.md" to JOSS - The Journal of Open Source Software, which was accepted and published.
-- Creating Jupyter notebook examples for demonstration.
+- Introduced data acquisition, signal generation and step response experiments for Arduino and NI-DAQ.
+- Created the documentation website and Jupyter notebook examples.
+- Prepared and submitted the PYDAQ paper for publication in the Journal of Open Source Software.
