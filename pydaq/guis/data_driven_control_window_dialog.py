@@ -389,17 +389,18 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     def browse(self):
         p=QFileDialog.getExistingDirectory(self,'Choose output directory',self.edit_path.text() or str(Path.home()/'Desktop'))
         if p:self.edit_path.setText(p)
-    def save_data(self,path):
-        Path(path).mkdir(parents=True,exist_ok=True)
-        if not self.last_result:return
-        d=self.last_result.get('data',{})
-        for name,values in d.items():np.savetxt(Path(path)/f'{name}.dat',np.asarray(values),delimiter=',')
-        if self.last_result.get('rho') is not None:np.savetxt(Path(path)/'rho.dat',np.asarray(self.last_result['rho']),delimiter=',')
+    def save_data(self, path):
+        from .presentation import save_ddc_signals
+
+        folder = Path(path)
+        folder.mkdir(parents=True, exist_ok=True)
+        if not self.last_result:
+            return
+        save_ddc_signals(folder, self.last_result, self.edit_beta.toPlainText())
         for phase, clock in self.last_result.get("clocks", {}).items():
-            clock.save(path, phase)
+            clock.save(folder, phase)
         if self.last_result.get("ok") and not self.last_result.get("clocks"):
-            (Path(path) / "timing.json").write_text('{"source": "simulation"}')
-        (Path(path)/'beta.txt').write_text(self.edit_beta.toPlainText(),encoding='utf-8')
+            (folder / "timing.json").write_text('{"source": "simulation"}')
     # Compatibility with the previous outer widget.
     def check_board(self,board,hardware_id,ao,ai,terminal,simulate):
         self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "Arduino"))

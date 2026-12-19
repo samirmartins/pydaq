@@ -206,7 +206,11 @@ Inspect the excitation data, tuned coefficients and tracking response. Confirm t
 ## Recording times
 > With [hardware input timing](get_data_nidaq.md#feedback-clocks), both phases use DAQmx scan times in place of host read completion. Check `strategy` separately for each phase. The host timing convention follows below.
 
-Collection and control each have a separate clock in seconds. `collection_time.dat` and `control_time.dat` record read completion. `collection_write_time.dat` and `control_write_time.dat` record the preceding write. `control_action.dat` contains the action sent before each reading. The command calculated for the next cycle is in `requested_control.dat`. The other files are `collection_input.dat`, `collection_output.dat`, `reference.dat` and `measurement.dat`, the same names Arduino uses. Releases up to 0.0.7 saved these files as `tc`, `uc`, `yc`, `tt`, `rr`, `yt` and `ut`, and stored the next command in `ut.dat`. `timing.json` describes each phase. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+Collection and control each have a separate clock in seconds. `prbs_measurement_time.dat` and `measurement_time.dat` record the read times. `prbs_write_time.dat` and `control_write_time.dat` record the writes in each phase. `timing.json` describes the time source. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+
+- **PRBS collection** records the excitation in `prbs_applied_voltage.dat` and the response in `prbs_measurement.dat`. Use these as `u` and `y`, with `prbs_measurement_time.dat` as `t`, when estimating from saved data.
+- **Closed-loop control** records `setpoint.dat`, `measurement.dat` and `control_action.dat`. Each action is calculated from the measurement in the same row. `requested_control.dat` retains the same command values for compatibility.
+- **NCbT** saves the estimated coefficients in `controller_coefficients.dat` and the basis functions in `controller_basis.txt`.
 
 ## Next steps
 

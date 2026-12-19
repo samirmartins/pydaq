@@ -280,15 +280,39 @@ def test_complete_cycle(dialog, qtbot, errors, arduino, tmp_path, simulate):
     result = finish(dialog, qtbot)
     assert not errors and result["ok"] and len(result["rho"]) == 6
     assert result["data"]["measurement"][-1] == pytest.approx(2, abs=0.1)
-    qtbot.waitUntil(lambda: (tmp_path / "beta.txt").is_file())
-    assert len(np.loadtxt(tmp_path / "rho.dat")) == 6
+    assert_cycle_exports(tmp_path, result, dialog.edit_beta.toPlainText())
     assert len(np.loadtxt(tmp_path / "control_action.dat")) == 101
     assert bool(arduino.sent) is not simulate
     if not simulate:
-        assert np.loadtxt(tmp_path / "collection_time.dat")[1] == .010008
-        assert np.loadtxt(tmp_path / "control_time.dat")[0] == 0
+        assert np.loadtxt(tmp_path / "prbs_measurement_time.dat")[1] == .010008
+        assert np.loadtxt(tmp_path / "measurement_time.dat")[0] == 0
         assert arduino.sent[-1] == "9:0" and not arduino.is_open
     dialog._draw()
+
+
+def assert_cycle_exports(path, result, basis):
+    renamed = {
+        "collection_time": "prbs_measurement_time",
+        "collection_write_time": "prbs_write_time",
+        "collection_input": "prbs_applied_voltage",
+        "collection_output": "prbs_measurement",
+        "requested_prbs": "prbs_requested_voltage",
+        "control_time": "measurement_time",
+        "reference": "setpoint",
+        "raw_control": "control_action_before_limits",
+        "pwm_level": "control_pwm_count",
+    }
+    for name, values in result["data"].items():
+        filename = f"{renamed.get(name, name)}.dat"
+        if values:
+            np.testing.assert_array_equal(np.loadtxt(path / filename, ndmin=1), values)
+        else:
+            assert (path / filename).read_text() == ""
+    np.testing.assert_array_equal(np.loadtxt(path / "controller_coefficients.dat"), result["rho"])
+    assert (path / "controller_basis.txt").read_text() == basis
+    assert (path / "timing.json").is_file()
+    assert not any((path / f"{name}.dat").exists() for name in (*renamed, "rho"))
+    assert not (path / "beta.txt").exists()
 
 
 def config(window, simulate=False, **changes):
@@ -736,11 +760,9 @@ def test_nidaq_dialog_applies_config_saves_clears_and_closes_tasks(ni_dialog, qt
     assert window.combo_ao.currentText() == "Dev1/ao1"
 
     window.prbs_buffer.append_sample(999.0, {"u": 0.0, "y": 0.0})
-    finish_nidaq(window, qtbot)
+    result = finish_nidaq(window, qtbot)
     assert window.prbs_buffer.snapshot()[0][0] != 999.0
-    assert (tmp_path / "rho.dat").is_file()
-    assert (tmp_path / "beta.txt").is_file()
-    assert (tmp_path / "control_action.dat").is_file()
+    assert_cycle_exports(tmp_path, result, window.edit_beta.toPlainText())
 
     # Worker finally must close both ao and ai even if ao.write(SAFE) raises
     real_write = fakes.FakeTask.write

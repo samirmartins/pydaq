@@ -334,15 +334,18 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
    self.label_status.setText(f'Simulation • {state.title()}')
   elif state in ('FAILED', 'STOPPED'):
    self.label_status.setText(f'NI-DAQ • {state.title()}')
- def save_data(self,path):
+ def save_data(self, path):
   from pathlib import Path
-  out=Path(path);out.mkdir(parents=True,exist_ok=True)
-  if not self.result:return
-  for name,values in self.result.get('data',{}).items():np.savetxt(out/f'{name}.dat',np.asarray(values),delimiter=',')
+
+  from .presentation import save_ddc_signals
+
+  folder = Path(path)
+  folder.mkdir(parents=True, exist_ok=True)
+  if not self.result:
+   return
+  save_ddc_signals(folder, self.result, self.edit_beta.toPlainText())
   if 'timing' in self.result:
-   (out/'timing.json').write_text(json.dumps(self.result['timing'],indent=2)+'\n',encoding='utf-8')
-  if self.result.get('rho') is not None:np.savetxt(out/'rho.dat',np.asarray(self.result['rho']),delimiter=',')
-  (out/'beta.txt').write_text(self.edit_beta.toPlainText(),encoding='utf-8')
+   (folder / 'timing.json').write_text(json.dumps(self.result['timing'], indent=2) + '\n', encoding='utf-8')
  def browse(self):
   p=QFileDialog.getExistingDirectory(self,'Output directory');self.edit_path.setText(p) if p else None
  def draw(self):
