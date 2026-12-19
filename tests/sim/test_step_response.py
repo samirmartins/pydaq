@@ -145,15 +145,16 @@ def test_arduino_step_schedules_all_mega_outputs_at_the_same_sample(step, arduin
     assert arduino.sent[-1] == "0" and not any(arduino.duty.values()) and not arduino.is_open
 
 
-@pytest.mark.parametrize(("baud", "tick_us", "ts", "minimum"), [
-    (1000000, 1.0, 0.001, None),
-    (500000, 1.0, 0.001, "0.00109 s"),
-    (500000, 1.01, 0.00109, "0.0011009 s"),
+@pytest.mark.parametrize(("board", "baud", "tick_us", "ts", "minimum"), [
+    ("MEGA2560,16,70", 1000000, 1.0, 0.001, None),
+    ("MEGA2560,16,70", 500000, 1.0, 0.001, "0.00109 s"),
+    ("MEGA2560,16,70", 500000, 1.01, 0.00109, "0.0011009 s"),
+    ("LEONARDO,12,30", None, 1.0, 0.001, None),
 ])
 def test_arduino_step_admission_uses_link_and_programmed_period(
-    step, arduino, monkeypatch, baud, tick_us, ts, minimum,
+    step, arduino, monkeypatch, board, baud, tick_us, ts, minimum,
 ):
-    arduino.board = "MEGA2560,16,70"
+    arduino.board = board
     arduino.pydaq4 = True
     arduino.tick_us = tick_us
     obj = step("arduino", ao_channels=["D9", "D12"], ts=ts, session_duration=10, step_time=3, save=False)
