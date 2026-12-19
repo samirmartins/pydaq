@@ -39,9 +39,11 @@ def test_step_response(step, load, tmp_path, board, mode):
     assert not (tmp_path / "input_time.dat").exists()
 
 
-@pytest.mark.parametrize("mode", ["no", "end"])
+@pytest.mark.parametrize("mode", ["no", "realtime", "end"])
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_pid_tuning_from_step(step, board, mode):
+    from pydaq.guis.realtime_plot import get_open_plot_windows
+
     pin, ch = (9, 0) if board == "arduino" else (0, 0)
     # Reaction-curve tuning needs a transport delay, otherwise L is zero.
     plant = Plant(A=0.9, B=0.08, inputs=(pin,), outputs=(ch,), delay=6)
@@ -50,6 +52,13 @@ def test_pid_tuning_from_step(step, board, mode):
     run(obj, board)
     gains = obj.pid_parameters[obj.channels[0]]
     assert len(gains) == 3 and all(g > 0 for g in gains)
+    if mode != "no":
+        tuning = next(window for window in get_open_plot_windows()
+                      if window.windowTitle().startswith("Ziegler-Nichols Tuning"))
+        for window in (obj.fig, tuning):
+            heading = window.plot_widget.panel("main").titleLabel.text
+            assert all(f"{name} {gain:.6g}" in heading
+                       for name, gain in zip(("Kp", "Ki", "Kd"), gains))
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
