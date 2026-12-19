@@ -679,6 +679,10 @@ def test_summary_tracks_device_recovery_save_path_and_timing(desk):
     assert "Missing y" in desk.summary.text()
     desk.form.lineEdit_y_data_path.setText("response.dat")
     assert "Missing y" not in desk.summary.text()
+    desk.form.lineEdit_y_data_path.clear()
+    desk.form.lineEdit_u_data_path.setText("prbs.dat")
+    assert "PRBS file selected · Format checked on estimation" in desk.summary.text()
+    assert "Missing y" not in desk.summary.text()
 
 
 def test_short_spectrum_explains_recovery_in_the_gui(desk, errors):

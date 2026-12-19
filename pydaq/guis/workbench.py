@@ -1279,7 +1279,7 @@ class Workbench(C.QObject):
                 lines.append(f"Files selected   {selected}")
                 combined_prbs = os.path.basename(paths.get("u", "")).lower() == "prbs.dat" and "y" not in paths
                 if combined_prbs:
-                    lines.append("Data source   PRBS recording")
+                    lines.append("PRBS file selected · Format checked on estimation")
                 elif "u" in paths and "y" in paths:
                     lines.append("Method   " + ("Closed loop" if "r" in paths else "Open loop"))
                     lines.append("Time   " + ("File t" if "t" in paths else "Sample period"))
