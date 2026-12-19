@@ -156,13 +156,14 @@ class StepResponse(Base):
             ch_indices = [int(ch.replace("A", "")) for ch in channels]
             try:
                 parser = self._board_time(channels, period_us)
-                baud = getattr(parser, "baud", None) or BAUD_RATE_V2
+                baud = getattr(parser, "baud", BAUD_RATE_V2)
                 minimum_ticks = min_stream_period_us(len(channels), "step", parser.board, baud=baud)
                 if self.timing.period < minimum_ticks:
                     minimum_s = minimum_ticks * self.timing.tick_us / 1e6
+                    transport = "native USB CDC" if baud is None else f"{baud} baud"
                     raise ValueError(
                         f"[PYDAQ] ts = {self.ts:g} s is too short for {len(channels)} Arduino channel(s) "
-                        f"using {baud} baud: use ts >= {minimum_s:.6g} s (at most {1 / minimum_s:.2f} Hz)."
+                        f"using {transport}: use ts >= {minimum_s:.6g} s (at most {1 / minimum_s:.2f} Hz)."
                     )
             except ValueError:
                 self.arduino_step_state = "rejected"
