@@ -314,7 +314,10 @@ def test_control_summary_tracks_mode_and_live_values(desk):
     desk.buttons.button(5).click()
     assert "Matrices required" in desk.summary.text()
     desk.buttons.button(6).click()
-    assert "Instrument" in desk.summary.text()
+    design = desk.form.findChild(QtWidgets.QLabel, "ddcDesignModel")
+    assert "Instrument length: 20" in design.text()
+    desk.form.spinBox_l.setValue(19)
+    assert "Instrument length: 19" in design.text()
 
 
 def test_invalid_save_folder_has_actionable_feedback(desk):
@@ -563,7 +566,7 @@ def test_chebyshev_disabled_fields_keep_the_workbench_palette(qtbot, desk):
 @pytest.mark.parametrize("board", [0, 1])
 def test_control_sections_and_active_pid_terms(desk, board):
     desk.family.setCurrentIndex(board)
-    for index, section in [(5, "System and reference"), (6, "Controller structure"), (4, "Controller gains")]:
+    for index, section in [(5, "System and reference"), (6, "Session"), (4, "Controller gains")]:
         desk.buttons.button(index).click()
         assert section in [label.text() for label in desk.form.findChildren(QtWidgets.QLabel, "section")]
     f = desk.form
@@ -1251,6 +1254,72 @@ def test_ddc_session_opens_with_the_parameters_shown_in_the_workbench(desk, boar
     else:
         assert dialog._incoming["simulate"] is simulation
     dialog.close()
+
+
+@pytest.mark.parametrize("board", [0, 1], ids=["arduino", "ni-daq"])
+def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtbot, board):
+    from PySide6.QtCore import Qt
+
+    desk.window.resize(1366, 768)
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(6).click()
+    form = desk.form
+    form.yes_simulate_radio.click()
+    page = desk.forms.currentWidget()
+    plant = form.findChild(QtWidgets.QToolButton, "ddcPlantToggle")
+    design = form.findChild(QtWidgets.QToolButton, "ddcDesignToggle")
+    files = form.findChild(QtWidgets.QToolButton, "ddcFilesToggle")
+    assert all(button is not None for button in (plant, design, files))
+    assert all(button.isVisible() and not button.isChecked() for button in (plant, design, files))
+    assert "0.2" in form.findChild(QtWidgets.QLabel, "ddcPlantModel").text()
+    assert "0.25" in form.findChild(QtWidgets.QLabel, "ddcDesignModel").text()
+    assert not form.lineEdit_numerator.isVisible() and not form.plainTextEdit_beta.isVisible()
+    assert not form.lineEdit_u_data_path.isVisible()
+
+    for field in (form.yes_simulate_radio, form.doubleSpinBox_period, form.doubleSpinBox_setpoint,
+                  form.yes_save_radio, form.path_line_edit):
+        assert page.viewport().rect().contains(field.mapTo(page.viewport(), field.rect().bottomRight()))
+    assert desk.actions.currentWidget().text() == "Open simulation"
+
+    plant.setFocus()
+    qtbot.keyClick(plant, Qt.Key_Space)
+    assert form.lineEdit_numerator.isVisible()
+    qtbot.keyClick(plant, Qt.Key_Tab)
+    assert form.lineEdit_numerator.size_spin.hasFocus()
+    form.lineEdit_numerator.table.item(0, 1).setText(".23")
+    plant.click()
+    assert "0.23" in form.findChild(QtWidgets.QLabel, "ddcPlantModel").text()
+    assert not form.lineEdit_numerator.isVisible()
+
+    design.click()
+    files.click()
+    assert all(field.isVisible() for field in (form.lineEdit_num_M, form.plainTextEdit_beta, form.spinBox_l,
+                                               form.lineEdit_u_data_path, form.lineEdit_y_data_path,
+                                               form.lineEdit_r_data_path, form.lineEdit_t_data_path,
+                                               form.pushButton_confirm, form.plainTextEdit_rho))
+    desk.window.resize(800, 540)
+    qtbot.waitUntil(lambda: desk.summary.isHidden() and page.horizontalScrollBar().maximum() == 0)
+    assert desk.actions.currentWidget().isVisible()
+    form.no_simulate_radio.click()
+    assert not plant.isVisible() and form.ai_channel_combo.isVisible() and form.ao_channel_combo.isVisible()
+    form.yes_simulate_radio.click()
+    assert form.lineEdit_numerator.values() == [0, .23]
+
+
+def test_ddc_links_validation_to_the_collapsed_editor(desk):
+    desk.buttons.button(6).click()
+    form = desk.form
+    form.yes_simulate_radio.click()
+    field = form.lineEdit_den_M.table.item(0, 0)
+    field.setText("invalid")
+    toggle = form.findChild(QtWidgets.QToolButton, "ddcDesignToggle")
+    feedback = form.findChild(QtWidgets.QLabel, "ddcCoefficientIssue")
+    assert not desk.actions.isEnabled() and not toggle.isChecked()
+    assert feedback.isVisible() and "Controller design" in feedback.text()
+    feedback.linkActivated.emit("coefficients")
+    assert toggle.isChecked() and form.lineEdit_den_M.isVisible()
+    field.setText("1")
+    assert desk.actions.isEnabled() and not feedback.isVisible()
 
 
 def test_ni_signal_generation_summary_reports_hardware_timing_with_fallback(desk):

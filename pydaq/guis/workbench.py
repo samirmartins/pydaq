@@ -307,6 +307,197 @@ def segmented(*buttons):
         button.setProperty("segment", True)
 
 
+def ddc_details(layout, identifier, title):
+    """Show a compact section with its existing editors kept in place below it."""
+    section = W.QWidget()
+    stack = W.QVBoxLayout(section)
+    stack.setContentsMargins(0, 0, 0, 0)
+    stack.setSpacing(5)
+    toggle = W.QToolButton(objectName=f"ddc{identifier}Toggle", text=title, checkable=True)
+    toggle.setToolButtonStyle(C.Qt.ToolButtonTextBesideIcon)
+    toggle.setArrowType(C.Qt.RightArrow)
+    toggle.setSizePolicy(W.QSizePolicy.Expanding, W.QSizePolicy.Fixed)
+    stack.addWidget(toggle)
+    preview = W.QLabel(objectName=f"ddc{identifier}Model", wordWrap=True, textFormat=C.Qt.RichText)
+    preview.setContentsMargins(26, 0, 0, 5)
+    stack.addWidget(preview)
+    body = W.QWidget()
+    fields = W.QVBoxLayout(body)
+    fields.setContentsMargins(26, 6, 0, 10)
+    fields.setSpacing(8)
+    stack.addWidget(body)
+    body.hide()
+    toggle.toggled.connect(body.setVisible)
+    toggle.toggled.connect(lambda expanded: toggle.setArrowType(C.Qt.DownArrow if expanded else C.Qt.RightArrow))
+    layout.addWidget(section)
+    return section, toggle, preview, fields
+
+
+def ddc_fields(layout, pairs):
+    grid = W.QFormLayout()
+    grid.setContentsMargins(0, 0, 0, 0)
+    grid.setHorizontalSpacing(16)
+    grid.setVerticalSpacing(6)
+    grid.setFieldGrowthPolicy(W.QFormLayout.ExpandingFieldsGrow)
+    for label, field in pairs:
+        grid.addRow(label, field)
+    layout.addLayout(grid)
+
+
+def ddc_form(form, ni):
+    """Arrange the original DDC widgets without replacing their connections or state."""
+    host = form.label_simulate.parentWidget()
+    grid = host.layout()
+    original = [grid.takeAt(0).widget() for _ in range(grid.count())]
+    page = W.QWidget(objectName="ddcForm")
+    page.setStyleSheet("""
+        #ddcForm QToolButton { text-align: left; padding: 6px 3px; color: #16325F;
+                                border: 1px solid transparent; border-top-color: #94A8B9;
+                                font-size: 16px; font-weight: 600; }
+        #ddcForm QToolButton:hover { background: #D0DFE9; }
+        #ddcForm QToolButton:focus { border-color: #007574; }
+        #ddcPlantModel, #ddcDesignModel, #ddcFilesModel { color: #334C62; }
+    """)
+    layout = W.QVBoxLayout(page)
+    layout.setContentsMargins(0, 0, 0, 10)
+    layout.setSpacing(9)
+    layout.addWidget(W.QLabel("Session", objectName="section"))
+    session = [(form.label_simulate, form.widget_simulate), (form.label_setpoint, form.widget_setpoint),
+               (form.label_periody, form.widget_period), (form.label_ai_channel, form.widget_ai_channel),
+               (form.label_ao_channel, form.widget_ao_channel)]
+    if ni:
+        session.insert(3, (form.label_terminal, form.widget_terminal_config))
+    recording = [(form.label_save, form.widget_save), (form.label_path, form.widget_path)]
+    label_width = max(label.sizeHint().width() for label, _ in session + recording)
+    for label, _ in session + recording:
+        label.setMinimumWidth(label_width)
+    form.label_setpoint.setBuddy(form.doubleSpinBox_setpoint)
+    form.label_periody.setBuddy(form.doubleSpinBox_period)
+    ddc_fields(layout, session)
+
+    form.ddc_issue = W.QLabel(objectName="ddcCoefficientIssue", wordWrap=True)
+    form.ddc_issue.setTextInteractionFlags(C.Qt.LinksAccessibleByMouse | C.Qt.LinksAccessibleByKeyboard)
+    layout.addWidget(form.ddc_issue)
+    form.ddc_issue.hide()
+
+    plant, plant_toggle, form.ddc_plant_model, plant_fields = ddc_details(layout, "Plant", "Simulated plant")
+    form.label_system_equation.setText("Plant coefficients")
+    form.label_system_equation.setToolTip("Discrete-time transfer function G(z)")
+    plant_fields.addWidget(form.label_system_equation)
+    plant_fields.addWidget(form.widget_polynomial)
+    form.yes_simulate_radio.toggled.connect(plant.setVisible)
+    plant.setVisible(form.yes_simulate_radio.isChecked())
+
+    layout.addWidget(W.QLabel("Recording", objectName="section"))
+    form.label_path.setBuddy(form.path_line_edit)
+    ddc_fields(layout, recording)
+
+    _, design_toggle, form.ddc_design_model, design_fields = ddc_details(layout, "Design", "Controller design")
+    form.label_reference_model.setText("Reference model M(z)")
+    form.label_beta.setText("Controller basis β")
+    form.label_beta.setToolTip(form.label_i_beta.toolTip())
+    beta = form.plainTextEdit_beta
+    basis_row = beta.layout().takeAt(0).layout()
+    basis_dimensions = W.QGridLayout()
+    basis_dimensions.setContentsMargins(0, 0, 0, 0)
+    basis_dimensions.setVerticalSpacing(3)
+    for column in range(3):
+        label, spin = (basis_row.takeAt(0).widget() for _ in range(2))
+        label.setBuddy(spin)
+        basis_dimensions.addWidget(label, 0, column)
+        basis_dimensions.addWidget(spin, 1, column, C.Qt.AlignLeft)
+    basis_dimensions.setColumnStretch(3, 1)
+    beta.layout().insertLayout(0, basis_dimensions)
+    basis_row.deleteLater()
+    for label, editor in ((form.label_reference_model, form.widget_reference_model),
+                          (form.label_beta, beta)):
+        design_fields.addWidget(label)
+        design_fields.addWidget(editor)
+    form.label_l.setBuddy(form.spinBox_l)
+    ddc_fields(design_fields, [(form.label_l, form.widget_l)])
+
+    _, files_toggle, form.ddc_files_model, file_fields = ddc_details(layout, "Files", "Estimate from recorded data")
+    form.label_data_files.setText("NCbT data files")
+    file_fields.addWidget(form.label_data_files)
+    for signal, description in (("u", "Plant input"), ("y", "Measured output"),
+                                ("r", "Reference"), ("t", "Sample times")):
+        label = getattr(form, f"label_{signal}_data")
+        label.setText(f"{signal} · {description}")
+        label.setBuddy(getattr(form, f"lineEdit_{signal}_data_path"))
+    file_fields.addWidget(form.widget_data_files)
+    file_fields.addWidget(form.pushButton_confirm, alignment=C.Qt.AlignLeft)
+    form.label_rho.setText("Estimation result ρ")
+    form.label_rho.setBuddy(form.plainTextEdit_rho)
+    form.plainTextEdit_rho.setAccessibleName(form.label_rho.text())
+    file_fields.addWidget(form.label_rho)
+    file_fields.addWidget(form.plainTextEdit_rho)
+
+    form.ddc_coefficient_groups = (
+        (design_toggle, form.plainTextEdit_beta.num_table, form.plainTextEdit_beta.beta),
+        (design_toggle, form.lineEdit_num_M.table, form.lineEdit_num_M.values),
+        (design_toggle, form.lineEdit_den_M.table, form.lineEdit_den_M.values),
+        (plant_toggle, form.lineEdit_numerator.table, form.lineEdit_numerator.values),
+        (plant_toggle, form.lineEdit_denominator.table, form.lineEdit_denominator.values),
+    )
+
+    def review_coefficients(_link):
+        toggle, table = form.ddc_review_target
+        toggle.setChecked(True)
+        table.setFocus()
+        scroll = form.parentWidget().parentWidget()
+        C.QTimer.singleShot(0, lambda: scroll.ensureWidgetVisible(table))
+
+    form.ddc_issue.linkActivated.connect(review_coefficients)
+    layout.addStretch()
+    grid.addWidget(page, 0, 0, 1, -1)
+    parked = W.QWidget(host)
+    parked.hide()  # Obsolete placeholders still referenced by the generated forms.
+    for widget in original:
+        if widget is not None and widget.parentWidget() is host:
+            widget.setParent(parked)
+    primary = [form.no_simulate_radio, form.yes_simulate_radio, form.doubleSpinBox_setpoint,
+               form.comboBox_setpoint, form.doubleSpinBox_period]
+    if ni:
+        primary.append(form.terminal_config_combo)
+    primary.extend([form.ai_channel_combo, form.ao_channel_combo, form.ddc_issue, plant_toggle,
+                    form.lineEdit_numerator.size_spin, form.lineEdit_numerator.table,
+                    form.lineEdit_denominator.size_spin, form.lineEdit_denominator.table,
+                    form.yes_save_radio, form.no_save_radio, form.path_line_edit, form.path_folder_browse,
+                    design_toggle, form.lineEdit_num_M.size_spin, form.lineEdit_num_M.table,
+                    form.lineEdit_den_M.size_spin, form.lineEdit_den_M.table])
+    primary.extend([beta.rows_spin, beta.num_cols_spin, beta.den_cols_spin, beta.num_table, beta.den_table,
+                    form.spinBox_l, files_toggle])
+    for signal in "uyrt":
+        primary.extend([getattr(form, f"lineEdit_{signal}_data_path"), getattr(form, f"pushButton_load_{signal}")])
+    primary.extend([form.pushButton_confirm, form.plainTextEdit_rho])
+    for first, second in zip(primary, primary[1:]):
+        W.QWidget.setTabOrder(first, second)
+    return form
+
+
+def ddc_transfer(name, numerator, denominator):
+    """Render a compact preview of the existing z-inverse coefficient tables."""
+    def polynomial(values):
+        terms = []
+        for power, value in enumerate(values):
+            if not value:
+                continue
+            sign = ("− " if value < 0 else "+ ") if terms else ("−" if value < 0 else "")
+            factor = "" if power and abs(value) == 1 else f"{abs(value):g}"
+            delay = f"z<sup>−{power}</sup>" if power else ""
+            terms.append(sign + factor + delay)
+        return " ".join(terms) or "0"
+
+    try:
+        num, den = numerator.values(), denominator.values()
+    except ValueError:
+        return f"{name} · Check coefficients"
+    if max(len(num), len(den)) > 8:
+        return f"{name} · {len(num)} numerator and {len(den)} denominator coefficients"
+    top, bottom = polynomial(num), polynomial(den)
+    return f"{name} = ({top}) / ({bottom})"
+
+
 def control_form(form, key, ni):
     """Keep generated field groups together so mode changes retain their behavior."""
     for group in form.findChildren(W.QWidget):
@@ -359,13 +550,15 @@ def control_form(form, key, ni):
                 getattr(form, "label_" + gain).setBuddy(getattr(form, "doubleSpinBox_" + gain))
         else:
             form.pushButton_confirm.setText("Estimate controller")
+    if key == "ddc":
+        return ddc_form(form, ni)
     grid = form.label_simulate.parentWidget().layout()
     sections = {0: "Operating mode"}
     if key == "lqr":
         sections.update({5 if ni else 6: "System and reference", 9 if ni else 10: "Plot and recording"})
     else:
         sections[7 if ni else 6] = "Reference and timing"
-        sections[12 if ni else 10] = "Controller gains" if key == "pid" else "Controller structure"
+        sections[12 if ni else 10] = "Controller gains"
         sections[grid.getItemPosition(grid.indexOf(form.label_save))[0]] = "Recording"
 
     rows = []
@@ -984,15 +1177,17 @@ class Workbench(C.QObject):
             error = f"No physical {self.op.requires[0]} available. Check the device or refresh the list."
             channels.clear()
         if self.op.key == "ddc":
-            try:
-                f.plainTextEdit_beta.beta()
-                f.lineEdit_num_M.values()
-                f.lineEdit_den_M.values()
-                if simulation:
-                    f.lineEdit_numerator.values()
-                    f.lineEdit_denominator.values()
-            except ValueError as exc:
-                error = f"Check the coefficient table. {exc}"
+            f.ddc_issue.hide()
+            groups = f.ddc_coefficient_groups if simulation else f.ddc_coefficient_groups[:3]
+            for toggle, table, read in groups:
+                try:
+                    read()
+                except ValueError as exc:
+                    error = f"Check the coefficient table. {exc}"
+                    f.ddc_review_target = toggle, table
+                    f.ddc_issue.setText(f'Check coefficients in <a href="coefficients">{escape(toggle.text())}</a>.')
+                    f.ddc_issue.show()
+                    break
         if self.op.key == "lqr" and f.A is None:
             error = "Define the system and LQR matrices."
         elif self.op.key == "lqr" and not simulation and not error:
@@ -1048,7 +1243,7 @@ class Workbench(C.QObject):
                 lines.append("Simulation is available without a board.")
         if simulation:
             lines.append("Hardware inactive")
-            if not error and hasattr(f, "lineEdit_numerator"):
+            if self.op.key != "ddc" and not error and hasattr(f, "lineEdit_numerator"):
                 lines.extend(["Numerator   " + f.lineEdit_numerator.text(),
                               "Denominator   " + f.lineEdit_denominator.text()])
         if self.op.key == "pid":
@@ -1068,17 +1263,28 @@ class Workbench(C.QObject):
             lines.append("Matrices required" if f.A is None else f"States   {f.n_states}")
             lines.append("Reference   " + ("On" if f.yes_reference_radio.isChecked() else "Off"))
         elif self.op.key == "ddc":
-            lines.append(f"Instrument length   {f.spinBox_l.value()}")
+            f.ddc_plant_model.setText(ddc_transfer("G(z)", f.lineEdit_numerator, f.lineEdit_denominator))
+            reference = ddc_transfer("M(z)", f.lineEdit_num_M, f.lineEdit_den_M)
+            basis_count = f.plainTextEdit_beta.rows_spin.value()
+            f.ddc_design_model.setText(f"{reference} &nbsp;·&nbsp; β basis functions: {basis_count}"
+                                       f" &nbsp;·&nbsp; Instrument length: {f.spinBox_l.value()}")
+            lines.append(f"Setpoint   {f.doubleSpinBox_setpoint.value():g} · {f.comboBox_setpoint.currentText()}")
             lines.append(reference_model_check(f.lineEdit_num_M, f.lineEdit_den_M))
-            paths = [key for key in "uyrt" if getattr(f, f"lineEdit_{key}_data_path").text().strip()]
+            paths = {key: getattr(f, f"lineEdit_{key}_data_path").text().strip() for key in "uyrt"}
+            paths = {key: path for key, path in paths.items() if path}
+            f.ddc_files_model.setText("Open loop uses u and y. Closed loop adds r. A PRBS recording can supply u, y and t.")
             if paths:
-                lines.append("Files selected   " + ", ".join(paths))
-                if "u" in paths and "y" in paths:
+                selected = ", ".join(paths)
+                f.ddc_files_model.setText(f"Files selected: {selected}")
+                lines.append(f"Files selected   {selected}")
+                combined_prbs = os.path.basename(paths.get("u", "")).lower() == "prbs.dat" and "y" not in paths
+                if combined_prbs:
+                    lines.append("Data source   PRBS recording")
+                elif "u" in paths and "y" in paths:
                     lines.append("Method   " + ("Closed loop" if "r" in paths else "Open loop"))
                     lines.append("Time   " + ("File t" if "t" in paths else "Sample period"))
-                for key in "uy":
-                    if key not in paths:
-                        lines.append(f"Missing {key} for paired data")
+                else:
+                    lines.extend(f"Missing {key} for paired data" for key in "uy" if key not in paths)
         elif self.op.key == "step":
             lines.append(f"Step time   {f.step_on_s_in.value():g} s")
             if hasattr(f, "step_range_min_in"):
