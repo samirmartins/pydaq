@@ -381,6 +381,8 @@ class StepResponse(Base):
 
         self.arduino_step_state = "failed"
         self.arduino_step_error = None
+        self.arduino_step_saved = False
+        self.arduino_step_save_error = None
         self._run_step_session(
             self._step_response_worker_arduino,
             realtime_title=f"PYDAQ - Step Response (Arduino), Port: {self.com_port}.",
@@ -400,12 +402,18 @@ class StepResponse(Base):
         input_save = {ch: applied for ch in self.channels}
         output_save = {ch: self.output[ch][self.timing.first_pair:] for ch in self.channels}
         if self.save:
-            self.timing.save(self.path)
-            self._save_data(stamps, "input_time.dat")
-            self._save_data(time_save, "time.dat")
-            self._save_data(input_save, "input.dat")
-            self._save_data(output_save, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
+            try:
+                self.timing.save(self.path)
+                self._save_data(stamps, "input_time.dat", raise_on_error=True)
+                self._save_data(time_save, "time.dat", raise_on_error=True)
+                self._save_data(input_save, "input.dat", raise_on_error=True)
+                self._save_data(output_save, "output.dat", raise_on_error=True)
+            except OSError as error:
+                self.arduino_step_save_error = str(error)
+                warnings.warn(f"[PYDAQ] Could not save Arduino Step Response data: {error}")
+            else:
+                self.arduino_step_saved = True
+                print("\n[PYDAQ] Data saved ...")
 
         transition = next((stamp for index, stamp in self.timing.events if index > 0 or self.step_time == 0), None)
         if self.calculate_pid and not self.timing.valid:

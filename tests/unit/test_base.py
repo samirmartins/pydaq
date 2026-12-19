@@ -37,6 +37,12 @@ def test_save_error_only_warns(base, tmp_path):
         base._save_data([1], "d.dat")
 
 
+def test_save_can_propagate_write_error(base, tmp_path):
+    (tmp_path / "d.dat").mkdir()
+    with pytest.raises(OSError):
+        base._save_data([1], "d.dat", raise_on_error=True)
+
+
 def test_save_when_folder_cannot_be_created(base, tmp_path):
     (tmp_path / "file").write_text("")
     base.path = str(tmp_path / "file")

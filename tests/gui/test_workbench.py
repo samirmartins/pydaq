@@ -1470,6 +1470,49 @@ def test_arduino_step_reports_duration_and_actual_outcome(
         assert not any(command.startswith("S:") for command in arduino.sent)
 
 
+@pytest.mark.parametrize("outcome", ["saved", "rejected", "write_error"])
+def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path, outcome):
+    arduino.board = "MEGA2560,16,70"
+    desk.buttons.button(2).click()
+    form = desk.form
+    form.Ts_in.setValue(0.001 if outcome == "rejected" else 0.01)
+    form.sesh_dur_in.setValue(10)
+    form.step_on_s_in.setValue(3)
+    form.yes_save_radio.click()
+    form.no_plot_radio.click()
+    target = tmp_path / "recording"
+    target.mkdir()
+    form.path_line_edit.setText(str(target))
+    if outcome == "rejected":
+        (target / "time.dat").write_text("previous recording")
+    elif outcome == "write_error":
+        (target / "output.dat").mkdir()
+
+    button = desk.actions.currentWidget()
+    if outcome == "rejected":
+        with pytest.warns(UserWarning, match="too short"):
+            button.click()
+    elif outcome == "write_error":
+        with pytest.warns(UserWarning, match="Could not save Arduino Step Response"):
+            button.click()
+    else:
+        button.click()
+
+    notice = desk.notice.text()
+    if outcome == "saved":
+        assert f"Saved to {target}" in notice
+        assert all((target / name).is_file()
+                   for name in ("timing.json", "input_time.dat", "time.dat", "input.dat", "output.dat"))
+    elif outcome == "rejected":
+        assert "No data saved" in notice and "Saved to" not in notice
+        assert sorted(item.name for item in target.iterdir()) == ["time.dat"]
+        assert (target / "time.dat").read_text() == "previous recording"
+    else:
+        assert "Save incomplete" in notice and "output.dat" in notice and "Saved to" not in notice
+        assert desk.notice.windowTitle() == "Session complete"
+        assert desk.window.fetched_object.time_var["A0"][-1] == pytest.approx(10.0)
+
+
 def test_arduino_reads_at_most_six_inputs_at_once(desk):
     f = desk.form
     for action in f.channel_actions[:7]:
