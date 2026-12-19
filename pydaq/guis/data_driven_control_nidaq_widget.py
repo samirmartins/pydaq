@@ -10,7 +10,7 @@ from .data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_W
 from .ddc_matrix_inputs import install_matrix_inputs
 
 from .data_driven_control_arduino_widget import estimate_rho_from_files
-from .gui_helpers import GuiSignals, offer_ni_inputs, restore_device, selected_ni_inputs, show_error
+from .gui_helpers import GuiSignals, bind_ddc_simulation_defaults, configure_ddc_simulation_cycle, offer_ni_inputs, restore_device, selected_ni_inputs, show_error
 
 class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
     def __init__(self, parent=None):
@@ -34,6 +34,7 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
                 getattr(self, button_name).clicked.connect(lambda checked=False, target=field_name: self.locate_data_file(target))
         self.no_save_radio.setChecked(True)
         self.no_simulate_radio.setChecked(True)
+        bind_ddc_simulation_defaults(self)
         self.yes_simulate_radio.toggled.connect(self.on_simulate_change)
         self.no_simulate_radio.toggled.connect(self.on_simulate_change)
         # These calibration fields belong to the Arduino workflow and are not
@@ -141,6 +142,8 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
                 self._beta(), self._vec(self.lineEdit_num_M,'num_M'), self._vec(self.lineEdit_den_M,'den_M'),
                 self.spinBox_l.value(), simulate, self.lineEdit_numerator.text(), self.lineEdit_denominator.text(),
                 self.path_line_edit.text(), self.yes_save_radio.isChecked())
+            if simulate:
+                configure_ddc_simulation_cycle(w)
             w.exec()
             if w.result:
                 self.signals.returned.emit(w.result)

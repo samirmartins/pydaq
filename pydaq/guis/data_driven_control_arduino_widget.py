@@ -12,7 +12,7 @@ from PySide6.QtCore import *
 from ..uis.ui_PyDAQ_data_driven_control_Arduino_widget import Ui_Arduino_Data_Driven_Control
 from ..guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 from ..data_driven_control import DataDrivenControl
-from .gui_helpers import ARDUINO_ANALOG_INPUTS, list_serial_ports, port_label
+from .gui_helpers import ARDUINO_ANALOG_INPUTS, bind_ddc_simulation_defaults, configure_ddc_simulation_cycle, list_serial_ports, port_label
 
 
 def load_vector_file(path, field_name):
@@ -206,6 +206,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         self.t_data_path = ""
 
         self._set_default_ncbt_fields()
+        bind_ddc_simulation_defaults(self)
 
         # Available channels - Arduino logic
         self.available_ai_channels = list(ARDUINO_ANALOG_INPUTS)
@@ -416,6 +417,8 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                 l=self.l
             )
             plot_window.send_values.connect(self.update_values)
+            if self.simulate:
+                configure_ddc_simulation_cycle(plot_window)
             plot_window.exec()
             result = getattr(plot_window, "last_result", None)
             if result and result.get("ok", True):

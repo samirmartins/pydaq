@@ -187,7 +187,8 @@ def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate):
     tab.ao_channel_combo.setCurrentText("D9")
     tab.pushButton_start.clicked.emit()
     dialog = opened[0]
-    assert dialog._incoming["simulate"] is simulate and dialog.spin_ts.value() == 0.05
+    assert dialog._incoming["simulate"] is simulate
+    assert dialog.spin_ts.value() == (0.01 if simulate else 0.05)
     assert dialog.edit_beta.beta() == tab.beta
     assert dialog.combo_pwm.currentText() == ("D3" if simulate else "D9")
 
@@ -632,7 +633,7 @@ def nidaq_config(window, **changes):
         (dict(pd=np.array([1.0, -2.0])), "unstable"),
         (dict(pn=np.array([0.0])), "non-zero"),
         (dict(pn=np.array([np.inf])), "finite"),
-        (dict(vmax=0.0), "constant"),
+        (dict(vmin=0.0, vmax=0.0), "constant"),
     ],
 )
 def test_nidaq_bad_settings(ni_dialog, changes, message):
@@ -886,6 +887,40 @@ def test_nidaq_estimation_problems_are_reported(ni_tab, errors, experiment_data)
 
 A_RC, B_RC, P_M = 0.8, 0.2, 0.7
 IDEAL_RHO = [(1 - P_M) / B_RC, -A_RC * (1 - P_M) / B_RC, 0, 0, 0, 0]
+
+
+@pytest.mark.parametrize("form_type,dialog_type", [
+    (arduino_tab.Data_Driven_Control_Arduino_Widget, ArduinoDialog),
+    (nidaq_tab.Data_Driven_Control_NIDAQ_Widget, NidaqDialog),
+])
+def test_ddc_simulation_defaults_track_the_reference(form_type, dialog_type, qtbot, errors, monkeypatch, clock):
+    form = form_type()
+    qtbot.addWidget(form)
+    hardware = (form.doubleSpinBox_period.value(), form.doubleSpinBox_setpoint.value(),
+                form.lineEdit_num_M.text(), form.lineEdit_den_M.text())
+    opened = []
+    monkeypatch.setattr(dialog_type, "exec", lambda self: opened.append(self))
+    form.yes_simulate_radio.click()
+    form.pushButton_start.click()
+    (dialog,) = opened
+    assert dialog.spin_ts.value() == .01
+    assert dialog.spin_setpoint.value() == 2.5
+    result = finish(dialog, qtbot) if dialog_type is ArduinoDialog else finish_nidaq(dialog, qtbot)
+    assert not errors
+    np.testing.assert_allclose(result["rho"], [1.25, -1.0], atol=1e-6)
+    data = result["data"]
+    y, reference, u = (np.asarray(data[key]) for key in ("measurement", "reference", "control_action"))
+    np.testing.assert_allclose(y[1:], .75 * y[:-1] + .25 * reference[:-1], atol=1e-6)
+    np.testing.assert_allclose(y[14:], 2.5, atol=.05)
+    assert np.all((0 < u) & (u < 4))
+    dialog.close()
+
+    form.doubleSpinBox_setpoint.setValue(3)
+    form.no_simulate_radio.click()
+    assert hardware == (form.doubleSpinBox_period.value(), form.doubleSpinBox_setpoint.value(),
+                        form.lineEdit_num_M.text(), form.lineEdit_den_M.text())
+    form.yes_simulate_radio.click()
+    assert form.doubleSpinBox_setpoint.value() == 3
 
 
 def test_simulated_cycle_follows_the_reference_model(dialog):
