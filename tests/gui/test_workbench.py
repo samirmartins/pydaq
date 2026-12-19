@@ -1173,6 +1173,37 @@ def test_arduino_experiments_offer_the_same_adc_choices(desk, index):
     assert not hasattr(desk.form, "adc_profile")
 
 
+@pytest.mark.parametrize("board", [0, 1])
+def test_save_data_defaults_to_yes_on_every_recording_form(desk, board):
+    desk.family.setCurrentIndex(board)
+    for index in (0, 2, 3, 4, 5, 6):
+        desk.buttons.button(index).click()
+        assert desk.form.yes_save_radio.isChecked(), desk.op.title
+        assert "Save to" in desk.summary.text(), desk.op.title
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_ddc_cycle_saves_by_default_and_respects_no(desk, board, monkeypatch, qtbot):
+    from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+
+    dialog_type = (Data_Driven_Control_Window_Dialog, Data_Driven_Control_NIDAQ_Window_Dialog)[board]
+    direct = dialog_type()
+    qtbot.addWidget(direct)
+    assert direct.check_save.isChecked() and direct.edit_path.text()
+    direct.close()
+
+    opened = []
+    monkeypatch.setattr(dialog_type, "exec", lambda self: opened.append(self))
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(6).click()
+    desk.form.yes_simulate_radio.click()
+    desk.form.no_save_radio.click()
+    desk.form.show_graph_window()
+    assert len(opened) == 1 and not opened[0].check_save.isChecked()
+    opened[0].close()
+
+
 def test_ni_signal_generation_summary_reports_hardware_timing_with_fallback(desk):
     desk.family.setCurrentIndex(1)
     desk.buttons.button(1).click()

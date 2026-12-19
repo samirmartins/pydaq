@@ -32,7 +32,6 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
         for button_name, field_name in [('pushButton_load_u','lineEdit_u_data_path'),('pushButton_load_y','lineEdit_y_data_path'),('pushButton_load_r','lineEdit_r_data_path'),('pushButton_load_t','lineEdit_t_data_path')]:
             if hasattr(self, button_name) and hasattr(self, field_name):
                 getattr(self, button_name).clicked.connect(lambda checked=False, target=field_name: self.locate_data_file(target))
-        self.no_save_radio.setChecked(True)
         self.no_simulate_radio.setChecked(True)
         bind_ddc_simulation_defaults(self)
         self.yes_simulate_radio.toggled.connect(self.on_simulate_change)
