@@ -759,6 +759,8 @@ def test_no_physical_output_is_not_treated_as_a_channel_name(desk):
 
 
 def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tmp_path):
+    import numpy as np
+
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
     from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
@@ -766,19 +768,24 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
         dialog = cls()
         qtbot.addWidget(dialog)
         finish = dialog._finished
+        folder = tmp_path / cls.__name__
+        dialog.edit_path.setText(str(folder))
         dialog.check_save.setChecked(False)
-        result = {"data": {"collection_time": [0, 1, 2], "control_time": [0],
-                           "reference": [2.5], "measurement": [0]}}
+        result = {"data": {"collection_time": [0, 1, 2], "collection_input": [1, 3, 1],
+                           "collection_output": [0, 1, 2], "control_time": [0.01],
+                           "reference": [2.5], "measurement": [2], "control_action": [3]}}
         finish(result)
         assert "Collection 3" in dialog.cycle_summary.text()
         assert "Control 1" in dialog.cycle_summary.text()
         assert "Memory only" in dialog.cycle_summary.text()
-        folder = tmp_path / cls.__name__
-        dialog.edit_path.setText(str(folder))
+        assert not folder.exists()
         dialog.check_save.setChecked(True)
         finish(result)
         assert "Saved" in dialog.cycle_summary.text()
-        assert all((folder / name).is_file() for name in ("prbs.dat", "measurement.dat", "time.dat"))
+        np.testing.assert_array_equal(np.loadtxt(folder / "prbs.dat"), [[0, 1, 0], [1, 3, 1], [2, 1, 2]])
+        np.testing.assert_array_equal(np.loadtxt(folder / "measurement.dat"), [2.5, 2])
+        assert np.loadtxt(folder / "time.dat") == 0.01
+        assert np.loadtxt(folder / "control_action.dat") == 3
 
 
 def test_decimal_point_in_all_routes_and_dialogs_under_portuguese_locale(qtbot):
@@ -1203,6 +1210,47 @@ def test_ddc_cycle_saves_by_default_and_respects_no(desk, board, monkeypatch, qt
     desk.form.show_graph_window()
     assert len(opened) == 1 and not opened[0].check_save.isChecked()
     opened[0].close()
+
+
+@pytest.mark.parametrize("board", [0, 1], ids=["arduino", "ni-daq"])
+@pytest.mark.parametrize("simulation", [False, True], ids=["hardware", "simulation"])
+def test_ddc_session_opens_with_the_parameters_shown_in_the_workbench(desk, board, simulation, monkeypatch, tmp_path):
+    from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+
+    dialog_type = (Data_Driven_Control_Window_Dialog, Data_Driven_Control_NIDAQ_Window_Dialog)[board]
+    opened = []
+    monkeypatch.setattr(dialog_type, "exec", lambda self: opened.append(self))
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(6).click()
+    form = desk.form
+    if simulation:
+        form.yes_simulate_radio.click()
+    elif not board:
+        desk._firmware_checks[form.device_combo.currentData()] = True
+        desk.sync()
+    form.doubleSpinBox_setpoint.setValue(2.75)
+    form.doubleSpinBox_period.setValue(.02)
+    form.spinBox_l.setValue(17)
+    form.path_line_edit.setText(str(tmp_path))
+
+    assert desk.actions.isEnabled()
+    desk.actions.currentWidget().click()
+    (dialog,) = opened
+    assert dialog.spin_setpoint.value() == 2.75
+    assert dialog.spin_ts.value() == .02
+    assert dialog.spin_l.value() == 17
+    assert dialog.edit_beta.beta() == form.plainTextEdit_beta.beta()
+    assert dialog.edit_num_M.values() == form.lineEdit_num_M.values()
+    assert dialog.edit_den_M.values() == form.lineEdit_den_M.values()
+    assert dialog.edit_path.text() == str(tmp_path) and dialog.check_save.isChecked()
+    if board:
+        assert dialog.cfg0["simulate"] is simulation
+        assert dialog.cfg0["device"] == form.device_combo.currentData()
+        assert dialog.cfg0["terminal"] == form.terminal_config_combo.currentText()
+    else:
+        assert dialog._incoming["simulate"] is simulation
+    dialog.close()
 
 
 def test_ni_signal_generation_summary_reports_hardware_timing_with_fallback(desk):
