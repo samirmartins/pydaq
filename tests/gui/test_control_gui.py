@@ -273,6 +273,21 @@ def test_lqr_on_hardware(lqr, errors, load, board, plot):
     assert load("states.dat")[-1] == pytest.approx(2, abs=0.1)
 
 
+def test_arduino_lqr_reports_worker_period_rejection(lqr, errors, arduino, monkeypatch):
+    from pydaq.lqr_control import LQRControl
+
+    def reject(*args, **kwargs):
+        raise ValueError("The board rejected the requested sample period")
+
+    monkeypatch.setattr(LQRControl, "_board_time", reject)
+    widget = lqr("arduino")
+    widget.Ts_in.setValue(.00005)
+    with pytest.warns(UserWarning, match="rejected the requested sample period"):
+        start(widget)
+    assert "rejected the requested sample period" in errors[0]
+    assert not widget.received and not arduino.is_open
+
+
 @pytest.mark.parametrize("reference", [REFERENCE, None], ids=["tracking", "regulation"])
 @pytest.mark.parametrize("board", LQR)
 def test_lqr_simulation(lqr, errors, load, arduino, nidaq, board, reference):

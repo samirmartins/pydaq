@@ -91,6 +91,22 @@ def test_get_data(make, arduino, nidaq, load, errors, board, plot):
     assert load("data.dat").shape == (11, 2)
 
 
+def test_arduino_acquisition_reports_worker_period_rejection(make, errors, monkeypatch):
+    from pydaq.get_data import GetData
+
+    def reject(*args, **kwargs):
+        raise ValueError("The requested sample period does not fit the ADC slots")
+
+    monkeypatch.setattr(GetData, "_acquisition_worker_arduino", reject)
+    widget = make(GETDATA, "arduino", ts=.001)
+    widget.yes_rt_plot_radio.setChecked(True)
+    with pytest.warns(UserWarning, match="does not fit the ADC slots"):
+        click(widget)
+    assert "does not fit the ADC slots" in errors[0] and not widget.received
+    from pydaq.guis.realtime_plot import get_open_plot_windows
+    assert not get_open_plot_windows()
+
+
 # --- Send data ---------------------------------------------------------------
 
 
