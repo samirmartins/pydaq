@@ -296,7 +296,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   self.label_status.setText('Collecting PRBS data...')
   self.cycle_summary.setText(self.file_groups)
   self.worker=Worker(c);self.prbs_buffer=self.worker.prbs_buffer;self.control_buffer=self.worker.control_buffer;self._dirty=True
-  self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self.done);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()
+  self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self._finished);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()
  @Slot(str)
  def worker_error(self,e):QMessageBox.critical(self,'NI-DAQ',e)
  @Slot(object)
@@ -318,7 +318,8 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  def control(self,v):k,n,t,r,y,u,o=v;self._dirty=True;self.label_current_y.setText(f'{y:.4f} V');self.label_current_u.setText(f'{u:.4f} V');self.label_overruns.setText(str(o))
  def stop(self):
   if self.worker:self.worker.halt()
- def done(self,r):
+ @Slot(object)
+ def _finished(self,r):
   self.result=r;self.button_stop.setEnabled(False)
   from .presentation import finish_cycle
   finish_cycle(self, r, "collection_time", "control_time")
@@ -361,8 +362,15 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   if self._close_requested:
    QTimer.singleShot(0,self.close)
 
+ def reject(self):
+  if self.thread is not None:
+   self.close()
+   return
+  self.timer.stop()
+  super().reject()
+
  def closeEvent(self,event):
-  if self.thread is not None and self.thread.isRunning():
+  if self.thread is not None:
    if not self._close_requested:
     self._close_requested=True
     self.label_status.setText('Stopping experiment and releasing NI-DAQ tasks...')
