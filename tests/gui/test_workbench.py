@@ -1418,6 +1418,58 @@ def test_arduino_step_allows_selecting_every_mega_output(desk):
     assert desk.actions.isEnabled(), desk.status.text()
 
 
+@pytest.mark.parametrize(("ts", "cutoff", "heading", "received", "expected", "elapsed", "reason"), [
+    (0.01, None, "Session complete", 1001, 1001, "10", None),
+    (0.01, 60, "Session incomplete", 60, 1001, "0.59", "Timeout waiting for binary data frames"),
+    (0.01, 0, "Session failed", 0, 1001, "0", "Timeout waiting for binary data frames"),
+    (0.001, None, "Configuration rejected", 0, 10001, "0", "use ts >= 0.00109 s"),
+])
+def test_arduino_step_reports_duration_and_actual_outcome(
+    desk, arduino, clock, monkeypatch, ts, cutoff, heading, received, expected, elapsed, reason,
+):
+    arduino.board = "MEGA2560,16,70"
+    desk.buttons.button(2).click()
+    form = desk.form
+    form.Ts_in.setValue(ts)
+    form.sesh_dur_in.setValue(10)
+    form.step_on_s_in.setValue(3)
+    form.no_save_radio.click()
+    form.no_plot_radio.click()
+    for action in form.ao_actions:
+        if action.text() in {"D9", "D12"}:
+            action.setChecked(True)
+    form.ao_actions[0].setChecked(False)
+    assert form.get_selected_ao() == ["D9", "D12"]
+
+    if cutoff is not None:
+        read = arduino.read
+
+        def stop_responding(size):
+            if arduino._stream_mask and arduino._seq >= cutoff:
+                return b""
+            return read(size)
+
+        monkeypatch.setattr(arduino, "read", stop_responding)
+
+    button = desk.actions.currentWidget()
+    assert button.isEnabled()
+    if reason:
+        with pytest.warns(UserWarning, match=reason):
+            button.click()
+    else:
+        button.click()
+
+    assert desk.notice.windowTitle() == heading
+    assert desk.status.text().startswith(heading)
+    assert f"{received}/{expected} samples per channel" in desk.notice.text()
+    assert f"{elapsed} s measured / 10 s requested" in desk.notice.text()
+    assert len(desk.window.fetched_object.time_var["A0"]) == received
+    if reason:
+        assert reason in desk.notice.text()
+    if heading == "Configuration rejected":
+        assert not any(command.startswith("S:") for command in arduino.sent)
+
+
 def test_arduino_reads_at_most_six_inputs_at_once(desk):
     f = desk.form
     for action in f.channel_actions[:7]:
