@@ -146,17 +146,20 @@ def encode_start_stream(period_us: int, channels: Sequence[int | str]) -> bytes:
 
 
 def min_stream_period_us(n_channels, profile="acquisition", board="UNO", *, baud=BAUD_RATE_V2):
-    """Conservative admission floors. A local check can require a slower rate."""
+    """Conservative admission floors. A baud of None means native USB CDC."""
     if not 1 <= n_channels <= 6:
         raise ValueError("Expected 1 to 6 Arduino channels")
-    wire_us = measurement_size(n_channels) * 10 * 1e6 / baud
-    minimum = math.ceil(STREAM_MARGIN * max(wire_us, n_channels * ADC_READ_US))
+    wire_us = measurement_size(n_channels) * 10 * 1e6 / baud if baud is not None else 0
+    minimum = max(100, math.ceil(STREAM_MARGIN * max(wire_us, n_channels * ADC_READ_US)))
     if board == "UNO":
         minimum = max(minimum, (900, 1000, 1100, 1200, 1500, 1500)[n_channels - 1])
     else:
         minimum = max(minimum, math.ceil(2 * wire_us))
     if profile == "prbs":
-        return max(3000, minimum + 100)
+        # At 500 kbaud keep the sustained limit for scheduled PRBS. A fast link
+        # still needs room for queue refills (2 ms per burst of at least 3 commands).
+        refill_floor = 3000 if baud == BAUD_RATE_V2 else 1000
+        return max(refill_floor, minimum + 100)
     return minimum + {"acquisition": 0, "step": 50}[profile]
 
 

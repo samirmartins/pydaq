@@ -60,7 +60,7 @@ Use this if the automatic upload fails, for example because of USB permissions:
 
 ## Sampling Limits
 
-* PYDAQ refuses periods too short for the board and the number of inputs, and says the shortest one allowed. Step Response needs a slightly longer period, and System Identification at least 3 ms. Run the [Performance Benchmark](benchmarking.md) for the limits of your board and computer.
+* PYDAQ checks the sample period against the board and transport. System Identification with PRBS accepts candidate periods from 1 ms on PYDAQ4 when it negotiates 1 Mbaud or faster or uses native USB CDC. The minimum is 3 ms at 500 kbaud. Check the timing of each PRBS run. The [Performance Benchmark](benchmarking.md) measures acquisition and control rates on your setup.
 * A recording with missing or corrupt frames, irregular intervals or unconfirmed output changes is kept but not analyzed automatically. Use a longer period and repeat.
 * PWM outputs switch at a few hundred hertz (490 Hz or 980 Hz on an Uno). For an intermediate voltage, add a low-pass (RC) filter and use a sample period longer than the PWM period.
 
