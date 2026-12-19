@@ -172,8 +172,22 @@ def test_arduino_step_admission_uses_link_and_programmed_period(
         assert obj.arduino_step_state == "complete" and obj.timing.valid
         assert len(obj.time_var["A0"]) == 10001
         assert obj.time_var["A0"][-1] == pytest.approx(10.0)
-        assert "S:1000,1" in arduino.sent
+        assert "S:1000,1,7" in arduino.sent
         assert "Q:3000,9:255,12:255" in arduino.sent
+
+
+def test_step_performance_profile_keeps_multichannel_timing(step, arduino, monkeypatch, tmp_path):
+    import json
+
+    arduino.pydaq4 = True
+    arduino.tick_us = 1.0
+    obj = step("arduino", ai_channels=["A0", "A1"], ts=.0011, session_duration=.1,
+               step_time=.02, adc_profile="performance")
+    monkeypatch.setattr(obj, "_verify_arduino_firmware", lambda: True)
+    monkeypatch.setattr("pydaq.utils.arduino_blocks.negotiate_link", lambda *_: 1_000_000)
+    run(obj, "arduino")
+    assert "S:1100,3,4" in arduino.sent and obj.timing.valid
+    assert json.loads((tmp_path / "timing.json").read_text())["adc_profile"] == "performance"
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

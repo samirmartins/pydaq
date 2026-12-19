@@ -176,6 +176,35 @@ def conversion_floor(divider):
     return ((27 << (divider - 4)) + 1) // 2 + 3
 
 
+def adc_scan_floor(profile, width):
+    """Minimum conversion time across all selected channels, in board ticks."""
+    if profile not in ADC_PROFILES:
+        raise ValueError("Choose the precision or performance ADC profile.")
+    return width * conversion_floor(ADC_PROFILES[profile])
+
+
+def require_adc_profile(port, profile):
+    if profile == "performance" and not getattr(port, "pydaq4", False):
+        raise ValueError("Upload PYDAQ4 firmware to enable the performance ADC profile.")
+
+
+def profiled_stream_command(port, timing, channels, profile):
+    """Build the per-scan command and record the active PYDAQ4 profile."""
+    from .arduino_protocol import encode_start_stream
+
+    require_adc_profile(port, profile)
+    if not getattr(port, "pydaq4", False):
+        timing.parser.profile = "legacy /64"
+        return encode_start_stream(timing.period, channels)
+
+    minimum = adc_scan_floor(profile, len(channels))
+    if timing.period < minimum:
+        raise ValueError(f"Sample period too short for the {profile} ADC profile. "
+                         f"Choose at least {minimum * timing.tick_us:.6g} µs.")
+    timing.parser.profile = profile
+    return encode_start_stream(timing.period, channels, adc_divider=ADC_PROFILES[profile])
+
+
 def scan_period(period, width, tick_us=1., profile="precision"):
     """Convert host microseconds to equal ADC slots in calibrated board ticks."""
     slot = max(conversion_floor(ADC_PROFILES[profile]), round(period / width / tick_us))

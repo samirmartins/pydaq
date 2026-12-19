@@ -136,13 +136,14 @@ def encode_stop() -> bytes:
     return b"0\n"
 
 
-def encode_start_stream(period_us: int, channels: Sequence[int | str]) -> bytes:
-    """Encode ``S:<period_us>,<ai_mask>\\n`` to start hardware-timed streaming."""
+def encode_start_stream(period_us: int, channels: Sequence[int | str], *, adc_divider: int | None = None) -> bytes:
+    """Encode a hardware-timed stream command, with an optional PYDAQ4 ADC divider."""
     period = int(period_us)
     if period < 1:
         raise ValueError(f"[PYDAQ] period_us must be >= 1, got {period_us!r}.")
     mask = channels_to_mask(channels)
-    return f"S:{period},{mask}\n".encode("ascii")
+    divider = f",{adc_divider}" if adc_divider is not None else ""
+    return f"S:{period},{mask}{divider}\n".encode("ascii")
 
 
 def min_stream_period_us(n_channels, profile="acquisition", board="UNO", *, baud=BAUD_RATE_V2):

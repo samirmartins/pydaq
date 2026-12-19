@@ -364,6 +364,8 @@ class BoardTime:
                       timeouts=p.timeouts, late=p.late_outputs, queue_full=p.overflow, pauses=p.pauses,
                       complete=self.complete, regular=self.regular, confirmed=self.confirmed, valid=self.valid,
                       output_events_us=self.events, host_overruns=self.overruns)
+        if hasattr(p, "profile"):
+            record["adc_profile"] = p.profile
         if hasattr(p, "baud"):
             record.update(protocol="PYDAQ4", baud=p.baud, adc_profile=getattr(p, "profile", "legacy /64"),
                           clock_reference="host monotonic via timed echoes", tick_us=self.tick_us,

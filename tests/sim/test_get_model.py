@@ -255,13 +255,16 @@ def test_reject_prbs_below_fast_candidate_limit_before_opening_port(model, ardui
     assert not arduino.sent
 
 
-@pytest.mark.parametrize("baud,ts", [(1_000_000, .001), (2_000_000, .0015), (2_000_000, .002),
-                                   (500_000, .001), (500_000, .003), (None, .001)])
-def test_prbs_uses_confirmed_transport_limits(model, arduino, monkeypatch, load, baud, ts):
+@pytest.mark.parametrize("baud,ts,profile,divider", [
+    (1_000_000, .001, "precision", 7), (2_000_000, .0015, "performance", 4),
+    (2_000_000, .002, "precision", 7), (500_000, .001, "precision", 7),
+    (500_000, .003, "precision", 7), (None, .001, "performance", 4),
+])
+def test_prbs_uses_confirmed_transport_limits(model, arduino, monkeypatch, load, baud, ts, profile, divider):
     arduino.board = "LEONARDO,12,30" if baud is None else "MEGA2560,16,70"
     arduino.pydaq4 = True
     arduino.tick_us = 1.01
-    obj = model("arduino", ts=ts, var_tb=1, plot_mode="no", session_duration=3)
+    obj = model("arduino", ts=ts, var_tb=1, plot_mode="no", session_duration=3, adc_profile=profile)
     monkeypatch.setattr(obj, "_verify_arduino_firmware", lambda: True)
     monkeypatch.setattr("pydaq.utils.arduino_blocks.negotiate_link", lambda *_: baud)
     if baud == 500_000 and ts < .003:
@@ -274,10 +277,19 @@ def test_prbs_uses_confirmed_transport_limits(model, arduino, monkeypatch, load,
     run(obj, "arduino")
     timing = obj.timing
     assert timing.complete and timing.valid and timing.confirmed
-    assert f"S:{round(ts * 1e6 / timing.tick_us)},1" in arduino.sent
+    assert f"S:{round(ts * 1e6 / timing.tick_us)},1,{divider}" in arduino.sent
+    assert timing.parser.profile == profile
     assert len(timing.events) > 100
     stamps = load("time.dat")
     assert np.median(np.diff(stamps)) == pytest.approx(timing.period * timing.tick_us * 1e-6)
+
+
+def test_legacy_firmware_cannot_start_prbs_in_performance_mode(model, arduino):
+    obj = model("arduino", adc_profile="performance")
+    with pytest.warns(UserWarning, match="Upload PYDAQ4"):
+        run(obj, "arduino")
+    assert "Upload PYDAQ4" in obj.identification_error
+    assert not any(command.startswith(("S:", "Q:")) for command in arduino.sent)
 
 
 def test_ni_prbs_gap_blocks_identification(model, tmp_path, monkeypatch):

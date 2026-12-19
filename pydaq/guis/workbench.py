@@ -254,13 +254,13 @@ def experiment(form, key):
     field(8, 1 if key == "model" else 0, "Sample period (s)", form.Ts_in)
     if key != "send":
         field(12 if key == "model" else 8, 1, "Session duration (s)", form.sesh_dur_in)
+    if key in ("get", "step", "model") and not hasattr(form, "terminal_config_combo"):
+        form.adc_profile = W.QComboBox()
+        form.adc_profile.addItem("Maximum precision", "precision")
+        form.adc_profile.addItem("Maximum performance", "performance")
+        form.adc_profile.setToolTip("Performance uses a faster ADC clock and may reduce effective resolution.")
+        field(1 if key == "get" else 3, 1, "ADC profile · PYDAQ4", form.adc_profile)
     if key == "get":
-        if not hasattr(form, "terminal_config_combo"):
-            form.adc_profile = W.QComboBox()
-            form.adc_profile.addItem("Maximum precision", "precision")
-            form.adc_profile.addItem("Maximum performance", "performance")
-            form.adc_profile.setToolTip("Performance uses a faster ADC clock and may reduce effective resolution.")
-            field(1, 1, "ADC profile · PYDAQ4", form.adc_profile)
         grid.addWidget(W.QLabel("Digital filter"), 10, 0)
         off = form.no_radio if hasattr(form, "no_radio") else form.No_radio
         off.setText("Off")
@@ -1019,9 +1019,10 @@ class Workbench(C.QObject):
         if self.op.key == "model" and not error:
             error = identification_split_problem(f)
         if not error and hasattr(f, "adc_profile"):
-            from pydaq.utils.arduino_blocks import ADC_PROFILES, conversion_floor
+            from pydaq.utils.arduino_blocks import adc_scan_floor
             profile = f.adc_profile.currentData()
-            minimum = conversion_floor(ADC_PROFILES[profile]) * len(f.get_selected_channels())
+            inputs = len(channels["inputs"].split(","))
+            minimum = adc_scan_floor(profile, inputs)
             if round(period.value() * 1e6) < minimum:
                 error = f"Choose at least {minimum} µs for the {profile} profile."
         if not self.family.isEnabled():
@@ -1090,9 +1091,9 @@ class Workbench(C.QObject):
             lines += [f"Requested rate   {1 / period.value():g} Hz", f"Sample spacing   {period.value()*1000:g} ms"]
         if hasattr(f, "sesh_dur_in"):
             lines.append(f"Duration   {f.sesh_dur_in.value():g} s")
+        if hasattr(f, "adc_profile") and f.adc_profile.currentData() == "performance":
+            lines.append("Faster ADC clock may reduce effective resolution.")
         if self.op.key == "get":
-            if hasattr(f, "adc_profile") and f.adc_profile.currentData() == "performance":
-                lines.append("Faster ADC clock may reduce effective resolution.")
             lines.append("Filter   " + (filter_description(getattr(f, "filter_settings", None))
                                          if f.yes_radio.isChecked() else "Off"))
         if self.op.key == "send":
