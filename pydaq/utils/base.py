@@ -283,11 +283,12 @@ class Base:
 
         self.fig.process_events()
 
-    def _save_data(self, data, name):
+    def _save_data(self, data, name, *, raise_on_error=False):
         """
         Method to save data in self.path with name.
         Handles multi-channel dicts (saves as matrices) and lists (saves as 1D arrays).
         Outputs a space-separated .dat file containing only numerical values.
+        Set raise_on_error to propagate filesystem errors to the caller.
         """
         if name.endswith("time.dat") and isinstance(data, dict) and len({len(v) for v in data.values()}) > 1:
             raise ValueError("Unequal timestamp column lengths")
@@ -318,6 +319,8 @@ class Base:
                         file.write(str(d) + "\n")
 
         except OSError as e:
+            if raise_on_error:
+                raise
             warnings.warn(f"Error saving data to {full_path}: {e}")
 
     def _nidaq_info(self):

@@ -420,11 +420,20 @@ def timing_quality(result):
     return " · ".join(issues + [label for on, label in flags if on]) or "Valid"
 
 
-def session_report(result):
+def session_report(result, *, arduino_step=False):
     """Lines for the end-of-session notice: where the data went, timing quality and tuning results."""
     lines = []
     save = getattr(result, "save", None)
-    if save is not None:
+    if arduino_step:
+        if result.arduino_step_saved:
+            lines.append(f"Saved to {result.path}")
+        elif result.arduino_step_save_error:
+            lines.append(f"Save incomplete   /   {result.arduino_step_save_error}")
+        elif save or not any(result.time_var.values()):
+            lines.append("No data saved")
+        else:
+            lines.append("Data in memory only")
+    elif save is not None:
         lines.append(f"Saved to {result.path}" if save else "Data in memory only")
     timing = timing_quality(result)
     if timing:
@@ -674,7 +683,8 @@ class Workbench(C.QObject):
         if result is not previous and result is not None:
             heading = "Session complete"
             icon = W.QMessageBox.Information
-            lines = session_report(result)
+            arduino_step = self.op.key == "step" and self.family.currentIndex() == 0
+            lines = session_report(result, arduino_step=arduino_step)
             if ni_generation:
                 generated = len(next(iter(result.sent_data_history.values()), ()))
                 error = result.ni_generation_error
@@ -703,7 +713,7 @@ class Workbench(C.QObject):
                     lines.append(result.output_source)
                 if error:
                     lines.append(error)
-            if self.op.key == "step" and self.family.currentIndex() == 0:
+            if arduino_step:
                 state = result.arduino_step_state
                 if state == "rejected":
                     heading, icon = "Configuration rejected", W.QMessageBox.Warning
