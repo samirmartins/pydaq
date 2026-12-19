@@ -293,7 +293,7 @@ def test_cycle_blocks_restart_until_thread_finishes(qtbot, monkeypatch, board):
     dialog.thread = SimpleNamespace(wait=lambda: True, isRunning=lambda: False)
     dialog.button_start.setEnabled(False)
     dialog.check_save.setChecked(False)
-    finish = dialog._finished if board == "arduino" else dialog.done
+    finish = dialog._finished
     finish({})
     assert not dialog.button_start.isEnabled()
     dialog._thread_finished()
@@ -734,7 +734,7 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
                        (Data_Driven_Control_NIDAQ_Window_Dialog, ("collection_time", "control_time"))]:
         dialog = cls()
         qtbot.addWidget(dialog)
-        finish = getattr(dialog, "_finished", None) or dialog.done
+        finish = dialog._finished
         dialog.check_save.setChecked(False)
         result = {"data": {names[0]: [0, 1, 2], names[1]: [0]}}
         finish(result)

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import shiboken6
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFileDialog
 from scipy.signal import lfilter
 
@@ -672,7 +673,18 @@ def test_nidaq_dialog_rechecks_selected_input(ni_dialog, nidaq, errors):
     assert any("Dev1/ai1" in error and "Diff" in error for error in errors)
 
 
-def test_nidaq_close_stops_the_experiment_first(ni_dialog, qtbot):
+@pytest.mark.parametrize("action", ["accept", "reject"])
+def test_nidaq_dialog_keeps_result_on_exit(ni_dialog, qtbot, action):
+    window = ni_dialog(True)
+    result = finish_nidaq(window, qtbot)
+    window.show()
+    getattr(window, action)()
+    assert not window.isVisible()
+    assert window.result is result
+
+
+@pytest.mark.parametrize("escape", [False, True])
+def test_nidaq_close_stops_the_experiment_first(ni_dialog, qtbot, escape):
     window = ni_dialog(True)
     window.spin_control_time.setValue(3600)
     window.show()
@@ -681,10 +693,14 @@ def test_nidaq_close_stops_the_experiment_first(ni_dialog, qtbot):
         window.button_start.click()
         window.spin_setpoint.setValue(3)
         qtbot.waitUntil(lambda: window.control_buffer.count > 0, timeout=20000)
-        window.close()
+        if escape:
+            qtbot.keyClick(window, Qt.Key_Escape)
+        else:
+            window.close()
         assert window.isVisible() and "Stopping" in window.label_status.text()
         window.close()
         qtbot.waitUntil(lambda: not window.isVisible(), timeout=10000)
+        assert window.thread is None
     assert window.label_state.text() == "STOPPED"
     assert window.result["rho"] is not None and window.result["state"] == "STOPPED"
     assert window.label_design_status.text() == "Valid"
