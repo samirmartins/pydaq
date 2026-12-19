@@ -6,7 +6,7 @@ from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QSpinBox, QDoubleSpinBox, QAbstractSpinBox
 from scipy import signal as ss
 from .realtime_plot import RealtimePlotWidget
-from pydaq.utils.base import NIDAQ_AVAILABLE,is_nidaq_available,nidaqmx,TerminalConfiguration
+from pydaq.utils.base import NIDAQ_AVAILABLE,get_default_desktop_path,is_nidaq_available,nidaqmx,TerminalConfiguration
 from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.signals import Signal as PydaqSignal
 from pydaq.utils.streaming import GrowableChannelBuffer
@@ -174,6 +174,8 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self._dirty=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.prbs_buffer=GrowableChannelBuffer(['u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u']);self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.combo_terminal.currentTextChanged.connect(lambda:self.offer_inputs([self.combo_ai.currentText()] if self.combo_ai.currentText() else []));self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(100)
   from .presentation import style_cycle
   style_cycle(self, "NI-DAQ")
+  self.check_save.setChecked(True)
+  self.edit_path.setText(get_default_desktop_path())
  def _style_numeric_controls(self):
   # Explicit local QSS overrides the global PYDAQ style for these controls.
   # Separate up/down subcontrols occupy the upper and lower half.
@@ -264,7 +266,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  def offer_inputs(self,selected=None):
   from .gui_helpers import fill_ni_input_combo
   fill_ni_input_combo(self.combo_ai,self.combo_device.currentData(),self.combo_terminal.currentText(),selected)
- def set_parameters(self,device,ai,ao,terminal,Ts,sp,beta,numM,denM,l,simulate,pn,pd,path='',save=False):
+ def set_parameters(self,device,ai,ao,terminal,Ts,sp,beta,numM,denM,l,simulate,pn,pd,path='',save=True):
   from .gui_helpers import set_ddc_sample_period
   set_ddc_sample_period(self.spin_ts, Ts)
   self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "NI-DAQ"))
@@ -275,7 +277,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   self.combo_terminal.setCurrentText(terminal)
   if ai:self.combo_ai.setCurrentText(str(ai))
   if ao:self.combo_ao.setCurrentText(str(ao))
-  self.edit_path.setText(path);self.check_save.setChecked(save);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
+  self.edit_path.setText(path or (get_default_desktop_path() if save else ''));self.check_save.setChecked(save);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
  def cfg(self):
   c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=sample_count(self.spin_collection_time.value(), self.spin_ts.value()),vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta']);return c
  def _setpoint_changed(self,value):
