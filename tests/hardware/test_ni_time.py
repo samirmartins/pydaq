@@ -103,8 +103,8 @@ def test_feedback_before_command(device, kind, qtbot, tmp_path):
         obj.use_reference = False
         obj.path = str(tmp_path)
         obj.lqr_control_nidaq()
-    times = np.loadtxt(tmp_path / "time.dat")
-    writes = np.loadtxt(tmp_path / "control_time.dat")
+    times = np.loadtxt(tmp_path / ("measurement_time.dat" if kind == "pid" else "time.dat"))
+    writes = np.loadtxt(tmp_path / ("control_write_time.dat" if kind == "pid" else "control_time.dat"))
     assert len(times) >= 20 and np.all(np.diff(times) > 0)
     assert np.all(writes >= times) and np.all(writes[:-1] <= times[1:])
     meta = json.loads((tmp_path / "timing.json").read_text())

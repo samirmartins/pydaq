@@ -81,7 +81,13 @@ def test_pid_session(pid, errors, load, board, simulate, tmp_path):
     assert isinstance(result, PIDControl) and result is dialog.pid
     assert set(result.data) == {"output", "error", "setpoint", "control"}
     assert len(result.time_var) == len(result.data["control"]) == dialog.buffer.count
-    assert len(load("output.dat")) == len(load("controls.dat")) >= 6
+    assert dialog.buffer.count >= 6
+    np.testing.assert_allclose(load("measurement_time.dat"), result.time_var)
+    for name, key in (("measurement", "output"), ("control_action", "control"),
+                      ("tracking_error", "error"), ("setpoint", "setpoint")):
+        np.testing.assert_allclose(load(f"{name}.dat"), result.data[key])
+    assert not any((tmp_path / name).exists() for name in
+                   ("time.dat", "output.dat", "controls.dat", "error.dat", "control_time.dat"))
     if simulate:
         import json
         assert json.loads((tmp_path / "timing.json").read_text())["source"] == "simulation"
@@ -477,9 +483,9 @@ def test_ni_pid_keeps_pause_in_read_clock(pid, qtbot, tmp_path, load):
 
     widget = pid("nidaq", during=pause)
     widget.pushButton_start.clicked.emit()
-    times = load("time.dat")
+    times = load("measurement_time.dat")
     assert np.all(np.diff(times) > 0) and max(np.diff(times)) >= .08
-    assert np.all(load("control_time.dat") >= times)
+    assert np.all(load("control_write_time.dat") >= times)
     assert json.loads((tmp_path / "timing.json").read_text())["pauses"] == 1
 
 
