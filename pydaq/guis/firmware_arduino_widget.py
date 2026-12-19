@@ -224,12 +224,13 @@ class FirmwareUploadWorker(QThread):
 
 
 class FirmwareCheckWorker(QThread):
-    """Run the existing reset and handshake only on explicit request."""
+    """Check firmware in the background using either identity or full session setup."""
 
-    def __init__(self, port):
+    def __init__(self, port, *, identity_only=False):
         super().__init__()
         self.board = None
         self.port = port
+        self.identity_only = identity_only
         self.ready = False
         self.message = ("Firmware not detected. Check the model before uploading. If the upload fails, "
                         "select the exact model and bootloader; some boards also need a reset.")
@@ -237,6 +238,9 @@ class FirmwareCheckWorker(QThread):
     def run(self):
         from pydaq.utils.arduino_protocol import BAUD_RATE_V2, verify_firmware_v2, negotiate_timing
 
+        if self.identity_only:
+            self._probe_identity(BAUD_RATE_V2)
+            return
         try:
             with closing(serial.Serial(self.port, BAUD_RATE_V2, timeout=1, write_timeout=1)) as connection:
                 ready = verify_firmware_v2(connection)
@@ -254,6 +258,38 @@ class FirmwareCheckWorker(QThread):
             self.ready = True
             self.message = (f"Firmware verified: PYDAQ4 · {board}." if connection.pydaq4 else
                             f"Firmware verified: PYDAQ3 · {board}. Select Upload firmware to enable PYDAQ4 ADC profiles.")
+
+    def _probe_identity(self, baud):
+        from pydaq.utils.arduino_protocol import HANDSHAKE_CMD
+
+        options = {"exclusive": True} if os.name == "posix" else {}
+        try:
+            with closing(serial.Serial(baudrate=baud, timeout=1.5, write_timeout=.2, **options)) as connection:
+                connection.port = self.port
+                connection.dtr = connection.rts = False
+                connection.open()
+                # An active stream must not receive version commands.
+                if self.isInterruptionRequested() or connection.read(1):
+                    return
+                connection.timeout = .25
+                for attempt in range(2):
+                    if self.isInterruptionRequested():
+                        return
+                    connection.write(HANDSHAKE_CMD)
+                    reply = connection.readline().strip()
+                    if reply:
+                        break
+                    if not attempt:
+                        self.msleep(400)
+                if self.isInterruptionRequested():
+                    return
+                if reply == b"PYDAQ2.1,PYDAQ4.1":
+                    self.ready = True
+                elif reply == b"PYDAQ2.1":
+                    connection.write(b"H\n")
+                    self.ready = connection.readline().strip() == b"PYDAQ3-S1"
+        except OSError:
+            return
 
 
 class FirmwareUploadWidget(QWidget, Ui_Firmware):

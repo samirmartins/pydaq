@@ -142,6 +142,7 @@ def PydaqGui():
         window.setAttribute(QtCore.Qt.WA_DeleteOnClose)
     window.show()
     app._pydaq_window = window  # Keep the window alive even for a bare pydaq.gui() call.
+    window.workbench.enable_firmware_precheck()
     if hosted:
         return window
 

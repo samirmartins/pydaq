@@ -92,6 +92,7 @@ def test_hosted_gui_reuses_the_running_loop_and_window(host, qapp, monkeypatch):
         window = windows[0]
 
     assert window.isVisible()
+    assert window.workbench._precheck_enabled
     assert pydaq.gui() is window
     assert qapp._pydaq_window
     window.close()
