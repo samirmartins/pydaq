@@ -270,6 +270,7 @@ class StepResponse(Base):
 
     def _run_step_session(self, worker_method, realtime_title, align_arduino=False):
         """Run a step response worker through AcquisitionSession and populate dicts."""
+        self._tuning_curve = None
         self.time_var = {ch: [] for ch in self.channels}
         self.input = {ch: [] for ch in self.channels}
         self.output = {ch: [] for ch in self.channels}
@@ -358,7 +359,11 @@ class StepResponse(Base):
         if self.calculate_pid and self.pid_parameters and self.fig is not None:
             gains = next(iter(self.pid_parameters.values()))
             title = f"{self.title}<br><b>Ziegler–Nichols · {format_pid_gains(*gains)}</b>"
-            self.fig.plot_widget.set_panel_title("main", title)
+            plot = self.fig.plot_widget
+            plot.set_panel_title("main", title)
+            if self._tuning_curve is not None:
+                plot.add_curve("main", "tan", label="Ziegler–Nichols tangent", color="#9a6718", dashed=True)
+                self._plot_tuning_tangent(plot, *self._tuning_curve)
         super()._show_final_plot()
 
     @staticmethod
@@ -464,20 +469,8 @@ class StepResponse(Base):
                 # === NEW: store per channel ===
                 self.pid_parameters[ch] = [Kp, Ki, Kd]
 
-                if self.plot_mode != 'no':
-                    from pydaq.guis.realtime_plot import RealtimePlotWindow
-
-                    zn_win = RealtimePlotWindow(title=f"Ziegler-Nichols Tuning - Channel {ch}")
-                    zn_win.configure_standard(ylabel="Amplitude", xlabel="Time (s)",
-                                              title=f"{zn_win.windowTitle()}<br><b>{format_pid_gains(Kp, Ki, Kd)}</b>")
-                    zn_win.plot_widget.add_curve("main", "out", label=f"System Output - {ch}", color="#4EA8DE")
-                    zn_win.plot_widget.add_curve("main", "inp", label=f"Step Input - ({self.ao_channels[0]})", color="#FF9F1C")
-                    zn_win.plot_widget.add_curve("main", "tan", label=f"Tangent Line - {ch}", color="#E71D36", dashed=True)
-                    zn_win.plot_widget.update_curve("out", time_save[ch], output_save[ch])
-                    zn_win.plot_widget.update_curve("inp", time_save[ch], applied)
-                    self._plot_tuning_tangent(zn_win.plot_widget, time_save[ch], tangent_plot, output_save[ch])
-                    zn_win.show()
-                    zn_win.process_events()
+                if Kp > 0 and self.plot_mode != 'no':
+                    self._tuning_curve = (time_save[ch], tangent_plot, output_save[ch])
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
 
@@ -735,20 +728,8 @@ class StepResponse(Base):
 
                 self.pid_parameters[ch] = [Kp, Ki, Kd]
 
-                if self.plot_mode != 'no':
-                    from pydaq.guis.realtime_plot import RealtimePlotWindow
-
-                    zn_win = RealtimePlotWindow(title=f"Ziegler-Nichols Tuning - {ch}")
-                    zn_win.configure_standard(ylabel="Amplitude", xlabel="Time (s)",
-                                              title=f"{zn_win.windowTitle()}<br><b>{format_pid_gains(Kp, Ki, Kd)}</b>")
-                    zn_win.plot_widget.add_curve("main", "out", label=f"Output - {ch}", color="#4EA8DE")
-                    zn_win.plot_widget.add_curve("main", "inp", label=f"Input - {self.ao_channels}", color="#FF9F1C")
-                    zn_win.plot_widget.add_curve("main", "tan", label="Tangent", color="#E71D36", dashed=True)
-                    zn_win.plot_widget.update_curve("out", self.time_var[ch], self.output[ch])
-                    zn_win.plot_widget.update_curve("inp", self.time_var[ch], self.input[ch])
-                    self._plot_tuning_tangent(zn_win.plot_widget, self.time_var[ch], tangent_plot, self.output[ch])
-                    zn_win.show()
-                    zn_win.process_events()
+                if Kp > 0 and self.plot_mode != 'no':
+                    self._tuning_curve = (self.time_var[ch], tangent_plot, self.output[ch])
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
             self.title = f"PYDAQ - Final Step Response (NIDAQ)"
