@@ -331,6 +331,12 @@ def test_admission_uses_each_profile_and_the_negotiated_target(n):
                 assert stream_period_us((us+extra)/1e6, n, profile, target) == us+extra
 
 
+def test_step_period_keeps_the_margin_at_the_negotiated_baud():
+    assert min_stream_period_us(1, "step", "MEGA2560") == 1090
+    assert min_stream_period_us(1, "step", "MEGA2560", baud=1000000) == 570
+    assert min_stream_period_us(1, "step", "UNO", baud=1000000) == 950
+
+
 def test_inputs_above_a5_share_the_six_channels_of_the_frame():
     from pydaq.utils.arduino_protocol import encode_analog_map
     # Up to A5 the channel bit is the input, as every firmware expects
