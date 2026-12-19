@@ -1387,6 +1387,28 @@ def test_arduino_forms_offer_the_pins_of_every_supported_board(desk, index, inpu
         assert getattr(f, "available_ao_channels", offered) == outputs
 
 
+def test_arduino_step_outputs_can_be_selected_in_one_scrollable_menu(desk, qtbot):
+    from PySide6.QtCore import QPoint, Qt
+
+    desk.buttons.button(2).click()
+    form = desk.form
+    menu = form.ao_menu
+    menu.popup(form.ao_channel_combo.mapToGlobal(form.ao_channel_combo.rect().bottomLeft()))
+    try:
+        scroll = menu.findChild(QtWidgets.QScrollArea, "stepOutputPins")
+        assert scroll is not None
+        assert scroll.verticalScrollBar().maximum() > 0
+        for pin in ("D9", "D53"):
+            box = next(widget for widget in scroll.findChildren(QtWidgets.QCheckBox) if widget.text() == pin)
+            scroll.ensureWidgetVisible(box)
+            qtbot.mouseClick(box, Qt.LeftButton, pos=QPoint(7, box.height() // 2))
+            assert pin in form.get_selected_ao()
+            assert menu.isVisible()
+        assert "D9, D53" in desk.summary.text()
+    finally:
+        menu.hide()
+
+
 def test_arduino_reads_at_most_six_inputs_at_once(desk):
     f = desk.form
     for action in f.channel_actions[:7]:

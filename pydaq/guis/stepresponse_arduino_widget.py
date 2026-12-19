@@ -1,6 +1,7 @@
 from pydaq.utils.base import get_default_desktop_path
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QCheckBox, QScrollArea, QVBoxLayout, QWidget, QWidgetAction
 
 from ..uis.ui_PyDAQ_step_response_Arduino_widget import Ui_Arduino_StepResponse_W
 from .error_window_gui import Error_window
@@ -175,6 +176,24 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             self._show_ao_menu, self._update_ao_text,
             'ao_menu', 'ao_actions',
         )
+        scroll = QScrollArea(objectName="stepOutputPins")
+        scroll.setAccessibleName("Arduino output pins")
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setFixedSize(140, 240)
+        pins = QWidget()
+        layout = QVBoxLayout(pins)
+        for action in self.ao_actions:
+            self.ao_menu.removeAction(action)
+            checkbox = QCheckBox(action.text(), pins)
+            checkbox.setChecked(action.isChecked())
+            checkbox.toggled.connect(action.setChecked)
+            action.toggled.connect(checkbox.setChecked)
+            layout.addWidget(checkbox)
+        scroll.setWidget(pins)
+        panel = QWidgetAction(self.ao_menu)
+        panel.setDefaultWidget(scroll)
+        self.ao_menu.addAction(panel)
 
     def _show_ao_menu(self):
         show_channel_menu(self.ao_menu, self.ao_channel_combo)
