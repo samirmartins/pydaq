@@ -378,6 +378,10 @@ class StepResponse(Base):
             raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
         if not np.isfinite(self.ts) or not 0 < round(self.ts * 1e6) < 2**30:
             raise ValueError("[PYDAQ] Arduino Step Response sample period is outside the timer range.")
+        # Reject impossible periods even at the fastest UART and calibrated clock.
+        fastest_ticks = min_stream_period_us(len(self.channels), "step", board=None, baud=2_000_000)
+        if round(round(self.ts * 1e6) / .95) < fastest_ticks:
+            raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino Step Response.")
 
         self.arduino_step_state = "failed"
         self.arduino_step_error = None
