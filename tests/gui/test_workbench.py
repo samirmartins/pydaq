@@ -1449,26 +1449,49 @@ def test_arduino_forms_offer_the_pins_of_every_supported_board(desk, index, inpu
         assert getattr(f, "available_ao_channels", offered) == outputs
 
 
-def test_arduino_step_outputs_can_be_selected_in_one_scrollable_menu(desk, qtbot):
+@pytest.mark.parametrize("index,last_pin", [(1, "D53"), (2, "D53"), (5, "D46")])
+def test_arduino_multi_outputs_use_one_scrollable_menu(desk, qtbot, index, last_pin):
     from PySide6.QtCore import QPoint, Qt
 
-    desk.buttons.button(2).click()
+    desk.buttons.button(index).click()
     form = desk.form
-    menu = form.ao_menu
-    menu.popup(form.ao_channel_combo.mapToGlobal(form.ao_channel_combo.rect().bottomLeft()))
+    if index == 1:
+        menu, combo, selected = form.channel_menu, form.channel_combo, form.get_selected_channels
+    else:
+        menu, combo, selected = form.ao_menu, form.ao_channel_combo, form.get_selected_ao
+    menu.popup(combo.mapToGlobal(combo.rect().bottomLeft()))
     try:
-        scroll = menu.findChild(QtWidgets.QScrollArea, "stepOutputPins")
+        scroll = menu.findChild(QtWidgets.QScrollArea)
         assert scroll is not None
         assert scroll.verticalScrollBar().maximum() > 0
-        for pin in ("D9", "D53"):
+        for pin in ("D9", last_pin):
             box = next(widget for widget in scroll.findChildren(QtWidgets.QCheckBox) if widget.text() == pin)
             scroll.ensureWidgetVisible(box)
             qtbot.mouseClick(box, Qt.LeftButton, pos=QPoint(7, box.height() // 2))
-            assert pin in form.get_selected_ao()
+            assert pin in selected()
             assert menu.isVisible()
-        assert "D9, D53" in desk.summary.text()
+        assert f"D9, {last_pin}" in desk.summary.text()
     finally:
         menu.hide()
+
+
+@pytest.mark.parametrize("index,last_pin", [(3, "D53"), (4, "D46"), (6, "D46")])
+def test_arduino_single_output_list_scrolls_and_accepts_keyboard_selection(desk, qtbot, index, last_pin):
+    from PySide6.QtCore import Qt
+
+    desk.buttons.button(index).click()
+    combo = desk.form.ao_channel_combo
+    assert combo.maxVisibleItems() == 8
+    combo.showPopup()
+    try:
+        view = combo.view()
+        assert view.verticalScrollBar().maximum() > 0
+        qtbot.keyClick(view, Qt.Key_End)
+        qtbot.keyClick(view, Qt.Key_Return)
+        assert combo.currentText() == last_pin
+        assert last_pin in desk.summary.text()
+    finally:
+        combo.hidePopup()
 
 
 def test_arduino_step_allows_selecting_every_mega_output(desk):

@@ -46,6 +46,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         self.ao_channel_combo.clear()
         self.ai_channel_combo.addItems(self.available_ai_channels)
         self.ao_channel_combo.addItems(self.available_ao_channels)
+        self.ao_channel_combo.setMaxVisibleItems(8)
         self.ao_channel_combo.setCurrentText(ARDUINO_DEFAULT_PWM_PIN)
 
     def update_com_ports(self):

@@ -57,6 +57,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.ai_channel_combo.clear()
         
         self.ao_channel_combo.addItems(self.available_ao_channels)
+        self.ao_channel_combo.setMaxVisibleItems(8)
         self.ai_channel_combo.addItems(self.available_ai_channels)
 
     def _update_warning_label(self):

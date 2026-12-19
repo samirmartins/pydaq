@@ -268,6 +268,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         super().__init__();self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self.worker=None;self.thread=None;self.last_result=None;self._close_requested=False;self._dirty=False;self._incoming={};self._make_plots();self._connect();self.refresh_ports();self._recalculate()
         from .presentation import style_cycle
         style_cycle(self, "Arduino")
+        self.combo_pwm.setMaxVisibleItems(8)
         self.timer=QTimer(self);self.timer.timeout.connect(self._draw);self.timer.start(100)
     def _make_plots(self):
         self.plot_prbs = RealtimePlotWidget(parent=self)

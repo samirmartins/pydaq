@@ -161,7 +161,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
         setup_channel_selector(
             self, self.channel_combo, self.available_channels,
             self._show_channel_menu, self._update_channel_text,
-            'channel_menu', 'channel_actions',
+            'channel_menu', 'channel_actions', scrollable=True,
         )
     
     def _show_channel_menu(self):

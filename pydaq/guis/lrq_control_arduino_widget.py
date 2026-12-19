@@ -245,7 +245,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
         setup_channel_selector(
             self, self.ao_channel_combo, self.available_ao_channels,
             self._show_ao_menu, self._update_ao_text,
-            'ao_menu', 'ao_actions', default=ARDUINO_DEFAULT_PWM_PIN,
+            'ao_menu', 'ao_actions', default=ARDUINO_DEFAULT_PWM_PIN, scrollable=True,
         )
 
     def _show_ao_menu(self):
