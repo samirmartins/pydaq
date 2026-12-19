@@ -13,13 +13,18 @@ def send(arduino, nidaq, clock):
 
 
 @pytest.mark.parametrize("mode", ["no", "realtime", "end"])
-def test_arduino_output_is_digital(send, arduino, mode):
+def test_arduino_output_is_digital(send, arduino, mode, tmp_path):
     obj = send([0, 5, 2.5], plot_mode=mode)
+    source = tmp_path / "time.dat"
+    source.write_text("0\n5\n2.5\n")
+    obj.path = str(source)
     obj.send_data_arduino()
     # Documented as digital output: 5 V above 2.5 V, otherwise 0 V.
     assert arduino.sent == ["0", "V", "H", "9:0", "9:255", "9:0", "9:0"]
     assert obj.sent_data_history["D9"] == [0.0, 5.0, 0.0] and not arduino.is_open
     np.testing.assert_allclose(obj.time_var["D9"], [0, 0.1, 0.2], atol=1e-9)
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time_generation" / "time.dat"), obj.time_var["D9"])
+    assert source.read_text() == "0\n5\n2.5\n"
 
 
 def test_arduino_broadcasts_to_all_channels(send, arduino):
@@ -185,7 +190,7 @@ def test_ni_send_reports_only_generated_scans(send, monkeypatch, tmp_path):
         obj.send_data_nidaq()
     assert obj.time_var["ao0"] == [0., .08]
     assert obj.sent_data_history["ao0"] == [1, 2]
-    assert not (tmp_path / "time.dat").exists()
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat"), [0., .08])
 
 
 def test_arduino_mega_drives_pins_above_d13(send, arduino):

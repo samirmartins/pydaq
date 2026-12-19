@@ -118,6 +118,35 @@ def test_estimate_closed_loop(tab, errors, experiment_data):
     assert not errors and "Closed-loop" in tab.plainTextEdit_rho.toPlainText()
 
 
+@pytest.mark.parametrize("fixture", ["tab", "ni_tab"])
+def test_estimate_controller_from_combined_ddc_recording(request, fixture, errors, experiment_data):
+    widget = request.getfixturevalue(fixture)
+    u, y, t = (np.loadtxt(experiment_data / f"{name}.dat") for name in ("u", "y", "t"))
+    widget.doubleSpinBox_period.setValue(.05)
+    fill_paths(widget, experiment_data, u="u.dat", y="y.dat", t="t.dat")
+    widget.pushButton_confirm.click()
+    expected = widget.rho.copy()
+
+    np.savetxt(experiment_data / "prbs.dat", np.column_stack((t, u, y)),
+               header="time_s applied_voltage_v measurement_v")
+    widget.lineEdit_y_data_path.clear()
+    widget.lineEdit_t_data_path.clear()
+    fill_paths(widget, experiment_data, u="prbs.dat")
+    widget.pushButton_confirm.click()
+    assert not errors
+    np.testing.assert_array_equal(widget.rho, expected)
+
+    r = np.loadtxt(experiment_data / "r.dat")
+    np.savetxt(experiment_data / "measurement.dat", np.column_stack((t, r, y)),
+               header="time_s setpoint_v measurement_v")
+    np.savetxt(experiment_data / "control_action.dat", np.column_stack((u, u + 1)),
+               header="applied_voltage_v before_limits_v")
+    fill_paths(widget, experiment_data, u="control_action.dat", y="measurement.dat",
+               r="measurement.dat", t="measurement.dat")
+    widget.pushButton_confirm.click()
+    assert not errors and "Closed-loop" in widget.plainTextEdit_rho.toPlainText()
+
+
 @pytest.mark.parametrize(
     "files, message",
     [
@@ -281,38 +310,47 @@ def test_complete_cycle(dialog, qtbot, errors, arduino, tmp_path, simulate):
     assert not errors and result["ok"] and len(result["rho"]) == 6
     assert result["data"]["measurement"][-1] == pytest.approx(2, abs=0.1)
     assert_cycle_exports(tmp_path, result, dialog.edit_beta.toPlainText())
-    assert len(np.loadtxt(tmp_path / "control_action.dat")) == 101
+    assert len(np.loadtxt(tmp_path / "time.dat")) == 101
     assert bool(arduino.sent) is not simulate
     if not simulate:
-        assert np.loadtxt(tmp_path / "prbs_measurement_time.dat")[1] == .010008
-        assert np.loadtxt(tmp_path / "measurement_time.dat")[0] == 0
+        assert np.loadtxt(tmp_path / "prbs.dat")[1, 0] == .010008
+        assert np.loadtxt(tmp_path / "time.dat")[0] == 0
         assert arduino.sent[-1] == "9:0" and not arduino.is_open
     dialog._draw()
 
 
 def assert_cycle_exports(path, result, basis):
-    renamed = {
-        "collection_time": "prbs_measurement_time",
-        "collection_write_time": "prbs_write_time",
-        "collection_input": "prbs_applied_voltage",
-        "collection_output": "prbs_measurement",
-        "requested_prbs": "prbs_requested_voltage",
-        "control_time": "measurement_time",
-        "reference": "setpoint",
-        "raw_control": "control_action_before_limits",
-        "pwm_level": "control_pwm_count",
+    import ast
+    import json
+
+    tables = {
+        "prbs.dat": {"time_s": "collection_time", "requested_voltage_v": "requested_prbs",
+                     "applied_voltage_v": "collection_input", "measurement_v": "collection_output"},
+        "measurement.dat": {"time_s": "control_time", "setpoint_v": "reference", "measurement_v": "measurement"},
+        "control_action.dat": {"applied_voltage_v": "control_action", "requested_voltage_v": "requested_control",
+                               "before_limits_v": "raw_control", "pwm_count": "pwm_level"},
     }
-    for name, values in result["data"].items():
-        filename = f"{renamed.get(name, name)}.dat"
-        if values:
-            np.testing.assert_array_equal(np.loadtxt(path / filename, ndmin=1), values)
-        else:
-            assert (path / filename).read_text() == ""
-    np.testing.assert_array_equal(np.loadtxt(path / "controller_coefficients.dat"), result["rho"])
-    assert (path / "controller_basis.txt").read_text() == basis
-    assert (path / "timing.json").is_file()
-    assert not any((path / f"{name}.dat").exists() for name in (*renamed, "rho"))
-    assert not (path / "beta.txt").exists()
+    data = result["data"]
+    remaining = set(data)
+    for filename, fields in tables.items():
+        with (path / filename).open() as stream:
+            columns = stream.readline().removeprefix("# ").split()
+        assert columns == [name for name, key in fields.items() if key in data]
+        matrix = np.loadtxt(path / filename, ndmin=2)
+        for column, name in enumerate(columns):
+            key = fields[name]
+            np.testing.assert_array_equal(matrix[:, column], data[key])
+            remaining.remove(key)
+    np.testing.assert_array_equal(np.loadtxt(path / "time.dat"), data["control_time"])
+    timing = json.loads((path / "timing.json").read_text())
+    np.testing.assert_array_equal(timing["controller_coefficients"], result["rho"])
+    assert timing["controller_basis"] == json.loads(json.dumps(ast.literal_eval(basis)))
+    assert timing["diagnostics"] == {key: data[key] for key in remaining}
+    for phase, clock in result.get("clocks", {}).items():
+        assert timing[phase]["origin_us"] == clock.parser.origin
+    for phase, summary in result.get("timing", {}).items():
+        assert timing[phase] == summary
+    assert {file.name for file in path.iterdir()} <= {*tables, "time.dat", "timing.json", "Desktop"}
 
 
 def config(window, simulate=False, **changes):
@@ -835,6 +873,7 @@ def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_
     result = finish_nidaq(window, qtbot)
     window.save_data(tmp_path)
     data = result["data"]
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "prbs.dat", usecols=1), data["requested_prbs"])
     # u(k) is written right after the reading y(k) it was computed from
     np.testing.assert_allclose(data["control_action"], data["requested_control"])
     assert np.all(np.array(data["control_write_time"]) >= data["control_time"])

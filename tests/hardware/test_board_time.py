@@ -268,10 +268,10 @@ def test_data_driven_phase_clocks(port, tmp_path, qtbot, monkeypatch):
     qtbot.addWidget(window)
     window.last_result = dict(ok=True, clocks=worker.clocks, data=worker.data())
     window.save_data(tmp_path)
-    measurement_files = {"collection": "prbs_measurement_time.dat", "control": "measurement_time.dat"}
+    measurement_files = {"collection": "prbs.dat", "control": "measurement.dat"}
     for phase, frames in expected.items():
         scale = tick_us(tmp_path, phase) / 1e6
-        np.testing.assert_allclose(np.loadtxt(tmp_path / measurement_files[phase]),
+        np.testing.assert_allclose(np.loadtxt(tmp_path / measurement_files[phase], usecols=0),
                                    [d[0][0] * scale for d in frames], rtol=0, atol=1e-12)
 
 
@@ -348,9 +348,9 @@ def test_scheduled_digital_output(port, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     data = np.tile([[0., 5.], [5., 0.]], (100, 1))
     obj = SendData(data=data, channels=["D9", "D10"], device="Arduino", com=port, ts=.01)
+    obj.path = str(tmp_path)
     obj.send_data_arduino()
     assert obj.output_source == "Arduino confirmed output"
-    assert not (tmp_path / "time.dat").exists()
     packets = wire[wire.index(b"\xa5Z"):]
     acks = [packets[i:i + 17] for i in range(0, len(packets), 17)]
     for ack in acks:
@@ -368,6 +368,7 @@ def test_scheduled_digital_output(port, monkeypatch, tmp_path):
         ticks.append((tick - first) % 2**32)
     assert np.all(np.diff(ticks) > 0)
     times = np.array(ticks[:-1]) * obj.ser.tick_us / 1e6
+    np.testing.assert_allclose(np.loadtxt(tmp_path / "time.dat"), times, rtol=0, atol=1e-12)
     for i, pin in enumerate(obj.channels):
         np.testing.assert_allclose(obj.time_var[pin], times, rtol=0, atol=1e-12)
         np.testing.assert_array_equal(obj.sent_data_history[pin], data[:, i])

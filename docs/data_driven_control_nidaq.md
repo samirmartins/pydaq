@@ -206,11 +206,15 @@ Inspect the excitation data, tuned coefficients and tracking response. Confirm t
 ## Recording times
 > With [hardware input timing](get_data_nidaq.md#feedback-clocks), both phases use DAQmx scan times in place of host read completion. Check `strategy` separately for each phase. The host timing convention follows below.
 
-Collection and control each have a separate clock in seconds. `prbs_measurement_time.dat` and `measurement_time.dat` record the read times. `prbs_write_time.dat` and `control_write_time.dat` record the writes in each phase. `timing.json` describes the time source. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+Collection and control each have a separate clock in seconds. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
 
-- **PRBS collection** records the excitation in `prbs_applied_voltage.dat` and the response in `prbs_measurement.dat`. Use these as `u` and `y`, with `prbs_measurement_time.dat` as `t`, when estimating from saved data.
-- **Closed-loop control** records `setpoint.dat`, `measurement.dat` and `control_action.dat`. Each action is calculated from the measurement in the same row. `requested_control.dat` retains the same command values for compatibility.
-- **NCbT** saves the estimated coefficients in `controller_coefficients.dat` and the basis functions in `controller_basis.txt`.
+- `prbs.dat` contains the acquisition time, requested and applied excitation in volts, and measured response.
+- `measurement.dat` contains the closed-loop acquisition time, setpoint, and measured response.
+- `control_action.dat` contains the applied and requested control voltages. Each row corresponds to the measurement used to calculate that action.
+- `time.dat` repeats the first column of `measurement.dat` in seconds. It is empty if control did not start.
+- `timing.json` contains the timing source for each phase, the controller basis β and coefficients ρ, and timing diagnostics. `diagnostics.collection_write_time` and `diagnostics.control_write_time` contain the write times.
+
+To estimate from a saved PRBS run, select `prbs.dat` for **u** and leave **y** blank. PYDAQ reads the applied voltage, response, and time from that file. For closed-loop data, select `control_action.dat` for **u**, `measurement.dat` for **y** and **r**, and `time.dat` for **t**. Individual vector files from earlier runs remain supported.
 
 ## Next steps
 

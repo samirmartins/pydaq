@@ -229,11 +229,13 @@ Inspect the excitation data, tuned coefficients and tracking response. Confirm t
 
 ### Saved files
 
-- **PRBS collection** uses `prbs_measurement_time.dat`, `prbs_applied_voltage.dat` and `prbs_measurement.dat`. Use these files as `t`, `u` and `y` when estimating from saved data. `prbs_requested_voltage.dat` records the requested excitation.
-- **Closed-loop control** uses `measurement_time.dat`, `setpoint.dat`, `measurement.dat` and `control_action.dat`. `control_action_before_limits.dat` records the controller output before saturation. `control_pwm_count.dat` records the PWM command on a scale from 0 to 255.
-- **NCbT** saves the estimated coefficients in `controller_coefficients.dat` and the basis functions in `controller_basis.txt`.
+- `prbs.dat` contains the acquisition time, requested and applied excitation in volts, and measured response.
+- `measurement.dat` contains the closed-loop acquisition time, setpoint, and measured response.
+- `control_action.dat` contains the applied voltage, controller output before saturation, and PWM count (0–255). Its rows align with `measurement.dat`. On hardware, the applied voltage represents the quantized duty cycle.
+- `time.dat` repeats the first column of `measurement.dat` in seconds. It is empty if control did not start.
+- `timing.json` contains the separate time origins for both phases, the controller basis β and coefficients ρ, and timing diagnostics. With S1, `diagnostics.collection_write_time` and `diagnostics.control_write_time` contain the confirmed PWM write times.
 
-The time vectors each start at their phase’s first ADC reading. Their separate origins are recorded in `timing.json`. With S1, `prbs_write_time.dat` and `control_write_time.dat` record confirmed PWM writes. On hardware, the closed-loop control action represents the equivalent voltage of the quantized duty cycle.
+To estimate from a saved PRBS run, select `prbs.dat` for **u** and leave **y** blank. PYDAQ reads the applied voltage, response, and time from that file. For closed-loop data, select `control_action.dat` for **u**, `measurement.dat` for **y** and **r**, and `time.dat` for **t**. Individual vector files from earlier runs remain supported.
 
 ## Next steps
 

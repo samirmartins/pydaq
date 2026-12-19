@@ -118,6 +118,8 @@ def test_send_data_arduino(make, arduino, errors, tmp_path, plot):
     getattr(widget, plot).setChecked(True)
     click(widget)
     assert not errors and widget.received[0].channels == ["D9"]
+    times = tmp_path / "data_generation" / "time.dat"
+    np.testing.assert_array_equal(np.loadtxt(times), widget.received[0].time_var["D9"])
     assert [m for m in arduino.sent if ":" in m] == ["9:0", "9:255", "9:0", "9:0"]
 
 

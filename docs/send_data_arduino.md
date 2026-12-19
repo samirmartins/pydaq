@@ -83,7 +83,9 @@ The selected outputs follow the generated commands; confirm the actual signal wi
 
 **On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): a square wave at 20 ms had 45 of 45 output changes confirmed by the board.
 
-Signal Generation writes outputs without acquiring ADC samples. It does not produce `time.dat`. The [S1 scheduler](arduino_firmware.md#scheduled-output-and-feedback) timestamps completed digital writes on the board. Older firmware uses host write completion. Read `output_source`, `time_var` and `sent_data_history` on the Python object.
+Signal Generation saves the output times in seconds. The [S1 scheduler](arduino_firmware.md#scheduled-output-and-feedback) timestamps completed digital writes on the board. Older firmware uses host write completion. Read `output_source`, `time_var` and `sent_data_history` on the Python object.
+
+The GUI saves `time.dat` in a sibling folder named after the signal file, with the suffix `_generation`. Clear **Save time.dat** to skip it. In Python, set `path` to an existing output directory or use `save=False` to disable saving.
 
 ## Next steps
 

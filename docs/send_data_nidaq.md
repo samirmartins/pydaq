@@ -78,7 +78,9 @@ The selected outputs follow the generated commands; confirm the actual signal wi
 
 ## Recording times
 
-The plot and `time_var` use the generated sample count and effective output rate for buffered generation. Software-paced output uses host write completion. These times stay in memory. The selected file supplies the waveform. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+The plot, `time_var` and `time.dat` use the generated sample count and effective output rate for buffered generation. Software-paced output uses host write completion. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+
+The GUI saves `time.dat` in a sibling folder named after the signal file, with the suffix `_generation`. Clear **Save time.dat** to skip it. In Python, set `path` to an existing output directory or use `save=False` to disable saving.
 
 ## Next steps
 

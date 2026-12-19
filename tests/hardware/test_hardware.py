@@ -129,8 +129,10 @@ def test_nidaq_output_returns_to_zero(tmp_path):
     assert values[-1] == pytest.approx(0, abs=0.1)
 
 
-def test_nidaq_sends_the_whole_signal():
+def test_nidaq_sends_the_whole_signal(tmp_path):
     sender = SendData(data=np.full(200, 3.0), device=DEVICE, channels=["ao0"], ts=0.005, plot_mode="no")
+    sender.path = str(tmp_path)
     sender.send_data_nidaq()
     assert len(sender.sent_data_history["ao0"]) == 200
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat"), sender.time_var["ao0"])
 

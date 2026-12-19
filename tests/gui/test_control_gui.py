@@ -82,11 +82,12 @@ def test_pid_session(pid, errors, load, board, simulate, tmp_path):
     assert len(result.time_var) == len(result.data["control"]) == dialog.buffer.count
     assert dialog.buffer.count >= 6
     np.testing.assert_allclose(load("measurement_time.dat"), result.time_var)
+    np.testing.assert_array_equal(load("time.dat"), load("measurement_time.dat"))
     for name, key in (("measurement", "output"), ("control_action", "control"),
                       ("tracking_error", "error"), ("setpoint", "setpoint")):
         np.testing.assert_allclose(load(f"{name}.dat"), result.data[key])
     assert not any((tmp_path / name).exists() for name in
-                   ("time.dat", "output.dat", "controls.dat", "error.dat", "control_time.dat"))
+                   ("output.dat", "controls.dat", "error.dat", "control_time.dat"))
     if simulate:
         import json
         assert json.loads((tmp_path / "timing.json").read_text())["source"] == "simulation"

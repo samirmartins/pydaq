@@ -209,26 +209,43 @@ def feedback_mode(controller):
     return "Simulation"
 
 
-def save_ddc_signals(folder, result, basis):
-    """Write the same file names for both DDC dialogs, keeping their result keys."""
+def save_ddc_recording(path, result, basis):
+    """Save aligned signals in tables and asynchronous events in the timing record."""
+    import ast
+    import json
+    from pathlib import Path
+
     import numpy as np
 
-    names = {
-        "collection_time": "prbs_measurement_time",
-        "collection_write_time": "prbs_write_time",
-        "collection_input": "prbs_applied_voltage",
-        "collection_output": "prbs_measurement",
-        "requested_prbs": "prbs_requested_voltage",
-        "control_time": "measurement_time",
-        "reference": "setpoint",
-        "raw_control": "control_action_before_limits",
-        "pwm_level": "control_pwm_count",
+    folder = Path(path)
+    folder.mkdir(parents=True, exist_ok=True)
+    if not result:
+        return
+    data = result.get("data", {}).copy()
+    tables = {
+        "prbs.dat": (("time_s", "collection_time"), ("requested_voltage_v", "requested_prbs"),
+                     ("applied_voltage_v", "collection_input"), ("measurement_v", "collection_output")),
+        "measurement.dat": (("time_s", "control_time"), ("setpoint_v", "reference"),
+                            ("measurement_v", "measurement")),
+        "control_action.dat": (("applied_voltage_v", "control_action"), ("requested_voltage_v", "requested_control"),
+                               ("before_limits_v", "raw_control"), ("pwm_count", "pwm_level")),
     }
-    for key, values in result.get("data", {}).items():
-        np.savetxt(folder / f"{names.get(key, key)}.dat", np.asarray(values), delimiter=",")
-    if result.get("rho") is not None:
-        np.savetxt(folder / "controller_coefficients.dat", np.asarray(result["rho"]), delimiter=",")
-    (folder / "controller_basis.txt").write_text(basis, encoding="utf-8")
+    time = data.get("control_time", [])
+    for name, fields in tables.items():
+        columns = {label: data.pop(key) for label, key in fields if key in data}
+        if columns:
+            np.savetxt(folder / name, np.column_stack(list(columns.values())), header=" ".join(columns))
+    np.savetxt(folder / "time.dat", time)
+    timing = result.get("timing", {}).copy()
+    timing.update({phase: clock.summary() for phase, clock in result.get("clocks", {}).items()})
+    if not timing and result.get("ok"):
+        timing["source"] = "simulation"
+    rho = result.get("rho")
+    beta = result.get("beta")
+    timing.update(controller_basis=beta if beta is not None else ast.literal_eval(basis),
+                  controller_coefficients=np.asarray(rho).tolist() if rho is not None else None,
+                  diagnostics=data)
+    (folder / "timing.json").write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")
 
 
 def finish_cycle(dialog, result, collection_key, control_key):

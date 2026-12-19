@@ -349,9 +349,7 @@ class BoardTime:
             raise ValueError("Missing channel times")
         return {ch: (np.asarray(v[:count]) * self.tick_us / 1e6).tolist() for ch, v in self.ticks.items()}
 
-    def save(self, path, phase=None):
-        import json
-        from pathlib import Path
+    def summary(self):
         p = self.parser
         stats = {}
         for ch, ticks in self.ticks.items():
@@ -385,6 +383,13 @@ class BoardTime:
             record.update(commands_sent=p.commands_sent, commands_confirmed=len(self.events),
                           round_trip_us=dict(zip(("median", "p99", "max"),
                                                 np.percentile(p.round_trips, [50, 99, 100]).tolist())))
+        return record
+
+    def save(self, path, phase=None):
+        import json
+        from pathlib import Path
+
+        record = self.summary()
         target = Path(path) / "timing.json"
         target.parent.mkdir(parents=True, exist_ok=True)
         if phase:

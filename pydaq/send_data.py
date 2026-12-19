@@ -1,6 +1,7 @@
 import os
 import time
 import warnings
+from pathlib import Path
 
 import numpy as np
 import serial
@@ -9,6 +10,12 @@ from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_M
 from pydaq.utils.nidaq_engine import configure_ao_finite, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
+
+
+def signal_generation_time_file(path):
+    source = Path(path or get_default_desktop_path()).expanduser()
+    folder = source if source.is_dir() else source.with_name(f"{source.stem}_generation")
+    return folder / "time.dat"
 
 
 class SendData(Base):
@@ -28,6 +35,7 @@ class SendData(Base):
         ao_min: minimum allowed analog output value
         ao_max: maximum allowed analog output value
         plot: if True, plot data iteractively as they are acquired
+        save: save the generated sample times to time.dat.
     """
 
     def __init__(
@@ -39,7 +47,8 @@ class SendData(Base):
         ts=0.5,
         ao_min=0,
         ao_max=5,
-        plot_mode="no", # Options: "realtime", "end", "no"
+        plot_mode="no",  # Options: "realtime", "end", "no"
+        save=True,
     ):
 
         super().__init__()
@@ -55,6 +64,7 @@ class SendData(Base):
             self.channels = channels
         self.ts = ts
         self.plot_mode = plot_mode
+        self.save = save
         self.ao_min = ao_min
         self.ao_max = ao_max
         self.com_port = com
@@ -87,6 +97,8 @@ class SendData(Base):
 
         # Defining default path
         self.path = os.path.join(get_default_desktop_path(), "data.dat")
+        self.saved_time_file = None
+        self.time_save_error = None
 
         # Plot title and legend
         self.title = None
@@ -287,6 +299,17 @@ class SendData(Base):
             self.sending_running = False
 
         self.time_var, self.sent_data_history = buffer.to_dict_lists()
+        times = next(iter(self.time_var.values()), ())
+        if self.save and times:
+            try:
+                target = signal_generation_time_file(self.path)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                np.savetxt(target, times)
+            except OSError as exc:
+                self.time_save_error = str(exc)
+                warnings.warn(f"[PYDAQ] Could not save generation times: {exc}")
+            else:
+                self.saved_time_file = target
 
         if self.plot_mode == "end" and any(self.time_var.values()):
             print("\n[PYDAQ] Generating plot at the end of acquisition...")
@@ -310,6 +333,7 @@ class SendData(Base):
         self.ni_generation_expected = None
         self.ni_generation_error = None
         self.output_source = None
+        self.saved_time_file = self.time_save_error = None
         if not self._check_nidaq_availability():
             return
 
@@ -442,6 +466,7 @@ class SendData(Base):
         self.arduino_generation_complete = False
         self.arduino_generation_cancelled = False
         self.output_source = None
+        self.saved_time_file = self.time_save_error = None
         if self._default_channels and self.channels == ["ao0"]:
             self.channels = ["D9"]
 

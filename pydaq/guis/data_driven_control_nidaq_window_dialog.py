@@ -1,5 +1,4 @@
 import ast,time,threading,traceback
-import json
 import numpy as np
 from pydaq.utils.nidaq_timing import NITiming
 from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
@@ -21,7 +20,7 @@ class ExperimentStopped(Exception):
 
 class Worker(QObject):
  state=Signal(str);status=Signal(str);progress=Signal(int);sample=Signal(object);ctl=Signal(object);designed=Signal(object);error=Signal(str);finished=Signal(object)
- def __init__(self,c):super().__init__();self.c=c;self.stop=threading.Event();self.prbs_buffer=GrowableChannelBuffer(['u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u']);self.over=0;self._sp=float(c['sp']);self._sp_lock=threading.Lock()
+ def __init__(self,c):super().__init__();self.c=c;self.stop=threading.Event();self.prbs_buffer=GrowableChannelBuffer(['requested','u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u']);self.over=0;self._sp=float(c['sp']);self._sp_lock=threading.Lock()
  def update_setpoint(self,value):
   with self._sp_lock:self._sp=float(value)
  def current_setpoint(self):
@@ -29,7 +28,7 @@ class Worker(QObject):
  def halt(self):self.stop.set()
  def data(self):
   tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()
-  return {'collection_time':tc,'collection_input':prbs['u'],'collection_output':prbs['y'],'control_time':tt,
+  return {'collection_time':tc,'requested_prbs':prbs['requested'],'collection_input':prbs['u'],'collection_output':prbs['y'],'control_time':tt,
           'reference':ctl['r'],'measurement':ctl['y'],'control_action':ctl['u']}
  def result(self,rho,state,error):
   data=self.data()
@@ -42,7 +41,7 @@ class Worker(QObject):
     reports[phase]=clock.summary(data[key],expected)
    elif self.c['simulate']:
     reports[phase]=dict(source="simulation",unit="s",samples=len(data[key]))
-  return dict(rho=rho,data=data,timing=reports,state=state,error=error)
+  return dict(rho=rho,beta=self.c.get('beta'),data=data,timing=reports,state=state,error=error)
 
  def start_phase(self,io,phase,expected):
   if io is None:
@@ -93,14 +92,14 @@ class Worker(QObject):
    self.state.emit('COLLECTING');g=PydaqSignal(c['bits'],c['seed'],c['tb']);p=np.asarray(g.prbs_final(cycles=c['cycles'],ao_max=c['vmax']-c['vmin'])).ravel();p=np.resize(p,c['cycles'])+c['vmin'];last_pct=-1;last_ui=0.0
    self.start_phase(io,'collection',c['cycles'])
    start=time.perf_counter()
-   for k,u in enumerate(p):
+   for k,requested in enumerate(p):
     if self.stop.is_set():raise ExperimentStopped
-    u=float(np.clip(u,c['umin'],c['umax']));
+    u=float(np.clip(requested,c['umin'],c['umax']));
     if c['simulate']:y=self.simstep(u,simstate)
     else:io.write(u);y=float(io.read()[0])
     t=k*c['Ts'] if io is None else io.read_time
     self.collection_writes.append(t if io is None else io.write_time)
-    self.prbs_buffer.append_sample(t,{'u':u,'y':y})
+    self.prbs_buffer.append_sample(t,{'requested':requested,'u':u,'y':y})
     now_ui=time.monotonic()
     if k==0 or k==c['cycles']-1 or now_ui-last_ui>=0.02:last_ui=now_ui;self.sample.emit((k+1,c['cycles'],t,u,y))
     pct=int(100*(k+1)/c['cycles'])
@@ -335,17 +334,9 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   elif state in ('FAILED', 'STOPPED'):
    self.label_status.setText(f'NI-DAQ • {state.title()}')
  def save_data(self, path):
-  from pathlib import Path
+  from .presentation import save_ddc_recording
 
-  from .presentation import save_ddc_signals
-
-  folder = Path(path)
-  folder.mkdir(parents=True, exist_ok=True)
-  if not self.result:
-   return
-  save_ddc_signals(folder, self.result, self.edit_beta.toPlainText())
-  if 'timing' in self.result:
-   (folder / 'timing.json').write_text(json.dumps(self.result['timing'], indent=2) + '\n', encoding='utf-8')
+  save_ddc_recording(path, self.result, self.edit_beta.toPlainText())
  def browse(self):
   p=QFileDialog.getExistingDirectory(self,'Output directory');self.edit_path.setText(p) if p else None
  def draw(self):

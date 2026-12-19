@@ -14,6 +14,7 @@ from PySide6 import QtGui as G
 from PySide6.QtSvg import QSvgRenderer
 from PySide6 import QtCore as C, QtWidgets as W
 
+from pydaq.send_data import signal_generation_time_file
 from pydaq.step_response import format_pid_gains
 from .presentation import DESKTOP_STYLE, numeric_format
 
@@ -270,7 +271,10 @@ def experiment(form, key):
     section(14, "Signal file" if key == "send" else "Output")
     grid.addWidget(W.QLabel("Plot data"), 15, 0)
     grid.addLayout(row(form.yes_rt_plot_radio, form.yes_ate_plot_radio, form.no_plot_radio), 15, 1)
-    if key != "send":
+    if key == "send":
+        form.save_timestamps = W.QCheckBox("Save time.dat", checked=True)
+        grid.addWidget(form.save_timestamps, 16, 1)
+    else:
         grid.addWidget(W.QLabel("Save data"), 16, 0)
         grid.addLayout(row(form.yes_save_radio, form.no_save_radio), 16, 1)
     form.path_folder_browse.setText("Browse")
@@ -432,7 +436,12 @@ def session_report(result, *, arduino_step=False):
     lines = [f"Ziegler–Nichols {channel}   {format_pid_gains(*gains)}"
              for channel, gains in (getattr(result, "pid_parameters", None) or {}).items()]
     save = getattr(result, "save", None)
-    if arduino_step:
+    if hasattr(result, "saved_time_file"):
+        if result.saved_time_file is not None:
+            lines.append(f"Saved to {result.saved_time_file}")
+        elif result.time_save_error:
+            lines.append(f"Could not save time.dat   /   {result.time_save_error}")
+    elif arduino_step:
         if result.arduino_step_saved:
             lines.append(f"Saved to {result.path}")
         elif result.arduino_step_save_error:
@@ -1105,6 +1114,8 @@ class Workbench(C.QObject):
                 lines.append("Digital output   5 V above 2.5 V, otherwise 0 V")
             lines.append("Signal file   " + f.path_line_edit.text())
             if signal is not None:
+                if f.save_timestamps.isChecked():
+                    lines.append(f"Save to   {signal_generation_time_file(f.path_line_edit.text().strip())}")
                 samples, columns = signal.shape[0], (signal.shape[1] if signal.ndim == 2 else 1)
                 lines.append(f"Signal   {samples} samples × {columns} column" + ("s" if columns > 1 else ""))
                 if period and period.value() > 0:

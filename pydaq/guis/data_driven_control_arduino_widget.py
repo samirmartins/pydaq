@@ -15,8 +15,19 @@ from ..data_driven_control import DataDrivenControl
 from .gui_helpers import ARDUINO_ANALOG_INPUTS, bind_ddc_simulation_defaults, configure_ddc_simulation_cycle, list_serial_ports, port_label
 
 
+def _recording_columns(path):
+    first_column = {"prbs.dat": "time_s", "measurement.dat": "time_s",
+                    "control_action.dat": "applied_voltage_v"}.get(path.name.lower())
+    if first_column and path.is_file():
+        with path.open(encoding="utf-8") as stream:
+            header = stream.readline().split()
+        if header[:2] == ["#", first_column]:
+            return header[1:]
+    return []
+
+
 def load_vector_file(path, field_name):
-    """Load a one-dimensional NCbT vector from a PyDAQ .dat file."""
+    """Load an NCbT vector from a legacy file or a named column in a DDC recording."""
     path = path.strip()
     if not path:
         raise ValueError(f"[PYDAQ] File path for {field_name} cannot be empty.")
@@ -25,10 +36,17 @@ def load_vector_file(path, field_name):
         raise ValueError(f"[PYDAQ] Invalid file for {field_name}. Only PyDAQ .dat files are supported.")
     if not file_path.is_file():
         raise ValueError(f"[PYDAQ] File not found for {field_name}: {path}")
-    try:
-        data = np.loadtxt(file_path, delimiter=",")
-    except ValueError:
-        data = np.loadtxt(file_path)
+    columns = _recording_columns(file_path)
+    if columns:
+        name = {"u": "applied_voltage_v", "y": "measurement_v", "r": "setpoint_v", "t": "time_s"}[field_name]
+        if name not in columns:
+            raise ValueError(f"[PYDAQ] {file_path.name} does not contain the {name} column.")
+        data = np.loadtxt(file_path, usecols=columns.index(name))
+    else:
+        try:
+            data = np.loadtxt(file_path, delimiter=",")
+        except ValueError:
+            data = np.loadtxt(file_path)
     data = np.asarray(data, dtype=float).flatten()
     if data.size == 0:
         raise ValueError(f"[PYDAQ] The {field_name} .dat file is empty.")
@@ -42,6 +60,11 @@ from .gui_helpers import ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, 
 def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_M, period, l,
                             numerator, denominator, setpoint, unit):
     """Run NCbT on recorded u and y (closed loop when r is given) and describe the estimate."""
+    if u_path and not y_path:
+        source = Path(u_path.strip())
+        if source.name.lower() == "prbs.dat" and _recording_columns(source):
+            y_path = u_path
+            t_path = t_path or u_path
     # u and y are required
     if not u_path or not y_path:
         raise ValueError("Missing u or y data files. Both are required for NCbT.")

@@ -256,6 +256,7 @@ class ExperimentWorker(QObject):
             if self.clocks and not result["ok"]:
                 self.clock.complete = False
             result["clocks"] = self.clocks
+            result["beta"] = self.cfg.get("beta")
             self.finished.emit(result)
     def data(self):
         tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()
@@ -390,17 +391,9 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         p=QFileDialog.getExistingDirectory(self,'Choose output directory',self.edit_path.text() or str(Path.home()/'Desktop'))
         if p:self.edit_path.setText(p)
     def save_data(self, path):
-        from .presentation import save_ddc_signals
+        from .presentation import save_ddc_recording
 
-        folder = Path(path)
-        folder.mkdir(parents=True, exist_ok=True)
-        if not self.last_result:
-            return
-        save_ddc_signals(folder, self.last_result, self.edit_beta.toPlainText())
-        for phase, clock in self.last_result.get("clocks", {}).items():
-            clock.save(folder, phase)
-        if self.last_result.get("ok") and not self.last_result.get("clocks"):
-            (folder / "timing.json").write_text('{"source": "simulation"}')
+        save_ddc_recording(path, self.last_result, self.edit_beta.toPlainText())
     # Compatibility with the previous outer widget.
     def check_board(self,board,hardware_id,ao,ai,terminal,simulate):
         self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "Arduino"))

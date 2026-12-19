@@ -160,6 +160,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         if getattr(self, "save", False) and self.buffer.count > 0: #save if wanted and if there is data
             print("\n[PYDAQ] Saving data ...")
             self._save_data(time_var, "measurement_time.dat")
+            self._save_data(time_var, "time.dat")
             if getattr(self.pid, "timing", None):
                 self.pid.timing.save(self.path)
                 if hasattr(self.pid.timing, "host_events"):

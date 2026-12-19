@@ -762,22 +762,22 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
     from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
-    for cls, names in [(Data_Driven_Control_Window_Dialog, ("collection_time", "control_time")),
-                       (Data_Driven_Control_NIDAQ_Window_Dialog, ("collection_time", "control_time"))]:
+    for cls in (Data_Driven_Control_Window_Dialog, Data_Driven_Control_NIDAQ_Window_Dialog):
         dialog = cls()
         qtbot.addWidget(dialog)
         finish = dialog._finished
         dialog.check_save.setChecked(False)
-        result = {"data": {names[0]: [0, 1, 2], names[1]: [0]}}
+        result = {"data": {"collection_time": [0, 1, 2], "control_time": [0]}}
         finish(result)
         assert "Collection 3" in dialog.cycle_summary.text()
         assert "Control 1" in dialog.cycle_summary.text()
         assert "Memory only" in dialog.cycle_summary.text()
-        dialog.edit_path.setText(str(tmp_path))
+        folder = tmp_path / cls.__name__
+        dialog.edit_path.setText(str(folder))
         dialog.check_save.setChecked(True)
         finish(result)
         assert "Saved" in dialog.cycle_summary.text()
-        assert all((tmp_path / (name + ".dat")).is_file() for name in names)
+        assert all((folder / name).is_file() for name in ("prbs.dat", "measurement.dat", "time.dat"))
 
 
 def test_decimal_point_in_all_routes_and_dialogs_under_portuguese_locale(qtbot):
@@ -1281,14 +1281,15 @@ def test_signal_file_with_one_column_per_selected_output_is_accepted(desk, tmp_p
     assert "3 samples × 2 columns" in desk.summary.text()
 
 
-@pytest.mark.parametrize("generated, heading, error", [
-    (0, "Generation failed", "Device disconnected"),
-    (0, "Generation failed", "Waveform rejected"),
-    (2, "Generation incomplete", "generation stopped before the final sample"),
-    (3, "Session complete", None),
+@pytest.mark.parametrize("generated, heading, error, save", [
+    (0, "Generation failed", "Device disconnected", True),
+    (0, "Generation failed", "Waveform rejected", True),
+    (2, "Generation incomplete", "generation stopped before the final sample", True),
+    (3, "Session complete", None, True),
+    (3, "Session complete", None, False),
 ])
 def test_ni_generation_reports_the_confirmed_sample_count(
-    desk, tmp_path, clock, nidaq, monkeypatch, generated, heading, error,
+    desk, tmp_path, clock, nidaq, monkeypatch, generated, heading, error, save,
 ):
     from fakes import FakeTask
 
@@ -1297,6 +1298,8 @@ def test_ni_generation_reports_the_confirmed_sample_count(
     form = open_signal_generation(desk, 1, path)
     form.channel_actions[1].setChecked(True)
     form.no_plot_radio.click()
+    assert form.save_timestamps.isChecked()
+    form.save_timestamps.setChecked(save)
 
     if error == "Device disconnected":
         def fail_to_open(task, *args):
@@ -1331,6 +1334,9 @@ def test_ni_generation_reports_the_confirmed_sample_count(
     assert desk.window.fetched_object.sent_data_history == {
         "ao0": [0., 2., 4.][:generated], "ao1": [1., 3., 5.][:generated],
     }
+    times = tmp_path / "signal_generation" / "time.dat"
+    assert times.is_file() == (save and generated > 0)
+    assert str(times) in desk.notice.text() if times.is_file() else "Saved to" not in desk.notice.text()
     assert not any(nidaq.ao_now.values()) and nidaq.closed == len(nidaq.tasks)
 
 

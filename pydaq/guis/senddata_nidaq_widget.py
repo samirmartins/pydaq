@@ -73,6 +73,8 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             
             # Reading data from defined path
             s.path = self.path_line_edit.text()
+            if hasattr(self, "save_timestamps"):
+                s.save = self.save_timestamps.isChecked()
             
             # Separating variables
             selected = self.get_selected_channels()

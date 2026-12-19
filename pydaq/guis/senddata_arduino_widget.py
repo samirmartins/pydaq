@@ -60,6 +60,8 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             
             # Reading data from defined path and rearranjing it
             s.path = self.path_line_edit.text()
+            if hasattr(self, "save_timestamps"):
+                s.save = self.save_timestamps.isChecked()
             
             # Passing the selected digital pins (channels) to the backend
             s.channels = self.get_selected_channels()
