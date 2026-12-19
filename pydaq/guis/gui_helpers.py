@@ -785,6 +785,14 @@ def set_pid_parameter_fields_enabled(widget, kp_enabled, ki_enabled, kd_enabled)
         widget.doubleSpinBox_kd.setValue(0)
 
 
+def set_ddc_sample_period(field, period):
+    """Reject a period the experiment field would silently clamp."""
+    minimum, maximum = field.minimum(), field.maximum()
+    if not minimum <= period <= maximum:
+        raise ValueError(f"Sample period must be at least {minimum:g} s and at most {maximum:g} s.")
+    field.setValue(period)
+
+
 def bind_pid_equation(widget):
     """Update the same equation label for changes to the controller type or gains."""
     widget.pushButton_confirm.hide()

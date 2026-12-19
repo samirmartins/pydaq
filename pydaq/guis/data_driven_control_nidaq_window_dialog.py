@@ -265,6 +265,8 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   from .gui_helpers import fill_ni_input_combo
   fill_ni_input_combo(self.combo_ai,self.combo_device.currentData(),self.combo_terminal.currentText(),selected)
  def set_parameters(self,device,ai,ao,terminal,Ts,sp,beta,numM,denM,l,simulate,pn,pd,path='',save=False):
+  from .gui_helpers import set_ddc_sample_period
+  set_ddc_sample_period(self.spin_ts, Ts)
   self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "NI-DAQ"))
   self.cfg0=dict(device=device,ai=ai,ao=ao,terminal=terminal,Ts=Ts,sp=sp,beta=beta,numM=numM,denM=denM,l=l,simulate=simulate,pn=pn,pd=pd)
   if device:
@@ -273,7 +275,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   self.combo_terminal.setCurrentText(terminal)
   if ai:self.combo_ai.setCurrentText(str(ai))
   if ao:self.combo_ao.setCurrentText(str(ao))
-  self.edit_path.setText(path);self.check_save.setChecked(save);self.spin_ts.setValue(Ts);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
+  self.edit_path.setText(path);self.check_save.setChecked(save);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
  def cfg(self):
   c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=sample_count(self.spin_collection_time.value(), self.spin_ts.value()),vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta']);return c
  def _setpoint_changed(self,value):

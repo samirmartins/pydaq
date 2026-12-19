@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 from scipy import signal as scipy_signal
 from .realtime_plot import RealtimePlotWidget
+from .gui_helpers import set_ddc_sample_period
 from pydaq.utils.arduino_protocol import BAUD_RATE_V2, negotiate_timing, encode_poll, poll, verify_firmware_v2
 from pydaq.utils.base import Base
 from pydaq.utils.signals import Signal as PydaqSignal
@@ -407,7 +408,8 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         if ao:self.combo_pwm.setCurrentText(str(ao[0]));
         if ai:self.combo_ai.setCurrentText(str(ai[0]));
     def set_parameters(self,rho,beta,numerator,denominator,setpoint,unit,equationvu,equationuv,period,path,save,u_data_path=None,y_data_path=None,r_data_path=None,t_data_path=None,num_M=None,den_M=None,l=20,**kwargs):
-        self._incoming.update({'numerator':numerator,'denominator':denominator,'unit':unit});self.spin_ts.setValue(float(period));self.spin_setpoint.setValue(float(setpoint));self.check_save.setChecked(bool(save));self.edit_path.setText(path or '')
+        set_ddc_sample_period(self.spin_ts, float(period))
+        self._incoming.update({'numerator':numerator,'denominator':denominator,'unit':unit});self.spin_setpoint.setValue(float(setpoint));self.check_save.setChecked(bool(save));self.edit_path.setText(path or '')
         if beta is not None:self.edit_beta.setPlainText(repr(beta))
         if num_M is not None:self.edit_num_M.setText(repr(np.asarray(num_M).tolist()))
         if den_M is not None:self.edit_den_M.setText(repr(np.asarray(den_M).tolist()))
