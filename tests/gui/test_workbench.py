@@ -1302,9 +1302,14 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
     assert not form.lineEdit_numerator.isVisible() and not form.plainTextEdit_beta.isVisible()
     assert not form.lineEdit_u_data_path.isVisible()
 
-    for field in (form.yes_simulate_radio, form.doubleSpinBox_period, form.doubleSpinBox_setpoint,
-                  form.yes_save_radio, form.path_line_edit):
-        assert page.viewport().rect().contains(field.mapTo(page.viewport(), field.rect().bottomRight()))
+    def assert_primary_fields_fit():
+        viewport = page.viewport()
+        for field in (form.yes_simulate_radio, form.doubleSpinBox_period, form.doubleSpinBox_setpoint,
+                      form.yes_save_radio, form.path_line_edit):
+            corner = field.mapTo(viewport, field.rect().bottomRight())
+            assert viewport.rect().contains(corner), field.objectName()
+
+    qtbot.waitUntil(assert_primary_fields_fit)
     assert desk.actions.currentWidget().text() == "Open simulation"
 
     plant.setFocus()
