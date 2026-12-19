@@ -394,6 +394,16 @@ def filter_phase_data(frequency, response, magnitude):
     return np.insert(frequency, wraps, frequency[wraps]), np.insert(phase, wraps, np.nan)
 
 
+def add_filter_phase_panel(plot, frequency_panel):
+    phase_panel = plot.add_panel("phase", ylabel="Phase (°)", link_x_to=frequency_panel)
+    # Add the label after the plot style disables automatic SI scaling.
+    axis = phase_panel.getAxis("bottom")
+    axis.setLabel("Frequency (Hz)", color=axis.textPen().color().name())
+    phase_panel.setDownsampling(auto=False)
+    curve = plot.add_curve("phase", "phase", label="Phase")
+    curve.setData([], [], connect="finite", antialias=True)
+
+
 def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_obj=None):
     """Plot original and filtered frequency spectra for each acquired channel."""
     if widget.fr != True:
@@ -455,10 +465,7 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
     win.plot_widget.add_panel("orig", ylabel=unit, title="Original signal")
     win.plot_widget.add_panel("filt", ylabel=unit, title="Filtered signal", link_x_to="orig")
     win.plot_widget.add_panel("filter", ylabel="Gain", title="Filter response", link_x_to="orig")
-    phase_panel = win.plot_widget.add_panel("phase", ylabel="Phase (°)", xlabel="Frequency (Hz)",
-                                            link_x_to="orig")
-    phase_panel.getAxis("bottom").enableAutoSIPrefix(False)
-    phase_panel.setDownsampling(auto=False)
+    add_filter_phase_panel(win.plot_widget, "orig")
     magnitude = np.abs(response)
     linear = {"filter": (response_f, magnitude)}
     for i in range(num_channels):
@@ -471,8 +478,6 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
         win.plot_widget.add_curve("orig", f"orig:{ch_name}", label=ch_name)
         win.plot_widget.add_curve("filt", f"filt:{ch_name}", label=ch_name)
     win.plot_widget.add_curve("filter", "filter", label="|H(f)|")
-    phase_curve = win.plot_widget.add_curve("phase", "phase", label="Phase")
-    phase_curve.setData([], [], connect="finite", antialias=True)
     win.plot_widget.update_curve("phase", *filter_phase_data(response_f, response, magnitude))
 
     def draw(decibels):

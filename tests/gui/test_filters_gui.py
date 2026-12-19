@@ -341,6 +341,7 @@ def test_frequency_response_is_one_window_for_all_channels(qtbot, monkeypatch, k
                              data_filtered={"A0": np.sin(2 * np.pi * 5 * t), "A1": np.zeros_like(t)})
     win = gui_helpers.plot_frequency_response(widget, getdata_obj=result)
     qtbot.addWidget(win)
+    assert win.plot_widget.panel("phase").getAxis("bottom").autoSIPrefixScale == 1
     curves = win.plot_widget._curves
     assert {"orig:A0", "orig:A1", "filt:A0", "filt:A1", "filter"} <= set(curves)
     assert all(np.all(np.isfinite(c.getData()[1])) for c in curves.values())  # constant A1 has no NaN

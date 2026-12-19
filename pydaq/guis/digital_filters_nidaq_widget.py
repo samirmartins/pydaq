@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.signal import freqz
 from PySide6.QtWidgets import QComboBox, QLineEdit, QVBoxLayout
-from .gui_helpers import FirOrderError, GuiSignals, apply_filter_config, design_filter, filter_phase_data
+from .gui_helpers import FirOrderError, GuiSignals, add_filter_phase_panel, apply_filter_config, design_filter, filter_phase_data
 from .realtime_plot import RealtimePlotWidget
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QIcon
@@ -65,14 +65,9 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
         plot = self.response.add_panel("filter", ylabel="Gain")
         plot.getAxis("bottom").enableAutoSIPrefix(False)
         plot.getAxis("bottom").setStyle(showValues=False)
-        phase_plot = self.response.add_panel("phase", ylabel="Phase (°)", xlabel="Frequency (Hz)",
-                                             link_x_to="filter")
-        phase_plot.getAxis("bottom").enableAutoSIPrefix(False)
-        phase_plot.setDownsampling(auto=False)
         curve = self.response.add_curve("filter", "gain", label="Magnitude")
         curve.setData([], [], antialias=True)
-        curve = self.response.add_curve("phase", "phase", label="Phase")
-        curve.setData([], [], connect="finite", antialias=True)
+        add_filter_phase_panel(self.response, "filter")
         self.response.setFixedWidth(350)
         self.response.setMinimumHeight(300)
         panel.addWidget(self.response, 3)
