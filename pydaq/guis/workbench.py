@@ -14,6 +14,7 @@ from PySide6 import QtGui as G
 from PySide6.QtSvg import QSvgRenderer
 from PySide6 import QtCore as C, QtWidgets as W
 
+from pydaq.step_response import format_pid_gains
 from .presentation import DESKTOP_STYLE, numeric_format
 
 
@@ -422,7 +423,8 @@ def timing_quality(result):
 
 def session_report(result, *, arduino_step=False):
     """Lines for the end-of-session notice: where the data went, timing quality and tuning results."""
-    lines = []
+    lines = [f"Ziegler–Nichols {channel}   {format_pid_gains(*gains)}"
+             for channel, gains in (getattr(result, "pid_parameters", None) or {}).items()]
     save = getattr(result, "save", None)
     if arduino_step:
         if result.arduino_step_saved:
@@ -441,8 +443,6 @@ def session_report(result, *, arduino_step=False):
     tuning_notice = getattr(result, "pid_tuning_notice", None)
     if tuning_notice:
         lines.append(tuning_notice)
-    for channel, (kp, ki, kd) in (getattr(result, "pid_parameters", None) or {}).items():
-        lines.append(f"Ziegler–Nichols {channel}   Kp {kp:.4g} · Ki {ki:.4g} · Kd {kd:.4g}")
     return lines
 
 

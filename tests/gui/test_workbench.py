@@ -1675,12 +1675,16 @@ def ni_time(**fields):
      ["Timing   4 dropped · error: device unplugged"]),
     (SimpleNamespace(save=True, path="/s", timing=None, ni_timing=None, pid_parameters={"A0": [1.2, 0.5, 0.1]}),
      ["Saved to /s", "Ziegler–Nichols A0   Kp 1.2 · Ki 0.5 · Kd 0.1"]),
+    (SimpleNamespace(pid_parameters={"A0": [0, 0, 0]}),
+     ["Ziegler–Nichols A0   Tuning result unavailable"]),
 ])
 def test_session_end_notice_reports_where_and_how_well(desk, result, lines):
     desk.family.setCurrentIndex(1)
     desk.execute(lambda: setattr(desk.window, "fetched_object", result))
     text = desk.notice.text()
     assert text.startswith("Session complete") and all(line in text for line in lines)
+    if getattr(result, "pid_parameters", None):
+        assert text.splitlines()[1].startswith("Ziegler–Nichols")
     assert desk.notice.isVisible() and not desk.notice.isModal()
     assert desk.status.text().startswith("Session complete")
 

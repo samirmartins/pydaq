@@ -24,6 +24,12 @@ from pydaq.utils.timing import sample_count, compute_chunk_size
 SINTONY_TYPES = ("P", "PI", "PID")
 
 
+def format_pid_gains(kp, ki, kd):
+    if kp <= 0:
+        return "Tuning result unavailable"
+    return f"Kp {kp:.6g} · Ki {ki:.6g} · Kd {kd:.6g}"
+
+
 class StepResponse(Base):
     """
      Class developed to construct Graphical User Interface for step
@@ -348,6 +354,13 @@ class StepResponse(Base):
         self.pid_tuning_notice = message
         warnings.warn(message, stacklevel=2)
 
+    def _show_final_plot(self):
+        if self.calculate_pid and self.pid_parameters and self.fig is not None:
+            gains = next(iter(self.pid_parameters.values()))
+            title = f"{self.title}<br><b>Ziegler–Nichols · {format_pid_gains(*gains)}</b>"
+            self.fig.plot_widget.set_panel_title("main", title)
+        super()._show_final_plot()
+
     @staticmethod
     def _plot_tuning_tangent(plot, time, tangent, response):
         low, high = sorted((response[0], response[-1]))
@@ -455,7 +468,8 @@ class StepResponse(Base):
                     from pydaq.guis.realtime_plot import RealtimePlotWindow
 
                     zn_win = RealtimePlotWindow(title=f"Ziegler-Nichols Tuning - Channel {ch}")
-                    zn_win.configure_standard(ylabel="Amplitude", xlabel="Time (s)", title=f"Ziegler-Nichols Tuning - Channel {ch}")
+                    zn_win.configure_standard(ylabel="Amplitude", xlabel="Time (s)",
+                                              title=f"{zn_win.windowTitle()}<br><b>{format_pid_gains(Kp, Ki, Kd)}</b>")
                     zn_win.plot_widget.add_curve("main", "out", label=f"System Output - {ch}", color="#4EA8DE")
                     zn_win.plot_widget.add_curve("main", "inp", label=f"Step Input - ({self.ao_channels[0]})", color="#FF9F1C")
                     zn_win.plot_widget.add_curve("main", "tan", label=f"Tangent Line - {ch}", color="#E71D36", dashed=True)
@@ -725,7 +739,8 @@ class StepResponse(Base):
                     from pydaq.guis.realtime_plot import RealtimePlotWindow
 
                     zn_win = RealtimePlotWindow(title=f"Ziegler-Nichols Tuning - {ch}")
-                    zn_win.configure_standard(ylabel="Amplitude", xlabel="Time (s)", title=f"Ziegler-Nichols Tuning - {ch}")
+                    zn_win.configure_standard(ylabel="Amplitude", xlabel="Time (s)",
+                                              title=f"{zn_win.windowTitle()}<br><b>{format_pid_gains(Kp, Ki, Kd)}</b>")
                     zn_win.plot_widget.add_curve("main", "out", label=f"Output - {ch}", color="#4EA8DE")
                     zn_win.plot_widget.add_curve("main", "inp", label=f"Input - {self.ao_channels}", color="#FF9F1C")
                     zn_win.plot_widget.add_curve("main", "tan", label="Tangent", color="#E71D36", dashed=True)
