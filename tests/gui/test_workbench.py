@@ -1218,6 +1218,50 @@ def test_ni_generation_reports_the_confirmed_sample_count(
     assert not any(nidaq.ao_now.values()) and nidaq.closed == len(nidaq.tasks)
 
 
+@pytest.mark.parametrize(("sent", "reason", "heading"), [
+    (0, "Arduino disconnected", "Generation failed"),
+    (5000, "Arduino deadline missed", "Generation incomplete"),
+    (49889, "Missing Arduino confirmation", "Generation incomplete"),
+    (49889, None, "Session complete"),
+])
+def test_arduino_generation_reports_the_actual_outcome(
+    desk, tmp_path, clock, arduino, monkeypatch, sent, reason, heading,
+):
+    from pydaq.utils import arduino_schedule
+
+    path = tmp_path / "signal.dat"
+    path.write_text("0\n5\n" * 24944 + "0\n")
+    form = open_signal_generation(desk, 0, path)
+    form.Ts_in.setValue(0.001)
+    form.no_plot_radio.click()
+    channel, = form.get_selected_channels()
+    monkeypatch.setattr(arduino_schedule, "supported", lambda *_: True)
+
+    def generate(port, channels, data, ts, buffer, stopped):
+        assert ts == 0.001 and len(data) == 49889
+        for index in range(sent):
+            buffer.append_sample(index * ts, {channel: data[index, 0]})
+        if reason:
+            raise RuntimeError(reason)
+        return True
+
+    monkeypatch.setattr(arduino_schedule, "generate", generate)
+    button = desk.actions.currentWidget()
+    assert button.isEnabled()
+    if reason:
+        with pytest.warns(UserWarning, match=reason):
+            button.click()
+    else:
+        button.click()
+
+    assert desk.notice.windowTitle() == heading
+    assert desk.status.text().startswith(heading)
+    assert f"{sent}/49889 samples per channel" in desk.notice.text()
+    if reason:
+        assert reason in desk.notice.text()
+    assert len(desk.window.fetched_object.sent_data_history[channel]) == sent
+
+
 @pytest.mark.parametrize("board", [0, 1])
 def test_summary_describes_the_signal_file(desk, tmp_path, board):
     path = tmp_path / "signal.dat"

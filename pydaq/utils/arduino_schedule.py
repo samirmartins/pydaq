@@ -69,7 +69,7 @@ def period_us(seconds):
 
 
 def generate(port, channels, data, seconds, buffer, stopped):
-    """Preload 64 samples. Return credits only for acknowledged executions."""
+    """Stream the waveform and return whether the board confirmed completion."""
     period = period_us(seconds)
     pins = [int(ch[1:]) for ch in channels]
     if len(set(pins)) != len(pins) or any(p not in range(2, 14) for p in pins):
@@ -93,7 +93,7 @@ def generate(port, channels, data, seconds, buffer, stopped):
     for index, row in enumerate(rows):
         if stopped():
             port.write(b'0\n')
-            return
+            return False
         while sent < total and sent - index <= 48:
             if not index and getattr(port, "pydaq4", False):
                 # Space the preload packets before starting the output timer.
@@ -107,7 +107,7 @@ def generate(port, channels, data, seconds, buffer, stopped):
             port.write(packet("R", session, 0))
         tick = confirm(port, session, index, stopped=stopped, timeout=seconds + .25)
         if tick is None:
-            return
+            return False
         if previous is not None:
             delta = (tick - previous) & 0xffffffff
             if not 0 < delta < 2**31:
@@ -115,7 +115,7 @@ def generate(port, channels, data, seconds, buffer, stopped):
             elapsed += delta
         previous = tick
         buffer.append_sample(elapsed * parser.tick_us / 1e6, {ch: 5. if x > 2.5 else 0. for ch, x in zip(channels, row)})
-    confirm(port, session, total, expected=5, stopped=stopped, timeout=seconds + .25)
+    return confirm(port, session, total, expected=5, stopped=stopped, timeout=seconds + .25) is not None
 
 
 def enable(port, clock, outputs=()):

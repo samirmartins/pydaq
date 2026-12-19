@@ -687,6 +687,22 @@ class Workbench(C.QObject):
                     lines.append(result.output_source)
                 if error:
                     lines.append(error)
+            elif self.op.key == "send":
+                generated = len(next(iter(result.sent_data_history.values()), ()))
+                expected = result.arduino_generation_expected
+                error = result.arduino_generation_error
+                if result.arduino_generation_cancelled:
+                    heading, icon = "Generation cancelled", W.QMessageBox.Warning
+                elif not result.arduino_generation_complete or generated != expected:
+                    if generated:
+                        heading, icon = "Generation incomplete", W.QMessageBox.Warning
+                    else:
+                        heading, icon = "Generation failed", W.QMessageBox.Critical
+                lines.insert(0, f"{generated}/{expected} samples per channel")
+                if result.output_source:
+                    lines.append(result.output_source)
+                if error:
+                    lines.append(error)
             if self.op.key == "ddc" and self.family.currentIndex() == 1:
                 state = result.get("state")
                 if state == "STOPPED":
@@ -707,8 +723,6 @@ class Workbench(C.QObject):
             self.notice.setText("\n".join([heading, *lines]))
             self.notice.show()
 
-        if result is not previous and self.op.key == "send" and not ni_generation and getattr(result, "output_source", None):
-            self.status.setText(f"Generation   /   {result.output_source}")
         if result is not previous and self.op.key == "lqr":
             from .presentation import feedback_mode
             self.status.setText("LQR   /   " + feedback_mode(result))

@@ -339,6 +339,7 @@ class SendData(Base):
             self._open_serial()
             if not self._verify_arduino_firmware():
                 self.ser.close()
+                self.arduino_generation_error = FIRMWARE_MISSING
                 warnings.warn(FIRMWARE_MISSING)
                 return
             if any(int(ch.upper().lstrip("D")) > 13 for ch in self.channels):
@@ -348,6 +349,7 @@ class SendData(Base):
                     negotiate_timing(self.ser, [0], pins=self.channels)
                 except (ValueError, RuntimeError) as e:
                     self.ser.close()
+                    self.arduino_generation_error = str(e)
                     warnings.warn(str(e))
                     return
                 self.ser.write(b"0\n")
@@ -357,8 +359,10 @@ class SendData(Base):
             st_worker = time.perf_counter()
             if scheduled:
                 try:
-                    generate(self.ser, self.channels, self.data, self.ts, buffer,
-                             lambda: stop_event.is_set() or not self.sending_running)
+                    self.arduino_generation_complete = generate(
+                        self.ser, self.channels, self.data, self.ts, buffer,
+                        lambda: stop_event.is_set() or not self.sending_running,
+                    )
                 finally:
                     num_cycles_performed = buffer.count
                 return
@@ -392,10 +396,21 @@ class SendData(Base):
                     precise_sleep_until(target, stop_event=stop_event)
                 else:
                     warnings.warn("[PYDAQ] Host missed an output deadline. Check the send intervals.")
+            self.arduino_generation_complete = (
+                num_cycles_performed == cycles and not stop_event.is_set() and self.sending_running
+            )
         except serial.SerialException as e:
+            self.arduino_generation_error = str(e) or type(e).__name__
             warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
             self.sending_running = False
+        except Exception as e:
+            self.arduino_generation_error = str(e) or type(e).__name__
+            raise
         finally:
+            self.arduino_generation_cancelled = (
+                not self.arduino_generation_complete and not self.arduino_generation_error
+                and (stop_event.is_set() or not self.sending_running)
+            )
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
                     if scheduled:
@@ -422,12 +437,18 @@ class SendData(Base):
 
     def send_data_arduino(self):
         """Send experimental data using Python + Arduino boards (digital output only)."""
+        self.arduino_generation_expected = None
+        self.arduino_generation_error = None
+        self.arduino_generation_complete = False
+        self.arduino_generation_cancelled = False
+        self.output_source = None
         if self._default_channels and self.channels == ["ao0"]:
             self.channels = ["D9"]
 
         if not self._validate_and_prepare_data():
             return
 
+        self.arduino_generation_expected = self.data.shape[0]
         self._run_send(
             self._send_data_worker_arduino,
             realtime_title=f"PYDAQ - Signal Generation. Arduino, Port: {self.com_port}",
