@@ -64,7 +64,7 @@ def confirm(port, session, index, expected=0, *, stopped=None, timeout=.25):
 def period_us(seconds):
     us = round(seconds * 1e6)
     if not 100 <= us < 2**31:
-        raise ValueError("Unsupported Arduino schedule period")
+        raise ValueError("The Arduino scheduler requires a period of at least 100 µs and below 2147.483648 s in board time.")
     return us
 
 

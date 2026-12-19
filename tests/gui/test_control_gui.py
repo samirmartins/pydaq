@@ -160,6 +160,55 @@ def test_pid_nidaq_without_driver(pid, no_driver, qtbot, errors):
 
 
 @pytest.mark.parametrize("board", PID)
+def test_pid_rejected_sample_period_reports_error_without_opening_session(pid, board, arduino, nidaq, errors, monkeypatch):
+    from pydaq import pid_control
+
+    widget = pid(board)
+    widget.doubleSpinBox_period.setValue(.00005)
+    if board == "arduino":
+        monkeypatch.setattr("pydaq.utils.arduino_schedule.supported", lambda *args: True)
+    else:
+        def reject(*args, **kwargs):
+            raise ValueError("NI-DAQ rejected this sample period")
+
+        monkeypatch.setattr(pid_control, "SingleSampleIO", reject)
+    with pytest.warns(UserWarning, match="Error starting control"):
+        widget.pushButton_start.clicked.emit()
+    assert not widget.opened and not widget.received
+    assert ("100 µs" if board == "arduino" else "NI-DAQ rejected this sample period") in errors[0]
+    assert not arduino.is_open
+    if board == "nidaq":
+        assert nidaq.closed == 2
+
+
+def test_pid_stops_and_reports_successive_deadline_misses(pid, qtbot, arduino, errors, monkeypatch):
+    from pydaq.pid_control import PIDControl
+    from pydaq.utils.arduino_schedule import DeadlineMissed
+
+    missed = []
+
+    def miss(controller):
+        missed.append(controller.period)
+        if len(missed) <= 3:
+            raise DeadlineMissed("Arduino deadline missed")
+        raise RuntimeError("Unexpected retry after three consecutive misses")
+
+    def run_dialog(dialog):
+        qtbot.waitUntil(lambda: bool(errors))
+        assert not dialog.pushButton_startstop.isEnabled()
+        assert dialog.buffer.count == 0
+        dialog.go_back()
+
+    widget = pid("arduino")
+    monkeypatch.setattr(PIDControl, "update_plot_arduino", miss)
+    monkeypatch.setattr(PID["arduino"][0].PID_Control_Window_Dialog, "exec", run_dialog)
+    with pytest.warns(UserWarning, match="deadline"):
+        widget.pushButton_start.clicked.emit()
+    assert len(missed) == 3 and "Increase the sample period" in errors[0]
+    assert not arduino.is_open
+
+
+@pytest.mark.parametrize("board", PID)
 def test_pid_form_follows_the_options(qtbot, tmp_path, board):
     widget = build(PID, board, qtbot)
     enabled = [(True, False, False), (True, True, False), (True, False, True), (True, True, True)]
