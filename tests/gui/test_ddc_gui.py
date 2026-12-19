@@ -230,6 +230,8 @@ def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate):
     dialog = opened[0]
     assert dialog._incoming["simulate"] is simulate
     assert dialog.spin_ts.value() == (0.01 if simulate else 0.05)
+    assert dialog.spin_vmax.value() == (4.0 if simulate else 5.0)
+    assert dialog.spin_umax.value() == 4.0
     assert dialog.edit_beta.beta() == tab.beta
     assert dialog.combo_pwm.currentText() == ("D3" if simulate else "D9")
 

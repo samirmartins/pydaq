@@ -445,6 +445,8 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             plot_window.send_values.connect(self.update_values)
             if self.simulate:
                 configure_ddc_simulation_cycle(plot_window)
+            else:
+                plot_window.spin_vmax.setValue(5.0)
             plot_window.exec()
             result = getattr(plot_window, "last_result", None)
             if result and result.get("ok", True):
