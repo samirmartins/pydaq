@@ -245,6 +245,8 @@ def test_ddc_period_is_validated_before_opening_cycle(request, fixture, dialog_t
     widget.doubleSpinBox_period.setValue(.001)
     widget.pushButton_start.click()
     assert len(opened) == 1 and opened[0].spin_ts.value() == .001
+    assert opened[0].spin_ts.isHidden()
+    assert opened[0].cycle_period.text() == "Sample period · 1 ms (1000 Hz)"
     opened[0].close()
 
 
@@ -311,6 +313,20 @@ def test_estimated_rho_is_shown(dialog, qtbot):
         qtbot.waitUntil(lambda: dialog.last_result is not None, timeout=20000)
         wait_thread(qtbot, thread)
     assert not raised and dialog.edit_rho.toPlainText()
+
+
+def test_arduino_prbs_preview_shows_quantized_levels_after_control_limits(dialog):
+    dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
+    dialog.spin_vmin.setValue(0)
+    dialog.spin_vmax.setValue(2.5)
+    assert dialog.label_prbs_pwm.text() == "PWM levels · 0/255 (0%) and 128/255 (50.2%)"
+    dialog.spin_vmin.setValue(0.5)
+    dialog.spin_vmax.setValue(4.5)
+    assert dialog.label_prbs_pwm.text() == "PWM levels · 26/255 (10.2%) and 204/255 (80%)"
+    dialog.spin_umax.setValue(5)
+    assert dialog.label_prbs_pwm.text() == "PWM levels · 26/255 (10.2%) and 230/255 (90.2%)"
+    dialog.check_board("arduino", None, [], [], None, True)
+    assert dialog.label_prbs_pwm.isHidden()
 
 
 @pytest.mark.parametrize("simulate", [True, False], ids=["simulated", "hardware"])

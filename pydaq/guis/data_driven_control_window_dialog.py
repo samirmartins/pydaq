@@ -5,7 +5,7 @@ import numpy as np
 import serial
 import serial.tools.list_ports
 from PySide6.QtCore import QObject,QThread,QTimer,Signal,Slot
-from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QMessageBox
 from scipy import signal as scipy_signal
 from .realtime_plot import RealtimePlotWidget
 from .gui_helpers import set_ddc_sample_period
@@ -24,6 +24,11 @@ ARDUINO_ADC_MAX = 5.0
 ARDUINO_SAFE_OUTPUT = 0.0
 
 from .ddc_matrix_inputs import install_matrix_inputs
+
+
+def _pwm_count(voltage):
+    return max(0, min(255, round(255 * voltage / 5.0)))
+
 
 class ExperimentWorker(QObject):
     state=Signal(str);status=Signal(str);progress=Signal(int);collection_sample=Signal(object);control_sample=Signal(object);designed=Signal(object);error=Signal(str);finished=Signal(object)
@@ -66,7 +71,7 @@ class ExperimentWorker(QObject):
         """Send an output without waiting for an acquisition frame."""
         voltage = float(np.clip(voltage, self.cfg['u_min'], self.cfg['u_max']))
         if not self.cfg['simulate'] and self.ser is not None and self.ser.is_open:
-            duty = int(np.clip(round(255 * voltage / 5.0), 0, 255))
+            duty = _pwm_count(voltage)
             suspend(self.ser, getattr(self, "clock", None))
             message = f"{self.cfg['pwm_pin']}:{duty}\n"
             self.ser.write(message.encode())
@@ -85,7 +90,7 @@ class ExperimentWorker(QObject):
             cmd = encode_poll([ai_idx])
         else:
             voltage = float(np.clip(voltage, self.cfg['u_min'], self.cfg['u_max']))
-            duty = int(np.clip(round(255 * voltage / 5.0), 0, 255))
+            duty = _pwm_count(voltage)
             cmd = encode_poll([ai_idx], {int(self.cfg['pwm_pin']): duty})
 
         raw_frame, frames = poll(self.ser, self._parser, cmd)
@@ -118,7 +123,7 @@ class ExperimentWorker(QObject):
 
     def _actuate(self, voltage):
         """Apply the output right after the reading it was computed from, within the same period."""
-        duty = int(np.clip(round(255 * voltage / 5.0), 0, 255))
+        duty = _pwm_count(voltage)
         actuate(self.ser, self.clock, f"W:{self.cfg['pwm_pin']}:{duty}\n")
         return duty * 5. / 255
     def _wait(self,target):
@@ -230,7 +235,7 @@ class ExperimentWorker(QObject):
             else:
                 applied=self._actuate(applied)
             elapsed=time.perf_counter()-start if sim else self.measurement_time
-            pwm_level=int(np.clip(round(255.0*applied/5.0),0,255))
+            pwm_level = _pwm_count(applied)
             self.control_buffer.append_sample(elapsed,{'r':setpoint,'y':measured,'u':applied,'raw':raw,'pwm':pwm_level})
             now_ui=time.monotonic()
             if k==0 or k==cycles-1 or now_ui-last_ui>=0.02:
@@ -267,7 +272,12 @@ class ExperimentWorker(QObject):
 class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Window,Base):
     send_values=Signal(str,float)
     def __init__(self,*args):
-        super().__init__();self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self.worker=None;self.thread=None;self.last_result=None;self._close_requested=False;self._dirty=False;self._incoming={};self._make_plots();self._connect();self.refresh_ports();self._recalculate()
+        super().__init__();self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self.worker=None;self.thread=None;self.last_result=None;self._close_requested=False;self._dirty=False;self._incoming={};self._make_plots();self.refresh_ports()
+        self.label_prbs_pwm = QLabel(objectName="prbsPwmLevels", wordWrap=True)
+        self.label_prbs_pwm.setToolTip("Applied PWM after the control limits, expressed as a count and duty cycle.")
+        self.group_prbs.layout().addRow(self.label_prbs_pwm)
+        self._connect()
+        self._update_prbs_pwm()
         from .presentation import style_cycle
         style_cycle(self, "Arduino")
         self.check_save.setChecked(True)
@@ -293,7 +303,8 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         self.control_buffer = GrowableChannelBuffer(['r', 'y', 'u', 'raw', 'pwm'])
     def _connect(self):
         self.button_refresh.clicked.connect(self.refresh_ports);self.button_start.clicked.connect(self.start_complete_cycle);self.button_stop.clicked.connect(self.stop_cycle);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.button_apply_setpoint.clicked.connect(self.apply_setpoint)
-        for w in [self.spin_ts,self.spin_collection_time,self.spin_vmin,self.spin_vmax]:w.valueChanged.connect(self._recalculate)
+        for field in (self.spin_vmin, self.spin_vmax, self.spin_umin, self.spin_umax):
+            field.valueChanged.connect(self._update_prbs_pwm)
     @Slot()
     def apply_setpoint(self):
         if self.worker is None or self.thread is None or not self.thread.isRunning():
@@ -310,10 +321,16 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         current=self.combo_serial.currentData();self.combo_serial.clear()
         for p in list_serial_ports():self.combo_serial.addItem(port_label(p),p.device)
         restore_device(self.combo_serial, current)
-    def _recalculate(self):
-        # Cycles and PRBS amplitude are derived internally from Ts, duration,
-        # minimum voltage and maximum voltage. No duplicate UI fields are needed.
-        return
+    def _update_prbs_pwm(self):
+        self.label_prbs_pwm.setVisible(not self._incoming.get("simulate", False))
+        lower, upper = self.spin_umin.value(), self.spin_umax.value()
+        low, high = self.spin_vmin.value(), self.spin_vmax.value()
+        if lower >= upper or low >= high:
+            self.label_prbs_pwm.setText("PWM levels · Check voltage limits")
+            return
+        low, high = (_pwm_count(float(np.clip(level, lower, upper))) for level in (low, high))
+        self.label_prbs_pwm.setText(f"PWM levels · {low}/255 ({100 * low / 255:.3g}%) "
+                                    f"and {high}/255 ({100 * high / 255:.3g}%)")
     @staticmethod
     def _parse(text,name):
         try:value=ast.literal_eval(text)
@@ -398,6 +415,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     def check_board(self,board,hardware_id,ao,ai,terminal,simulate):
         self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "Arduino"))
         self._incoming['simulate']=bool(simulate)
+        self._update_prbs_pwm()
         if hardware_id:
             from .gui_helpers import restore_device
             restore_device(self.combo_serial, hardware_id)
@@ -409,7 +427,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         if beta is not None:self.edit_beta.setPlainText(repr(beta))
         if num_M is not None:self.edit_num_M.setText(repr(np.asarray(num_M).tolist()))
         if den_M is not None:self.edit_den_M.setText(repr(np.asarray(den_M).tolist()))
-        self.spin_l.setValue(int(l));self._recalculate()
+        self.spin_l.setValue(int(l))
     def closeEvent(self,event):
         if self.thread and self.thread.isRunning():
             if not self._close_requested:

@@ -177,14 +177,32 @@ def editor_layout(dialog, title, actions, context, width=990, height=650):
 
 def style_cycle(dialog, board):
     """Keep cycle navigation and status visible as the worker switches tabs."""
-    from PySide6.QtWidgets import QLabel
+    from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel
 
     style_dialog(dialog)
     dialog.setMinimumSize(760, 490)
     dialog.resize(1160, 700)
+    header = QFrame(objectName="cycleHeader")
+    header.setStyleSheet("#cycleHeader {background:#16325F;} #cycleHeader QLabel {color:white;}")
+    heading = QHBoxLayout(header)
+    heading.setContentsMargins(10, 10, 10, 10)
     dialog.cycle_heading = QLabel(f"Data-Driven Control   /   {board}")
-    dialog.cycle_heading.setStyleSheet("background:#16325F; color:white; font-size:18px; font-weight:bold; padding:10px;")
-    dialog.layout().insertWidget(0, dialog.cycle_heading)
+    dialog.cycle_heading.setStyleSheet("font-size:18px; font-weight:bold;")
+    dialog.cycle_period = QLabel(objectName="cycleSamplePeriod")
+    heading.addWidget(dialog.cycle_heading, 1)
+    heading.addWidget(dialog.cycle_period)
+    dialog.layout().insertWidget(0, header)
+
+    period_field = dialog.spin_ts
+    dialog.group_prbs.layout().labelForField(period_field).hide()
+    period_field.hide()
+
+    def update_period(seconds):
+        period = f"{seconds * 1000:g} ms" if seconds < 1 else f"{seconds:g} s"
+        dialog.cycle_period.setText(f"Sample period · {period} ({1 / seconds:g} Hz)")
+
+    period_field.valueChanged.connect(update_period)
+    update_period(period_field.value())
     dialog.cycle_summary = QLabel()
     dialog.cycle_summary.setStyleSheet("background:#C7D7E2; padding:6px;")
     dialog.layout().insertWidget(dialog.layout().count() - 1, dialog.cycle_summary)
