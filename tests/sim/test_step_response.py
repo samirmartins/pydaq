@@ -110,6 +110,25 @@ def test_multichannel(step, arduino, nidaq, load, board, ai, ao, pins):
         assert np.allclose(np.asarray(nidaq.written[0])[:, -1], [5.0, 5.0])
 
 
+def test_arduino_step_schedules_all_mega_outputs_at_the_same_sample(step, arduino):
+    pins = range(2, 54)
+    arduino.board = "MEGA2560,16,70"
+    obj = step("arduino", ao_channels=[f"D{pin}" for pin in pins], save=False)
+
+    obj.step_response_arduino()
+
+    changes = {0: {}, 10: {}}
+    for command in arduino.sent:
+        if command.startswith("Q:"):
+            sample, *pairs = command[2:].split(",")
+            assert len(pairs) <= 12
+            changes[int(sample)].update(tuple(map(int, pair.split(":"))) for pair in pairs)
+    assert changes == {0: dict.fromkeys(pins, 0), 10: dict.fromkeys(pins, 255)}
+    assert [sample for sample, _ in obj.timing.events] == [0, 10]
+    assert obj.timing.valid
+    assert arduino.sent[-1] == "0" and not any(arduino.duty.values()) and not arduino.is_open
+
+
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_outputs_are_turned_off(step, arduino, nidaq, board):
     obj = step(board)
@@ -125,7 +144,7 @@ def test_outputs_are_turned_off(step, arduino, nidaq, board):
         arduino._make_v2_frame = corrupt
         with pytest.warns(UserWarning, match="checksum"):
             run(obj, board)
-        assert arduino.sent[-1] == "9:0" and not arduino.is_open
+        assert arduino.sent[-1] == "0" and not any(arduino.duty.values()) and not arduino.is_open
     else:
         run(obj, board)
         assert nidaq.written[-1] == 0 and nidaq.closed == len(nidaq.tasks)
