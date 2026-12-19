@@ -609,26 +609,49 @@ def test_firmware_progress_keeps_target_and_current_phase(desk, qtbot, monkeypat
 
 
 @pytest.mark.parametrize("board", [0, 1])
-def test_filter_preview_uses_session_period_and_discards_invalid_curve(desk, board):
+@pytest.mark.parametrize("kind", ["FIR", "IIR"])
+def test_filter_preview_uses_session_period_and_discards_invalid_curve(desk, board, kind):
     import numpy as np
-    from scipy.signal import butter, freqz
+    from scipy.signal import butter, firwin, freqz
 
     desk.family.setCurrentIndex(board)
     f = desk.form
     f.Ts_in.setValue(0.01)
     f.yes_radio.click()
     editor = f.filterWindow
-    editor.type_filter.setCurrentText("IIR")
-    editor.designbox_iir.setCurrentText("Butterworth")
-    editor.typebox_iir.setCurrentText("lowpass")
-    editor.cutoff_iir.setText("10")
+    editor.type_filter.setCurrentText(kind)
+    if kind == "FIR":
+        editor.design_box.setCurrentText("Hamming")
+        editor.type_box.setCurrentText("lowpass")
+        editor.order_fir.setText("20")
+        cutoff = editor.cutoff_fir
+        b, a = firwin(21, 10, fs=100, window="hamming"), 1
+    else:
+        editor.designbox_iir.setCurrentText("Butterworth")
+        editor.typebox_iir.setCurrentText("lowpass")
+        editor.order_iir.setText("2")
+        cutoff = editor.cutoff_iir
+        b, a = butter(2, 10, fs=100)
+    cutoff.setText("10")
     curve = editor.response._curves["gain"]
-    x, y = curve.getData()
-    _, expected = freqz(*butter(2, 0.2), worN=x, fs=100)
+    phase_curve = editor.response._curves["phase"]
+    x, y = curve.getOriginalDataset()
+    x_phase, phase = phase_curve.getOriginalDataset()
+    _, expected = freqz(b, a, worN=x, fs=100)
     np.testing.assert_allclose(y, abs(expected), atol=1e-10)
-    editor.cutoff_iir.setText("51")
+    valid_phase = np.isfinite(phase)
+    np.testing.assert_allclose(x_phase[valid_phase], x)
+    np.testing.assert_allclose(phase[valid_phase], np.angle(expected, deg=True), atol=1e-8)
+    if kind == "FIR":
+        assert not valid_phase.all()
+        assert np.all(np.abs(np.diff(phase)) <= 180, where=np.isfinite(np.diff(phase)))
+    cutoff.setText("51")
     assert curve.getData()[0] is None
+    assert phase_curve.getData()[0] is None
     assert "50 Hz" in editor.context.text()
+    editor.enable_preview(0.005)
+    assert editor.response._curves["phase"] is phase_curve
+    assert phase_curve.getOriginalDataset()[0][-1] > 99
     editor.cancel_button.click()
     assert f.filter is None
 
