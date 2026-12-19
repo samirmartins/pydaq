@@ -366,6 +366,14 @@ def design_filter(config, fs, *, preview=False):
     return signal.ellip(order, config.rp, config.rs, wn, btype=kind)
 
 
+def filter_phase_data(frequency, response, magnitude):
+    """Break the wrapped phase curve at jumps and effectively zero gain."""
+    phase = np.angle(response, deg=True)
+    phase[~np.isfinite(magnitude) | (magnitude <= 1e-12)] = np.nan
+    wraps = np.flatnonzero(np.abs(np.diff(phase)) > 180) + 1
+    return np.insert(frequency, wraps, frequency[wraps]), np.insert(phase, wraps, np.nan)
+
+
 def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_obj=None):
     """Plot original and filtered frequency spectra for each acquired channel."""
     if widget.fr != True:
@@ -422,13 +430,17 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
         return magnitude
 
     freqs = np.fft.rfftfreq(y2.shape[0], 1 / fs)[: y2.shape[0] // 2]
-    win = RealtimePlotWindow(title="PYDAQ - Frequency Response", size=(900, 780))
+    win = RealtimePlotWindow(title="PYDAQ - Frequency Response", size=(900, 840))
     unit = "Magnitude (%)" if is_fir else "Magnitude"
     win.plot_widget.add_panel("orig", ylabel=unit, title="Original signal")
     win.plot_widget.add_panel("filt", ylabel=unit, title="Filtered signal", link_x_to="orig")
-    win.plot_widget.add_panel("filter", ylabel="Gain", xlabel="Frequency (Hz)", title="Filter response",
-                              link_x_to="orig")
-    linear = {"filter": (response_f, np.abs(response))}
+    win.plot_widget.add_panel("filter", ylabel="Gain", title="Filter response", link_x_to="orig")
+    phase_panel = win.plot_widget.add_panel("phase", ylabel="Phase (°)", xlabel="Frequency (Hz)",
+                                            link_x_to="orig")
+    phase_panel.getAxis("bottom").enableAutoSIPrefix(False)
+    phase_panel.setDownsampling(auto=False)
+    magnitude = np.abs(response)
+    linear = {"filter": (response_f, magnitude)}
     for i in range(num_channels):
         if channels_selected is not None:
             ch_name = channels_selected[i] if i < len(channels_selected) else f"CH {i}"
@@ -439,6 +451,9 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
         win.plot_widget.add_curve("orig", f"orig:{ch_name}", label=ch_name)
         win.plot_widget.add_curve("filt", f"filt:{ch_name}", label=ch_name)
     win.plot_widget.add_curve("filter", "filter", label="|H(f)|")
+    phase_curve = win.plot_widget.add_curve("phase", "phase", label="Phase")
+    phase_curve.setData([], [], connect="finite", antialias=True)
+    win.plot_widget.update_curve("phase", *filter_phase_data(response_f, response, magnitude))
 
     def draw(decibels):
         for curve_id, (f, magnitude) in linear.items():

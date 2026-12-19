@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.signal import freqz
 from PySide6.QtWidgets import QComboBox, QLineEdit, QVBoxLayout
-from .gui_helpers import FirOrderError, GuiSignals, apply_filter_config, design_filter
+from .gui_helpers import FirOrderError, GuiSignals, apply_filter_config, design_filter, filter_phase_data
 from .realtime_plot import RealtimePlotWidget
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QIcon
@@ -103,13 +103,8 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
             return
         self.save_button.setEnabled(True)
         magnitude = np.abs(response)
-        phase = np.angle(response, deg=True)
-        # Leave gaps at effectively zero gain and between wrapped phase segments.
-        phase[~np.isfinite(magnitude) | (magnitude <= 1e-12)] = np.nan
-        wraps = np.flatnonzero(np.abs(np.diff(phase)) > 180) + 1
         self.response.update_curve("gain", frequency, magnitude)
-        self.response.update_curve("phase", np.insert(frequency, wraps, frequency[wraps]),
-                                   np.insert(phase, wraps, np.nan))
+        self.response.update_curve("phase", *filter_phase_data(frequency, response, magnitude))
         size = f"{len(b)} taps" if config.filter == "FIR" else config.design_iir
         self.context.setText(f"FILTER RESPONSE\n\n{config.filter}   /   {size}\n\nNyquist frequency   {fs / 2:g} Hz")
 
