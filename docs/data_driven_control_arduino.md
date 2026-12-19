@@ -105,7 +105,7 @@ During the run, enter a new **Setpoint** and select **Apply**. The upper plot co
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS_arduino.png" aria-label="Data-Driven Control with Arduino — recorded walkthrough"><source src="/img/data_driven_control_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Arduino RC bench recording with the earlier three-tab layout. <a href="/img/data_driven_control_arduino_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS_arduino.png" aria-label="Data-Driven Control with Arduino — walkthrough with recorded bench data"><source src="/img/data_driven_control_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Replay of an Arduino RC bench run showing PRBS collection, NCbT estimation and closed-loop setpoint changes. <a href="/img/data_driven_control_arduino_gif.mp4">Download video</a></figcaption></figure>
 
 ## Data-Driven Control with Arduino (GUI via code)
 

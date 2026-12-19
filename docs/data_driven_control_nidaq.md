@@ -103,7 +103,7 @@ The setpoint can be changed while the experiment is running. The graph in the up
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-Driven Control with NI-DAQ — illustrative walkthrough"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>NI-DAQ walkthrough with the earlier three-tab layout. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-Driven Control with NI-DAQ — illustrative walkthrough in simulation mode"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>NI-DAQ simulation showing PRBS collection, NCbT estimation and closed-loop tracking as the setpoint changes. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
 
 ## Data-Driven Control with NI-DAQ (GUI via code)
 
