@@ -24,7 +24,7 @@ CHANGES
 - Redesigned the workbench with session summaries, experiment-specific help and timing feedback. Launch it with pydaq or pydaq.gui(). The latter now also returns identification, PID and Data-Driven Control results.
 - Added standalone desktop builds for Windows (.exe) and Linux (.AppImage).
 - Added Arduino firmware upload from the workbench on Windows and Linux. PYDAQ downloads arduino-cli on demand and reports the detected board and protocol.
-- Added timer-triggered ADC sampling and negotiated serial rates in PYDAQ4. The interface supports inputs through A15 and digital pins through D53 where available and protects serial pins D0 and D1.
+- Added timer-triggered ADC sampling and negotiated serial rates. The interface supports inputs through A15 and digital pins through D53 where available and protects serial pins D0 and D1.
 - Scheduled Arduino output changes on the board for step response and system identification. Lost samples leave gaps in time.dat, and timing.json records session timing quality.
 - Added hardware-timed NI-DAQ acquisition and generation, with software timing for devices without an output clock. The interface filters inputs by terminal configuration and warns if outputs fail to return to 0 V after generation, step response or identification.
 - Updated Performance Benchmark to report separate acquisition and control limits on Arduino and NI-DAQ.
