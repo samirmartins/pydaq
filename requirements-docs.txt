@@ -3,5 +3,5 @@ beautifulsoup4==4.13.5
 Markdown==3.10.2
 PyYAML==6.0.3
 pymdown-extensions==11.0.1
-pytest==8.4.2
+pytest==9.0.3
 playwright==1.56.0
