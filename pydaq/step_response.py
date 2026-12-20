@@ -477,11 +477,10 @@ class StepResponse(Base):
                     channel_name     # === NEW: pass channel name for better error messages ===
                 )
 
-                # === NEW: store per channel ===
-                self.pid_parameters[ch] = [Kp, Ki, Kd]
-
-                if Kp > 0 and self.plot_mode != 'no':
-                    self._tuning_curve = (time_save[ch], tangent_plot, output_save[ch])
+                if Kp > 0:
+                    self.pid_parameters[ch] = [Kp, Ki, Kd]
+                    if self.plot_mode != 'no':
+                        self._tuning_curve = (time_save[ch], tangent_plot, output_save[ch])
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
 
@@ -748,10 +747,10 @@ class StepResponse(Base):
                     channel_name              # === NEW: pass channel name for better error messages ===
                 )
 
-                self.pid_parameters[ch] = [Kp, Ki, Kd]
-
-                if Kp > 0 and self.plot_mode != 'no':
-                    self._tuning_curve = (self.time_var[ch], tangent_plot, self.output[ch])
+                if Kp > 0:
+                    self.pid_parameters[ch] = [Kp, Ki, Kd]
+                    if self.plot_mode != 'no':
+                        self._tuning_curve = (self.time_var[ch], tangent_plot, self.output[ch])
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
             self.title = f"PYDAQ - Final Step Response (NIDAQ)"
@@ -781,27 +780,34 @@ class StepResponse(Base):
         system_value = np.array(system_value, dtype=float)
 
         n = len(system_value)
-        if n < 3 or len(time) != n:
+        if (n < 3 or len(time) != n or not np.isfinite(time).all()
+                or not np.isfinite(system_value).all() or np.any(np.diff(time) <= 0)):
             print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
             return 0, 0, 0, np.zeros_like(system_value, dtype=float)
 
-        # Subtract baseline (minimum value) from the system response
-        mask_after_step = time >= step_time
+        before = time < step_time
+        if not np.any(before) or np.all(before):
+            self._report_tuning_issue("PID tuning skipped: record samples before and after the step.")
+            return 0, 0, 0, np.full_like(system_value, system_value[0])
 
-        if np.any(mask_after_step):
-            baseline = np.min(system_value[mask_after_step])
-        else:
-            baseline = np.min(system_value)  # Use the minimum value of the entire signal
+        baseline = np.median(system_value[before])
         system_value_normalized = system_value - baseline
-
-        # Calculate the process gain K
-        delta_y = system_value_normalized[-1] - system_value_normalized[0]
+        post_step = system_value_normalized[~before]
+        delta_y = np.median(post_step[-max(1, len(post_step) // 10):])
         delta_input = max_val - min_val
-        if delta_input == 0:
-            # Avoid division by zero if step is zero
-            k = np.inf
-        else:
-            k = delta_y / delta_input
+        if delta_y <= 0 or delta_input <= 0:
+            self._report_tuning_issue("PID tuning skipped: no positive step response was measured.")
+            return 0, 0, 0, np.full_like(system_value, baseline)
+        k = delta_y / delta_input
+
+        # A jump between samples is not enough to estimate the reaction-curve tangent.
+        reaching_plateau = np.flatnonzero(post_step >= .9 * delta_y)
+        rising = post_step[:reaching_plateau[0]] if reaching_plateau.size else post_step
+        if np.count_nonzero(rising >= .1 * delta_y) < 2:
+            self._report_tuning_issue(
+                "PID tuning skipped: too few samples through the step transient; reduce the sample period."
+            )
+            return 0, 0, 0, np.full_like(system_value, baseline)
 
         if n >= 5:
             # odd window, no longer than the data
@@ -810,14 +816,8 @@ class StepResponse(Base):
                 time, system_value_normalized, step_time, window_size
             )
         else:
-            # derivada simples
             derivative = np.gradient(system_value_normalized, time)
-            valid = time >= step_time
-            if not np.any(valid):
-                max_derivative_idx = 0
-            else:
-                max_local = np.argmax(derivative[valid])
-                max_derivative_idx = np.where(valid)[0][0] + max_local
+            max_derivative_idx = np.count_nonzero(before) + np.argmax(derivative[~before])
 
         time_inflection = time[max_derivative_idx]
         sys_inflection = system_value_normalized[max_derivative_idx]
@@ -844,7 +844,7 @@ class StepResponse(Base):
         L_adjusted = L - step_time
 
         if not np.isfinite(L_adjusted) or L_adjusted <= 0 or not np.isfinite(T) or T <= 0 or not np.isfinite(k) or k <= 0:
-            print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
+            self._report_tuning_issue("PID tuning skipped: the tangent does not give a valid positive process delay.")
             return 0, 0, 0, tangent_line_real
 
         type_sintony_code = SINTONY_TYPES.index(type_sintony) if isinstance(type_sintony, str) else type_sintony
