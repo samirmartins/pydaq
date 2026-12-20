@@ -135,6 +135,7 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
             QMessageBox.warning(self,'NI-DAQ','No NI-DAQ device is available.'); return
         try:
             w=Data_Driven_Control_NIDAQ_Window_Dialog(self)
+            w.prbs_host = self.device_combo.window()
             w.set_parameters(
                 self.device_combo.currentData(), self.ai_channel_combo.currentText(), self.ao_channel_combo.currentText(),
                 self.terminal_config_combo.currentText(), self.doubleSpinBox_period.value(), self.doubleSpinBox_setpoint.value(),

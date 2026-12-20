@@ -32,6 +32,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
 
         # Logic parameters
         self.signal_bits = 6
+        self.prbs_low, self.prbs_high = 0.0, 5.0
         self.signal_seed = 100
         self.signal_var_tb = 1
         self.degree = 2
@@ -139,6 +140,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.save = True if self.save_radio_group.checkedId() == -2 else False
 
             g.prbs_bits = self.signal_bits
+            g.ao_min, g.ao_max = self.prbs_low, self.prbs_high
             g.prbs_seed = self.signal_seed
             g.var_tb = self.signal_var_tb
             from .gui_helpers import apply_identification_prbs

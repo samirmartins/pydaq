@@ -56,3 +56,26 @@ def test_reads_single_channel_pydaq_dat_files(tmp_path):
     np.savetxt(tmp_path / "output.dat", np.column_stack([columns[2], columns[2]]))
     with pytest.raises(ValueError, match="one channel"):
         read_step_recording(tmp_path)
+
+
+def test_only_a_matching_completed_session_can_be_used():
+    from types import SimpleNamespace
+
+    from pydaq.utils.prbs_step import session_step_recording
+
+    time, command, response = trace()
+    clock = SimpleNamespace(first_pair=0, valid=True, complete=True, tick_us=1,
+                            events=[(0, 0), (30, 1_200_000)],
+                            pairs=lambda n: (command[:n], time[:n]))
+    result = SimpleNamespace(com_port="COM1", timing=clock, ni_timing=None,
+                             channels=["A0"], ao_channels=["D9"], step_time=1.2,
+                             time_var={"A0": time}, output={"A0": response})
+    target = ("arduino", "COM1", "A0", "D9", "")
+    recording, transition = session_step_recording(result, target)
+    np.testing.assert_allclose(recording, (time, command, response))
+    assert transition == pytest.approx(1.2)
+    with pytest.raises(ValueError, match="same device"):
+        session_step_recording(result, ("arduino", "COM2", "A0", "D9", ""))
+    clock.valid = False
+    with pytest.raises(ValueError, match="incomplete|timing"):
+        session_step_recording(result, target)

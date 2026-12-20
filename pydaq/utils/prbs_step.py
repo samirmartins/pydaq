@@ -90,3 +90,37 @@ def estimate_step(time, command, response, *, transition_time=None):
         raise ValueError("The response did not settle within the 5% band during the recording.")
     settling = max(float(elapsed[settled_at]), float(fitted_settling))
     return StepEstimate(tau, delay, settling, float(transition), initial, final)
+
+
+def session_step_recording(result, target):
+    """Return aligned samples and confirmed transition from a matching live result."""
+    board, device, ai, ao, terminal = target
+    channel = ai.rsplit("/", 1)[-1]
+    output = ao.rsplit("/", 1)[-1]
+    if (result is None or list(result.channels) != [channel] or list(result.ao_channels) != [output]
+            or (board == "arduino" and (result.ni_timing or result.com_port != device))
+            or (board == "nidaq" and (not result.ni_timing or result.device != device
+                                      or result.terminal != result.term_map.get(terminal)))):
+        raise ValueError("Run Step Response with the same device and input/output channels.")
+
+    times = result.time_var[channel]
+    measured = result.output[channel]
+    if board == "arduino":
+        clock = result.timing
+        if not clock or not clock.valid:
+            raise ValueError("The step recording is incomplete or has invalid timing.")
+        command, _ = clock.pairs(len(times))
+        transition = next((stamp * clock.tick_us / 1e6 for index, stamp in clock.events
+                           if index > 0 or result.step_time == 0), None)
+        times = times[clock.first_pair:]
+        measured = measured[clock.first_pair:]
+    else:
+        issue = result.ni_timing.analysis_issue(times, result.cycles)
+        if issue:
+            raise ValueError(issue)
+        command = result.input[channel]
+        transition = next((stamp for value, stamp in zip(command, result.input_time)
+                           if value == result.step_max), None)
+    if transition is None:
+        raise ValueError("The step transition was not confirmed.")
+    return (np.asarray(times), np.asarray(command), np.asarray(measured)), transition

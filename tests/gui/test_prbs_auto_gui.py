@@ -63,3 +63,34 @@ def test_identification_uses_two_complete_periods_after_alignment():
         model._prbs_sample_count(0.05)
     model.start_save_time = 1
     assert model._prbs_sample_count(0.04, arduino=True) == 399
+
+
+def test_step_design_opens_the_existing_workbench_without_starting_hardware(qtbot, monkeypatch):
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    desk = window.workbench
+    desk.buttons.button(3).click()
+    form = desk.form
+    form.Ts_in.setValue(0.04)
+    form.sesh_dur_in.setValue(20)
+    form.device_combo.setCurrentIndex(form.device_combo.findData("COM1"))
+    form.ai_channel_combo.setCurrentText("A0")
+    form.ao_channel_combo.setCurrentText("D9")
+
+    def open_step(dialog):
+        assert dialog.open_step.isEnabled()
+        dialog.open_step.click()
+        return dialog.result()
+
+    def open_auto(dialog):
+        dialog.auto_design.click()
+        return dialog.result()
+
+    monkeypatch.setattr(_PRBSDesignDialog, "exec", open_step)
+    monkeypatch.setattr(PRBSConfig_W, "exec", open_auto)
+    previous = window.fetched_object
+    form.open_sig_config()
+    qtbot.waitUntil(lambda: desk.op.key == "step")
+    assert desk.form.get_selected_ao() == ["D9"]
+    assert desk.form.Ts_in.value() == pytest.approx(0.04)
+    assert window.fetched_object is previous

@@ -60,6 +60,7 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
 
         # Connecting Signals to access data
         self.fetched_object = None
+        self.prbs_step = None
 
         self.get_ino_placeholder.signals.returned.connect(self.fetch_object)
         self.get_nidaq_placeholder.signals.returned.connect(self.fetch_object)
@@ -80,7 +81,11 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
         self.workbench = Workbench(self)
 
     def fetch_object(self, fetched_obj):
+        from .step_response import StepResponse
+
         self.fetched_object = fetched_obj
+        if isinstance(fetched_obj, StepResponse):
+            self.prbs_step = fetched_obj
 
     def open_pydaq_website(self):
         url = "https://pydaq.org/"

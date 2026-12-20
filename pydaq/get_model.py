@@ -593,6 +593,10 @@ class GetModel(Base):
 
         self._check_path()
         self.cycles = self._prbs_sample_count(period_us / 1e6, arduino=True)
+        if self.prbs_design:
+            low, high = self.ao_min, self.ao_max
+            if not 0 <= low < high <= 5 or int(low / 5 * 255) == int(high / 5 * 255):
+                raise ValueError("Choose two distinct Arduino PWM levels within 0–5 V.")
 
         signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
         signal_finale = signal_generator.prbs_final(

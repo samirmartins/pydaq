@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass
 
-from PySide6 import QtWidgets as W
+from PySide6 import QtCore as C, QtWidgets as W
 
 from ..utils.prbs_design import PRBSDesign, design_prbs
-from ..utils.prbs_step import StepEstimate, estimate_step, read_step_recording
+from ..utils.prbs_step import StepEstimate, estimate_step, read_step_recording, session_step_recording
 from .presentation import editor_layout, style_dialog
 
 
@@ -31,7 +31,8 @@ class _PRBSDesignDialog(W.QDialog):
         self.estimate = previous.estimate if previous else None
         self.source = previous.source if previous else "Entered dynamics"
         self.setWindowTitle("Auto-design PRBS")
-        form = W.QFormLayout(self)
+        form = self.fields = W.QFormLayout(self)
+        self.step_requested = False
         self.tau = self.time_field(previous.tau if previous else 0)
         self.settling = self.time_field(previous.settling_time if previous else 0)
         form.addRow("Sample period", W.QLabel(f"{sample_period:g} s"))
@@ -61,6 +62,8 @@ class _PRBSDesignDialog(W.QDialog):
     def change_dynamics(self):
         self.estimate = None
         self.source = "Entered dynamics"
+        if self.fit_slot.count():
+            self.fit_slot.takeAt(0).widget().deleteLater()
         self.refresh()
 
     def refresh(self):
@@ -97,6 +100,31 @@ class _PRBSDesignDialog(W.QDialog):
             except (OSError, ValueError) as error:
                 W.QMessageBox.warning(self, "Step recording", str(error))
 
+    def offer_session_step(self, host, target):
+        if not getattr(host, "workbench", None) or not all(target[1:4]):
+            return
+        buttons = W.QHBoxLayout()
+        self.open_step = W.QPushButton("Open Step Response…")
+        buttons.addWidget(self.open_step)
+        self.open_step.clicked.connect(self.request_step)
+        use_last = W.QPushButton("Use last Step Response")
+        buttons.addWidget(use_last)
+        use_last.setEnabled(host.prbs_step is not None)
+        self.fields.addRow(buttons)
+
+        def use_recorded():
+            try:
+                recording, transition = session_step_recording(host.prbs_step, target)
+                self.use_recording(*recording, source="Session Step Response", transition_time=transition)
+            except ValueError as error:
+                W.QMessageBox.warning(self, "Step recording", str(error))
+
+        use_last.clicked.connect(use_recorded)
+
+    def request_step(self):
+        self.step_requested = True
+        self.reject()
+
     def use_recording(self, time, command, response, *, source, transition_time=None):
         estimate = estimate_step(time, command, response, transition_time=transition_time)
         self.tau.setValue(estimate.tau)
@@ -119,6 +147,42 @@ class _PRBSDesignDialog(W.QDialog):
         plot.curve("fit").setData(shown, estimate.predict(shown))
         plot.setMinimumHeight(160)
         self.fit_slot.addWidget(plot)
+
+
+
+def open_workbench_step(host, target, period):
+    """Prepare the existing Step Response form so the operator can review and start it."""
+    board, device, ai, ao, terminal = target
+
+    def navigate():
+        desk = host.workbench
+        desk.family.setCurrentIndex(0 if board == "arduino" else 1)
+        desk.buttons.button(2).click()
+        form = desk.form
+        device_index = form.device_combo.findData(device)
+        if device_index == -1:
+            device_index = form.device_combo.findText(device)
+        form.device_combo.setCurrentIndex(device_index)
+        if terminal:
+            form.terminal_config_combo.setCurrentText(terminal)
+        form.Ts_in.setValue(period)
+        ready = device_index >= 0
+        for channel, actions, update in ((ai, form.ai_actions, form._update_ai_text),
+                                         (ao, form.ao_actions, form._update_ao_text)):
+            selected = next((action for action in actions if action.text() == channel), None)
+            if selected is None:
+                ready = False
+                continue
+            selected.setChecked(True)
+            for action in actions:
+                if action is not selected:
+                    action.setChecked(False)
+            update()
+        if not ready:
+            form.device_combo.setCurrentIndex(-1)
+        desk.sync()
+
+    C.QTimer.singleShot(0, navigate)
 
 
 def _ddc_context(dialog):
@@ -169,7 +233,18 @@ def install_ddc_prbs_designer(dialog, *, arduino):
             min_period_samples=max(20, 2 * dialog.spin_l.value() + 1),
             previous=dialog.prbs_selection, parent=dialog,
         )
-        if editor.exec() and editor.selection:
+        host = getattr(dialog, "prbs_host", None)
+        if host is None and dialog.parentWidget():
+            host = dialog.parentWidget().window()
+        active, device, input_channel, output_channel, *rest = _ddc_context(dialog)
+        terminal = rest[0] if not dialog.prbs_arduino else ""
+        target = ("arduino" if dialog.prbs_arduino else "nidaq", device, input_channel, output_channel, terminal)
+        if not active:
+            editor.offer_session_step(host, target)
+        accepted = editor.exec()
+        if editor.step_requested and dialog.close():
+            open_workbench_step(host, target, dialog.spin_ts.value())
+        elif accepted and editor.selection:
             plan = editor.selection.plan
             dialog.spin_prbs_bits.setValue(plan.bits)
             dialog.spin_var_tb.setMaximum(max(dialog.spin_var_tb.maximum(), plan.samples_per_bit))

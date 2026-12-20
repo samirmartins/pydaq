@@ -414,6 +414,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             self.board = 'arduino'
 
             plot_window = Data_Driven_Control_Window_Dialog(self)
+            plot_window.prbs_host = self.comboBox_arduino.window()
             plot_window.check_board(
                 self.board,
                 self.com_port,
