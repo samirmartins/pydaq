@@ -14,17 +14,8 @@ BREAKING CHANGES
 ~~~~~~~~~~~~~~~~
 
 - PYDAQ now requires Python 3.10 or later.
-- Boards running the v0.0.7 Arduino firmware must be reflashed. PYDAQ3 remains supported, but the new acquisition profiles require PYDAQ4.
-- NI-DAQ Data-Driven Control recordings now use the same filenames as Arduino.
-  Update scripts that read these files (old name -> new name).
+- Boards running the v0.0.7 Arduino firmware must be reflashed.
 
-  tc -> collection_time
-  uc -> collection_input
-  yc -> collection_output
-  tt -> control_time
-  rr -> reference
-  yt -> measurement
-  ut -> control_action
 
 CHANGES
 ~~~~~~~
@@ -41,6 +32,7 @@ CHANGES
 - Added PRBS previews, recording length checks, an ERR table, LaTeX export and Markdown reports to system identification.
 - Added PID control action and saturation feedback. Changes to Ki preserve the integral contribution. The LQR editor now displays the gain and closed-loop poles and checks channel counts against matrix dimensions.
 - Updated the documentation with recorded Arduino sessions and an error reference. Added automated site deployment and expanded the examples to 12 notebooks, five for simulation and seven for either board.
+- 80+ bug fixes across Arduino, NI-DAQ and simulation.
 
 v0.0.7.1
 --------
@@ -162,8 +154,6 @@ CONTRIBUTORS
 CHANGES
 ~~~~~~~
 
-- Improved sample timing, Arduino serial startup and buffer handling before transmission.
-- Added the nidaqmx dependency.
 - Revised the JOSS manuscript and bibliography.
 
 v0.0.1 - v0.0.3
