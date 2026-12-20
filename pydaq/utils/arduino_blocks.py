@@ -114,10 +114,11 @@ def calibrate_clock(port, session):
         observations = []
         for i in range(40):
             command = packet("E", session, i + 1)
-            sent = time.monotonic_ns() / 1000
+            # On Windows before Python 3.13, monotonic_ns uses the coarse GetTickCount64.
+            sent = time.perf_counter_ns() / 1000
             port.write(command)
             tick = confirm(port, session, i + 1)
-            observations.append((sent, tick, time.monotonic_ns() / 1000))
+            observations.append((sent, tick, time.perf_counter_ns() / 1000))
             time.sleep(.02)
         port.tick_us = clock_scale(observations)
     return port.tick_us

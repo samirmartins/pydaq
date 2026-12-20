@@ -202,6 +202,25 @@ def test_invalid_timer_or_transport_never_starts_stream():
         begin_blocks(None, session, [0], 20, "performance", 1000000)
 
 
+def test_calibration_survives_a_coarse_windows_monotonic_clock(monkeypatch):
+    from types import SimpleNamespace
+    from pydaq.utils import arduino_blocks, arduino_schedule
+
+    # The board and USB delay are stable, but GetTickCount64 advances in 15.625 ms steps.
+    def timestamps():
+        for i in range(40):
+            yield i * 23_000_000
+            yield i * 23_000_000 + 3_000_000
+
+    coarse, precise = timestamps(), timestamps()
+    clock = SimpleNamespace(monotonic_ns=lambda: next(coarse) // 15_625_000 * 15_625_000,
+                            perf_counter_ns=lambda: next(precise), sleep=lambda _: None)
+    monkeypatch.setattr(arduino_blocks, "time", clock)
+    monkeypatch.setattr(arduino_schedule, "confirm", lambda port, session, i: i * 23000)
+    port = SimpleNamespace(write=lambda _: None)
+    assert arduino_blocks.calibrate_clock(port, 42) == pytest.approx(1.)
+
+
 def test_clock_fit_excludes_slow_usb_replies_and_unwraps_micros():
     from pydaq.utils.arduino_blocks import clock_scale
 
