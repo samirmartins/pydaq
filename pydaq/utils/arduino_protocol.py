@@ -27,12 +27,15 @@ Arduino -> PC (binary frame):
 from __future__ import annotations
 
 import binascii
+from sys import platform
 import time
 from typing import NamedTuple
 import math
 import struct
 from collections import deque
 from typing import Mapping, Sequence
+
+from serial.serialutil import SerialBase
 
 BAUD_RATE_V2 = 500000
 HANDSHAKE_CMD = b"V\n"
@@ -388,6 +391,27 @@ def poll(ser, parser, command: bytes, frame_len=None):
     return raw, parser.feed(raw)
 
 
+def _end_partial_command(port):
+    # Even a timeout change calls SetCommState in pySerial on Windows. The Uno
+    # USB bridge can leave a stray byte in the firmware's command buffer.
+    if platform == "win32" and isinstance(port, SerialBase):
+        port.write(b"\n")
+
+
+def set_read_timeout(port, seconds):
+    """Change the timeout between commands, keeping the next command intact."""
+    if port.timeout != seconds:
+        port.timeout = seconds
+        _end_partial_command(port)
+
+
+def set_link_speed(port, baud):
+    """Switch UART speed at a command boundary after the old rate has drained."""
+    if port.baudrate != baud:
+        port.baudrate = baud
+        _end_partial_command(port)
+
+
 def verify_firmware_v2(ser, attempts: int = 10) -> bool:
     """Stop the board and return ``True`` if it answers ``PYDAQ2.1`` to the ``V\\n`` handshake.
 
@@ -395,17 +419,16 @@ def verify_firmware_v2(ser, attempts: int = 10) -> bool:
     Allow a longer first read. Boards that are ready still respond immediately.
     """
     original_timeout = ser.timeout
-    ser.timeout = 1.5
     try:
         ser.reset_input_buffer()
         ser.reset_output_buffer()
+        set_read_timeout(ser, 1.5)
         ser.write(encode_stop())
         for _ in range(attempts):
             ser.write(HANDSHAKE_CMD)
             for _ in range(5):
                 line = ser.readline()
-                if ser.timeout != HANDSHAKE_TIMEOUT_S:
-                    ser.timeout = HANDSHAKE_TIMEOUT_S
+                set_read_timeout(ser, HANDSHAKE_TIMEOUT_S)
                 if not line:
                     break
                 if HANDSHAKE_REPLY in line:
@@ -414,7 +437,7 @@ def verify_firmware_v2(ser, attempts: int = 10) -> bool:
                     return True
         return False
     finally:
-        ser.timeout = original_timeout
+        set_read_timeout(ser, original_timeout)
 
 
 class Measurement(NamedTuple):

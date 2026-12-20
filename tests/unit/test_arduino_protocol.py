@@ -205,6 +205,50 @@ def test_mega_bootloader_needs_an_uninterrupted_quiet_interval():
     assert board.writes == [b"0\n", b"V\n", b"V\n"] and board.timeout == 7
 
 
+def test_windows_uno_keeps_the_first_command_after_reconfiguration(monkeypatch):
+    from serial.serialutil import SerialBase
+    from pydaq.utils import arduino_protocol as protocol
+    from pydaq.utils.arduino_schedule import supported
+
+    class Uno(SerialBase):
+        tick_us = 1.
+        pending = b""
+        reply = b""
+
+        def _reconfigure_port(self):
+            # A line-coding change on the Uno USB bridge contaminates the next line.
+            self.pending = b"\x00"
+
+        def reset_input_buffer(self):
+            self.reply = b""
+
+        def reset_output_buffer(self):
+            pass
+
+        def write(self, data):
+            lines = (self.pending + data).split(b"\n")
+            self.pending = lines.pop()
+            for line in lines:
+                if line == b"V":
+                    self.reply = b"PYDAQ2.1,PYDAQ4.1\r\n"
+                elif line.startswith(b"T:"):
+                    self.reply = b"PYDAQ3," + line[2:] + b",UNO,6,20\r\n"
+                elif line == b"H":
+                    self.reply = b"PYDAQ3-S1\r\n"
+
+        def readline(self):
+            line, self.reply = self.reply, b""
+            return line
+
+    monkeypatch.setattr(protocol, "platform", "win32")
+    port = Uno(timeout=1)
+    port.is_open = True
+    assert verify_firmware_v2(port)
+    assert protocol.negotiate_timing(port, [0]).board == "UNO"
+    assert supported(port)
+    assert port.timeout == 1 and port.pending == b""
+
+
 def test_validation_edges():
     with pytest.raises(ValueError):
         encode_actuate({})
@@ -446,12 +490,15 @@ def test_older_firmware_without_sessions_still_asks_for_an_upload():
     assert not isinstance(raised.value, LinkError)
 
 
-def test_benchmark_reports_a_lost_reply_without_asking_for_firmware(monkeypatch):
+@pytest.mark.parametrize("clock_error", [False, True])
+def test_benchmark_reports_link_or_clock_errors_without_asking_for_firmware(monkeypatch, clock_error):
     import threading
     from pydaq.utils import benchmark_boards
     from pydaq.utils.arduino_protocol import LinkError
 
     class Port:
+        pydaq4 = True
+
         def write(self, data):
             pass
 
@@ -459,11 +506,14 @@ def test_benchmark_reports_a_lost_reply_without_asking_for_firmware(monkeypatch)
             pass
 
     def lost(*args, **kwargs):
+        if clock_error:
+            raise RuntimeError("Unstable Arduino clock reference. Check the USB connection.")
         raise LinkError("No valid reply from the board. Check the USB cable and connection.")
 
     monkeypatch.setattr(benchmark_boards.serial, "Serial", lambda *a, **k: Port())
     monkeypatch.setattr(benchmark_boards, "verify_firmware_v2", lambda port: True)
     monkeypatch.setattr(benchmark_boards, "negotiate_timing", lost)
-    with pytest.raises(benchmark_boards.BenchmarkError, match="USB cable") as raised:
+    message = "Unstable Arduino clock" if clock_error else "USB cable"
+    with pytest.raises(benchmark_boards.BenchmarkError, match=message) as raised:
         benchmark_boards.benchmark_arduino("COM9", 1, threading.Event(), lambda _: None)
     assert not isinstance(raised.value, benchmark_boards.FirmwareRequired)

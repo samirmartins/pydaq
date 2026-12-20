@@ -260,7 +260,7 @@ class FirmwareCheckWorker(QThread):
                             f"Firmware verified: PYDAQ3 · {board}. Select Upload firmware to enable PYDAQ4 ADC profiles.")
 
     def _probe_identity(self, baud):
-        from pydaq.utils.arduino_protocol import HANDSHAKE_CMD
+        from pydaq.utils.arduino_protocol import HANDSHAKE_CMD, set_read_timeout
 
         options = {"exclusive": True} if os.name == "posix" else {}
         try:
@@ -271,7 +271,7 @@ class FirmwareCheckWorker(QThread):
                 # An active stream must not receive version commands.
                 if self.isInterruptionRequested() or connection.read(1):
                     return
-                connection.timeout = .25
+                set_read_timeout(connection, .25)
                 for attempt in range(2):
                     if self.isInterruptionRequested():
                         return

@@ -34,6 +34,43 @@ def test_bad_block_never_creates_a_valid_nominal_timeline(bad):
     assert p.frames_received == 2
 
 
+def test_windows_link_changes_preserve_commands_and_block_start(monkeypatch):
+    from types import SimpleNamespace
+    from serial.serialutil import SerialBase
+    from pydaq.utils import arduino_protocol, arduino_schedule
+    from pydaq.utils.arduino_blocks import begin_blocks, negotiate_link, stop_trial
+
+    class Uno(SerialBase):
+        pending = False
+
+        def _reconfigure_port(self):
+            self.pending = True
+
+        def write(self, data):
+            if self.pending:
+                assert data.startswith(b"\n"), data
+                self.pending = False
+            self.last = data
+
+        def reset_input_buffer(self):
+            pass
+
+    def confirm(port, session, challenge):
+        assert port.last == arduino_schedule.packet("E", session, challenge)
+
+    monkeypatch.setattr(arduino_protocol, "platform", "win32")
+    monkeypatch.setattr(arduino_schedule, "confirm", confirm)
+    port = Uno(baudrate=500000, timeout=1)
+    port.is_open = True
+    session = SimpleNamespace(session=42, board="UNO")
+    baud = negotiate_link(port, session)
+    assert baud == 2000000
+    begin_blocks(port, session, [0], 1000, "precision", baud)
+    assert port.last.startswith(b"!F")
+    stop_trial(port)
+    assert port.baudrate == 500000 and not port.pending
+
+
 def test_speed_falls_back_and_checks_echo_crc(monkeypatch):
     from pydaq.utils.arduino_blocks import negotiate_link
     from types import SimpleNamespace
@@ -200,6 +237,25 @@ def test_invalid_timer_or_transport_never_starts_stream():
         begin_blocks(None, session, [0], 20, "precision", 2000000)
     with pytest.raises(ValueError, match="serial rate"):
         begin_blocks(None, session, [0], 20, "performance", 1000000)
+
+
+def test_calibration_survives_a_coarse_windows_monotonic_clock(monkeypatch):
+    from types import SimpleNamespace
+    from pydaq.utils import arduino_blocks, arduino_schedule
+
+    # The board and USB delay are stable, but GetTickCount64 advances in 15.625 ms steps.
+    def timestamps():
+        for i in range(40):
+            yield i * 23_000_000
+            yield i * 23_000_000 + 3_000_000
+
+    coarse, precise = timestamps(), timestamps()
+    clock = SimpleNamespace(monotonic_ns=lambda: next(coarse) // 15_625_000 * 15_625_000,
+                            perf_counter_ns=lambda: next(precise), sleep=lambda _: None)
+    monkeypatch.setattr(arduino_blocks, "time", clock)
+    monkeypatch.setattr(arduino_schedule, "confirm", lambda port, session, i: i * 23000)
+    port = SimpleNamespace(write=lambda _: None)
+    assert arduino_blocks.calibrate_clock(port, 42) == pytest.approx(1.)
 
 
 def test_clock_fit_excludes_slow_usb_replies_and_unwraps_micros():
