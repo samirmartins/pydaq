@@ -302,6 +302,9 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
         except LinkError:
             raise
         except RuntimeError as err:
+            if getattr(ser, "pydaq4", False):
+                # The version check succeeded. A failed clock calibration needs no upload.
+                raise
             raise FirmwareRequired(port, str(err)) from err
         profiles = comparison = ()
         if getattr(ser, "pydaq4", False):

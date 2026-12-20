@@ -490,12 +490,15 @@ def test_older_firmware_without_sessions_still_asks_for_an_upload():
     assert not isinstance(raised.value, LinkError)
 
 
-def test_benchmark_reports_a_lost_reply_without_asking_for_firmware(monkeypatch):
+@pytest.mark.parametrize("clock_error", [False, True])
+def test_benchmark_reports_link_or_clock_errors_without_asking_for_firmware(monkeypatch, clock_error):
     import threading
     from pydaq.utils import benchmark_boards
     from pydaq.utils.arduino_protocol import LinkError
 
     class Port:
+        pydaq4 = True
+
         def write(self, data):
             pass
 
@@ -503,11 +506,14 @@ def test_benchmark_reports_a_lost_reply_without_asking_for_firmware(monkeypatch)
             pass
 
     def lost(*args, **kwargs):
+        if clock_error:
+            raise RuntimeError("Unstable Arduino clock reference. Check the USB connection.")
         raise LinkError("No valid reply from the board. Check the USB cable and connection.")
 
     monkeypatch.setattr(benchmark_boards.serial, "Serial", lambda *a, **k: Port())
     monkeypatch.setattr(benchmark_boards, "verify_firmware_v2", lambda port: True)
     monkeypatch.setattr(benchmark_boards, "negotiate_timing", lost)
-    with pytest.raises(benchmark_boards.BenchmarkError, match="USB cable") as raised:
+    message = "Unstable Arduino clock" if clock_error else "USB cable"
+    with pytest.raises(benchmark_boards.BenchmarkError, match=message) as raised:
         benchmark_boards.benchmark_arduino("COM9", 1, threading.Event(), lambda _: None)
     assert not isinstance(raised.value, benchmark_boards.FirmwareRequired)
