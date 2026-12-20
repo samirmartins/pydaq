@@ -1,0 +1,58 @@
+import numpy as np
+import pytest
+
+from pydaq.utils.prbs_step import estimate_step, read_step_recording
+
+
+def trace(gain=3, stop=8, noise=0):
+    time = np.arange(0, stop, 0.04)
+    command = 1 + (time >= 1.2)
+    response = 2 + gain * (-np.expm1(-np.maximum(time - 1.2 - 0.35, 0) / 0.8))
+    response += np.random.default_rng(12).normal(0, noise, len(time))
+    return time, command, response
+
+
+@pytest.mark.parametrize("gain, noise", [(3, 0), (-3, 0.015)])
+def test_estimates_delay_time_constant_and_settling(gain, noise):
+    time, command, response = trace(gain, noise=noise)
+    estimate = estimate_step(time, command, response)
+    assert estimate.transition == pytest.approx(1.2)
+    assert estimate.delay == pytest.approx(0.35, abs=0.04)
+    assert estimate.tau == pytest.approx(0.8, rel=0.05)
+    assert 2.65 < estimate.settling_time < 3.2
+    assert estimate.predict(time)[-1] == pytest.approx(2 + gain, abs=0.03)
+
+
+def test_rejects_a_response_without_a_settled_tail():
+    with pytest.raises(ValueError, match="settle"):
+        estimate_step(*trace(stop=2.8))
+
+
+@pytest.mark.parametrize("kind, message", [
+    ("no change", "too small"),
+    ("two steps", "one input step"),
+    ("gap", "gap"),
+    ("constant input", "one input step"),
+])
+def test_rejects_unusable_step_recordings(kind, message):
+    time, command, response = trace()
+    if kind == "no change":
+        response[:] = 1
+    elif kind == "two steps":
+        command[100:] += 1
+    elif kind == "gap":
+        time[100:] += 0.4
+    else:
+        command[:] = 1
+    with pytest.raises(ValueError, match=message):
+        estimate_step(time, command, response)
+
+
+def test_reads_single_channel_pydaq_dat_files(tmp_path):
+    columns = trace()
+    for name, data in zip(("time.dat", "input.dat", "output.dat"), columns):
+        np.savetxt(tmp_path / name, data)
+    np.testing.assert_allclose(read_step_recording(tmp_path), columns)
+    np.savetxt(tmp_path / "output.dat", np.column_stack([columns[2], columns[2]]))
+    with pytest.raises(ValueError, match="one channel"):
+        read_step_recording(tmp_path)

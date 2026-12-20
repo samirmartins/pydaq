@@ -1,0 +1,92 @@
+"""Estimate local step dynamics for a PRBS experiment."""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class StepEstimate:
+    tau: float
+    delay: float
+    settling_time: float
+    transition: float
+    initial: float
+    final: float
+
+    def predict(self, time):
+        elapsed = np.maximum(np.asarray(time) - self.transition - self.delay, 0)
+        return self.initial + (self.final - self.initial) * (-np.expm1(-elapsed / self.tau))
+
+
+def read_step_recording(directory):
+    """Read a single-channel PYDAQ Step Response recording."""
+    names = ("time.dat", "input.dat", "output.dat")
+    arrays = tuple(np.loadtxt(Path(directory) / name, ndmin=2) for name in names)
+    if any(array.shape[1] != 1 for array in arrays):
+        raise ValueError("Select a Step Response recording with one channel.")
+    return tuple(array[:, 0] for array in arrays)
+
+
+def estimate_step(time, command, response, *, transition_time=None):
+    """Fit a first-order response with dead time to one adequately sampled step."""
+    from scipy.optimize import least_squares
+
+    time, command, response = (np.asarray(values, dtype=float) for values in (time, command, response))
+    if time.ndim != 1 or command.shape != time.shape or response.shape != time.shape:
+        raise ValueError("Step time, input and output must be aligned single-channel vectors.")
+    if len(time) < 20 or not all(np.all(np.isfinite(values)) for values in (time, command, response)):
+        raise ValueError("A step recording needs at least 20 finite samples.")
+
+    intervals = np.diff(time)
+    sample_period = float(np.median(intervals))
+    if np.any(intervals <= 0) or np.any(intervals > 3 * sample_period):
+        raise ValueError("The step recording has a time gap or non-increasing timestamps.")
+    input_range = np.ptp(command)
+    edges = np.flatnonzero(np.abs(np.diff(command)) > 0.45 * input_range) + 1
+    if len(edges) != 1 or edges[0] < 5 or len(time) - edges[0] < 12:
+        raise ValueError("Record one input step with samples before and after it.")
+    edge = int(edges[0])
+    if any(np.ptp(level) > 0.1 * input_range for level in (command[:edge], command[edge:])):
+        raise ValueError("Record one input step between two stable input levels.")
+    transition = time[edge] if transition_time is None else float(transition_time)
+    if not np.isfinite(transition) or abs(transition - time[edge]) > 3 * sample_period:
+        raise ValueError("The applied step time does not match the recorded input transition.")
+
+    post = response[edge:]
+    tail = max(8, len(post) // 5)
+    initial = float(np.median(response[:edge]))
+    final = float(np.median(post[-tail:]))
+    change = final - initial
+    baseline_noise = np.median(np.abs(response[:edge] - initial))
+    if abs(change) <= max(8 * baseline_noise, 1e-9 * max(1, abs(initial))):
+        raise ValueError("The step response is too small relative to the baseline noise.")
+    normalized = (post - initial) / change
+    first_half, second_half = np.array_split(normalized[-tail:], 2)
+    if abs(np.median(first_half) - np.median(second_half)) > 0.04:
+        raise ValueError("The response did not settle. Use a longer step recording.")
+
+    elapsed = time[edge:] - transition
+    duration = float(elapsed[-1])
+    crossing = next((t for t, y in zip(elapsed, normalized) if y >= 0.63), duration / 3)
+
+    def residual(parameters):
+        delay, tau = parameters
+        return -np.expm1(-np.maximum(elapsed - delay, 0) / tau) - normalized
+
+    fit = least_squares(
+        residual, (0, max(sample_period, crossing)),
+        bounds=((0, sample_period / 4), (duration, duration)), loss="soft_l1", f_scale=0.03,
+    )
+    delay, tau = (float(value) for value in fit.x)
+    if not fit.success or tau < 2 * sample_period or np.sqrt(np.mean(fit.fun**2)) > 0.10:
+        raise ValueError("The step is not well described by a resolved first-order response.")
+
+    outside = np.flatnonzero(np.abs(normalized - 1) > 0.05)
+    settled_at = int(outside[-1]) + 1 if len(outside) else 0
+    fitted_settling = delay - np.log(0.05) * tau
+    if len(post) - settled_at < 5 or fitted_settling > duration:
+        raise ValueError("The response did not settle within the 5% band during the recording.")
+    settling = max(float(elapsed[settled_at]), float(fitted_settling))
+    return StepEstimate(tau, delay, settling, float(transition), initial, final)
