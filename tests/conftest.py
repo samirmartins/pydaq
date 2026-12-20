@@ -35,6 +35,7 @@ def sandbox(request, monkeypatch, tmp_path):
         return
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     (tmp_path / "Desktop").mkdir()
 
     def blocked(*args, **kwargs):

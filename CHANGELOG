@@ -1,6 +1,13 @@
 PYDAQ Changelog
 ===============
 
+v0.0.9
+------
+
+- Show a branded startup screen while the desktop workbench opens.
+- Reuse the existing desktop window on repeated launches.
+- Load SysIdentPy when system identification first needs it.
+
 v0.0.8.1
 --------
 

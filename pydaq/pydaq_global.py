@@ -123,7 +123,7 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
             app._pydaq_window = None
 
 
-def PydaqGui():
+def PydaqGui(*, _window_ready=None):
     """Run standalone or let the existing Qt host dispatch window events."""
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     window = getattr(app, "_pydaq_window", None)
@@ -143,6 +143,8 @@ def PydaqGui():
     window.show()
     app._pydaq_window = window  # Keep the window alive even for a bare pydaq.gui() call.
     window.workbench.enable_firmware_precheck()
+    if _window_ready is not None:
+        _window_ready(window)
     if hosted:
         return window
 

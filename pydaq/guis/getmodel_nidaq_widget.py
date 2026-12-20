@@ -1,3 +1,5 @@
+from functools import cached_property
+
 import warnings
 
 
@@ -8,7 +10,6 @@ from ..uis.ui_PyDAQ_get_model_NIDAQ_widget import Ui_Arduino_GetModel_W
 from .error_window_gui import Error_window
 from ..utils import *
 
-from ..get_model import ESTIMATORS, GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
 from .gui_helpers import with_details, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, populate_nidaq_info, reload_nidaq_devices, show_error, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
@@ -65,8 +66,6 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.ext_lsq = False
         self.perc_value = 30
 
-        self.estimators_handle_dict = {name: name for name in ESTIMATORS}
-
         # Connecting signals
         self.path_folder_browse.released.connect(self.locate_path)
         self.start_get_model.released.connect(self.start_func_get_model)
@@ -76,6 +75,12 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.system_settings_button.released.connect(self.open_sysident_config)
         self.label_warning.hide()
         self.plot_radio_group.buttonToggled.connect(self._update_warning_label)
+
+    @cached_property
+    def estimators_handle_dict(self):
+        from ..get_model import ESTIMATORS
+
+        return {name: name for name in ESTIMATORS}
 
     def _update_warning_label(self):
         if self.yes_rt_plot_radio.isChecked():
@@ -103,6 +108,8 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         
         try:
             # Instantiating the GetModel class
+            from ..get_model import GetModel
+
             g = GetModel()
 
             # 1. Config Validation: Path

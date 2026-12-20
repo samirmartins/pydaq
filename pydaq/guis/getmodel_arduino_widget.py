@@ -1,3 +1,5 @@
+from functools import cached_property
+
 from pydaq.utils.base import get_default_desktop_path
 
 from PySide6.QtWidgets import QWidget
@@ -6,7 +8,6 @@ from ..uis.ui_PyDAQ_get_model_Arduino_widget import Ui_Arduino_GetModel_W
 from .error_window_gui import Error_window
 from ..utils import *
 
-from ..get_model import ESTIMATORS, GetModel
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
 from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, show_error, update_com_ports_combo
@@ -41,8 +42,6 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.ext_lsq = False
         self.perc_value = 30
 
-        self.estimators_handle_dict = {name: name for name in ESTIMATORS}
-
         self.update_com_ports()
         self.path_line_edit.setText(
             get_default_desktop_path()
@@ -59,6 +58,12 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.ao_channel_combo.addItems(self.available_ao_channels)
         self.ao_channel_combo.setMaxVisibleItems(8)
         self.ai_channel_combo.addItems(self.available_ai_channels)
+
+    @cached_property
+    def estimators_handle_dict(self):
+        from ..get_model import ESTIMATORS
+
+        return {name: name for name in ESTIMATORS}
 
     def _update_warning_label(self):
         if self.yes_rt_plot_radio.isChecked():
@@ -81,6 +86,8 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
     def start_func_get_model(self):  # Start getting model
         try:
             # Instantiating the GetModel class
+            from ..get_model import GetModel
+
             g = GetModel()
 
             # 1. Config Validation: Path

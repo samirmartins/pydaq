@@ -33,7 +33,8 @@ def test_build_pyinstaller_args_windows_and_linux(tmp_path):
     mod = _load_build_app()
     launcher = mod.write_launcher(tmp_path / "build")
     assert launcher.is_file()
-    assert "PydaqGui()" in launcher.read_text(encoding="utf-8")
+    assert "from pydaq import _main" in launcher.read_text(encoding="utf-8")
+    assert "_main()" in launcher.read_text(encoding="utf-8")
 
     win_args = mod.build_pyinstaller_args(
         REPO_ROOT,
