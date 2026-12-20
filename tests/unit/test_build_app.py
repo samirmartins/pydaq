@@ -69,6 +69,10 @@ def test_build_pyinstaller_args_windows_and_linux(tmp_path):
     assert any("arduino_code.ino:pydaq/arduino_code" in a for a in linux_args)
     assert any("app-icon.png" in a or "logo.png" in a for a in linux_args)
 
+    for args in (win_args, linux_args):
+        metadata = {package for flag, package in zip(args, args[1:]) if flag == "--copy-metadata"}
+        assert {"nidaqmx", "nitypes"} <= metadata
+
 
 def test_build_appdir_creates_desktop_icon_and_executable_apprun(tmp_path):
     mod = _load_build_app()
