@@ -372,7 +372,7 @@ class GetModel(Base):
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
 
     def _acquisition_worker_nidaq(self, buffer, stop_event, signal_to_send):
-        """Worker to send PRBS signal and acquire hardware-timed data with NI-DAQ."""
+        """Send PRBS and acquire paired samples using a shared or host clock."""
         task_ao = None
         task_ai = None
         st_worker = None
@@ -397,7 +397,6 @@ class GetModel(Base):
             if ao_hw and not configure_ai_continuous(task_ai, fs):
                 raise ValueError("Cannot clock the buffered output without an AI sample clock")
 
-            st_worker = time.perf_counter()
             if ao_hw:
                 fs = clock.start_pair(task_ai, task_ao, u_arr)
                 st_worker = time.perf_counter()
@@ -417,29 +416,29 @@ class GetModel(Base):
                     num_cycles_performed = end
                     self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
             else:
-                # USB-6008 / USB-6009 fallback: precise software-paced AO + AI
+                # Read y(k) while u(k-1) is held, then apply u(k) for the next reading.
                 clock.output_source = "host write completion"
                 task_ao.write(self.ao_min)
+                st_worker = time.perf_counter()
                 for k in range(self.cycles):
                     if stop_event.is_set() or not self.acquisition_running:
                         break
 
+                    read_value = task_ai.read()
+                    time_now = time.perf_counter() - st_worker
                     sent_value = float(u_arr[k])
                     task_ao.write(sent_value)
-                    sent_time = time.perf_counter() - st_worker
-                    read_value = task_ai.read()
-
-                    time_now = time.perf_counter() - st_worker
-                    self.input_time.append(sent_time)
+                    self.input_time.append(time.perf_counter() - st_worker)
                     buffer.append_sample(time_now, {"inp": sent_value, "out": read_value})
 
                     num_cycles_performed += 1
                     target = st_worker + (k + 1) * self.ts
-                    if target > time.perf_counter():
-                        precise_sleep_until(target, stop_event=stop_event)
-                    else:
+                    if time.perf_counter() > target:
                         clock.host_overruns += 1
                         warnings.warn("[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.")
+                    else:
+                        precise_sleep_until(target, stop_event=stop_event)
+                clock.check_host_pairing(buffer.snapshot()[0], self.input_time)
         except Exception as err:
             clock.error = str(err)
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
@@ -801,7 +800,7 @@ class GetModel(Base):
         self.identification_error = None
 
         if len(self.time_var) < 2 or not self.inp_read or not self.out_read:
-            self.identification_error = "no data was collected"
+            self.identification_error = self.ni_timing.error or "no data was collected"
             return
         
         if self.save:
@@ -831,9 +830,9 @@ class GetModel(Base):
             )
             self._show_final_plot()
 
-        record = self.ni_timing.summary(self.time_var, self.cycles)
-        if not record["valid"] or not record["regular"] or self.ni_timing.host_overruns:
-            self.identification_error = "not enough samples with reliable input/output timing"
+        issue = self.ni_timing.analysis_issue(self.time_var, self.cycles)
+        if issue:
+            self.identification_error = issue
             warnings.warn(self.identification_error)
             return
         self._try_identify(self.inp_read, self.out_read)

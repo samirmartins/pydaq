@@ -156,7 +156,7 @@ def test_failed_acquisition_does_not_raise(model, arduino, nidaq, monkeypatch, l
         monkeypatch.setattr(get_model.FROLS, "fit", lambda *a, **k: 1 / 0)
     with pytest.warns(UserWarning):
         run(obj, board)
-    reason = {"unplugged": "not enough samples", "estimator": "division by zero",
+    reason = {"unplugged": "sample record is incomplete", "estimator": "division by zero",
               "wrong firmware": "Firmware not detected", "busy port": "port busy"}[failure]
     assert obj.final_model is None and reason in obj.identification_error
     if failure in ("unplugged", "estimator"):  # what was collected is still saved
@@ -188,11 +188,40 @@ def test_prbs_uses_ao_min(model, nidaq):
     assert set(np.asarray(nidaq.written[0]).tolist()) == {1.0, 4.0}
 
 
-def test_nidaq_usb6008_fallback_identifies_plant(model, nidaq):
-    """On USB-6008 (ao_hw_timed=False), GetModel falls back and still identifies the plant."""
+@pytest.mark.parametrize("fault", [None, "deadline", "irregular"])
+def test_nidaq_usb6008_fallback_identifies_plant(model, nidaq, clock, monkeypatch, load, fault):
     nidaq.ao_hw_timed = False
-    obj = model("nidaq", plot_mode="no")
+    obj = model("nidaq", plot_mode="no", ao_min=.5, inp_lag=1, out_lag=1, num_info_values=2)
+    plant = nidaq.plant
+    read = fakes.FakeTask.read
+    write = fakes.FakeTask.write
+
+    def advance(volts):
+        plant.x[:] = A * plant.x + B * volts.get(0, 0)
+
+    def read_with_delay(task, *args, **kwargs):
+        clock.now += .016 if fault == "irregular" and len(nidaq.written) == 3 else .001
+        return read(task, *args, **kwargs)
+
+    def write_with_delay(task, value, **kwargs):
+        # The initial level is set before the sampling loop begins.
+        clock.now += .12 if not nidaq.written or (fault == "deadline" and len(nidaq.written) == 3) else .002
+        return write(task, value, **kwargs)
+
+    monkeypatch.setattr(plant, "latch", advance)
+    monkeypatch.setattr(fakes.FakeTask, "read", read_with_delay)
+    monkeypatch.setattr(fakes.FakeTask, "write", write_with_delay)
     run(obj, "nidaq")
+    reads, writes = load("time.dat"), load("input_time.dat")
+    assert reads[0] == pytest.approx(.001)
+    assert np.all(writes > reads)
+    if fault:
+        assert obj.acquired_model is None
+        assert fault in obj.identification_error
+        return
+    assert np.all(writes[:-1] < reads[1:])
+    np.testing.assert_allclose(load("output.dat")[1:], A * load("output.dat")[:-1] + B * load("input.dat")[:-1],
+                               atol=1e-6)
     theta = parameters(obj)
     assert theta[1001] == pytest.approx(A, abs=0.02) and theta[2001] == pytest.approx(B, abs=0.02)
 
@@ -309,7 +338,7 @@ def test_ni_software_prbs_uses_on_demand_input(model, nidaq, tmp_path):
     obj = model("nidaq")
     run(obj, "nidaq")
     assert not any(t.timing.configured for t in nidaq.tasks if t.ai_channels.names)
-    assert np.all(np.loadtxt(tmp_path / "input_time.dat") <= np.loadtxt(tmp_path / "time.dat"))
+    assert np.all(np.loadtxt(tmp_path / "input_time.dat") >= np.loadtxt(tmp_path / "time.dat"))
 
 
 def test_identification_opens_one_results_window(model, monkeypatch):
