@@ -255,7 +255,7 @@ def test_data_driven_phase_clocks(port, tmp_path, qtbot, monkeypatch):
     try:
         worker._open()
         worker._collect()
-        expected["collection"] = decode(wire, [0])
+        expected["collection"] = decode(wire, [0])[:cfg["cycles"]]
         wire.clear()
         from types import SimpleNamespace
         worker._control(SimpleNamespace(update=lambda error: 0.))
@@ -273,6 +273,11 @@ def test_data_driven_phase_clocks(port, tmp_path, qtbot, monkeypatch):
         scale = tick_us(tmp_path, phase) / 1e6
         np.testing.assert_allclose(np.loadtxt(tmp_path / measurement_files[phase], usecols=0),
                                    [d[0][0] * scale for d in frames], rtol=0, atol=1e-12)
+    reads = np.asarray(worker.data()["collection_time"])
+    indices, writes_us = np.asarray(worker.clocks["collection"].events).T
+    np.testing.assert_array_equal(indices, np.arange(len(reads)))
+    assert np.all(np.asarray(writes_us) / 1e6 >= reads)
+    assert np.all(np.asarray(writes_us[:-1]) / 1e6 < reads[1:])
 
 
 @pytest.mark.timeout(4500)

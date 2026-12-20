@@ -900,7 +900,8 @@ def test_negotiation_is_outside_collection_schedule(dialog, arduino, clock, monk
     worker = ExperimentWorker(config(dialog))
     worker._open()
     write = arduino.write
-    starts = []
+    read_adc = arduino._current_counts
+    starts, held_duties = [], []
 
     def slow_capability_check(message):
         if message.startswith(b"T:"):
@@ -909,10 +910,21 @@ def test_negotiation_is_outside_collection_schedule(dialog, arduino, clock, monk
             starts.append(clock.now)
         write(message)
 
+    def capture_held_duty():
+        held_duties.append(arduino.duty.get(9, 0))
+        return read_adc()
+
     monkeypatch.setattr(arduino, "write", slow_capability_check)
+    monkeypatch.setattr(arduino, "_current_counts", capture_held_duty)
     monkeypatch.setattr(worker, "_wait", lambda target: setattr(clock, "now", max(clock.now, target)))
     worker._collect()
     assert starts[1] - starts[0] == pytest.approx(worker.cfg["Ts"])
+    t, data = worker.prbs_buffer.snapshot()
+    pwm = np.rint(data["u"] * 255 / 5).astype(int)
+    np.testing.assert_array_equal(held_duties[:len(t)], np.r_[0, pwm[:-1]])
+    indices, written_us = np.asarray(worker.clocks["collection"].events).T
+    np.testing.assert_array_equal(indices, np.arange(len(t)))
+    assert np.all(written_us > t * 1e6)
 
 
 @pytest.mark.parametrize("periodic_input", [False, True], ids=["host-paced", "clocked-input"])

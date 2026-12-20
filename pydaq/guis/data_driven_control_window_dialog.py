@@ -14,7 +14,7 @@ from pydaq.utils.arduino_protocol import BAUD_RATE_V2, negotiate_timing, encode_
 from pydaq.utils.base import Base, get_default_desktop_path
 from pydaq.utils.signals import Signal as PydaqSignal
 from pydaq.utils.streaming import BoardTime, GrowableChannelBuffer
-from pydaq.utils.arduino_schedule import actuate, enable, suspend
+from pydaq.utils.arduino_schedule import DeadlineMissed, actuate, enable, suspend
 from pydaq.utils.timing import sample_count, precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_window_dialog import Ui_Dialog_Plot_Data_Driven_Window
@@ -79,22 +79,14 @@ class ExperimentWorker(QObject):
             self.ser.flush()
         return voltage
 
-    def _exchange(self, voltage=None):
-        """Read 1 binary frame; with a voltage, send it in the same atomic P:<mask>|<pin>:<duty> command."""
+    def _read_frame(self):
         if self.stop_event.is_set():
             raise RuntimeError('Experiment stopped.')
 
         if not self.clocks:
             self._start_phase("collection")
         ai_idx = int(self.cfg['ai_index'])
-        if voltage is None:
-            cmd = encode_poll([ai_idx])
-        else:
-            voltage = float(np.clip(voltage, self.cfg['u_min'], self.cfg['u_max']))
-            duty = _pwm_count(voltage)
-            cmd = encode_poll([ai_idx], {int(self.cfg['pwm_pin']): duty})
-
-        raw_frame, frames = poll(self.ser, self._parser, cmd)
+        raw_frame, frames = poll(self.ser, self._parser, encode_poll([ai_idx]))
 
         if not raw_frame:
             self.timeouts += 1
@@ -104,23 +96,24 @@ class ExperimentWorker(QObject):
             self.invalid_frames += 1
             raise ValueError(f"Incomplete / Invalid Arduino binary frame: {raw_frame!r}")
 
-        if voltage is not None and frames[-1].applied != self._parser.request:
-            raise ValueError("Unconfirmed Arduino output")
-        self.measurement_time = self.clock.extend(frames)[0]
-        volts = frames[-1][1][ai_idx]
-        raw_adc = int(round(volts * 1023.0 / 5.0))
         self.valid_frames += 1
-        self.last_raw_adc = raw_adc
         self.last_frame = raw_frame
+        return frames[-1]
+
+    def _exchange(self):
+        """Read the ADC while the previous PWM command is still held."""
+        frame = self._read_frame()
+        self.measurement_time = self.clock.extend([frame])[0]
+        volts = frame.values[self.cfg['ai_index']]
+        raw_adc = int(round(volts * 1023.0 / 5.0))
+        self.last_raw_adc = raw_adc
         measured = (
             self.cfg['adc_min']
             + raw_adc
             * (self.cfg['adc_max'] - self.cfg['adc_min'])
             / 1023.0
         )
-        if voltage is not None and hasattr(self.clock, "host_events"):
-            voltage = duty * 5. / 255
-        return voltage, float(measured), raw_adc, raw_frame
+        return float(measured), raw_adc
 
     def _actuate(self, voltage):
         """Apply the output right after the reading it was computed from, within the same period."""
@@ -177,15 +170,19 @@ class ExperimentWorker(QObject):
         if prbs.size<self.cfg['cycles']:prbs=np.tile(prbs,int(np.ceil(self.cfg['cycles']/prbs.size)))
         prbs=np.clip(prbs[:self.cfg['cycles']]+self.cfg['v_min'],self.cfg['v_min'],self.cfg['v_max'])
         sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();last_pct=-1;last_ui=0.0
+        polled = not self.cfg['simulate'] and not hasattr(self.clock, "host_events")
         for k,requested in enumerate(prbs):
             if self.stop_event.is_set():raise RuntimeError('Experiment stopped by the user.')
             tick = time.perf_counter()
+            applied = float(np.clip(requested, self.cfg['u_min'], self.cfg['u_max']))
             if sim:
-                applied = float(np.clip(requested, self.cfg['u_min'], self.cfg['u_max']))
                 measured = self._sim_step(applied, sim)
                 raw_adc = None
             else:
-                applied, measured, raw_adc, _ = self._exchange(requested)
+                measured, raw_adc = self._exchange()
+                if polled and time.perf_counter() >= start + (k + 1) * self.cfg['Ts']:
+                    raise DeadlineMissed("Arduino collection deadline missed")
+                applied = self._actuate(applied)
             elapsed = time.perf_counter() - start if sim else self.measurement_time
             self.prbs_buffer.append_sample(elapsed,{'requested':requested,'u':applied,'y':measured})
             now_ui=time.monotonic()
@@ -195,7 +192,28 @@ class ExperimentWorker(QObject):
             pct=int(100*(k+1)/self.cfg['cycles'])
             if pct!=last_pct:last_pct=pct;self.progress.emit(pct)
             self._wait(start+(k+1)*self.cfg['Ts'])
+        if polled:
+            self._confirm_polled_collection()
+        else:
+            self._send_only(self.cfg['safe'])
+
+    def _confirm_polled_collection(self):
+        # Direct W commands report their timestamp in the next frame, including the last write.
+        frame = self._read_frame()
         self._send_only(self.cfg['safe'])
+        clock = self.clock
+        times, _ = self.prbs_buffer.snapshot()
+        if frame.applied != len(times) - 1:
+            clock.confirmed = False
+            raise RuntimeError("Unconfirmed Arduino collection output")
+        clock.events.append((frame.applied, frame.applied_us * clock.tick_us))
+        if len(clock.events) != len(times) or any(index != k for k, (index, _) in enumerate(clock.events)):
+            clock.confirmed = False
+            raise RuntimeError("Unconfirmed Arduino collection output")
+        delay_us = np.asarray([stamp for _, stamp in clock.events]) - times * 1e6
+        if np.any((delay_us < 0) | (delay_us >= self.cfg['Ts'] * 1e6)):
+            clock.confirmed = False
+            raise DeadlineMissed("Arduino collection deadline missed")
     def _design(self):
         if self.clocks:
             dt = np.diff(self.prbs_buffer.snapshot()[0])
@@ -211,7 +229,7 @@ class ExperimentWorker(QObject):
                 'Measured output is constant or invalid. NCbT was not executed. '
                 'Check the Arduino frame and A0 reading.'
             )
-        # y(k) is read before u(k) is applied, on the board and in the simulator: no shift.
+        # The physical collection reads y(k) before applying u(k), just like feedback.
         ua,ya,ta=u,y,t
         ddc=DataDrivenControl(rho=None,beta=self.cfg['beta'],setpoint=self.current_setpoint(),period=self.cfg['Ts'])
         rho=ddc.tune_ncbt_open_loop(ua,ya,self.cfg['num_M'],self.cfg['den_M'],self.cfg['Ts'],ta,self.cfg['l'],self.cfg['beta'])
@@ -227,7 +245,7 @@ class ExperimentWorker(QObject):
         for k in range(cycles):
             if self.stop_event.is_set():break
             # Read y(k), compute u(k) and apply it in the same period: the loop NCbT designs.
-            measured=held if sim else self._exchange()[1]
+            measured=held if sim else self._exchange()[0]
             setpoint=self.current_setpoint()
             error=setpoint-measured
             raw=float(controller.update(error));applied=float(np.clip(raw,self.cfg['u_min'],self.cfg['u_max']))
@@ -267,7 +285,7 @@ class ExperimentWorker(QObject):
     def data(self):
         tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()
         stamps = {phase + "_write_time": [t / 1e6 for _, t in clock.events]
-                  for phase, clock in self.clocks.items() if hasattr(clock, "host_events")}
+                  for phase, clock in self.clocks.items() if phase == "collection" or hasattr(clock, "host_events")}
         return {**stamps,'collection_time':tc,'collection_input':prbs['u'],'collection_output':prbs['y'],'requested_prbs':prbs['requested'],'control_time':tt,'reference':ctl['r'],'measurement':ctl['y'],'control_action':ctl['u'],'raw_control':ctl['raw'],'pwm_level':ctl['pwm'],'valid_frames':[self.valid_frames],'invalid_frames':[self.invalid_frames],'timeouts':[self.timeouts]}
 
 class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Window,Base):

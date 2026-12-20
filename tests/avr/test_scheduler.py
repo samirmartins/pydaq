@@ -424,6 +424,48 @@ def test_compact_feedback_duty_bytes_are_not_serial_commands(firmware):
     assert firmware.pin(9) == 0 and firmware.linkSpeed() == 500000
 
 
+@pytest.mark.parametrize("period_us, late", [(10000, False), (1000, False), (1000, True)])
+def test_ddc_collection_actuates_after_the_firmware_scan(firmware, period_us, late):
+    import numpy as np
+    from pydaq.guis.data_driven_control_window_dialog import ExperimentWorker
+    from pydaq.utils.arduino_protocol import verify_firmware_v2
+    from pydaq.utils.arduino_schedule import DeadlineMissed
+
+    class CollectionPort(ContinuousPort):
+        def read(self, n):
+            if not self.rx:
+                self.write(b"", period_us - 56)
+            return super().read(n)
+
+        def write(self, command, dt=0):
+            delay = period_us if late and command.startswith(b"\xfe") else dt
+            return super().write(command, delay)
+
+    port = CollectionPort(firmware)
+    worker = ExperimentWorker(dict(simulate=False, port="native", baud=500000,
+                                   ai_index=0, pwm_pin=9, adc_min=0., adc_max=5., safe=0.,
+                                   u_min=0., u_max=5., Ts=period_us / 1e6, cycles=10,
+                                   prbs_bits=6, prbs_seed=3, var_tb=1, v_min=.5, v_max=4.5, setpoint=2.))
+    worker.ser = port
+    assert verify_firmware_v2(port)
+    try:
+        if late:
+            with pytest.raises(DeadlineMissed, match="deadline"):
+                worker._collect()
+            assert worker.prbs_buffer.count == 0 and firmware.pin(9) == 0
+        else:
+            worker._collect()
+            times, _ = worker.prbs_buffer.snapshot()
+            clock = worker.clocks["collection"]
+            indices, writes = np.asarray(clock.events).T
+            np.testing.assert_array_equal(indices, np.arange(10))
+            np.testing.assert_allclose(np.diff(times), worker.cfg["Ts"])
+            np.testing.assert_allclose(writes - times * 1e6, 56)
+            assert clock.valid
+    finally:
+        worker._send_only(0.)
+
+
 def test_both_adc_profiles_report_measured_rates_and_limits(firmware, monkeypatch):
     from threading import Event
     import time

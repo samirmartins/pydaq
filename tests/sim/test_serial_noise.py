@@ -90,4 +90,7 @@ def test_noise_does_not_abort_the_data_driven_dialog(board, clock):
     )
     worker._open()
     board._rx_buf.extend(b"\x00")
-    assert worker._exchange(1.0)[1] == pytest.approx(board.plant.volts, abs=0.01)
+    measured, _ = worker._exchange()
+    assert measured == pytest.approx(board.plant.volts, abs=0.01)
+    worker._actuate(1.0)
+    assert board.duty[9] == 51
