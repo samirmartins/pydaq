@@ -346,17 +346,22 @@ def test_ni_pid_tuning_with_software_step_timing(step, nidaq, tmp_path, monkeypa
     write = FakeTask.write
     read = FakeTask.read
     read_modes = []
+    advance_plant = plant.latch
 
     def read_on_demand(task, *args, **kwargs):
         read_modes.append(getattr(task.timing, "samp_timing_type", None))
         clock.now += .001
+        advance_plant({0: nidaq.ao_now["Dev1/ao0"]})
         return read(task, *args, **kwargs)
 
     def write_with_delay(task, value, **kwargs):
-        if value == 5:
-            clock.now += .06 if late and 5 not in nidaq.written else .002
+        if nidaq.written and value == nidaq.written[-1]:
+            clock.now += .06
+        elif value == 5:
+            clock.now += .06 if late else .002
         return write(task, value, **kwargs)
 
+    monkeypatch.setattr(plant, "latch", lambda volts: None)
     monkeypatch.setattr(FakeTask, "read", read_on_demand)
     monkeypatch.setattr(FakeTask, "write", write_with_delay)
     run(obj, "nidaq")
@@ -364,7 +369,10 @@ def test_ni_pid_tuning_with_software_step_timing(step, nidaq, tmp_path, monkeypa
     assert read_modes and all(mode is SampleTimingType.ON_DEMAND for mode in read_modes)
     assert timing["source"] == "host read completion"
     assert timing["rate_hz"] is None
+    assert nidaq.written == [0, 5, 0]
+    assert timing["host_overruns"] == int(late)
     assert timing["step_time_s"] == pytest.approx(1.061 if late else 1.003)
+    assert obj.input_time == [0] * 20 + [timing["step_time_s"]] * 81
     if late:
         assert not obj.pid_parameters
         assert "deadline" in obj.pid_tuning_notice

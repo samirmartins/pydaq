@@ -552,6 +552,10 @@ class StepResponse(Base):
             u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
             step_idx = int(np.count_nonzero(~after_step))
 
+            def _write_ao(val):
+                value = float(val)
+                task_ao.write(value if n_ao == 1 else [value] * n_ao)
+
             st_worker = time.perf_counter()
             if ao_hw:
                 ao_payload = u_wave if n_ao == 1 else np.tile(u_wave, (n_ao, 1))
@@ -577,9 +581,6 @@ class StepResponse(Base):
                     self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
             elif ai_hw:
                 # USB-6008 / USB-6009 path: hardware-timed AI + transition-only AO writes
-                def _write_ao(val):
-                    task_ao.write(float(val) if n_ao == 1 else [float(val)] * n_ao)
-
                 clock.paired = False
                 clock.output_source = "host write completion relative to AI start request"
                 _write_ao(u_wave[0] if self.cycles > 0 else self.step_min)
@@ -614,21 +615,22 @@ class StepResponse(Base):
                     self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
             else:
                 clock.output_source = "host write completion"
-                task_ao.write(float(self.step_min) if n_ao == 1 else [float(self.step_min)] * n_ao)
+                _write_ao(self.step_min)
                 st_worker = time.perf_counter()
+                sent_val, sent_time = float(self.step_min), 0.
                 for k in range(self.cycles):
                     if stop_event.is_set() or not self.acquisition_running:
                         break
 
                     temp = task_ai.read()
                     time_now = time.perf_counter() - st_worker
-                    sent_val = float(u_wave[k])
-                    if n_ao == 1:
-                        task_ao.write(sent_val)
-                    else:
-                        task_ao.write([sent_val] * n_ao)
+                    # The DAC holds its level between writes.
+                    if u_wave[k] != sent_val:
+                        _write_ao(u_wave[k])
+                        sent_val = float(u_wave[k])
+                        sent_time = time.perf_counter() - st_worker
 
-                    self.input_time.append(time.perf_counter() - st_worker)
+                    self.input_time.append(sent_time)
                     if n_ai == 1:
                         temp = [temp]
 
@@ -644,7 +646,12 @@ class StepResponse(Base):
                         warnings.warn("[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.")
                     else:
                         precise_sleep_until(target, stop_event=stop_event)
-                clock.check_host_pairing(buffer.snapshot()[0], self.input_time)
+                clock.paired = num_cycles_performed > 0
+                if step_idx < num_cycles_performed and self.step_min != self.step_max:
+                    reads = buffer.snapshot()[0]
+                    edge = self.input_time[step_idx]
+                    clock.paired = bool(reads[step_idx] <= edge and
+                                        (step_idx + 1 == len(reads) or edge < reads[step_idx + 1]))
         except Exception as err:
             clock.error = str(err)
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
