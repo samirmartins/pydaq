@@ -2,26 +2,29 @@ import warnings
 from random import randint
 
 
+PRBS_TAPS = {
+    3: {"bit_1": 2, "bit_2": 1},  # size = 7
+    4: {"bit_1": 3, "bit_2": 2},  # size = 15
+    5: {"bit_1": 4, "bit_2": 2},  # size = 31
+    6: {"bit_1": 5, "bit_2": 4},  # size = 63
+    7: {"bit_1": 6, "bit_2": 5},  # size = 127
+    9: {"bit_1": 8, "bit_2": 4},  # size = 511
+    10: {"bit_1": 9, "bit_2": 6},  # size = 1_023
+    11: {"bit_1": 10, "bit_2": 8},  # size = 2_047
+    15: {"bit_1": 14, "bit_2": 13},  # size = 32_767
+    17: {"bit_1": 16, "bit_2": 13},  # size = 131_071
+    18: {"bit_1": 17, "bit_2": 10},  # size = 262_143
+    20: {"bit_1": 19, "bit_2": 16},  # size = 1_048_575
+    21: {"bit_1": 20, "bit_2": 18},  # size = 2_097_151
+    22: {"bit_1": 21, "bit_2": 20},  # size = 4_194_303
+    23: {"bit_1": 22, "bit_2": 17},  # size = 8_388_607
+}
+
+
 class Signal:
 
     def __init__(self, prbs_bits: int, prbs_seed: int, prbs_var_tb: int = 1):
-        self.prbs_types = {
-            3: {"bit_1": 2, "bit_2": 1},  # size = 7
-            4: {"bit_1": 3, "bit_2": 2},  # size = 15
-            5: {"bit_1": 4, "bit_2": 2},  # size = 31
-            6: {"bit_1": 5, "bit_2": 4},  # size = 63
-            7: {"bit_1": 6, "bit_2": 5},  # size = 127
-            9: {"bit_1": 8, "bit_2": 4},  # size = 511
-            10: {"bit_1": 9, "bit_2": 6},  # size = 1_023
-            11: {"bit_1": 10, "bit_2": 8},  # size = 2_047
-            15: {"bit_1": 14, "bit_2": 13},  # size = 32_767
-            17: {"bit_1": 16, "bit_2": 13},  # size = 131_071
-            18: {"bit_1": 17, "bit_2": 10},  # size = 262_143
-            20: {"bit_1": 19, "bit_2": 16},  # size = 1_048_575
-            21: {"bit_1": 20, "bit_2": 18},  # size = 2_097_151
-            22: {"bit_1": 21, "bit_2": 20},  # size = 4_194_303
-            23: {"bit_1": 22, "bit_2": 17},  # size = 8_388_607
-        }
+        self.prbs_types = {bits: taps.copy() for bits, taps in PRBS_TAPS.items()}
         self.prbs_bits = prbs_bits
         self.prbs_seed = prbs_seed
         self.prbs_var_tb = prbs_var_tb
