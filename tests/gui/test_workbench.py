@@ -1572,6 +1572,10 @@ def test_signal_preview_draws_the_file_and_explains_problems(desk, tmp_path, boa
     assert "4 samples × 1 column" in desk.summary.text()
     assert not preview.pixmap().isNull()
     assert "4 samples" in preview.accessibleName()
+    image = preview.pixmap().toImage()
+    ratio = image.devicePixelRatio()
+    for x, y in ((40, 72), (87, 54), (120, 36), (200, 72), (270, 36)):
+        assert image.pixelColor(round(x * ratio), round(y * ratio)).name() == "#005452"
 
 
 def test_compact_layout_keeps_hardware_setup_in_the_header(desk, qtbot):

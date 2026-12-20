@@ -184,7 +184,7 @@ def _load_signal_file(path, mtime, size):
 
 
 def update_signal_preview(label, samples, problem):
-    """Draw the current signal or report the file error from the workbench."""
+    """Preview the file samples held until the next update, or show the file error."""
     if problem:
         label.setText(problem)
         label.setAccessibleName(problem)
@@ -198,12 +198,17 @@ def update_signal_preview(label, samples, problem):
     painter.setPen(G.QColor("#16325F"))
     painter.drawText(12, 20, title)
     index = np.linspace(0, len(columns) - 1, min(len(columns), 292)).round().astype(int)
-    x = np.linspace(14, 306, len(index)) if len(index) > 1 else np.array([14.0, 306.0])
+    x = 14 + 292 * index / len(columns)
     for column, color in zip(columns.T, ("#005452", "#16325F", "#8A5A00", "#7A2E5C")):
-        values = column[index] if len(index) > 1 else np.repeat(column[0], 2)
+        values = column[index]
         y = 54 - 18 * (2 * (values - low) / (high - low) - 1) if high > low else np.full(len(values), 54.0)
+        trace = G.QPainterPath(C.QPointF(x[0], y[0]))
+        for boundary, previous, current in zip(x[1:], y, y[1:]):
+            trace.lineTo(boundary, previous)
+            trace.lineTo(boundary, current)
+        trace.lineTo(306, y[-1])
         painter.setPen(G.QPen(G.QColor(color), 2))
-        painter.drawPolyline([C.QPointF(a, b) for a, b in zip(x, y)])
+        painter.drawPath(trace)
     painter.end()
     label.setPixmap(image)
 
