@@ -785,29 +785,19 @@ class StepResponse(Base):
             print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
             return 0, 0, 0, np.zeros_like(system_value, dtype=float)
 
-        before = time < step_time
-        if not np.any(before) or np.all(before):
-            self._report_tuning_issue("PID tuning skipped: record samples before and after the step.")
+        after = time >= step_time
+        if not np.any(after):
+            self._report_tuning_issue("PID tuning skipped: no samples were recorded after the step.")
             return 0, 0, 0, np.full_like(system_value, system_value[0])
 
-        baseline = np.median(system_value[before])
+        baseline = np.min(system_value[after])
         system_value_normalized = system_value - baseline
-        post_step = system_value_normalized[~before]
-        delta_y = np.median(post_step[-max(1, len(post_step) // 10):])
+        delta_y = system_value[-1] - system_value[0]
         delta_input = max_val - min_val
         if delta_y <= 0 or delta_input <= 0:
             self._report_tuning_issue("PID tuning skipped: no positive step response was measured.")
             return 0, 0, 0, np.full_like(system_value, baseline)
         k = delta_y / delta_input
-
-        # A jump between samples is not enough to estimate the reaction-curve tangent.
-        reaching_plateau = np.flatnonzero(post_step >= .9 * delta_y)
-        rising = post_step[:reaching_plateau[0]] if reaching_plateau.size else post_step
-        if np.count_nonzero(rising >= .1 * delta_y) < 2:
-            self._report_tuning_issue(
-                "PID tuning skipped: too few samples through the step transient; reduce the sample period."
-            )
-            return 0, 0, 0, np.full_like(system_value, baseline)
 
         if n >= 5:
             # odd window, no longer than the data
@@ -817,7 +807,7 @@ class StepResponse(Base):
             )
         else:
             derivative = np.gradient(system_value_normalized, time)
-            max_derivative_idx = np.count_nonzero(before) + np.argmax(derivative[~before])
+            max_derivative_idx = np.count_nonzero(~after) + np.argmax(derivative[after])
 
         time_inflection = time[max_derivative_idx]
         sys_inflection = system_value_normalized[max_derivative_idx]
@@ -869,7 +859,13 @@ class StepResponse(Base):
             return 0, 0, 0, tangent_line_real
         
         ratio = L_adjusted / T
-        if not 0.1 <= ratio <= 1:
+        progress = (system_value[after] - system_value[0]) / delta_y
+        first_near_final = np.flatnonzero(progress >= .9)[0]
+        if np.count_nonzero(progress[:first_near_final] >= .1) < 2:
+            self._report_tuning_issue(
+                "Ziegler–Nichols estimate: too few samples through the step transient; reduce the sample period."
+            )
+        elif not 0.1 <= ratio <= 1:
             self._report_tuning_issue(
                 f"Ziegler–Nichols {channel_name}: L/T = {ratio:.3g} is outside the recommended range [0.1, 1]."
             )
