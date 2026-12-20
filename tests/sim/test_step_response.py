@@ -299,15 +299,45 @@ def test_step_uses_actual_shared_scan_clock(step, monkeypatch, tmp_path, nidaq):
     assert nidaq.tasks[0].timing.source == "/Dev1/ai/SampleClock"
 
 
-def test_step_rejects_uncertain_pairing(step, nidaq, tmp_path, monkeypatch):
+@pytest.mark.parametrize("late", [False, True], ids=["valid-step", "missed-deadline"])
+def test_ni_pid_tuning_with_software_step_timing(step, nidaq, tmp_path, monkeypatch, clock, late):
     import json
+    from fakes import FakeTask
+    from nidaqmx.constants import SampleTimingType
 
     nidaq.ao_hw_timed = False
-    obj = step("nidaq")
-    obj.calculate_pid = True
-    monkeypatch.setattr(obj, "get_parameters", lambda *args: pytest.fail("uncertain pairing"))
+    plant = Plant(A=0.9, B=0.08, inputs=(0,), delay=6)
+    obj = step("nidaq", plant=plant, ts=.05, plot_mode="no")
+    obj.calculate_pid, obj.sintony_type = True, "PID"
+    write = FakeTask.write
+    read = FakeTask.read
+    read_modes = []
+
+    def read_on_demand(task, *args, **kwargs):
+        read_modes.append(getattr(task.timing, "samp_timing_type", None))
+        clock.now += .001
+        return read(task, *args, **kwargs)
+
+    def write_with_delay(task, value, **kwargs):
+        if value == 5:
+            clock.now += .06 if late and 5 not in nidaq.written else .002
+        return write(task, value, **kwargs)
+
+    monkeypatch.setattr(FakeTask, "read", read_on_demand)
+    monkeypatch.setattr(FakeTask, "write", write_with_delay)
     run(obj, "nidaq")
-    assert not json.loads((tmp_path / "timing.json").read_text())["valid"]
+    timing = json.loads((tmp_path / "timing.json").read_text())
+    assert read_modes and all(mode is SampleTimingType.ON_DEMAND for mode in read_modes)
+    assert timing["source"] == "host read completion"
+    assert timing["rate_hz"] is None
+    assert timing["step_time_s"] == pytest.approx(1.061 if late else 1.003)
+    if late:
+        assert not obj.pid_parameters
+        assert "deadline" in obj.pid_tuning_notice
+    else:
+        assert timing["valid"] and timing["regular"]
+        assert all(gain > 0 for gain in obj.pid_parameters["ai0"])
+        assert obj.time_var["ai0"][20] < timing["step_time_s"] < obj.time_var["ai0"][21]
 
 
 def test_final_notice_explains_skipped_tuning_on_incomplete_record(step, arduino):

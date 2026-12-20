@@ -17,7 +17,7 @@ from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_M
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
-from pydaq.utils.timing import sample_count, compute_chunk_size
+from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
 
 
 # Controller types by name; the position is the numeric code sent by the GUI
@@ -534,6 +534,14 @@ class StepResponse(Base):
             ao_hw = ai_hw and configure_ao_finite(
                 task_ao, fs, self.cycles, source=f"/{self.device}/ai/SampleClock"
             )
+            if ai_hw and not ao_hw and self.calculate_pid:
+                from nidaqmx.constants import SampleTimingType
+
+                task_ai.timing.samp_timing_type = SampleTimingType.ON_DEMAND
+                ai_hw = False
+                fs = 1.0 / self.ts
+                clock.rate_hz = clock.channel_interval_s = None
+                clock.source = "host read completion"
             after_step = np.arange(self.cycles, dtype=np.float64) / fs >= float(self.step_time)
             u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
             step_idx = int(np.count_nonzero(~after_step))
@@ -600,35 +608,37 @@ class StepResponse(Base):
                     self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
             else:
                 clock.output_source = "host write completion"
+                task_ao.write(float(self.step_min) if n_ao == 1 else [float(self.step_min)] * n_ao)
+                st_worker = time.perf_counter()
                 for k in range(self.cycles):
                     if stop_event.is_set() or not self.acquisition_running:
                         break
 
+                    temp = task_ai.read()
+                    time_now = time.perf_counter() - st_worker
                     sent_val = float(u_wave[k])
                     if n_ao == 1:
                         task_ao.write(sent_val)
                     else:
                         task_ao.write([sent_val] * n_ao)
 
-                    sent_time = time.perf_counter() - st_worker
-                    temp = task_ai.read()
-                    self.input_time.append(sent_time)
+                    self.input_time.append(time.perf_counter() - st_worker)
                     if n_ai == 1:
                         temp = [temp]
 
-                    time_now = time.perf_counter() - st_worker
                     num_cycles_performed += 1
                     sample = {"__input__": sent_val}
                     for i, ch in enumerate(self.channels):
                         sample[ch] = temp[i]
                     buffer.append_sample(time_now, sample)
 
-                    wait_time = (st_worker + (k + 1) * self.ts) - time.perf_counter()
-                    if wait_time > 0:
-                        stop_event.sleep(wait_time)
-                    else:
+                    target = st_worker + (k + 1) * self.ts
+                    if time.perf_counter() > target:
                         clock.host_overruns += 1
                         warnings.warn("[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.")
+                    else:
+                        precise_sleep_until(target, stop_event=stop_event)
+                clock.check_host_pairing(buffer.snapshot()[0], self.input_time)
         except Exception as err:
             clock.error = str(err)
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
@@ -707,13 +717,13 @@ class StepResponse(Base):
             self.pid_parameters = {}
 
             times = self.time_var[self.channels[0]]
-            record = self.ni_timing.summary(times, self.cycles)
-            reliable = record["valid"] and record["regular"]
-            reliable = reliable and not self.ni_timing.host_overruns and transition is not None
-            if not reliable:
-                self._report_tuning_issue("PID tuning skipped: step timing is incomplete or unsynchronized.")
+            issue = self.ni_timing.analysis_issue(times, self.cycles)
+            if not issue and transition is None:
+                issue = "the step transition was not recorded"
+            if issue:
+                self._report_tuning_issue(f"PID tuning skipped: {issue}.")
 
-            for ch in self.channels if reliable else []:
+            for ch in self.channels if not issue else []:
 
                 if len(self.time_var[ch]) < 3:
                     self._report_tuning_issue("PID tuning skipped: fewer than three aligned measurements.")

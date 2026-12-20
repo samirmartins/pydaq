@@ -90,6 +90,26 @@ class NITiming:
         return bool(np.all(intervals > 0) and
                     np.all(np.abs(intervals - period) <= max(16e-6, .1 * period)))
 
+    def check_host_pairing(self, reads, writes):
+        """Each host-timed command follows its own reading and precedes the next."""
+        reads, writes = np.asarray(reads), np.asarray(writes)
+        self.paired = bool(reads.size and reads.shape == writes.shape
+                           and np.all(reads <= writes)
+                           and np.all(writes[:-1] < reads[1:]))
+
+    def analysis_issue(self, times, expected):
+        if self.error:
+            return self.error
+        if self.host_overruns:
+            return "host missed a sampling deadline; increase the sample period"
+        if self.dropped or len(times) != expected:
+            return "the sample record is incomplete"
+        if not self.paired:
+            return "input and output timing is unsynchronized"
+        if not self.regular(times):
+            return "sampling intervals are irregular; check the sample period"
+        return None
+
     def summary(self, times, expected=None):
         delta = np.diff(times)
         complete = self.error is None and (expected is None or len(times) == expected)
