@@ -266,14 +266,19 @@ def test_unexpected_worker_error_is_reported(arduino, clock):
         assert data.get_data_arduino() is False
 
 
-@pytest.mark.parametrize("kind", ["step", "model"])
-def test_unsynchronized_start_is_reported(nidaq, clock, monkeypatch, kind):
-    """Without the shared trigger the input and the output are shifted in time."""
+@pytest.mark.parametrize("kind, message", [
+    ("step", "NI-DAQ communication failed.*trigger not supported"),
+    ("model", "not synchronized.*trigger not supported"),
+])
+def test_failed_trigger_is_reported(nidaq, clock, monkeypatch, kind, message):
+    """Report an unexpected I/O error during trigger setup."""
 
     def fail(*args, **kwargs):
         raise OSError("trigger not supported")
 
     nidaq.plant = Plant(0.9, 0.5, inputs=(0,))
     monkeypatch.setattr(fakes._FakeStartTrigger, "cfg_dig_edge_start_trig", fail)
-    with pytest.warns(UserWarning, match="not synchronized.*trigger not supported"):
+    with pytest.warns(UserWarning, match=message):
         output_experiment(kind)()
+    if kind == "step":
+        assert nidaq.written == [[0, 0]]  # Only the safety write during cleanup.
