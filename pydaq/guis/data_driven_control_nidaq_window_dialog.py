@@ -51,7 +51,7 @@ class Worker(QObject):
   clock.output_source="host write completion"
   self.clocks[phase]=(clock,expected)
   self.phase_clock=clock
-  io.begin(clock, excitation=True)
+  io.begin(clock, shared_clock=False)
 
  def sim(self):
   # Plant coefficients are discrete-time q^-1 vectors, matching the GUI.
@@ -97,7 +97,9 @@ class Worker(QObject):
     if self.stop.is_set():raise ExperimentStopped
     u=float(np.clip(requested,c['umin'],c['umax']));
     if c['simulate']:y=self.simstep(u,simstate)
-    else:io.write(u);y=float(io.read()[0])
+    else:
+     y=float(io.read()[0])
+     io.write(u)
     t=k*c['Ts'] if io is None else io.read_time
     self.collection_writes.append(t if io is None else io.write_time)
     self.prbs_buffer.append_sample(t,{'requested':requested,'u':u,'y':y})

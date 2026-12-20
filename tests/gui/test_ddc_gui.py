@@ -915,19 +915,53 @@ def test_negotiation_is_outside_collection_schedule(dialog, arduino, clock, monk
     assert starts[1] - starts[0] == pytest.approx(worker.cfg["Ts"])
 
 
-def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_path, clock):
+@pytest.mark.parametrize("periodic_input", [False, True], ids=["host-paced", "clocked-input"])
+def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_path, clock, monkeypatch, nidaq,
+                                                         periodic_input):
     import json
+    from fakes import FakeDevice, FakeTask
+    from nidaqmx.constants import AcquisitionType
 
     window = ni_dialog(False)
+    # Advance a first-order plant between readings, using the voltage already held at the input.
+    def read(task):
+        task._read_pos += 1
+        clock.now += .0001
+        plant = nidaq.plant
+        return float(plant.read()[0])
+
+    def start(task):
+        task._read_pos = 0
+        task.started = True
+
+    def write(task, value, **kwargs):
+        clock.now += .0001
+        nidaq.written.append(value)
+        nidaq.plant.held[:] = value
+        nidaq.plant.x = .8 * nidaq.plant.x + .2 * nidaq.plant.held
+
+    monkeypatch.setattr(FakeTask, "read", read)
+    monkeypatch.setattr(FakeTask, "write", write)
+    if periodic_input:
+        monkeypatch.setattr(FakeDevice, "ai_samp_modes", [AcquisitionType.CONTINUOUS], raising=False)
+        monkeypatch.setattr(FakeTask, "avail_samp_per_chan", 0, raising=False)
+        monkeypatch.setattr(FakeTask, "start", start)
+    window.spin_vmin.setValue(.5)
     result = finish_nidaq(window, qtbot)
+    assert result["state"] == "FINISHED", result["error"]
     window.save_data(tmp_path)
     data = result["data"]
     assert_cycle_exports(tmp_path, result, window.edit_beta.toPlainText())
     np.testing.assert_array_equal(np.loadtxt(tmp_path / "prbs.dat", usecols=1), data["collection_input"])
     # u(k) is written right after the reading y(k) it was computed from
     np.testing.assert_allclose(data["control_action"], data["requested_control"])
-    assert np.all(np.array(data["control_write_time"]) >= data["control_time"])
-    assert np.all(np.array(data["collection_write_time"]) <= data["collection_time"])
+    np.testing.assert_allclose(data["collection_output"], lfilter([0, .2], [1, -.8], data["collection_input"]))
+    for phase in ("collection", "control"):
+        assert np.all(np.array(data[phase + "_write_time"]) > data[phase + "_time"])
+        timing = result["timing"][phase]
+        assert timing["strategy"] == ("B" if periodic_input else "C")
+        assert len(timing["host_events"]) == len(data[phase + "_time"])
+        assert all(len(event) == 5 and event[1] < event[4] for event in timing["host_events"])
     meta = json.loads((tmp_path / "timing.json").read_text())
     assert meta["control"]["samples"] == len(data["control_time"])
 

@@ -128,13 +128,12 @@ class SingleSampleIO:
             task_ao.start()
         self.begin(clock)
 
-    def begin(self, clock, excitation=False):
+    def begin(self, clock, *, shared_clock=True):
         from nidaqmx.system import Device
         if self.started:
             self.ai.stop()
         self.started = False
         self.clock = clock
-        self.excitation = excitation
         self.deadline = None
         self.offset = 0.
         self.hardware = False
@@ -157,7 +156,7 @@ class SingleSampleIO:
                     clock.capabilities[key] = None
             modes = clock.capabilities["ai_samp_modes"] or []
             point = "HW_TIMED_SINGLE_POINT"
-            if (self.ao is not None and not excitation and point in modes
+            if (self.ao is not None and shared_clock and point in modes
                     and point in (clock.capabilities["ao_samp_modes"] or [])):
                 self._probe_shared_clock()
             if not self.hardware and "CONTINUOUS" in modes:
@@ -302,8 +301,6 @@ class SingleSampleIO:
             self.started = True
             self.clock.position = 0
             self.offset = time.perf_counter() - self.origin if self.clock.host_events else 0.
-            if self.excitation:
-                self.offset += self.period
         start = time.perf_counter()
         if self.hardware:
             self._reader.read_one_sample(self._inputs, timeout=self.period + .25)
@@ -319,10 +316,7 @@ class SingleSampleIO:
             self.deadline = self.received + self.period
             self._fresh()
         if self.clock:
-            event = [start, self.received, time.perf_counter()]
-            if self.excitation:
-                event.extend(self.last_write)
-            self.clock.host_events.append(event)
+            self.clock.host_events.append([start, self.received, time.perf_counter()])
         return self._inputs
 
     def write(self, values) -> None:
@@ -344,6 +338,4 @@ class SingleSampleIO:
             self._fresh()
             self.write_time = self.read_time + (end - self.received)
         if self.clock:
-            self.last_write = [start, end]
-            if not self.excitation:
-                self.clock.host_events[-1].extend(self.last_write)
+            self.clock.host_events[-1].extend([start, end])
