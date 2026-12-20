@@ -339,6 +339,7 @@ def ddc_fields(layout, pairs):
     grid.setHorizontalSpacing(16)
     grid.setVerticalSpacing(6)
     grid.setFieldGrowthPolicy(W.QFormLayout.ExpandingFieldsGrow)
+    grid.setRowWrapPolicy(W.QFormLayout.WrapLongRows)
     for label, field in pairs:
         grid.addRow(label, field)
     layout.addLayout(grid)
@@ -404,6 +405,7 @@ def ddc_form(form, ni):
     for column in range(3):
         label, spin = (basis_row.takeAt(0).widget() for _ in range(2))
         label.setBuddy(spin)
+        label.setWordWrap(True)
         basis_dimensions.addWidget(label, 0, column)
         basis_dimensions.addWidget(spin, 1, column, C.Qt.AlignLeft)
     basis_dimensions.setColumnStretch(3, 1)

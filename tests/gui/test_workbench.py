@@ -1284,7 +1284,7 @@ def test_ddc_session_opens_with_the_parameters_shown_in_the_workbench(desk, boar
 
 @pytest.mark.parametrize("board", [0, 1], ids=["arduino", "ni-daq"])
 def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtbot, board):
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QRect, Qt
 
     desk.window.resize(1366, 768)
     desk.family.setCurrentIndex(board)
@@ -1305,9 +1305,10 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
     def assert_primary_fields_fit():
         viewport = page.viewport()
         for field in (form.yes_simulate_radio, form.doubleSpinBox_period, form.doubleSpinBox_setpoint,
-                      form.yes_save_radio, form.path_line_edit):
-            corner = field.mapTo(viewport, field.rect().bottomRight())
-            assert viewport.rect().contains(corner), field.objectName()
+                      form.yes_save_radio, form.path_line_edit, form.path_folder_browse):
+            bounds = QRect(field.mapTo(viewport, field.rect().topLeft()), field.size())
+            assert viewport.rect().contains(bounds), field.objectName()
+        assert page.horizontalScrollBar().maximum() == 0
 
     qtbot.waitUntil(assert_primary_fields_fit)
     assert desk.actions.currentWidget().text() == "Open simulation"
