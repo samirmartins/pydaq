@@ -1,6 +1,12 @@
 PYDAQ Changelog
 ===============
 
+v0.0.8.1
+--------
+
+- Fixed Arduino firmware detection and clock calibration on Windows.
+- Fixed NI-DAQ device detection in desktop builds.
+
 v0.0.8
 ------
 
