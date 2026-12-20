@@ -22,7 +22,9 @@
 
 </div>
 
-# PYDAQ - Data Acquisition and Experimental Analysis with Python ([www.pydaq.org](https://www.pydaq.org))
+<p align="center">
+  <a href="https://www.pydaq.org">www.pydaq.org</a>
+</p>
 
 PYDAQ is a Python package for data acquisition, signal generation, system identification, digital filtering, and real-time control using Arduino and NI-DAQ devices.
 
