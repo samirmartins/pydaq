@@ -265,7 +265,7 @@ def test_documentation_palette(browser, server, scheme, route):
     select_scheme(page, scheme)
     expect(page.locator('article h1')).to_have_css('color', COLORS[scheme]['ink'])
     expect(page.locator('body')).to_have_attribute('data-md-color-accent', 'teal')
-    link = page.locator('article p a[href]').first
+    link = page.locator('article :is(p, td) > a[href]').first
     expect(link).to_have_css('color', COLORS[scheme]['accent'])
     expect(link).to_have_css('text-decoration-line', 'underline')
     link.hover()
