@@ -73,13 +73,13 @@ s = StepResponse(device=device_name,
 s.step_response_nidaq()
 ```
 
-If you choose to plot, the applied step and the measured response appear on screen, as shown below:
+The plot shows the applied step and the measured response. This example uses an RC circuit measured with an Arduino.
 
-![Step Response nidaq](img/step_response_nidaq.png)
+![A 0 to 5 V step and the measured RC circuit response](img/step_response_nidaq.png)
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/step_response_nidaq.png" aria-label="Step Response with NI-DAQ — illustrative walkthrough"><source src="/img/stepresponse_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step Response with NI-DAQ — illustrative walkthrough. <a href="/img/stepresponse_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/step_response_nidaq_gui.png" aria-label="Step Response with NI-DAQ — illustrative walkthrough"><source src="/img/stepresponse_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Step Response with NI-DAQ — illustrative walkthrough. <a href="/img/stepresponse_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 
