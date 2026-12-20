@@ -1,0 +1,121 @@
+"""Shared assisted PRBS configuration for hardware and simulation."""
+
+from dataclasses import dataclass
+
+from PySide6 import QtWidgets as W
+
+from ..utils.prbs_design import PRBSDesign, design_prbs
+from ..utils.prbs_step import StepEstimate, estimate_step, read_step_recording
+from .presentation import editor_layout, style_dialog
+
+
+@dataclass(frozen=True)
+class PRBSSelection:
+    plan: PRBSDesign
+    tau: float
+    settling_time: float
+    source: str
+    estimate: StepEstimate | None = None
+
+
+class _PRBSDesignDialog(W.QDialog):
+    def __init__(self, sample_period, max_duration, *, periods, reserve=0,
+                 min_period_samples=1, previous=None, parent=None):
+        super().__init__(parent)
+        self.sample_period = sample_period
+        self.max_duration = max_duration
+        self.periods = periods
+        self.reserve = reserve
+        self.min_period_samples = min_period_samples
+        self.selection = None
+        self.estimate = previous.estimate if previous else None
+        self.source = previous.source if previous else "Entered dynamics"
+        self.setWindowTitle("Auto-design PRBS")
+        form = W.QFormLayout(self)
+        self.tau = self.time_field(previous.tau if previous else 0)
+        self.settling = self.time_field(previous.settling_time if previous else 0)
+        form.addRow("Sample period", W.QLabel(f"{sample_period:g} s"))
+        form.addRow("Time available", W.QLabel(f"{max_duration:g} s"))
+        form.addRow("Fastest time constant", self.tau)
+        form.addRow("Settling time", self.settling)
+        import_button = W.QPushButton("Load step recording…")
+        import_button.clicked.connect(self.load_recording)
+        form.addRow(import_button)
+        self.fit_slot = W.QVBoxLayout()
+        form.addRow(self.fit_slot)
+        self.apply = W.QPushButton("Apply design")
+        self.apply.clicked.connect(self.accept)
+        style_dialog(self)
+        editor_layout(self, "Auto-design PRBS", [self.apply], "", 820, 420)
+        for field in (self.tau, self.settling):
+            field.valueChanged.connect(self.change_dynamics)
+        self.refresh()
+
+    @staticmethod
+    def time_field(value):
+        field = W.QDoubleSpinBox(decimals=6, suffix=" s")
+        field.setRange(0, 1e9)
+        field.setValue(value)
+        return field
+
+    def change_dynamics(self):
+        self.estimate = None
+        self.source = "Entered dynamics"
+        self.refresh()
+
+    def refresh(self):
+        tau, settling = self.tau.value(), self.settling.value()
+        self.selection = None
+        if not tau or not settling:
+            text = "Load a Step Response recording or enter the estimated time constant and settling time."
+        else:
+            try:
+                plan = design_prbs(tau, settling, self.sample_period,
+                                   self.max_duration - self.reserve * self.sample_period,
+                                   periods=self.periods, min_period_samples=self.min_period_samples,
+                                   max_samples=1_000_000 - self.reserve)
+            except ValueError as error:
+                text = str(error)
+            else:
+                self.selection = PRBSSelection(plan, tau, settling, self.source, self.estimate)
+                time = (plan.samples + self.reserve) * self.sample_period
+                text = (f"{self.source}\n\nBit range: {tau / 10:g}–{tau / 3:g} s\n"
+                        f"Selected bit: {plan.bit_duration:g} s ({plan.samples_per_bit} samples)\n"
+                        f"Register order: {plan.bits}\n"
+                        f"Periods: {plan.periods} × {plan.period_samples} samples\n"
+                        f"Collection: {plan.samples + self.reserve} samples ({time:g} s)")
+                if self.estimate:
+                    text += f"\nStep delay: {self.estimate.delay:g} s"
+        self.context.setText(text)
+        self.apply.setEnabled(self.selection is not None)
+
+    def load_recording(self):
+        directory = W.QFileDialog.getExistingDirectory(self, "Select Step Response recording")
+        if directory:
+            try:
+                self.use_recording(*read_step_recording(directory), source="Saved Step Response")
+            except (OSError, ValueError) as error:
+                W.QMessageBox.warning(self, "Step recording", str(error))
+
+    def use_recording(self, time, command, response, *, source, transition_time=None):
+        estimate = estimate_step(time, command, response, transition_time=transition_time)
+        self.tau.setValue(estimate.tau)
+        self.settling.setValue(estimate.settling_time)
+        self.estimate = estimate
+        self.source = source
+        self.refresh()
+
+        from .realtime_plot import RealtimePlotWidget
+
+        if self.fit_slot.count():
+            self.fit_slot.takeAt(0).widget().deleteLater()
+        plot = RealtimePlotWidget(parent=self)
+        plot.add_panel("step_fit", ylabel="Process output", xlabel="Time (s)")
+        plot.add_curve("step_fit", "measured", label="Measured")
+        plot.add_curve("step_fit", "fit", label="Step model")
+        stride = max(1, len(time) // 1500)
+        shown = time[::stride]
+        plot.curve("measured").setData(shown, response[::stride])
+        plot.curve("fit").setData(shown, estimate.predict(shown))
+        plot.setMinimumHeight(160)
+        self.fit_slot.addWidget(plot)

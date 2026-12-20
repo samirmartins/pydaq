@@ -601,6 +601,13 @@ def control_form(form, key, ni):
 def identification_split_problem(f):
     """Mirror GetModel's training/validation split, so a session too short to identify is not started."""
     from ..utils.timing import sample_count
+
+    if getattr(f, "prbs_selection", None):
+        from .gui_helpers import _identification_prbs_context
+
+        if f.prbs_context != _identification_prbs_context(f):
+            return "Experiment settings changed. Recalculate the PRBS design."
+        return None
     count = sample_count(f.sesh_dur_in.value(), f.Ts_in.value())
     first = int(np.searchsorted(np.arange(count) * f.Ts_in.value(), f.save_time_in.value()))
     split = math.floor(count - count * f.perc_value / 100)
@@ -1304,7 +1311,12 @@ class Workbench(C.QObject):
             if hasattr(f, "prbs_low"):
                 lines.append(f"Levels   {f.prbs_low:g} → {f.prbs_high:g} V")
             lines.append("Estimator   " + f.estimator)
-            lines.append(f"Validation   {f.perc_value:g}%")
+            design = getattr(f, "prbs_selection", None)
+            if design:
+                lines.append(f"Auto PRBS   {design.plan.bit_duration:g} s/bit")
+                lines.append(f"Validation   1 complete period ({design.plan.period_samples} samples)")
+            else:
+                lines.append(f"Validation   {f.perc_value:g}%")
             if f.yes_save_radio.isChecked():
                 lines.append(f"Save from   {f.save_time_in.value():g} s")
         if not simulation:

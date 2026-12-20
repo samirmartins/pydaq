@@ -524,7 +524,7 @@ def add_prbs_levels(config, low, high):
     config.high_in.valueChanged.connect(lambda v: config.low_in.setMaximum(v - 0.001))
 
 
-def add_prbs_preview(config, period, duration):
+def add_prbs_preview(config, period, duration, reserve=0):
     """Plot the excitation the session will apply and how many sequence periods it holds."""
     import warnings
     from PySide6.QtWidgets import QVBoxLayout
@@ -542,18 +542,28 @@ def add_prbs_preview(config, period, duration):
     config.preview.setFixedSize(350, 260)
     panel.addWidget(config.preview)
     config.layout().addLayout(panel, 1, 1)
-    count = sample_count(duration, period)
+    manual_count = sample_count(duration, period) if period > 0 else 0
 
     def draw():
+        count = manual_count
+        selection = getattr(config, 'prbs_selection', None)
+        if selection:
+            count = selection.plan.samples + reserve
         low, high = (config.low_in.value(), config.high_in.value()) if hasattr(config, "low_in") else (0, 5)
         seed = config.ui.prbs_seed_in.text().strip()
+        try:
+            seed_value = int(seed) if seed else None
+        except ValueError:
+            config.context.setText('Enter an integer PRBS seed.')
+            return
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # The dialog only offers available lengths
-            signal = Signal(config.ui.prbs_bits_in.value(), int(seed) if seed else None, config.ui.prbs_tb_var_in.value())
+            signal = Signal(config.ui.prbs_bits_in.value(), seed_value, config.ui.prbs_tb_var_in.value())
         config.preview.curve("prbs").setData(np.arange(count) * period, signal.prbs_final(count, high, low),
                                              stepMode="right")
         length = len(signal.sinal_prbs)
-        config.context.setText(f"PRBS\n\nSequence of {length} samples ({length * period:g} s).\n\n"
+        note = f"Auto-designed · {selection.source}\n\n" if selection else ""
+        config.context.setText(note + f"PRBS\n\nSequence of {length} samples ({length * period:g} s).\n\n"
                                f"The session holds {count / length:.2g} periods of it.")
 
     for field in (config.ui.prbs_bits_in, config.ui.prbs_tb_var_in, *(
@@ -561,31 +571,102 @@ def add_prbs_preview(config, period, duration):
         field.valueChanged.connect(draw)
     config.ui.prbs_seed_in.textChanged.connect(draw)
     draw()
+    return draw
+
+
+def _identification_prbs_context(widget):
+    terminal = getattr(widget, "terminal_config_combo", None)
+    adc = getattr(widget, "adc_profile", None)
+    device = widget.device_combo.currentData() or widget.device_combo.currentText()
+    return (device, widget.ai_channel_combo.currentText(), widget.ao_channel_combo.currentText(),
+            terminal.currentText() if terminal else None, adc.currentData() if adc else None,
+            widget.Ts_in.value(), widget.sesh_dur_in.value(), widget.save_time_in.value(),
+            widget.inp_lag, widget.out_lag, widget.num_info_val, widget.degree)
+
+
+def apply_identification_prbs(widget, experiment):
+    selection = getattr(widget, "prbs_selection", None)
+    if selection:
+        if widget.prbs_context != _identification_prbs_context(widget):
+            raise ValueError("The experiment settings changed. Recalculate the PRBS design.")
+        experiment.prbs_design = selection.plan
+        experiment.prbs_selection = selection
 
 
 def open_prbs_config_dialog(widget, dialog_cls):
-    """Open the PRBS configuration dialog and store updated settings on widget."""
-    if widget.inp_signal_combo.currentText() == "PRBS":
-        config = dialog_cls()
+    """Open the PRBS configuration dialog and store accepted settings."""
+    from PySide6.QtWidgets import QHBoxLayout, QPushButton
 
-        config.ui.prbs_bits_in.setValue(widget.signal_bits)
-        config.ui.prbs_seed_in.setText(str(widget.signal_seed))
-        config.ui.prbs_tb_var_in.setValue(widget.signal_var_tb)
-        config.ui.prbs_seed_in.setCursorPosition(len(str(widget.signal_seed)))
-        if hasattr(widget, "prbs_low"):
-            add_prbs_levels(config, widget.prbs_low, widget.prbs_high)
-        add_prbs_preview(config, widget.Ts_in.value(), widget.sesh_dur_in.value())
+    from ..utils.prbs_design import identification_reserve
+    from .prbs_designer import _PRBSDesignDialog
 
-        if config.exec() == 0:
-            return
-        if hasattr(widget, "prbs_low"):
-            widget.prbs_low, widget.prbs_high = config.low_in.value(), config.high_in.value()
+    if widget.inp_signal_combo.currentText() != "PRBS":
+        return
+    config = dialog_cls()
+    config.ui.prbs_bits_in.setValue(widget.signal_bits)
+    config.ui.prbs_seed_in.setText(str(widget.signal_seed))
+    config.ui.prbs_tb_var_in.setMaximum(max(config.ui.prbs_tb_var_in.maximum(), widget.signal_var_tb))
+    config.ui.prbs_tb_var_in.setValue(widget.signal_var_tb)
+    config.ui.prbs_seed_in.setCursorPosition(len(str(widget.signal_seed)))
+    arduino = not hasattr(widget, "prbs_low")
+    if not arduino:
+        add_prbs_levels(config, widget.prbs_low, widget.prbs_high)
 
-        widget.signal_bits = config.ui.prbs_bits_in.value()
-        seed_text = config.ui.prbs_seed_in.text().strip()
-        if seed_text:
-            widget.signal_seed = int(seed_text)
-        widget.signal_var_tb = config.ui.prbs_tb_var_in.value()
+    context = _identification_prbs_context(widget)
+    period, duration = widget.Ts_in.value(), widget.sesh_dur_in.value()
+    if arduino:
+        period = round(period * 1e6) / 1e6
+    reserve = identification_reserve(widget.save_time_in.value(), period, arduino=arduino) if period else 0
+    config.prbs_selection = (getattr(widget, "prbs_selection", None)
+                             if getattr(widget, "prbs_context", None) == context else None)
+    redraw = add_prbs_preview(config, period, duration, reserve)
+    config.auto_design = QPushButton("Auto-design PRBS…")
+    config.auto_design.setEnabled(period > 0 and duration > reserve * period)
+    manual = QPushButton("Use manual PRBS")
+    manual.setEnabled(config.prbs_selection is not None)
+    controls = QHBoxLayout()
+    controls.addWidget(config.auto_design)
+    controls.addWidget(manual)
+    config.layout().addLayout(controls, 3, 0, 1, 2)
+
+    def clear_design():
+        config.prbs_selection = None
+        manual.setEnabled(False)
+        redraw()
+
+    def design():
+        dialog = _PRBSDesignDialog(period, duration, periods=2, reserve=reserve,
+                                   min_period_samples=max(widget.inp_lag, widget.out_lag,
+                                                          widget.num_info_val) + 1,
+                                   previous=config.prbs_selection, parent=config)
+        if dialog.exec() and dialog.selection:
+            plan = dialog.selection.plan
+            config.ui.prbs_bits_in.setValue(plan.bits)
+            config.ui.prbs_tb_var_in.setMaximum(max(config.ui.prbs_tb_var_in.maximum(), plan.samples_per_bit))
+            config.ui.prbs_tb_var_in.setValue(plan.samples_per_bit)
+            config.prbs_selection = dialog.selection
+            manual.setEnabled(True)
+            redraw()
+
+    config.auto_design.clicked.connect(design)
+    manual.clicked.connect(clear_design)
+    config.ui.prbs_bits_in.valueChanged.connect(clear_design)
+    config.ui.prbs_tb_var_in.valueChanged.connect(clear_design)
+    if not config.exec():
+        return
+    seed = config.ui.prbs_seed_in.text().strip()
+    try:
+        actual_seed = int(seed) if seed else widget.signal_seed
+    except ValueError:
+        show_error("Enter an integer PRBS seed.")
+        return
+    if not arduino:
+        widget.prbs_low, widget.prbs_high = config.low_in.value(), config.high_in.value()
+    widget.signal_bits = config.ui.prbs_bits_in.value()
+    widget.signal_seed = actual_seed
+    widget.signal_var_tb = config.ui.prbs_tb_var_in.value()
+    widget.prbs_selection = config.prbs_selection
+    widget.prbs_context = context
 
 
 def open_sysident_config_dialog(widget, dialog_cls):

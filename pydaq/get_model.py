@@ -19,6 +19,7 @@ from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_u
 import sysidentpy.metrics as metrics
 
 from pydaq.utils.signals import Signal
+from pydaq.utils.prbs_design import identification_reserve
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
 from sysidentpy.basis_function import Polynomial
@@ -198,6 +199,7 @@ class GetModel(Base):
         self.estimator = estimator
         self.ext_lsq = ext_lsq
         self.prbs_bits = prbs_bits
+        self.prbs_design = None
         self.prbs_seed = prbs_seed
         self.perc_value = perc_value
         
@@ -547,6 +549,28 @@ class GetModel(Base):
         if self._session is not None:
             self._session.request_stop()
 
+    def _prbs_sample_count(self, period, *, arduino=False):
+        plan = self.prbs_design
+        if plan is None:
+            return sample_count(self.session_duration, period)
+        if not np.isclose(plan.sample_period, period, rtol=1e-9, atol=0):
+            raise ValueError("The sample period changed. Recalculate the PRBS design.")
+        if (plan.bits, plan.samples_per_bit) != (self.prbs_bits, self.var_tb):
+            raise ValueError("The PRBS settings changed. Recalculate the design.")
+        count = plan.samples + identification_reserve(self.start_save_time, period, arduino=arduino)
+        if count * period > self.session_duration + period * 1e-8:
+            raise ValueError("The complete PRBS periods exceed the session duration.")
+        return count
+
+    def _identification_endpoints(self, count, start):
+        plan = self.prbs_design
+        if plan is None:
+            return floor(count - count * self.perc_value / 100), count
+        end = start + plan.samples
+        if end > count:
+            raise ValueError("The recording does not contain the planned complete PRBS periods.")
+        return end - plan.period_samples, end
+
     def get_model_arduino(self):
 
         if self.input_channels:
@@ -568,7 +592,7 @@ class GetModel(Base):
                              f"use ts >= {shortest * 1e-6:g} s.")
 
         self._check_path()
-        self.cycles = sample_count(self.session_duration, period_us / 1e6)
+        self.cycles = self._prbs_sample_count(period_us / 1e6, arduino=True)
 
         signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
         signal_finale = signal_generator.prbs_final(
@@ -660,15 +684,15 @@ class GetModel(Base):
         data_x = data_x[:min_len]
         data_y = data_y[:min_len]
 
-        perc_index = floor(data_x.shape[0] - data_x.shape[0] * (self.perc_value / 100))
+        perc_index, end = self._identification_endpoints(min_len, time_save)
 
         x_train, x_valid = (
             data_x[time_save:perc_index].reshape(-1, 1),
-            data_x[perc_index:].reshape(-1, 1),
+            data_x[perc_index:end].reshape(-1, 1),
         )
         y_train, y_valid = (
             data_y[time_save:perc_index].reshape(-1, 1),
-            data_y[perc_index:].reshape(-1, 1),
+            data_y[perc_index:end].reshape(-1, 1),
         )
 
         max_lag = max(self.out_lag, self.inp_lag)
@@ -789,7 +813,7 @@ class GetModel(Base):
             self.ao_channels = ['ao0']
 
         self._check_path()
-        self.cycles = sample_count(self.session_duration, self.ts)
+        self.cycles = self._prbs_sample_count(self.ts)
 
         signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
         signal_finale = signal_generator.prbs_final(

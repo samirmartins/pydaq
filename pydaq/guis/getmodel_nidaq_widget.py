@@ -146,6 +146,9 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.ao_min, g.ao_max = self.prbs_low, self.prbs_high
             g.prbs_seed = self.signal_seed
             g.var_tb = self.signal_var_tb
+            from .gui_helpers import apply_identification_prbs
+
+            apply_identification_prbs(self, g)
 
             g.degree = self.degree
             g.out_lag = self.out_lag
@@ -182,7 +185,11 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
 
         if not g.error_path:
             # Calling data aquisition method
-            g.get_model_nidaq()
+            try:
+                g.get_model_nidaq()
+            except (ValueError, OSError) as exc:
+                show_error(with_details("System Identification could not start.", exc))
+                return
             if g.identification_error:
                 show_error(f"The model could not be identified: {g.identification_error}.")
             else:

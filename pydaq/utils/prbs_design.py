@@ -76,3 +76,8 @@ def design_prbs(tau, settling_time, sample_period, max_duration, *, periods=1,
     if minimum > max_samples:
         raise ValueError(f"The design needs {minimum} samples and exceeds the {max_samples} sample limit.")
     raise ValueError(f"Allow at least {minimum * sample_period:g} s for {periods} complete PRBS period(s).")
+
+
+def identification_reserve(start_time, sample_period, *, arduino=False):
+    """Reserve the discarded prefix and two Arduino input/output alignment samples."""
+    return math.ceil(math.nextafter(start_time / sample_period, -math.inf)) + (2 if arduino else 0)

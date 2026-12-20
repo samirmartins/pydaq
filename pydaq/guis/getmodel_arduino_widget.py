@@ -141,6 +141,9 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.prbs_bits = self.signal_bits
             g.prbs_seed = self.signal_seed
             g.var_tb = self.signal_var_tb
+            from .gui_helpers import apply_identification_prbs
+
+            apply_identification_prbs(self, g)
 
             g.degree = self.degree
             g.out_lag = self.out_lag
