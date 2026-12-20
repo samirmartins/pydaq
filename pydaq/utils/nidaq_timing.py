@@ -63,12 +63,18 @@ class NITiming:
         self.position = end
         return np.arange(start, end, dtype=np.float64) / self.rate_hz
 
-    def start_pair(self, ai, ao, waveform):
-        """Arm output before the first AI sample clock edge."""
+    def start_pair(self, ai, ao, waveform, *, require_trigger=False):
+        """Arm output before the first AI sample clock edge, or decline before writing."""
         self.output_source = "AI sample clock edges"
         try:
             ao.triggers.start_trigger.cfg_dig_edge_start_trig(f"/{self.device}/ai/StartTrigger")
         except Exception as err:
+            if require_trigger:
+                from nidaqmx.errors import DaqError
+
+                if not isinstance(err, DaqError):
+                    raise
+                return None
             self.paired = False
             warnings.warn(f"[PYDAQ] The input and the output are not synchronized. Details: {err}")
         if ao.write(waveform, auto_start=False) != waveform.shape[-1]:

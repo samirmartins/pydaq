@@ -521,11 +521,8 @@ class StepResponse(Base):
             ao_channel_str = ",".join([f"{self.device}/{ch}" for ch in self.ao_channels])
             ai_channel_str = ",".join([f"{self.device}/{ch}" for ch in self.channels])
 
-            task_ao.ao_channels.add_ao_voltage_chan(
-                ao_channel_str,
-                min_val=float(min(self.step_min, self.step_max)),
-                max_val=float(max(self.step_min, self.step_max)),
-            )
+            low, high = sorted((float(self.step_min), float(self.step_max)))
+            task_ao.ao_channels.add_ao_voltage_chan(ao_channel_str, min_val=low, max_val=high)
             task_ai.ai_channels.add_ai_voltage_chan(
                 ai_channel_str,
                 terminal_config=self.terminal,
@@ -540,26 +537,21 @@ class StepResponse(Base):
             ao_hw = ai_hw and configure_ao_finite(
                 task_ao, fs, self.cycles, source=f"/{self.device}/ai/SampleClock"
             )
-            if ai_hw and not ao_hw and self.calculate_pid:
-                from nidaqmx.constants import SampleTimingType
 
-                task_ai.timing.samp_timing_type = SampleTimingType.ON_DEMAND
-                ai_hw = False
-                fs = 1.0 / self.ts
-                clock.rate_hz = clock.channel_interval_s = None
-                clock.source = "host read completion"
-            after_step = np.arange(self.cycles, dtype=np.float64) / fs >= float(self.step_time)
-            u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
-            step_idx = int(np.count_nonzero(~after_step))
-
-            def _write_ao(val):
-                value = float(val)
-                task_ao.write(value if n_ao == 1 else [value] * n_ao)
-
-            st_worker = time.perf_counter()
             if ao_hw:
+                after_step = np.arange(self.cycles, dtype=np.float64) / fs >= float(self.step_time)
+                u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
                 ao_payload = u_wave if n_ao == 1 else np.tile(u_wave, (n_ao, 1))
-                fs = clock.start_pair(task_ai, task_ao, ao_payload)
+                fs = clock.start_pair(task_ai, task_ao, ao_payload, require_trigger=True)
+                ao_hw = fs is not None
+                if not ao_hw:
+                    # Discard the finite AO configuration before using on-demand writes.
+                    task_ao.close()
+                    task_ao = None
+                    task_ao = nidaqmx.Task()
+                    task_ao.ao_channels.add_ao_voltage_chan(ao_channel_str, min_val=low, max_val=high)
+
+            if ao_hw:
                 st_worker = time.perf_counter()
 
                 while num_cycles_performed < self.cycles:
@@ -579,42 +571,20 @@ class StepResponse(Base):
                     buffer.append_chunk(t_chunk, chunk_data)
                     num_cycles_performed = end
                     self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
-            elif ai_hw:
-                # USB-6008 / USB-6009 path: hardware-timed AI + transition-only AO writes
-                clock.paired = False
-                clock.output_source = "host write completion relative to AI start request"
-                _write_ao(u_wave[0] if self.cycles > 0 else self.step_min)
-                written = time.perf_counter()
-                st_worker = time.perf_counter()
-                sent_time = written - st_worker
-                step_applied = step_idx == 0
-                task_ai.start()
-
-                while num_cycles_performed < self.cycles:
-                    if stop_event.is_set() or not self.acquisition_running:
-                        break
-                    if not step_applied and num_cycles_performed >= step_idx:
-                        _write_ao(self.step_max)
-                        sent_time = time.perf_counter() - st_worker
-                        step_applied = True
-                    remaining = self.cycles - num_cycles_performed
-                    if not step_applied:
-                        remaining = min(remaining, step_idx - num_cycles_performed)
-                    chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
-                    arr = read_ai_chunk(task_ai, chunk_n, n_ai)
-                    n_got = arr.shape[1]
-                    start = num_cycles_performed
-                    end = start + n_got
-                    t_chunk = clock.paired_scans(task_ai, n_got)
-                    self.input_time.extend([sent_time] * n_got)
-                    chunk_data = {"__input__": u_wave[start:end]}
-                    for i, ch in enumerate(self.channels):
-                        chunk_data[ch] = arr[i]
-                    buffer.append_chunk(t_chunk, chunk_data)
-                    num_cycles_performed = end
-                    self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
             else:
+                from nidaqmx.constants import SampleTimingType
+
+                task_ai.timing.samp_timing_type = SampleTimingType.ON_DEMAND
+                clock.rate_hz = clock.channel_interval_s = None
+                clock.source = "host read completion"
                 clock.output_source = "host write completion"
+                scan_times = np.arange(self.cycles, dtype=np.float64) / (1.0 / self.ts)
+                step_idx = int(np.searchsorted(scan_times, self.step_time))
+
+                def _write_ao(val):
+                    value = float(val)
+                    task_ao.write(value if n_ao == 1 else [value] * n_ao)
+
                 _write_ao(self.step_min)
                 st_worker = time.perf_counter()
                 sent_val, sent_time = float(self.step_min), 0.
@@ -625,9 +595,9 @@ class StepResponse(Base):
                     temp = task_ai.read()
                     time_now = time.perf_counter() - st_worker
                     # The DAC holds its level between writes.
-                    if u_wave[k] != sent_val:
-                        _write_ao(u_wave[k])
-                        sent_val = float(u_wave[k])
+                    if k == step_idx and self.step_max != sent_val:
+                        _write_ao(self.step_max)
+                        sent_val = float(self.step_max)
                         sent_time = time.perf_counter() - st_worker
 
                     self.input_time.append(sent_time)

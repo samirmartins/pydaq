@@ -233,27 +233,53 @@ def test_outputs_are_turned_off(step, arduino, nidaq, board):
         assert nidaq.written[-1] == 0 and nidaq.closed == len(nidaq.tasks)
 
 
-def test_nidaq_usb6008_ai_buffered_ao_step_fallback(step, nidaq, clock, monkeypatch):
-    """On USB-6008, hardware-timed AI and transition-only AO have separate timestamps."""
-    from fakes import FakeTask
+@pytest.mark.parametrize("unsupported", ["ao-clock", "ai-clock", "start-trigger"])
+def test_ni_step_falls_back_to_software_for_both_directions(step, nidaq, clock, monkeypatch, tmp_path, unsupported):
+    import json
+    from fakes import FakeTask, _FakeStartTrigger
+    from nidaqmx.constants import SampleTimingType
+    from nidaqmx.errors import DaqError
+    from pydaq.guis.workbench import session_report
 
-    write = FakeTask.write
+    write, read = FakeTask.write, FakeTask.read
+    reads = []
 
     def write_with_latency(task, value, **kwargs):
+        if task.timing.configured:
+            pytest.fail("A hardware-timed output was armed after synchronization failed")
         if value == 5:
             clock.now += .012
         return write(task, value, **kwargs)
 
+    def read_with_latency(task, *args, **kwargs):
+        reads.append((getattr(task.timing, "samp_timing_type", None), args, kwargs))
+        clock.now += .001
+        return read(task, *args, **kwargs)
+
+    def reject_trigger(*args, **kwargs):
+        raise DaqError("AI StartTrigger cannot be routed to AO", -89120)
+
+    if unsupported == "ao-clock":
+        nidaq.ao_hw_timed = False
+    elif unsupported == "ai-clock":
+        monkeypatch.setattr("pydaq.step_response.configure_ai_continuous", lambda *a, **k: False)
+    else:
+        monkeypatch.setattr(_FakeStartTrigger, "cfg_dig_edge_start_trig", reject_trigger)
     monkeypatch.setattr(FakeTask, "write", write_with_latency)
-    nidaq.ao_hw_timed = False
-    obj = step("nidaq", plot_mode="end")
+    monkeypatch.setattr(FakeTask, "read", read_with_latency)
+    obj = step("nidaq", ts=1, plot_mode="end")
     run(obj, "nidaq")
-    ai_task = [t for t in nidaq.tasks if t.ai_channels.names][-1]
-    assert ai_task.timing.configured is True
-    assert len(obj.output["ai0"]) == 51
-    assert nidaq.written[0] == 0.0 and 5.0 in nidaq.written and nidaq.written[-1] == 0.0
-    assert obj.input_time[10] > obj.time_var["ai0"][10]
-    _assert_step_plot(obj, obj.time_var["ai0"], obj.input_time[10])
+    assert reads == [(SampleTimingType.ON_DEMAND, (), {})] * 6
+    assert nidaq.written == [0, 5, 0]
+    timing = json.loads((tmp_path / "timing.json").read_text())
+    assert timing["source"] == "host read completion"
+    assert timing["output_source"] == "host write completion"
+    assert timing["paired"] and timing["regular"] and timing["valid"]
+    assert timing["rate_hz"] is None
+    assert timing["step_time_s"] == pytest.approx(1.013)
+    assert obj.time_var["ai0"][1] < timing["step_time_s"] < obj.time_var["ai0"][2]
+    _assert_step_plot(obj, obj.time_var["ai0"], timing["step_time_s"])
+    assert "Timing   Valid" in session_report(obj)
 
 
 def test_wrong_firmware(step, arduino):
