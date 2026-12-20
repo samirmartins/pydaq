@@ -5,7 +5,7 @@ import gc
 import time
 import struct
 
-from .arduino_protocol import negotiate_timing
+from .arduino_protocol import negotiate_timing, set_read_timeout
 
 
 def supported(port, outputs=()):
@@ -14,11 +14,11 @@ def supported(port, outputs=()):
         return False
     timeout = port.timeout
     try:
-        port.timeout = .1
+        set_read_timeout(port, .1)
         port.write(b"H\n")
         return port.readline().strip() == b"PYDAQ3-S1"
     finally:
-        port.timeout = timeout
+        set_read_timeout(port, timeout)
 
 
 def packet(op, session, index, payload=""):
@@ -86,7 +86,7 @@ def generate(port, channels, data, seconds, buffer, stopped):
         # Each output produces a 17-byte acknowledgement on the return link.
         negotiate_link(port, parser, required_link(17, period))
     session = parser.session
-    port.timeout = .05
+    set_read_timeout(port, .05)
     port.write(packet("G", session, 0, f"{period:08X}{sum(bits):03X}{total:08X}"))
     sent = elapsed = 0
     previous = None
@@ -134,7 +134,7 @@ def enable(port, clock, outputs=()):
         clock.parser.schedule = clock
         clock.active = False
         clock.host_events = []
-        port.timeout = .05
+        set_read_timeout(port, .05)
         # A full collection scans every tracked object. It paused a 170 Hz Mega session for
         # 23 ms. Collect now and keep the objects that already exist out of later scans.
         gc.unfreeze()
