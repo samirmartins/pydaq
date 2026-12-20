@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from .arduino_protocol import Measurement, MeasurementParser
+from .arduino_protocol import Measurement, MeasurementParser, set_link_speed, set_read_timeout
 
 MAGIC = b"\xd4\x4b"
 HEADER = struct.Struct("<IIIH4B")
@@ -141,7 +141,7 @@ def negotiate_link(port, parser, ceiling=2000000):
         ceiling = min(ceiling, 1000000)
     original = port.timeout
     try:
-        port.timeout = .12
+        set_read_timeout(port, .12)
         for speed in (2000000, 1000000, BAUD_RATE_V2):
             if speed > ceiling:
                 continue
@@ -149,7 +149,7 @@ def negotiate_link(port, parser, ceiling=2000000):
                 port.write(packet("U", parser.session, speed))
                 port.flush()
                 time.sleep(.01)
-                port.baudrate = speed
+                set_link_speed(port, speed)
                 for challenge in range(1, 4):
                     port.write(packet("E", parser.session, challenge))
                     confirm(port, parser.session, challenge)
@@ -163,10 +163,10 @@ def negotiate_link(port, parser, ceiling=2000000):
                 port.write(packet("U", parser.session, BAUD_RATE_V2))
                 port.flush()
                 time.sleep(2.05)
-                port.baudrate = BAUD_RATE_V2
+                set_link_speed(port, BAUD_RATE_V2)
                 port.reset_input_buffer()
     finally:
-        port.timeout = original
+        set_read_timeout(port, original)
 
 
 ADC_PROFILES = {"precision": 7, "performance": 4}
@@ -251,7 +251,7 @@ def begin_blocks(port, session, channels, period, profile, baud, *, divider=None
     p.size = OVERHEAD + p.scans * width * 2
     if baud and p.size * 10000000 > baud * period * p.scans:
         raise ValueError("The negotiated serial rate cannot carry this stream. Increase the sample period.")
-    port.timeout = .05
+    set_read_timeout(port, .05)
     port.write(packet("F", p.session, 0, f"{period:04X}{p.mask:02X}{divider:02X}{p.scans:02X}"))
     return p
 
@@ -281,7 +281,7 @@ def stop_trial(port):
     port.flush()
     if port.baudrate != BAUD_RATE_V2:
         time.sleep(.01)
-        port.baudrate = BAUD_RATE_V2
+        set_link_speed(port, BAUD_RATE_V2)
     time.sleep(.03)
     port.reset_input_buffer()
 

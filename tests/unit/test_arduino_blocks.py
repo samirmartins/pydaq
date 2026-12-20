@@ -34,6 +34,43 @@ def test_bad_block_never_creates_a_valid_nominal_timeline(bad):
     assert p.frames_received == 2
 
 
+def test_windows_link_changes_preserve_commands_and_block_start(monkeypatch):
+    from types import SimpleNamespace
+    from serial.serialutil import SerialBase
+    from pydaq.utils import arduino_protocol, arduino_schedule
+    from pydaq.utils.arduino_blocks import begin_blocks, negotiate_link, stop_trial
+
+    class Uno(SerialBase):
+        pending = False
+
+        def _reconfigure_port(self):
+            self.pending = True
+
+        def write(self, data):
+            if self.pending:
+                assert data.startswith(b"\n"), data
+                self.pending = False
+            self.last = data
+
+        def reset_input_buffer(self):
+            pass
+
+    def confirm(port, session, challenge):
+        assert port.last == arduino_schedule.packet("E", session, challenge)
+
+    monkeypatch.setattr(arduino_protocol, "platform", "win32")
+    monkeypatch.setattr(arduino_schedule, "confirm", confirm)
+    port = Uno(baudrate=500000, timeout=1)
+    port.is_open = True
+    session = SimpleNamespace(session=42, board="UNO")
+    baud = negotiate_link(port, session)
+    assert baud == 2000000
+    begin_blocks(port, session, [0], 1000, "precision", baud)
+    assert port.last.startswith(b"!F")
+    stop_trial(port)
+    assert port.baudrate == 500000 and not port.pending
+
+
 def test_speed_falls_back_and_checks_echo_crc(monkeypatch):
     from pydaq.utils.arduino_blocks import negotiate_link
     from types import SimpleNamespace

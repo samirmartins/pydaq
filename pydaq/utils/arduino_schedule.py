@@ -5,7 +5,7 @@ import gc
 import time
 import struct
 
-from .arduino_protocol import negotiate_timing, set_read_timeout
+from .arduino_protocol import negotiate_timing, set_link_speed, set_read_timeout
 
 
 def supported(port, outputs=()):
@@ -149,7 +149,7 @@ def suspend(port, clock):
         if getattr(port, "pydaq4", False):
             port.flush()
             time.sleep(.01)
-            port.baudrate = 500000
+            set_link_speed(port, 500000)
         clock.active = False
 
 

@@ -405,6 +405,13 @@ def set_read_timeout(port, seconds):
         _end_partial_command(port)
 
 
+def set_link_speed(port, baud):
+    """Switch UART speed at a command boundary after the old rate has drained."""
+    if port.baudrate != baud:
+        port.baudrate = baud
+        _end_partial_command(port)
+
+
 def verify_firmware_v2(ser, attempts: int = 10) -> bool:
     """Stop the board and return ``True`` if it answers ``PYDAQ2.1`` to the ``V\\n`` handshake.
 
