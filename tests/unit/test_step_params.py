@@ -120,12 +120,16 @@ def test_a_sparse_step_keeps_the_previous_approximation_and_warns():
     assert (kp, ki, kd) == pytest.approx((1.20080053, .20026693, 1.8))
 
 
-def test_tangent_uses_the_previous_post_step_baseline():
+@pytest.mark.parametrize("perturbation", [0, 1e-9])
+def test_tangent_uses_the_previous_post_step_baseline(perturbation):
     time = np.arange(0., 6., .1)
     applied_at, response_onset = 1.03, 1.05
     response = 2 + np.clip(2 * (time - response_onset), 0, 3)
+    response[24] += perturbation  # Selects the other maximum slope in the near tie.
     step = StepResponse()
     with pytest.warns(UserWarning, match="L/T"):
-        kp, _, kd, _ = step.get_parameters(time, response, applied_at, "PID", 0, 3, "ai0")
+        kp, _, kd, tangent = step.get_parameters(time, response, applied_at, "PID", 0, 3, "ai0")
     assert kp > 0
-    assert 2 * kd / kp == pytest.approx(.0768965517)
+    crossing_time = applied_at + 2 * kd / kp
+    post_step_baseline = response[time >= applied_at].min()
+    assert np.interp(crossing_time, time, tangent) == pytest.approx(post_step_baseline)
