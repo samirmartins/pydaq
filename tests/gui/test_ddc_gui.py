@@ -1163,3 +1163,47 @@ def test_rho_vector_wraps_in_the_arduino_control_tab(qtbot):
     qtbot.waitUntil(lambda: window.edit_rho.document().firstBlock().layout().lineCount() > 1)
     assert window.edit_rho.isReadOnly()
     assert window.edit_rho.verticalScrollBar().maximum() == 0
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot, monkeypatch, board):
+    from pydaq.guis.prbs_designer import _PRBSDesignDialog
+
+    def apply(editor):
+        editor.tau.setValue(0.2)
+        editor.settling.setValue(0.65)
+        assert editor.apply.isEnabled()
+        editor.apply.click()
+        return editor.result()
+
+    if board == "arduino":
+        window = dialog
+        window.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+        get_config, run = window._cfg, finish
+    else:
+        window = ni_dialog(True)
+        get_config, run = window.cfg, finish_nidaq
+    window.spin_ts.setValue(0.01)
+    window.spin_collection_time.setValue(3)
+    monkeypatch.setattr(_PRBSDesignDialog, "exec", apply)
+    window.spin_l.setValue(5)
+    window.spin_vmin.setValue(0)
+    window.spin_vmax.setValue(1)
+    window.spin_umin.setValue(0)
+    window.spin_umax.setValue(5)
+    original = get_config()["cycles"]
+    window.auto_prbs.click()
+    plan = window.prbs_selection.plan
+    assert plan.samples == 124
+    assert get_config()["cycles"] == plan.samples < original
+
+    result = run(window, qtbot)
+    assert result["rho"] is not None
+    data = result.get("data", result)
+    assert len(data["collection_time"]) == plan.samples
+
+    window.spin_collection_time.setValue(4)
+    with pytest.raises(ValueError, match="Recalculate"):
+        get_config()
+    window.manual_prbs.click()
+    assert get_config()["cycles"] == 401

@@ -116,6 +116,8 @@ class Worker(QObject):
    tc,prbs=self.prbs_buffer.snapshot()
    if self.phase_clock is not None and not self.phase_clock.regular(tc):
     raise ValueError("Irregular NI-DAQ collection. Increase Ts before controller design.")
+   if c.get("prbs_selection") and len(tc) != c["cycles"]:
+    raise ValueError("The complete PRBS period was not recorded.")
    if np.ptp(prbs['y'])<.01:raise ValueError('Measured output is constant. NCbT was not executed.')
    self.state.emit('DESIGNING')
    d = DataDrivenControl(beta=c['beta'], setpoint=c['sp'], period=c['Ts'])
@@ -176,6 +178,9 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self._dirty=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.prbs_buffer=GrowableChannelBuffer(['u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u']);self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.combo_terminal.currentTextChanged.connect(lambda:self.offer_inputs([self.combo_ai.currentText()] if self.combo_ai.currentText() else []));self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(100)
   from .presentation import style_cycle
   style_cycle(self, "NI-DAQ")
+  from .prbs_designer import install_ddc_prbs_designer
+
+  install_ddc_prbs_designer(self, arduino=False)
   self.check_save.setChecked(True)
   self.edit_path.setText(get_default_desktop_path())
  def _style_numeric_controls(self):
@@ -282,7 +287,10 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   self.edit_path.setText(path or (get_default_desktop_path() if save else ''));self.check_save.setChecked(save);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
   show_cycle_configuration(self, simulate)
  def cfg(self):
-  c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=sample_count(self.spin_collection_time.value(), self.spin_ts.value()),vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta']);return c
+  c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=sample_count(self.spin_collection_time.value(), self.spin_ts.value()),vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta'])
+  from .prbs_designer import configure_ddc_prbs
+
+  return configure_ddc_prbs(self, c)
  def _setpoint_changed(self,value):
   if self.worker is not None:self.worker.update_setpoint(value)
  def start(self):

@@ -119,3 +119,101 @@ class _PRBSDesignDialog(W.QDialog):
         plot.curve("fit").setData(shown, estimate.predict(shown))
         plot.setMinimumHeight(160)
         self.fit_slot.addWidget(plot)
+
+
+def _ddc_context(dialog):
+    if dialog.prbs_arduino:
+        target = (dialog._incoming.get("simulate", False), dialog.combo_serial.currentData(),
+                  dialog.combo_ai.currentText(), dialog.combo_pwm.currentText())
+    else:
+        target = (dialog.cfg0.get("simulate", False), dialog.combo_device.currentData(),
+                  dialog.combo_ai.currentText(), dialog.combo_ao.currentText(),
+                  dialog.combo_terminal.currentText())
+    fields = (dialog.spin_ts, dialog.spin_collection_time, dialog.spin_l, dialog.spin_vmin,
+              dialog.spin_vmax, dialog.spin_umin, dialog.spin_umax)
+    return target + tuple(field.value() for field in fields) + (dialog.edit_beta.toPlainText(),)
+
+
+def install_ddc_prbs_designer(dialog, *, arduino):
+    """Add the assisted mode to the PRBS collection tab."""
+    dialog.prbs_arduino = arduino
+    dialog.prbs_selection = None
+    dialog.prbs_context = None
+    dialog.auto_prbs = W.QPushButton("Auto-design PRBS…")
+    dialog.manual_prbs = W.QPushButton("Use manual PRBS")
+    dialog.manual_prbs.setEnabled(False)
+    summary = W.QLabel(wordWrap=True)
+    controls = W.QHBoxLayout()
+    controls.addWidget(dialog.auto_prbs)
+    controls.addWidget(dialog.manual_prbs)
+    dialog.group_prbs.layout().addRow(controls)
+    dialog.group_prbs.layout().addRow(summary)
+
+    def refresh():
+        selection = dialog.prbs_selection
+        if selection is None:
+            summary.clear()
+        elif dialog.prbs_context != _ddc_context(dialog) or (
+                dialog.spin_prbs_bits.value(), dialog.spin_var_tb.value()) != (
+                selection.plan.bits, selection.plan.samples_per_bit):
+            summary.setText("Collection settings changed. Recalculate the PRBS design.")
+        else:
+            plan = selection.plan
+            summary.setText(f"Auto PRBS · {plan.samples} samples · {plan.duration:g} s")
+
+    def open_designer():
+        if dialog.thread is not None:
+            return
+        editor = _PRBSDesignDialog(
+            dialog.spin_ts.value(), dialog.spin_collection_time.value(), periods=1,
+            min_period_samples=max(20, 2 * dialog.spin_l.value() + 1),
+            previous=dialog.prbs_selection, parent=dialog,
+        )
+        if editor.exec() and editor.selection:
+            plan = editor.selection.plan
+            dialog.spin_prbs_bits.setValue(plan.bits)
+            dialog.spin_var_tb.setMaximum(max(dialog.spin_var_tb.maximum(), plan.samples_per_bit))
+            dialog.spin_var_tb.setValue(plan.samples_per_bit)
+            dialog.prbs_selection = editor.selection
+            dialog.prbs_context = _ddc_context(dialog)
+            dialog.manual_prbs.setEnabled(True)
+            refresh()
+
+    def manual():
+        if dialog.thread is None:
+            dialog.prbs_selection = None
+            dialog.manual_prbs.setEnabled(False)
+            refresh()
+
+    for field in (dialog.spin_ts, dialog.spin_collection_time, dialog.spin_l, dialog.spin_vmin,
+                  dialog.spin_vmax, dialog.spin_umin, dialog.spin_umax, dialog.spin_prbs_bits,
+                  dialog.spin_var_tb):
+        field.valueChanged.connect(refresh)
+    dialog.auto_prbs.clicked.connect(open_designer)
+    dialog.manual_prbs.clicked.connect(manual)
+
+
+def configure_ddc_prbs(dialog, config):
+    selection = dialog.prbs_selection
+    if selection is None:
+        return config
+    plan = selection.plan
+    if _ddc_context(dialog) != dialog.prbs_context or (
+            dialog.spin_prbs_bits.value(), dialog.spin_var_tb.value()) != (
+            plan.bits, plan.samples_per_bit):
+        raise ValueError("Collection settings changed. Recalculate the PRBS design.")
+
+    low, high, lower, upper = (box.value() for box in (dialog.spin_vmin, dialog.spin_vmax,
+                                                      dialog.spin_umin, dialog.spin_umax))
+    if not lower <= low < high <= upper:
+        raise ValueError("The two PRBS levels must be distinct and within the control limits.")
+    if dialog.prbs_arduino and not config["simulate"]:
+        from .data_driven_control_window_dialog import _pwm_count
+
+        if _pwm_count(low) == _pwm_count(high):
+            raise ValueError("The two PRBS levels produce the same Arduino PWM value.")
+    config["cycles"] = plan.samples
+    if "collection_time" in config:
+        config["collection_time"] = plan.duration
+    config["prbs_selection"] = selection
+    return config

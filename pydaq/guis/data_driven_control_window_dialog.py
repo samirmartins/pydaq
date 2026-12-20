@@ -222,6 +222,8 @@ class ExperimentWorker(QObject):
                 raise ValueError("Irregular Arduino collection. Increase Ts before controller design.")
         self._set_state('DESIGNING');self.status.emit('Estimating controller…');tic=time.perf_counter()
         t,prbs=self.prbs_buffer.snapshot();u=prbs['u'];y=prbs['y']
+        if self.cfg.get("prbs_selection") and u.size != self.cfg["cycles"]:
+            raise ValueError("The complete PRBS period was not recorded.")
         if u.size < max(20, 2 * self.cfg['l'] + 1):
             raise ValueError('Insufficient samples for NCbT estimation.')
         if not np.all(np.isfinite(y)) or np.ptp(y) < 0.01:
@@ -299,6 +301,9 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         self._update_prbs_pwm()
         from .presentation import style_cycle
         style_cycle(self, "Arduino")
+        from .prbs_designer import install_ddc_prbs_designer
+
+        install_ddc_prbs_designer(self, arduino=True)
         self.label_prbs_pwm.setMinimumHeight(2 * self.label_prbs_pwm.fontMetrics().lineSpacing())
         self.check_save.setChecked(True)
         self.edit_path.setText(get_default_desktop_path())
@@ -364,7 +369,9 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         if not self.spin_umin.value() <= ARDUINO_SAFE_OUTPUT <= self.spin_umax.value():
             raise ValueError('Control limits must include the fixed safe output of 0 V.')
         cfg={'simulate':simulate,'port':port,'baud':ARDUINO_BAUD_RATE,'ai_index':int(self.combo_ai.currentText()[1:]),'pwm_pin':int(self.combo_pwm.currentText()[1:]),'adc_min':ARDUINO_ADC_MIN,'adc_max':ARDUINO_ADC_MAX,'safe':ARDUINO_SAFE_OUTPUT,'u_min':self.spin_umin.value(),'u_max':self.spin_umax.value(),'Ts':self.spin_ts.value(),'collection_time':self.spin_collection_time.value(),'cycles':sample_count(self.spin_collection_time.value(), self.spin_ts.value()),'prbs_bits':self.spin_prbs_bits.value(),'prbs_seed':self.spin_prbs_seed.value(),'var_tb':int(self.spin_var_tb.value()),'v_min':self.spin_vmin.value(),'v_max':self.spin_vmax.value(),'l':self.spin_l.value(),'num_M':self._parse(self.edit_num_M.text(),'num_M'),'den_M':self._parse(self.edit_den_M.text(),'den_M'),'beta':beta,'setpoint':self.spin_setpoint.value(),'control_time':self.spin_control_time.value(),'plant_num':self._parse(self._incoming.get('numerator','[1]'),'plant numerator'),'plant_den':self._parse(self._incoming.get('denominator','[1,1]'),'plant denominator')}
-        return cfg
+        from .prbs_designer import configure_ddc_prbs
+
+        return configure_ddc_prbs(self, cfg)
     @Slot()
     def start_complete_cycle(self):
         if self.thread is not None:return
