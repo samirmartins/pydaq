@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="logo/svg/signature-dark.svg">
-    <img src="logo/svg/signature-light.svg" alt="PYDAQ — Data Acquisition and Experimental Analysis with Python" width="55%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/samirmartins/pydaq/99ca0aa7c4a4a7bfc4878a9d7af34110e0fd12aa/logo/svg/signature-dark.svg">
+    <img src="https://raw.githubusercontent.com/samirmartins/pydaq/99ca0aa7c4a4a7bfc4878a9d7af34110e0fd12aa/logo/svg/signature-light.svg" alt="PYDAQ — Data Acquisition and Experimental Analysis with Python" width="55%">
   </picture>
 </p>
 
@@ -22,9 +22,9 @@
 
 </div>
 
-<p align="center">
+<h3 align="center">
   <a href="https://www.pydaq.org">www.pydaq.org</a>
-</p>
+</h3>
 
 PYDAQ is a Python package for data acquisition, signal generation, system identification, digital filtering, and real-time control using Arduino and NI-DAQ devices.
 
@@ -91,21 +91,21 @@ import pydaq
 pydaq.gui()
 ```
 
-More details are available in the [documentation](https://pydaq.org) and in the [12 Jupyter notebook examples](examples/README.md) (including 5 offline simulation notebooks that require no hardware).
+More details are available in the [documentation](https://pydaq.org) and in the [12 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 5 offline simulation notebooks that require no hardware).
 
 ---
 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/img/pydaq_overview.gif" alt="PYDAQ interface preview covering data acquisition, filtering, signal generation, identification and control" class="center" width="90%">
+  <img src="https://raw.githubusercontent.com/samirmartins/pydaq/99ca0aa7c4a4a7bfc4878a9d7af34110e0fd12aa/docs/img/pydaq_overview.gif" alt="PYDAQ interface preview covering data acquisition, filtering, signal generation, identification and control" class="center" width="90%">
 </p>
 
 ---
 
 ## Contributing
 
-Contributions are welcome. Please read the [contribution guide](CONTRIBUTING.md) before submitting a pull request.
+Contributions are welcome. Please read the [contribution guide](https://github.com/samirmartins/pydaq/blob/main/CONTRIBUTING.md) before submitting a pull request.
 
 ---
 

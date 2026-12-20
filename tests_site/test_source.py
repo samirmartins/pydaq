@@ -174,7 +174,9 @@ def test_bancada_previews():
     overview = 'img/pydaq_overview.gif'
     _, readme = page(ROOT / 'README.md')
     _, home = page(DOCS / 'index.md')
-    assert readme.select_one(f'img[src="docs/{overview}"]')
+    assert readme.select_one(
+        f'img[src^="https://raw.githubusercontent.com/samirmartins/pydaq/"][src$="/docs/{overview}"]'
+    )
     # A light first frame paints first; the script swaps in the animation after load.
     hero = home.select_one(f'.pydaq-hero a[href="{overview}"] img[data-animated="{overview}"]')
     poster = DOCS / hero['src']
