@@ -37,6 +37,25 @@ def test_step_response(step, load, tmp_path, board, mode):
     assert len(load("output.dat")) == (50 if board == "arduino" else 51)
     assert len(load("input.dat")) == len(load("time.dat")) == len(load("output.dat"))
     assert not (tmp_path / "input_time.dat").exists()
+    if mode != "no":
+        import json
+
+        timing = json.loads((tmp_path / "timing.json").read_text())
+        edge = timing["output_events_us"][-1][1] / 1e6 if board == "arduino" else timing["step_time_s"]
+        _assert_step_plot(obj, load("time.dat"), edge)
+
+
+def _assert_step_plot(obj, times, edge):
+    ch = obj.channels[0]
+    plot = obj.fig.plot_widget
+    measured = plot.curve(f"y1:{ch}")
+    excitation = plot.curve(f"y2:{ch}")
+    x, u = excitation.getOriginalDataset()
+    changes = np.flatnonzero(np.diff(u)) + 1
+    assert excitation.opts["stepMode"] == "right"
+    assert measured.opts["stepMode"] is None
+    assert x[changes] == pytest.approx([edge])
+    np.testing.assert_allclose(measured.getOriginalDataset()[0], times)
 
 
 @pytest.mark.parametrize("mode", ["no", "realtime", "end"])
@@ -58,6 +77,9 @@ def test_pid_tuning_from_step(step, board, mode):
         assert get_open_plot_windows() == [obj.fig]
         plot = obj.fig.plot_widget
         assert plot.curve("tan").getData()[0].size > 0
+        obj.fig._show_stats()
+        assert obj.fig.stats.text().startswith(f"Samples {len(plot.curve('y1:' + obj.channels[0]).getOriginalDataset()[0])}  ")
+        assert "Period 50 ms" in obj.fig.stats.text()
         heading = plot.panel("main").titleLabel.text
         assert all(f"{name} {gain:.6g}" in heading
                    for name, gain in zip(("Kp", "Ki", "Kd"), gains))
@@ -211,15 +233,27 @@ def test_outputs_are_turned_off(step, arduino, nidaq, board):
         assert nidaq.written[-1] == 0 and nidaq.closed == len(nidaq.tasks)
 
 
-def test_nidaq_usb6008_ai_buffered_ao_step_fallback(step, nidaq):
-    """On USB-6008 (ao_hw_timed=False), StepResponse keeps AI hardware-timed and writes AO transitions."""
+def test_nidaq_usb6008_ai_buffered_ao_step_fallback(step, nidaq, clock, monkeypatch):
+    """On USB-6008, hardware-timed AI and transition-only AO have separate timestamps."""
+    from fakes import FakeTask
+
+    write = FakeTask.write
+
+    def write_with_latency(task, value, **kwargs):
+        if value == 5:
+            clock.now += .012
+        return write(task, value, **kwargs)
+
+    monkeypatch.setattr(FakeTask, "write", write_with_latency)
     nidaq.ao_hw_timed = False
-    obj = step("nidaq", plot_mode="no")
+    obj = step("nidaq", plot_mode="end")
     run(obj, "nidaq")
     ai_task = [t for t in nidaq.tasks if t.ai_channels.names][-1]
     assert ai_task.timing.configured is True
     assert len(obj.output["ai0"]) == 51
     assert nidaq.written[0] == 0.0 and 5.0 in nidaq.written and nidaq.written[-1] == 0.0
+    assert obj.input_time[10] > obj.time_var["ai0"][10]
+    _assert_step_plot(obj, obj.time_var["ai0"], obj.input_time[10])
 
 
 def test_wrong_firmware(step, arduino):
@@ -307,7 +341,7 @@ def test_ni_pid_tuning_with_software_step_timing(step, nidaq, tmp_path, monkeypa
 
     nidaq.ao_hw_timed = False
     plant = Plant(A=0.9, B=0.08, inputs=(0,), delay=6)
-    obj = step("nidaq", plant=plant, ts=.05, plot_mode="no")
+    obj = step("nidaq", plant=plant, ts=.05, plot_mode="no" if late else "end")
     obj.calculate_pid, obj.sintony_type = True, "PID"
     write = FakeTask.write
     read = FakeTask.read
@@ -338,6 +372,7 @@ def test_ni_pid_tuning_with_software_step_timing(step, nidaq, tmp_path, monkeypa
         assert timing["valid"] and timing["regular"]
         assert all(gain > 0 for gain in obj.pid_parameters["ai0"])
         assert obj.time_var["ai0"][20] < timing["step_time_s"] < obj.time_var["ai0"][21]
+        _assert_step_plot(obj, obj.time_var["ai0"], timing["step_time_s"])
 
 
 def test_final_notice_explains_skipped_tuning_on_incomplete_record(step, arduino):
@@ -363,10 +398,10 @@ def test_tuning_plot_shows_only_the_tangent_between_response_endpoints(step, mon
     curves = {}
     update = RealtimePlotWidget.update_curve
 
-    def track(plot, curve, x, y):
+    def track(plot, curve, x, y, **kwargs):
         if curve in {f"y1:{obj.channels[0]}", "tan"}:
             curves[curve] = np.asarray(y)
-        return update(plot, curve, x, y)
+        return update(plot, curve, x, y, **kwargs)
 
     monkeypatch.setattr(RealtimePlotWidget, "update_curve", track)
     run(obj, board)

@@ -491,20 +491,26 @@ class GetModel(Base):
         is_arduino = worker_target == self._acquisition_worker_arduino
 
         def _on_plot(t_arr, d_map):
+            initial = None
             if is_arduino:
                 if t_arr.size <= self.timing.first_pair:
                     return
                 aligned_time = t_arr[self.timing.first_pair:]
                 aligned_out = d_map["out"][self.timing.first_pair:]
-                aligned_in, _ = self.timing.pairs(len(t_arr))
+                aligned_in, input_times = self.timing.pairs(len(t_arr))
             else:
                 aligned_time = t_arr
                 aligned_out = d_map["out"]
                 aligned_in = d_map["inp"]
+                input_times = self.input_time[:len(t_arr)]
+                if self.ni_timing.rate_hz is None:
+                    initial = self.ao_min
             self._update_plot(
                 aligned_time,
                 aligned_out,
                 y2_values=aligned_in,
+                y2_times=input_times,
+                y2_initial=initial,
                 y1_label="Output",
                 y2_label="Input",
             )
@@ -610,6 +616,7 @@ class GetModel(Base):
                 aligned_time,
                 aligned_out,
                 y2_values=aligned_in,
+                y2_times=stamps,
                 y1_label="Output",
                 y2_label="Input"
             )
@@ -825,6 +832,8 @@ class GetModel(Base):
                 aligned_time,
                 aligned_out,
                 y2_values=aligned_in,
+                y2_times=self.input_time,
+                y2_initial=self.ao_min if self.ni_timing.rate_hz is None else None,
                 y1_label="Output",
                 y2_label="Input"
             )

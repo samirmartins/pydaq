@@ -49,6 +49,21 @@ def test_identifies_the_plant(model, load, board, mode):
     assert obj.n_terms >= 2 and obj.acquired_model is not None
     length = 200 if board == "arduino" else 201
     assert len(load("input.dat")) == len(load("output.dat")) == len(load("time.dat")) == length
+    if mode != "no":
+        _assert_excitation_plot(obj, load)
+
+
+def _assert_excitation_plot(obj, load):
+    saved_input = load("input.dat")
+    changes = np.flatnonzero(np.diff(saved_input)) + 1
+    plot = obj.fig.plot_widget
+    excitation = plot.curve("y2:single")
+    x, u = excitation.getOriginalDataset()
+    edges = np.flatnonzero(np.diff(u)) + 1
+    assert excitation.opts["stepMode"] == "right"
+    np.testing.assert_allclose(x[edges][-len(changes):], load("input_time.dat")[changes])
+    np.testing.assert_allclose(u[edges][-len(changes):], saved_input[changes])
+    np.testing.assert_allclose(plot.curve("y1:single").getOriginalDataset()[0], load("time.dat"))
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -191,7 +206,8 @@ def test_prbs_uses_ao_min(model, nidaq):
 @pytest.mark.parametrize("fault", [None, "deadline", "irregular"])
 def test_nidaq_usb6008_fallback_identifies_plant(model, nidaq, clock, monkeypatch, load, fault):
     nidaq.ao_hw_timed = False
-    obj = model("nidaq", plot_mode="no", ao_min=.5, inp_lag=1, out_lag=1, num_info_values=2)
+    obj = model("nidaq", plot_mode="no" if fault else "realtime", ao_min=.5,
+                inp_lag=1, out_lag=1, num_info_values=2)
     plant = nidaq.plant
     read = fakes.FakeTask.read
     write = fakes.FakeTask.write
@@ -220,6 +236,7 @@ def test_nidaq_usb6008_fallback_identifies_plant(model, nidaq, clock, monkeypatc
         assert fault in obj.identification_error
         return
     assert np.all(writes[:-1] < reads[1:])
+    _assert_excitation_plot(obj, load)
     np.testing.assert_allclose(load("output.dat")[1:], A * load("output.dat")[:-1] + B * load("input.dat")[:-1],
                                atol=1e-6)
     theta = parameters(obj)

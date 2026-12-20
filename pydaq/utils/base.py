@@ -7,6 +7,8 @@ import serial.tools.list_ports
 import time
 import warnings
 
+import numpy as np
+
 
 FIRMWARE_MISSING = "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
 
@@ -224,7 +226,9 @@ class Base:
             except Exception:
                 pass
 
-    def _update_plot(self, x_values, y1_values, y2_values=None, y1_label="Original Data", y2_label="Filtered Data", channel_names=None, y2_channel_names=None, step=False):
+    def _update_plot(self, x_values, y1_values, y2_values=None, y1_label="Original Data",
+                     y2_label="Filtered Data", channel_names=None, y2_channel_names=None, step=False,
+                     *, y2_times=None, y2_initial=None):
         """Update the pyqtgraph plot window in place (zero axes clear/redraw)."""
         if self.fig is None or self.ax is None:
             warnings.warn("Plot not initialized. Call _start_updatable_plot first.")
@@ -234,6 +238,23 @@ class Base:
         self.fig.setWindowTitle(title)
         self.fig.plot_widget.set_panel_title("main", title)
         pw = self.fig.plot_widget
+        held_input = y2_times is not None
+
+        def update_secondary(curve_id, times, values):
+            if not held_input:
+                pw.update_curve(curve_id, times, values)
+                return
+            # The command stays in force until the next change. Keep unknown commands as gaps.
+            known = np.isfinite(y2_times)
+            x = np.where(known, y2_times, times)
+            y = np.where(known, values, np.nan)
+            if y2_initial is not None and x[0] > 0:
+                x, y = np.r_[0., x], np.r_[y2_initial, y]
+            changes = np.r_[True, y[1:] != y[:-1]]
+            x, y = x[changes], y[changes]
+            if x[-1] < times[-1]:
+                x, y = np.r_[x, times[-1]], np.r_[y, y[-1]]
+            pw.update_curve(curve_id, x, y, track_time=False)
 
         if isinstance(x_values, dict):
             keys = list(x_values.keys())
@@ -267,10 +288,11 @@ class Base:
                 if y2_values is not None and ch in y2_values and len(y2_values[ch]) > 0:
                     cid2 = f"y2:{ch}"
                     if cid2 not in pw._curves:
-                        pw.add_curve("main", cid2, label=lbl_y2, color="#E71D36" if idx == 0 else None, dashed=True)
+                        pw.add_curve("main", cid2, label=lbl_y2, color="#E71D36" if idx == 0 else None,
+                                     dashed=True, step_mode=held_input)
                     else:
                         pw.curve(cid2).opts["name"] = lbl_y2
-                    pw.update_curve(cid2, x_values[ch], y2_values[ch])
+                    update_secondary(cid2, x_values[ch], y2_values[ch])
         else:
             if "y1:single" not in pw._curves:
                 pw.add_curve("main", "y1:single", label=y1_label, color="#4EA8DE", step_mode=step)
@@ -278,8 +300,8 @@ class Base:
 
             if y2_values is not None:
                 if "y2:single" not in pw._curves:
-                    pw.add_curve("main", "y2:single", label=y2_label, color="#E71D36", dashed=True)
-                pw.update_curve("y2:single", x_values, y2_values)
+                    pw.add_curve("main", "y2:single", label=y2_label, color="#E71D36", dashed=True, step_mode=held_input)
+                update_secondary("y2:single", x_values, y2_values)
 
         self.fig.process_events()
 

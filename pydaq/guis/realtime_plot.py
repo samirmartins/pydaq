@@ -301,7 +301,8 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         self._curve_panel[curve_id] = panel_name
         return curve
 
-    def update_curve(self, curve_id: str, x: Sequence[float] | np.ndarray, y: Sequence[float] | np.ndarray) -> None:
+    def update_curve(self, curve_id: str, x: Sequence[float] | np.ndarray,
+                     y: Sequence[float] | np.ndarray, *, track_time: bool = True) -> None:
         """Update an existing curve in place without clearing axes or legends."""
         curve = self._curves[curve_id]
         x_arr = np.asarray(x, dtype=np.float64)
@@ -318,11 +319,12 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
             y_arr = y_arr[:n]
 
         curve.setData(x_arr, y_arr)
-        self._x_end = float(x_arr[-1])
-        if self._time_window is not None:
-            self.follow_last(self._time_window)
-        if self.on_update is not None:
-            self.on_update(x_arr)
+        if track_time:
+            self._x_end = float(x_arr[-1])
+            if self._time_window is not None:
+                self.follow_last(self._time_window)
+            if self.on_update is not None:
+                self.on_update(x_arr)
 
         panel_name = self._curve_panel[curve_id]
         if panel_name in self._secondary_views:

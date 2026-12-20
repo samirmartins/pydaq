@@ -300,13 +300,17 @@ class StepResponse(Base):
         def _on_plot(t_arr, d_map):
             inp_arr = d_map["__input__"]
             time_rt, output_rt, input_rt = {}, {}, {}
+            initial = None
             if align_arduino:
                 if len(t_arr) <= self.timing.first_pair:
                     return
                 clocks = self.timing.columns(len(t_arr))
-                applied, _ = self.timing.pairs(len(t_arr))
+                applied, input_times = self.timing.pairs(len(t_arr))
             else:
                 clocks = self.ni_timing.columns(t_arr)
+                input_times = self.input_time[:len(t_arr)]
+                if self.ni_timing.rate_hz is None:
+                    initial = self.step_min
             for ch in self.channels:
                 out_arr = d_map[ch]
                 if align_arduino:
@@ -321,6 +325,8 @@ class StepResponse(Base):
                 time_rt,
                 output_rt,
                 y2_values=input_rt,
+                y2_times=input_times,
+                y2_initial=initial,
                 y1_label="Output",
                 y2_label="Input",
                 channel_names=self.channels,
@@ -377,7 +383,7 @@ class StepResponse(Base):
         high = min(high, tangent[-1])
         if low < high:
             bounds = [low, high]
-            plot.update_curve("tan", np.interp(bounds, tangent, time), bounds)
+            plot.update_curve("tan", np.interp(bounds, tangent, time), bounds, track_time=False)
 
     def step_response_arduino(self):
         """
@@ -424,7 +430,7 @@ class StepResponse(Base):
             if self.calculate_pid:
                 self._report_tuning_issue("PID tuning skipped: no usable step measurements.")
             return
-        applied, _ = self.timing.pairs(count)
+        applied, input_times = self.timing.pairs(count)
         time_save = {ch: self.time_var[ch][self.timing.first_pair:] for ch in self.channels}
         input_save = {ch: applied for ch in self.channels}
         output_save = {ch: self.output[ch][self.timing.first_pair:] for ch in self.channels}
@@ -485,6 +491,7 @@ class StepResponse(Base):
                 time_save,
                 output_save,
                 y2_values=input_save,
+                y2_times=input_times,
                 y1_label="Output",
                 y2_label="Input",
                 channel_names=self.channels,        # Ex: ["A0", "A1"]
@@ -753,6 +760,8 @@ class StepResponse(Base):
                 self.time_var,
                 self.output,
                 y2_values=self.input,
+                y2_times=self.input_time,
+                y2_initial=self.step_min if self.ni_timing.rate_hz is None else None,
                 y1_label="Output",
                 y2_label="Input",
                 channel_names=self.channels,        # Ex: ["A0", "A1"]
