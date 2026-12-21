@@ -43,7 +43,8 @@ METHOD_PARAMETER_LABELS = {
     "sobolev_order": "Sobolev order", "test_support": "Test function width (samples)",
     "modulating_function": "Modulating function", "gaussian_sigma": "Gaussian sigma",
 }
-BASES = {"polynomial": "Polynomial", "fourier": "Fourier"}
+UNIVARIATE_BASES = {"legendre": "Legendre"}
+BASES = {"polynomial": "Polynomial", "fourier": "Fourier", **UNIVARIATE_BASES}
 
 
 def aicc_sample_issue(training_samples, max_lag, term_limit):
@@ -82,6 +83,8 @@ def method_compatibility_issue(method, basis, unbiased):
         return "MetaMSS requires the Polynomial basis in SysIdentPy 0.9.1."
     if method in NO_EXTENDED_LEAST_SQUARES and unbiased:
         return f"{SELECTION_METHODS[method]} does not apply extended least squares."
+    if basis in UNIVARIATE_BASES and method not in {"frols", "aols"}:
+        return f"Use FROLS or AOLS with the {BASES[basis]} basis."
     return None
 
 
@@ -146,7 +149,21 @@ def fourier_keywords(harmonics, period, ensemble):
     return {"n": int(harmonics), "p": float(period), "ensemble": ensemble}
 
 
-def regressor_count(input_lag, output_lag, degree, fourier=None):
+def basis_keywords(basis, options):
+    if not isinstance(basis, str) or basis not in BASES:
+        raise ValueError("Select an available basis function.")
+    allowed = {"include_bias": True, "ensemble": False} if basis in UNIVARIATE_BASES else {}
+    for name, value in options.items():
+        if name not in allowed or not isinstance(value, bool):
+            raise ValueError(f"{BASES[basis]} does not offer {name} with this value.")
+        allowed[name] = value
+    return allowed
+
+
+def regressor_count(input_lag, output_lag, degree, fourier=None, *, basis="polynomial", basis_options=None):
+    if basis in UNIVARIATE_BASES:
+        options = basis_keywords(basis, basis_options or {})
+        return (input_lag + output_lag) * (degree + options["ensemble"]) + options["include_bias"]
     polynomial = comb(input_lag + output_lag + degree, degree)
     if fourier:
         return (polynomial - 1) * (2 * fourier["n"] + fourier["ensemble"])

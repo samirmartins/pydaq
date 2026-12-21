@@ -674,7 +674,8 @@ def identification_split_problem(f):
     fourier = None
     if options.get("basis") == "fourier":
         fourier = fourier_keywords(options["fourier_harmonics"], options["fourier_period"], options["fourier_ensemble"])
-    candidates = regressor_count(f.inp_lag, f.out_lag, f.degree, fourier)
+    candidates = regressor_count(f.inp_lag, f.out_lag, f.degree, fourier,
+                                 basis=options.get("basis", "polynomial"), basis_options=options.get("basis_options"))
     if options.get("selection_method") == "aols":
         usable = min(candidates, training - lag)
         if max(options["aols_terms"], options["aols_group_size"]) > usable:

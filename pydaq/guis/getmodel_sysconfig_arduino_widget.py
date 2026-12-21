@@ -5,8 +5,8 @@ from PySide6 import QtWidgets as W
 from ..uis.ui_PyDAQ_get_model_sysconfig_Arduino_widget import Ui_Arduino_GetModel_W
 from ..utils.identification import (
     BASES, INFORMATION_CRITERIA, METHOD_PARAMETERS, METHOD_PARAMETER_LABELS, NO_EXTENDED_LEAST_SQUARES,
-    ORDER_SELECTION_METHODS, SELECTION_METHODS,
-    aols_keywords, criterion_keywords, estimator_defaults, estimator_issue, estimator_keywords, fourier_keywords,
+    ORDER_SELECTION_METHODS, SELECTION_METHODS, UNIVARIATE_BASES,
+    aols_keywords, basis_keywords, criterion_keywords, estimator_defaults, estimator_issue, estimator_keywords, fourier_keywords,
     method_compatibility_issue, method_keywords, method_parameter_visible, supports_extended_least_squares,
 )
 from .presentation import editor_layout, style_dialog
@@ -44,6 +44,8 @@ class SysIdentConfig_W(W.QDialog):
         self.fourier_harmonics = self._positive_int()
         self.fourier_period = W.QLineEdit()
         self.fourier_ensemble = W.QCheckBox("Include polynomial terms")
+        self.basis_ensemble = W.QCheckBox("Include the original lagged variables")
+        self.basis_bias = W.QCheckBox("Include an intercept", checked=True)
         self.ui.true_ext_lsq = W.QCheckBox("Extended least squares (unbiased)")
         self.els_reason = W.QLabel(wordWrap=True)
         self.estimator_form = W.QFormLayout()
@@ -76,7 +78,8 @@ class SysIdentConfig_W(W.QDialog):
             ("Harmonics", self.fourier_harmonics), ("Fourier basis period", self.fourier_period),
             ("", self.fourier_ensemble),
         ))
-        for controls in (self.frols_controls, self.apress_controls, self.aols_controls, self.fourier_controls):
+        self.basis_controls = self._fields((("", self.basis_ensemble), ("", self.basis_bias)))
+        for controls in (self.frols_controls, self.apress_controls, self.aols_controls, self.fourier_controls, self.basis_controls):
             form.addRow(controls)
         self.method_fields = {}
         for name, spec in {key: value for fields in METHOD_PARAMETERS.values() for key, value in fields.items()}.items():
@@ -172,6 +175,9 @@ class SysIdentConfig_W(W.QDialog):
         self.fourier_harmonics.setValue(settings.get("fourier_harmonics", 1))
         self.fourier_period.setText(str(settings.get("fourier_period", 6.283185307179586)))
         self.fourier_ensemble.setChecked(settings.get("fourier_ensemble", True))
+        basis_options = settings.get("basis_options", {})
+        self.basis_bias.setChecked(basis_options.get("include_bias", True))
+        self.basis_ensemble.setChecked(basis_options.get("ensemble", False))
         with QSignalBlocker(self.ui.esti_sysid_in):
             for item, estimator in estimators.items():
                 self.ui.esti_sysid_in.addItem(item)
@@ -213,7 +219,7 @@ class SysIdentConfig_W(W.QDialog):
         is_aols = method == "aols"
         is_fourier = self.basis.currentData() == "fourier"
         with QSignalBlocker(self.family):
-            linear = not is_fourier and self.ui.degree_sysid_in.value() == 1
+            linear = self.basis.currentData() == "polynomial" and self.ui.degree_sysid_in.value() == 1
             self.family.setCurrentIndex(self.family.findData("linear" if linear else "nonlinear"))
         self.frols_controls.setVisible(method in ORDER_SELECTION_METHODS)
         self.apress_controls.setVisible(method in ORDER_SELECTION_METHODS and self.criterion.currentData() == "apress")
@@ -222,6 +228,7 @@ class SysIdentConfig_W(W.QDialog):
             controls.setVisible(method_parameter_visible(method, name, choices))
         self.aols_controls.setVisible(is_aols)
         self.fourier_controls.setVisible(is_fourier)
+        self.basis_controls.setVisible(self.basis.currentData() in UNIVARIATE_BASES)
         estimator = self._estimators.get(self.ui.esti_sysid_in.currentText())
         els_reason = ""
         if method in NO_EXTENDED_LEAST_SQUARES:
@@ -277,6 +284,9 @@ class SysIdentConfig_W(W.QDialog):
         method, basis = self.method.currentData(), self.basis.currentData()
         if issue := method_compatibility_issue(method, basis, unbiased):
             raise ValueError(issue)
+        basis_options = basis_keywords(basis, dict(include_bias=self.basis_bias.isChecked(),
+                                                    ensemble=self.basis_ensemble.isChecked())
+                                       if basis in UNIVARIATE_BASES else {})
         try:
             apress_lambda = float(self.apress_lambda.text())
         except ValueError:
@@ -319,7 +329,8 @@ class SysIdentConfig_W(W.QDialog):
                     apress_lambda=apress_lambda,
                     method_options=method_options,
                     aols_terms=self.aols_terms.value(), aols_group_size=self.aols_group_size.value(),
-                    aols_threshold=threshold, basis=basis, fourier_harmonics=self.fourier_harmonics.value(),
+                    aols_threshold=threshold, basis=basis, basis_options=basis_options,
+                    fourier_harmonics=self.fourier_harmonics.value(),
                     fourier_period=period, fourier_ensemble=self.fourier_ensemble.isChecked())
 
     def accept(self):

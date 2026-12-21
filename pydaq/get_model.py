@@ -26,8 +26,8 @@ from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_r
 from pydaq.utils.prbs_step import SettledStep, estimate_step
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
-    BASES, INFORMATION_CRITERIA, NO_ERR, ORDER_SELECTION_METHODS, SELECTION_METHODS, IdentificationFit,
-    IdentificationRecord, aols_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords,
+    BASES, INFORMATION_CRITERIA, NO_ERR, ORDER_SELECTION_METHODS, SELECTION_METHODS, UNIVARIATE_BASES, IdentificationFit,
+    IdentificationRecord, aols_keywords, basis_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords,
     fourier_keywords, method_compatibility_issue, method_keywords, regressor_count,
 )
 from math import floor
@@ -235,6 +235,7 @@ class GetModel(Base):
         aols_group_size=1,
         aols_threshold=1e-9,
         basis="polynomial",
+        basis_options=None,
         fourier_harmonics=1,
         fourier_period=2 * np.pi,
         fourier_ensemble=True,
@@ -284,6 +285,7 @@ class GetModel(Base):
         self.aols_group_size = aols_group_size
         self.aols_threshold = aols_threshold
         self.basis = basis
+        self.basis_options = dict(basis_options or {})
         self.fourier_harmonics = fourier_harmonics
         self.fourier_period = fourier_period
         self.fourier_ensemble = fourier_ensemble
@@ -1070,24 +1072,23 @@ class GetModel(Base):
                            **criterion_keywords(self.information_criterion, self.apress_lambda))
         return options
 
-    def _fourier_config(self):
-        if not isinstance(self.basis, str) or self.basis not in BASES:
-            raise ValueError("Select a Polynomial or Fourier basis.")
+    def _basis_config(self):
+        options = basis_keywords(self.basis, self.basis_options)
         if self.basis == "fourier":
             if not hasattr(Fourier, "_get_feature_codes"):
                 raise ValueError("This SysIdentPy version does not supply Fourier feature codes for model results.")
             return fourier_keywords(self.fourier_harmonics, self.fourier_period, self.fourier_ensemble)
-        return None
+        return options
 
     def _validate_identification_options(self):
         self._validate_selection()
-        self._fourier_config()
+        self._basis_config()
         self._estimator_config()
 
     def _fit_record(self, record, estimator=None):
         method = self.selection_method
         options = self._validate_selection()
-        fourier = self._fourier_config()
+        basis_options = self._basis_config()
         x_train, x_valid, y_train, y_valid = record.partitions()
         max_lag = max(self.out_lag, self.inp_lag)
         if min(len(x_train), len(x_valid)) <= max_lag:
@@ -1096,7 +1097,9 @@ class GetModel(Base):
                 f"both must be greater than {max_lag}, the maximum lag)"
             )
 
-        candidates = regressor_count(self.inp_lag, self.out_lag, self.degree, fourier)
+        candidates = regressor_count(self.inp_lag, self.out_lag, self.degree,
+                                     basis_options if self.basis == "fourier" else None,
+                                     basis=self.basis, basis_options=self.basis_options)
         if method == "aols":
             usable = min(candidates, len(x_train) - max_lag)
             if max(options["k"], options["L"]) > usable:
@@ -1113,7 +1116,9 @@ class GetModel(Base):
             raise ValueError("RMSS leave-one-out exceeds the memory budget. Use bootstrap or fewer training samples.")
         if method == "uofr" and usable < options["test_support"]:
             raise ValueError("UOFR needs more training samples after the lags or a narrower test function.")
-        basis_function = Fourier(degree=self.degree, **fourier) if fourier else Polynomial(degree=self.degree)
+        from sysidentpy import basis_function as bases
+
+        basis_function = getattr(bases, BASES[self.basis])(degree=self.degree, **basis_options)
 
         if estimator is None:
             estimator_cls, estimator_options = self._estimator_config()
@@ -1157,9 +1162,11 @@ class GetModel(Base):
             results_data = [[regressor, value, "Unavailable"] for regressor, value, _ in results_data]
         if isinstance(model.basis_function, Fourier):
             results_data, equation_texts, html_blocks = self._fourier_results(model, results_data)
+        elif type(model.basis_function).__name__ in UNIVARIATE_BASES.values():
+            results_data, equation_texts, html_blocks = self._univariate_results(model, results_data)
+        else:
+            equation_texts, html_blocks = self._model_equation([None, *results_data])
         results_data.insert(0, ["Regressors", "Parameters", "ERR"])
-        if not isinstance(model.basis_function, Fourier):
-            equation_texts, html_blocks = self._model_equation(results_data)
 
         display_formated_results(results_data)
 
@@ -1240,7 +1247,7 @@ class GetModel(Base):
         if fit.method in ORDER_SELECTION_METHODS:
             criterion = getattr(fit.model, "info_criteria", self.information_criterion)
             method += f" · {INFORMATION_CRITERIA[criterion]}"
-        basis = "Fourier" if isinstance(fit.model.basis_function, Fourier) else "Polynomial"
+        basis = type(fit.model.basis_function).__name__
         return f"{method} · {basis}"
 
     def _comparison_settings(self, fit):
@@ -1251,6 +1258,7 @@ class GetModel(Base):
         )}
         options["num_info_values"] = options.pop("num_info_val")
         options["method_options"] = self.method_options.copy()
+        options["basis_options"] = self.basis_options.copy()
         name = type(getattr(fit.model, "estimator", None)).__name__
         options["estimator"] = name if name in ESTIMATORS else "LeastSquares"
         options["estimator_options"] = self.estimator_options.copy()
@@ -1426,7 +1434,7 @@ class GetModel(Base):
 
     def _model_transfers(self):
         model = self.acquired_model
-        if isinstance(model.basis_function, Fourier) or model.basis_function.degree != 1:
+        if not isinstance(model.basis_function, Polynomial) or model.basis_function.degree != 1:
             return {}
         try:
             b, a = arx_coefficients(model.final_model, model.theta)
@@ -1446,6 +1454,32 @@ class GetModel(Base):
             if len(bs) > len(a_s):
                 continuous["note"] += " · Improper transfer function"
         return {"H(z)": discrete, "H(s)": continuous}
+
+    @staticmethod
+    def _univariate_results(model, rows):
+        basis = model.basis_function
+        basis_name = type(basis).__name__
+        selected = model.pivv[:model.n_terms]
+        offsets = int(basis.include_bias)
+        if basis.ensemble:
+            offsets += model.regressor_code.shape[0] // (basis.degree + 1)
+        if len(selected) != len(rows) or any(col < 0 or col >= len(model.regressor_code) for col in selected):
+            raise ValueError(f"SysIdentPy returned an inconsistent {basis_name} regressor map.")
+        display_rows, html = [], []
+        equations = ["Mathematical Model"]
+        for index, (column, (regressor, coefficient, err)) in enumerate(zip(selected, rows)):
+            term = regressor.strip()
+            if column >= offsets:
+                order = (column - offsets) % basis.degree + 1
+                variable = term.split("^", 1)[0]
+                term = f"{basis_name} P{order}({variable})"
+            display_rows.append([term, coefficient, err])
+            value = float(coefficient)
+            prefix = "y[k] = " if index == 0 else "+ " if value >= 0 else ""
+            expression = f"{prefix}{value:.8g} × {term}"
+            equations.append(expression)
+            html.append(expression)
+        return display_rows, equations, html
 
     @staticmethod
     def _fourier_results(model, rows):
