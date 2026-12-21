@@ -71,7 +71,7 @@ Main dependencies include `numpy`, `scipy`, `pyqtgraph`, `pyserial`, `nidaqmx`, 
 - Arduino workflows do not require NI-DAQmx drivers and support automated firmware upload on both Windows and Linux (`arduino-cli` is downloaded on demand).
 - NI-DAQ workflows require the [NI-DAQmx drivers](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html#494676).
 
-PYDAQ requires **Python 3.10 or newer** (`>=3.10`, tested on Python 3.10 and 3.13 on Linux and Windows). See the [installation guide](https://pydaq.org/getting_started/installation/) for compatibility and hardware requirements.
+PYDAQ requires **Python 3.10 or newer** (`>=3.10`). The CI matrix covers Python 3.10, 3.13, and 3.14 on Linux and Windows. See the [installation guide](https://pydaq.org/getting_started/installation/) for compatibility and hardware requirements.
 
 ---
 

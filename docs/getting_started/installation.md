@@ -8,7 +8,7 @@ PYDAQ is a Python package with a desktop graphical interface and Python classes 
 
 ## Install in a virtual environment
 
-PYDAQ 0.0.8 requires **Python 3.10 or newer**. PYDAQ is tested in CI on Python 3.10 and 3.13 across Linux and Windows; individual dependencies may impose additional requirements.
+PYDAQ requires **Python 3.10 or newer**. The CI matrix covers Python 3.10, 3.13, and 3.14 on Linux and Windows. Individual dependencies may impose additional requirements.
 
 ```console
 python -m venv .venv

@@ -4,6 +4,7 @@ PYDAQ Changelog
 v0.0.9
 ------
 
+- Add Python 3.14 to the supported versions and the Linux and Windows test matrix.
 - Show a branded startup screen while the desktop workbench opens.
 - Reuse the existing desktop window on repeated launches.
 - Load SysIdentPy when system identification first needs it.
