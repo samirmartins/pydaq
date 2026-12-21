@@ -63,3 +63,18 @@ def test_workbench_passes_the_configured_family_to_identification(qtbot):
         apply_identification_prbs(form, experiment)
         assert experiment.pareto_setup.curve is curve
         assert not experiment.offline_search
+
+
+def test_pareto_settings_can_defer_an_automatic_curve_until_start(qtbot):
+    from pydaq.guis.multiobjective_identification import ParetoConfigDialog
+
+    cfg = ParetoConfigDialog()
+    qtbot.addWidget(cfg)
+    cfg.source.setCurrentIndex(cfg.source.findData("sweep"))
+    cfg.points.setValue(8)
+    cfg.return_sweep.setChecked(True)
+    cfg.branch.setCurrentIndex(cfg.branch.findData("descending"))
+    prepared = cfg.settings()
+    assert prepared.curve is None
+    assert prepared.sweep.points == 8
+    assert prepared.sweep.branch == "descending"

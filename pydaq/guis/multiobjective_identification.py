@@ -1,11 +1,12 @@
 """Static-curve settings and the interactive identification Pareto front."""
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 from threading import Event
+from time import monotonic
 import json
 
 import numpy as np
@@ -13,28 +14,34 @@ import pyqtgraph as pg
 from PySide6 import QtCore as C, QtWidgets as W
 
 from ..utils.identification import IdentificationFit
+from ..utils.live_identification import LiveHistory
 from ..utils.multiobjective_identification import evaluate_family, pareto_weights, score_selected_model
 from ..utils.offline_identification import SearchCancelled, offline_partition
-from ..utils.static_identification import StaticCurve
+from ..utils.static_identification import StaticCurve, StaticSweepSettings
 from .presentation import style_dialog
 from .realtime_plot import RealtimePlotWidget
 
 
 @dataclass(frozen=True)
 class ParetoSetup:
-    curve: StaticCurve
+    curve: StaticCurve | None = None
     method: str = "ails"
     count: int = 10
     gain: bool = False
     preview_count: int = 5
+    sweep: StaticSweepSettings | None = None
 
     @property
     def weights(self):
         return pareto_weights(self.count, objectives=3 if self.gain else 2)
 
+    @property
+    def source(self):
+        return self.curve.source if self.curve is not None else "Automatic"
+
 
 class ParetoConfigDialog(W.QDialog):
-    def __init__(self, setup=None, parent=None):
+    def __init__(self, setup=None, parent=None, *, allow_sweep=True):
         super().__init__(parent)
         self.setWindowTitle("PYDAQ — Multiobjective identification settings")
         self.setup = setup
@@ -46,6 +53,8 @@ class ParetoConfigDialog(W.QDialog):
         self.source = W.QComboBox()
         self.source.addItem("Import static points", "imported")
         self.source.addItem("Theoretical polynomial", "theoretical")
+        if allow_sweep:
+            self.source.addItem("Measure with an automatic static sweep", "sweep")
         self.file = W.QLineEdit(placeholderText="Input, output and optional gain columns")
         browse = W.QPushButton("Browse…")
         browse.clicked.connect(self._browse)
@@ -56,6 +65,13 @@ class ParetoConfigDialog(W.QDialog):
         self.low = W.QDoubleSpinBox(minimum=-10, maximum=10, decimals=3, value=0, suffix=" V")
         self.high = W.QDoubleSpinBox(minimum=-10, maximum=10, decimals=3, value=5, suffix=" V")
         self.points = W.QSpinBox(minimum=4, maximum=101, value=25)
+        self.minimum_hold = W.QDoubleSpinBox(minimum=.1, maximum=120, value=.8, suffix=" s")
+        self.maximum_hold = W.QDoubleSpinBox(minimum=.2, maximum=600, value=8., suffix=" s")
+        self.tolerance = W.QDoubleSpinBox(minimum=.001, maximum=2, decimals=3, value=.025, suffix=" V")
+        self.return_sweep = W.QCheckBox("Measure the return sweep")
+        self.branch = W.QComboBox()
+        self.branch.addItem("Ascending", "ascending")
+        self.branch.addItem("Descending", "descending")
         self.gain = W.QCheckBox("Include static gain as a third objective")
         self.count = W.QSpinBox(minimum=2, maximum=64, value=10)
         self.preview_count = W.QSpinBox(minimum=2, maximum=11, value=5)
@@ -65,7 +81,12 @@ class ParetoConfigDialog(W.QDialog):
         layout.addRow("Coefficients · ascending powers", self.coefficients)
         layout.addRow("Minimum input", self.low)
         layout.addRow("Maximum input", self.high)
-        layout.addRow("Theoretical points", self.points)
+        layout.addRow("Operating points", self.points)
+        layout.addRow("Minimum hold", self.minimum_hold)
+        layout.addRow("Maximum hold", self.maximum_hold)
+        layout.addRow("Settling tolerance", self.tolerance)
+        layout.addRow(self.return_sweep)
+        layout.addRow("Curve for identification", self.branch)
         layout.addRow(self.gain)
         layout.addRow("Weights after acquisition", self.count)
         layout.addRow("Weights in live 2D preview", self.preview_count)
@@ -78,9 +99,23 @@ class ParetoConfigDialog(W.QDialog):
         self.source.currentIndexChanged.connect(self.refresh)
         self.method.currentIndexChanged.connect(self.refresh)
         self.gain.toggled.connect(lambda checked: self.count.setValue(21 if checked else 10))
-        if setup is not None:
+        self.return_sweep.toggled.connect(self.branch.setEnabled)
+        self.branch.setEnabled(False)
+        if setup is not None and setup.curve is not None:
             self.source.insertItem(0, f"Reuse {setup.curve.source.lower()} points", "stored")
             self.source.setCurrentIndex(0)
+        elif setup is not None and setup.sweep is not None and allow_sweep:
+            self.source.setCurrentIndex(self.source.findData("sweep"))
+            sweep = setup.sweep
+            self.low.setValue(sweep.low)
+            self.high.setValue(sweep.high)
+            self.points.setValue(sweep.points)
+            self.minimum_hold.setValue(sweep.min_hold)
+            self.maximum_hold.setValue(sweep.max_hold)
+            self.tolerance.setValue(sweep.tolerance)
+            self.return_sweep.setChecked(sweep.return_sweep)
+            self.branch.setCurrentIndex(self.branch.findData(sweep.branch))
+        if setup is not None:
             self.method.setCurrentIndex(self.method.findData(setup.method))
             self.gain.setChecked(setup.gain)
             self.count.setValue(setup.count)
@@ -96,27 +131,40 @@ class ParetoConfigDialog(W.QDialog):
     def refresh(self):
         source = self.source.currentData()
         self.layout().setRowVisible(self.file_row, source == "imported")
-        for field in (self.coefficients, self.low, self.high, self.points):
-            self.layout().setRowVisible(field, source == "theoretical")
-        ails = self.method.currentData() == "ails"
+        self.layout().setRowVisible(self.coefficients, source == "theoretical")
+        for field in (self.low, self.high, self.points):
+            self.layout().setRowVisible(field, source in {"theoretical", "sweep"})
+        for field in (self.minimum_hold, self.maximum_hold, self.tolerance, self.return_sweep, self.branch):
+            self.layout().setRowVisible(field, source == "sweep")
+        self.points.setMaximum(61 if source == "sweep" else 101)
+        ails = self.method.currentData() == "ails" and source != "sweep"
         if not ails:
             self.gain.setChecked(False)
         self.gain.setEnabled(ails)
 
     def settings(self):
         source = self.source.currentData()
+        sweep = None
         if source == "theoretical":
             values = [float(text.strip()) for text in self.coefficients.text().split(",")]
             curve = StaticCurve.from_polynomial(values, self.low.value(), self.high.value(), self.points.value())
         elif source == "stored":
             curve = self.setup.curve
+        elif source == "sweep":
+            if self.low.value() >= self.high.value() or self.minimum_hold.value() >= self.maximum_hold.value():
+                raise ValueError("Use increasing level limits and a maximum hold longer than the minimum.")
+            branch = self.branch.currentData() if self.return_sweep.isChecked() else "ascending"
+            sweep = StaticSweepSettings(self.low.value(), self.high.value(), self.points.value(),
+                                        self.minimum_hold.value(), self.maximum_hold.value(),
+                                        self.tolerance.value(), self.return_sweep.isChecked(), branch)
+            curve = None
         else:
             if not self.file.text().strip():
                 raise ValueError("Choose a file with measured static points.")
             curve = StaticCurve.from_file(self.file.text().strip())
         candidate = ParetoSetup(curve, self.method.currentData(), self.count.value(),
-                                self.gain.isChecked(), self.preview_count.value())
-        if candidate.gain and not curve.has_gain:
+                                self.gain.isChecked(), self.preview_count.value(), sweep)
+        if candidate.gain and (curve is None or not curve.has_gain):
             raise ValueError("The static gain objective requires a third column or a theoretical derivative.")
         candidate.weights
         return candidate
@@ -477,6 +525,70 @@ class ParetoAnalysisWindow(W.QDialog):
         super().reject()
 
 
-def configure_pareto(setup=None, parent=None):
-    dialog = ParetoConfigDialog(setup, parent)
+def configure_pareto(setup=None, parent=None, *, allow_sweep=True):
+    dialog = ParetoConfigDialog(setup, parent, allow_sweep=allow_sweep)
     return dialog.selected_setup if dialog.exec() else None
+
+
+def measure_static_curve(experiment, board, setup):
+    arduino = board == "arduino"
+    period = round(experiment.ts * 1e6) / 1e6 if arduino else experiment.ts
+    sweep = setup.sweep.plan(period, arduino=arduino)
+    dialog = W.QDialog()
+    dialog.setWindowTitle("PYDAQ — Static operating points")
+    dialog.resize(700, 425)
+    layout = W.QVBoxLayout(dialog)
+    status = W.QLabel(wordWrap=True)
+    layout.addWidget(status)
+    plot = RealtimePlotWidget()
+    plot.add_panel("sweep", ylabel="Voltage (V)", xlabel="Time (s)")
+    plot.add_curve("sweep", "inp", label="Applied input", step_mode=True)
+    plot.add_curve("sweep", "out", label="Measured output")
+    layout.addWidget(plot, 1)
+    cancel = W.QPushButton("Cancel static sweep")
+    cancel.clicked.connect(dialog.reject)
+    layout.addWidget(cancel)
+    style_dialog(dialog)
+    dialog.show()
+    with LiveHistory() as history:
+        tick = 0.
+
+        def update(session):
+            nonlocal tick
+            W.QApplication.processEvents()
+            if not dialog.isVisible():
+                session.request_stop()
+                return
+            now = monotonic()
+            if now - tick < .15:
+                return
+            tick = now
+            status.setText(f"After the sweep, identification starts. Waiting at {sweep.current:g} V · "
+                           f"{len(sweep.points)} of {len(sweep.levels)} stable points.")
+            stride = max(1, (history.count + 1499) // 1500)
+            time, data = history.snapshot(slice(None, None, stride))
+            for name, values in data.items():
+                plot.update_curve(name, time, values)
+
+        try:
+            experiment._run_live_acquisition(board, sweep, history, update)
+        finally:
+            dialog.hide()
+        if not sweep.done:
+            experiment.identification_error = experiment.identification_error or "The static sweep was cancelled."
+        if experiment.save:
+            path = Path(experiment.path)
+            path.mkdir(parents=True, exist_ok=True)
+            report = dict(settings=asdict(sweep.settings), unit="V", period_s=period,
+                          complete=sweep.done and not experiment.identification_error,
+                          reason=experiment.identification_error, points=[asdict(point) for point in sweep.points])
+            (path / "static_sweep.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            time, data = history.snapshot()
+            np.savetxt(path / "static_sweep.dat", np.column_stack((time, data["inp"], data["out"])))
+            if sweep.done and not experiment.identification_error:
+                np.savetxt(path / "static_curve_ascending.dat", sweep.curve("ascending").samples)
+                if sweep.settings.return_sweep:
+                    np.savetxt(path / "static_curve_descending.dat", sweep.curve("descending").samples)
+    if experiment.identification_error:
+        return None
+    return replace(setup, curve=sweep.curve(sweep.settings.branch))

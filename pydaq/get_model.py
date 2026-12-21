@@ -19,6 +19,7 @@ from pydaq.utils.nidaq_engine import (
     SingleSampleIO, configure_ai_continuous, configure_ao_continuous, configure_ao_finite, read_ai_chunk, release_ao,
 )
 from pydaq.utils.live_identification import LiveExcitation
+from pydaq.utils.static_identification import StaticSweep
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
 import sysidentpy.metrics as metrics
@@ -374,7 +375,8 @@ class GetModel(Base):
         pin_num = self.ao_channels[0].replace("D", "")
         probe = self._step_probe
         step_index = None
-        live = isinstance(signal_to_send, LiveExcitation)
+        sweep = signal_to_send if isinstance(signal_to_send, StaticSweep) else None
+        live = isinstance(signal_to_send, LiveExcitation) or sweep is not None
         previous_sample = None
 
         try:
@@ -402,12 +404,15 @@ class GetModel(Base):
                     f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS using {transport}: "
                     f"use ts >= {minimum_us * 1e-6:g} s (at most {1e6 / minimum_us:.2f} Hz)."
                 )
-            if probe is None and self.automatic_prbs:
+            if probe is None and sweep is None and self.automatic_prbs:
                 self._check_design_clock(self.timing.period * self.timing.tick_us / 1e6)
             command = profiled_stream_command(self.ser, self.timing, [idx], self.adc_profile)
             frame_len = parser.size
             self.ser.reset_input_buffer()
-            if live:
+            if sweep is not None:
+                transitions = u_arr = sweep
+                schedule = OutputSchedule(((0, sweep.schedule(0, pin_num)),))
+            elif live:
                 set_read_timeout(self.ser, max(.10, 2 * self.ts))
                 transitions = u_arr = signal_to_send
                 live_changes = u_arr.scheduled_changes(pin_num)
@@ -420,7 +425,7 @@ class GetModel(Base):
                 schedule = OutputSchedule((k, {pin_num: int(duty_arr[k])}) for k in changes)
 
             def enqueue(next_sample):
-                if live:
+                if live and sweep is None:
                     schedule.replenish(live_changes)
                 # Keep whole commands below the AVR RX buffer size, leaving
                 # time for the ADC scan and USB bridge between bursts.
@@ -474,8 +479,19 @@ class GetModel(Base):
                 if live:
                     if not self.timing.valid or self.timing.overruns:
                         raise ValueError("Arduino lost timing or output confirmation during live identification.")
-                    previous_sample = self._store_live_arduino_chunk(buffer, timestamps, out_chunk, previous_sample)
                     num_cycles_performed = last + 1
+                    if sweep is None:
+                        previous_sample = self._store_live_arduino_chunk(buffer, timestamps, out_chunk, previous_sample)
+                    else:
+                        self._observe_static_arduino_chunk(sweep, buffer, timestamps, out_chunk)
+                        if sweep.done:
+                            stop_event.set()
+                            break
+                        if sweep.ready:
+                            sweep.advance()
+                            period = self.timing.period * self.timing.tick_us / 1e6
+                            activation = num_cycles_performed + max(2, int(np.ceil(.06 / period)))
+                            schedule.append(activation, sweep.schedule(activation, pin_num))
                 else:
                     samples = np.array([f[0] for f in frames], dtype=int)
                     buffer.append_chunk(timestamps, {"inp": u_arr[samples], "out": out_chunk})
@@ -557,6 +573,62 @@ class GetModel(Base):
             response = np.r_[previous[1], response]
         buffer.append_chunk(times[:-1], {"inp": command, "out": response[:-1]})
         return last
+
+    def _observe_static_arduino_chunk(self, sweep, buffer, times, response):
+        clock = self.timing
+        command, _ = clock.pairs(len(times))
+        times, response = times[clock.first_pair:], response[clock.first_pair:]
+        clock.discard_history()
+        buffer.append_chunk(times, {"inp": command, "out": response})
+        for stamp, voltage, measured in zip(times, command, response):
+            sweep.observe(stamp, voltage, measured)
+
+    def _static_worker_nidaq(self, buffer, stop_event, sweep):
+        device = f"{self.device}/{self.ao_channels[0]}"
+        low, high = sweep.settings.low, sweep.settings.high
+        # Allow the existing safe-release path to return to zero outside the sweep range.
+        low, high = min(0., low), max(0., high)
+        clock = self.ni_timing = NITiming(self.device, sweep.period, self.channels[:1])
+        task_ao = nidaqmx.Task()
+        try:
+            with nidaqmx.Task() as task_ai:
+                task_ao.ao_channels.add_ao_voltage_chan(device, min_val=low, max_val=high)
+                task_ai.ai_channels.add_ai_voltage_chan(f"{self.device}/{self.channels[0]}",
+                                                        terminal_config=self.terminal)
+                io = SingleSampleIO(task_ai, 1, task_ao, clock=clock)
+                origin = time.perf_counter()
+                previous_read = previous_write = voltage = None
+                scans = 0
+                if not io.hardware and sweep.period < .001:
+                    raise ValueError("Use a period of at least 1 ms for software-timed NI-DAQ static acquisition.")
+                while not stop_event.is_set():
+                    response = float(io.read()[0])
+                    if stop_event.is_set():
+                        break
+                    if previous_read is not None:
+                        if not previous_read <= previous_write < io.read_time or (
+                            abs(io.read_time - previous_read - sweep.period) > max(16e-6, .1 * sweep.period)
+                        ):
+                            raise ValueError("NI-DAQ static input and output clocks became irregular.")
+                        buffer.append_sample(io.read_time, {"inp": voltage, "out": response})
+                        sweep.observe(io.read_time, voltage, response)
+                        if sweep.done:
+                            stop_event.set()
+                            break
+                        if sweep.ready:
+                            sweep.advance()
+                    voltage = float(sweep.current)
+                    io.write(voltage)
+                    previous_read, previous_write = io.read_time, io.write_time
+                    scans += 1
+                    if not io.hardware:
+                        deadline = origin + scans * sweep.period
+                        if time.perf_counter() >= deadline:
+                            raise ValueError("NI-DAQ missed a static acquisition deadline.")
+                        precise_sleep_until(deadline, stop_event=stop_event)
+        finally:
+            if not release_ao(task_ao, [device], low, high):
+                self.identification_error = "Could not confirm safe NI-DAQ output after the static sweep."
 
     def _live_worker_nidaq(self, buffer, stop_event, excitation):
         ao = f"{self.device}/{self.ao_channels[0]}"
@@ -888,6 +960,8 @@ class GetModel(Base):
         self.acquisition_running = True
         if board == "arduino":
             worker = lambda buf, stop: self._acquisition_worker_arduino(buf, stop, excitation, None)
+        elif isinstance(excitation, StaticSweep):
+            worker = lambda buf, stop: self._static_worker_nidaq(buf, stop, excitation)
         else:
             worker = lambda buf, stop: self._live_worker_nidaq(buf, stop, excitation)
         session = AcquisitionSession(worker, plot_mode="realtime", process_events=lambda: update(session))
@@ -1084,6 +1158,8 @@ class GetModel(Base):
                              f"use ts >= {shortest * 1e-6:g} s.")
 
         self._check_path()
+        if not self._prepare_pareto_curve("arduino"):
+            return
         if self.automatic_prbs and not self._automatic_prbs_preflight(period_us / 1e6, arduino=True):
             return
         self.identification_record = None
@@ -1509,7 +1585,7 @@ class GetModel(Base):
         from .guis.multiobjective_identification import ParetoAnalysisWindow, configure_pareto
 
         if setup is None:
-            setup = configure_pareto(self.pareto_setup, parent)
+            setup = configure_pareto(self.pareto_setup, parent, allow_sweep=False)
         if setup is None:
             return
         if self._offline_source is not None:
@@ -1520,6 +1596,17 @@ class GetModel(Base):
             model = self.acquired_model = window.selected_model
             self.pareto_result = window.result
             self.final_model, self.theta, self.n_terms = model.final_model, model.theta, model.n_terms
+
+    def _prepare_pareto_curve(self, board):
+        if self.pareto_setup is None or self.pareto_setup.curve is not None:
+            return True
+        from .guis.multiobjective_identification import measure_static_curve
+
+        result = measure_static_curve(self, board, self.pareto_setup)
+        if result is None:
+            return False
+        self.pareto_setup = result
+        return True
 
     def _fit_live_record(self, record, settings):
         if settings.get("selection_method", "frols") not in {"frols", "aols"}:
@@ -1619,6 +1706,8 @@ class GetModel(Base):
             self.ao_channels = ['ao0']
 
         self._check_path()
+        if not self._prepare_pareto_curve("nidaq"):
+            return
         if self.automatic_prbs and not self._automatic_prbs_preflight(self.ts):
             return
         self.identification_record = None

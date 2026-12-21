@@ -266,7 +266,7 @@ def experiment(form, key):
             setup = configure_pareto(form.pareto_setup, body.window())
             if setup is not None:
                 form.pareto_setup = setup
-                form.multiobjective.setToolTip(f"{setup.method.upper()} · {setup.curve.source} static curve")
+                form.multiobjective.setToolTip(f"{setup.method.upper()} · {setup.source} static curve")
                 form.pareto_changed()
 
         configure.clicked.connect(set_up_pareto)

@@ -74,3 +74,125 @@ class StaticCurve:
         positions = np.arange(len(training))
         target = np.linspace(0, len(training) - 1, count)
         return np.column_stack([np.interp(target, positions, column) for column in training.T])
+
+
+@dataclass(frozen=True)
+class StaticSweepSettings:
+    low: float = 0.
+    high: float = 5.
+    points: int = 9
+    min_hold: float = .8
+    max_hold: float = 8.
+    tolerance: float = .025
+    return_sweep: bool = False
+    branch: str = "ascending"
+
+    def plan(self, period, *, arduino):
+        if not np.all(np.isfinite([self.low, self.high, period, self.min_hold, self.max_hold, self.tolerance])):
+            raise ValueError("Static sweep levels, times and tolerance must be finite.")
+        limits = (0., 5.) if arduino else (-10., 10.)
+        if not limits[0] <= self.low < self.high <= limits[1]:
+            raise ValueError(f"Choose increasing static input limits within {limits[0]:g} to {limits[1]:g} V.")
+        if not 0 < period <= self.max_hold or not 0 < self.min_hold < self.max_hold or self.tolerance <= 0:
+            raise ValueError("Use a positive period, settling tolerance and ordered positive hold times.")
+        if not 4 <= self.points <= 61 or self.branch not in ("ascending", "descending"):
+            raise ValueError("Choose 4–61 operating points and a sweep direction.")
+        if self.branch == "descending" and not self.return_sweep:
+            raise ValueError("Enable the return sweep to use the descending branch.")
+        return StaticSweep(self, period, arduino)
+
+
+@dataclass(frozen=True)
+class StaticOperatingPoint:
+    input_v: float
+    output_v: float
+    dispersion_v: float
+    samples: int
+    settled_at_s: float
+
+
+class StaticSweep:
+    """Only move to the next operating point after observing a stable applied level."""
+
+    def __init__(self, settings, period, arduino):
+        from collections import deque
+        from math import ceil
+
+        self.settings, self.period = settings, period
+        self.resolution = 5 / 1023 if arduino else .001
+        self.limits = (0., 5.) if arduino else (-10., 10.)
+        self.levels = np.linspace(settings.low, settings.high, settings.points)
+        if settings.return_sweep:
+            self.levels = np.r_[self.levels, self.levels[-2::-1]]
+        self.duty = np.floor(self.levels / 5 * 255).astype(int) if arduino else None
+        self.applied = self.duty * 5 / 255 if arduino else self.levels
+        if len(np.unique(self.applied[:settings.points])) != settings.points:
+            raise ValueError("Choose distinct applied levels after Arduino PWM quantization.")
+        self.window = max(4, min(40, ceil(settings.min_hold / (3 * period))))
+        if settings.max_hold < (3 * self.window - 1) * period:
+            raise ValueError("Increase the maximum hold to collect three settling windows per level.")
+        self.tail = deque(maxlen=3 * self.window)
+        self.events = {}
+        self.points = []
+        self.phase = 0
+        self.started = None
+
+    @property
+    def current(self):
+        return self.applied[self.phase]
+
+    @property
+    def done(self):
+        return len(self.points) == len(self.levels)
+
+    @property
+    def ready(self):
+        return len(self.points) > self.phase
+
+    def advance(self):
+        self.phase += 1
+        self.started = None
+        self.tail.clear()
+
+    def schedule(self, index, pin):
+        self.events[index] = self.levels[self.phase]
+        return {pin: int(self.duty[self.phase])}
+
+    def __contains__(self, index):
+        return index in self.events
+
+    def __getitem__(self, indices):
+        return np.asarray([self.events.get(int(index), 0.) for index in indices])
+
+    def observe(self, stamp, command, response):
+        if self.ready or abs(command - self.current) > 1e-8:
+            return
+        if self.started is None:
+            self.started = stamp
+        elapsed = stamp - self.started
+        self.tail.append(response)
+        if elapsed < self.settings.min_hold or len(self.tail) < self.tail.maxlen:
+            return
+        windows = np.asarray(self.tail).reshape(3, self.window)
+        medians = np.median(windows, axis=1)
+        spread = np.std(windows)
+        center = float(np.mean(windows))
+        band = max(self.settings.tolerance, 2 * self.resolution)
+        if self.points and min(abs(center - bound) for bound in self.limits) <= self.resolution:
+            raise ValueError(f"The measured output is saturated at {command:g} V.")
+        stable = np.ptp(medians) <= band and np.max(abs(windows - center)) <= 2 * band
+        changed = not self.points or abs(center - self.points[-1].output_v) > band
+        if stable and (changed or elapsed + self.period / 10 >= self.settings.max_hold):
+            self.points.append(StaticOperatingPoint(float(command), center, float(spread), windows.size, float(stamp)))
+        elif elapsed >= self.settings.max_hold:
+            raise ValueError(f"The static output did not settle at {command:g} V within the maximum hold.")
+
+    def curve(self, branch):
+        if not self.done:
+            raise ValueError("The static sweep is incomplete.")
+        if branch == "descending" and not self.settings.return_sweep:
+            raise ValueError("Repeat with a return sweep to use the descending branch.")
+        length = self.settings.points
+        points = self.points[:length] if branch == "ascending" else self.points[length - 1:]
+        samples = [[point.input_v, point.output_v] for point in points]
+        return StaticCurve(samples, "Measured", f"{branch.capitalize()} static sweep")
