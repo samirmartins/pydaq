@@ -1,0 +1,55 @@
+import numpy as np
+import pytest
+from scipy.special import eval_hermite
+from sysidentpy import basis_function
+from sysidentpy.model_structure_selection import FROLS
+from sysidentpy.parameter_estimation import LeastSquares
+from sysidentpy.utils.save_load import load_model
+
+from pydaq import get_model
+from pydaq.get_model import GetModel, _save_fitted_model
+from pydaq.utils.identification import IdentificationRecord
+
+
+@pytest.fixture
+def experiment_record():
+    command = np.random.default_rng(5).uniform(0.8, 3.4, 130)
+    response = np.zeros_like(command)
+    for index in range(1, len(command)):
+        response[index] = 0.18 * response[index - 1] + 0.25 * command[index - 1] + .025 * command[index - 1] ** 2
+    return IdentificationRecord(command, response, np.arange(len(command)) * .01,
+                                0, 95, len(command), (.01, "simulation"), None)
+
+
+@pytest.mark.parametrize("name, symbol, evaluate", [
+    ("Hermite", "H", eval_hermite),
+])
+def test_named_polynomial_bases_match_sysidentpy(experiment_record, name, symbol, evaluate, tmp_path, monkeypatch):
+    record = experiment_record
+    options = {"include_bias": True, "ensemble": False}
+    experiment = GetModel(degree=2, out_lag=1, inp_lag=1, num_info_values=5,
+                          basis=name.lower(), basis_options=options, ext_lsq=False)
+    fit = experiment._fit_record(record)
+    reference = FROLS(ylag=[1], xlag=[1], n_info_values=5, estimator=LeastSquares(),
+                      basis_function=getattr(basis_function, name)(degree=2, **options))
+    x_train, x_valid, y_train, y_valid = record.partitions()
+    reference.fit(X=x_train, y=y_train)
+    np.testing.assert_allclose(fit.prediction, reference.predict(X=x_valid, y=y_valid))
+    shown = {}
+    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **parameters: shown.update(parameters))
+    experiment._show_identification(record, fit)
+    columns = []
+    for label, _, _ in shown["model_panel"]["err_rows"][1:]:
+        if label == "1":
+            columns.append(np.ones(len(x_train) - 1))
+            continue
+        degree, lag = label.removeprefix(f"{name} {symbol}").split("(", 1)
+        series = x_train if lag.startswith("x1") else y_train
+        columns.append(evaluate(int(degree), series[:-1, 0]))
+    lagged = np.column_stack((np.ones(len(x_train)), np.roll(y_train[:, 0], 1), np.roll(x_train[:, 0], 1)))
+    matrix = reference.basis_function.fit(lagged, 1, [1], [1], predefined_regressors=reference.pivv[:reference.n_terms])
+    np.testing.assert_allclose(np.column_stack(columns), matrix)
+    filename = tmp_path / "model.syspy"
+    _save_fitted_model(fit.model, filename)
+    model = load_model(file_name=str(filename))
+    np.testing.assert_allclose(model.predict(X=x_valid, y=y_valid), fit.prediction)

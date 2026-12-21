@@ -26,7 +26,7 @@ from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_r
 from pydaq.utils.prbs_step import SettledStep, estimate_step
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
-    BASES, INFORMATION_CRITERIA, NO_ERR, ORDER_SELECTION_METHODS, SELECTION_METHODS, UNIVARIATE_BASES, IdentificationFit,
+    BASES, INFORMATION_CRITERIA, NO_ERR, ORDER_SELECTION_METHODS, SELECTION_METHODS, UNIVARIATE_SYMBOLS, IdentificationFit,
     IdentificationRecord, aols_keywords, basis_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords,
     fourier_keywords, method_compatibility_issue, method_keywords, regressor_count,
 )
@@ -1130,7 +1130,7 @@ class GetModel(Base):
 
         shared = dict(
             ylag=[i + 1 for i in range(self.out_lag)],
-            xlag=[i + 1 for i in range(self.inp_lag)],
+            xlag=list(range(1, self.inp_lag + 1)),
             estimator=estimator,
             basis_function=basis_function,
         )
@@ -1162,7 +1162,7 @@ class GetModel(Base):
             results_data = [[regressor, value, "Unavailable"] for regressor, value, _ in results_data]
         if isinstance(model.basis_function, Fourier):
             results_data, equation_texts, html_blocks = self._fourier_results(model, results_data)
-        elif type(model.basis_function).__name__ in UNIVARIATE_BASES.values():
+        elif getattr(model.basis_function, "label", type(model.basis_function).__name__) in UNIVARIATE_SYMBOLS:
             results_data, equation_texts, html_blocks = self._univariate_results(model, results_data)
         else:
             equation_texts, html_blocks = self._model_equation([None, *results_data])
@@ -1247,7 +1247,7 @@ class GetModel(Base):
         if fit.method in ORDER_SELECTION_METHODS:
             criterion = getattr(fit.model, "info_criteria", self.information_criterion)
             method += f" · {INFORMATION_CRITERIA[criterion]}"
-        basis = type(fit.model.basis_function).__name__
+        basis = getattr(fit.model.basis_function, "label", type(fit.model.basis_function).__name__)
         return f"{method} · {basis}"
 
     def _comparison_settings(self, fit):
@@ -1458,7 +1458,7 @@ class GetModel(Base):
     @staticmethod
     def _univariate_results(model, rows):
         basis = model.basis_function
-        basis_name = type(basis).__name__
+        basis_name = getattr(basis, "label", type(basis).__name__)
         selected = model.pivv[:model.n_terms]
         offsets = int(basis.include_bias)
         if basis.ensemble:
@@ -1469,15 +1469,20 @@ class GetModel(Base):
         equations = ["Mathematical Model"]
         for index, (column, (regressor, coefficient, err)) in enumerate(zip(selected, rows)):
             term = regressor.strip()
+            latex = term
             if column >= offsets:
                 order = (column - offsets) % basis.degree + 1
                 variable = term.split("^", 1)[0]
-                term = f"{basis_name} P{order}({variable})"
+                symbol = UNIVARIATE_SYMBOLS[basis_name]
+                index_text = str(order)
+                latex_variable = variable
+                term = f"{basis_name} {symbol}{index_text}({variable})"
+                latex = rf"{symbol}_{{{index_text}}}\left({latex_variable}\right)"
             display_rows.append([term, coefficient, err])
             value = float(coefficient)
             prefix = "y[k] = " if index == 0 else "+ " if value >= 0 else ""
             expression = f"{prefix}{value:.8g} × {term}"
-            equations.append(expression)
+            equations.append(rf"${prefix}{value:.8g}\,{latex}$")
             html.append(expression)
         return display_rows, equations, html
 

@@ -43,7 +43,14 @@ METHOD_PARAMETER_LABELS = {
     "sobolev_order": "Sobolev order", "test_support": "Test function width (samples)",
     "modulating_function": "Modulating function", "gaussian_sigma": "Gaussian sigma",
 }
-UNIVARIATE_BASES = {"legendre": "Legendre"}
+UNIVARIATE_BASES = {
+    "legendre": "Legendre",
+    "hermite": "Hermite",
+}
+UNIVARIATE_SYMBOLS = {
+    "Legendre": "P",
+    "Hermite": "H",
+}
 BASES = {"polynomial": "Polynomial", "fourier": "Fourier", **UNIVARIATE_BASES}
 
 
@@ -152,7 +159,11 @@ def fourier_keywords(harmonics, period, ensemble):
 def basis_keywords(basis, options):
     if not isinstance(basis, str) or basis not in BASES:
         raise ValueError("Select an available basis function.")
-    allowed = {"include_bias": True, "ensemble": False} if basis in UNIVARIATE_BASES else {}
+    allowed = {}
+    if basis in UNIVARIATE_BASES:
+        allowed["include_bias"] = True
+    if basis in UNIVARIATE_BASES:
+        allowed["ensemble"] = False
     for name, value in options.items():
         if name not in allowed or not isinstance(value, bool):
             raise ValueError(f"{BASES[basis]} does not offer {name} with this value.")
