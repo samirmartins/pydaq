@@ -712,37 +712,33 @@ def open_prbs_config_dialog(widget, dialog_cls):
     widget.prbs_context = context
 
 
+_IDENTIFICATION_FIELDS = {
+    "degree": "degree", "out_lag": "out_lag", "inp_lag": "inp_lag", "num_info_values": "num_info_val",
+    "estimator": "estimator", "ext_lsq": "ext_lsq", "perc_value": "perc_value",
+}
+
+
+def identification_model_arguments(widget):
+    settings = getattr(widget, "identification_options", {}).copy()
+    settings.update({key: getattr(widget, attribute) for key, attribute in _IDENTIFICATION_FIELDS.items()})
+    return settings
+
+
 def open_sysident_config_dialog(widget, dialog_cls):
     """Open the SysIdentPy configuration dialog and store updated settings on widget."""
     config = dialog_cls()
+    from ..get_model import ESTIMATORS
 
-    config.ui.degree_sysid_in.setValue(widget.degree)
-    config.ui.out_lag_sysid_in.setValue(widget.out_lag)
-    config.ui.inp_lag_sysid_in.setValue(widget.inp_lag)
-    config.ui.num_inf_value_sysid_in.setValue(widget.num_info_val)
-    config.ui.esti_sysid_in.addItems(list(widget.estimators_handle_dict.keys()))
-
-    if widget.ext_lsq:
-        config.ui.true_ext_lsq.setChecked(True)
-    else:
-        config.ui.false_ext_lsq.setChecked(True)
-
-    config.ui.perc_data_val_in.setValue(widget.perc_value)
-
-    for key_d, value_d in widget.estimators_handle_dict.items():
-        if value_d == widget.estimator:
-            config.ui.esti_sysid_in.setCurrentText(key_d)
-
+    choices = {text: ESTIMATORS[key] for text, key in widget.estimators_handle_dict.items()}
+    config.load(identification_model_arguments(widget), choices)
     if config.exec() == 0:
         return
 
-    widget.degree = config.ui.degree_sysid_in.value()
-    widget.out_lag = config.ui.out_lag_sysid_in.value()
-    widget.inp_lag = config.ui.inp_lag_sysid_in.value()
-    widget.num_info_val = config.ui.num_inf_value_sysid_in.value()
-    widget.estimator = widget.estimators_handle_dict[config.ui.esti_sysid_in.currentText()]
-    widget.ext_lsq = True if config.ui.extended_lsq_radio_group.checkedId() == -2 else False
-    widget.perc_value = config.ui.perc_data_val_in.value()
+    settings = config.settings()
+    settings["estimator"] = widget.estimators_handle_dict[settings["estimator"]]
+    for key, attribute in _IDENTIFICATION_FIELDS.items():
+        setattr(widget, attribute, settings.pop(key))
+    widget.identification_options = settings
 
 
 def _repopulate_channel_menu(parent, menu, combo, channels, update_text_cb, actions_attr):

@@ -2046,6 +2046,21 @@ def test_prbs_voltage_range_is_offered_only_on_nidaq(desk, monkeypatch, board):
 
 
 @pytest.mark.parametrize("board", [0, 1])
+def test_identification_summary_shows_the_method_and_planned_split(desk, board):
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(3).click()
+    form = desk.form
+    form.Ts_in.setValue(.1)
+    form.sesh_dur_in.setValue(10)
+    form.save_time_in.setValue(0)
+    form.perc_value = 30
+    desk.sync()
+    summary = desk.summary.text()
+    assert "FROLS" in summary and "AIC" in summary
+    assert "70 training" in summary and "31 validation" in summary
+
+
+@pytest.mark.parametrize("board", [0, 1])
 def test_identification_waits_until_training_and_validation_fit(desk, board, qtbot):
     desk.family.setCurrentIndex(board)
     desk.buttons.button(3).click()

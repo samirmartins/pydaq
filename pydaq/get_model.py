@@ -698,9 +698,7 @@ class GetModel(Base):
 
     def get_model_arduino(self):
         self.identification_record = None
-        self._validate_selection()
-        self._fourier_config()
-        self._estimator_config()
+        self._validate_identification_options()
         if self.input_channels:
             self.channels = self.input_channels
         elif self._default_ai_channels and self.channels == ['ai0']:
@@ -864,6 +862,11 @@ class GetModel(Base):
             return fourier_keywords(self.fourier_harmonics, self.fourier_period, self.fourier_ensemble)
         return None
 
+    def _validate_identification_options(self):
+        self._validate_selection()
+        self._fourier_config()
+        self._estimator_config()
+
     def _fit_record(self, record, estimator=None):
         aols = self._validate_selection()
         fourier = self._fourier_config()
@@ -1008,9 +1011,7 @@ class GetModel(Base):
         # --- NIDAQ SAFETY LOCK ---
         if not self._check_nidaq_availability():
             return
-        self._validate_selection()
-        self._fourier_config()
-        self._estimator_config()
+        self._validate_identification_options()
 
         if self._default_ai_channels and self.channels == ['A0']:
             self.channels = ['ai0']

@@ -1,17 +1,276 @@
-from PySide6.QtWidgets import QDialog
+from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtGui import QIcon
+from PySide6 import QtWidgets as W
 
 from ..uis.ui_PyDAQ_get_model_sysconfig_Arduino_widget import Ui_Arduino_GetModel_W
-from ..utils import *
-from PySide6.QtGui import QIcon
+from ..utils.identification import (
+    BASES, INFORMATION_CRITERIA, SELECTION_METHODS, aols_keywords, estimator_defaults,
+    estimator_issue, estimator_keywords, fourier_keywords, supports_extended_least_squares,
+)
+from .presentation import editor_layout, style_dialog
 
-class SysIdentConfig_W(QDialog):
+
+_ESTIMATOR_LABELS = {
+    "alpha": "Regularization", "delta": "Initial covariance scale", "lam": "Forgetting factor",
+    "mu": "Adaptation step", "uiter": "Extended least squares iterations",
+    "offset_covariance": "Covariance offset", "gama": "Leakage", "eps": "Numerical offset",
+    "weight": "Mixing weight", "damp": "Damping", "atol": "Absolute tolerance",
+    "btol": "Relative tolerance", "tol": "Tolerance",
+}
+
+
+class SysIdentConfig_W(W.QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.ui = Ui_Arduino_GetModel_W()
         self.ui.setupUi(self)
-        from .presentation import editor_layout, style_dialog
+        old_body = self.layout().takeAt(0).widget()
+        self._estimators = {}
+        self._drafts = {}
+        self._active_estimator = ""
+        self.estimator_fields = {}
+
+        self.family = self._combo({"linear": "Linear (ARX)", "nonlinear": "Nonlinear (NARX)"})
+        self.advanced = W.QCheckBox("Advanced model settings")
+        self.method = self._combo(SELECTION_METHODS)
+        self.criterion = self._combo(INFORMATION_CRITERIA)
+        self.basis = self._combo(BASES)
+        self.aols_terms = self._positive_int()
+        self.aols_group_size = self._positive_int()
+        self.aols_threshold = W.QLineEdit()
+        self.fourier_harmonics = self._positive_int()
+        self.fourier_period = W.QLineEdit()
+        self.fourier_ensemble = W.QCheckBox("Include polynomial terms")
+        self.ui.true_ext_lsq = W.QCheckBox("Extended least squares (unbiased)")
+        self.els_reason = W.QLabel(wordWrap=True)
+        self.estimator_form = W.QFormLayout()
+
+        basic = W.QFormLayout()
+        basic.addRow("Model", self.family)
+        basic.addRow("Input lag limit", self.ui.inp_lag_sysid_in)
+        basic.addRow("Output lag limit", self.ui.out_lag_sysid_in)
+        basic.addRow("Validation share (%)", self.ui.perc_data_val_in)
+        self.layout().addLayout(basic)
+        self.layout().addWidget(self.advanced)
+
+        self.details = W.QWidget()
+        details = W.QVBoxLayout(self.details)
+        details.setContentsMargins(0, 0, 0, 0)
+        selection = W.QGroupBox("Term selection")
+        form = W.QFormLayout(selection)
+        form.addRow("Method", self.method)
+        form.addRow("Basis", self.basis)
+        form.addRow("Polynomial degree", self.ui.degree_sysid_in)
+        self.frols_controls = self._fields((
+            ("Information criterion", self.criterion), ("Maximum terms to evaluate", self.ui.num_inf_value_sysid_in),
+        ))
+        self.aols_controls = self._fields((
+            ("Term limit", self.aols_terms), ("Terms per iteration", self.aols_group_size),
+            ("Residual threshold", self.aols_threshold),
+        ))
+        self.fourier_controls = self._fields((
+            ("Harmonics", self.fourier_harmonics), ("Fourier basis period", self.fourier_period),
+            ("", self.fourier_ensemble),
+        ))
+        for controls in (self.frols_controls, self.aols_controls, self.fourier_controls):
+            form.addRow(controls)
+        details.addWidget(selection)
+
+        estimation = W.QGroupBox("Coefficient estimation")
+        form = W.QFormLayout(estimation)
+        form.addRow("Estimator", self.ui.esti_sysid_in)
+        form.addRow(self.ui.true_ext_lsq)
+        form.addRow(self.els_reason)
+        form.addRow(self.estimator_form)
+        details.addWidget(estimation)
+        self.layout().addWidget(self.details)
+        old_body.deleteLater()
+
+        self.apply = W.QPushButton("Apply", objectName="applySettings")
+        self.apply.clicked.connect(self.accept)
         style_dialog(self)
-        editor_layout(self, "System Identification   /   Estimator", [], "IDENTIFICATION\n\nConfigure model order, lag limits and the validation split.", 870, 530)
-        self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
+        editor_layout(self, "System Identification / Model", [self.apply], "", 870, 565)
+        self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))
+        self.advanced.toggled.connect(self.details.setVisible)
+        self.details.hide()
+        self.family.currentIndexChanged.connect(self._select_family)
+        self.ui.esti_sysid_in.currentTextChanged.connect(self._select_estimator)
+        for field in (self.method, self.criterion, self.basis):
+            field.currentIndexChanged.connect(self._refresh)
+        for field in (self.ui.degree_sysid_in, self.aols_terms, self.aols_group_size, self.fourier_harmonics):
+            field.valueChanged.connect(self._refresh)
+        self.aols_threshold.textChanged.connect(self._refresh)
+        self.fourier_period.textChanged.connect(self._refresh)
+        self.ui.true_ext_lsq.toggled.connect(self._refresh)
+        self.apply.setEnabled(False)
+
+    @staticmethod
+    def _combo(choices):
+        combo = W.QComboBox()
+        for key, label in choices.items():
+            combo.addItem(label, key)
+        return combo
+
+    @staticmethod
+    def _positive_int():
+        field = W.QSpinBox(keyboardTracking=False)
+        field.setRange(1, 999999999)
+        return field
+
+    @staticmethod
+    def _fields(entries):
+        group = W.QWidget()
+        form = W.QFormLayout(group)
+        form.setContentsMargins(0, 0, 0, 0)
+        for label, field in entries:
+            form.addRow(label, field)
+        return group
+
+    def load(self, settings, estimators):
+        self._estimators = estimators
+        name = settings["estimator"]
+        self._drafts = {name: {key: str(value) for key, value in settings.get("estimator_options", {}).items()}}
+        self.ui.degree_sysid_in.setValue(settings["degree"])
+        self.ui.out_lag_sysid_in.setValue(settings["out_lag"])
+        self.ui.inp_lag_sysid_in.setValue(settings["inp_lag"])
+        self.ui.num_inf_value_sysid_in.setValue(settings["num_info_values"])
+        self.ui.perc_data_val_in.setValue(settings["perc_value"])
+        for field, key, default in (
+            (self.method, "selection_method", "frols"),
+            (self.criterion, "information_criterion", "aic"),
+            (self.basis, "basis", "polynomial"),
+        ):
+            field.setCurrentIndex(field.findData(settings.get(key, default)))
+        self.aols_terms.setValue(settings.get("aols_terms", 3))
+        self.aols_group_size.setValue(settings.get("aols_group_size", 1))
+        self.aols_threshold.setText(str(settings.get("aols_threshold", 1e-9)))
+        self.fourier_harmonics.setValue(settings.get("fourier_harmonics", 1))
+        self.fourier_period.setText(str(settings.get("fourier_period", 6.283185307179586)))
+        self.fourier_ensemble.setChecked(settings.get("fourier_ensemble", True))
+        with QSignalBlocker(self.ui.esti_sysid_in):
+            for item, estimator in estimators.items():
+                self.ui.esti_sysid_in.addItem(item)
+                reason = estimator_issue(estimator)
+                if reason:
+                    index = self.ui.esti_sysid_in.count() - 1
+                    self.ui.esti_sysid_in.setItemData(index, reason, Qt.ToolTipRole)
+                    self.ui.esti_sysid_in.model().item(index).setEnabled(False)
+            self.ui.esti_sysid_in.setCurrentText(name)
+        with QSignalBlocker(self.ui.true_ext_lsq):
+            self.ui.true_ext_lsq.setChecked(settings["ext_lsq"])
+        self._select_estimator(self.ui.esti_sysid_in.currentText())
+
+    def _select_family(self):
+        if self.family.currentData() == "linear":
+            self.basis.setCurrentIndex(self.basis.findData("polynomial"))
+            self.ui.degree_sysid_in.setValue(1)
+        elif self.basis.currentData() == "polynomial":
+            self.ui.degree_sysid_in.setValue(max(2, self.ui.degree_sysid_in.value()))
+
+    def _select_estimator(self, name):
+        if self._active_estimator:
+            self._drafts[self._active_estimator] = {key: field.text() for key, field in self.estimator_fields.items()}
+        self._active_estimator = name
+        while self.estimator_form.rowCount():
+            self.estimator_form.removeRow(0)
+        self.estimator_fields = {}
+        estimator = self._estimators.get(name)
+        if estimator:
+            for key, value in estimator_defaults(estimator).items():
+                field = W.QLineEdit(self._drafts.get(name, {}).get(key, str(value)))
+                field.textChanged.connect(self._refresh)
+                self.estimator_fields[key] = field
+                self.estimator_form.addRow(_ESTIMATOR_LABELS[key], field)
+        self._refresh()
+
+    def _refresh(self):
+        is_aols = self.method.currentData() == "aols"
+        is_fourier = self.basis.currentData() == "fourier"
+        with QSignalBlocker(self.family):
+            linear = not is_fourier and self.ui.degree_sysid_in.value() == 1
+            self.family.setCurrentIndex(self.family.findData("linear" if linear else "nonlinear"))
+        self.frols_controls.setVisible(not is_aols)
+        self.aols_controls.setVisible(is_aols)
+        self.fourier_controls.setVisible(is_fourier)
+        estimator = self._estimators.get(self.ui.esti_sysid_in.currentText())
+        els_reason = ""
+        if is_aols:
+            els_reason = "AOLS does not apply extended least squares."
+        elif estimator and not supports_extended_least_squares(estimator):
+            els_reason = "Extended least squares is unavailable for this estimator."
+        if els_reason:
+            with QSignalBlocker(self.ui.true_ext_lsq):
+                self.ui.true_ext_lsq.setChecked(False)
+        self.ui.true_ext_lsq.setEnabled(not els_reason)
+        self.els_reason.setText(els_reason)
+        self.els_reason.setVisible(bool(els_reason))
+        if iterations := self.estimator_fields.get("uiter"):
+            visible = self.ui.true_ext_lsq.isChecked()
+            iterations.setVisible(visible)
+            self.estimator_form.labelForField(iterations).setVisible(visible)
+        if estimator is None:
+            return
+        try:
+            self.settings()
+        except ValueError as error:
+            self.context.setText(str(error))
+            self.apply.setEnabled(False)
+        else:
+            selection = "AOLS" if is_aols else f"FROLS · {INFORMATION_CRITERIA[self.criterion.currentData()]}"
+            self.context.setText(f"{selection}\n{BASES[self.basis.currentData()]} basis\n"
+                                 f"{self.ui.esti_sysid_in.currentText()}\n\n"
+                                 "The validation portion is held out of fitting.")
+            self.apply.setEnabled(True)
+
+    def settings(self):
+        name = self.ui.esti_sysid_in.currentText()
+        estimator = self._estimators[name]
+        unbiased = self.ui.true_ext_lsq.isChecked()
+        defaults = estimator_defaults(estimator)
+        options = {}
+        for key, field in self.estimator_fields.items():
+            if key == "uiter" and not unbiased:
+                continue
+            try:
+                value = float(field.text())
+            except ValueError as error:
+                raise ValueError(f"Enter a number for {_ESTIMATOR_LABELS[key].lower()}.") from error
+            if value != defaults[key]:
+                options[key] = value
+        estimator_keywords(estimator, options, unbiased)
+        method, basis = self.method.currentData(), self.basis.currentData()
+        try:
+            threshold = float(self.aols_threshold.text())
+        except ValueError as error:
+            if method == "aols":
+                raise ValueError("Enter a number for the AOLS residual threshold.") from error
+            threshold = 1e-9
+        if method == "aols":
+            aols_keywords(self.aols_terms.value(), self.aols_group_size.value(), threshold, unbiased)
+        try:
+            period = float(self.fourier_period.text())
+        except ValueError as error:
+            if basis == "fourier":
+                raise ValueError("Enter a number for the Fourier basis period.") from error
+            period = 6.283185307179586
+        if basis == "fourier":
+            from sysidentpy.basis_function import Fourier
+
+            if not hasattr(Fourier, "_get_feature_codes"):
+                raise ValueError("This SysIdentPy version does not supply Fourier feature codes for model results.")
+            fourier_keywords(self.fourier_harmonics.value(), period, self.fourier_ensemble.isChecked())
+        return dict(degree=self.ui.degree_sysid_in.value(), out_lag=self.ui.out_lag_sysid_in.value(),
+                    inp_lag=self.ui.inp_lag_sysid_in.value(), num_info_values=self.ui.num_inf_value_sysid_in.value(),
+                    perc_value=self.ui.perc_data_val_in.value(), estimator=name, ext_lsq=unbiased,
+                    estimator_options=options, selection_method=method, information_criterion=self.criterion.currentData(),
+                    aols_terms=self.aols_terms.value(), aols_group_size=self.aols_group_size.value(),
+                    aols_threshold=threshold, basis=basis, fourier_harmonics=self.fourier_harmonics.value(),
+                    fourier_period=period, fourier_ensemble=self.fourier_ensemble.isChecked())
+
+    def accept(self):
+        self._refresh()
+        if self.apply.isEnabled():
+            super().accept()
+
     def close_dialog(self):
         self.close()

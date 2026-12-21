@@ -12,7 +12,7 @@ from ..utils import *
 
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
-from .gui_helpers import with_details, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, populate_nidaq_info, reload_nidaq_devices, show_error, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
+from .gui_helpers import with_details, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, identification_model_arguments, populate_nidaq_info, reload_nidaq_devices, show_error, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
 
 class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
@@ -112,7 +112,8 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             # Instantiating the GetModel class
             from ..get_model import GetModel
 
-            g = GetModel()
+            g = GetModel(**identification_model_arguments(self))
+            g._validate_identification_options()
 
             # 1. Config Validation: Path
             if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
@@ -151,14 +152,6 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             from .gui_helpers import apply_identification_prbs
 
             apply_identification_prbs(self, g)
-
-            g.degree = self.degree
-            g.out_lag = self.out_lag
-            g.inp_lag = self.inp_lag
-            g.num_info_val = self.num_info_val
-            g.estimator = self.estimator
-            g.ext_lsq = self.ext_lsq
-            g.perc_value = self.perc_value
 
             # Restarting variables
             g.data = []

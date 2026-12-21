@@ -297,6 +297,58 @@ def test_system_settings_dialog_nidaq(make, monkeypatch):
     assert open_sysident(make(GETMODEL, "nidaq"), monkeypatch) == (1, 2, 4, True)
 
 
+@pytest.mark.parametrize("board", GETMODEL)
+def test_advanced_identification_settings_reach_the_experiment(make, monkeypatch, captured_model, errors, board):
+    widget = make(GETMODEL, board, duration=7)
+
+    def edit(dialog):
+        assert dialog.method.currentData() == "frols"
+        assert dialog.criterion.currentData() == "aic"
+        assert dialog.basis.currentData() == "polynomial"
+        dialog.advanced.setChecked(True)
+        dialog.criterion.setCurrentIndex(dialog.criterion.findData("bic"))
+        dialog.ui.esti_sysid_in.setCurrentText("RidgeRegression")
+        dialog.estimator_fields["alpha"].setText("0.03")
+        dialog.ui.true_ext_lsq.setChecked(True)
+        dialog.method.setCurrentIndex(dialog.method.findData("aols"))
+        dialog.aols_threshold.setText("1e-5")
+        assert dialog.frols_controls.isHidden()
+        assert not dialog.ui.true_ext_lsq.isEnabled() and not dialog.ui.true_ext_lsq.isChecked()
+        assert "AOLS" in dialog.els_reason.text()
+        dialog.method.setCurrentIndex(dialog.method.findData("frols"))
+        assert dialog.criterion.currentData() == "bic"
+        dialog.basis.setCurrentIndex(dialog.basis.findData("fourier"))
+        dialog.fourier_harmonics.setValue(2)
+        dialog.apply.click()
+        return dialog.result()
+
+    monkeypatch.setattr(getmodel_arduino_widget.SysIdentConfig_W, "exec", edit)
+    widget.open_sysident_config()
+    click(widget)
+    assert not errors and len(captured_model) == 1
+    experiment = captured_model[0]
+    assert experiment.selection_method == "frols" and experiment.information_criterion == "bic"
+    assert experiment.basis == "fourier" and experiment.fourier_harmonics == 2
+    assert experiment.estimator == "RidgeRegression" and experiment.estimator_options == {"alpha": .03}
+    assert experiment.aols_threshold == 1e-5
+    assert not experiment.ext_lsq
+
+
+@pytest.mark.parametrize("board", GETMODEL)
+def test_cancel_does_not_apply_the_linear_model_preset(make, monkeypatch, board):
+    widget = make(GETMODEL, board)
+
+    def change(dialog):
+        dialog.family.setCurrentIndex(dialog.family.findData("linear"))
+        assert dialog.ui.degree_sysid_in.value() == 1
+        dialog.cancel_button.click()
+        return dialog.result()
+
+    monkeypatch.setattr(getmodel_arduino_widget.SysIdentConfig_W, "exec", change)
+    widget.open_sysident_config()
+    assert widget.degree == 2
+
+
 # --- Errors and helpers shared by the four tabs ------------------------------
 
 TABS = [(t, b) for t in (GETDATA, SENDDATA, STEP, GETMODEL) for b in ("arduino", "nidaq")]

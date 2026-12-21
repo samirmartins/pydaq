@@ -606,28 +606,83 @@ def control_form(form, key, ni):
     return form
 
 
-def identification_split_problem(f):
-    """Mirror GetModel's training/validation split, so a session too short to identify is not started."""
+def _identification_samples(f):
+    """Return the planned split, a setup error and any acquisition-only notice."""
+    from ..utils.excitation import excitation_split, prepare_excitation
+    from ..utils.prbs_design import identification_reserve
     from ..utils.timing import sample_count
 
-    if f.excitation_combo.currentData() != "prbs":
-        if f.excitation_combo.currentData() not in f.excitation_settings:
-            return "Configure the selected excitation."
-        return None
+    period = f.Ts_in.value()
+    if period <= 0:
+        return None, "Sample period must be greater than 0 s.", None
+    kind = f.excitation_combo.currentData()
+    if kind != "prbs":
+        if kind not in f.excitation_settings:
+            return None, "Configure the selected excitation.", None
+        arduino = not hasattr(f, "terminal_config_combo")
+        if arduino:
+            period = round(period * 1e6) / 1e6
+            if period == 0:
+                return None, "Increase the sample period to fit the Arduino timer.", None
+        duration, start, percent = f.sesh_dur_in.value(), f.save_time_in.value(), f.perc_value
+        bounds = (0, 5) if arduino else (f.prbs_low, f.prbs_high)
+        params = f.excitation_settings[kind]
+        key = (kind, period, duration, start, percent, bounds, repr(params))
+        cached = getattr(f, "_identification_preview", None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        try:
+            prefix = identification_reserve(start, period)
+            suffix = 2 if arduino else 0
+            wave = prepare_excitation(kind, period, duration, params, bounds, prefix=prefix, suffix=suffix,
+                                      pwm="floor" if arduino else None)
+        except ValueError as error:
+            result = None, str(error), None
+        else:
+            values = wave.applied[:len(wave.values) - suffix]
+            try:
+                split, end = excitation_split(values, prefix, percent, block_samples=wave.block_samples)
+                result = (split - prefix, end - split), None, None
+            except ValueError as error:
+                result = None, None, str(error)
+        f._identification_preview = key, result
+        return result
     if getattr(f, "prbs_selection", None):
         from .gui_helpers import _identification_prbs_context
 
         if f.prbs_context != _identification_prbs_context(f):
-            return "Experiment settings changed. Recalculate the PRBS design."
-        return None
-    count = sample_count(f.sesh_dur_in.value(), f.Ts_in.value())
-    first = int(np.searchsorted(np.arange(count) * f.Ts_in.value(), f.save_time_in.value()))
+            return None, "Experiment settings changed. Recalculate the PRBS design.", None
+        plan = f.prbs_selection.plan
+        return (plan.samples - plan.period_samples, plan.period_samples), None, None
+    count = sample_count(f.sesh_dur_in.value(), period)
+    first = min(count, identification_reserve(f.save_time_in.value(), period))
     split = math.floor(count - count * f.perc_value / 100)
+    return (split - first, count - split), None, None
+
+
+def identification_split_problem(f):
+    """Explain a setup that would leave too few samples for the configured model."""
+    from ..utils.identification import aicc_sample_issue, fourier_keywords, regressor_count
+
+    counts, error, _ = _identification_samples(f)
+    if error or counts is None:
+        return error
+    training, validation = counts
     lag = max(f.out_lag, f.inp_lag)
-    training, validation = split - first, count - split
     if min(training, validation) <= lag:
         return (f"{max(training, 0)} samples for training and {validation} for validation: both must exceed "
                 f"the maximum lag, {lag}. Lengthen the session, start saving earlier or change the validation share.")
+    options = getattr(f, "identification_options", {})
+    fourier = None
+    if options.get("basis") == "fourier":
+        fourier = fourier_keywords(options["fourier_harmonics"], options["fourier_period"], options["fourier_ensemble"])
+    candidates = regressor_count(f.inp_lag, f.out_lag, f.degree, fourier)
+    if options.get("selection_method") == "aols":
+        usable = min(candidates, training - lag)
+        if max(options["aols_terms"], options["aols_group_size"]) > usable:
+            return f"AOLS can use at most {usable} terms here. Lengthen the session or lower the AOLS term or group limit."
+    elif options.get("information_criterion") == "aicc":
+        return aicc_sample_issue(training, lag, min(candidates, f.num_info_val))
     return None
 
 
@@ -1321,12 +1376,27 @@ class Workbench(C.QObject):
             else:
                 lines.append("Step   0 → 5 V")
         elif self.op.key == "model":
+            from ..utils.identification import BASES, INFORMATION_CRITERIA, SELECTION_METHODS
+
             lines.append("Excitation   " + f.inp_signal_combo.currentText())
             if f.excitation_combo.currentData() == "prbs":
                 lines.append(f"Bits   {f.signal_bits}   /   Seed   {f.signal_seed}")
             if hasattr(f, "prbs_low"):
-                lines.append(f"Levels   {f.prbs_low:g} → {f.prbs_high:g} V")
+                label = "Levels" if f.excitation_combo.currentData() == "prbs" else "Output range"
+                lines.append(f"{label}   {f.prbs_low:g} → {f.prbs_high:g} V")
             lines.append("Estimator   " + f.estimator)
+            options = getattr(f, "identification_options", {})
+            method = options.get("selection_method", "frols")
+            criterion = INFORMATION_CRITERIA[options.get("information_criterion", "aic")]
+            basis = BASES[options.get("basis", "polynomial")]
+            description = f"FROLS · {criterion}" if method == "frols" else SELECTION_METHODS[method]
+            lines.append(f"Model   {description} · {basis}")
+            counts, _, notice = _identification_samples(f)
+            if counts is not None:
+                train, valid = counts
+                lines.append(f"Planned samples   {max(0, train)} training / {valid} validation")
+            if notice:
+                lines.append(notice)
             design = getattr(f, "prbs_selection", None)
             if design and f.excitation_combo.currentData() == "prbs":
                 lines.append(f"Auto PRBS   {design.plan.bit_duration:g} s/bit")
