@@ -36,7 +36,7 @@ from pydaq.utils.identification import (
 )
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
-from sysidentpy.basis_function import Fourier, Polynomial
+from sysidentpy.basis_function import Fourier
 from sysidentpy.metrics import root_relative_squared_error
 from sysidentpy.utils.display_results import results
 from sysidentpy.residues.residues_correlation import (
@@ -1678,7 +1678,9 @@ class GetModel(Base):
 
     def _model_transfers(self):
         model = self.acquired_model
-        if not isinstance(model.basis_function, Polynomial) or model.basis_function.degree != 1:
+        basis = model.basis_function
+        name = getattr(basis, "label", type(basis).__name__)
+        if self.basis != "polynomial" or name in ("Fourier", "Bilinear", *UNIVARIATE_SYMBOLS) or basis.degree != 1:
             return {}
         try:
             b, a = arx_coefficients(model.final_model, model.theta)
