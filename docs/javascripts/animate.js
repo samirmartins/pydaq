@@ -1,5 +1,6 @@
-// The first frame paints first and keeps the page fast; the animation replaces it after load.
+// Keep the small-screen poster in place. Its link opens the full animation.
 function animate() {
+  if (window.matchMedia("(max-width: 540px)").matches) return;
   for (const image of document.querySelectorAll("img[data-animated]")) {
     image.src = image.dataset.animated;
   }
