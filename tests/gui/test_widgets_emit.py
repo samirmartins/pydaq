@@ -246,6 +246,8 @@ def test_signal_settings_dialog(make, monkeypatch, board):
         dialog.ui.prbs_bits_in.setValue(9)
         dialog.ui.prbs_seed_in.setText("111")  # the mask only takes 0 and 1
         dialog.ui.prbs_tb_var_in.setValue(3)
+        dialog.accept()
+        return dialog.result()
 
     monkeypatch.setattr(getmodel_arduino_widget.PRBSConfig_W, "exec", fill)
     widget.config_signal_button.released.emit()
@@ -255,9 +257,13 @@ def test_signal_settings_dialog(make, monkeypatch, board):
 @pytest.mark.parametrize("board", GETMODEL)
 def test_emptied_seed_keeps_the_previous_one(make, monkeypatch, qtbot, board):
     widget = make(GETMODEL, board)
-    monkeypatch.setattr(
-        getmodel_arduino_widget.PRBSConfig_W, "exec", lambda d: d.ui.prbs_seed_in.setText("")
-    )
+
+    def clear_seed(dialog):
+        dialog.ui.prbs_seed_in.clear()
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(getmodel_arduino_widget.PRBSConfig_W, "exec", clear_seed)
     with qtbot.capture_exceptions() as raised:
         widget.config_signal_button.released.emit()
     assert not raised and widget.signal_seed == 100
