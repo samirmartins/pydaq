@@ -245,6 +245,10 @@ def experiment(form, key):
         form.system_settings_button.setText("Advanced settings")
         grid.addLayout(row(form.config_signal_button, form.system_settings_button), 5, 0, 1, 2)
         field(8, 0, "Start saving at (s)", form.save_time_in)
+        form.identification_mode = W.QComboBox()
+        form.identification_mode.addItem("Fixed-duration experiment", "fixed")
+        form.identification_mode.addItem("Live identification", "live")
+        field(12, 0, "Identification mode", form.identification_mode)
     if key == "step":
         field(3, 0, "Step time (s)", form.step_on_s_in)
         grid.addWidget(step_preview(form), 12, 0, 1, 2)
@@ -662,6 +666,15 @@ def identification_split_problem(f):
     """Explain a setup that would leave too few samples for the configured model."""
     from ..utils.identification import ORDER_SELECTION_METHODS, criterion_sample_issue, fourier_keywords, regressor_count
 
+    if getattr(f, "identification_mode", None) and f.identification_mode.currentData() == "live":
+        options = getattr(f, "identification_options", {})
+        if options.get("selection_method", "frols") not in {"frols", "aols"}:
+            return "Select FROLS or AOLS for live identification."
+        if not getattr(f, "automatic_prbs", False) or f.excitation_combo.currentData() != "prbs":
+            if f.excitation_combo.currentData() != "prbs":
+                _, error, _ = _identification_samples(f)
+                return error
+            return None
     counts, error, _ = _identification_samples(f)
     if error or counts is None:
         return error

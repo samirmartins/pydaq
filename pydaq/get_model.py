@@ -1432,6 +1432,32 @@ class GetModel(Base):
             raise ValueError("Select FROLS or AOLS for live identification.")
         return self._configured_model(settings)._fit_record(record)
 
+    def _save_live_samples(self, history, excitation):
+        from contextlib import ExitStack
+
+        path = Path(self.path)
+        path.mkdir(parents=True, exist_ok=True)
+        with ExitStack() as files:
+            time_file, input_file, output_file = [
+                files.enter_context((path / name).open("w", encoding="utf-8"))
+                for name in ("time.dat", "input.dat", "output.dat")
+            ]
+            for start in range(0, history.count, 8192):
+                time, data = history.snapshot(slice(start, start + 8192))
+                for file, values in ((time_file, time), (input_file, data["inp"]), (output_file, data["out"])):
+                    np.savetxt(file, values)
+        self.cycles = history.count
+        if self.excitation_kind == "prbs":
+            self._save_prbs_record(history.count)
+
+    def _show_live_model(self, chosen, history, excitation, warmup, phase, percent):
+        selected = self._configured_model(chosen.settings)
+        selected.identification_record = chosen.record
+        selected._show_identification(chosen.record, chosen.fit)
+        self.identification_record = chosen.record
+        self.acquired_model, self.results_window = selected.acquired_model, selected.results_window
+        self.final_model, self.theta, self.n_terms = selected.final_model, selected.theta, selected.n_terms
+
     def _compare_from_results(self, record, original, settings, parent):
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication, QMessageBox

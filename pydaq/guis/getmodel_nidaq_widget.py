@@ -181,7 +181,13 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         if not g.error_path:
             # Calling data aquisition method
             try:
-                g.get_model_nidaq()
+                mode = getattr(self, "identification_mode", None)
+                if mode is not None and mode.currentData() == "live":
+                    from .live_identification import run_live_identification
+
+                    run_live_identification(g, "nidaq", identification_model_arguments(self), self.window())
+                else:
+                    g.get_model_nidaq()
             except (ValueError, OSError) as exc:
                 show_error(with_details("System Identification could not start.", exc))
                 return
