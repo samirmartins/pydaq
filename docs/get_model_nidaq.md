@@ -41,7 +41,7 @@ See [Automatic PRBS design](automatic_prbs.md) for step-based configuration.
 The start button stays disabled while the samples saved for training or for validation would not exceed the largest lag of the model; the status line says how many each would have.
 
 ### Advanced Settings
-The library used for obtaining mathematical models is [SysIdentPy](https://sysidentpy.org). It is a Python module for System Identification using NARMAX models, built on top of NumPy and distributed under the 3-Clause BSD license. **Advanced settings** sets its model order, estimator and validation split. Read more about this in the [SysIdentPy documentation](https://sysidentpy.org/).
+**Advanced settings** opens the model editor. Choose linear ARX or nonlinear NARX, set the lags, and review the validation share. Expand **Advanced model settings** for term selection, the basis and estimator settings. See [Model settings and comparison](identification_models.md).
 
 Select **System Identification** in the footer to collect data and estimate the model.
 
@@ -121,7 +121,7 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 
 The experiment collects input/output data and reports a candidate model and validation metrics. Inspect the predicted response and validation residuals before drawing conclusions.
 
-The results window shows the free-run validation, residual analysis, model equation, regressors with their parameters and ERR, and validation metrics. A warning appears if the model used an incomplete recording.
+The results window summarizes the free-run validation and preserves the residual plots, model equation and regressor table. Choose **Fit and compare another model…** to compare two fits from the same recorded experiment.
 
 For a linear ARX model, use **H(z)** and **H(s)** next to **ARX equation**. The transfer functions describe changes in output due to changes in input. Any constant stays in the model equation. **H(s)** is the equivalent under the inverse bilinear (Tustin) transform, using the DAQmx sample clock period or an estimate from host timestamps for software-timed runs. The tab shows the period and its source. If the period cannot be established, only **H(z)** is available.
 

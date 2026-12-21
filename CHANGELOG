@@ -12,6 +12,8 @@ v0.0.9
 - Add APRBS, multisine, chirp, band-limited noise, ternary PRS and double pulse to both experiment workflows.
 - Export fitted System Identification models as SysIdentPy `.syspy` files.
 - Show the incremental H(z) and the inverse Tustin H(s) equivalent for ARX identification results.
+- Add advanced identification settings for AICc, BIC, AOLS, Fourier and supported estimator parameters.
+- Compare fitted models on the same acquisition and held-out validation samples.
 
 v0.0.8.1
 --------
