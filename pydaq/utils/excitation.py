@@ -177,9 +177,11 @@ def prepare_excitation(kind, period, duration, parameters, bounds, *, prefix=0, 
         raise ValueError(f"Excitation exceeds the output limits of {low:g} to {high:g} V.")
     applied = values
     if pwm:
-        counts = values * 51
-        quantized = np.round(counts) if pwm == "round" else np.floor(counts)
-        applied = quantized / 51
+        if pwm == "round":
+            quantized = np.round(255 * values / 5)
+        else:
+            quantized = np.floor(values / 5 * 255)
+        applied = quantized * 5 / 255
         if np.min(applied) < low - 1e-9 or np.max(applied) > high + 1e-9:
             raise ValueError("An effective PWM level exceeds the configured limits.")
         if kind == "ternary" and len(np.unique(applied)) != 3:

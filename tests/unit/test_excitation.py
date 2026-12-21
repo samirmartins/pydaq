@@ -92,3 +92,15 @@ def test_frequencies_beyond_nyquist_and_blocks_beyond_the_budget_are_rejected():
     params["end"] = 8
     with pytest.raises(ValueError, match="complete"):
         generate_excitation("chirp", 99, .01, **params)
+
+
+@pytest.mark.parametrize("pwm, level, count", [
+    ("floor", 37 * 5 / 255, 36),
+    ("round", 15.5 * 5 / 255, 16),
+])
+def test_excitation_preview_matches_the_actual_arduino_pwm_conversion(pwm, level, count):
+    from pydaq.utils.excitation import prepare_excitation
+
+    options = dict(low=level, middle=2.5, high=4.5, hold=.12, seed=19)
+    wave = prepare_excitation("ternary", .04, 8, options, (0, 5), pwm=pwm)
+    np.testing.assert_array_equal(wave.applied[wave.values == level], count * 5 / 255)
