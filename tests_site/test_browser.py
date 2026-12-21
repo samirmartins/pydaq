@@ -53,7 +53,8 @@ def test_home_task_paths(browser, server, width, scheme):
         expect(link).to_have_attribute('href', route)
         expect(link).to_be_in_viewport(ratio=1)
     demo = hero.locator('a[href="img/pydaq_overview.gif"] img')
-    expect(demo).to_have_attribute('src', re.compile(r'pydaq_overview\.gif$'))
+    animation = 'pydaq_overview_poster_mobile.webp' if width <= 540 else 'pydaq_overview.gif'
+    expect(demo).to_have_js_property('currentSrc', f'{server}/img/{animation}')
     box = demo.bounding_box()
     assert box and abs(box['height'] - box['width'] * 768 / 1088) < 1
     if box['y'] < hero.locator('.hero-actions').bounding_box()['y']:
