@@ -41,3 +41,45 @@ def test_live_acquisition_keeps_emitting_and_releases_after_stop(
         assert not arduino.is_open and arduino.sent[-1] == "9:0"
     else:
         assert nidaq.written[-1] == 0 and all(not task.started for task in nidaq.tasks)
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_live_signal_crosses_blocks_and_replays_the_same_fit(
+        board, excitation_case, arduino, nidaq, clock, tmp_path):
+    from pydaq.utils.live_identification import LiveHistory, live_record
+
+    kind, parameters = excitation_case
+    device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
+    device.plant = Plant(.55, .24, inputs=(pin,))
+    experiment = GetModel(
+        device="Arduino" if board == "arduino" else "Dev1",
+        ts=.04, prbs_bits=3, prbs_seed=5, session_duration=3.2, save=False,
+        degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False,
+    )
+    experiment.excitation_kind = kind
+    experiment.excitation_parameters = parameters
+    signal = experiment._live_excitation(board)
+    target = 3 * len(signal.values)
+
+    def update(session):
+        if history.count >= target:
+            session.request_stop()
+
+    with LiveHistory() as history:
+        experiment._run_live_acquisition(board, signal, history, update)
+        assert experiment.identification_error is None
+        time, data = history.snapshot(slice(0, target))
+        offset = int(board == "arduino")
+        values = signal.duty * 5 / 255 if board == "arduino" else signal.values
+        assert len(time) == target
+        np.testing.assert_allclose(data["inp"], values[(np.arange(target) + offset) % len(values)])
+        assert np.ptp(data["out"]) > 0
+
+        record = live_record(history, target, signal.period, window=None, percent=33,
+                             block_samples=signal.block_samples, phase=offset)
+        settings = dict(degree=1, inp_lag=1, out_lag=1, ext_lsq=False)
+        live = experiment._fit_live_record(record, settings)
+        fixed = experiment._fit_record(record)
+        np.testing.assert_array_equal(live.model.final_model, fixed.model.final_model)
+        np.testing.assert_allclose(live.prediction, fixed.prediction, atol=1e-10)
+        assert live.rrse < .12
