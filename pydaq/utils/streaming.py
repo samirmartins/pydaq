@@ -244,10 +244,10 @@ class AcquisitionSession:
         last_draw = 0.0
 
         try:
-            if self.plot_mode == "realtime" and self._on_plot is not None:
+            if self.plot_mode == "realtime" and (self._on_plot is not None or self._process_events is not None):
                 while not self.stop_event.is_set() and not self.done_event.is_set():
                     ver = buffer.version
-                    if ver != last_version and buffer.count > 0:
+                    if self._on_plot is not None and ver != last_version and buffer.count > 0:
                         now = time.monotonic()
                         if last_draw == 0.0 or (now - last_draw) >= self._plot_interval_s:
                             draw()

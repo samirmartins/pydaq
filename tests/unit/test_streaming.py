@@ -251,3 +251,24 @@ def test_plot_selection_preserves_latest_sample_and_full_record():
     assert len(t) <= 4096 and t[-1] == 20000
     np.testing.assert_array_equal(values, 2 * x[session.plot_slice])
     np.testing.assert_array_equal(buffer.snapshot()[0], x)
+
+
+def test_acquisition_pumps_event_loop_without_copying_the_history():
+    class NoPlots(GrowableChannelBuffer):
+        def snapshot(self, selection=slice(None)):
+            raise AssertionError("An event-only session should not take plot snapshots.")
+
+    buffer = NoPlots(["ai0"])
+    session = None
+
+    def worker(buf, stop):
+        buf.append_sample(0., {"ai0": 0.})
+        stop.wait(timeout=1)
+
+    def events():
+        session.request_stop()
+
+    session = AcquisitionSession(worker, plot_mode="realtime", process_events=events)
+    session.run(buffer)
+    assert session.stop_event.is_set()
+    assert buffer.count == 1

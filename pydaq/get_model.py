@@ -888,8 +888,7 @@ class GetModel(Base):
             worker = lambda buf, stop: self._acquisition_worker_arduino(buf, stop, excitation, None)
         else:
             worker = lambda buf, stop: self._live_worker_nidaq(buf, stop, excitation)
-        session = AcquisitionSession(worker, plot_mode="realtime", plot_limit=1,
-                                     on_plot=lambda *_: None, process_events=lambda: update(session))
+        session = AcquisitionSession(worker, plot_mode="realtime", process_events=lambda: update(session))
         self._session = session
         try:
             session.run(history)
