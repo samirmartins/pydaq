@@ -99,3 +99,138 @@ def fit_family(experiment, record, training, curve, method, weights, *, settings
                 family.append(FamilyModel(method, tuple(row), fitted))
     check_stop()
     return family, rejected
+
+
+@dataclass(frozen=True)
+class ParetoPoint:
+    candidate: FamilyModel
+    objectives: tuple
+    dynamic_prediction: np.ndarray
+    static_prediction: np.ndarray
+    static_gain_prediction: np.ndarray | None
+    equivalent_weights: tuple
+
+
+@dataclass(frozen=True)
+class ParetoResult:
+    points: tuple[ParetoPoint, ...]
+    front: tuple[int, ...]
+    suggestion: int
+    rejected: tuple
+    static_indices: np.ndarray
+    validation: slice
+
+
+def nondominated(objectives):
+    """Return indices of points for which no other point improves without a loss."""
+    values = np.asarray(objectives, dtype=float)
+    if values.ndim != 2 or not len(values) or not np.all(np.isfinite(values)):
+        raise ValueError("Pareto dominance needs finite comparable objective vectors.")
+    better = values[:, None, :] < values[None, :, :]
+    worse = values[:, None, :] > values[None, :, :]
+    dominated = np.any(np.any(better, axis=2) & ~np.any(worse, axis=2), axis=0)
+    return tuple(np.flatnonzero(~dominated).tolist())
+
+
+def static_prediction(model, inputs, *, anchor, incl_gain=False, cancelled=lambda: False):
+    """Follow the stable equilibrium branch anchored by a training operating point."""
+    from sysidentpy.model_analysis import classify_stability, find_equilibria, linearize
+
+    output, gains = [], []
+    previous = anchor
+    for voltage in inputs:
+        if cancelled():
+            raise SearchCancelled()
+        equilibria = find_equilibria(model, input_value=float(voltage))
+        roots = sorted(equilibria.values, key=lambda value: abs(value - previous))
+        if not roots:
+            raise ValueError(f"No isolated static equilibrium at {voltage:g} V.")
+        # After choosing an initial stable root, reject a lost branch instead of jumping to a different one.
+        for value in roots[:1] if output else roots:
+            local = linearize(model, equilibrium=value, input_value=float(voltage))
+            stability = classify_stability(local)
+            if stability.status in {"asymptotically_stable", "no_output_dynamics"}:
+                break
+        else:
+            raise ValueError(f"No stable equilibrium continues the selected branch at {voltage:g} V.")
+        previous = value
+        output.append(value)
+        if incl_gain:
+            denominator = 1 - local.output_coefficients.sum()
+            if abs(denominator) < 1e-10:
+                raise ValueError(f"Static gain cannot be resolved at {voltage:g} V.")
+            gains.append(local.input_coefficients.sum() / denominator)
+    return np.array(output), np.array(gains) if incl_gain else None
+
+
+def _group_equivalent_models(family):
+    groups = []
+    for candidate in family:
+        model = candidate.model
+        order = sorted(range(model.n_terms), key=lambda index: tuple(model.final_model[index]))
+        signature = model.final_model[order], model.theta[order]
+        for _, codes, coefficients, weights in groups:
+            if np.array_equal(codes, signature[0]) and np.allclose(coefficients, signature[1], rtol=1e-9, atol=1e-11):
+                weights.append(candidate.weights)
+                break
+        else:
+            groups.append((candidate, *signature, [candidate.weights]))
+    return groups
+
+
+def evaluate_family(experiment, record, training, validation, curve, method, weights, *, settings=None,
+                    structure=None, cancelled=lambda: False, progress=lambda *_: None):
+    """Evaluate a family on common dynamic and static validation samples."""
+    from .offline_identification import _score
+
+    candidates, rejected = fit_family(experiment, record, training, curve, method, weights, settings=settings,
+                                      structure=structure, cancelled=cancelled, progress=progress)
+    static_train, static_validation = curve.indices()
+    static_samples = curve.samples
+    comparable = static_samples[static_validation]
+    incl_gain = weights.shape[0] == 3
+    points = []
+    grouped = _group_equivalent_models(candidates)
+    for index, (candidate, _, _, equivalents) in enumerate(grouped):
+        if cancelled():
+            raise SearchCancelled()
+        progress(index, len(grouped), "Evaluating dynamic and static validation")
+        try:
+            if validation.start - candidate.model.max_lag < training.stop:
+                raise ValueError("Reserve common validation history at least as long as the model lags.")
+            score, predicted = _score(record, candidate.model, validation)
+            # Only the first training output is used to select the operating branch.
+            static, gain = static_prediction(candidate.model, static_samples[:, 0],
+                                             anchor=static_samples[static_train[0], 1], incl_gain=incl_gain,
+                                             cancelled=cancelled)
+            objectives = score, float(np.sqrt(np.mean((static[static_validation] - comparable[:, 1])**2)))
+            if incl_gain:
+                objectives += (float(np.sqrt(np.mean((gain[static_validation] - comparable[:, 2])**2))),)
+            if not all(np.isfinite(objectives)):
+                raise ValueError("The validation errors are not finite.")
+        except (ArithmeticError, RuntimeError, ValueError, NotImplementedError, np.linalg.LinAlgError) as exc:
+            rejected.append((candidate.weights, str(exc)))
+        else:
+            points.append(ParetoPoint(candidate, objectives, predicted, static, gain, tuple(equivalents)))
+    if cancelled():
+        raise SearchCancelled()
+    if not points:
+        reason = rejected[0][1] if rejected else "No usable candidate was fitted."
+        raise ValueError(f"No candidate has comparable validation errors. {reason}")
+    costs = np.array([point.objectives for point in points])
+    front = nondominated(costs)
+    span = max(np.ptp(static_samples[static_train, 1]), np.ptp(record.response[training]), 1e-12)
+    scales = (1., span)
+    if incl_gain:
+        scales += (max(np.max(np.abs(static_samples[static_train, 2])),
+                       span / np.ptp(static_samples[static_train, 0])),)
+    suggestion = min(front, key=lambda index: (np.linalg.norm(costs[index] / scales),
+                                               points[index].candidate.model.n_terms, index))
+    return ParetoResult(tuple(points), front, suggestion, tuple(rejected), static_validation, validation)
+
+
+def score_selected_model(record, reserved_test, selected):
+    """Evaluate only the selected frozen coefficients over the common test horizon."""
+    from .offline_identification import _score
+
+    return _score(record, selected.candidate.model, reserved_test)

@@ -96,3 +96,61 @@ def test_dynamic_and_static_holdout_samples_leave_all_family_coefficients_unchan
         assert len(reference) == len(compared)
         for old, new in zip(reference, compared):
             np.testing.assert_allclose(new.model.theta, old.model.theta)
+
+
+def test_pareto_front_keeps_tradeoffs_and_removes_points_dominated_in_all_objectives():
+    from pydaq.utils.multiobjective_identification import nondominated
+
+    costs = [[1, 3, 1], [2, 2, 1], [3, 1, 1], [3, 3, 1], [2, 2, 2], [1, 3, 0.5]]
+    assert nondominated(costs) == (1, 2, 5)
+
+
+def test_model_curve_follows_its_selected_stable_branch():
+    from types import SimpleNamespace
+
+    from pydaq.utils.multiobjective_identification import static_prediction
+
+    # y(k) = 1.5*y(k-1) - 0.5*y(k-1)^3 + 0.01*u(k-1)
+    model = SimpleNamespace(
+        model_type="NARMAX", n_inputs=1, basis_function=Polynomial(degree=3),
+        final_model=np.array([[1001, 0, 0], [1001, 1001, 1001], [2001, 0, 0]]),
+        theta=np.array([[1.5], [-.5], [.01]]),
+    )
+    inputs = np.linspace(0., .5, 5)
+    high, high_gain = static_prediction(model, inputs, anchor=1., incl_gain=True)
+    low, _ = static_prediction(model, inputs, anchor=-1.)
+    assert np.all(high > .99)
+    assert np.all(low < -.99)
+    np.testing.assert_allclose(high, 1.5 * high - .5 * high**3 + .01 * inputs)
+    assert high_gain[0] == pytest.approx(.01)
+
+
+@pytest.mark.parametrize("method", ["merr", "ails"])
+def test_changing_the_dynamic_test_changes_only_the_selected_test_score(experiment_data, method, tmp_path):
+    from pydaq.get_model import _save_fitted_model
+    from pydaq.utils.multiobjective_identification import evaluate_family, pareto_weights, score_selected_model
+    from pydaq.utils.offline_identification import offline_partition
+    from sysidentpy.utils.save_load import load_model
+
+    experiment, record, curve = experiment_data
+    parts = offline_partition(record, (60, 20, 20), lag=1)
+    weights = pareto_weights(5)
+    first = evaluate_family(experiment, record, parts.training, parts.validation_score, curve, method, weights)
+    changed = record.response.copy()
+    changed[parts.test_score] *= -3
+    second = evaluate_family(experiment, replace(record, response=changed), parts.training,
+                             parts.validation_score, curve, method, weights)
+    assert first.front == second.front and first.suggestion == second.suggestion
+    np.testing.assert_allclose([p.objectives for p in first.points], [p.objectives for p in second.points])
+    chosen = first.points[first.suggestion]
+    test, _ = score_selected_model(record, parts.test_score, chosen)
+    modified_test, _ = score_selected_model(replace(record, response=changed), parts.test_score, chosen)
+    assert modified_test > test
+    path = tmp_path / "pareto.syspy"
+    _save_fitted_model(chosen.candidate.model, path)
+    loaded = load_model(file_name=str(path))
+    lag = loaded.max_lag
+    starting = parts.validation_score.start
+    x = record.command[starting-lag:parts.validation_score.stop, None]
+    y = record.response[starting-lag:starting, None]
+    np.testing.assert_allclose(loaded.predict(X=x, y=y).ravel()[lag:], chosen.dynamic_prediction)
