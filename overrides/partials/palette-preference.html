@@ -1,0 +1,11 @@
+<script>
+  // The palette order changed. Keep saved selections tied to their scheme.
+  try {
+    const saved = __md_get("__palette");
+    const palettes = [...document.querySelectorAll('input[name="__palette"]')];
+    const index = palettes.findIndex((palette) => palette.dataset.mdColorScheme === saved?.color?.scheme);
+    if (index >= 0 && index !== saved.index) __md_set("__palette", { ...saved, index });
+  } catch {
+    // The theme can still use its default when storage is unavailable.
+  }
+</script>
