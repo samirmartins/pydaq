@@ -92,6 +92,19 @@ class SysIdentConfig_W(W.QDialog):
             controls = self._fields(((METHOD_PARAMETER_LABELS[name], field),))
             form.addRow(controls)
             self.method_fields[name] = (controls, field)
+        self.merr_static_curve = W.QLineEdit()
+        self.merr_static_curve.setAccessibleName("MERR static curve")
+        self.merr_static_curve.textChanged.connect(self._refresh)
+        browse = W.QPushButton("Browse…")
+        browse.clicked.connect(self._choose_static_curve)
+        curve_path = W.QHBoxLayout()
+        curve_path.addWidget(self.merr_static_curve, 1)
+        curve_path.addWidget(browse)
+        self.merr_controls = W.QWidget()
+        curve_form = W.QFormLayout(self.merr_controls)
+        curve_form.setContentsMargins(0, 0, 0, 0)
+        curve_form.addRow("Measured static curve", curve_path)
+        form.addRow(self.merr_controls)
         details.addWidget(selection)
 
         estimation = W.QGroupBox("Coefficient estimation")
@@ -174,6 +187,7 @@ class SysIdentConfig_W(W.QDialog):
                     field.setCurrentIndex(field.findData(value))
                 else:
                     field.setText(str(value))
+        self.merr_static_curve.setText(settings.get("merr_static_curve", ""))
         self.fourier_harmonics.setValue(settings.get("fourier_harmonics", 1))
         self.fourier_period.setText(str(settings.get("fourier_period", 6.283185307179586)))
         self.fourier_ensemble.setChecked(settings.get("fourier_ensemble", True))
@@ -231,6 +245,7 @@ class SysIdentConfig_W(W.QDialog):
         self.aols_controls.setVisible(is_aols)
         self.fourier_controls.setVisible(is_fourier)
         basis = self.basis.currentData()
+        self.merr_controls.setVisible(method == "merr")
         self.basis_controls.setVisible(basis in UNIVARIATE_BASES or basis == "bilinear")
         self.basis_ensemble.setVisible(basis in UNIVARIATE_BASES)
         estimator = self._estimators.get(self.ui.esti_sysid_in.currentText())
@@ -269,6 +284,11 @@ class SysIdentConfig_W(W.QDialog):
         return {name: field.currentData() for name, (_, field) in self.method_fields.items()
                 if isinstance(field, W.QComboBox) and name in METHOD_PARAMETERS.get(self.method.currentData(), {})}
 
+    def _choose_static_curve(self):
+        name, _ = W.QFileDialog.getOpenFileName(self, "Measured static curve", "", "Data files (*.dat *.csv *.txt)")
+        if name:
+            self.merr_static_curve.setText(name)
+
     def settings(self):
         name = self.ui.esti_sysid_in.currentText()
         estimator = self._estimators[name]
@@ -288,6 +308,9 @@ class SysIdentConfig_W(W.QDialog):
         method, basis = self.method.currentData(), self.basis.currentData()
         if issue := method_compatibility_issue(method, basis, unbiased):
             raise ValueError(issue)
+        curve = self.merr_static_curve.text().strip()
+        if method == "merr" and not curve:
+            raise ValueError("Select a measured static curve with input and output columns for MERR.")
         basis_options = {}
         if basis in UNIVARIATE_BASES:
             basis_options["ensemble"] = self.basis_ensemble.isChecked()
@@ -337,6 +360,7 @@ class SysIdentConfig_W(W.QDialog):
                     estimator_options=options, selection_method=method, information_criterion=self.criterion.currentData(),
                     apress_lambda=apress_lambda,
                     method_options=method_options,
+                    merr_static_curve=curve,
                     aols_terms=self.aols_terms.value(), aols_group_size=self.aols_group_size.value(),
                     aols_threshold=threshold, basis=basis, basis_options=basis_options,
                     fourier_harmonics=self.fourier_harmonics.value(),

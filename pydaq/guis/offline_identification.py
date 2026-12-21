@@ -98,6 +98,12 @@ class OfflineIdentificationWindow(W.QDialog):
 
         self.methods = _choices({key: value for key, value in SELECTION_METHODS.items() if key != "o2s"},
                                 {"frols", settings.get("selection_method", "frols").replace("o2s", "oos")})
+        if not settings.get("merr_static_curve"):
+            item = next(self.methods.item(i) for i in range(self.methods.count())
+                        if self.methods.item(i).data(C.Qt.UserRole) == "merr")
+            item.setSelected(False)
+            item.setFlags(item.flags() & ~C.Qt.ItemIsEnabled)
+            item.setToolTip("Select a measured static curve in the model settings to search MERR.")
         self.bases = _choices(BASES, {"polynomial", settings.get("basis", "polynomial")})
         self.criteria = _choices(INFORMATION_CRITERIA, {"aic", settings.get("information_criterion", "aic")})
         self.estimators = _choices({key: key for key, estimator in ESTIMATORS.items() if not estimator_issue(estimator)},
@@ -213,7 +219,10 @@ class OfflineIdentificationWindow(W.QDialog):
 
         def work():
             verified = offline_partition(record, (*shares, 100 - sum(shares)), lag=part.lag)
-            return search_offline(record, verified, candidates, self.experiment._fit_offline_candidate,
+            model = self.experiment._configured_model(self.settings)
+            if any(candidate["selection_method"] == "merr" for candidate in candidates):
+                model._merr_frozen_curve = model._merr_curve()
+            return search_offline(record, verified, candidates, model._fit_offline_candidate,
                                   cancelled=self.cancel_event.is_set, progress=update, seconds=SEARCH_SECONDS)
 
         self.executor = ThreadPoolExecutor(max_workers=1)

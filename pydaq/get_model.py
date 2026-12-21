@@ -235,6 +235,7 @@ class GetModel(Base):
         apress_lambda=1.0,
         selection_method="frols",
         method_options=None,
+        merr_static_curve="",
         aols_terms=3,
         aols_group_size=1,
         aols_threshold=1e-9,
@@ -285,6 +286,8 @@ class GetModel(Base):
         self.apress_lambda = apress_lambda
         self.selection_method = selection_method
         self.method_options = dict(method_options or {})
+        self.merr_static_curve = merr_static_curve
+        self._merr_frozen_curve = None
         self.aols_terms = aols_terms
         self.aols_group_size = aols_group_size
         self.aols_threshold = aols_threshold
@@ -1254,6 +1257,24 @@ class GetModel(Base):
         self._validate_selection()
         self._basis_config()
         self._estimator_config()
+        if self.selection_method == "merr":
+            self._merr_curve()
+
+    def _merr_curve(self):
+        if self._merr_frozen_curve is not None:
+            return self._merr_frozen_curve
+        if not self.merr_static_curve:
+            raise ValueError("Select a measured static curve with input and output columns for MERR.")
+        path = Path(self.merr_static_curve)
+        try:
+            data = np.loadtxt(path, ndmin=2, delimiter="," if path.suffix.lower() == ".csv" else None)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"Could not read the MERR static curve: {exc}") from exc
+        if (data.shape[0] < 2 or data.shape[1] != 2 or not np.all(np.isfinite(data))
+                or np.any(np.ptp(data, axis=0) <= 1e-12)):
+            raise ValueError("The MERR static curve needs two finite, varying columns (input and output).")
+        data.setflags(write=False)
+        return data
 
     def _fit_record(self, record, estimator=None):
         x_train, x_valid, y_train, y_valid = record.partitions()
@@ -1326,8 +1347,17 @@ class GetModel(Base):
 
         class_name = "MetaMSS" if method == "metamss" else method.upper()
         selector = FROLS if method == "frols" else getattr(model_structure_selection, class_name)
+        data = {}
+        if method == "merr":
+            static = self._merr_curve()
+            if len(static) != len(x_train):
+                raise ValueError(f"MERR needs {len(x_train)} static rows for this training segment; "
+                                 f"the selected curve has {len(static)}.")
+            weight = options.pop("static_weight")
+            options["weights"] = (1 - weight, weight)
+            data.update(X_static=static[:, 0], y_static=static[:, 1])
         model = selector(**shared, **options)
-        model.fit(X=x_train, y=y_train)
+        model.fit(X=x_train, y=y_train, **data)
         if method == "aols" and not model.n_terms:
             raise ValueError("AOLS selected no terms. Lower the residual threshold or check the recorded signal.")
         return model
@@ -1445,6 +1475,7 @@ class GetModel(Base):
         )}
         options["num_info_values"] = options.pop("num_info_val")
         options["method_options"] = self.method_options.copy()
+        options["merr_static_curve"] = self.merr_static_curve
         options["basis_options"] = self.basis_options.copy()
         estimator = getattr(fit.model, "estimator", None) if fit is not None else self.estimator
         name = estimator if isinstance(estimator, str) else type(estimator).__name__

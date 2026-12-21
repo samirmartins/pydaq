@@ -18,6 +18,7 @@ INFORMATION_CRITERIA = {"aic": "AIC", "aicc": "AICc", "bic": "BIC", "fpe": "FPE"
 SELECTION_METHODS = {
     "frols": "FROLS", "aols": "AOLS", "osf": "OSF", "oif": "OIF", "oos": "OOS", "o2s": "O2S (alias of OOS)",
     "er": "ER", "metamss": "MetaMSS", "rmss": "RMSS", "uofr": "UOFR",
+    "merr": "MERR",
 }
 ORDER_SELECTION_METHODS = frozenset(SELECTION_METHODS) - {"aols", "er", "metamss"}
 NO_EXTENDED_LEAST_SQUARES = {"aols", "er"}
@@ -33,6 +34,7 @@ METHOD_PARAMETERS = {
              "n_subsets": (10, 1, 40), "subset_size": (20, 3, 2000), "random_state": (42, 0, 2**32 - 1)},
     "uofr": {"sobolev_order": (2, 0, 6), "test_support": (11, 3, 101),
              "modulating_function": ("bspline", "gaussian"), "gaussian_sigma": (1., .01, 10.)},
+    "merr": {"static_weight": (.5, .001, 1.)},
 }
 METHOD_PARAMETER_LABELS = {
     "max_search_depth": "Maximum search depth", "n_perm": "Permutations", "random_state": "Random seed",
@@ -42,6 +44,7 @@ METHOD_PARAMETER_LABELS = {
     "n_subsets": "Bootstrap samples", "subset_size": "Bootstrap sample size",
     "sobolev_order": "Sobolev order", "test_support": "Test function width (samples)",
     "modulating_function": "Modulating function", "gaussian_sigma": "Gaussian sigma",
+    "static_weight": "Static weight",
 }
 UNIVARIATE_BASES = {
     "legendre": "Legendre",
@@ -92,8 +95,8 @@ def criterion_sample_issue(criterion, training_samples, max_lag, term_limit, apr
 
 
 def method_compatibility_issue(method, basis, unbiased):
-    if method == "metamss" and basis != "polynomial":
-        return "MetaMSS requires the Polynomial basis in SysIdentPy 0.9.2."
+    if method in {"metamss", "merr"} and basis != "polynomial":
+        return f"{SELECTION_METHODS[method]} requires the Polynomial basis in SysIdentPy 0.9.2."
     if method in NO_EXTENDED_LEAST_SQUARES and unbiased:
         return f"{SELECTION_METHODS[method]} does not apply extended least squares."
     if basis in UNIVARIATE_BASES and method not in {"frols", "aols"}:
