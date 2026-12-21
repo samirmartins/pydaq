@@ -18,7 +18,7 @@ from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
 import sysidentpy.metrics as metrics
 
-from pydaq.utils.excitation import generate_excitation, prepare_excitation
+from pydaq.utils.excitation import excitation_split, generate_excitation, prepare_excitation
 from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
@@ -719,7 +719,12 @@ class GetModel(Base):
         data_x = data_x[:min_len]
         data_y = data_y[:min_len]
 
-        perc_index, end = self._identification_endpoints(min_len, time_save)
+        if self.excitation_waveform is None:
+            perc_index, end = self._identification_endpoints(min_len, time_save)
+        else:
+            perc_index, end = excitation_split(
+                data_x, time_save, self.perc_value, block_samples=self.excitation_waveform.block_samples,
+            )
 
         x_train, x_valid = (
             data_x[time_save:perc_index].reshape(-1, 1),

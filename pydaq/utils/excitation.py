@@ -196,3 +196,50 @@ def prepare_excitation(kind, period, duration, parameters, bounds, *, prefix=0, 
         effective["min_hold"] = math.ceil(math.nextafter(parameters["min_hold"] / period, -math.inf)) * period
         effective["max_hold"] = math.floor(math.nextafter(parameters["max_hold"] / period, math.inf)) * period
     return ExcitationWaveform(values, wave.block_samples, applied, effective)
+
+
+def excitation_split(values, start, validation_percent, *, block_samples=None):
+    """Return the training endpoint and the usable recording endpoint."""
+    values = np.asarray(values, dtype=float)
+    available = len(values) - start
+    if not 0 <= start < len(values) or not 0 < validation_percent < 100:
+        raise ValueError("Select a valid recording start and validation percentage.")
+    if block_samples:
+        blocks = available // block_samples
+        if blocks < 2:
+            raise ValueError("Record at least two complete excitation blocks for fitting and validation.")
+        train = min(blocks - 1, max(1, math.floor(blocks * (1 - validation_percent / 100))))
+        split, end = start + train * block_samples, start + blocks * block_samples
+    else:
+        split = start + math.floor(available * (1 - validation_percent / 100))
+        end = len(values)
+    for segment in (values[start:split], values[split:end]):
+        if segment.size < 2 or not np.all(np.isfinite(segment)) or np.ptp(segment) <= 1e-12:
+            raise ValueError("The applied excitation must vary in both fitting and validation data.")
+    return split, end
+
+
+def validate_ddc_samples(time, command, response, expected, period, instrument_length, terms):
+    """Check the observed record before running the NCbT estimator."""
+    time, command, response = (np.asarray(sequence, dtype=float) for sequence in (time, command, response))
+    if any(sequence.shape != (expected,) for sequence in (time, command, response)):
+        raise ValueError("The complete excitation must be recorded before estimating the controller.")
+    if instrument_length < 1 or min(expected - 2 * instrument_length, 2 * instrument_length + 1) < terms:
+        raise ValueError("Insufficient samples or dimensions for the NCbT instrument window.")
+    if not all(np.all(np.isfinite(sequence)) for sequence in (time, command, response)):
+        raise ValueError("NCbT requires finite time, input and output samples.")
+    intervals = np.diff(time)
+    if np.any(intervals <= 0) or np.any(np.abs(intervals - period) > max(16e-6, .1 * period)):
+        raise ValueError("The excitation recording has irregular sample timing.")
+    if np.ptp(command) <= 1e-12 or np.ptp(response) <= 1e-12:
+        raise ValueError("The applied input and measured output must both vary for NCbT.")
+
+
+def validate_instrument_regression(instruments, regressors):
+    """Check the matrix used by the NCbT normal equations before they are solved."""
+    projection = instruments.T @ regressors / len(regressors)
+    if not np.all(np.isfinite(projection)):
+        raise ValueError("The NCbT regression contains non-finite values.")
+    singular = np.linalg.svd(projection, compute_uv=False)
+    if len(singular) < regressors.shape[1] or singular[-1] <= singular[0] * 1e-8:
+        raise ValueError("The NCbT instrument regression has insufficient rank or is ill-conditioned.")

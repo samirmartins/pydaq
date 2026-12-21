@@ -399,6 +399,7 @@ class DataDrivenControl(Base):
         t=None,
         l=20,
         beta=None,
+        *, verify_excitation=False,
     ):
         """
         Tune controller using open-loop NCbT.
@@ -446,7 +447,16 @@ class DataDrivenControl(Base):
             beta,
         )
 
-        self.rho = np.asarray(estimator.run(), dtype=float).flatten()
+        if verify_excitation:
+            from .utils.excitation import validate_instrument_regression
+
+            estimator.filter()
+            estimator.zeta_and_phi()
+            validate_instrument_regression(estimator.zeta, estimator.phi_final)
+            estimate = estimator.least_squares()
+        else:
+            estimate = estimator.run()
+        self.rho = np.asarray(estimate, dtype=float).flatten()
         self.beta = beta
         self.num_M = num_M
         self.den_M = den_M
