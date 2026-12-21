@@ -295,7 +295,7 @@ def test_documentation_layout(browser, server, route, width):
 
 
 COLORS = {
-    'default': dict(ink='rgb(22, 50, 95)', accent='rgb(0, 117, 116)', on_accent='rgb(255, 255, 255)'),
+    'default': dict(ink='rgb(22, 50, 95)', accent='rgb(0, 105, 104)', on_accent='rgb(255, 255, 255)'),
     'slate': dict(ink='rgb(252, 254, 255)', accent='rgb(85, 221, 208)', on_accent='rgb(32, 41, 46)'),
 }
 
@@ -308,6 +308,13 @@ def test_documentation_palette(browser, server, scheme, route):
     select_scheme(page, scheme)
     expect(page.locator('article h1')).to_have_css('color', COLORS[scheme]['ink'])
     expect(page.locator('body')).to_have_attribute('data-md-color-accent', 'teal')
+    if scheme == 'default':
+        canvas = 'rgb(231, 240, 244)'
+        expect(page.locator('body')).to_have_css('background-color', canvas)
+        header = 'rgb(212, 226, 235)'
+        expect(page.locator('header')).to_have_css('background-color', header)
+        for background in (canvas, header):
+            assert contrast_ratio(COLORS[scheme]['accent'], background) >= 4.5
     link = page.locator('article :is(p, td) > a[href]').first
     expect(link).to_have_css('color', COLORS[scheme]['accent'])
     expect(link).to_have_css('text-decoration-line', 'underline')
