@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from scipy.special import eval_hermite, eval_hermitenorm
+from scipy.special import eval_hermite, eval_hermitenorm, eval_laguerre
 from sysidentpy import basis_function
 from sysidentpy.model_structure_selection import FROLS
 from sysidentpy.parameter_estimation import LeastSquares
@@ -24,6 +24,7 @@ def experiment_record():
 @pytest.mark.parametrize("name, symbol, evaluate", [
     ("Hermite", "H", eval_hermite),
     ("HermiteNormalized", "He", eval_hermitenorm),
+    ("Laguerre", "L", eval_laguerre),
 ])
 def test_named_polynomial_bases_match_sysidentpy(experiment_record, name, symbol, evaluate, tmp_path, monkeypatch):
     record = experiment_record

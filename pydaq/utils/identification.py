@@ -47,11 +47,13 @@ UNIVARIATE_BASES = {
     "legendre": "Legendre",
     "hermite": "Hermite",
     "hermitenormalized": "HermiteNormalized",
+    "laguerre": "Laguerre",
 }
 UNIVARIATE_SYMBOLS = {
     "Legendre": "P",
     "Hermite": "H",
     "HermiteNormalized": "He",
+    "Laguerre": "L",
 }
 BASES = {"polynomial": "Polynomial", "fourier": "Fourier", **UNIVARIATE_BASES}
 
