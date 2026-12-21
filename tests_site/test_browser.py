@@ -89,11 +89,52 @@ def test_home_download_matches_the_platform(browser, server, platform, ua, archi
     """)
     page.goto(server, wait_until='networkidle')
     action = page.locator('.hero-actions .primary')
-    expected = (f'https://github.com/samirmartins/pydaq/releases/download/v0.0.8.1/PYDAQ-v0.0.8.1-{asset}'
+    expected = ('https://github.com/samirmartins/pydaq/releases/latest'
                 if asset else 'getting_started/installation/#install-in-a-virtual-environment')
     expect(action).to_have_text(name)
     expect(action).to_have_attribute('href', expected)
     expect(page.get_by_role('link', name='All download options')).to_have_attribute('href', 'getting_started/installation/')
+    page.close()
+
+
+
+@pytest.mark.parametrize('ua,asset,status', [
+    ('Windows NT 10.0; Win64; x64', 'windows-x86_64.exe', 200),
+    ('X11; Linux x86_64', 'linux-x86_64.AppImage', 200),
+    ('X11; Linux x86_64', None, 403),
+    ('X11; Linux x86_64', None, 200),
+])
+def test_home_download_resolves_the_latest_release_on_click(browser, server, ua, asset, status):
+    page = browser.new_page(user_agent=ua)
+    page.add_init_script("Object.defineProperty(navigator, 'userAgentData', {value: undefined})")
+    requests = []
+    api = 'https://api.github.com/repos/samirmartins/pydaq/releases/latest'
+    github = 'https://github.com/samirmartins/pydaq/releases'
+    tag = 'v0.0.10'
+    filename = f'PYDAQ-{tag}-{asset}'
+
+    def release_response(route):
+        requests.append(route.request.url)
+        assets = [{'name': filename, 'state': 'uploaded'}] if asset else []
+        route.fulfill(status=status, json={'tag_name': tag, 'assets': assets},
+                      headers={'access-control-allow-origin': '*'})
+
+    page.route(api, release_response)
+    page.route(f'{github}/latest', lambda route: route.fulfill(body='Latest release'))
+    page.route(f'{github}/download/{tag}/{filename}', lambda route: route.fulfill(
+        body='Binary fixture', headers={'content-disposition': f'attachment; filename="{filename}"'}))
+    page.goto(server, wait_until='networkidle')
+    action = page.locator('.hero-actions .primary')
+    expect(action).to_have_attribute('href', f'{github}/latest')
+    assert not requests
+    if asset:
+        with page.expect_download() as download:
+            action.click()
+        assert download.value.suggested_filename == filename
+    else:
+        action.click()
+        page.wait_for_url(f'{github}/latest')
+    assert requests == [api]
     page.close()
 
 
