@@ -65,7 +65,7 @@ This mode is useful for testing the control strategy before applying it to a phy
 
 Set the device, channels, controller design and recording destination in the main window before opening the cycle. The cycle window shows the selected hardware and the recording destination or **Save data off**.
 
-**Start complete cycle** collects PRBS data, estimates the controller and starts closed-loop control. The two tabs are **01 PRBS collection** and **02 Closed-loop control**.
+**Start complete cycle** collects the selected open-loop excitation, estimates the controller and starts closed-loop control after successful estimation. The collection tab is followed by **02 Closed-loop control**. See [Excitation signals](excitation_signals.md) for signal selection, parameter previews and recording formats.
 
 **Stop** ends the cycle and **Close** returns to the main window.
 

@@ -23,6 +23,8 @@ Select **System Identification** in the left rail, choose **NI-DAQ** in the devi
 
 ## Parameters
 
+See [Excitation signals](excitation_signals.md) for signal selection, parameter previews and recording formats.
+
 - **Signal routing**: input and output channels, terminal configuration, the **Excitation** signal, **Configure signal**, **Advanced settings** and the time to start saving data.
 - **Sampling**: sample period and session duration.
 - **Output**: plot option, save option and folder.

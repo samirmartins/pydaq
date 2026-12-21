@@ -32,6 +32,7 @@ nav:
               - Arduino: get_model_arduino.md
               - NI-DAQ: get_model_nidaq.md
               - Automatic PRBS design: automatic_prbs.md
+              - Excitation signals: excitation_signals.md
           - Control:
               - PID Control:
                   - Arduino: pid_control_arduino.md
