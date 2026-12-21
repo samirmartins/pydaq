@@ -100,24 +100,26 @@ def shown_texts(regressors, params, degree=1):
 
 
 def test_model_equation_and_transfer_function():
-    regressors = [([1001], "y(k-1)"), ([2001], "x1(k-1)"), ([2002], "x1(k-2)")]
-    texts = shown_texts(regressors, [0.5, 0.3, 0.1])
+    regressors = [([1001], "y(k-1)"), ([2001], "x1(k-1)"), ([2002], "x1(k-2)"), ([0], "1")]
+    texts = shown_texts(regressors, [0.5, 0.3, 0.1, 2.0])
     # Two terms per line; the trailing "+" continues on the next one.
     assert "$y_k = 0.5000 y_{k-1}+0.3000 x_{k-1}+$" in texts
-    assert "$0.1000 x_{k-2}$" in texts
+    assert "$0.1000 x_{k-2}+2.0000$" in texts
     latex = texts[-1]
-    assert r"0.3000\,z^{-1}\,+\,0.1000\,z^{-2}" in latex and r"1\,-\,0.5000\,z^{-1}" in latex
+    assert r"H(z)=\frac{\Delta Y(z)}{\Delta U(z)}" in latex
+    assert r"0.3\,z^{-1}+0.1\,z^{-2}" in latex and r"1-0.5\,z^{-1}" in latex
+    assert not any("H(s)" in text for text in texts)
 
 
-def test_model_without_input_terms_and_negative_parameter():
-    latex = shown_texts([([1001], "y(k-1)")], [-0.5])[-1]
-    assert r"\frac{1}{1\,+\,0.5000\,z^{-1}}" in latex
+def test_model_without_input_terms_has_no_input_output_transfer_function():
+    texts = shown_texts([([1001], "y(k-1)")], [-0.5])
+    assert not any("H(z)" in text or "H(s)" in text for text in texts)
 
 
 def test_nonlinear_model_shows_only_the_equation():
     texts = shown_texts([([0], "1"), ([1001], "y(k-1)")], [2.0, 0.5], degree=2)
     assert any(t.startswith("$y_k = 2.0000+0.5000 y_{k-1}") for t in texts)
-    assert not any("H[z]" in t for t in texts)
+    assert not any("H(z)" in t or "H(s)" in t for t in texts)
 
 
 def test_incomplete_recording_is_flagged():
@@ -139,7 +141,7 @@ def test_transfer_function_draws_its_fraction_bars():
         n_terms=2,
     )
     win = model.show_results([["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0"], ["x1(k-1)", "0.3", "0"]])
-    label = next(lbl for lbl in win.findChildren(QtWidgets.QLabel) if "H</i>[" in lbl.text())
+    label = next(lbl for lbl in win.findChildren(QtWidgets.QLabel) if "H</i>(z)" in lbl.text())
     win.show()
     QtWidgets.QApplication.processEvents()
     image = label.grab().toImage()

@@ -356,6 +356,9 @@ def test_ni_software_prbs_uses_on_demand_input(model, nidaq, tmp_path):
     run(obj, "nidaq")
     assert not any(t.timing.configured for t in nidaq.tasks if t.ai_channels.names)
     assert np.all(np.loadtxt(tmp_path / "input_time.dat") >= np.loadtxt(tmp_path / "time.dat"))
+    period, source = obj._model_sampling
+    assert period == pytest.approx(np.median(np.diff(obj.time_var)))
+    assert source == "estimated from host timestamps"
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -364,13 +367,20 @@ def test_identification_opens_one_results_window(model, monkeypatch, board, tmp_
     from pydaq.guis import realtime_plot
 
     monkeypatch.setattr(realtime_plot, "show_equation_window", lambda *a, **k: pytest.fail("second window"))
-    obj = model(board, plot_mode="no", save=False)
+    obj = model(board, plot_mode="no", save=False, ts=0.1000004)
+    if board == "nidaq":
+        monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", property(lambda _: 9.75))
     run(obj, board)
     assert obj.results_window.err_table.rowCount() == obj.n_terms
     assert obj.results_window.warning.isHidden()
     assert any(button.text() == "Save model…" and button.isEnabled()
                for button in obj.results_window.findChildren(QPushButton))
     assert not list(tmp_path.glob("*.syspy"))
+    period, source = obj._model_sampling
+    assert period != obj.ts
+    assert period == pytest.approx(0.1 if board == "arduino" else 1 / 9.75)
+    assert source == ("Arduino board timer" if board == "arduino" else "DAQmx sample clock")
+    assert any("H(s)" in text for text in obj.results_window.equation_texts)
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

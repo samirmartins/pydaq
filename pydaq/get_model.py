@@ -22,6 +22,7 @@ from pydaq.utils.excitation import (
     excitation_metadata, excitation_split, generate_excitation, prepare_excitation, save_excitation_record,
 )
 from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
+from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
 from sysidentpy.basis_function import Polynomial
@@ -31,7 +32,6 @@ from sysidentpy.residues.residues_correlation import (
     compute_residues_autocorrelation,
     compute_cross_correlation,
 )
-from collections import Counter
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -57,6 +57,47 @@ def _save_fitted_model(model, destination):
         staged_model = Path(staging_directory) / destination.name
         save_model(model=model, file_name=str(staged_model))
         staged_model.replace(destination)
+
+
+def _term_to_html(expr):
+    text = expr.replace("\\,", " ").replace(r"\times", "×")
+    text = re.sub(r"_\{([^}]+)\}", r"<sub>\1</sub>", text)
+    text = re.sub(r"\^\{([^}]+)\}", r"<sup>\1</sup>", text)
+    return re.sub(r"_([A-Za-z0-9]+)", r"<sub>\1</sub>", text)
+
+
+def _transfer_formula(variable, numerator, denominator):
+    def polynomial(coefficients, full_precision=False):
+        terms = []
+        for power, coefficient in enumerate(coefficients):
+            if not coefficient:
+                continue
+            value = abs(coefficient)
+            number = str(float(value)).removesuffix(".0") if full_precision else f"{value:.8g}"
+            magnitude, _, exponent = number.partition("e")
+            if exponent:
+                magnitude += rf"\times 10^{{{int(exponent)}}}"
+            if power:
+                exponent = -power if variable == "z" else power
+                factor = variable if exponent == 1 else rf"{variable}^{{{exponent}}}"
+                magnitude = factor if abs(coefficient) == 1 else rf"{magnitude}\,{factor}"
+            sign = "-" if coefficient < 0 else "+" if terms else ""
+            terms.append(sign + magnitude)
+        return "".join(terms) or "0"
+
+    b, a = polynomial(numerator), polynomial(denominator)
+    b_exact, a_exact = polynomial(numerator, full_precision=True), polynomial(denominator, full_precision=True)
+    return {
+        "latex": rf"$H({variable})=\frac{{\Delta Y({variable})}}{{\Delta U({variable})}}=\frac{{{b_exact}}}{{{a_exact}}}$",
+        "html": (
+            "<table align='center' cellspacing='6'><tr>"
+            f"<td valign='middle'><i>H</i>({variable}) = </td><td>"
+            "<table cellspacing='0' cellpadding='3'>"
+            f"<tr><td align='center' style='border-bottom: 1px solid #16325F;'>{_term_to_html(b)}</td></tr>"
+            f"<tr><td align='center'>{_term_to_html(a)}</td></tr>"
+            "</table></td></tr></table>"
+        ),
+    }
 
 
 def display_formated_results(results_array):
@@ -508,6 +549,7 @@ class GetModel(Base):
             self._connect_plot_close(self._on_plot_close)
 
         self.timing = None
+        self.ni_timing = None
         is_arduino = worker_target == self._acquisition_worker_arduino
 
         def _on_plot(t_arr, d_map):
@@ -811,6 +853,7 @@ class GetModel(Base):
         display_formated_results(results_data)
 
         self.acquired_model = model
+        self._model_sampling = self._identification_sampling(time_save, end)
         self.final_model = model.final_model
         self.theta = model.theta
         self.n_terms = model.n_terms
@@ -850,6 +893,9 @@ class GetModel(Base):
                     continue
 
         equation_texts, html_blocks = self._model_equation(results_data)
+        transfers = self._model_transfers()
+        equation_texts += [section["latex"] for section in transfers.values() if "latex" in section]
+        self._last_equation_texts = equation_texts
         self.results_window = plot_combined_results_with_metrics(
             y=y_valid,
             yhat=yhat,
@@ -869,7 +915,8 @@ class GetModel(Base):
             linewidth=1.5,
             metrics_namelist=metrics_namelist,
             metrics_vallist=metrics_vallist,
-            model_panel=dict(html_blocks=html_blocks, equation_texts=equation_texts, err_rows=results_data,
+            model_panel=dict(html_blocks=html_blocks + [s["html"] for s in transfers.values() if "html" in s],
+                             equation_texts=equation_texts, err_rows=results_data, transfers=transfers,
                              warning=self._results_warning(len(self.out_read or data_x), yhat),
                              save_model=partial(_save_fitted_model, model)),
         )
@@ -966,12 +1013,55 @@ class GetModel(Base):
         from pydaq.guis.realtime_plot import show_equation_window
 
         equation_texts, html_blocks = self._model_equation(results)
+        for section in self._model_transfers().values():
+            if "latex" in section:
+                equation_texts.append(section["latex"])
+                html_blocks.append(section["html"])
+            html_blocks.append(section["note"])
+        self._last_equation_texts = equation_texts
         return show_equation_window(equation_texts=equation_texts, html_blocks=html_blocks)
 
-    def _model_equation(self, results):
-        """Model equation as LaTeX lines and HTML blocks, plus H[z] for a linear input-output model."""
-        model = self.acquired_model
+    def _identification_sampling(self, start, end):
+        """Use the acquisition clock, or estimate the period from the fitted record."""
+        arduino = getattr(self, "timing", None)
+        if arduino is not None and arduino.valid and arduino.period is not None:
+            return arduino.period * arduino.tick_us * 1e-6, "Arduino board timer"
+        nidaq = getattr(self, "ni_timing", None)
+        if nidaq is not None:
+            if nidaq.rate_hz is not None:
+                if np.isfinite(nidaq.rate_hz) and nidaq.rate_hz > 0:
+                    return 1 / nidaq.rate_hz, "DAQmx sample clock"
+            else:
+                times = self.time_var[start:end]
+                if len(times) >= 2 and nidaq.regular(times):
+                    return float(np.median(np.diff(times))), "estimated from host timestamps"
+        return None, ""
 
+    def _model_transfers(self):
+        model = self.acquired_model
+        if model.basis_function.degree != 1:
+            return {}
+        try:
+            b, a = arx_coefficients(model.final_model, model.theta)
+        except ValueError as error:
+            return {domain: {"note": str(error)} for domain in ("H(z)", "H(s)")}
+
+        discrete = _transfer_formula("z", b, a)
+        discrete["note"] = "Incremental transfer function"
+        period, source = getattr(self, "_model_sampling", (None, ""))
+        try:
+            bs, a_s = inverse_bilinear(b, a, period)
+        except ValueError as error:
+            continuous = {"note": str(error)}
+        else:
+            continuous = _transfer_formula("s", bs, a_s)
+            continuous["note"] = f"Bilinear equivalent (Tustin) · Tₛ = {period} s ({source})"
+            if len(bs) > len(a_s):
+                continuous["note"] += " · Improper transfer function"
+        return {"H(z)": discrete, "H(s)": continuous}
+
+    def _model_equation(self, results):
+        """Return the fitted difference equation as LaTeX lines and HTML blocks."""
         r = np.array(results[1:], dtype="U50")
         model_string = "y_k = "
         line_control = 0
@@ -999,94 +1089,5 @@ class GetModel(Base):
             string_list[cont] = string_list[cont].replace("*", " ")
             string_list[cont] = string_list[cont].replace("x1", "x")
 
-        numerator_string = ""
-        denominator_string = "1"
-        has_transfer_fn = (
-            model.basis_function.degree == 1
-            and 0 not in model.final_model
-        )
-
-        if has_transfer_fn:
-            for i in range(model.n_terms):
-                if np.max(model.final_model[i]) < 1:
-                    continue  # the constant term has no place in the transfer function
-                else:
-                    regressor_dic = Counter(model.final_model[i])
-                    for j in range(len(list(regressor_dic.keys()))):
-                        regressor_key = list(regressor_dic.keys())[j]
-                        if regressor_key < 1:
-                            regressor_Z_transformed = ""
-                        else:
-                            expoent_string = str(
-                                -int(
-                                    regressor_key
-                                    - np.floor(regressor_key / 1000) * 1000
-                                )
-                            )
-                            if int(regressor_key / 1000) < 2:
-                                if model.theta[i][0] > 0:
-                                    regressor_Z_transformed = f"\\,-\\,{model.theta[i][0]:.4f}\\,z^{{{expoent_string}}}"
-                                    denominator_string += regressor_Z_transformed
-                                else:
-                                    regressor_Z_transformed = f"\\,+\\,{-model.theta[i][0]:.4f}\\,z^{{{expoent_string}}}"
-                                    denominator_string += regressor_Z_transformed
-                            else:
-                                if (
-                                    numerator_string
-                                    and model.theta[i][0] > 0
-                                ):
-                                    numerator_string += "\\,+\\,"
-                                    regressor_Z_transformed = f"{model.theta[i][0]:.4f}\\,z^{{{expoent_string}}}"
-                                    numerator_string += regressor_Z_transformed
-                                else:
-                                    regressor_Z_transformed = f"{model.theta[i][0]:.4f}\\,z^{{{expoent_string}}}"
-                                    numerator_string += regressor_Z_transformed
-
-            latex_eq = "H[z]\\,=\\,\\frac{Y[z]}{X[z]}\\,=\\,"
-
-            if numerator_string:
-                latex_eq += f"\\frac{{{numerator_string}}}{{{denominator_string}}}"
-            else:
-                latex_eq += f"\\frac{{1}}{{{denominator_string}}}"
-
-            string_list.append("")
-            string_list.append(latex_eq)
-
-        def _term_to_html(expr: str) -> str:
-            text = expr.replace("\\,", " ")
-            text = re.sub(r"_\{([^}]+)\}", r"<sub>\1</sub>", text)
-            text = re.sub(r"\^\{([^}]+)\}", r"<sup>\1</sup>", text)
-            text = re.sub(r"_([A-Za-z0-9]+)", r"<sub>\1</sub>", text)
-            return text
-
-        def _fraction_html(numerator, denominator):
-            # Qt rich text draws borders only on table cells, in the text colour of the results windows
-            return (
-                "<table cellspacing='0' cellpadding='3'>"
-                f"<tr><td align='center' style='border-bottom: 1px solid #16325F;'>{numerator}</td></tr>"
-                f"<tr><td align='center'>{denominator}</td></tr>"
-                "</table>"
-            )
-
-        equation_texts = ["Mathematical Model"]
-        html_blocks = []
-        for entry in string_list:
-            if not entry:
-                continue
-            equation_texts.append(rf"${entry}$")
-            if entry.startswith("H[z]"):
-                num_html = _term_to_html(numerator_string) if numerator_string else "1"
-                den_html = _term_to_html(denominator_string)
-                html_blocks.append(
-                    "<table align='center' cellspacing='6'><tr>"
-                    "<td valign='middle'><i>H</i>[<i>z</i>] = </td>"
-                    f"<td valign='middle'>{_fraction_html('<i>Y</i>[<i>z</i>]', '<i>X</i>[<i>z</i>]')}</td>"
-                    "<td valign='middle'> = </td>"
-                    f"<td valign='middle'>{_fraction_html(num_html, den_html)}</td>"
-                    "</tr></table>"
-                )
-            else:
-                html_blocks.append(_term_to_html(entry))
-
-        self._last_equation_texts = equation_texts
-        return equation_texts, html_blocks
+        equation_texts = ["Mathematical Model", *(rf"${line}$" for line in string_list)]
+        return equation_texts, [_term_to_html(line) for line in string_list]
