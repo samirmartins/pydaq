@@ -1546,6 +1546,9 @@ class GetModel(Base):
             criterion = getattr(fit.model, "info_criteria", self.information_criterion)
             method += f" · {INFORMATION_CRITERIA[criterion]}"
         basis = getattr(fit.model.basis_function, "label", type(fit.model.basis_function).__name__)
+        pareto = getattr(fit, "pareto_method", None)
+        if pareto == "ails":
+            return f"AILS · {basis} · {method} structure"
         return f"{method} · {basis}"
 
     def _comparison_settings(self, fit):
@@ -1632,11 +1635,21 @@ class GetModel(Base):
             self._save_prbs_record(history.count)
 
     def _show_live_model(self, chosen, history, excitation, warmup, phase):
-        selected = self._configured_model(chosen.settings)
-        selected.identification_record = chosen.record
-        selected._offline_source = partial(self._record_for_live_search, history, excitation, warmup, phase)
-        selected._show_identification(chosen.record, chosen.fit)
-        self.identification_record = chosen.record
+        record, fit = chosen.record, chosen.fit
+        settings = chosen.settings
+        if hasattr(fit, "identification"):  # a point of the live Pareto front
+            self.pareto_result = fit.result
+            record, fit = fit.identification(record)
+            settings = dict(settings, basis="polynomial", basis_options={}, estimator="LeastSquares",
+                            estimator_options={}, ext_lsq=False, selection_method="frols",
+                            information_criterion="aic", method_options={})
+        selected = self._configured_model(settings)
+        selected.identification_record = record
+        # The results window outlives the acquisition's temporary file.
+        recording = self._record_for_live_search(history, excitation, warmup, phase)
+        selected._offline_source = lambda: recording
+        selected._show_identification(record, fit)
+        self.identification_record = record
         self.acquired_model, self.results_window = selected.acquired_model, selected.results_window
         self.final_model, self.theta, self.n_terms = selected.final_model, selected.theta, selected.n_terms
         self.offline_search_result = selected.offline_search_result

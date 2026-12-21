@@ -476,8 +476,9 @@ class ParetoAnalysisWindow(W.QDialog):
         model = point.candidate.model
         record = replace(self.record, start=self.partitions.training.start, split=self.partitions.validation.start,
                          end=self.partitions.validation.stop, validation_warmup=self.partitions.lag)
+        method = point.candidate.method
         estimate = IdentificationFit(model, point.dynamic_prediction.reshape(-1, 1), point.objectives[0],
-                                     "merr" if hasattr(model, "weights") else "frols")
+                                     "merr" if method == "merr" else "frols", method)
         self.experiment._configured_model(self.settings)._show_identification(record, estimate)
 
     def _save(self):

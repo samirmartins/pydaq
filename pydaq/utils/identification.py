@@ -287,3 +287,4 @@ class IdentificationFit:
     prediction: np.ndarray
     rrse: float
     method: str
+    pareto_method: str | None = None

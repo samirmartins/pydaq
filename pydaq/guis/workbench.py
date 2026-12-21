@@ -692,7 +692,7 @@ def identification_split_problem(f):
         return "Configure the static curve in Pareto settings."
     if getattr(f, "identification_mode", None) and f.identification_mode.currentData() == "live":
         options = getattr(f, "identification_options", {})
-        if options.get("selection_method", "frols") not in {"frols", "aols"}:
+        if not f.multiobjective.isChecked() and options.get("selection_method", "frols") not in {"frols", "aols"}:
             return "Select FROLS or AOLS for live identification."
         if not getattr(f, "automatic_prbs", False) or f.excitation_combo.currentData() != "prbs":
             if f.excitation_combo.currentData() != "prbs":

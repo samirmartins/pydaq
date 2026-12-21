@@ -1,0 +1,98 @@
+from datetime import datetime
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from PySide6 import QtWidgets as W
+
+from pydaq.get_model import GetModel
+from pydaq.guis.multiobjective_identification import ParetoSetup
+from pydaq.utils.identification import IdentificationRecord
+from pydaq.utils.live_identification import LiveHistory, LiveModel
+from pydaq.utils.static_identification import StaticCurve
+
+
+@pytest.mark.parametrize("method", ["ails", "merr"])
+def test_live_pareto_displays_five_weight_attempts_on_the_published_window(qtbot, method, tmp_path, monkeypatch):
+    from pydaq.guis.live_identification import LiveIdentificationWindow
+    from pydaq.utils.live_pareto import fit_pareto_preview
+
+    settings = dict(degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False, estimator="LeastSquares")
+    experiment = GetModel(**settings)
+    curve = StaticCurve.from_polynomial([.1, .51], .7, 4., 16)
+    experiment.pareto_setup = ParetoSetup(curve, method=method)
+    rng = np.random.default_rng(11)
+    u = rng.uniform(.7, 4., 90)
+    y = np.r_[0., .45*u[:-1] + .001*np.sin(np.arange(89))]
+    time = np.arange(len(y))*.04
+    record = IdentificationRecord(u, y, time, 0, 48, 75, (.04, "simulation"), None)
+    fit = fit_pareto_preview(experiment, record, settings, experiment.pareto_setup)
+    attempts = sum(len(entry.equivalent_weights) for entry in fit.result.points) + len(fit.result.rejected)
+    assert attempts == 6  # five weights and the independent FROLS/AIC reference
+    published = LiveModel(record, fit, settings, 1, datetime.now())
+
+    with LiveHistory() as history:
+        history.append_chunk(time[:75], {"inp": u[:75], "out": y[:75]})
+        window = LiveIdentificationWindow(experiment, history, settings, 36)
+        qtbot.addWidget(window)
+        window.render(published, "Pareto updated.")
+        assert window.pareto_plot.result is fit.result
+        window.pareto_plot.select(0)
+        assert window.displayed.fit.selection == 0
+        history.append_chunk(time[75:], {"inp": u[75:], "out": y[75:]})
+        window.render(published, "Settings pending.")
+        assert window.pareto_plot.result is fit.result
+        assert window.displayed.fit.selection == 0
+        assert window.validation_band.getRegion() == (time[48], time[74])
+        assert "15 awaiting fit" in window.summary.text()
+
+        saved = tmp_path / "live.syspy"
+        results = {}
+        monkeypatch.setattr("pydaq.get_model.plot_combined_results_with_metrics",
+                            lambda **kwargs: results.update(kwargs))
+        experiment._show_live_model(window.displayed, history, SimpleNamespace(period=.04, block_samples=None), 0, 0)
+        results["model_panel"]["save_model"](saved)
+        from sysidentpy.utils.save_load import load_model
+
+        chosen = window.displayed.fit
+        loaded = load_model(file_name=str(saved))
+        np.testing.assert_array_equal(loaded.theta, chosen.model.theta)
+        np.testing.assert_array_equal(loaded.final_model, chosen.model.final_model)
+        assert experiment.identification_record.split + experiment.identification_record.validation_warmup == 49
+
+    def offline_search(model, source, settings, exploratory, parent):
+        assert exploratory
+        np.testing.assert_array_equal(source.response, y)
+        return None
+
+    monkeypatch.setattr("pydaq.guis.offline_identification.open_offline_identification", offline_search)
+    results["model_panel"]["offline"]()
+
+
+def test_live_pareto_prompts_for_full_settings_only_after_acquisition_closes(monkeypatch):
+    from pydaq.guis import live_identification as live
+    from pydaq.guis import multiobjective_identification as pareto
+
+    curve = StaticCurve.from_polynomial([0., .5], 0., 5., 12)
+    setup = ParetoSetup(curve=curve)
+    experiment = GetModel(save=False, start_save_time=0)
+    experiment.pareto_setup = setup
+    experiment.automatic_prbs = False
+    monkeypatch.setattr(experiment, "_live_excitation", lambda board: SimpleNamespace(period=.1, block_samples=None))
+    seen = []
+
+    def acquire(board, excitation, history, update):
+        history.append_chunk(np.arange(32)*.1, {"inp": np.arange(32), "out": np.arange(32)})
+        seen.append("acquisition closed")
+
+    def configure(previous, parent, *, allow_sweep):
+        assert seen == ["acquisition closed"]
+        assert previous is setup and not allow_sweep
+        seen.append("settings")
+        return None
+
+    monkeypatch.setattr(experiment, "_run_live_acquisition", acquire)
+    monkeypatch.setattr(W.QMessageBox, "question", lambda *_: W.QMessageBox.Yes)
+    monkeypatch.setattr(pareto, "configure_pareto", configure)
+    live.run_live_identification(experiment, "nidaq", {"selection_method": "frols"}, None)
+    assert seen == ["acquisition closed", "settings"]
