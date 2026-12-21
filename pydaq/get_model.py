@@ -23,6 +23,7 @@ from pydaq.utils.excitation import (
 )
 from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
+from pydaq.utils.identification import IdentificationFit, IdentificationRecord
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
 from sysidentpy.basis_function import Polynomial
@@ -266,6 +267,7 @@ class GetModel(Base):
         self.theta = None        
         self.n_terms = None      
         self.identification_error = None  # Reason why there is no model after a run
+        self.identification_record = None
         self.terminal = self.term_map[terminal]
 
         self.out_read = []
@@ -670,7 +672,7 @@ class GetModel(Base):
         return end - plan.period_samples, end
 
     def get_model_arduino(self):
-
+        self.identification_record = None
         if self.input_channels:
             self.channels = self.input_channels
         elif self._default_ai_channels and self.channels == ['ai0']:
@@ -779,36 +781,33 @@ class GetModel(Base):
         self.final_model = None
         self.theta = None
         self.n_terms = None
+        self.identification_record = None
 
-        # adapts the time at which data starts to be saved to obtain the model
-        time_save = (np.searchsorted(self.time_var[self.timing.first_pair:], self.start_save_time)
-                     if getattr(self, "timing", None) else np.searchsorted(self.time_var, self.start_save_time))
+        print("\n[PYDAQ] Identifying model...")
+        record = self.identification_record = self._record_for_identification(inp, out)
+        fit = self._fit_record(record)
+        print(f"\n[PYDAQ] Root relative squared error: {fit.rrse}")
+        self._show_identification(record, fit)
 
-        print(f"\n[PYDAQ] Identifying model...")
-        data_x = np.array(inp)
-        data_y = np.array(out)
-
-        # Ensure arrays are the same length (extra security)
-        min_len = min(len(data_x), len(data_y))
-        data_x = data_x[:min_len]
-        data_y = data_y[:min_len]
-
+    def _record_for_identification(self, inp, out):
+        first = self.timing.first_pair if getattr(self, "timing", None) else 0
+        time = np.asarray(self.time_var[first:])
+        time_save = np.searchsorted(time, self.start_save_time)
+        count = min(len(inp), len(out))
+        command = np.asarray(inp)[:count]
         if self.excitation_waveform is None:
-            perc_index, end = self._identification_endpoints(min_len, time_save)
+            split, end = self._identification_endpoints(count, time_save)
         else:
-            perc_index, end = excitation_split(
-                data_x, time_save, self.perc_value, block_samples=self.excitation_waveform.block_samples,
+            split, end = excitation_split(
+                command, time_save, self.perc_value, block_samples=self.excitation_waveform.block_samples,
             )
-
-        x_train, x_valid = (
-            data_x[time_save:perc_index].reshape(-1, 1),
-            data_x[perc_index:end].reshape(-1, 1),
-        )
-        y_train, y_valid = (
-            data_y[time_save:perc_index].reshape(-1, 1),
-            data_y[perc_index:end].reshape(-1, 1),
+        return IdentificationRecord(
+            command, out[:count], time[:count], time_save, split, end,
+            self._identification_sampling(time_save, end), self._recording_warning(len(self.out_read) or count),
         )
 
+    def _fit_record(self, record, estimator=None):
+        x_train, x_valid, y_train, y_valid = record.partitions()
         max_lag = max(self.out_lag, self.inp_lag)
         if min(len(x_train), len(x_valid)) <= max_lag:
             raise ValueError(
@@ -818,11 +817,13 @@ class GetModel(Base):
 
         basis_function = Polynomial(degree=self.degree)
 
-        if self.estimator is None or isinstance(self.estimator, str):
-            estimator_cls = ESTIMATORS.get(self.estimator, LeastSquares)
-            self.estimator = estimator_cls(unbiased=bool(self.ext_lsq))
-        elif isinstance(self.estimator, LeastSquares):
-            self.estimator.unbiased = bool(self.ext_lsq)
+        if estimator is None:
+            if self.estimator is None or isinstance(self.estimator, str):
+                estimator_cls = ESTIMATORS.get(self.estimator, LeastSquares)
+                self.estimator = estimator_cls(unbiased=bool(self.ext_lsq))
+            elif isinstance(self.estimator, LeastSquares):
+                self.estimator.unbiased = bool(self.ext_lsq)
+            estimator = self.estimator
 
         model = FROLS(
             order_selection=True,
@@ -831,14 +832,16 @@ class GetModel(Base):
             ylag=[i + 1 for i in range(self.out_lag)],
             xlag=[i + 1 for i in range(self.inp_lag)],
             info_criteria="aic",
-            estimator=self.estimator,
+            estimator=estimator,
             basis_function=basis_function,
         )
         model.fit(X=x_train, y=y_train)
         yhat = model.predict(X=x_valid, y=y_valid)
-        rrse = root_relative_squared_error(y_valid, yhat)
-        print(f"\n[PYDAQ] Root relative squared error: {rrse}")
+        return IdentificationFit(model, yhat, root_relative_squared_error(y_valid, yhat))
 
+    def _show_identification(self, record, fit):
+        model, yhat = fit.model, fit.prediction
+        _, x_valid, _, y_valid = record.partitions()
         results_data = results(
             model.final_model,
             model.theta,
@@ -853,7 +856,7 @@ class GetModel(Base):
         display_formated_results(results_data)
 
         self.acquired_model = model
-        self._model_sampling = self._identification_sampling(time_save, end)
+        self._model_sampling = record.sampling
         self.final_model = model.final_model
         self.theta = model.theta
         self.n_terms = model.n_terms
@@ -916,12 +919,12 @@ class GetModel(Base):
             metrics_vallist=metrics_vallist,
             model_panel=dict(html_blocks=html_blocks,
                              equation_texts=equation_texts, err_rows=results_data, transfers=transfers,
-                             warning=self._results_warning(len(self.out_read or data_x), yhat),
+                             warning=self._results_warning(record.warning, yhat),
                              save_model=partial(_save_fitted_model, model)),
         )
 
     def get_model_nidaq(self):
-        
+        self.identification_record = None
         # --- NIDAQ SAFETY LOCK ---
         if not self._check_nidaq_availability():
             return
@@ -991,9 +994,9 @@ class GetModel(Base):
             return
         self._try_identify(self.inp_read, self.out_read)
 
-    def _results_warning(self, recorded, yhat):
+    def _results_warning(self, recording_warning, yhat):
         """Join the recording and the free-run warnings, or None when there is nothing to say."""
-        notes = [self._recording_warning(recorded)]
+        notes = [recording_warning]
         if not np.all(np.isfinite(yhat)):
             notes.append("The model diverges in the free-run simulation, so its metrics are not finite. "
                          "Review the lags, the degree and the excitation.")

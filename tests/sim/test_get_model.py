@@ -159,6 +159,31 @@ def test_validation_split(model, monkeypatch):
     assert seen["train"] == 100 - 20  # half of 201 samples, minus 2 s of warm-up
 
 
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_refits_the_aligned_record_without_another_acquisition(model, board, load, monkeypatch):
+    from sysidentpy.parameter_estimation import LeastSquares
+
+    obj = model(board, start_save_time=1)
+    run(obj, board)
+    original = obj.acquired_model
+    record = obj.identification_record
+    u, y, t = load("input.dat"), load("output.dat"), load("time.dat")
+    if board == "arduino":
+        u, y, t = u[1:], y[:-1], t[:-1]
+    np.testing.assert_allclose(record.command, u)
+    np.testing.assert_allclose(record.response, y)
+    np.testing.assert_allclose(record.time, t)
+    assert not any(data.flags.writeable for data in (record.command, record.response, record.time))
+    assert (record.start, record.split, record.end) == (np.searchsorted(t, 1), int(len(t) * .7), len(t))
+
+    monkeypatch.setattr(obj, "_orchestrate_acquisition", lambda *args: pytest.fail("refit collected data"))
+    fitted = obj._fit_record(record, LeastSquares())
+    assert obj.acquired_model is original and fitted.model is not original
+    np.testing.assert_array_equal(fitted.model.final_model, original.final_model)
+    np.testing.assert_allclose(fitted.model.theta, original.theta)
+    assert fitted.prediction.shape == (record.end - record.split, 1)
+
+
 def test_output_and_input_lags(model, monkeypatch):
     seen = {}
     real = get_model.FROLS
