@@ -531,7 +531,7 @@ def add_prbs_preview(config, period, duration, reserve=0):
     """Plot the excitation the session will apply and how many sequence periods it holds."""
     import warnings
     from PySide6.QtWidgets import QVBoxLayout
-    from pydaq.utils.signals import Signal
+    from pydaq.utils.excitation import generate_excitation
     from pydaq.utils.timing import sample_count
     from .realtime_plot import RealtimePlotWidget
 
@@ -562,10 +562,13 @@ def add_prbs_preview(config, period, duration, reserve=0):
             return
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # The dialog only offers available lengths
-            signal = Signal(config.ui.prbs_bits_in.value(), seed_value, config.ui.prbs_tb_var_in.value())
-        config.preview.curve("prbs").setData(np.arange(count) * period, signal.prbs_final(count, high, low),
+            waveform = generate_excitation(
+                "prbs", count, period, bits=config.ui.prbs_bits_in.value(), seed=seed_value,
+                samples_per_bit=config.ui.prbs_tb_var_in.value(), low=low, high=high,
+            )
+        config.preview.curve("prbs").setData(np.arange(count) * period, waveform.values,
                                              stepMode="right")
-        length = len(signal.sinal_prbs)
+        length = waveform.block_samples
         note = f"Auto-designed · {selection.source}\n\n" if selection else ""
         config.context.setText(note + f"PRBS\n\nSequence of {length} samples ({length * period:g} s).\n\n"
                                f"The session holds {count / length:.2g} periods of it.")

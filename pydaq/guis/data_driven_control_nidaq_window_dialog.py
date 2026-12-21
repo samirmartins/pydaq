@@ -8,7 +8,7 @@ from .realtime_plot import RealtimePlotWidget
 from .presentation import prepare_cycle, show_cycle_configuration, show_cycle_stage
 from pydaq.utils.base import NIDAQ_AVAILABLE,get_default_desktop_path,is_nidaq_available,nidaqmx,TerminalConfiguration
 from pydaq.utils.nidaq_engine import SingleSampleIO
-from pydaq.utils.signals import Signal as PydaqSignal
+from pydaq.utils.excitation import generate_excitation
 from pydaq.utils.streaming import GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
@@ -96,7 +96,13 @@ class Worker(QObject):
    c=self.c;simstate=self.sim() if c['simulate'] else None
    if not c['simulate']:
     ao=nidaqmx.Task();ai=nidaqmx.Task();ao.ao_channels.add_ao_voltage_chan(c['ao'],min_val=c['umin'],max_val=c['umax']);ai.ai_channels.add_ai_voltage_chan(c['ai'],terminal_config={'Diff':TerminalConfiguration.DIFF,'RSE':TerminalConfiguration.RSE,'NRSE':TerminalConfiguration.NRSE}[c['terminal']]);io=SingleSampleIO(ai,1,ao);io.write(SAFE)
-   self.state.emit('COLLECTING');g=PydaqSignal(c['bits'],c['seed'],c['tb']);p=np.asarray(g.prbs_final(cycles=c['cycles'],ao_max=c['vmax']-c['vmin'])).ravel();p=np.resize(p,c['cycles'])+c['vmin'];last_pct=-1;last_ui=0.0
+   self.state.emit('COLLECTING')
+   waveform = generate_excitation(
+    "prbs", c["cycles"], c["Ts"], bits=c["bits"], seed=c["seed"],
+    samples_per_bit=c["tb"], low=0, high=c["vmax"] - c["vmin"],
+   )
+   p = waveform.values + c["vmin"]
+   last_pct, last_ui = -1, 0.0
    self.start_phase(io,'collection',c['cycles'])
    start=time.perf_counter()
    for k,requested in enumerate(p):

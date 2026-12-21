@@ -12,7 +12,7 @@ from .gui_helpers import set_ddc_sample_period
 from .presentation import prepare_cycle, show_cycle_configuration, show_cycle_stage
 from pydaq.utils.arduino_protocol import BAUD_RATE_V2, negotiate_timing, encode_poll, poll, verify_firmware_v2
 from pydaq.utils.base import Base, get_default_desktop_path
-from pydaq.utils.signals import Signal as PydaqSignal
+from pydaq.utils.excitation import generate_excitation
 from pydaq.utils.streaming import BoardTime, GrowableChannelBuffer
 from pydaq.utils.arduino_schedule import DeadlineMissed, actuate, enable, suspend
 from pydaq.utils.timing import sample_count, precise_sleep_until
@@ -165,10 +165,12 @@ class ExperimentWorker(QObject):
     def _collect(self):
         self._start_phase("collection")
         self._set_state('COLLECTING');self.status.emit('Applying PRBS and collecting open-loop data...')
-        g=PydaqSignal(self.cfg['prbs_bits'],self.cfg['prbs_seed'],self.cfg['var_tb']);span=self.cfg['v_max']-self.cfg['v_min']
-        prbs=np.asarray(g.prbs_final(cycles=self.cfg['cycles'],ao_max=span),dtype=float).reshape(-1)
-        if prbs.size<self.cfg['cycles']:prbs=np.tile(prbs,int(np.ceil(self.cfg['cycles']/prbs.size)))
-        prbs=np.clip(prbs[:self.cfg['cycles']]+self.cfg['v_min'],self.cfg['v_min'],self.cfg['v_max'])
+        low, high = self.cfg['v_min'], self.cfg['v_max']
+        waveform = generate_excitation(
+            "prbs", self.cfg["cycles"], self.cfg["Ts"], bits=self.cfg["prbs_bits"], seed=self.cfg["prbs_seed"],
+            samples_per_bit=self.cfg["var_tb"], low=0, high=high - low,
+        )
+        prbs = np.clip(waveform.values + low, low, high)
         sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();last_pct=-1;last_ui=0.0
         polled = not self.cfg['simulate'] and not hasattr(self.clock, "host_events")
         for k,requested in enumerate(prbs):

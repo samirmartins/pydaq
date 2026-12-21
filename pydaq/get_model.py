@@ -18,7 +18,7 @@ from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
 import sysidentpy.metrics as metrics
 
-from pydaq.utils.signals import Signal
+from pydaq.utils.excitation import generate_excitation
 from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
@@ -549,6 +549,12 @@ class GetModel(Base):
         if self._session is not None:
             self._session.request_stop()
 
+    def _excitation(self, period):
+        return generate_excitation(
+            "prbs", self.cycles, period, bits=self.prbs_bits, seed=self.prbs_seed,
+            samples_per_bit=self.var_tb, low=self.ao_min, high=self.ao_max,
+        ).values
+
     def _prbs_sample_count(self, period, *, arduino=False):
         plan = self.prbs_design
         if plan is None:
@@ -611,10 +617,7 @@ class GetModel(Base):
             if not 0 <= low < high <= 5 or int(low / 5 * 255) == int(high / 5 * 255):
                 raise ValueError("Choose two distinct Arduino PWM levels within 0–5 V.")
 
-        signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
-        signal_finale = signal_generator.prbs_final(
-            cycles=self.cycles, ao_max=self.ao_max, ao_min=self.ao_min
-        )
+        signal_finale = self._excitation(period_us / 1e6)
         
         # Convert Volts (ao_max/ao_min) to PWM Duty Cycle (0-255) for the unified firmware
         sent_data_bytes = [str(int(np.clip((v / 5.0) * 255, 0, 255))) for v in signal_finale]
@@ -833,10 +836,7 @@ class GetModel(Base):
         self._check_path()
         self.cycles = self._prbs_sample_count(self.ts)
 
-        signal_generator = Signal(self.prbs_bits, self.prbs_seed, self.var_tb)
-        signal_finale = signal_generator.prbs_final(
-            cycles=self.cycles, ao_max=self.ao_max, ao_min=self.ao_min
-        )
+        signal_finale = self._excitation(self.ts)
         
         self.title = f"PYDAQ - System Identification — Data Collection (NIDAQ)"
         self._orchestrate_acquisition(self._acquisition_worker_nidaq, (signal_finale,))
