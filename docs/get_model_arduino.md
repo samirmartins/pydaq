@@ -62,6 +62,8 @@ In **Fixed-duration experiment**, enable **With automatic offline model selectio
 
 **Select model automatically…** also appears in the results of an ordinary or live experiment. The search marks such data as exploratory. If the planned PRBS recording is too short for three complete periods, start a new fixed-duration experiment with the offline option selected. See [Model settings and comparison](identification_models.md) for the search budget, metric and tie rule.
 
+To balance dynamic prediction and static operating points, enable **Multiobjective identification** and choose the reference curve and method in **Pareto settings…**. See the [multiobjective workflow](identification_models.md#multiobjective-identification).
+
 ## Run System Identification from the command line { #run-get-model-from-the-command-line }
 ```python
 # Importing PYDAQ

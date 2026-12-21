@@ -41,6 +41,16 @@ In offline search, the three data segments are chronological. A candidate sees o
 
 The search defaults to 24 candidates, supports up to 64, and starts no new fits after 90 seconds. The progress display reports models that were evaluated, rejected or skipped. Cancel stops the search after the current fit. Export the selected `.syspy` model or a JSON search report with the ranked settings, interval boundaries, validation RRSE, test RRSE and dependency versions. Plan a new recording with automatic selection enabled to keep the test independent when you have already inspected the available data.
 
+## Multiobjective identification
+
+Enable **Multiobjective identification** and open **Pareto settings…** in System Identification. Choose **MERR** to compare term structures or **AILS** to compare coefficient sets for a polynomial structure. Both use the same dynamic training and validation intervals for all candidates. The front relates free-run dynamic RRSE to static output RMSE, with a FROLS/AIC reference for comparison.
+
+1. Select a static reference. Import an ordered two-column input/output recording, define a theoretical polynomial over the operating range, or let PYDAQ measure a static sweep before dynamic acquisition. An optional third column gives the static gain for AILS. Supply a single operating branch when importing data. For sweeps with a return path, choose the ascending or descending branch.
+2. Set the weight grid and collect the dynamic data. The static validation points are held out before fitting. With gain enabled for AILS, dominance uses all three errors and the plot provides two-dimensional projections.
+3. Select a point to inspect the model predictions, weights and errors. In a fixed-duration session with unseen test data, confirm the selected model to unlock its reserved test score. Save the selected model as `.syspy` or export the family report as JSON.
+
+In **Live identification**, the exploratory plot uses a small two-objective grid with five weights by default. The settings show the current slice, and each update ranks points on that slice's validation data. Use **Stop and keep this model** to retain the point shown on screen. To change the weight grid and recompute the front after collection, choose **Stop** and accept the full analysis. Treat scores computed from data already shown during live identification as exploratory.
+
 ## Python configuration
 
 The existing `GetModel` options still apply. Use the keyword-only options to select a method, criterion, basis or estimator settings:

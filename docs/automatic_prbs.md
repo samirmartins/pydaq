@@ -1,3 +1,8 @@
+---
+title: Automatic PRBS design
+description: Design a PRBS from a step response for system identification or data-driven control.
+---
+
 # Automatic PRBS design
 
 ## System Identification
