@@ -29,6 +29,23 @@ QRadioButton::indicator {
 QRadioButton::indicator:checked { background: #005E5D; border-color: #003D40; }
 QRadioButton::indicator:disabled { border-color: #718496; background: #D1DDE5; }
 QRadioButton::indicator:disabled:checked { background: #546D82; }
+QCheckBox::indicator, QMenu::indicator, QAbstractItemView::indicator {
+    width: 12px; height: 12px; border: 2px solid #546D82; border-radius: 3px; background: white;
+}
+QCheckBox::indicator:checked, QMenu::indicator:checked, QAbstractItemView::indicator:checked {
+    border-color: #003D40; background: #007574;
+}
+QCheckBox::indicator:indeterminate, QAbstractItemView::indicator:indeterminate {
+    border-color: #16325F; background: #85C8C0;
+}
+QCheckBox::indicator:disabled, QMenu::indicator:disabled, QAbstractItemView::indicator:disabled {
+    border-color: #718496; background: #D1DDE5;
+}
+QCheckBox::indicator:disabled:checked, QMenu::indicator:disabled:checked,
+QAbstractItemView::indicator:disabled:checked { background: #546D82; }
+QCheckBox::indicator:disabled:indeterminate, QAbstractItemView::indicator:disabled:indeterminate {
+    background: #8C9CAD;
+}
 """
 
 
