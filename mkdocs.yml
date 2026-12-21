@@ -94,7 +94,6 @@ extra_javascript:
   - javascripts/animate.js
 
 extra:
-  desktop_release: v0.0.8.1
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/samirmartins/pydaq
