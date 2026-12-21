@@ -144,7 +144,11 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
                 self.path_line_edit.text(), self.yes_save_radio.isChecked())
             if simulate:
                 configure_ddc_simulation_cycle(w)
+            from .excitation_editor import copy_excitation_settings
+
+            copy_excitation_settings(self, w)
             w.exec()
+            copy_excitation_settings(w, self)
             if w.result:
                 self.signals.returned.emit(w.result)
         except Exception as exc: QMessageBox.critical(self,'Data-Driven Control NI-DAQ',str(exc))

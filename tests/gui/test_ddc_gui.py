@@ -1210,3 +1210,32 @@ def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot,
         get_config()
     window.manual_prbs.click()
     assert get_config()["cycles"] == 401
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_ddc_collects_the_confirmed_aprbs(dialog, ni_dialog, qtbot, monkeypatch, board):
+    from pydaq.guis.excitation_editor import ExcitationEditor
+
+    if board == "arduino":
+        window = dialog
+        window.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+        get_config, run = window._cfg, finish
+    else:
+        window = ni_dialog(True)
+        get_config, run = window.cfg, finish_nidaq
+    window.spin_ts.setValue(.02)
+    window.spin_collection_time.setValue(5)
+    window.spin_l.setValue(5)
+    window.spin_umin.setValue(0)
+    window.spin_umax.setValue(5)
+    combo = window.excitation_combo
+    combo.setCurrentIndex(combo.findData("aprbs"))
+    monkeypatch.setattr(ExcitationEditor, "exec", lambda editor: editor.apply.click() or editor.result())
+    window.configure_excitation.click()
+
+    cfg = get_config()
+    result = run(window, qtbot)
+    assert cfg["excitation_kind"] == "aprbs"
+    expected = cfg["excitation_waveform"].values
+    np.testing.assert_array_equal(result["data"]["requested_prbs"], expected)
+    assert len(result["data"]["collection_time"]) == len(expected)

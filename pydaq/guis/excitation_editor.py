@@ -177,3 +177,71 @@ def open_excitation_editor(owner, period, duration, bounds, **options):
                               previous=owner.excitation_settings.get(kind), **options)
     if dialog.exec() and dialog.parameters is not None:
         owner.excitation_settings[kind] = dialog.parameters
+
+
+def install_ddc_excitation_menu(dialog, *, arduino):
+    """Let the cycle review and edit the waveform received from the Workbench."""
+    combo = W.QComboBox()
+    install_excitation_menu(dialog, combo)
+    dialog.configure_excitation = W.QPushButton("Configure signal")
+    form = dialog.group_prbs.layout()
+    form.insertRow(0, "Excitation", combo)
+    form.insertRow(1, dialog.configure_excitation)
+    fields = (dialog.spin_prbs_bits, dialog.spin_prbs_seed, dialog.spin_var_tb,
+              dialog.spin_vmin, dialog.spin_vmax)
+    labels = [form.labelForField(field) for field in fields]
+
+    def refresh():
+        prbs = combo.currentData() == "prbs"
+        dialog.group_prbs.setTitle("PRBS" if prbs else "Excitation")
+        for control in (*fields, *labels, dialog.auto_prbs, dialog.manual_prbs):
+            if control is not None:
+                control.setVisible(prbs)
+        dialog.configure_excitation.setVisible(not prbs)
+        if arduino:
+            dialog._update_prbs_pwm()
+
+    def configure():
+        if dialog.thread is not None:
+            return
+        simulated = (dialog._incoming if arduino else dialog.cfg0).get("simulate", False)
+        open_excitation_editor(
+            dialog, dialog.spin_ts.value(), dialog.spin_collection_time.value(),
+            (dialog.spin_umin.value(), dialog.spin_umax.value()),
+            pwm="round" if arduino and not simulated else None, parent=dialog,
+        )
+
+    combo.currentIndexChanged.connect(refresh)
+    dialog.configure_excitation.clicked.connect(configure)
+    refresh()
+
+
+def copy_excitation_settings(source, target):
+    """Transfer accepted settings between the Workbench and its cycle window."""
+    if not hasattr(source, "excitation_combo") or not hasattr(target, "excitation_combo"):
+        return
+    target.excitation_settings = {kind: values.copy() for kind, values in source.excitation_settings.items()}
+    target.excitation_combo.setCurrentIndex(
+        target.excitation_combo.findData(source.excitation_combo.currentData())
+    )
+
+
+def configure_ddc_excitation(dialog, config, *, arduino):
+    kind = dialog.excitation_combo.currentData()
+    if kind == "prbs":
+        from .prbs_designer import configure_ddc_prbs
+
+        return configure_ddc_prbs(dialog, config)
+    if kind not in dialog.excitation_settings:
+        raise ValueError("Configure the selected excitation before starting.")
+    params = dialog.excitation_settings[kind].copy()
+    wave = prepare_excitation(
+        kind, config["Ts"], dialog.spin_collection_time.value(), params,
+        (dialog.spin_umin.value(), dialog.spin_umax.value()),
+        pwm="round" if arduino and not config["simulate"] else None,
+    )
+    config.update(excitation_kind=kind, excitation_parameters=params,
+                  excitation_waveform=wave, cycles=len(wave.values))
+    if arduino:
+        config["collection_time"] = len(wave.values) * config["Ts"]
+    return config

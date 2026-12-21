@@ -450,7 +450,11 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             else:
                 plot_window.spin_vmax.setValue(5.0)
                 plot_window.spin_umax.setValue(5.0)
+            from .excitation_editor import copy_excitation_settings
+
+            copy_excitation_settings(self, plot_window)
             plot_window.exec()
+            copy_excitation_settings(plot_window, self)
             result = getattr(plot_window, "last_result", None)
             if result and result.get("ok", True):
                 self.signals.returned.emit({"rho": result.get("rho"), "data": result.get("data")})

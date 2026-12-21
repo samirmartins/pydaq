@@ -97,11 +97,15 @@ class Worker(QObject):
    if not c['simulate']:
     ao=nidaqmx.Task();ai=nidaqmx.Task();ao.ao_channels.add_ao_voltage_chan(c['ao'],min_val=c['umin'],max_val=c['umax']);ai.ai_channels.add_ai_voltage_chan(c['ai'],terminal_config={'Diff':TerminalConfiguration.DIFF,'RSE':TerminalConfiguration.RSE,'NRSE':TerminalConfiguration.NRSE}[c['terminal']]);io=SingleSampleIO(ai,1,ao);io.write(SAFE)
    self.state.emit('COLLECTING')
-   waveform = generate_excitation(
-    "prbs", c["cycles"], c["Ts"], bits=c["bits"], seed=c["seed"],
-    samples_per_bit=c["tb"], low=0, high=c["vmax"] - c["vmin"],
-   )
-   p = waveform.values + c["vmin"]
+   waveform = c.get("excitation_waveform")
+   if waveform is None:
+    waveform = generate_excitation(
+     "prbs", c["cycles"], c["Ts"], bits=c["bits"], seed=c["seed"],
+     samples_per_bit=c["tb"], low=0, high=c["vmax"] - c["vmin"],
+    )
+    p = waveform.values + c["vmin"]
+   else:
+    p = waveform.values
    last_pct, last_ui = -1, 0.0
    self.start_phase(io,'collection',c['cycles'])
    start=time.perf_counter()
@@ -193,6 +197,9 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   from .prbs_designer import install_ddc_prbs_designer
 
   install_ddc_prbs_designer(self, arduino=False)
+  from .excitation_editor import install_ddc_excitation_menu
+
+  install_ddc_excitation_menu(self, arduino=False)
   self.check_save.setChecked(True)
   self.edit_path.setText(get_default_desktop_path())
  def _style_numeric_controls(self):
@@ -300,9 +307,9 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   show_cycle_configuration(self, simulate)
  def cfg(self):
   c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=sample_count(self.spin_collection_time.value(), self.spin_ts.value()),vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta'])
-  from .prbs_designer import configure_ddc_prbs
+  from .excitation_editor import configure_ddc_excitation
 
-  return configure_ddc_prbs(self, c)
+  return configure_ddc_excitation(self, c, arduino=False)
  def _setpoint_changed(self,value):
   if self.worker is not None:self.worker.update_setpoint(value)
  def start(self):
@@ -317,7 +324,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
   self.result = None
   prepare_cycle(self, c['simulate'])
-  self.label_status.setText('Collecting PRBS data...')
+  self.label_status.setText('Collecting excitation data...' if c.get("excitation_kind") else 'Collecting PRBS data...')
   self.worker=Worker(c);self.prbs_buffer=self.worker.prbs_buffer;self.control_buffer=self.worker.control_buffer;self._dirty=True
   self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self._finished);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()
  @Slot(str)
