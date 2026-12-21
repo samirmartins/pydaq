@@ -83,8 +83,12 @@ class SettledStep:
             self.reason = "The output has not remained in the 5% settling band."
             return None
         elapsed = time[edge:] - time[edge]
-        crossing = np.flatnonzero((response[edge:] - initial) / (plateau - initial) >= 0.63)
-        if not len(crossing) or elapsed[-1] < 4 * elapsed[crossing[0]]:
+        normalized = (response[edge:] - initial) / (plateau - initial)
+        moving = normalized >= .15
+        onset = np.flatnonzero(moving[:-2] & moving[1:-1] & moving[2:])
+        crossing = np.flatnonzero(normalized >= .63)
+        if (not len(onset) or not len(crossing)
+                or elapsed[-1] - elapsed[onset[0]] < 4 * (elapsed[crossing[0]] - elapsed[onset[0]])):
             self.reason = "Waiting for the measured plateau to persist."
             return None
         return start

@@ -118,3 +118,16 @@ def test_preflight_rejects_saturation_and_unstable_initial_level():
     time, command, response = trace(gain=4)
     with pytest.raises(ValueError, match="saturat"):
         detector.assess(time, command, np.minimum(response, 5))
+
+
+def test_preflight_waits_for_dynamic_settling_without_multiplying_dead_time():
+    from pydaq.utils.prbs_step import SettledStep
+
+    time = np.arange(0, 9, .04)
+    command = 1 + (time >= 1.2)
+    response = 1 + 2 * (-np.expm1(-np.maximum(time - 1.2 - 4, 0) / .6))
+    detector = SettledStep(window=8, resolution=.005)
+    assert detector.assess(time[:130], command[:130], response[:130]) is None
+    estimate = detector.assess(time, command, response)
+    assert estimate.delay == pytest.approx(4, abs=.04)
+    assert estimate.tau == pytest.approx(.6, rel=.05)
