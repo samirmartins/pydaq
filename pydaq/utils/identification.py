@@ -34,7 +34,7 @@ METHOD_PARAMETERS = {
              "n_subsets": (10, 1, 40), "subset_size": (20, 3, 2000), "random_state": (42, 0, 2**32 - 1)},
     "uofr": {"sobolev_order": (2, 0, 6), "test_support": (11, 3, 101),
              "modulating_function": ("bspline", "gaussian"), "gaussian_sigma": (1., .01, 10.)},
-    "merr": {"static_weight": (.5, .001, 1.)},
+    "merr": {"static_weight": (.5, 0., 1.)},
 }
 METHOD_PARAMETER_LABELS = {
     "max_search_depth": "Maximum search depth", "n_perm": "Permutations", "random_state": "Random seed",
