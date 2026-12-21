@@ -1237,9 +1237,6 @@ class GetModel(Base):
         self._estimator_config()
 
     def _fit_record(self, record, estimator=None):
-        method = self.selection_method
-        options = self._validate_selection()
-        basis_options = self._basis_config()
         x_train, x_valid, y_train, y_valid = record.partitions()
         max_lag = max(self.out_lag, self.inp_lag)
         if min(len(x_train), len(x_valid)) <= max_lag:
@@ -1247,6 +1244,20 @@ class GetModel(Base):
                 f"not enough samples ({len(x_train)} for training and {len(x_valid)} for validation; "
                 f"both must be greater than {max_lag}, the maximum lag)"
             )
+        model = self._estimate_model(x_train, y_train, estimator)
+        yhat = model.predict(X=x_valid, y=y_valid)
+        return IdentificationFit(model, yhat, root_relative_squared_error(y_valid, yhat), self.selection_method)
+
+    def _fit_offline_candidate(self, settings, x_train, y_train):
+        return self._configured_model(settings)._estimate_model(x_train, y_train)
+
+    def _estimate_model(self, x_train, y_train, estimator=None):
+        method = self.selection_method
+        options = self._validate_selection()
+        basis_options = self._basis_config()
+        max_lag = max(self.out_lag, self.inp_lag)
+        if len(x_train) <= max_lag:
+            raise ValueError("Training has insufficient samples for the configured lags.")
 
         candidates = regressor_count(self.inp_lag, self.out_lag, self.degree,
                                      basis_options if self.basis == "fourier" else None,
@@ -1300,8 +1311,7 @@ class GetModel(Base):
         model.fit(X=x_train, y=y_train)
         if method == "aols" and not model.n_terms:
             raise ValueError("AOLS selected no terms. Lower the residual threshold or check the recorded signal.")
-        yhat = model.predict(X=x_valid, y=y_valid)
-        return IdentificationFit(model, yhat, root_relative_squared_error(y_valid, yhat), self.selection_method)
+        return model
 
     def _show_identification(self, record, fit):
         model, yhat = fit.model, fit.prediction

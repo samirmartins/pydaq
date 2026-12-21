@@ -43,3 +43,74 @@ def test_offline_split_refuses_a_sample_gap(recording):
     time[40:] += .04
     with pytest.raises(ValueError, match="irregular"):
         offline_partition(replace(recording, time=time), (60, 20, 20), lag=1)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_offline_ranking_is_independent_of_test_and_predicts_it_once(recording, reverse):
+    from pydaq.utils.offline_identification import offline_partition, search_offline
+
+    parts = offline_partition(recording, (60, 20, 20), lag=5)
+    candidates = [
+        {"label": "wide", "coefficient": .30000001, "lag": 3, "terms": 3},
+        {"label": "simple", "coefficient": .3, "lag": 1, "terms": 1},
+        {"label": "miss", "coefficient": .7, "lag": 5, "terms": 2},
+        {"label": "nonfinite", "coefficient": np.nan, "lag": 2, "terms": 3},
+    ]
+    traffic = []
+
+    class Model:
+        def __init__(self, params):
+            self.params = params
+            self.n_terms = params["terms"]
+            self.max_lag = params["lag"]
+
+        def predict(self, *, X, y):
+            assert len(y) == self.max_lag
+            traffic.append((self.params["label"], X[0, 0], self.max_lag))
+            return np.r_[np.zeros(self.max_lag), self.params["coefficient"] * X[self.max_lag - 1:-1, 0]]
+
+    def fit(params, command, response):
+        np.testing.assert_array_equal(command[:, 0], recording.command[parts.training])
+        np.testing.assert_array_equal(response[:, 0], recording.response[parts.training])
+        return Model(params)
+
+    order = candidates[::-1] if reverse else candidates
+    first = search_offline(recording, parts, order, fit)
+    changed = recording.response.copy()
+    changed[parts.test_score] *= -2
+    second = search_offline(replace(recording, response=changed), parts, order, fit)
+    assert [entry.settings["label"] for entry in first.ranked] == ["simple", "wide", "miss"]
+    assert [entry.settings["label"] for entry in second.ranked] == ["simple", "wide", "miss"]
+    assert first.ranked[0].rrse == second.ranked[0].rrse
+    assert second.test_rrse > first.test_rrse
+    assert first.rejected[0][0]["label"] == "nonfinite"
+    assert [label for label, start, lag in traffic
+            if start == recording.command[parts.test_score.start - lag]] == ["simple", "simple"]
+
+
+def test_offline_cancellation_prevents_access_to_test(recording):
+    from threading import Event
+
+    from pydaq.utils.offline_identification import SearchCancelled, offline_partition, search_offline
+
+    stop = Event()
+    parts = offline_partition(recording, (60, 20, 20), lag=1)
+
+    def fit(*args):
+        stop.set()
+        return object()
+
+    with pytest.raises(SearchCancelled):
+        search_offline(recording, parts, [{}], fit, cancelled=stop.is_set)
+
+
+def test_offline_search_fits_actual_sysidentpy_without_scored_output_in_predict(recording):
+    from pydaq.get_model import GetModel
+    from pydaq.utils.offline_identification import offline_partition, search_offline
+
+    model = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False)
+    partition = offline_partition(recording, (60, 20, 20), lag=2)
+    result = search_offline(recording, partition, [{"degree": 1, "inp_lag": 1, "out_lag": 1}],
+                            model._fit_offline_candidate)
+    assert result.ranked[0].rrse < 1e-10
+    assert result.test_rrse < 1e-10
