@@ -72,7 +72,7 @@ def configure_ao_finite(
         return False
 
 
-def release_ao(task, channels, min_val: float, max_val: float) -> None:
+def release_ao(task, channels, min_val: float, max_val: float) -> bool:
     """Close an AO task and leave its outputs at 0 V, or at the limit closest to it.
 
     The final value needs a task of its own: one configured for a buffered
@@ -94,6 +94,8 @@ def release_ao(task, channels, min_val: float, max_val: float) -> None:
             f"[PYDAQ] Hardware error: could not set {', '.join(channels)} to {safe:g} V, "
             f"so the output may still be on. Details: {err}"
         )
+        return False
+    return True
 
 
 def read_ai_chunk(
@@ -115,13 +117,14 @@ def read_ai_chunk(
 class SingleSampleIO:
     """Closed-loop I/O. Select a clock before feedback begins, never mid-cycle."""
 
-    def __init__(self, task_ai, n_ai: int, task_ao=None, n_ao: int = 1, *, clock=None):
+    def __init__(self, task_ai, n_ai: int, task_ao=None, n_ao: int = 1, *, clock=None, safe_output=0.):
         self.ai, self.ao = task_ai, task_ao
         self._reader = stream_readers.AnalogMultiChannelReader(task_ai.in_stream)
         self._inputs = np.zeros(n_ai, dtype=np.float64)
         self.clock = None
         self.hardware = self.started = False
         self.deadline = None
+        self.safe_output = safe_output
         if task_ao is not None:
             self._writer = stream_writers.AnalogMultiChannelWriter(task_ao.out_stream)
             self._outputs = np.zeros(n_ao, dtype=np.float64)
@@ -171,7 +174,7 @@ class SingleSampleIO:
         self.origin = time.perf_counter()
 
     def _probe_shared_clock(self):
-        """Require three successful zero-output cycles before using a shared clock."""
+        """Require three successful safe-output cycles before using a shared clock."""
         from nidaqmx.constants import Edge, RegenerationMode
         clock = self.clock
         self.ao.stop()
@@ -192,7 +195,7 @@ class SingleSampleIO:
             self.origin = time.perf_counter()
             for _ in range(3):
                 self.read()
-                self.write(0.)
+                self.write(self.safe_output)
             self.ai.stop()
             self.ao.stop()
             clock.output_source = "DAQmx generated count, host observation relative to scan receipt"
@@ -222,7 +225,7 @@ class SingleSampleIO:
             del self.ao.out_stream.regen_mode
             self._regen_disabled = False
         self.ao.start()
-        self._writer.write_one_sample(np.zeros_like(self._outputs))
+        self._writer.write_one_sample(np.full_like(self._outputs, self.safe_output))
 
     def _generated(self, expected):
         while True:
@@ -273,7 +276,7 @@ class SingleSampleIO:
                 self._on_demand()
                 self.hardware = False
             else:
-                self.ao.write(0.)
+                self.ao.write(self.safe_output)
 
     def _fresh(self):
         if not self.started:

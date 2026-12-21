@@ -1,4 +1,5 @@
 import re
+import json
 import time
 import warnings
 import numpy as np
@@ -13,7 +14,7 @@ from pydaq.utils.arduino_protocol import (
 )
 from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_timing import NITiming
-from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
+from pydaq.utils.nidaq_engine import SingleSampleIO, configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
 import sysidentpy.metrics as metrics
@@ -21,7 +22,8 @@ import sysidentpy.metrics as metrics
 from pydaq.utils.excitation import (
     excitation_metadata, excitation_split, generate_excitation, prepare_excitation, save_excitation_record,
 )
-from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
+from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_reserve, prbs_record, save_prbs_record
+from pydaq.utils.prbs_step import SettledStep, estimate_step
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
     BASES, INFORMATION_CRITERIA, SELECTION_METHODS, IdentificationFit, IdentificationRecord, aicc_sample_issue,
@@ -233,6 +235,7 @@ class GetModel(Base):
         fourier_harmonics=1,
         fourier_period=2 * np.pi,
         fourier_ensemble=True,
+        automatic_prbs=False,
     ):
 
         super().__init__()
@@ -283,12 +286,18 @@ class GetModel(Base):
         self.ext_lsq = ext_lsq
         self.prbs_bits = prbs_bits
         self.prbs_design = None
+        self.automatic_prbs = automatic_prbs
+        self.offline_search = False
+        self._step_probe = None
+        self._applied_step_time = None
+        self._step_plateau = None
         self.excitation_kind = "prbs"
         self.excitation_parameters = {}
         self.excitation_waveform = None
         self.prbs_seed = prbs_seed
         self.perc_value = perc_value
         
+        self.acquired_model = None
         self.final_model = None  
         self.theta = None        
         self.n_terms = None      
@@ -343,6 +352,8 @@ class GetModel(Base):
         num_cycles_performed = 0
         warned_checksum = False
         pin_num = self.ao_channels[0].replace("D", "")
+        probe = self._step_probe
+        step_index = None
 
         try:
             self._open_serial()
@@ -369,6 +380,8 @@ class GetModel(Base):
                     f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS using {transport}: "
                     f"use ts >= {minimum_us * 1e-6:g} s (at most {1e6 / minimum_us:.2f} Hz)."
                 )
+            if probe is None and self.automatic_prbs:
+                self._check_design_clock(self.timing.period * self.timing.tick_us / 1e6)
             command = profiled_stream_command(self.ser, self.timing, [idx], self.adc_profile)
             frame_len = parser.size
             self.ser.reset_input_buffer()
@@ -428,6 +441,32 @@ class GetModel(Base):
                 out_chunk = np.array([f[1][idx] for f in frames], dtype=np.float64)
                 buffer.append_chunk(self.timing.excitation(frames, u_arr, transitions), {"inp": u_arr[samples], "out": out_chunk})
                 num_cycles_performed = min(last + 1, self.cycles)
+                if probe is not None:
+                    if not self.timing.valid or self.timing.overruns:
+                        raise ValueError("Arduino timing or applied output could not be confirmed during the step.")
+                    if step_index is None:
+                        start = max(self.timing.first_pair, buffer.count - 3 * probe.window)
+                        _, tail = buffer.snapshot(slice(start, None))
+                        if probe.baseline_ready(tail["out"]):
+                            period = self.timing.period * self.timing.tick_us / 1e6
+                            step_index = num_cycles_performed + max(2, int(np.ceil(0.06 / period)))
+                            if step_index >= self.cycles:
+                                break
+                            self.title = "Automatic PRBS — Applying step"
+                            transitions.add(step_index)
+                            u_arr[step_index:] = self.ao_max
+                            schedule.append(step_index, {pin_num: int(self.ao_max / 5 * 255)})
+                    elif num_cycles_performed > step_index + 3 * probe.window:
+                        if not (self.timing.events and self.timing.events[-1][0] == step_index):
+                            raise ValueError("Arduino did not confirm the scheduled step.")
+                        self.title = "Automatic PRBS — Verifying steady state"
+                        if (num_cycles_performed - step_index) % probe.window < len(frames):
+                            t, data = buffer.snapshot(slice(self.timing.first_pair, None))
+                            command, _ = self.timing.pairs(buffer.count)
+                            self._step_plateau = probe.plateau_start(t, command, data["out"])
+                            self._applied_step_time = self.timing.events[-1][1] / 1e6
+                            if self._step_plateau is not None:
+                                break
                 enqueue(num_cycles_performed)
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
             self._warn_stream_problems(parser)
@@ -436,14 +475,18 @@ class GetModel(Base):
             warnings.warn(f"[PYDAQ] {self.identification_error}")
         finally:
             if self.timing:
-                self.timing.complete = buffer.count == self.cycles
+                self.timing.complete = buffer.count == self.cycles or (
+                    probe is not None and self._step_plateau is not None
+                )
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
                     self.ser.write(encode_stop())
                     stop_msg = f"{pin_num}:0\n"
                     self.ser.write(stop_msg.encode())
-                except Exception:
-                    pass
+                except Exception as exc:
+                    if probe is not None:
+                        self.identification_error = f"Could not confirm safe Arduino output after the step: {exc}"
+                        warnings.warn(self.identification_error)
                 self.ser.close()
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
@@ -459,6 +502,55 @@ class GetModel(Base):
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+
+    def _step_worker_nidaq(self, buffer, stop_event):
+        probe = self._step_probe
+        low, high = self.ao_min, self.ao_max
+        ao = f"{self.device}/{self.ao_channels[0]}"
+        self.input_time = []
+        clock = self.ni_timing = NITiming(self.device, self.ts, self.channels[:1])
+        task_ao = nidaqmx.Task()
+        try:
+            with nidaqmx.Task() as task_ai:
+                task_ao.ao_channels.add_ao_voltage_chan(ao, min_val=low, max_val=high)
+                task_ai.ai_channels.add_ai_voltage_chan(
+                    f"{self.device}/{self.channels[0]}", terminal_config=self.terminal,
+                )
+                io = SingleSampleIO(task_ai, 1, task_ao, clock=clock, safe_output=min(max(0., low), high))
+                start = time.perf_counter()
+                voltage = low
+                previous_write = 0.
+                raised = None
+                for k in range(self.cycles):
+                    if stop_event.is_set():
+                        break
+                    value = float(io.read()[0])
+                    buffer.append_sample(io.read_time, {"inp": voltage, "out": value})
+                    self.input_time.append(previous_write)
+                    if raised is None:
+                        _, tail = buffer.snapshot(slice(max(1, k + 1 - 3 * probe.window), None))
+                        if probe.baseline_ready(tail["out"]):
+                            voltage = high
+                            raised = k
+                            self.title = "Automatic PRBS — Applying step"
+                    elif k - raised >= 3 * probe.window and (k - raised) % probe.window == 0:
+                        self.title = "Automatic PRBS — Verifying steady state"
+                        t, data = buffer.snapshot()
+                        self._step_plateau = probe.plateau_start(t, data["inp"], data["out"])
+                        if self._step_plateau is not None:
+                            break
+                    io.write(voltage)
+                    previous_write = io.write_time
+                    if raised == k:
+                        self._applied_step_time = previous_write
+                    if not io.hardware:
+                        deadline = start + (k + 1) * self.ts
+                        if time.perf_counter() > deadline:
+                            raise ValueError("NI-DAQ missed a step sampling deadline; increase the sample period.")
+                        precise_sleep_until(deadline, stop_event=stop_event)
+        finally:
+            if not release_ao(task_ao, [ao], low, high):
+                self.identification_error = "Could not confirm safe NI-DAQ output after the step."
 
     def _acquisition_worker_nidaq(self, buffer, stop_event, signal_to_send):
         """Send PRBS and acquire paired samples using a shared or host clock."""
@@ -485,6 +577,9 @@ class GetModel(Base):
             ao_hw = configure_ao_finite(task_ao, fs, self.cycles, source=f"/{self.device}/ai/SampleClock")
             if ao_hw and not configure_ai_continuous(task_ai, fs):
                 raise ValueError("Cannot clock the buffered output without an AI sample clock")
+            if self.automatic_prbs:
+                configured = 1 / task_ai.timing.samp_clk_rate if ao_hw else self.ts
+                self._check_design_clock(configured)
 
             if ao_hw:
                 fs = clock.start_pair(task_ai, task_ao, u_arr)
@@ -623,7 +718,7 @@ class GetModel(Base):
             self._session = None
             self.acquisition_running = False
 
-        if is_arduino and session.worker_error is not None:
+        if (is_arduino or self._step_probe is not None) and session.worker_error is not None:
             self.identification_error = str(session.worker_error) or type(session.worker_error).__name__
         self.time_var, d_lists = buffer.to_lists()
         self.inp_read = d_lists["inp"]
@@ -636,6 +731,100 @@ class GetModel(Base):
         self.plot_closed_by_user = True
         if self._session is not None:
             self._session.request_stop()
+
+    def _check_design_clock(self, period):
+        if not self.prbs_design or abs(period / self.prbs_design.sample_period - 1) > 0.001:
+            raise ValueError("The acquisition clock changed after the step. Rerun automatic PRBS design.")
+
+    def _automatic_prbs_preflight(self, nominal_period, *, arduino=False):
+        """Measure one step, release the device, then fit the dynamics and plan the PRBS."""
+        from dataclasses import asdict
+
+        low, high = self.ao_min, self.ao_max
+        self.identification_error = None
+        self.prbs_design = self.prbs_selection = None
+        self._applied_step_time = self._step_plateau = None
+        self.title = "Automatic PRBS — Waiting for stable initial output"
+        diagnostic = {"status": "refused", "levels_v": [low, high], "limit_s": self.session_duration}
+        recording = None
+        try:
+            if self.excitation_kind != "prbs":
+                raise ValueError("Select PRBS to use automatic PRBS design.")
+            if self.prbs_seed is None:
+                raise ValueError("Set an integer seed for the automatic PRBS.")
+            bounds = (0, 5) if arduino else (-10, 10)
+            if not bounds[0] <= low < high <= bounds[1] or (
+                arduino and int(low / 5 * 255) == int(high / 5 * 255)
+            ):
+                raise ValueError("Choose distinct step levels within the device voltage range.")
+            self.cycles = min(1_000_000, floor(self.session_duration / nominal_period))
+            self._step_probe = SettledStep(resolution=self.ard_vpb if arduino else 0.001, limits=bounds)
+            if self.cycles < 6 * self._step_probe.window + 2:
+                raise ValueError("Increase the duration to collect enough samples for the step.")
+            if arduino:
+                self._orchestrate_acquisition(
+                    self._acquisition_worker_arduino,
+                    (np.full(self.cycles, low), np.full(self.cycles, int(low / 5 * 255))),
+                )
+                first = self.timing.first_pair if self.timing else 0
+                command = self.timing.pairs(len(self.time_var))[0] if len(self.time_var) > first else []
+                recording = self.time_var[first:], command, self.out_read[first:]
+                clock = self.timing
+                period = clock.period * clock.tick_us / 1e6 if clock else nominal_period
+                issue = "Arduino step timestamps or output are unconfirmed." if not clock or not clock.valid else None
+            else:
+                self._orchestrate_acquisition(self._step_worker_nidaq, ())
+                recording = self.time_var, self.inp_read, self.out_read
+                clock = self.ni_timing
+                reads, writes = np.asarray(self.time_var), np.asarray(self.input_time)
+                clock.paired = reads.size > 1 and reads.shape == writes.shape and bool(np.all(
+                    (reads[:-1] <= writes[1:]) & (writes[1:] < reads[1:])
+                ))
+                period = 1 / clock.rate_hz if clock.rate_hz else nominal_period
+                issue = clock.analysis_issue(self.time_var, len(self.time_var))
+            if self.plot_closed_by_user:
+                raise ValueError("Automatic PRBS step cancelled.")
+            if self.identification_error:
+                raise ValueError(self.identification_error)
+            if self._step_plateau is None:
+                raise ValueError(f"Step did not settle within the time limit. {self._step_probe.reason}")
+            if issue:
+                raise ValueError(issue)
+            self.title = "Automatic PRBS — Designing excitation"
+            start = self._step_plateau
+            estimate = estimate_step(*(values[start:] for values in recording),
+                                     transition_time=self._applied_step_time)
+            reserve = identification_reserve(self.start_save_time, period, arduino=arduino)
+            plan = design_prbs(
+                estimate.tau, estimate.settling_time, period, self.session_duration - reserve * period,
+                periods=3 if self.offline_search else 2,
+                min_period_samples=max(self.inp_lag, self.out_lag) + 2,
+                max_samples=1_000_000 - reserve,
+            )
+            self.prbs_design = plan
+            self.prbs_selection = PRBSSelection(plan, estimate.tau, estimate.settling_time, "Automatic step", estimate)
+            self.prbs_bits, self.var_tb = plan.bits, plan.samples_per_bit
+            diagnostic.update(asdict(estimate), status="accepted", sample_period_s=period,
+                              prbs=asdict(plan), levels_v=[min(recording[1]), max(recording[1])])
+        except (ValueError, RuntimeError) as exc:
+            self.identification_error = str(exc)
+            diagnostic["reason"] = self.identification_error
+        finally:
+            self._step_probe = None
+            if self.plot_mode == "realtime":
+                self._close_plot_window()
+            if self.save:
+                if recording is not None:
+                    diagnostic["samples"] = len(recording[0])
+                    for name, data in zip(("time", "input", "output"), recording):
+                        self._save_data(data, f"prbs_step_{name}.dat")
+                try:
+                    Path(self.path, "prbs_step.json").write_text(json.dumps(diagnostic, indent=2) + "\n", encoding="utf-8")
+                except OSError as exc:
+                    warnings.warn(f"[PYDAQ] Could not save the automatic PRBS step: {exc}")
+        if self.identification_error:
+            warnings.warn(f"[PYDAQ] Automatic PRBS: {self.identification_error}")
+        return self.prbs_design is not None
 
     def _excitation(self, period, *, arduino=False):
         if self.excitation_kind != "prbs":
@@ -658,7 +847,9 @@ class GetModel(Base):
         plan = self.prbs_design
         if plan is None:
             return sample_count(self.session_duration, period)
-        if not np.isclose(plan.sample_period, period, rtol=1e-9, atol=0):
+        if self.automatic_prbs:
+            period = plan.sample_period
+        elif not np.isclose(plan.sample_period, period, rtol=1e-9, atol=0):
             raise ValueError("The sample period changed. Recalculate the PRBS design.")
         if (plan.bits, plan.samples_per_bit) != (self.prbs_bits, self.var_tb):
             raise ValueError("The PRBS settings changed. Recalculate the design.")
@@ -698,7 +889,8 @@ class GetModel(Base):
         return end - plan.period_samples, end
 
     def get_model_arduino(self):
-        self.identification_record = None
+        if not self.automatic_prbs:
+            self.identification_record = None
         self._validate_identification_options()
         if self.input_channels:
             self.channels = self.input_channels
@@ -719,6 +911,9 @@ class GetModel(Base):
                              f"use ts >= {shortest * 1e-6:g} s.")
 
         self._check_path()
+        if self.automatic_prbs and not self._automatic_prbs_preflight(period_us / 1e6, arduino=True):
+            return
+        self.identification_record = None
         self.cycles = self._prbs_sample_count(period_us / 1e6, arduino=True)
         if self.prbs_design:
             low, high = self.ao_min, self.ao_max
@@ -1078,7 +1273,8 @@ class GetModel(Base):
             QApplication.restoreOverrideCursor()
 
     def get_model_nidaq(self):
-        self.identification_record = None
+        if not self.automatic_prbs:
+            self.identification_record = None
         # --- NIDAQ SAFETY LOCK ---
         if not self._check_nidaq_availability():
             return
@@ -1090,6 +1286,9 @@ class GetModel(Base):
             self.ao_channels = ['ao0']
 
         self._check_path()
+        if self.automatic_prbs and not self._automatic_prbs_preflight(self.ts):
+            return
+        self.identification_record = None
         self.cycles = self._prbs_sample_count(self.ts)
 
         signal_finale = self._excitation(self.ts)

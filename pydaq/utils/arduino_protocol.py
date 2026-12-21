@@ -236,6 +236,13 @@ class OutputSchedule:
         self._waiting = deque(changes)
         self._on_board: deque[tuple[int, int]] = deque()  # (sample, number of pins)
 
+    def append(self, sample, pins):
+        """Add a future change after previously scheduled changes."""
+        previous = self._waiting or self._on_board
+        if previous and sample <= previous[-1][0]:
+            raise ValueError("Arduino output changes must be in increasing sample order.")
+        self._waiting.append((sample, pins))
+
     def next_commands(self, next_sample: int) -> bytes:
         """Return the changes that fit in the board once samples before ``next_sample`` were received."""
         while self._on_board and self._on_board[0][0] < next_sample:

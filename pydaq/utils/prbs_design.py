@@ -35,6 +35,15 @@ class PRBSDesign:
         return (self.samples - 1) * self.sample_period
 
 
+@dataclass(frozen=True)
+class PRBSSelection:
+    plan: PRBSDesign
+    tau: float
+    settling_time: float
+    source: str
+    estimate: object = None
+
+
 def design_prbs(tau, settling_time, sample_period, max_duration, *, periods=1,
                 min_period_samples=1, max_samples=1_000_000):
     """Find a complete design using Aguirre's bit duration range."""

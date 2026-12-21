@@ -41,6 +41,16 @@ class SettledStep:
         return bool(np.ptp(centers) <= tolerance and np.max(slope) <= tolerance)
 
     def assess(self, time, command, response):
+        start = self.plateau_start(time, command, response)
+        if start is not None:
+            try:
+                return estimate_step(time[start:], command[start:], response[start:])
+            except ValueError as exc:
+                self.reason = str(exc)
+        return None
+
+    def plateau_start(self, time, command, response):
+        """Check the plateau on the acquisition thread without fitting a model."""
         time, command, response = (np.asarray(values) for values in (time, command, response))
         edges = np.flatnonzero(np.diff(command)) + 1
         if not len(edges):
@@ -57,7 +67,8 @@ class SettledStep:
         if len(response) - edge < 3 * self.window:
             self.reason = "Waiting for enough samples after the step."
             return None
-        before = response[:edge]
+        start = max(0, edge - 3 * self.window)
+        before = response[start:edge]
         windows = response[-3 * self.window:].reshape(3, self.window)
         initial = np.median(before)
         plateau = np.median(windows)
@@ -71,11 +82,12 @@ class SettledStep:
                 or np.ptp(np.median(windows, axis=1)) > band / 2):
             self.reason = "The output has not remained in the 5% settling band."
             return None
-        try:
-            return estimate_step(time, command, response)
-        except ValueError as exc:
-            self.reason = str(exc)
+        elapsed = time[edge:] - time[edge]
+        crossing = np.flatnonzero((response[edge:] - initial) / (plateau - initial) >= 0.63)
+        if not len(crossing) or elapsed[-1] < 4 * elapsed[crossing[0]]:
+            self.reason = "Waiting for the measured plateau to persist."
             return None
+        return start
 
 
 def read_step_recording(directory):

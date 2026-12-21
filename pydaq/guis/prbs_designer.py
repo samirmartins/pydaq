@@ -1,21 +1,10 @@
 """Shared assisted PRBS configuration for hardware and simulation."""
 
-from dataclasses import dataclass
-
 from PySide6 import QtCore as C, QtWidgets as W
 
-from ..utils.prbs_design import PRBSDesign, design_prbs, prbs_record
-from ..utils.prbs_step import StepEstimate, estimate_step, read_step_recording, session_step_recording
+from ..utils.prbs_design import PRBSSelection, design_prbs, prbs_record
+from ..utils.prbs_step import estimate_step, read_step_recording, session_step_recording
 from .presentation import editor_layout, style_dialog
-
-
-@dataclass(frozen=True)
-class PRBSSelection:
-    plan: PRBSDesign
-    tau: float
-    settling_time: float
-    source: str
-    estimate: StepEstimate | None = None
 
 
 class _PRBSDesignDialog(W.QDialog):

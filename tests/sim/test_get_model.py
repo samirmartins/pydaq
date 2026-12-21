@@ -569,3 +569,64 @@ def test_excitation_identifies_the_same_plant_within_a_common_budget(model, boar
         tolerance = 5 / 255 if board == "arduino" else 1e-9
         np.testing.assert_allclose(applied, requested, atol=tolerance)
     print(f"BENCH SID {board} {kind} {rrse:.6f}")
+
+
+@pytest.mark.parametrize("board, clocked", [("arduino", True), ("nidaq", True), ("nidaq", False)])
+def test_automatic_prbs_measures_a_step_before_identification(
+        model, board, clocked, arduino, nidaq, tmp_path, load, monkeypatch):
+    import json
+    import time
+
+    from nidaqmx.constants import AcquisitionType
+
+    device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
+    obj = model(board, ao_min=1, ao_max=4, session_duration=22, out_lag=1, inp_lag=1,
+                automatic_prbs=True)
+    device.plant = Plant(0.9, 0.08, inputs=(pin,), x0=0.8)
+    if board == "nidaq" and clocked:
+        monkeypatch.setattr(fakes.FakeDevice, "ai_samp_modes", [AcquisitionType.CONTINUOUS], raising=False)
+        monkeypatch.setattr(fakes.FakeTask, "avail_samp_per_chan", 0, raising=False)
+        original_read = fakes.FakeReader.read_one_sample
+
+        def clocked_read(reader, output, timeout=10):
+            if reader.task.timing.configured:
+                time.sleep(1 / reader.task.timing.rate)
+                output[:] = reader.task.read(number_of_samples_per_channel=1, timeout=timeout)
+                return
+            original_read(reader, output, timeout)
+
+        monkeypatch.setattr(fakes.FakeReader, "read_one_sample", clocked_read)
+    run(obj, board)
+    assert obj.identification_error is None
+    assert obj.acquired_model is not None
+    diagnostic = json.loads((tmp_path / "prbs_step.json").read_text())
+    assert diagnostic["status"] == "accepted"
+    assert diagnostic["tau"] == pytest.approx(-0.1 / np.log(0.9), rel=0.12)
+    assert diagnostic["levels_v"] == [1, 4]
+    assert set(load("prbs_step_input.dat")) == {1, 4}
+    assert np.count_nonzero(np.diff(load("prbs_step_input.dat"))) == 1
+    assert np.count_nonzero(np.diff(load("input.dat"))) > 10
+    design = json.loads((tmp_path / "prbs_design.json").read_text())
+    assert design["step"]["source"] == "Automatic step"
+    assert obj.prbs_design.periods == 2
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_automatic_prbs_refuses_no_response_and_releases_output(model, board, arduino, nidaq, tmp_path):
+    import json
+
+    device = arduino if board == "arduino" else nidaq
+    obj = model(board, ao_min=1, ao_max=4, session_duration=10, automatic_prbs=True)
+    device.plant = constant(ch0=1)
+    run(obj, board)
+    assert "noise" in obj.identification_error
+    assert obj.acquired_model is None
+    assert not (tmp_path / "input.dat").exists()
+    assert json.loads((tmp_path / "prbs_step.json").read_text())["status"] == "refused"
+    if board == "arduino":
+        assert len([message for message in arduino.sent if message.startswith("Q:")]) == 2
+        assert arduino.sent[-1] == "9:0"
+    else:
+        assert all(np.ndim(item) == 0 for item in nidaq.written)
+        assert nidaq.written[-1] == 1
+        assert all(not task.started for task in nidaq.tasks)
