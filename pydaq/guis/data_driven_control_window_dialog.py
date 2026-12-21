@@ -283,6 +283,11 @@ class ExperimentWorker(QObject):
                 self.clock.complete = False
             result["clocks"] = self.clocks
             result["beta"] = self.cfg.get("beta")
+            from .prbs_designer import ddc_prbs_record
+
+            record = ddc_prbs_record(self.cfg, len(result["data"]["collection_time"]), arduino=True)
+            if record is not None:
+                result["prbs_design"] = record
             self.finished.emit(result)
     def data(self):
         tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()

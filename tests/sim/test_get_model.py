@@ -366,3 +366,46 @@ def test_identification_opens_one_results_window(model, monkeypatch):
     run(obj, "arduino")
     assert obj.results_window.err_table.rowCount() == obj.n_terms
     assert obj.results_window.warning.isHidden()
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_automatic_prbs_recovers_known_plant_with_complete_periods(
+        model, board, arduino, nidaq, tmp_path):
+    import json
+
+    from pydaq.utils.prbs_design import design_prbs
+    from pydaq.utils.prbs_step import estimate_step
+
+    pole, gain, period = 0.9, 0.08, 0.04
+    tau = -period / np.log(pole)
+    time = np.arange(0, 4, period)
+    command = (time >= 0.4).astype(float)
+    output = gain / (1 - pole) * (-np.expm1(-np.maximum(time - 0.4, 0) / tau))
+    step = estimate_step(time, command, output)
+    plan = design_prbs(step.tau, step.settling_time, period, 10, periods=2)
+
+    def measure(automatic):
+        obj = model(board, ts=period, session_duration=10, prbs_bits=6, var_tb=2)
+        plant = Plant(pole, gain, inputs=(9,) if board == "arduino" else (0,))
+        if board == "arduino":
+            arduino.plant = plant
+        else:
+            nidaq.plant = plant
+        if automatic:
+            obj.prbs_design = plan
+            obj.prbs_bits, obj.var_tb = plan.bits, plan.samples_per_bit
+        run(obj, board)
+        assert obj.identification_error is None
+        coefficients = parameters(obj)
+        return obj, abs(coefficients.get(1001, 0) - pole) + abs(coefficients.get(2001, 0) - gain)
+
+    auto, auto_error = measure(True)
+    extra = 2 if board == "arduino" else 0
+    assert auto.cycles == plan.samples + extra
+    sidecar = tmp_path / "prbs_design.json"
+    assert json.loads(sidecar.read_text())["expected_samples"] == auto.cycles
+
+    manual, manual_error = measure(False)
+    assert auto.cycles <= manual.cycles
+    assert auto_error < 0.04 and auto_error <= manual_error + 0.02
+    assert json.loads(sidecar.read_text())["mode"] == "manual"

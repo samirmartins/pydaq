@@ -19,7 +19,7 @@ from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_u
 import sysidentpy.metrics as metrics
 
 from pydaq.utils.signals import Signal
-from pydaq.utils.prbs_design import identification_reserve
+from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
 from sysidentpy.basis_function import Polynomial
@@ -557,10 +557,23 @@ class GetModel(Base):
             raise ValueError("The sample period changed. Recalculate the PRBS design.")
         if (plan.bits, plan.samples_per_bit) != (self.prbs_bits, self.var_tb):
             raise ValueError("The PRBS settings changed. Recalculate the design.")
+        if self.prbs_seed is None:
+            raise ValueError("Set an integer seed for the automatic PRBS.")
         count = plan.samples + identification_reserve(self.start_save_time, period, arduino=arduino)
         if count * period > self.session_duration + period * 1e-8:
             raise ValueError("The complete PRBS periods exceed the session duration.")
         return count
+
+    def _save_prbs_record(self, count):
+        plan = self.prbs_design
+        record = prbs_record(
+            plan, seed=self.prbs_seed, low=self.ao_min, high=self.ao_max, acquired=count,
+            expected=self.cycles, selection=getattr(self, "prbs_selection", None),
+        ) if plan is not None else None
+        try:
+            save_prbs_record(self.path, record)
+        except OSError as exc:
+            warnings.warn(f"[PYDAQ] Could not save the PRBS design: {exc}")
 
     def _identification_endpoints(self, count, start):
         plan = self.prbs_design
@@ -630,6 +643,7 @@ class GetModel(Base):
             self._save_data(sliced_time_var, "time.dat")
             self._save_data(sliced_input, "input.dat")
             self._save_data(sliced_output, "output.dat")
+            self._save_prbs_record(len(sliced_output))
             print("\n[PYDAQ] Data saved ...")
 
         # Plot at the end if requested
@@ -846,6 +860,7 @@ class GetModel(Base):
             self.ni_timing.save(self.path, self.time_var, self.cycles)
             self._save_data(self.inp_read, "input.dat")
             self._save_data(self.out_read, "output.dat")
+            self._save_prbs_record(len(self.out_read))
             print("\n[PYDAQ] Data saved ...")
 
         # Plot at the end if requested

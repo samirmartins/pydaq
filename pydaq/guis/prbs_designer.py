@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from PySide6 import QtCore as C, QtWidgets as W
 
-from ..utils.prbs_design import PRBSDesign, design_prbs
+from ..utils.prbs_design import PRBSDesign, design_prbs, prbs_record
 from ..utils.prbs_step import StepEstimate, estimate_step, read_step_recording, session_step_recording
 from .presentation import editor_layout, style_dialog
 
@@ -285,10 +285,19 @@ def configure_ddc_prbs(dialog, config):
     if dialog.prbs_arduino and not config["simulate"]:
         from .data_driven_control_window_dialog import _pwm_count
 
-        if _pwm_count(low) == _pwm_count(high):
+        if not 0 <= low < high <= 5 or _pwm_count(low) == _pwm_count(high):
             raise ValueError("The two PRBS levels produce the same Arduino PWM value.")
     config["cycles"] = plan.samples
     if "collection_time" in config:
         config["collection_time"] = plan.duration
     config["prbs_selection"] = selection
     return config
+
+
+def ddc_prbs_record(config, recorded, *, arduino):
+    selection = config.get("prbs_selection")
+    if selection is None:
+        return None
+    seed, low, high = (("prbs_seed", "v_min", "v_max") if arduino else ("seed", "vmin", "vmax"))
+    return prbs_record(selection.plan, seed=config[seed], low=config[low], high=config[high],
+                       expected=config["cycles"], acquired=recorded, selection=selection)

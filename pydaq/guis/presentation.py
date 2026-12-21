@@ -394,6 +394,10 @@ def save_ddc_recording(path, result, basis):
                   diagnostics=data)
     (folder / "timing.json").write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")
 
+    from ..utils.prbs_design import save_prbs_record
+
+    save_prbs_record(folder, result.get("prbs_design"))
+
 
 def finish_cycle(dialog, result, collection_key, control_key):
     """Report only recorded samples and successful writes, including partial runs."""

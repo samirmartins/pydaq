@@ -39,6 +39,8 @@ For more information: [Nonlinear System Identification: Theory and Practice with
 
 **Configure signal** sets the PRBS bits, seed and `Tb_var`. Its side panel plots the sequence over the session and says how many periods of it the session holds.
 
+See [Automatic PRBS design](automatic_prbs.md) for step-based configuration.
+
 The start button stays disabled while the samples saved for training or for validation would not exceed the largest lag of the model; the status line says how many each would have.
 
 ### Advanced Settings

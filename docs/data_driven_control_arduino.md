@@ -73,6 +73,8 @@ Set the device, channels, controller design and recording destination in the mai
 
 ### PRBS collection
 
+See [Automatic PRBS design](automatic_prbs.md) for step-based configuration.
+
 This phase configures and monitors the open-loop data collection.
 
 Set the number of bits, seed, `Tb_var` in samples, collection duration and the two excitation levels.

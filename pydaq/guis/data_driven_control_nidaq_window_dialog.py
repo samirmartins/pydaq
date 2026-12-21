@@ -42,7 +42,13 @@ class Worker(QObject):
     reports[phase]=clock.summary(data[key],expected)
    elif self.c['simulate']:
     reports[phase]=dict(source="simulation",unit="s",samples=len(data[key]))
-  return dict(rho=rho,beta=self.c.get('beta'),data=data,timing=reports,state=state,error=error)
+  result = dict(rho=rho,beta=self.c.get('beta'),data=data,timing=reports,state=state,error=error)
+  from .prbs_designer import ddc_prbs_record
+
+  record = ddc_prbs_record(self.c, len(data["collection_time"]), arduino=False)
+  if record is not None:
+   result["prbs_design"] = record
+  return result
 
  def start_phase(self,io,phase,expected):
   if io is None:

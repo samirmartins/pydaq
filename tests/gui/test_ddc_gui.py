@@ -1166,7 +1166,7 @@ def test_rho_vector_wraps_in_the_arduino_control_tab(qtbot):
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot, monkeypatch, board):
+def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot, monkeypatch, tmp_path, board):
     from pydaq.guis.prbs_designer import _PRBSDesignDialog
 
     def apply(editor):
@@ -1201,6 +1201,9 @@ def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot,
     assert result["rho"] is not None
     data = result.get("data", result)
     assert len(data["collection_time"]) == plan.samples
+    assert result["prbs_design"]["recorded_samples"] == plan.samples
+    window.save_data(tmp_path)
+    assert (tmp_path / "prbs_design.json").is_file()
 
     window.spin_collection_time.setValue(4)
     with pytest.raises(ValueError, match="Recalculate"):

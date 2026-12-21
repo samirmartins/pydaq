@@ -73,6 +73,8 @@ The cycle window shows the selected device, channels, terminal configuration, sa
 
 ### PRBS collection
 
+See [Automatic PRBS design](automatic_prbs.md) for step-based configuration.
+
 This phase configures and monitors the open-loop data collection.
 
 Configure the PRBS duration and its two voltage levels here. The separate **Control limits** on this tab bound the output during both PRBS collection and closed-loop control.

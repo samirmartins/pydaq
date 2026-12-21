@@ -81,3 +81,57 @@ def design_prbs(tau, settling_time, sample_period, max_duration, *, periods=1,
 def identification_reserve(start_time, sample_period, *, arduino=False):
     """Reserve the discarded prefix and two Arduino input/output alignment samples."""
     return math.ceil(math.nextafter(start_time / sample_period, -math.inf)) + (2 if arduino else 0)
+
+
+def prbs_record(plan, *, seed, low, high, acquired, expected, selection=None):
+    """Describe the actual experiment settings and the available recording."""
+    record = {
+        "schema": "pydaq-prbs-design-v1",
+        "mode": "automatic",
+        "register_bits": plan.bits,
+        "requested_seed": int(seed),
+        "effective_seed": int(seed) % (2**plan.bits - 1),
+        "sample_period_s": plan.sample_period,
+        "samples_per_bit": plan.samples_per_bit,
+        "bit_duration_s": plan.bit_duration,
+        "periods": plan.periods,
+        "period_samples": plan.period_samples,
+        "analysis_samples": plan.samples,
+        "expected_samples": expected,
+        "recorded_samples": acquired,
+        "requested_levels_v": [low, high],
+    }
+    if selection is not None:
+        record["step"] = {"source": selection.source, "tau_s": selection.tau,
+                          "settling_time_s": selection.settling_time,
+                          "delay_s": selection.estimate.delay if selection.estimate else None}
+    return record
+
+
+def save_prbs_record(directory, record):
+    """Keep the sidecar in sync if a later manual recording reuses the folder."""
+    import json
+    from pathlib import Path
+    from tempfile import NamedTemporaryFile
+
+    path = Path(directory) / "prbs_design.json"
+    if record is None:
+        if not path.is_file():
+            return
+        try:
+            previous = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            return
+        if not isinstance(previous, dict) or previous.get("schema") != "pydaq-prbs-design-v1":
+            return
+        record = {"schema": "pydaq-prbs-design-v1", "mode": "manual"}
+
+    file = NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False)
+    temporary = Path(file.name)
+    try:
+        with file:
+            json.dump(record, file, indent=2)
+            file.write("\n")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
