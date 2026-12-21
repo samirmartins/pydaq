@@ -1,6 +1,7 @@
 """Waveforms shared by experiment previews and acquisition workers."""
 
 from dataclasses import dataclass
+import math
 
 import numpy as np
 
@@ -10,13 +11,151 @@ from .signals import Signal
 @dataclass(frozen=True)
 class ExcitationWaveform:
     values: np.ndarray
-    block_samples: int
+    block_samples: int | None
 
 
 def generate_excitation(kind, samples, sample_period, **parameters):
     """Generate samples at the acquisition period, starting at time zero."""
-    if kind != "prbs":
+    if kind == "prbs":
+        signal = Signal(parameters["bits"], parameters["seed"], parameters["samples_per_bit"])
+        values = signal.prbs_final(samples, parameters["high"], parameters["low"])
+        return ExcitationWaveform(np.asarray(values, dtype=float), len(signal.sinal_prbs))
+    if kind not in GENERATORS:
         raise ValueError(f"Unknown excitation signal: {kind}.")
-    signal = Signal(parameters["bits"], parameters["seed"], parameters["samples_per_bit"])
-    values = signal.prbs_final(samples, parameters["high"], parameters["low"])
-    return ExcitationWaveform(np.asarray(values, dtype=float), len(signal.sinal_prbs))
+    if not math.isfinite(sample_period) or sample_period <= 0 or not 1 <= samples <= 1_000_000:
+        raise ValueError("Use a positive sample period and a budget of 1 to 1,000,000 samples.")
+    return GENERATORS[kind](samples, sample_period, **parameters)
+
+
+def _grid_duration(duration, sample_period):
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("Durations must be finite and positive.")
+    count = round(duration / sample_period)
+    if count < 1:
+        raise ValueError("Each duration must cover at least one sample.")
+    return count
+
+
+def _repeat_block(block, budget):
+    repeats = budget // len(block)
+    if not repeats:
+        raise ValueError("The time budget must hold a complete excitation block.")
+    return ExcitationWaveform(np.tile(block, repeats), len(block))
+
+
+def _require_block(count, budget):
+    if count > budget:
+        raise ValueError("The time budget must hold a complete excitation block.")
+
+
+def _check_frequencies(frequencies, sample_period):
+    if not np.all((frequencies > 0) & (frequencies < .5 / sample_period)):
+        raise ValueError("Frequencies must be positive and below Nyquist.")
+
+
+def _aprbs(samples, sample_period, *, low, high, base, min_hold, max_hold, seed):
+    if not all(map(math.isfinite, (low, high, base, min_hold, max_hold))) or not low < high or not low <= base <= high:
+        raise ValueError("Enter finite APRBS bounds and a baseline within them.")
+    first = max(1, math.ceil(math.nextafter(min_hold / sample_period, -math.inf)))
+    last = math.floor(math.nextafter(max_hold / sample_period, math.inf))
+    if min_hold <= 0 or first > last or samples < 2 * first:
+        raise ValueError("The sample grid and time budget must allow two APRBS holds.")
+    rng = np.random.default_rng(seed)
+    values = np.empty(samples)
+    index, level = 0, base
+    while samples - index >= first:
+        hold = int(rng.integers(first, min(last, samples - index) + 1))
+        values[index:index + hold] = level
+        index += hold
+        level = rng.uniform(low, high)
+    if np.ptp(values[:index]) == 0:
+        raise ValueError("Increase the time budget to fit an APRBS transition.")
+    return ExcitationWaveform(values[:index], None)
+
+
+def _ternary(samples, sample_period, *, low, middle, high, hold, seed):
+    if not all(map(math.isfinite, (low, middle, high))) or not low < middle < high:
+        raise ValueError("Enter three distinct ternary levels in increasing order.")
+    ticks = _grid_duration(hold, sample_period)
+    plateau_count = samples // ticks
+    if plateau_count < 3:
+        raise ValueError("Allow time for all three ternary levels.")
+    rng = np.random.default_rng(seed)
+    levels = np.asarray([low, middle, high])
+    plateaus = rng.permuted(np.broadcast_to(levels, ((plateau_count + 2) // 3, 3)), axis=1)
+    return ExcitationWaveform(np.repeat(plateaus.ravel()[:plateau_count], ticks), None)
+
+
+def _multisine(samples, sample_period, *, period, frequencies, amplitudes, phases, bias, seed):
+    freq, amp = (np.asarray(items, dtype=float) for items in (frequencies, amplitudes))
+    if (freq.ndim != 1 or not len(freq) or len(freq) > 128 or freq.shape != amp.shape
+            or not np.all(np.isfinite(amp) & (amp > 0)) or not math.isfinite(bias)):
+        raise ValueError("Specify matching frequency and positive amplitude lists, with up to 128 tones.")
+    _check_frequencies(freq, sample_period)
+    count = _grid_duration(period, sample_period)
+    _require_block(count, samples)
+    cycles = freq * count * sample_period
+    if len(set(np.rint(cycles))) != len(cycles) or not np.allclose(cycles, np.rint(cycles), rtol=0, atol=1e-7):
+        raise ValueError("Use distinct frequencies on the grid of the selected period.")
+    angle = (np.deg2rad(np.asarray(phases, dtype=float)) if phases is not None
+             else np.random.default_rng(seed).uniform(0, 2 * np.pi, len(freq)))
+    if angle.shape != freq.shape or not np.all(np.isfinite(angle)):
+        raise ValueError("Supply one finite phase per tone or use generated phases.")
+    time = np.arange(count) * sample_period
+    block = np.full(count, bias, dtype=float)
+    for f, a, phase in zip(freq, amp, angle):
+        block += a * np.sin(2 * np.pi * f * time + phase)
+    return _repeat_block(block, samples)
+
+
+def _chirp(samples, sample_period, *, start, end, sweep, duration, amplitude, bias):
+    _check_frequencies(np.array((start, end)), sample_period)
+    if (start == end or sweep not in ("linear", "logarithmic")
+            or not math.isfinite(amplitude) or amplitude <= 0 or not math.isfinite(bias)):
+        raise ValueError("Use distinct frequencies, a valid sweep and a positive amplitude.")
+    count = _grid_duration(duration, sample_period)
+    _require_block(count, samples)
+    span = count * sample_period
+    time = np.arange(count) * sample_period
+    if sweep == "linear":
+        cycles = start * time + (end - start) * time**2 / (2 * span)
+    else:
+        exponent = math.log(end / start) / span
+        cycles = start * np.expm1(exponent * time) / exponent
+    return _repeat_block(bias + amplitude * np.sin(2 * np.pi * cycles), samples)
+
+
+def _band_limited_noise(samples, sample_period, *, low_frequency, high_frequency, rms, bias, seed):
+    _check_frequencies(np.array((low_frequency, high_frequency)), sample_period)
+    if low_frequency >= high_frequency or not math.isfinite(rms) or rms <= 0 or not math.isfinite(bias):
+        raise ValueError("Use increasing band edges and a positive RMS.")
+    frequency = np.fft.rfftfreq(samples, sample_period)
+    band = (frequency >= low_frequency) & (frequency <= high_frequency)
+    size = int(np.count_nonzero(band))
+    if not size:
+        raise ValueError("Increase the duration to resolve a frequency in the selected band.")
+    rng = np.random.default_rng(seed)
+    spectrum = np.zeros(len(frequency), dtype=complex)
+    spectrum[band] = rng.standard_normal(size) + 1j * rng.standard_normal(size)
+    values = np.fft.irfft(spectrum, n=samples)
+    values *= rms / np.sqrt(np.mean(values**2))
+    return ExcitationWaveform(values + bias, None)
+
+
+def _double_pulse(samples, sample_period, *, base, first_level, second_level, lead, first, gap, second, tail):
+    if not all(map(math.isfinite, (base, first_level, second_level))) or base in (first_level, second_level):
+        raise ValueError("Both pulse levels must differ from the baseline.")
+    lengths = [_grid_duration(value, sample_period) for value in (lead, first, gap, second, tail)]
+    _require_block(sum(lengths), samples)
+    block = np.repeat([base, first_level, base, second_level, base], lengths)
+    return _repeat_block(block, samples)
+
+
+GENERATORS = {
+    "aprbs": _aprbs,
+    "multisine": _multisine,
+    "chirp": _chirp,
+    "band_limited_noise": _band_limited_noise,
+    "ternary": _ternary,
+    "double_pulse": _double_pulse,
+}

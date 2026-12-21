@@ -22,3 +22,73 @@ def test_shared_generator_respects_the_exact_count_of_a_prbs_design():
                                    samples_per_bit=plan.samples_per_bit, low=0, high=5)
     np.testing.assert_array_equal(waveform.values[:plan.period_samples], waveform.values[plan.period_samples:])
     assert waveform.block_samples == plan.period_samples
+
+
+def test_aprbs_uses_reproducible_random_levels_and_integer_holding_times():
+    options = dict(low=-1, high=2, base=0, min_hold=0.03, max_hold=0.07, seed=19)
+    a = generate_excitation("aprbs", 200, .01, **options)
+    b = generate_excitation("aprbs", 200, .01, **options)
+    np.testing.assert_array_equal(a.values, b.values)
+    transitions = np.flatnonzero(np.diff(a.values)) + 1
+    holds = np.diff(np.r_[0, transitions])
+    assert min(holds) >= 3 and max(holds) <= 7
+    assert len(set(holds)) > 1
+    assert -1 <= np.min(a.values) < np.max(a.values) <= 2
+    assert a.values[0] == 0 and a.block_samples is None
+
+
+def test_ternary_has_three_actual_levels_and_respects_its_clock():
+    wave = generate_excitation("ternary", 40, .01, low=-1, middle=.5, high=2, hold=.04, seed=3)
+    assert set(wave.values) == {-1, .5, 2}
+    assert np.all(np.diff(wave.values.reshape(-1, 4), axis=1) == 0)
+    with pytest.raises(ValueError, match="distinct"):
+        generate_excitation("ternary", 40, .01, low=-1, middle=2, high=2, hold=.04, seed=3)
+
+
+def test_multisine_produces_coherent_tones_and_only_complete_periods():
+    wave = generate_excitation("multisine", 249, .01, period=1, frequencies=[2, 7],
+                               amplitudes=[.4, .25], phases=[10, 60], bias=1, seed=4)
+    assert wave.block_samples == 100 and len(wave.values) == 200
+    np.testing.assert_array_equal(wave.values[:100], wave.values[100:])
+    spectrum = np.abs(np.fft.rfft(wave.values[:100] - 1)) / 50
+    np.testing.assert_allclose(spectrum[[2, 7]], [.4, .25])
+    assert np.count_nonzero(spectrum > 1e-9) == 2
+
+
+@pytest.mark.parametrize("sweep", ["linear", "logarithmic"])
+def test_chirp_respects_its_phase_law_and_uses_complete_sweeps(sweep):
+    wave = generate_excitation("chirp", 230, .01, start=2, end=8, sweep=sweep,
+                               duration=1, amplitude=.5, bias=1)
+    assert wave.block_samples == 100 and len(wave.values) == 200
+    t = np.arange(100) * .01
+    rate = np.log(4)
+    phase_cycles = 2 * t + 3 * t**2 if sweep == "linear" else 2 * np.expm1(rate * t) / rate
+    np.testing.assert_allclose(wave.values[:100], 1 + .5 * np.sin(2 * np.pi * phase_cycles))
+    np.testing.assert_array_equal(wave.values[:100], wave.values[100:])
+
+
+def test_band_limited_noise_matches_the_band_and_rms():
+    wave = generate_excitation("band_limited_noise", 200, .01, low_frequency=3,
+                               high_frequency=9, rms=.4, bias=2, seed=20)
+    residual = wave.values - 2
+    assert np.sqrt(np.mean(residual**2)) == pytest.approx(.4)
+    frequency = np.fft.rfftfreq(len(residual), .01)
+    spectrum = np.abs(np.fft.rfft(residual))
+    assert np.max(spectrum[(frequency < 3) | (frequency > 9)]) < 1e-9
+    assert wave.block_samples is None
+
+
+def test_double_pulse_has_the_exact_order_and_returns_to_baseline():
+    wave = generate_excitation("double_pulse", 19, .1, base=1, first_level=3, second_level=.5,
+                               lead=.2, first=.3, gap=.1, second=.2, tail=.2)
+    np.testing.assert_array_equal(wave.values, [1, 1, 3, 3, 3, 1, .5, .5, 1, 1])
+    assert wave.block_samples == 10
+
+
+def test_frequencies_beyond_nyquist_and_blocks_beyond_the_budget_are_rejected():
+    params = dict(start=2, end=50, sweep="linear", duration=1, amplitude=.5, bias=1)
+    with pytest.raises(ValueError, match="Nyquist"):
+        generate_excitation("chirp", 100, .01, **params)
+    params["end"] = 8
+    with pytest.raises(ValueError, match="complete"):
+        generate_excitation("chirp", 99, .01, **params)
