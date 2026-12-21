@@ -131,3 +131,56 @@ def test_aols_invalid_configuration_never_opens_the_device(nidaq, options, messa
     with pytest.raises(ValueError, match=message):
         GetModel(selection_method="aols", **settings).get_model_nidaq()
     assert not nidaq.tasks
+
+
+@pytest.mark.parametrize("method", ["frols", "aols"])
+@pytest.mark.parametrize("ensemble", [False, True])
+def test_fourier_displays_the_actual_selected_harmonics(method, ensemble, tmp_path, monkeypatch):
+    from sysidentpy.basis_function import Fourier
+    from sysidentpy.utils.save_load import load_model
+    from pydaq import get_model
+
+    rng = np.random.default_rng(19)
+    command = rng.uniform(-1.55, 1.55, 480)
+    response = np.zeros_like(command)
+    period = 3.2
+    angular = 2 * np.pi / period
+    for k in range(1, command.size):
+        feedback = .3 * response[k - 1] if ensemble else .18 * np.sin(angular * response[k - 1])
+        response[k] = (feedback + .55 * np.sin(angular * command[k - 1])
+                       - .15 * np.cos(2 * angular * command[k - 1]) + .001 * np.sin(3.4 * k))
+    record = IdentificationRecord(command, response, np.arange(command.size) * .04,
+                                  0, 350, command.size, (.04, "simulation"), None)
+    experiment = GetModel(degree=1, out_lag=1, inp_lag=1, ext_lsq=False, num_info_values=3,
+                          selection_method=method, basis="fourier", fourier_harmonics=2,
+                          fourier_period=period, fourier_ensemble=ensemble)
+    fit = experiment._fit_record(record)
+    assert isinstance(fit.model.basis_function, Fourier)
+    assert fit.rrse < .02
+
+    plotted = {}
+    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
+    experiment._show_identification(record, fit)
+    panel = plotted["model_panel"]
+    assert not panel["transfers"]
+    terms = dict((row[0], float(row[1])) for row in panel["err_rows"][1:])
+    feedback_term = "y(k-1)" if ensemble else f"sin(2π × 1 × y(k-1) / {period:g})"
+    assert terms == pytest.approx({f"cos(2π × 2 × x1(k-1) / {period:g})": -.15,
+                                   f"sin(2π × 1 × x1(k-1) / {period:g})": .55,
+                                   feedback_term: .3 if ensemble else .18}, abs=.005)
+    latex = " ".join(panel["equation_texts"])
+    assert r"\cos" in latex and r"\sin" in latex
+    filename = tmp_path / "fourier.syspy"
+    panel["save_model"](filename)
+    _, x_valid, _, y_valid = record.partitions()
+    np.testing.assert_allclose(load_model(file_name=str(filename)).predict(X=x_valid, y=y_valid), fit.prediction)
+
+
+@pytest.mark.parametrize("options, message", [
+    ({"fourier_harmonics": 0}, "Fourier.*harmonics"),
+    ({"fourier_period": np.inf}, "Fourier.*period"),
+])
+def test_fourier_validates_its_parameters_before_collection(nidaq, options, message):
+    with pytest.raises(ValueError, match=message):
+        GetModel(basis="fourier", **options).get_model_nidaq()
+    assert not nidaq.tasks

@@ -24,12 +24,12 @@ from pydaq.utils.excitation import (
 from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
-    INFORMATION_CRITERIA, SELECTION_METHODS, IdentificationFit, IdentificationRecord, aicc_sample_issue,
-    aols_keywords, estimator_keywords,
+    BASES, INFORMATION_CRITERIA, SELECTION_METHODS, IdentificationFit, IdentificationRecord, aicc_sample_issue,
+    aols_keywords, estimator_keywords, fourier_keywords, regressor_count,
 )
-from math import comb, floor
+from math import floor
 from sysidentpy.model_structure_selection import FROLS
-from sysidentpy.basis_function import Polynomial
+from sysidentpy.basis_function import Fourier, Polynomial
 from sysidentpy.metrics import root_relative_squared_error
 from sysidentpy.utils.display_results import results
 from sysidentpy.residues.residues_correlation import (
@@ -105,7 +105,7 @@ def _transfer_formula(variable, numerator, denominator):
 
 
 def display_formated_results(results_array):
-    r = np.array(results_array, dtype="U50")
+    r = np.array(results_array, dtype=str)
 
     col_widths = []
     for col in range(r.shape[1]):
@@ -113,7 +113,7 @@ def display_formated_results(results_array):
         max_dec_part = 0
         for item in r[:, col]:
             if "." in item:
-                int_part, dec_part = item.split(".")
+                int_part, dec_part = item.split(".", 1)
                 max_int_part = max(max_int_part, len(int_part))
                 max_dec_part = max(max_dec_part, len(dec_part))
             else:
@@ -125,7 +125,7 @@ def display_formated_results(results_array):
         formatted_row = []
         for item, (int_width, dec_width) in zip(row, col_widths):
             if "." in item:
-                int_part, dec_part = item.split(".")
+                int_part, dec_part = item.split(".", 1)
                 formatted_item = (
                     f"{int_part.rjust(int_width)}.{dec_part.ljust(dec_width)}"
                 )
@@ -228,6 +228,10 @@ class GetModel(Base):
         aols_terms=3,
         aols_group_size=1,
         aols_threshold=1e-9,
+        basis="polynomial",
+        fourier_harmonics=1,
+        fourier_period=2 * np.pi,
+        fourier_ensemble=True,
     ):
 
         super().__init__()
@@ -270,6 +274,10 @@ class GetModel(Base):
         self.aols_terms = aols_terms
         self.aols_group_size = aols_group_size
         self.aols_threshold = aols_threshold
+        self.basis = basis
+        self.fourier_harmonics = fourier_harmonics
+        self.fourier_period = fourier_period
+        self.fourier_ensemble = fourier_ensemble
         self._named_estimator = None
         self.ext_lsq = ext_lsq
         self.prbs_bits = prbs_bits
@@ -691,6 +699,7 @@ class GetModel(Base):
     def get_model_arduino(self):
         self.identification_record = None
         self._validate_selection()
+        self._fourier_config()
         self._estimator_config()
         if self.input_channels:
             self.channels = self.input_channels
@@ -846,8 +855,18 @@ class GetModel(Base):
             raise ValueError("Select a FROLS information criterion: AIC, AICc or BIC.")
         return None
 
+    def _fourier_config(self):
+        if not isinstance(self.basis, str) or self.basis not in BASES:
+            raise ValueError("Select a Polynomial or Fourier basis.")
+        if self.basis == "fourier":
+            if not hasattr(Fourier, "_get_feature_codes"):
+                raise ValueError("This SysIdentPy version does not supply Fourier feature codes for model results.")
+            return fourier_keywords(self.fourier_harmonics, self.fourier_period, self.fourier_ensemble)
+        return None
+
     def _fit_record(self, record, estimator=None):
         aols = self._validate_selection()
+        fourier = self._fourier_config()
         x_train, x_valid, y_train, y_valid = record.partitions()
         max_lag = max(self.out_lag, self.inp_lag)
         if min(len(x_train), len(x_valid)) <= max_lag:
@@ -856,7 +875,7 @@ class GetModel(Base):
                 f"both must be greater than {max_lag}, the maximum lag)"
             )
 
-        candidates = comb(self.inp_lag + self.out_lag + self.degree, self.degree)
+        candidates = regressor_count(self.inp_lag, self.out_lag, self.degree, fourier)
         if aols:
             usable = min(candidates, len(x_train) - max_lag)
             if max(aols["k"], aols["L"]) > usable:
@@ -865,7 +884,7 @@ class GetModel(Base):
             issue = aicc_sample_issue(len(x_train), max_lag, min(candidates, self.num_info_val))
             if issue:
                 raise ValueError(issue)
-        basis_function = Polynomial(degree=self.degree)
+        basis_function = Fourier(degree=self.degree, **fourier) if fourier else Polynomial(degree=self.degree)
 
         if estimator is None:
             estimator_cls, options = self._estimator_config()
@@ -909,8 +928,11 @@ class GetModel(Base):
         )
         if fit.method == "aols":
             results_data = [[regressor, value, "Unavailable"] for regressor, value, _ in results_data]
-
+        if isinstance(model.basis_function, Fourier):
+            results_data, equation_texts, html_blocks = self._fourier_results(model, results_data)
         results_data.insert(0, ["Regressors", "Parameters", "ERR"])
+        if not isinstance(model.basis_function, Fourier):
+            equation_texts, html_blocks = self._model_equation(results_data)
 
         display_formated_results(results_data)
 
@@ -954,7 +976,6 @@ class GetModel(Base):
                 except Exception:
                     continue
 
-        equation_texts, html_blocks = self._model_equation(results_data)
         transfers = self._model_transfers()
         self._last_equation_texts = equation_texts + [s["latex"] for s in transfers.values() if "latex" in s]
         self.results_window = plot_combined_results_with_metrics(
@@ -988,6 +1009,7 @@ class GetModel(Base):
         if not self._check_nidaq_availability():
             return
         self._validate_selection()
+        self._fourier_config()
         self._estimator_config()
 
         if self._default_ai_channels and self.channels == ['A0']:
@@ -1102,7 +1124,7 @@ class GetModel(Base):
 
     def _model_transfers(self):
         model = self.acquired_model
-        if model.basis_function.degree != 1:
+        if isinstance(model.basis_function, Fourier) or model.basis_function.degree != 1:
             return {}
         try:
             b, a = arx_coefficients(model.final_model, model.theta)
@@ -1122,6 +1144,37 @@ class GetModel(Base):
             if len(bs) > len(a_s):
                 continuous["note"] += " · Improper transfer function"
         return {"H(z)": discrete, "H(s)": continuous}
+
+    @staticmethod
+    def _fourier_results(model, rows):
+        basis = model.basis_function
+        width = 2 * basis.n + int(basis.ensemble)
+        count, remainder = divmod(len(model.regressor_code), width)
+        selected = model.pivv[:model.n_terms]
+        if remainder or len(selected) != len(rows) or any(index < 0 or index >= count * width for index in selected):
+            raise ValueError("SysIdentPy returned an inconsistent Fourier regressor map.")
+
+        display_rows, html_blocks = [], []
+        equations = ["Mathematical Model"]
+        offset = count if basis.ensemble else 0
+        period = f"{basis.p:.12g}"
+        for index, (column, (regressor, coefficient, err)) in enumerate(zip(selected, rows)):
+            text = regressor.strip()
+            latex = re.sub(r"([xy]1?)\(([^)]+)\)", r"\1_{\2}", text).replace("x1", "x")
+            html = _term_to_html(latex)
+            if column >= offset:
+                harmonic, phase = divmod((column - offset) % (2 * basis.n), 2)
+                function = ("cos", "sin")[phase]
+                scale = f"2π × {harmonic + 1}"
+                text = f"{function}({scale} × {text} / {period})"
+                latex = rf"\{function}\left(\frac{{2\pi\,{harmonic + 1}}}{{{period}}}\,{latex}\right)"
+                html = f"{function}({scale} × {html} / {period})"
+            value = float(coefficient)
+            prefix = "y_k = " if index == 0 else "+ " if value >= 0 else ""
+            equations.append("$" + rf"{prefix}{value:.8g}\,{latex}" + "$")
+            html_blocks.append(f"{_term_to_html(prefix)}{value:.8g} × {html}")
+            display_rows.append([text, coefficient, err])
+        return display_rows, equations, html_blocks
 
     def _model_equation(self, results):
         """Return the fitted difference equation as LaTeX lines and HTML blocks."""

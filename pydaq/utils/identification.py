@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from functools import lru_cache
 from inspect import Parameter, signature
-from math import isfinite
+from math import comb, isfinite
 from numbers import Integral, Real
 
 import numpy as np
@@ -16,6 +16,7 @@ _ESTIMATOR_PARAMETERS = {
 _KEYWORD = {Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD}
 INFORMATION_CRITERIA = {"aic": "AIC", "aicc": "AICc", "bic": "BIC"}
 SELECTION_METHODS = {"frols": "FROLS", "aols": "AOLS"}
+BASES = {"polynomial": "Polynomial", "fourier": "Fourier"}
 
 
 def aicc_sample_issue(training_samples, max_lag, term_limit):
@@ -36,6 +37,23 @@ def aols_keywords(terms, group_size, threshold, unbiased):
     if isinstance(threshold, bool) or not isinstance(threshold, Real) or not isfinite(threshold) or threshold < 0:
         raise ValueError("AOLS residual threshold must be finite and nonnegative.")
     return {"k": int(terms), "L": int(group_size), "threshold": float(threshold)}
+
+
+def fourier_keywords(harmonics, period, ensemble):
+    if isinstance(harmonics, bool) or not isinstance(harmonics, Integral) or harmonics < 1:
+        raise ValueError("Fourier harmonics must be a positive integer.")
+    if isinstance(period, bool) or not isinstance(period, Real) or not isfinite(period) or period <= 0:
+        raise ValueError("The Fourier basis period must be finite and positive.")
+    if not isinstance(ensemble, bool):
+        raise ValueError("Select whether to include polynomial terms with the Fourier harmonics.")
+    return {"n": int(harmonics), "p": float(period), "ensemble": ensemble}
+
+
+def regressor_count(input_lag, output_lag, degree, fourier=None):
+    polynomial = comb(input_lag + output_lag + degree, degree)
+    if fourier:
+        return (polynomial - 1) * (2 * fourier["n"] + fourier["ensemble"])
+    return polynomial
 
 
 def estimator_defaults(estimator):
