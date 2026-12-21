@@ -303,6 +303,8 @@ class GetModel(Base):
         self.automatic_prbs = automatic_prbs
         self.show_step_progress = False
         self.offline_search = False
+        self.pareto_setup = None
+        self.pareto_result = None
         self._offline_seen = False
         self._offline_source = None
         self.offline_search_result = None
@@ -967,7 +969,7 @@ class GetModel(Base):
             reserve = identification_reserve(self.start_save_time, period, arduino=arduino)
             plan = design_prbs(
                 estimate.tau, estimate.settling_time, period, self.session_duration - reserve * period,
-                periods=3 if self.offline_search else 2,
+                periods=3 if self.offline_search or self.pareto_setup is not None else 2,
                 min_period_samples=max(self.inp_lag, self.out_lag) + 2,
                 max_samples=1_000_000 - reserve,
             )
@@ -1182,6 +1184,9 @@ class GetModel(Base):
         record = self.identification_record = self._record_for_identification(inp, out)
         self._offline_seen = False
         self._offline_source = None
+        if self.pareto_setup is not None:
+            self._open_pareto(record, self._comparison_settings(None), False, setup=self.pareto_setup)
+            return
         if self.offline_search:
             search = self._open_offline_search(record, self._comparison_settings(None), False)
             if search is not None:
@@ -1454,6 +1459,7 @@ class GetModel(Base):
                              compare=None if record.validation_warmup else partial(
                                  self._compare_from_results, record, fit, comparison_settings),
                              offline=partial(self._open_offline_search, record, comparison_settings, True),
+                             pareto=partial(self._open_pareto, record, comparison_settings, True),
                              warning=self._results_warning(record.warning, yhat),
                              save_model=partial(_save_fitted_model, model)),
         )
@@ -1498,6 +1504,22 @@ class GetModel(Base):
         if result is not None:
             self.offline_search_result = result
         return result
+
+    def _open_pareto(self, record, settings, previously_seen, parent=None, *, setup=None):
+        from .guis.multiobjective_identification import ParetoAnalysisWindow, configure_pareto
+
+        if setup is None:
+            setup = configure_pareto(self.pareto_setup, parent)
+        if setup is None:
+            return
+        if self._offline_source is not None:
+            record = self._offline_source()
+        window = ParetoAnalysisWindow(self, record, setup, previously_seen=previously_seen, settings=settings,
+                                          parent=parent)
+        if window.exec() and window.selected_model is not None:
+            model = self.acquired_model = window.selected_model
+            self.pareto_result = window.result
+            self.final_model, self.theta, self.n_terms = model.final_model, model.theta, model.n_terms
 
     def _fit_live_record(self, record, settings):
         if settings.get("selection_method", "frols") not in {"frols", "aols"}:

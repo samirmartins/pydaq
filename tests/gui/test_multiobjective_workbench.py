@@ -1,0 +1,65 @@
+import numpy as np
+
+from pydaq.get_model import GetModel
+from pydaq.utils.identification import IdentificationRecord
+from pydaq.utils.static_identification import StaticCurve
+
+
+def test_pareto_configuration_builds_a_theoretical_curve(qtbot):
+    from pydaq.guis.multiobjective_identification import ParetoConfigDialog
+
+    window = ParetoConfigDialog()
+    qtbot.addWidget(window)
+    window.source.setCurrentIndex(window.source.findData("theoretical"))
+    window.coefficients.setText("0.1, 0.5, 0.01")
+    window.gain.setChecked(True)
+    setup = window.settings()
+    assert setup.count == 21 and setup.preview_count == 5
+    assert setup.curve.source == "Theoretical" and setup.curve.has_gain
+
+
+def test_pareto_table_selection_updates_the_curves_and_locks_one_test(qtbot):
+    from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
+
+    rng = np.random.default_rng(4)
+    x = rng.uniform(1., 4., 120)
+    y = np.r_[0., .45*x[:-1] + .002*rng.normal(size=len(x)-1)]
+    record = IdentificationRecord(x, y, np.arange(len(x))*.04, 0, 90, len(x), (.04, "simulation"), None)
+    curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 12)
+    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    window = ParetoAnalysisWindow(experiment, record, ParetoSetup(curve=curve, count=5), previously_seen=False)
+    qtbot.addWidget(window)
+    window.show()
+    window.run.click()
+    qtbot.waitUntil(lambda: window.result is not None, timeout=15000)
+    assert window.plot.table.rowCount() > 1
+    window.plot.table.selectRow(0)
+    assert window.plot.selected == 0
+    point = window.result.points[0]
+    np.testing.assert_allclose(window.plot.static_curve.getData()[1], point.static_prediction)
+    window.test_button.click()
+    qtbot.waitUntil(lambda: window.tested_index is not None and not window.timer.isActive(), timeout=15000)
+    assert "Reserved test RRSE" in window.test_label.text()
+    window.plot.table.selectRow(1)
+    assert not window.test_button.isEnabled()
+    assert window.tested_index == 0
+
+
+def test_workbench_passes_the_configured_family_to_identification(qtbot):
+    from pydaq.guis.gui_helpers import apply_identification_prbs
+    from pydaq.guis.multiobjective_identification import ParetoSetup
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    for board in (0, 1):
+        window.workbench.family.setCurrentIndex(board)
+        window.workbench.buttons.button(3).click()
+        form = window.workbench.form
+        curve = StaticCurve.from_polynomial([0., .5], 0., 5., 12)
+        form.pareto_setup = ParetoSetup(curve=curve)
+        form.multiobjective.setChecked(True)
+        experiment = GetModel()
+        apply_identification_prbs(form, experiment)
+        assert experiment.pareto_setup.curve is curve
+        assert not experiment.offline_search

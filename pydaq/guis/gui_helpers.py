@@ -606,8 +606,14 @@ def add_prbs_preview(config, period, duration):
 
 
 def apply_identification_prbs(widget, experiment):
+    multiobjective = getattr(widget, "multiobjective", None)
+    if multiobjective and multiobjective.isChecked():
+        experiment.pareto_setup = widget.pareto_setup
+        if experiment.pareto_setup is None:
+            raise ValueError("Configure the static curve in Pareto settings.")
     offline = getattr(widget, "offline_selection", None)
     experiment.offline_search = bool(offline and offline.isChecked()
+                                     and experiment.pareto_setup is None
                                      and widget.identification_mode.currentData() == "fixed")
     kind = widget.excitation_combo.currentData()
     if kind != "prbs":

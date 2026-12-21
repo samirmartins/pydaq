@@ -26,7 +26,7 @@ def experiment_data():
     return model, record, curve
 
 
-@pytest.mark.parametrize("count, goals", [(11, 2), (5, 2), (21, 3)])
+@pytest.mark.parametrize("count, goals", [(10, 2), (5, 2), (21, 3)])
 def test_weight_grid_includes_extremes_and_has_the_planned_budget(count, goals):
     from pydaq.utils.multiobjective_identification import pareto_weights
 

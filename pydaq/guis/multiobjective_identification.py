@@ -1,0 +1,482 @@
+"""Static-curve settings and the interactive identification Pareto front."""
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
+from functools import partial
+from importlib.metadata import version
+from pathlib import Path
+from threading import Event
+import json
+
+import numpy as np
+import pyqtgraph as pg
+from PySide6 import QtCore as C, QtWidgets as W
+
+from ..utils.identification import IdentificationFit
+from ..utils.multiobjective_identification import evaluate_family, pareto_weights, score_selected_model
+from ..utils.offline_identification import SearchCancelled, offline_partition
+from ..utils.static_identification import StaticCurve
+from .presentation import style_dialog
+from .realtime_plot import RealtimePlotWidget
+
+
+@dataclass(frozen=True)
+class ParetoSetup:
+    curve: StaticCurve
+    method: str = "ails"
+    count: int = 10
+    gain: bool = False
+    preview_count: int = 5
+
+    @property
+    def weights(self):
+        return pareto_weights(self.count, objectives=3 if self.gain else 2)
+
+
+class ParetoConfigDialog(W.QDialog):
+    def __init__(self, setup=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("PYDAQ — Multiobjective identification settings")
+        self.setup = setup
+        self.resize(560, 420)
+        layout = W.QFormLayout(self)
+        self.method = W.QComboBox()
+        self.method.addItem("AILS · estimate coefficients of one structure", "ails")
+        self.method.addItem("MERR · select term structures", "merr")
+        self.source = W.QComboBox()
+        self.source.addItem("Import static points", "imported")
+        self.source.addItem("Theoretical polynomial", "theoretical")
+        self.file = W.QLineEdit(placeholderText="Input, output and optional gain columns")
+        browse = W.QPushButton("Browse…")
+        browse.clicked.connect(self._browse)
+        self.file_row = W.QHBoxLayout()
+        self.file_row.addWidget(self.file, 1)
+        self.file_row.addWidget(browse)
+        self.coefficients = W.QLineEdit("0, 0.5")
+        self.low = W.QDoubleSpinBox(minimum=-10, maximum=10, decimals=3, value=0, suffix=" V")
+        self.high = W.QDoubleSpinBox(minimum=-10, maximum=10, decimals=3, value=5, suffix=" V")
+        self.points = W.QSpinBox(minimum=4, maximum=101, value=25)
+        self.gain = W.QCheckBox("Include static gain as a third objective")
+        self.count = W.QSpinBox(minimum=2, maximum=64, value=10)
+        self.preview_count = W.QSpinBox(minimum=2, maximum=11, value=5)
+        layout.addRow("Method", self.method)
+        layout.addRow("Static curve", self.source)
+        layout.addRow("Curve file", self.file_row)
+        layout.addRow("Coefficients · ascending powers", self.coefficients)
+        layout.addRow("Minimum input", self.low)
+        layout.addRow("Maximum input", self.high)
+        layout.addRow("Theoretical points", self.points)
+        layout.addRow(self.gain)
+        layout.addRow("Weights after acquisition", self.count)
+        layout.addRow("Weights in live 2D preview", self.preview_count)
+        self.note = W.QLabel(wordWrap=True)
+        layout.addRow(self.note)
+        actions = W.QDialogButtonBox(W.QDialogButtonBox.Ok | W.QDialogButtonBox.Cancel)
+        actions.accepted.connect(self.accept)
+        actions.rejected.connect(self.reject)
+        layout.addRow(actions)
+        self.source.currentIndexChanged.connect(self.refresh)
+        self.method.currentIndexChanged.connect(self.refresh)
+        self.gain.toggled.connect(lambda checked: self.count.setValue(21 if checked else 10))
+        if setup is not None:
+            self.source.insertItem(0, f"Reuse {setup.curve.source.lower()} points", "stored")
+            self.source.setCurrentIndex(0)
+            self.method.setCurrentIndex(self.method.findData(setup.method))
+            self.gain.setChecked(setup.gain)
+            self.count.setValue(setup.count)
+            self.preview_count.setValue(setup.preview_count)
+        self.refresh()
+        style_dialog(self)
+
+    def _browse(self):
+        name, _ = W.QFileDialog.getOpenFileName(self, "Static operating points", "", "Static points (*.csv *.dat *.txt)")
+        if name:
+            self.file.setText(name)
+
+    def refresh(self):
+        source = self.source.currentData()
+        self.layout().setRowVisible(self.file_row, source == "imported")
+        for field in (self.coefficients, self.low, self.high, self.points):
+            self.layout().setRowVisible(field, source == "theoretical")
+        ails = self.method.currentData() == "ails"
+        if not ails:
+            self.gain.setChecked(False)
+        self.gain.setEnabled(ails)
+
+    def settings(self):
+        source = self.source.currentData()
+        if source == "theoretical":
+            values = [float(text.strip()) for text in self.coefficients.text().split(",")]
+            curve = StaticCurve.from_polynomial(values, self.low.value(), self.high.value(), self.points.value())
+        elif source == "stored":
+            curve = self.setup.curve
+        else:
+            if not self.file.text().strip():
+                raise ValueError("Choose a file with measured static points.")
+            curve = StaticCurve.from_file(self.file.text().strip())
+        candidate = ParetoSetup(curve, self.method.currentData(), self.count.value(),
+                                self.gain.isChecked(), self.preview_count.value())
+        if candidate.gain and not curve.has_gain:
+            raise ValueError("The static gain objective requires a third column or a theoretical derivative.")
+        candidate.weights
+        return candidate
+
+    def accept(self):
+        try:
+            self.selected_setup = self.settings()
+        except ValueError as exc:
+            self.note.setText(str(exc))
+        else:
+            super().accept()
+
+
+class ParetoPlot(W.QWidget):
+    selectedChanged = C.Signal(int)
+
+    def __init__(self, parent=None, *, compact=False):
+        super().__init__(parent)
+        self.result = self.selected = self.record = self.curve = None
+        self.compact = compact
+        layout = W.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.projection = W.QComboBox()
+        self.projection.addItem("Dynamic / static", (0, 1))
+        self.projection.addItem("Dynamic / gain", (0, 2))
+        self.projection.addItem("Static / gain", (1, 2))
+        self.projection.currentIndexChanged.connect(self._draw_front)
+        self.projection.hide()
+        layout.addWidget(self.projection)
+        self.front_plot = RealtimePlotWidget()
+        panel = self.front_plot.add_panel("front", ylabel="Static RMSE (V)", xlabel="Dynamic RRSE")
+        self.scatter = pg.ScatterPlotItem(size=12)
+        self.scatter.sigClicked.connect(lambda item, spots, event: self.select(spots[0].data()) if spots else None)
+        self.marker = pg.ScatterPlotItem(size=20, brush=pg.mkBrush(None), pen=pg.mkPen("#B16A00", width=2))
+        panel.addItem(self.marker)
+        panel.addItem(self.scatter)
+        if compact:
+            self.front_plot.setMinimumHeight(220)
+        layout.addWidget(self.front_plot, 1)
+        self.summary = W.QLabel(wordWrap=True)
+        layout.addWidget(self.summary)
+        self.table = None
+        if not compact:
+            self.table = W.QTableWidget(0, 5)
+            self.table.setHorizontalHeaderLabels(("Model", "Weights", "Terms", "Dynamic RRSE", "Static RMSE"))
+            self.table.horizontalHeader().setSectionResizeMode(0, W.QHeaderView.Stretch)
+            self.table.setSelectionBehavior(W.QAbstractItemView.SelectRows)
+            self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+            self.table.currentCellChanged.connect(lambda row, *_: self.select(row))
+            layout.addWidget(self.table, 1)
+            details = RealtimePlotWidget()
+            details.add_panel("dynamic", ylabel="Output (V)", xlabel="Experiment time (s)")
+            details.add_panel("static", ylabel="Output (V)", xlabel="Constant input (V)")
+            self.observed_dynamic = details.add_curve("dynamic", "observed_d", label="Measured")
+            self.dynamic_curve = details.add_curve("dynamic", "model_d", label="Free-run forecast", dashed=True)
+            self.observed_static = details.add_curve("static", "observed_s", label="Static reference")
+            self.static_curve = details.add_curve("static", "model_s", label="Model equilibria", dashed=True)
+            layout.addWidget(details, 2)
+
+    def publish(self, result, record, curve):
+        self.result, self.record, self.curve = result, record, curve
+        self.selected = None
+        gains = len(result.points[0].objectives) == 3
+        self.projection.setVisible(gains)
+        if not gains:
+            self.projection.setCurrentIndex(0)
+        if self.table is not None:
+            self.table.setColumnCount(6 if gains else 5)
+            if gains:
+                self.table.setHorizontalHeaderItem(5, W.QTableWidgetItem("Gain RMSE"))
+            with C.QSignalBlocker(self.table):
+                self.table.setRowCount(len(result.points))
+                for row, point in enumerate(result.points):
+                    weights = " / ".join(f"{w:.2g}" for w in point.candidate.weights) or "—"
+                    method = self._name(row)
+                    text = (method, weights, str(point.candidate.model.n_terms),
+                            *(f"{metric:.5g}" for metric in point.objectives))
+                    for col, value in enumerate(text):
+                        self.table.setItem(row, col, W.QTableWidgetItem(value))
+        self._draw_front()
+        self.select(result.suggestion)
+
+    def _name(self, row):
+        point = self.result.points[row]
+        name = "FROLS/AIC reference" if point.candidate.method == "reference" else point.candidate.method.upper()
+        return f"{name} · Pareto" if row in self.result.front else name
+
+    def _draw_front(self):
+        if self.result is None:
+            return
+        axes = ("Dynamic RRSE", "Static RMSE (V)", "Gain RMSE (V/V)")
+        x, y = self.projection.currentData()
+        panel = self.front_plot.panel("front")
+        panel.setLabel("bottom", axes[x])
+        panel.setLabel("left", axes[y])
+        self.scatter.setData([
+            dict(pos=(point.objectives[x], point.objectives[y]), data=index,
+                 brush=pg.mkBrush("#007574" if index in self.result.front else "#899BAA"),
+                 symbol="d" if point.candidate.method == "reference" else "o")
+            for index, point in enumerate(self.result.points)
+        ])
+        self._mark_selection()
+
+    def _mark_selection(self):
+        if self.selected is None:
+            self.marker.setData([])
+            return
+        axes = self.projection.currentData()
+        scores = self.result.points[self.selected].objectives
+        self.marker.setData([scores[axes[0]]], [scores[axes[1]]])
+
+    def select(self, row):
+        if self.result is None or row is None or not 0 <= row < len(self.result.points) or row == self.selected:
+            return
+        self.selected = row
+        point, interval = self.result.points[row], self.result.validation
+        if self.table is not None:
+            with C.QSignalBlocker(self.table):
+                self.table.setCurrentCell(row, 0)
+            self.observed_dynamic.setData(self.record.time[interval], self.record.response[interval])
+            self.dynamic_curve.setData(self.record.time[interval], point.dynamic_prediction)
+            self.observed_static.setData(self.curve.samples[:, 0], self.curve.samples[:, 1])
+            self.static_curve.setData(self.curve.samples[:, 0], point.static_prediction)
+        weights = " / ".join(f"{w:.3g}" for w in point.candidate.weights)
+        equivalents = len(point.equivalent_weights)
+        self.summary.setText(f"{self._name(row)} · {point.candidate.model.n_terms} terms · "
+                             f"Dynamic RRSE {point.objectives[0]:.4g} · Static RMSE {point.objectives[1]:.4g} V"
+                             + (f" · Weights {weights}" if weights else "")
+                             + (f" · {equivalents} equivalent candidates" if equivalents > 1 else ""))
+        self._mark_selection()
+        self.selectedChanged.emit(row)
+
+
+class ParetoAnalysisWindow(W.QDialog):
+    def __init__(self, experiment, record, setup, *, previously_seen, settings=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("PYDAQ — Multiobjective identification")
+        self.resize(960, 760)
+        self.experiment, self.record, self.setup = experiment, record, setup
+        self.settings = experiment._comparison_settings(None) if settings is None else settings
+        self.previously_seen = previously_seen or getattr(experiment, "_offline_seen", False)
+        self.result = self.selected_model = self.tested_index = self.result_test = None
+        self.future = self.work_type = self.partitions = self.structure = None
+        self._fitting_setup = None
+        self.cancelled = Event()
+        self.progress = None
+        self.timer = C.QTimer(self, interval=100)
+        self.timer.timeout.connect(self._collect)
+        layout = W.QVBoxLayout(self)
+        layout.addWidget(W.QLabel(f"{setup.curve.source} static curve · " + (
+            "Exploratory recording" if self.previously_seen else "Independent test reserved until model selection"
+        )))
+        split = W.QHBoxLayout()
+        self.train = W.QSpinBox(minimum=1, maximum=98, value=60, suffix="%")
+        self.validate = W.QSpinBox(minimum=1, maximum=98, value=20, suffix="%")
+        for name, field in (("Training", self.train), ("Validation", self.validate)):
+            split.addWidget(W.QLabel(name))
+            split.addWidget(field)
+            field.valueChanged.connect(self._partition_plan)
+        self.test_share = W.QLabel()
+        split.addWidget(self.test_share)
+        split.addStretch()
+        self.run = W.QPushButton("Build Pareto front")
+        self.run.clicked.connect(self._start)
+        split.addWidget(self.run)
+        layout.addLayout(split)
+        self.status = W.QLabel(wordWrap=True)
+        self.test_label = W.QLabel(wordWrap=True)
+        layout.addWidget(self.status)
+        self.plot = ParetoPlot()
+        layout.addWidget(self.plot, 1)
+        layout.addWidget(self.test_label)
+        actions = W.QHBoxLayout()
+        self.refine = W.QPushButton("Refine selected structure with AILS")
+        self.refine.clicked.connect(self._refine)
+        self.inspect = W.QPushButton("Equation and residuals…")
+        self.inspect.clicked.connect(self._inspect)
+        self.save = W.QPushButton("Save model…")
+        self.save.clicked.connect(self._save)
+        self.report = W.QPushButton("Export Pareto report…")
+        self.report.clicked.connect(self._report)
+        self.test_button = W.QPushButton("Confirm model and score test")
+        self.test_button.clicked.connect(self._test)
+        self.keep = W.QPushButton("Use selected model")
+        self.keep.clicked.connect(self._keep)
+        self.close_button = W.QPushButton("Close")
+        self.close_button.clicked.connect(self.reject)
+        for action in (self.refine, self.inspect, self.save, self.report, self.test_button, self.keep, self.close_button):
+            actions.addWidget(action)
+        layout.addLayout(actions)
+        self.plot.selectedChanged.connect(self._buttons)
+        self._partition_plan()
+        self._buttons()
+        style_dialog(self)
+
+    def _partition_plan(self):
+        train = self.train.value()
+        valid = self.validate.value()
+        test = 100 - train - valid
+        self.test_share.setText(f"Test {test}%")
+        self.shares = train, valid, test
+        lag = max(self.settings.get("inp_lag", 3), self.settings.get("out_lag", 3))
+        try:
+            self.partitions = offline_partition(self.record, self.shares, lag=lag, check_data=False)
+        except ValueError as exc:
+            self.partitions = None
+            self.status.setText(str(exc))
+        else:
+            counts = self.partitions.counts
+            self.status.setText(f"{counts[0]} training / {counts[1]} validation / {counts[2]} test samples · "
+                                f"{self.setup.count} weight combinations")
+        self.run.setEnabled(self.partitions is not None and self.future is None and self.tested_index is None)
+
+    def _buttons(self, *_):
+        busy = self.future is not None
+        available = self.result is not None and not busy and self.plot.selected is not None
+        for button in (self.inspect, self.save, self.keep, self.report):
+            button.setEnabled(available)
+        self.test_button.setEnabled(available and self.tested_index is None and not self.previously_seen)
+        self.refine.setEnabled(available and self.setup.method == "merr" and self.tested_index is None)
+        self.run.setEnabled(not busy and self.partitions is not None and self.tested_index is None)
+        self.train.setEnabled(not busy and self.result is None)
+        self.validate.setEnabled(not busy and self.result is None)
+
+    def _work(self, kind, function):
+        self.cancelled.clear()
+        self.progress = None
+        self.work_type = kind
+        executor = ThreadPoolExecutor(max_workers=1)
+        self.future = executor.submit(function)
+        executor.shutdown(wait=False)
+        self.close_button.setText("Cancel")
+        self.timer.start()
+        self._buttons()
+
+    def _start(self):
+        if self.partitions is None:
+            return
+        setup = self._fitting_setup or self.setup
+        self.status.setText("Checking chronological partitions…")
+        lag = self.partitions.lag
+
+        def progress(done, total, detail):
+            self.progress = (done, total, detail)
+
+        def fit():
+            parts = offline_partition(self.record, self.shares, lag=lag)
+            family = evaluate_family(self.experiment, self.record, parts.training, parts.validation_score,
+                                     setup.curve, setup.method, setup.weights,
+                                     settings=self.settings, structure=self.structure,
+                                     cancelled=self.cancelled.is_set, progress=progress)
+            return family, parts, setup
+
+        self._work("family", fit)
+
+    def _collect(self):
+        if self.progress is not None and not self.cancelled.is_set():
+            done, total, phase = self.progress
+            self.status.setText(f"{phase} · {done} / {total}")
+        if not self.future.done():
+            return
+        self.timer.stop()
+        job, self.future = self.future, None
+        self._fitting_setup = None
+        self.close_button.setText("Close")
+        self.close_button.setEnabled(True)
+        try:
+            value = job.result()
+            if self.cancelled.is_set():
+                raise SearchCancelled()
+        except SearchCancelled:
+            self.status.setText("Cancelled. The previous Pareto front is still available.")
+        except Exception as exc:
+            if self.work_type == "test":
+                self.test_label.setText(f"Reserved test unavailable for model {self.tested_index + 1} · {exc}")
+            else:
+                self.status.setText(str(exc))
+        else:
+            if self.work_type == "test":
+                self.result_test = value[0]
+                self.test_label.setText(f"Reserved test RRSE {value[0]:.5g} · Model {self.tested_index + 1} "
+                                        f"· {len(value[1])} scored samples")
+            else:
+                self.result, self.partitions, self.setup = value
+                self.plot.publish(self.result, self.record, self.setup.curve)
+                self.status.setText(f"{len(self.result.points)} distinct validated models · "
+                                    f"{len(self.result.front)} Pareto models · {len(self.result.rejected)} rejected")
+                if self.result.rejected:
+                    self.status.setToolTip("\n".join(f"{weights} · {reason}" for weights, reason in self.result.rejected))
+        self._buttons()
+
+    def _refine(self):
+        self.structure = self.result.points[self.plot.selected].candidate.model
+        self._fitting_setup = replace(self.setup, method="ails")
+        self._start()
+
+    def _test(self):
+        if self.result is None or self.tested_index is not None or self.previously_seen:
+            return
+        self.tested_index = self.plot.selected
+        self.keep.setText("Use tested model")
+        self.experiment._offline_seen = True
+        selected = self.result.points[self.tested_index]
+        self.test_label.setText(f"Scoring the reserved test for model {self.tested_index + 1}…")
+        self._work("test", partial(score_selected_model, self.record, self.partitions.test_score, selected))
+
+    def _inspect(self):
+        point = self.result.points[self.plot.selected]
+        model = point.candidate.model
+        record = replace(self.record, start=self.partitions.training.start, split=self.partitions.validation.start,
+                         end=self.partitions.validation.stop, validation_warmup=self.partitions.lag)
+        estimate = IdentificationFit(model, point.dynamic_prediction.reshape(-1, 1), point.objectives[0],
+                                     "merr" if hasattr(model, "weights") else "frols")
+        self.experiment._configured_model(self.settings)._show_identification(record, estimate)
+
+    def _save(self):
+        from ..get_model import _save_fitted_model
+
+        filename, _ = W.QFileDialog.getSaveFileName(self, "Save selected model", "", "SysIdentPy model (*.syspy)")
+        if filename:
+            try:
+                _save_fitted_model(self.result.points[self.plot.selected].candidate.model, Path(filename).with_suffix(".syspy"))
+            except (OSError, ValueError) as exc:
+                self.status.setText(str(exc))
+
+    def _report(self):
+        filename, _ = W.QFileDialog.getSaveFileName(self, "Export Pareto family", "", "JSON (*.json)")
+        if not filename:
+            return
+        rows = [dict(method=entry.candidate.method, weights=entry.equivalent_weights,
+                     costs=entry.objectives, training_costs=entry.candidate.training_costs,
+                     terms=entry.candidate.model.final_model.tolist(),
+                     coefficients=entry.candidate.model.theta.ravel().tolist()) for entry in self.result.points]
+        partitions = {name: [self.record.offset + region.start, self.record.offset + region.stop]
+                      for name in ("training", "validation", "test", "test_score", "validation_score")
+                      for region in (getattr(self.partitions, name),)}
+        report = dict(schema="pydaq-pareto-v1", sysidentpy=version("sysidentpy"), exploratory=self.previously_seen,
+                      static_source=self.setup.curve.source, static_description=self.setup.curve.description,
+                      static_points=self.setup.curve.samples.tolist(), validation_static=self.result.static_indices.tolist(),
+                      settings=self.settings, partitions=partitions, front=self.result.front, models=rows,
+                      rejected=self.result.rejected, tested_index=self.tested_index, test_rrse=self.result_test)
+        try:
+            Path(filename).with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            self.status.setText(str(exc))
+
+    def _keep(self):
+        selected = self.tested_index if self.tested_index is not None else self.plot.selected
+        self.selected_model = self.result.points[selected].candidate.model
+        self.accept()
+
+    def reject(self):
+        if self.future is not None:
+            self.cancelled.set()
+            self.close_button.setEnabled(False)
+            self.status.setText("Cancelling…")
+            return
+        super().reject()
+
+
+def configure_pareto(setup=None, parent=None):
+    dialog = ParetoConfigDialog(setup, parent)
+    return dialog.selected_setup if dialog.exec() else None

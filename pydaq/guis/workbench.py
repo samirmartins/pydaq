@@ -254,6 +254,23 @@ def experiment(form, key):
             lambda: form.offline_selection.setVisible(form.identification_mode.currentData() == "fixed")
         )
         grid.addWidget(form.offline_selection, 10, 0, 1, 2)
+        form.pareto_setup = None
+        form.multiobjective = W.QCheckBox("Multiobjective identification")
+        configure = W.QPushButton("Pareto settings…", enabled=False)
+        form.multiobjective.toggled.connect(configure.setEnabled)
+        form.multiobjective.toggled.connect(form.offline_selection.setDisabled)
+
+        def set_up_pareto():
+            from .multiobjective_identification import configure_pareto
+
+            setup = configure_pareto(form.pareto_setup, body.window())
+            if setup is not None:
+                form.pareto_setup = setup
+                form.multiobjective.setToolTip(f"{setup.method.upper()} · {setup.curve.source} static curve")
+                form.pareto_changed()
+
+        configure.clicked.connect(set_up_pareto)
+        grid.addLayout(row(form.multiobjective, configure), 11, 0, 1, 2)
     if key == "step":
         field(3, 0, "Step time (s)", form.step_on_s_in)
         grid.addWidget(step_preview(form), 12, 0, 1, 2)
@@ -671,6 +688,8 @@ def identification_split_problem(f):
     """Explain a setup that would leave too few samples for the configured model."""
     from ..utils.identification import ORDER_SELECTION_METHODS, criterion_sample_issue, fourier_keywords, regressor_count
 
+    if getattr(f, "multiobjective", None) and f.multiobjective.isChecked() and f.pareto_setup is None:
+        return "Configure the static curve in Pareto settings."
     if getattr(f, "identification_mode", None) and f.identification_mode.currentData() == "live":
         options = getattr(f, "identification_options", {})
         if options.get("selection_method", "frols") not in {"frols", "aols"}:
@@ -912,6 +931,7 @@ class Workbench(C.QObject):
             warning.setMaximumSize(16777215, 16777215)
             warning.setStyleSheet("color:#85390F; background:#FFF2E9; padding:6px;")
         if op.key == "model":
+            form.pareto_changed = self.sync
             form.system_settings_button.released.connect(self.sync)
             form.config_signal_button.released.connect(self.sync)
         device = W.QWidget()

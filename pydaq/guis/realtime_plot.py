@@ -948,6 +948,10 @@ def _model_panel(win, parent, metrics_table, panel):
         win.offline_button = QtWidgets.QPushButton("Select model automatically…", column)
         win.offline_button.clicked.connect(lambda: offline(win))
         layout.addWidget(win.offline_button)
+    if pareto := panel.get("pareto"):
+        win.pareto_button = QtWidgets.QPushButton("Open identification Pareto…", column)
+        win.pareto_button.clicked.connect(lambda: pareto(win))
+        layout.addWidget(win.pareto_button)
     return column
 
 
