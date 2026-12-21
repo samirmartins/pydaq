@@ -34,7 +34,9 @@ To check which version is installed, run `python -m pip show pydaq`.
 | NI-DAQ | Compatible NI device and [NI-DAQmx driver](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html). Check NI's supported OS list. |
 | Simulation | No physical board for supported control simulations. A working Python/Qt environment is required for the GUI. |
 
-The package uses `numpy`, `scipy`, `pyqtgraph`, `pyserial`, `nidaqmx`, `PySide6-Essentials`, `sysidentpy`, and `pyncbt`. NI-DAQ hardware also requires the native NI-DAQmx driver.
+The package uses `numpy`, `scipy`, `pyqtgraph`, `pyserial`, `nidaqmx`, `PySide6-Essentials`, `sysidentpy==0.9.2`, and `pyncbt`. NI-DAQ hardware also requires the native NI-DAQmx driver.
+
+> **SysIdentPy version pin:** PYDAQ 0.0.9 pins `sysidentpy==0.9.2` to keep the validated identification methods, basis functions, and `.syspy` serialization consistent. If another project requires a different SysIdentPy version, install PYDAQ in a separate virtual environment.
 
 > **Linux (minimal / headless / WSL):** Standard desktop distributions usually include Qt system libraries already. On minimal Linux installations or WSL, if PySide6 fails to load the platform plugin, install:
 > ```console
