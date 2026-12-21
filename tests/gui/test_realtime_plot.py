@@ -534,6 +534,27 @@ def test_results_without_an_arx_model_have_no_transfer_tabs(qtbot, monkeypatch):
     assert any("Nonlinear model" in label.text() for label in win.findChildren(QtWidgets.QLabel))
 
 
+def test_model_results_prioritize_held_out_validation(qtbot, monkeypatch, tmp_path):
+    from pydaq.guis import realtime_plot as plots
+
+    monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
+    values = np.arange(8)
+    panel = dict(html_blocks=["Model equation"], equation_texts=["Model", "$y_k = x_{k-1}$"],
+                 err_rows=[["Regressors", "Parameters", "ERR"], ["x(k-1)", "1", "1"]],
+                 validation=dict(model="FROLS · AIC · Polynomial", training=24, validation=8, rrse=.025))
+    window = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0.025"],
+                                            model_panel=panel)
+    qtbot.addWidget(window)
+    assert all(text in window.validation_summary.text() for text in ("FROLS · AIC", "24", "8", "0.025"))
+    assert [item.name() for item in window.validation_plot.listDataItems()] == ["Measured", "Predicted"]
+    assert window.validation_summary.parent().layout().indexOf(window.validation_summary) < 2
+    target = tmp_path / "summary.md"
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
+    next(button for button in window.findChildren(QtWidgets.QPushButton)
+         if button.text() == "Export report…").click()
+    assert "FROLS · AIC · Polynomial" in target.read_text()
+
+
 def test_automatic_colors_skip_the_ones_already_in_the_panel(qtbot):
     """Original A1 took the same color as Original A0, given explicitly (Get Data with a filter)."""
     widget = RealtimePlotWidget()

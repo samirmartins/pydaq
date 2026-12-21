@@ -981,12 +981,19 @@ class GetModel(Base):
 
         transfers = self._model_transfers()
         self._last_equation_texts = equation_texts + [s["latex"] for s in transfers.values() if "latex" in s]
+        method = SELECTION_METHODS[fit.method]
+        if fit.method == "frols":
+            criterion = getattr(model, "info_criteria", self.information_criterion)
+            method += f" · {INFORMATION_CRITERIA[criterion]}"
+        basis = "Fourier" if isinstance(model.basis_function, Fourier) else "Polynomial"
+        validation = dict(model=f"{method} · {basis}", training=record.split - record.start,
+                          validation=len(y_valid), rrse=fit.rrse)
         self.results_window = plot_combined_results_with_metrics(
             y=y_valid,
             yhat=yhat,
             residuals=ee,
             cross_corr=x1e,
-            title_main=f"Free run simulation",
+            title_main="Validation — measured vs predicted (free run)",
             title_residuals="Residues",
             title_cross_corr="Residues",
             xlabel_main="Samples",
@@ -1002,6 +1009,7 @@ class GetModel(Base):
             metrics_vallist=metrics_vallist,
             model_panel=dict(html_blocks=html_blocks,
                              equation_texts=equation_texts, err_rows=results_data, transfers=transfers,
+                             validation=validation,
                              warning=self._results_warning(record.warning, yhat),
                              save_model=partial(_save_fitted_model, model)),
         )

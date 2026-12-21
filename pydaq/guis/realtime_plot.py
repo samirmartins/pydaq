@@ -769,13 +769,13 @@ def show_model_results_window(
         np.arange(y_arr.size),
         y_arr,
         pen=pg.mkPen(color=data_color, width=linewidth),
-        name="Data",
+        name="Measured",
     )
     p_main.plot(
         np.arange(yhat_arr.size),
         yhat_arr,
         pen=pg.mkPen(color=model_color, width=linewidth, style=QtCore.Qt.PenStyle.DashLine),
-        name="Model",
+        name="Predicted",
     )
 
     # Row 1, col 0: Residual autocorrelation
@@ -836,6 +836,7 @@ def show_model_results_window(
 
     win.setCentralWidget(central)
     win.plot_layout = glw
+    win.validation_plot = p_main
     win.metrics_table = table
     win.show_blocking()
     return win
@@ -868,16 +869,34 @@ def _result_equation_page(blocks, note=None):
     return view
 
 
+def _validation_text(validation):
+    rrse = validation["rrse"]
+    score = f"{rrse:.4g}" if np.isfinite(rrse) else "Unavailable"
+    return (f"{validation['model']}\nValidation RRSE {score}\n"
+            f"{validation['training']} training samples · {validation['validation']} validation samples")
+
+
 def _model_panel(win, parent, metrics_table, panel):
     """Side column of the results window: warning, equation, ERR table, metrics and report actions."""
     column = QtWidgets.QWidget(parent)
     layout = QtWidgets.QVBoxLayout(column)
     layout.setContentsMargins(0, 0, 0, 0)
+    validation = panel.get("validation")
+    if validation:
+        win.validation_summary = QtWidgets.QLabel(_validation_text(validation), column)
+        win.validation_summary.setWordWrap(True)
+        win.validation_summary.setAccessibleName("Validation summary")
+        win.validation_summary.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        win.validation_summary.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        win.validation_summary.setStyleSheet("background:#D0DFE9; color:#16325F; padding:10px; font-weight:bold;")
+        layout.addWidget(win.validation_summary)
     win.warning = QtWidgets.QLabel(panel.get("warning") or "", column)
     win.warning.setWordWrap(True)
     win.warning.setStyleSheet("color:#85390F; background:#FFF2E9; padding:6px;")
     win.warning.setHidden(not panel.get("warning"))
     layout.addWidget(win.warning)
+    if validation:
+        layout.addWidget(metrics_table, 1)
     transfers = panel.get("transfers", {})
     if transfers:
         tabs = QtWidgets.QTabWidget(column)
@@ -904,7 +923,8 @@ def _model_panel(win, parent, metrics_table, panel):
     win.err_table.horizontalHeader().setStretchLastSection(True)
     win.err_table.resizeColumnsToContents()
     layout.addWidget(win.err_table, 2)
-    layout.addWidget(metrics_table, 1)
+    if not validation:
+        layout.addWidget(metrics_table, 1)
     win.equation_texts = list(panel["equation_texts"])
     win.equation_texts.extend(section["latex"] for section in transfers.values() if "latex" in section)
     latex = "\n".join(text.strip("$") for text in win.equation_texts[1:])
@@ -950,6 +970,8 @@ def _export_model_report(win, metrics_table, panel):
     metrics = [["Metric", "Value"]] + [[metrics_table.item(r, 0).text(), metrics_table.item(r, 1).text()]
                                        for r in range(metrics_table.rowCount())]
     parts = ["# PYDAQ identification report", ""]
+    if panel.get("validation"):
+        parts += ["## Validation summary", "", *_validation_text(panel["validation"]).splitlines(), ""]
     if panel.get("warning"):
         parts += [f"> {panel['warning']}", ""]
     parts += ["## Model", "", *(f"{text}\n" for text in panel["equation_texts"][1:])]
