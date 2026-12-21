@@ -1,0 +1,179 @@
+"""Settings and waveform preview shared by the two experiment editors."""
+
+import math
+
+import numpy as np
+from PySide6 import QtWidgets as W
+
+from ..utils.excitation import prepare_excitation
+from .presentation import editor_layout, style_dialog
+from .realtime_plot import RealtimePlotWidget
+
+
+EXCITATION_LABELS = {
+    "prbs": "PRBS",
+    "aprbs": "APRBS",
+    "multisine": "Multisine",
+    "chirp": "Chirp",
+    "band_limited_noise": "Band-limited noise",
+    "ternary": "Ternary PRS",
+    "double_pulse": "Double pulse",
+}
+FIELD_LABELS = {
+    "low": "Low level (V)", "middle": "Middle level (V)", "high": "High level (V)",
+    "base": "Baseline (V)", "bias": "Operating level (V)", "seed": "Seed",
+    "min_hold": "Minimum hold (s)", "max_hold": "Maximum hold (s)", "hold": "Hold (s)",
+    "period": "Period (s)", "frequencies": "Tone frequencies (Hz)", "amplitudes": "Tone amplitudes (V)",
+    "phases": "Phases (degrees, blank for seeded phases)", "start": "Start frequency (Hz)",
+    "end": "End frequency (Hz)", "sweep": "Sweep", "duration": "Sweep duration (s)",
+    "amplitude": "Amplitude (V)", "low_frequency": "Lower cutoff (Hz)",
+    "high_frequency": "Upper cutoff (Hz)", "rms": "AC RMS (V)",
+    "first_level": "First pulse (V)", "second_level": "Second pulse (V)", "lead": "Lead time (s)",
+    "first": "First pulse duration (s)", "gap": "Gap (s)", "second": "Second pulse duration (s)",
+    "tail": "Recovery time (s)",
+}
+
+
+def install_excitation_menu(owner, combo):
+    owner.excitation_combo = combo
+    owner.excitation_settings = {}
+    combo.setAccessibleName("Excitation")
+    for kind, label in EXCITATION_LABELS.items():
+        combo.addItem(label, kind)
+
+
+def _defaults(kind, sample_period, duration, bounds):
+    low, high = bounds
+    base = (low + high) / 2
+    amplitude = (high - low) / 5
+    ticks = max(1, math.floor(duration / sample_period)) if sample_period > 0 else 1
+    block = max(8, ticks // 3) * max(sample_period, 1e-6)
+    hold = max(1, ticks // 20) * max(sample_period, 1e-6)
+    return {
+        "aprbs": dict(low=base - amplitude, high=base + amplitude, base=base,
+                      min_hold=hold, max_hold=2 * hold, seed=101),
+        "multisine": dict(period=block, frequencies=[1 / block, 2 / block],
+                          amplitudes=[amplitude / 2, amplitude / 2], phases=None, bias=base, seed=101),
+        "chirp": dict(start=1 / block, end=2 / block, sweep="linear",
+                      duration=block, amplitude=amplitude, bias=base),
+        "band_limited_noise": dict(low_frequency=1 / block, high_frequency=2 / block,
+                                   rms=amplitude / 4, bias=base, seed=101),
+        "ternary": dict(low=base - amplitude, middle=base, high=base + amplitude, hold=hold, seed=101),
+        "double_pulse": dict(base=base, first_level=base + amplitude, second_level=base - amplitude,
+                             lead=hold, first=hold, gap=hold, second=hold, tail=hold),
+    }[kind]
+
+
+class ExcitationEditor(W.QDialog):
+    def __init__(self, kind, sample_period, duration, bounds, *, previous=None, prefix=0,
+                 suffix=0, pwm=None, parent=None):
+        super().__init__(parent)
+        self.kind = kind
+        self.sample_period = sample_period
+        self.duration = duration
+        self.bounds = bounds
+        self.prefix = prefix
+        self.suffix = suffix
+        self.pwm = pwm
+        self.parameters = None
+        self.waveform = None
+        self.fields = {}
+        self.setWindowTitle(EXCITATION_LABELS[kind])
+        form = W.QFormLayout(self)
+        for key, value in (previous or _defaults(kind, sample_period, duration, bounds)).items():
+            editor = self._field(key, value)
+            editor.setAccessibleName(FIELD_LABELS[key])
+            form.addRow(FIELD_LABELS[key], editor)
+            self.fields[key] = editor
+
+        self.apply = W.QPushButton("Apply")
+        self.apply.clicked.connect(self.accept)
+        style_dialog(self)
+        editor_layout(self, f"Excitation / {EXCITATION_LABELS[kind]}", [self.apply], "", 870, 560)
+        side = W.QWidget()
+        plot_layout = W.QVBoxLayout(side)
+        self.layout().removeWidget(self.context)
+        self.context.setFixedWidth(340)
+        plot_layout.addWidget(self.context, 1)
+        self.preview = RealtimePlotWidget(parent=side)
+        self.preview.setMinimumHeight(210)
+        self.preview.add_panel("excitation", ylabel="Output (V)", xlabel="Time (s)")
+        self.preview.add_curve("excitation", "waveform", label=EXCITATION_LABELS[kind])
+        plot_layout.addWidget(self.preview)
+        self.layout().addWidget(side, 1, 1)
+
+        for editor in self.fields.values():
+            if isinstance(editor, W.QLineEdit):
+                editor.editingFinished.connect(self.refresh)
+            elif isinstance(editor, W.QComboBox):
+                editor.currentIndexChanged.connect(self.refresh)
+            else:
+                editor.valueChanged.connect(self.refresh)
+        self.refresh()
+
+    @staticmethod
+    def _field(key, value):
+        if key == "seed":
+            field = W.QSpinBox(keyboardTracking=False)
+            field.setRange(0, 2**31 - 1)
+            field.setValue(value)
+        elif key in ("frequencies", "amplitudes", "phases"):
+            field = W.QLineEdit(", ".join(f"{item:.12g}" for item in value) if value else "")
+        elif key == "sweep":
+            field = W.QComboBox()
+            field.addItems(["linear", "logarithmic"])
+            field.setCurrentText(value)
+        else:
+            field = W.QDoubleSpinBox(decimals=9, keyboardTracking=False)
+            field.setRange(-1e9, 1e9)
+            field.setValue(value)
+        return field
+
+    def refresh(self):
+        self.parameters = self.waveform = None
+        curve = self.preview.curve("waveform")
+        try:
+            params = {}
+            for key, field in self.fields.items():
+                if isinstance(field, W.QLineEdit):
+                    text = field.text().strip()
+                    params[key] = [float(item) for item in text.split(",")] if text else None
+                elif isinstance(field, W.QComboBox):
+                    params[key] = field.currentText()
+                else:
+                    params[key] = field.value()
+            wave = prepare_excitation(self.kind, self.sample_period, self.duration, params, self.bounds,
+                                      prefix=self.prefix, suffix=self.suffix, pwm=self.pwm)
+        except (ValueError, TypeError, OverflowError) as error:
+            curve.clear()
+            self.context.setText(str(error))
+        else:
+            self.parameters, self.waveform = params, wave
+            values = wave.applied if wave.applied is not None else wave.values
+            positions = np.linspace(0, len(values) - 1, min(len(values), 2200), dtype=int)
+            curve.setData(positions * self.sample_period, values[positions])
+            ac = values - values.mean()
+            rms = np.sqrt(np.mean(ac**2))
+            crest = np.max(np.abs(ac)) / rms if rms else 0
+            text = (f"{len(values)} samples · {len(values) * self.sample_period:g} s\n"
+                    f"Output: {min(values):.6g} to {max(values):.6g} V\n"
+                    f"AC RMS: {rms:.6g} V · Crest factor: {crest:.4g}")
+            if wave.block_samples:
+                text += f"\nBlock: {wave.block_samples * self.sample_period:g} s"
+            for name, value in wave.effective.items():
+                text += f"\n{FIELD_LABELS[name]}: {value:.9g}"
+            self.context.setText(text)
+        self.apply.setEnabled(self.waveform is not None)
+
+    def accept(self):
+        self.refresh()
+        if self.waveform is not None:
+            super().accept()
+
+
+def open_excitation_editor(owner, period, duration, bounds, **options):
+    kind = owner.excitation_combo.currentData()
+    dialog = ExcitationEditor(kind, period, duration, bounds,
+                              previous=owner.excitation_settings.get(kind), **options)
+    if dialog.exec() and dialog.parameters is not None:
+        owner.excitation_settings[kind] = dialog.parameters

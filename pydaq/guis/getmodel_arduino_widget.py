@@ -28,7 +28,9 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.label_warning.hide()
         self.plot_radio_group.buttonToggled.connect(self._update_warning_label)
 
-        self.inp_signal_combo.addItem("PRBS")
+        from .excitation_editor import install_excitation_menu
+
+        install_excitation_menu(self, self.inp_signal_combo)
 
         # Logic parameters
         self.signal_bits = 6

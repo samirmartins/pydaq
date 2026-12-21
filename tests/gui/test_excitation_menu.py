@@ -1,0 +1,66 @@
+import pytest
+
+from pydaq.guis.excitation_editor import ExcitationEditor, EXCITATION_LABELS
+from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_both_experiments_offer_the_same_excitation_menu(qtbot, board):
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    desk = window.workbench
+    desk.family.setCurrentIndex(board)
+    for index in (3, 6):
+        desk.buttons.button(index).click()
+        menu = desk.form.excitation_combo
+        assert menu.currentData() == "prbs"
+        assert [menu.itemText(i) for i in range(menu.count())] == list(EXCITATION_LABELS.values())
+
+
+@pytest.mark.parametrize("kind, fields", [
+    ("aprbs", {"low", "high", "base", "min_hold", "max_hold", "seed"}),
+    ("multisine", {"period", "frequencies", "amplitudes", "phases", "bias", "seed"}),
+    ("chirp", {"start", "end", "sweep", "duration", "amplitude", "bias"}),
+    ("band_limited_noise", {"low_frequency", "high_frequency", "rms", "bias", "seed"}),
+    ("ternary", {"low", "middle", "high", "hold", "seed"}),
+    ("double_pulse", {"base", "first_level", "second_level", "lead", "first", "gap", "second", "tail"}),
+])
+def test_settings_show_only_fields_of_the_selected_signal(qtbot, kind, fields):
+    editor = ExcitationEditor(kind, .04, 10, (0, 5))
+    qtbot.addWidget(editor)
+    assert set(editor.fields) == fields
+    assert editor.apply.isEnabled() and len(editor.waveform.values) <= 250
+
+
+def test_identification_keeps_separate_settings_and_discards_cancel(qtbot, monkeypatch):
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    desk = window.workbench
+    desk.buttons.button(3).click()
+    form = desk.form
+    form.Ts_in.setValue(.04)
+    form.sesh_dur_in.setValue(10)
+
+    def apply(editor):
+        editor.fields["seed"].setValue(17)
+        editor.apply.click()
+        return editor.result()
+
+    menu = form.excitation_combo
+    menu.setCurrentIndex(menu.findData("aprbs"))
+    monkeypatch.setattr(ExcitationEditor, "exec", apply)
+    form.open_sig_config()
+    assert form.excitation_settings["aprbs"]["seed"] == 17
+
+    def cancel(editor):
+        assert editor.fields["seed"].value() == 17
+        editor.fields["seed"].setValue(88)
+        editor.reject()
+        return editor.result()
+
+    menu.setCurrentIndex(menu.findData("chirp"))
+    assert "chirp" not in form.excitation_settings
+    menu.setCurrentIndex(menu.findData("aprbs"))
+    monkeypatch.setattr(ExcitationEditor, "exec", cancel)
+    form.open_sig_config()
+    assert form.excitation_settings["aprbs"]["seed"] == 17

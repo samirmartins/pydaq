@@ -380,6 +380,14 @@ def ddc_form(form, ni):
     form.label_setpoint.setBuddy(form.doubleSpinBox_setpoint)
     form.label_periody.setBuddy(form.doubleSpinBox_period)
     ddc_fields(layout, session)
+    from .excitation_editor import install_excitation_menu
+
+    excitation_menu = W.QComboBox()
+    install_excitation_menu(form, excitation_menu)
+    excitation_label = W.QLabel("Excitation")
+    excitation_label.setBuddy(excitation_menu)
+    excitation_label.setMinimumWidth(label_width)
+    ddc_fields(layout, [(excitation_label, excitation_menu)])
 
     form.ddc_issue = W.QLabel(objectName="ddcCoefficientIssue", wordWrap=True)
     form.ddc_issue.setTextInteractionFlags(C.Qt.LinksAccessibleByMouse | C.Qt.LinksAccessibleByKeyboard)
@@ -602,6 +610,10 @@ def identification_split_problem(f):
     """Mirror GetModel's training/validation split, so a session too short to identify is not started."""
     from ..utils.timing import sample_count
 
+    if f.excitation_combo.currentData() != "prbs":
+        if f.excitation_combo.currentData() not in f.excitation_settings:
+            return "Configure the selected excitation."
+        return None
     if getattr(f, "prbs_selection", None):
         from .gui_helpers import _identification_prbs_context
 
@@ -1307,12 +1319,13 @@ class Workbench(C.QObject):
                 lines.append("Step   0 → 5 V")
         elif self.op.key == "model":
             lines.append("Excitation   " + f.inp_signal_combo.currentText())
-            lines.append(f"Bits   {f.signal_bits}   /   Seed   {f.signal_seed}")
+            if f.excitation_combo.currentData() == "prbs":
+                lines.append(f"Bits   {f.signal_bits}   /   Seed   {f.signal_seed}")
             if hasattr(f, "prbs_low"):
                 lines.append(f"Levels   {f.prbs_low:g} → {f.prbs_high:g} V")
             lines.append("Estimator   " + f.estimator)
             design = getattr(f, "prbs_selection", None)
-            if design:
+            if design and f.excitation_combo.currentData() == "prbs":
                 lines.append(f"Auto PRBS   {design.plan.bit_duration:g} s/bit")
                 lines.append(f"Validation   1 complete period ({design.plan.period_samples} samples)")
             else:

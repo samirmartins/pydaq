@@ -18,7 +18,7 @@ from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
 import sysidentpy.metrics as metrics
 
-from pydaq.utils.excitation import generate_excitation
+from pydaq.utils.excitation import generate_excitation, prepare_excitation
 from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
@@ -200,6 +200,9 @@ class GetModel(Base):
         self.ext_lsq = ext_lsq
         self.prbs_bits = prbs_bits
         self.prbs_design = None
+        self.excitation_kind = "prbs"
+        self.excitation_parameters = {}
+        self.excitation_waveform = None
         self.prbs_seed = prbs_seed
         self.perc_value = perc_value
         
@@ -549,7 +552,18 @@ class GetModel(Base):
         if self._session is not None:
             self._session.request_stop()
 
-    def _excitation(self, period):
+    def _excitation(self, period, *, arduino=False):
+        if self.excitation_kind != "prbs":
+            waveform = prepare_excitation(
+                self.excitation_kind, period, self.session_duration, self.excitation_parameters,
+                (0, 5) if arduino else (self.ao_min, self.ao_max),
+                prefix=identification_reserve(self.start_save_time, period),
+                suffix=2 if arduino else 0, pwm="floor" if arduino else None,
+            )
+            self.excitation_waveform = waveform
+            self.cycles = len(waveform.values)
+            return waveform.values
+        self.excitation_waveform = None
         return generate_excitation(
             "prbs", self.cycles, period, bits=self.prbs_bits, seed=self.prbs_seed,
             samples_per_bit=self.var_tb, low=self.ao_min, high=self.ao_max,
@@ -617,7 +631,7 @@ class GetModel(Base):
             if not 0 <= low < high <= 5 or int(low / 5 * 255) == int(high / 5 * 255):
                 raise ValueError("Choose two distinct Arduino PWM levels within 0–5 V.")
 
-        signal_finale = self._excitation(period_us / 1e6)
+        signal_finale = self._excitation(period_us / 1e6, arduino=True)
         
         # Convert Volts (ao_max/ao_min) to PWM Duty Cycle (0-255) for the unified firmware
         sent_data_bytes = [str(int(np.clip((v / 5.0) * 255, 0, 255))) for v in signal_finale]

@@ -1,6 +1,6 @@
 """Waveforms shared by experiment previews and acquisition workers."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 
 import numpy as np
@@ -12,6 +12,8 @@ from .signals import Signal
 class ExcitationWaveform:
     values: np.ndarray
     block_samples: int | None
+    applied: np.ndarray | None = None
+    effective: dict = field(default_factory=dict)
 
 
 def generate_excitation(kind, samples, sample_period, **parameters):
@@ -159,3 +161,38 @@ GENERATORS = {
     "ternary": _ternary,
     "double_pulse": _double_pulse,
 }
+
+
+def prepare_excitation(kind, period, duration, parameters, bounds, *, prefix=0, suffix=0, pwm=None):
+    """Plan the actual acquisition samples without silently clipping the requested signal."""
+    if not math.isfinite(period) or period <= 0 or not math.isfinite(duration) or duration <= 0:
+        raise ValueError("Set a finite positive sample period and collection duration.")
+    budget = math.floor(math.nextafter(duration / period, math.inf))
+    if prefix < 0 or suffix < 0:
+        raise ValueError("Use nonnegative sample reserves.")
+    wave = generate_excitation(kind, budget - prefix - suffix, period, **parameters)
+    values = np.pad(wave.values, (prefix, suffix), mode="edge")
+    low, high = bounds
+    if not np.all(np.isfinite(values) & (values >= low) & (values <= high)):
+        raise ValueError(f"Excitation exceeds the output limits of {low:g} to {high:g} V.")
+    applied = values
+    if pwm:
+        counts = values * 51
+        quantized = np.round(counts) if pwm == "round" else np.floor(counts)
+        applied = quantized / 51
+        if np.min(applied) < low - 1e-9 or np.max(applied) > high + 1e-9:
+            raise ValueError("An effective PWM level exceeds the configured limits.")
+        if kind == "ternary" and len(np.unique(applied)) != 3:
+            raise ValueError("The three levels must remain distinct after Arduino PWM quantization.")
+    if np.ptp(applied) <= 0:
+        raise ValueError("The effective excitation must have more than one output level.")
+    duration_fields = {
+        "multisine": ("period",), "chirp": ("duration",), "ternary": ("hold",),
+        "double_pulse": ("lead", "first", "gap", "second", "tail"),
+    }
+    effective = {name: _grid_duration(parameters[name], period) * period
+                 for name in duration_fields.get(kind, ())}
+    if kind == "aprbs":
+        effective["min_hold"] = math.ceil(math.nextafter(parameters["min_hold"] / period, -math.inf)) * period
+        effective["max_hold"] = math.floor(math.nextafter(parameters["max_hold"] / period, math.inf)) * period
+    return ExcitationWaveform(values, wave.block_samples, applied, effective)

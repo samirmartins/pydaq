@@ -592,6 +592,13 @@ def _identification_prbs_context(widget):
 
 
 def apply_identification_prbs(widget, experiment):
+    kind = widget.excitation_combo.currentData()
+    if kind != "prbs":
+        if kind not in widget.excitation_settings:
+            raise ValueError("Configure the selected excitation before starting.")
+        experiment.excitation_kind = kind
+        experiment.excitation_parameters = widget.excitation_settings[kind].copy()
+        return
     selection = getattr(widget, "prbs_selection", None)
     if selection:
         if widget.prbs_context != _identification_prbs_context(widget):
@@ -607,7 +614,16 @@ def open_prbs_config_dialog(widget, dialog_cls):
     from ..utils.prbs_design import identification_reserve
     from .prbs_designer import _PRBSDesignDialog, open_workbench_step
 
-    if widget.inp_signal_combo.currentText() != "PRBS":
+    if widget.excitation_combo.currentData() != "prbs":
+        from .excitation_editor import open_excitation_editor
+
+        arduino = not hasattr(widget, "terminal_config_combo")
+        period = widget.Ts_in.value()
+        prefix = identification_reserve(widget.save_time_in.value(), period) if period > 0 else 0
+        bounds = (0, 5) if arduino else (widget.prbs_low, widget.prbs_high)
+        open_excitation_editor(widget, period, widget.sesh_dur_in.value(), bounds,
+                               prefix=prefix, suffix=2 if arduino else 0,
+                               pwm="floor" if arduino else None)
         return
     config = dialog_cls()
     config.ui.prbs_bits_in.setValue(widget.signal_bits)

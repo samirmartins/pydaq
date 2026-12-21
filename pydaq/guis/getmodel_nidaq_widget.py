@@ -51,7 +51,9 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         offer_ni_inputs(self)
         self.terminal_config_combo.currentTextChanged.connect(
             lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
-        self.inp_signal_combo.addItem("PRBS")
+        from .excitation_editor import install_excitation_menu
+
+        install_excitation_menu(self, self.inp_signal_combo)
 
         # Logic parameters
         self.signal_bits = 6
