@@ -264,14 +264,17 @@ def test_code_line_fragment(browser, server):
 
 
 def test_theme_switch_persists(browser, server):
-    page = browser.new_page()
+    page = browser.new_page(color_scheme='dark')
     page.goto(server, wait_until='networkidle')
-    initial = page.locator('body').get_attribute('data-md-color-scheme')
-    page.locator('label[for^="__palette"]:visible').first.click()
-    page.wait_for_function('(initial) => document.body.getAttribute("data-md-color-scheme") !== initial', arg=initial)
-    selected = page.locator('body').get_attribute('data-md-color-scheme')
+    body = page.locator('body')
+    expect(body).to_have_attribute('data-md-color-scheme', 'default')
+    select_scheme(page, 'slate')
+    page.evaluate("() => __md_set('__palette', {...__md_get('__palette'), index: 0})")
+    page.goto(server + '/getting_started/installation/', wait_until='networkidle')
+    expect(body).to_have_attribute('data-md-color-scheme', 'slate')
+    select_scheme(page, 'default')
     page.reload(wait_until='networkidle')
-    assert page.locator('body').get_attribute('data-md-color-scheme') == selected
+    expect(body).to_have_attribute('data-md-color-scheme', 'default')
     page.close()
 
 
@@ -296,9 +299,8 @@ def test_brand_theme_switch(browser, server, width):
     mobile = width == 390
     page.goto(server if mobile else server + '/getting_started/installation/', wait_until='networkidle')
     for scheme, filename in [('slate', 'logo-dark.png'), ('default', 'logo.png')]:
-        if scheme == 'default':
-            select_scheme(page, scheme)
-            page.reload(wait_until='networkidle')
+        select_scheme(page, scheme)
+        page.reload(wait_until='networkidle')
         expect(page.locator('body')).to_have_attribute('data-md-color-scheme', scheme)
         if mobile:
             page.locator('header label[for="__drawer"]').click()

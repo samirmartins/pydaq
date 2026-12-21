@@ -20,3 +20,7 @@
     <meta name="twitter:image" content="https://pydaq.org/img/pydaq_social.png">
     <meta name="twitter:image:alt" content="PYDAQ desktop workbench showing the Data Acquisition screen">
 {% endblock %}
+{% block scripts %}
+  {% include "partials/palette-preference.html" %}
+  {{ super() }}
+{% endblock %}
