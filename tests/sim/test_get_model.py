@@ -67,6 +67,53 @@ def _assert_excitation_plot(obj, load):
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
+@pytest.mark.parametrize("degree", [1, 2])
+def test_default_frols_matches_the_reference_fit_on_recorded_data(
+        model, board, degree, arduino, nidaq, load, monkeypatch):
+    from sysidentpy.basis_function import Polynomial
+    from sysidentpy.metrics import root_relative_squared_error
+    from sysidentpy.model_structure_selection import FROLS
+    from sysidentpy.parameter_estimation import LeastSquares
+
+    obj = model(board, degree=degree)
+    if degree == 2:
+        class NonlinearPlant(Plant):
+            def latch(self, volts):
+                super().latch({pin: 0.12 * u + 0.03 * u**2 for pin, u in volts.items()})
+
+        device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
+        device.plant = NonlinearPlant(A, 1, inputs=(pin,))
+        obj.excitation_kind = "aprbs"
+        obj.excitation_parameters = dict(low=0.5, high=4.5, base=2.5, min_hold=0.1, max_hold=0.4, seed=19)
+
+    plotted = {}
+    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
+    run(obj, board)
+    assert obj.identification_error is None
+
+    u, y = load("input.dat"), load("output.dat")
+    assert len(u) == len(y) == len(load("time.dat"))
+    if board == "arduino":
+        u, y = u[1:], y[:-1]
+    u, y = u.reshape(-1, 1), y.reshape(-1, 1)
+    split = int(np.floor(len(u) * 0.7))
+    reference = FROLS(order_selection=True, n_info_values=4, ylag=[1, 2], xlag=[1, 2],
+                      info_criteria="aic", estimator=LeastSquares(), basis_function=Polynomial(degree=degree))
+    reference.fit(X=u[:split], y=y[:split])
+    expected = reference.predict(X=u[split:], y=y[split:])
+
+    fitted = obj.acquired_model
+    assert type(fitted) is FROLS and fitted.info_criteria == "aic"
+    assert type(fitted.basis_function) is Polynomial and fitted.basis_function.degree == degree
+    assert type(fitted.estimator) is LeastSquares and not fitted.estimator.unbiased
+    np.testing.assert_array_equal(fitted.final_model, reference.final_model)
+    np.testing.assert_allclose(fitted.theta, reference.theta, atol=1e-8)
+    np.testing.assert_allclose(plotted["y"], y[split:], atol=1e-8)
+    np.testing.assert_allclose(plotted["yhat"], expected, atol=1e-8)
+    assert root_relative_squared_error(y[split:], plotted["yhat"]) < 0.05
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_excitation_is_the_prbs(model, arduino, nidaq, board):
     obj = model(board, save=False, ao_max=4)
     run(obj, board)
