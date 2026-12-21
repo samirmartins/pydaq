@@ -8,7 +8,7 @@ from sysidentpy.utils.save_load import load_model
 
 from pydaq import get_model
 from pydaq.get_model import GetModel, _save_fitted_model
-from pydaq.utils.identification import IdentificationRecord
+from pydaq.utils.identification import IdentificationRecord, regressor_count
 
 
 @pytest.fixture
@@ -55,3 +55,19 @@ def test_named_polynomial_bases_match_sysidentpy(experiment_record, name, symbol
     _save_fitted_model(fit.model, filename)
     model = load_model(file_name=str(filename))
     np.testing.assert_allclose(model.predict(X=x_valid, y=y_valid), fit.prediction)
+
+
+def test_bilinear_terms_have_the_same_columns_as_sysidentpy(experiment_record, tmp_path):
+    record = experiment_record
+    experiment = GetModel(degree=2, out_lag=2, inp_lag=2, num_info_values=5, basis="bilinear", ext_lsq=False)
+    fit = experiment._fit_record(record)
+    reference = FROLS(ylag=[1, 2], xlag=2, n_info_values=5, estimator=LeastSquares(),
+                      basis_function=basis_function.Bilinear(degree=2))
+    x_train, x_valid, y_train, y_valid = record.partitions()
+    reference.fit(X=x_train, y=y_train)
+    assert regressor_count(2, 2, 2, basis="bilinear") == len(reference.regressor_code)
+    np.testing.assert_array_equal(fit.model.final_model, reference.final_model)
+    np.testing.assert_allclose(fit.prediction, reference.predict(X=x_valid, y=y_valid))
+    destination = tmp_path / "bilinear.syspy"
+    _save_fitted_model(fit.model, destination)
+    np.testing.assert_allclose(load_model(file_name=str(destination)).predict(X=x_valid, y=y_valid), fit.prediction)

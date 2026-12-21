@@ -1074,6 +1074,8 @@ class GetModel(Base):
 
     def _basis_config(self):
         options = basis_keywords(self.basis, self.basis_options)
+        if self.basis == "bilinear" and self.degree < 2:
+            raise ValueError("Use degree 2 or greater to include input and output terms with Bilinear.")
         if self.basis == "fourier":
             if not hasattr(Fourier, "_get_feature_codes"):
                 raise ValueError("This SysIdentPy version does not supply Fourier feature codes for model results.")
@@ -1130,7 +1132,7 @@ class GetModel(Base):
 
         shared = dict(
             ylag=[i + 1 for i in range(self.out_lag)],
-            xlag=list(range(1, self.inp_lag + 1)),
+            xlag=self.inp_lag if self.basis == "bilinear" else list(range(1, self.inp_lag + 1)),
             estimator=estimator,
             basis_function=basis_function,
         )

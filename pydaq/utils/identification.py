@@ -55,7 +55,7 @@ UNIVARIATE_SYMBOLS = {
     "HermiteNormalized": "He",
     "Laguerre": "L",
 }
-BASES = {"polynomial": "Polynomial", "fourier": "Fourier", **UNIVARIATE_BASES}
+BASES = {"polynomial": "Polynomial", "fourier": "Fourier", **UNIVARIATE_BASES, "bilinear": "Bilinear"}
 
 
 def aicc_sample_issue(training_samples, max_lag, term_limit):
@@ -96,6 +96,8 @@ def method_compatibility_issue(method, basis, unbiased):
         return f"{SELECTION_METHODS[method]} does not apply extended least squares."
     if basis in UNIVARIATE_BASES and method not in {"frols", "aols"}:
         return f"Use FROLS or AOLS with the {BASES[basis]} basis."
+    if basis == "bilinear" and method != "frols":
+        return "Use FROLS with the Bilinear basis."
     return None
 
 
@@ -164,7 +166,7 @@ def basis_keywords(basis, options):
     if not isinstance(basis, str) or basis not in BASES:
         raise ValueError("Select an available basis function.")
     allowed = {}
-    if basis in UNIVARIATE_BASES:
+    if basis in UNIVARIATE_BASES or basis == "bilinear":
         allowed["include_bias"] = True
     if basis in UNIVARIATE_BASES:
         allowed["ensemble"] = False
@@ -180,6 +182,10 @@ def regressor_count(input_lag, output_lag, degree, fourier=None, *, basis="polyn
         options = basis_keywords(basis, basis_options or {})
         return (input_lag + output_lag) * (degree + options["ensemble"]) + options["include_bias"]
     polynomial = comb(input_lag + output_lag + degree, degree)
+    if basis == "bilinear":
+        options = basis_keywords(basis, basis_options or {})
+        return (polynomial - comb(input_lag + degree - 1, degree) - comb(output_lag + degree - 1, degree)
+                - int(not options["include_bias"]))
     if fourier:
         return (polynomial - 1) * (2 * fourier["n"] + fourier["ensemble"])
     return polynomial

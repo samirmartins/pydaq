@@ -122,6 +122,8 @@ class SysIdentConfig_W(W.QDialog):
         self.apress_lambda.textChanged.connect(self._refresh)
         self.fourier_period.textChanged.connect(self._refresh)
         self.ui.true_ext_lsq.toggled.connect(self._refresh)
+        self.basis_bias.toggled.connect(self._refresh)
+        self.basis_ensemble.toggled.connect(self._refresh)
         self.apply.setEnabled(False)
 
     @staticmethod
@@ -228,7 +230,9 @@ class SysIdentConfig_W(W.QDialog):
             controls.setVisible(method_parameter_visible(method, name, choices))
         self.aols_controls.setVisible(is_aols)
         self.fourier_controls.setVisible(is_fourier)
-        self.basis_controls.setVisible(self.basis.currentData() in UNIVARIATE_BASES)
+        basis = self.basis.currentData()
+        self.basis_controls.setVisible(basis in UNIVARIATE_BASES or basis == "bilinear")
+        self.basis_ensemble.setVisible(basis in UNIVARIATE_BASES)
         estimator = self._estimators.get(self.ui.esti_sysid_in.currentText())
         els_reason = ""
         if method in NO_EXTENDED_LEAST_SQUARES:
@@ -284,9 +288,14 @@ class SysIdentConfig_W(W.QDialog):
         method, basis = self.method.currentData(), self.basis.currentData()
         if issue := method_compatibility_issue(method, basis, unbiased):
             raise ValueError(issue)
-        basis_options = basis_keywords(basis, dict(include_bias=self.basis_bias.isChecked(),
-                                                    ensemble=self.basis_ensemble.isChecked())
-                                       if basis in UNIVARIATE_BASES else {})
+        basis_options = {}
+        if basis in UNIVARIATE_BASES:
+            basis_options["ensemble"] = self.basis_ensemble.isChecked()
+        if basis in UNIVARIATE_BASES or basis == "bilinear":
+            basis_options["include_bias"] = self.basis_bias.isChecked()
+        if basis == "bilinear" and self.ui.degree_sysid_in.value() < 2:
+            raise ValueError("Use degree 2 or greater with Bilinear.")
+        basis_options = basis_keywords(basis, basis_options)
         try:
             apress_lambda = float(self.apress_lambda.text())
         except ValueError:
