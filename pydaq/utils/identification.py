@@ -46,10 +46,12 @@ METHOD_PARAMETER_LABELS = {
 UNIVARIATE_BASES = {
     "legendre": "Legendre",
     "hermite": "Hermite",
+    "hermitenormalized": "HermiteNormalized",
 }
 UNIVARIATE_SYMBOLS = {
     "Legendre": "P",
     "Hermite": "H",
+    "HermiteNormalized": "He",
 }
 BASES = {"polynomial": "Polynomial", "fourier": "Fourier", **UNIVARIATE_BASES}
 
