@@ -10,6 +10,7 @@ v0.0.9
 - Design PRBS automatically from step dynamics in System Identification and Data-Driven Control.
 - Add APRBS, multisine, chirp, band-limited noise, ternary PRS and double pulse to both experiment workflows.
 - Export fitted System Identification models as SysIdentPy `.syspy` files.
+- Show the incremental H(z) and the inverse Tustin H(s) equivalent for ARX identification results.
 
 v0.0.8.1
 --------

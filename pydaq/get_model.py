@@ -894,8 +894,7 @@ class GetModel(Base):
 
         equation_texts, html_blocks = self._model_equation(results_data)
         transfers = self._model_transfers()
-        equation_texts += [section["latex"] for section in transfers.values() if "latex" in section]
-        self._last_equation_texts = equation_texts
+        self._last_equation_texts = equation_texts + [s["latex"] for s in transfers.values() if "latex" in s]
         self.results_window = plot_combined_results_with_metrics(
             y=y_valid,
             yhat=yhat,
@@ -915,7 +914,7 @@ class GetModel(Base):
             linewidth=1.5,
             metrics_namelist=metrics_namelist,
             metrics_vallist=metrics_vallist,
-            model_panel=dict(html_blocks=html_blocks + [s["html"] for s in transfers.values() if "html" in s],
+            model_panel=dict(html_blocks=html_blocks,
                              equation_texts=equation_texts, err_rows=results_data, transfers=transfers,
                              warning=self._results_warning(len(self.out_read or data_x), yhat),
                              save_model=partial(_save_fitted_model, model)),

@@ -458,21 +458,43 @@ def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch,
         if Path(path).stem == "blocked":
             raise OSError("destination unavailable")
 
+    long_fraction = "<table><tr><td>" + "0.12345678s⁸+" * 40 + "</td></tr></table>"
+    transfers = {
+        "H(z)": {"latex": r"$H(z)=\frac{0.3}{z-0.5}$", "html": "<b>H(z)</b>",
+                 "note": "Incremental transfer function"},
+        "H(s)": {"latex": r"$H(s)=\frac{4-0.2s}{s+6.666666667}$", "html": long_fraction,
+                 "note": "Bilinear equivalent (Tustin) · Tₛ = 0.1 s (Arduino board timer)"},
+    }
     panel = dict(html_blocks=["<i>y</i>"], equation_texts=["Mathematical Model", "$y_k = 0.5 y_{k-1}$"],
                  err_rows=[["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0.9"]],
-                 warning="Recording incomplete: 5 of 10 samples.", save_model=save_model)
+                 warning="Recording incomplete: 5 of 10 samples.", save_model=save_model, transfers=transfers)
     win = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0.1"], model_panel=panel)
     qtbot.addWidget(win)
     assert win.err_table.rowCount() == 1 and win.err_table.item(0, 2).text() == "0.9"
     assert "5 of 10" in win.warning.text()
+    tabs = win.findChild(QtWidgets.QTabWidget)
+    assert tabs is not None
+    assert [tabs.tabText(i) for i in range(tabs.count())] == ["ARX equation", "H(z)", "H(s)"]
+    assert tabs.currentIndex() == 0
+    win.resize(960, 590)
+    win.show()
+    tabs.setCurrentIndex(2)
+    QtWidgets.QApplication.processEvents()
+    assert win.width() == 960
+    assert win.err_table.isVisible() and win.metrics_table.isVisible()
+    assert tabs.currentWidget().horizontalScrollBar().maximum() > 0
+    assert any("Tₛ = 0.1 s" in label.text() for label in tabs.currentWidget().findChildren(QtWidgets.QLabel))
     buttons = {b.text(): b for b in win.findChildren(QtWidgets.QPushButton)}
     buttons["Copy LaTeX"].click()
-    assert QtWidgets.QApplication.clipboard().text() == "y_k = 0.5 y_{k-1}"
+    copied = QtWidgets.QApplication.clipboard().text().splitlines()
+    assert copied == ["y_k = 0.5 y_{k-1}", *(section["latex"].strip("$") for section in transfers.values())]
     target = tmp_path / "report.md"
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
     buttons["Export report…"].click()
     report = target.read_text()
     assert all(text in report for text in ("$y_k = 0.5 y_{k-1}$", "| y(k-1) | 0.5 | 0.9 |", "| RRSE | 0.1 |", "5 of 10"))
+    for domain, section in transfers.items():
+        assert f"### {domain}\n\n{section['latex']}\n\n{section['note']}" in report
 
     choices = iter([None, "blocked", "fitted model"])
 
@@ -496,6 +518,20 @@ def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch,
     assert save.isEnabled()
     save.click()
     assert exports == [tmp_path / "blocked.syspy", tmp_path / "fitted model.syspy"]
+
+
+def test_results_without_an_arx_model_have_no_transfer_tabs(qtbot, monkeypatch):
+    from pydaq.guis import realtime_plot as plots
+
+    monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
+    values = np.arange(8)
+    panel = dict(html_blocks=["<i>Nonlinear model</i>"], equation_texts=["Mathematical Model", "$y_k = x_{k-1}^2$"],
+                 err_rows=[["Regressors", "Parameters", "ERR"], ["x(k-1)^2", "1", "1"]],
+                 transfers={})
+    win = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0"], model_panel=panel)
+    qtbot.addWidget(win)
+    assert win.findChild(QtWidgets.QTabWidget) is None
+    assert any("Nonlinear model" in label.text() for label in win.findChildren(QtWidgets.QLabel))
 
 
 def test_automatic_colors_skip_the_ones_already_in_the_panel(qtbot):

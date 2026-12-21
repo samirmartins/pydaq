@@ -131,7 +131,11 @@ The experiment collects input/output data and reports a candidate model and vali
 
 **On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): the validation RRSE was about 0.011, with a static gain of 0.99 and a dominant pole equivalent to τ = 44.6 ms.
 
-One results window holds the free-run validation, the residual analysis, the model equation with H[z] when the model is linear, the regressors with their parameters and ERR, and the validation metrics. A warning on top says when the recording stopped early and the model used only part of the session. **Copy LaTeX** copies the equation, and **Export report…** saves the equation and both tables as a Markdown file.
+The results window shows the free-run validation, residual analysis, model equation, regressors with their parameters and ERR, and validation metrics. A warning appears if the model used an incomplete recording.
+
+For a linear ARX model, use **H(z)** and **H(s)** next to **ARX equation**. The transfer functions describe changes in output due to changes in input. Any constant stays in the model equation. **H(s)** is the equivalent under the inverse bilinear (Tustin) transform, using the board timer period. The tab shows the period and its source. If the period cannot be established, only **H(z)** is available.
+
+**Copy LaTeX** includes the available transfer functions. **Export report…** also records the sampling period used for the conversion and saves both tables as Markdown.
 
 Select **Save model…** to export the fitted model as a SysIdentPy `.syspy` file. To reuse it in Python:
 

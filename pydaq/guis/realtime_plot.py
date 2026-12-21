@@ -731,8 +731,8 @@ def show_model_results_window(
 ) -> _TrackedMainWindow:
     """Display system identification validation plots, residuals, and metrics table.
 
-    ``model_panel`` adds the model equation, its ERR table, a warning about the recording,
-    and buttons to copy the LaTeX equation, export a Markdown report or save the fitted model.
+    ``model_panel`` adds the model equation, any ARX transfer functions, the ERR table,
+    and actions to copy LaTeX, export a Markdown report or save the fitted model.
     """
     win = _TrackedMainWindow("PYDAQ - System Identification Results",
                              size=(1360, 720) if model_panel else (1120, 680))
@@ -841,6 +841,33 @@ def show_model_results_window(
     return win
 
 
+def _result_equation_label(html, parent, *, wrap=True):
+    label = QtWidgets.QLabel(html, parent)
+    label.setWordWrap(wrap)
+    label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+    label.setStyleSheet("font-size: 15px; font-family: Georgia, 'Times New Roman', serif; padding: 2px;")
+    return label
+
+
+def _result_equation_page(blocks, note=None):
+    page = QtWidgets.QWidget()
+    layout = QtWidgets.QVBoxLayout(page)
+    layout.setContentsMargins(6, 3, 6, 3)
+    if note:
+        caption = QtWidgets.QLabel(note, page)
+        caption.setWordWrap(True)
+        caption.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(caption)
+    for block in blocks:
+        layout.addWidget(_result_equation_label(block, page, wrap=note is None))
+    layout.addStretch()
+    view = QtWidgets.QScrollArea()
+    view.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+    view.setWidgetResizable(True)
+    view.setWidget(page)
+    return view
+
+
 def _model_panel(win, parent, metrics_table, panel):
     """Side column of the results window: warning, equation, ERR table, metrics and report actions."""
     column = QtWidgets.QWidget(parent)
@@ -851,12 +878,20 @@ def _model_panel(win, parent, metrics_table, panel):
     win.warning.setStyleSheet("color:#85390F; background:#FFF2E9; padding:6px;")
     win.warning.setHidden(not panel.get("warning"))
     layout.addWidget(win.warning)
-    for block in panel["html_blocks"]:
-        label = QtWidgets.QLabel(block, column)
-        label.setWordWrap(True)
-        label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-        label.setStyleSheet("font-size: 15px; font-family: Georgia, 'Times New Roman', serif; padding: 2px;")
-        layout.addWidget(label)
+    transfers = panel.get("transfers", {})
+    if transfers:
+        tabs = QtWidgets.QTabWidget(column)
+        tabs.setDocumentMode(True)
+        tabs.setMinimumHeight(128)
+        tabs.setMaximumHeight(156)
+        tabs.addTab(_result_equation_page(panel["html_blocks"]), "ARX equation")
+        for domain, section in transfers.items():
+            blocks = [section["html"]] if "html" in section else []
+            tabs.addTab(_result_equation_page(blocks, section["note"]), domain)
+        layout.addWidget(tabs, 1)
+    else:
+        for block in panel["html_blocks"]:
+            layout.addWidget(_result_equation_label(block, column))
     header, *rows = panel["err_rows"]
     win.err_table = QtWidgets.QTableWidget(len(rows), len(header), column)
     win.err_table.setHorizontalHeaderLabels(header)
@@ -871,6 +906,7 @@ def _model_panel(win, parent, metrics_table, panel):
     layout.addWidget(win.err_table, 2)
     layout.addWidget(metrics_table, 1)
     win.equation_texts = list(panel["equation_texts"])
+    win.equation_texts.extend(section["latex"] for section in transfers.values() if "latex" in section)
     latex = "\n".join(text.strip("$") for text in win.equation_texts[1:])
     copy = QtWidgets.QPushButton("Copy LaTeX", column)
     copy.clicked.connect(lambda: QtWidgets.QApplication.clipboard().setText(latex))
@@ -916,8 +952,13 @@ def _export_model_report(win, metrics_table, panel):
     parts = ["# PYDAQ identification report", ""]
     if panel.get("warning"):
         parts += [f"> {panel['warning']}", ""]
-    parts += ["## Model", "", *(f"{text}\n" for text in panel["equation_texts"][1:]),
-              "## Regressors", "", table(panel["err_rows"]), "", "## Validation metrics", "", table(metrics), ""]
+    parts += ["## Model", "", *(f"{text}\n" for text in panel["equation_texts"][1:])]
+    for domain, section in panel.get("transfers", {}).items():
+        parts += [f"### {domain}", ""]
+        if "latex" in section:
+            parts += [section["latex"], ""]
+        parts += [section["note"], ""]
+    parts += ["## Regressors", "", table(panel["err_rows"]), "", "## Validation metrics", "", table(metrics), ""]
     with open(path, "w", encoding="utf-8") as report:
         report.write("\n".join(parts))
 
@@ -927,7 +968,7 @@ def show_equation_window(
     html_blocks: Sequence[str],
     title: str = "PYDAQ - Mathematical Model",
 ) -> _TrackedMainWindow:
-    """Display the identified mathematical model equation and optional H[z] in a Qt window."""
+    """Display the identified mathematical model and its available transfer functions."""
     win = _TrackedMainWindow(title, size=(760, 420))
     win.equation_texts = list(equation_texts)
 
