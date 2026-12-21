@@ -16,6 +16,9 @@
     <meta name="twitter:description" content="Acquire experimental signals, identify dynamic systems and design controllers with Python, Arduino and NI-DAQ.">
     <meta name="twitter:image" content="https://pydaq.org/img/pydaq_social.png">
     <meta name="twitter:image:alt" content="PYDAQ desktop workbench showing the Data Acquisition screen">
+    <script defer src="{{ 'javascripts/download.js' | url }}"
+            data-release="{{ config.extra.desktop_release | e }}"
+            data-repository="{{ config.repo_url | e }}"></script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"PYDAQ","description":"Data acquisition, system identification, digital filtering, and real-time control with Python, Arduino, and NI-DAQ.","codeRepository":"https://github.com/samirmartins/pydaq","programmingLanguage":"Python","operatingSystem":"Windows, Linux","keywords":["data acquisition","Python","Arduino","NI-DAQ","system identification","SysIdentPy","PID","LQR","data-driven control","NCbT","digital filters"],"license":"https://opensource.org/license/bsd-3-clause","url":"https://pydaq.org/","sameAs":["https://pypi.org/project/pydaq/","https://doi.org/10.21105/joss.05662","https://doi.org/10.5281/zenodo.10377251"],"author":{"@type":"Person","name":"Samir Angelo Milani Martins"}}</script>
 {% endblock %}
 {% block scripts %}

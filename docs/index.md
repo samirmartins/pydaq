@@ -26,9 +26,13 @@ pip install pydaq
 
 </div>
 <div class="hero-actions">
-  <a class="pydaq-button primary" href="getting_started/installation/">Install PYDAQ</a>
+  <a class="pydaq-button primary" id="desktop-download" href="getting_started/installation/#install-in-a-virtual-environment">Install with pip</a>
   <a class="pydaq-button secondary" href="getting_started/quickstart/">Quickstart</a>
 </div>
+<p class="home-links download-options">
+  <span id="desktop-download-format" hidden></span>
+  <a href="getting_started/installation/">All download options</a>
+</p>
 <p class="home-links">
   <a id="simulation" href="getting_started/simulation/">Try a simulation</a>
   <a href="reference/">Python API</a>
