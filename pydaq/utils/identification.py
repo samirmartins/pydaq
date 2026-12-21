@@ -14,6 +14,15 @@ _ESTIMATOR_PARAMETERS = {
     "damp", "atol", "btol", "tol", "uiter",
 }
 _KEYWORD = {Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD}
+INFORMATION_CRITERIA = {"aic": "AIC", "aicc": "AICc", "bic": "BIC"}
+
+
+def aicc_sample_issue(training_samples, max_lag, term_limit):
+    usable = training_samples - max_lag
+    if usable <= term_limit + 1:
+        return (f"AICc needs more training samples after the lags ({usable} available for a {term_limit}-term limit). "
+                "Increase the training data or lower the term limit.")
+    return None
 
 
 def estimator_defaults(estimator):

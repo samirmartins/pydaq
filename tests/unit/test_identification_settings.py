@@ -71,3 +71,25 @@ def test_listed_estimator_fits_with_its_defaults(identification_record, name, un
     fit = GetModel(degree=1, estimator=name, ext_lsq=unbiased)._fit_record(identification_record)
     assert type(fit.model.estimator) is ESTIMATORS[name]
     assert np.isfinite(fit.rrse)
+
+
+@pytest.mark.parametrize("criterion", ["aic", "aicc", "bic"])
+def test_frols_uses_the_chosen_information_criterion(identification_record, criterion):
+    fit = GetModel(degree=1, ext_lsq=False, information_criterion=criterion)._fit_record(identification_record)
+    assert fit.model.info_criteria == criterion
+    assert np.all(np.isfinite(fit.model.info_values))
+    assert fit.rrse < .05
+
+
+def test_aicc_explains_when_the_candidate_models_exhaust_the_samples(identification_record):
+    from dataclasses import replace
+
+    short = replace(identification_record, split=8)
+    with pytest.raises(ValueError, match="AICc.*training samples.*term limit"):
+        GetModel(ext_lsq=False, information_criterion="aicc")._fit_record(short)
+
+
+def test_unknown_information_criterion_is_rejected_before_acquisition(nidaq):
+    with pytest.raises(ValueError, match="information criterion"):
+        GetModel(information_criterion="unknown").get_model_nidaq()
+    assert not nidaq.tasks

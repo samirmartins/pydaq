@@ -23,8 +23,10 @@ from pydaq.utils.excitation import (
 )
 from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
-from pydaq.utils.identification import IdentificationFit, IdentificationRecord, estimator_keywords
-from math import floor
+from pydaq.utils.identification import (
+    INFORMATION_CRITERIA, IdentificationFit, IdentificationRecord, aicc_sample_issue, estimator_keywords,
+)
+from math import comb, floor
 from sysidentpy.model_structure_selection import FROLS
 from sysidentpy.basis_function import Polynomial
 from sysidentpy.metrics import root_relative_squared_error
@@ -220,6 +222,7 @@ class GetModel(Base):
         adc_profile="precision",
         *,
         estimator_options=None,
+        information_criterion="aic",
     ):
 
         super().__init__()
@@ -257,6 +260,7 @@ class GetModel(Base):
         self.num_info_val = num_info_values
         self.estimator = estimator
         self.estimator_options = dict(estimator_options or {})
+        self.information_criterion = information_criterion
         self._named_estimator = None
         self.ext_lsq = ext_lsq
         self.prbs_bits = prbs_bits
@@ -677,6 +681,7 @@ class GetModel(Base):
 
     def get_model_arduino(self):
         self.identification_record = None
+        self._validate_selection()
         self._estimator_config()
         if self.input_channels:
             self.channels = self.input_channels
@@ -822,7 +827,12 @@ class GetModel(Base):
             return estimator, estimator_keywords(estimator, self.estimator_options, self.ext_lsq)
         return None, {}
 
+    def _validate_selection(self):
+        if not isinstance(self.information_criterion, str) or self.information_criterion not in INFORMATION_CRITERIA:
+            raise ValueError("Select a FROLS information criterion: AIC, AICc or BIC.")
+
     def _fit_record(self, record, estimator=None):
+        self._validate_selection()
         x_train, x_valid, y_train, y_valid = record.partitions()
         max_lag = max(self.out_lag, self.inp_lag)
         if min(len(x_train), len(x_valid)) <= max_lag:
@@ -831,6 +841,11 @@ class GetModel(Base):
                 f"both must be greater than {max_lag}, the maximum lag)"
             )
 
+        if self.information_criterion == "aicc":
+            candidates = comb(self.inp_lag + self.out_lag + self.degree, self.degree)
+            issue = aicc_sample_issue(len(x_train), max_lag, min(candidates, self.num_info_val))
+            if issue:
+                raise ValueError(issue)
         basis_function = Polynomial(degree=self.degree)
 
         if estimator is None:
@@ -847,7 +862,7 @@ class GetModel(Base):
             # The extended_least_squares parameter no longer goes here; it's defined by the estimator above.
             ylag=[i + 1 for i in range(self.out_lag)],
             xlag=[i + 1 for i in range(self.inp_lag)],
-            info_criteria="aic",
+            info_criteria=self.information_criterion,
             estimator=estimator,
             basis_function=basis_function,
         )
@@ -944,6 +959,7 @@ class GetModel(Base):
         # --- NIDAQ SAFETY LOCK ---
         if not self._check_nidaq_availability():
             return
+        self._validate_selection()
         self._estimator_config()
 
         if self._default_ai_channels and self.channels == ['A0']:
