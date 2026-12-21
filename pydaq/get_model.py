@@ -1120,7 +1120,12 @@ class GetModel(Base):
             raise ValueError("UOFR needs more training samples after the lags or a narrower test function.")
         from sysidentpy import basis_function as bases
 
-        basis_function = getattr(bases, BASES[self.basis])(degree=self.degree, **basis_options)
+        if self.basis == "bernstein":
+            from .utils.bernstein import ScaledBernstein
+
+            basis_function = ScaledBernstein(self.degree, command=x_train, response=y_train, **basis_options)
+        else:
+            basis_function = getattr(bases, BASES[self.basis])(degree=self.degree, **basis_options)
 
         if estimator is None:
             estimator_cls, estimator_options = self._estimator_config()
@@ -1478,6 +1483,12 @@ class GetModel(Base):
                 symbol = UNIVARIATE_SYMBOLS[basis_name]
                 index_text = str(order)
                 latex_variable = variable
+                if basis_name == "Bernstein":
+                    channel = int(variable.startswith("x"))
+                    lower, span = basis.lower[channel], basis.span[channel]
+                    index_text += f",{basis.degree}"
+                    latex_variable = rf"\operatorname{{clip}}\left(\frac{{{variable}-({lower:.8g})}}{{{span:.8g}}},0,1\right)"
+                    variable = f"clip(({variable} − {lower:.8g}) / {span:.8g}, 0, 1)"
                 term = f"{basis_name} {symbol}{index_text}({variable})"
                 latex = rf"{symbol}_{{{index_text}}}\left({latex_variable}\right)"
             display_rows.append([term, coefficient, err])

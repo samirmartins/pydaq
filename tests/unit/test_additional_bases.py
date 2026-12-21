@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from scipy.special import eval_hermite, eval_hermitenorm, eval_laguerre
@@ -71,3 +73,26 @@ def test_bilinear_terms_have_the_same_columns_as_sysidentpy(experiment_record, t
     destination = tmp_path / "bilinear.syspy"
     _save_fitted_model(fit.model, destination)
     np.testing.assert_allclose(load_model(file_name=str(destination)).predict(X=x_valid, y=y_valid), fit.prediction)
+
+
+def test_bernstein_scaling_is_frozen_on_the_training_columns(experiment_record, tmp_path):
+    from sysidentpy.utils.information_matrix import build_lagged_matrix
+
+    record = experiment_record
+    experiment = GetModel(degree=2, out_lag=1, inp_lag=1, num_info_values=5, basis="bernstein", ext_lsq=False)
+    first = experiment._fit_record(record)
+    changed = record.command.copy()
+    changed[record.split:] *= 100
+    second = experiment._fit_record(replace(record, command=changed))
+    np.testing.assert_allclose(first.model.theta, second.model.theta)
+    x_train, x_valid, y_train, y_valid = record.partitions()
+    lagged = build_lagged_matrix(x_train, y_train, [1], [1], "NARMAX")
+    expected = lagged.copy()
+    for i, data in enumerate((y_train, x_train), 1):
+        expected[:, i] = np.clip((expected[:, i] - data.min()) / np.ptp(data), 0, 1)
+    raw = basis_function.Bernstein(degree=2)
+    np.testing.assert_allclose(first.model.basis_function.fit(lagged, 1, [1], [1]),
+                               raw.fit(expected, 1, [1], [1]))
+    destination = tmp_path / "bernstein.syspy"
+    _save_fitted_model(first.model, destination)
+    np.testing.assert_allclose(load_model(file_name=str(destination)).predict(X=x_valid, y=y_valid), first.prediction)
