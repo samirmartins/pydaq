@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import shiboken6
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QFileDialog, QLabel
 from scipy.signal import lfilter
 
 from fakes import Plant, constant
@@ -1197,6 +1197,16 @@ def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot,
     assert plan.samples == 124
     assert get_config()["cycles"] == plan.samples < original
 
+    summary = next(label for label in window.group_prbs.findChildren(QLabel)
+                   if label.text().startswith("Auto PRBS"))
+    assert not summary.isHidden()
+    combo = window.excitation_combo
+    combo.setCurrentIndex(combo.findData("chirp"))
+    assert summary.isHidden()
+    combo.setCurrentIndex(combo.findData("prbs"))
+    assert not summary.isHidden()
+    assert get_config()["cycles"] == plan.samples
+
     result = run(window, qtbot)
     assert result["rho"] is not None
     data = result.get("data", result)
@@ -1214,7 +1224,7 @@ def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot,
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_ddc_collects_the_confirmed_aprbs(dialog, ni_dialog, qtbot, monkeypatch, tmp_path, board):
-    from pydaq.guis.excitation_editor import ExcitationEditor
+    from pydaq.guis.excitation_editor import _ExcitationEditor
 
     if board == "arduino":
         window = dialog
@@ -1230,7 +1240,7 @@ def test_ddc_collects_the_confirmed_aprbs(dialog, ni_dialog, qtbot, monkeypatch,
     window.spin_umax.setValue(5)
     combo = window.excitation_combo
     combo.setCurrentIndex(combo.findData("aprbs"))
-    monkeypatch.setattr(ExcitationEditor, "exec", lambda editor: editor.apply.click() or editor.result())
+    monkeypatch.setattr(_ExcitationEditor, "exec", lambda editor: editor.apply.click() or editor.result())
     window.configure_excitation.click()
 
     cfg = get_config()

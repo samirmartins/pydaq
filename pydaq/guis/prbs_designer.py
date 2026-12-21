@@ -206,7 +206,7 @@ def install_ddc_prbs_designer(dialog, *, arduino):
     dialog.auto_prbs = W.QPushButton("Auto-design PRBS…")
     dialog.manual_prbs = W.QPushButton("Use manual PRBS")
     dialog.manual_prbs.setEnabled(False)
-    summary = W.QLabel(wordWrap=True)
+    dialog.prbs_summary = summary = W.QLabel(wordWrap=True)
     controls = W.QHBoxLayout()
     controls.addWidget(dialog.auto_prbs)
     controls.addWidget(dialog.manual_prbs)

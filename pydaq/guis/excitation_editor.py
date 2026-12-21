@@ -64,7 +64,7 @@ def _defaults(kind, sample_period, duration, bounds):
     }[kind]
 
 
-class ExcitationEditor(W.QDialog):
+class _ExcitationEditor(W.QDialog):
     def __init__(self, kind, sample_period, duration, bounds, *, previous=None, prefix=0,
                  suffix=0, pwm=None, parent=None):
         super().__init__(parent)
@@ -99,6 +99,11 @@ class ExcitationEditor(W.QDialog):
         self.preview.setMinimumHeight(210)
         self.preview.add_panel("excitation", ylabel="Output (V)", xlabel="Time (s)")
         self.preview.add_curve("excitation", "waveform", label=EXCITATION_LABELS[kind])
+        self.spectrum = None
+        if kind in ("multisine", "band_limited_noise"):
+            self.preview.setMinimumHeight(320)
+            self.preview.add_panel("frequency", ylabel="Amplitude (V)", xlabel="Frequency (Hz)")
+            self.spectrum = self.preview.add_curve("frequency", "spectrum", label="AC spectrum")
         plot_layout.addWidget(self.preview)
         self.layout().addWidget(side, 1, 1)
 
@@ -146,12 +151,22 @@ class ExcitationEditor(W.QDialog):
                                       prefix=self.prefix, suffix=self.suffix, pwm=self.pwm)
         except (ValueError, TypeError, OverflowError) as error:
             curve.clear()
+            if self.spectrum is not None:
+                self.spectrum.clear()
             self.context.setText(str(error))
         else:
             self.parameters, self.waveform = params, wave
             values = wave.applied if wave.applied is not None else wave.values
             positions = np.linspace(0, len(values) - 1, min(len(values), 2200), dtype=int)
             curve.setData(positions * self.sample_period, values[positions])
+            if self.spectrum is not None:
+                count = wave.block_samples or len(values) - self.prefix - self.suffix
+                segment = values[self.prefix:self.prefix + count]
+                frequencies = np.fft.rfftfreq(count, self.sample_period)
+                amplitudes = 2 * np.abs(np.fft.rfft(segment - segment.mean())) / count
+                if count % 2 == 0:
+                    amplitudes[-1] /= 2
+                self.spectrum.setData(frequencies[1:], amplitudes[1:])
             ac = values - values.mean()
             rms = np.sqrt(np.mean(ac**2))
             crest = np.max(np.abs(ac)) / rms if rms else 0
@@ -173,7 +188,7 @@ class ExcitationEditor(W.QDialog):
 
 def open_excitation_editor(owner, period, duration, bounds, **options):
     kind = owner.excitation_combo.currentData()
-    dialog = ExcitationEditor(kind, period, duration, bounds,
+    dialog = _ExcitationEditor(kind, period, duration, bounds,
                               previous=owner.excitation_settings.get(kind), **options)
     if dialog.exec() and dialog.parameters is not None:
         owner.excitation_settings[kind] = dialog.parameters
@@ -196,7 +211,7 @@ def install_ddc_excitation_menu(dialog, *, arduino):
         dialog.group_prbs.setTitle("PRBS" if prbs else "Excitation")
         index = dialog.tabs.indexOf(dialog.tab_prbs)
         dialog.tabs.setTabText(index, "01 PRBS collection" if prbs else "01 Excitation collection")
-        for control in (*fields, *labels, dialog.auto_prbs, dialog.manual_prbs):
+        for control in (*fields, *labels, dialog.auto_prbs, dialog.manual_prbs, dialog.prbs_summary):
             if control is not None:
                 control.setVisible(prbs)
         dialog.configure_excitation.setVisible(not prbs)

@@ -1,6 +1,6 @@
 import pytest
 
-from pydaq.guis.excitation_editor import ExcitationEditor, EXCITATION_LABELS
+from pydaq.guis.excitation_editor import _ExcitationEditor, EXCITATION_LABELS
 from pydaq.pydaq_global import PYDAQ_Global_GUI
 
 
@@ -26,7 +26,7 @@ def test_both_experiments_offer_the_same_excitation_menu(qtbot, board):
     ("double_pulse", {"base", "first_level", "second_level", "lead", "first", "gap", "second", "tail"}),
 ])
 def test_settings_show_only_fields_of_the_selected_signal(qtbot, kind, fields):
-    editor = ExcitationEditor(kind, .04, 10, (0, 5))
+    editor = _ExcitationEditor(kind, .04, 10, (0, 5))
     qtbot.addWidget(editor)
     assert set(editor.fields) == fields
     assert editor.apply.isEnabled() and len(editor.waveform.values) <= 250
@@ -48,7 +48,7 @@ def test_identification_keeps_separate_settings_and_discards_cancel(qtbot, monke
 
     menu = form.excitation_combo
     menu.setCurrentIndex(menu.findData("aprbs"))
-    monkeypatch.setattr(ExcitationEditor, "exec", apply)
+    monkeypatch.setattr(_ExcitationEditor, "exec", apply)
     form.open_sig_config()
     assert form.excitation_settings["aprbs"]["seed"] == 17
 
@@ -61,6 +61,26 @@ def test_identification_keeps_separate_settings_and_discards_cancel(qtbot, monke
     menu.setCurrentIndex(menu.findData("chirp"))
     assert "chirp" not in form.excitation_settings
     menu.setCurrentIndex(menu.findData("aprbs"))
-    monkeypatch.setattr(ExcitationEditor, "exec", cancel)
+    monkeypatch.setattr(_ExcitationEditor, "exec", cancel)
     form.open_sig_config()
     assert form.excitation_settings["aprbs"]["seed"] == 17
+
+
+@pytest.mark.parametrize("kind", ["multisine", "band_limited_noise"])
+def test_frequency_preview_shows_the_selected_band_and_clears_invalid_settings(qtbot, kind):
+    import numpy as np
+
+    editor = _ExcitationEditor(kind, .04, 10, (0, 5))
+    qtbot.addWidget(editor)
+    curve = editor.preview.curve("spectrum")
+    frequency, amplitude = curve.getData()
+    if kind == "multisine":
+        np.testing.assert_allclose(frequency[amplitude > 1e-9], editor.parameters["frequencies"])
+        editor.fields["amplitudes"].setText("bad")
+    else:
+        nonzero = frequency[amplitude > 1e-9]
+        assert np.min(nonzero) >= editor.parameters["low_frequency"]
+        assert np.max(nonzero) <= editor.parameters["high_frequency"]
+        editor.fields["rms"].setValue(-1)
+    editor.refresh()
+    assert curve.getData() == (None, None) and not editor.apply.isEnabled()
