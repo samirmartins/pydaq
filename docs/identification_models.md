@@ -17,13 +17,13 @@ Expand **Advanced model settings** to see the choices for term selection and coe
 | --- | --- | --- |
 | Term selection | FROLS | Evaluates model sizes up to the selected term limit and uses AIC, AICc, BIC, FPE, LILC or APRESS. APRESS exposes lambda. PYDAQ checks how many samples remain after the lags before evaluating terms. |
 | Term selection | AOLS | Uses a term limit, terms per iteration and a residual stopping threshold. AOLS estimates coefficients without extended least squares and does not supply an ERR for each term. |
-| Term selection | ER, MetaMSS, OIF, OOS, OSF, RMSS and UOFR | The editor shows settings for each method. O2S is a second name for OOS in SysIdentPy 0.9.1. MetaMSS uses Polynomial and an internal split of the training data. |
+| Term selection | ER, MetaMSS, OIF, OOS, OSF, RMSS and UOFR | The editor shows settings for each method. O2S is a second name for OOS in SysIdentPy 0.9.2. MetaMSS uses Polynomial and an internal split of the training data. |
 | Basis | Polynomial | Uses lagged inputs and outputs and their products up to the selected degree. |
 | Basis | Fourier | Uses sine and cosine terms. Choose the number of harmonics and the basis period, and optionally include polynomial terms. The period is the scale of the basis argument. Set the sampling period and the excitation frequencies in the experiment settings. |
 | Basis | Bernstein, Bilinear, Hermite, HermiteNormalized, Laguerre and Legendre | Use the available intercept and ensemble controls. Bernstein scales each channel with bounds learned from training, clips the normalized argument to [0, 1], and saves those bounds in the model. Bilinear uses FROLS and degree 2 or above. |
 | Coefficient estimator | Least squares, Ridge and other SysIdentPy estimators | The editor shows settings supported by the installed class, such as Ridge regularization or the RLS forgetting factor. |
 
-**Extended least squares (unbiased)** fits an additional residual model for supported FROLS configurations. The editor explains when it is unavailable and shows the iteration count when enabled. Available settings depend on the installed dependencies. Fourier is offered on versions of SysIdentPy with the feature mapping required to label the actual selected harmonics. The estimator menu marks NonNegativeLeastSquares unavailable with SciPy 1.18 and SysIdentPy 0.9.1 because that SysIdentPy version still passes the removed `atol` argument to SciPy's `nnls`.
+**Extended least squares (unbiased)** fits an additional residual model for supported FROLS configurations. The editor explains when it is unavailable and shows the iteration count when enabled. Available settings depend on the installed dependencies. Fourier is offered on versions of SysIdentPy with the feature mapping required to label the actual selected harmonics. The estimator menu marks NonNegativeLeastSquares unavailable with SciPy 1.18 and SysIdentPy 0.9.2 because that SysIdentPy version still passes the removed `atol` argument to SciPy's `nnls`.
 
 ## Read and compare results
 

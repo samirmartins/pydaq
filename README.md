@@ -64,7 +64,7 @@ Install PYDAQ with `pip`:
 pip install pydaq
 ```
 
-Main dependencies include `numpy`, `scipy`, `pyqtgraph`, `pyserial`, `nidaqmx`, `PySide6-Essentials`, `sysidentpy`, and `pyncbt`. This release pins SysIdentPy to `0.9.1` so model selection and exports use the same release of the library. Use separate Python environments for projects that require a different SysIdentPy. Matplotlib is included in the optional test dependencies.
+Main dependencies include `numpy`, `scipy`, `pyqtgraph`, `pyserial`, `nidaqmx`, `PySide6-Essentials`, `sysidentpy`, and `pyncbt`. This release pins SysIdentPy to `0.9.2` so model selection and exports use the same release of the library. Use separate Python environments for projects that require a different SysIdentPy. Matplotlib is included in the optional test dependencies.
 
 **Hardware notes:**
 

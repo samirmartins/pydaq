@@ -41,7 +41,7 @@ dependencies = [
     "pyqtgraph",
     "pyserial",
     "PySide6-Essentials",
-    "sysidentpy==0.9.1",
+    "sysidentpy==0.9.2",
     "scipy",
     "pyncbt>=0.1.1",
 ]

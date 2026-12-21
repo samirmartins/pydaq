@@ -9,4 +9,4 @@ def test_identification_dependency_is_pinned_for_the_release():
     requirements = re.search(r"(?ms)^dependencies\s*=\s*\[(.*?)^\]", pyproject.read_text(encoding="utf-8"))
     assert requirements is not None
     pins = re.findall(r'"(sysidentpy[^\"]*)"', requirements[1])
-    assert pins == ["sysidentpy==0.9.1"]
+    assert pins == ["sysidentpy==0.9.2"]

@@ -93,7 +93,7 @@ def criterion_sample_issue(criterion, training_samples, max_lag, term_limit, apr
 
 def method_compatibility_issue(method, basis, unbiased):
     if method == "metamss" and basis != "polynomial":
-        return "MetaMSS requires the Polynomial basis in SysIdentPy 0.9.1."
+        return "MetaMSS requires the Polynomial basis in SysIdentPy 0.9.2."
     if method in NO_EXTENDED_LEAST_SQUARES and unbiased:
         return f"{SELECTION_METHODS[method]} does not apply extended least squares."
     if basis in UNIVARIATE_BASES and method not in {"frols", "aols"}:
