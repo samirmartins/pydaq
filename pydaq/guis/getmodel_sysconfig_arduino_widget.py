@@ -90,6 +90,7 @@ class SysIdentConfig_W(W.QDialog):
         self.apply.clicked.connect(self.accept)
         style_dialog(self)
         editor_layout(self, "System Identification / Model", [self.apply], "", 870, 565)
+        self.setWindowTitle("System Identification — Model Settings")
         self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))
         self.advanced.toggled.connect(self.details.setVisible)
         self.details.hide()
