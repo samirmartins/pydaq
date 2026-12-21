@@ -11,10 +11,14 @@ from pydaq.utils.arduino_protocol import (
     OutputSchedule,
     encode_stop,
     min_stream_period_us,
+    set_read_timeout,
 )
 from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
 from pydaq.utils.nidaq_timing import NITiming
-from pydaq.utils.nidaq_engine import SingleSampleIO, configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
+from pydaq.utils.nidaq_engine import (
+    SingleSampleIO, configure_ai_continuous, configure_ao_continuous, configure_ao_finite, read_ai_chunk, release_ao,
+)
+from pydaq.utils.live_identification import LiveExcitation
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
 import sysidentpy.metrics as metrics
@@ -362,6 +366,8 @@ class GetModel(Base):
         pin_num = self.ao_channels[0].replace("D", "")
         probe = self._step_probe
         step_index = None
+        live = isinstance(signal_to_send, LiveExcitation)
+        previous_sample = None
 
         try:
             self._open_serial()
@@ -393,12 +399,21 @@ class GetModel(Base):
             command = profiled_stream_command(self.ser, self.timing, [idx], self.adc_profile)
             frame_len = parser.size
             self.ser.reset_input_buffer()
-            u_arr = np.asarray(signal_to_send, dtype=np.float64)
-            duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
-            changes = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
-            transitions = set(changes)
-            schedule = OutputSchedule((k, {pin_num: int(duty_arr[k])}) for k in changes)
+            if live:
+                set_read_timeout(self.ser, max(.10, 2 * self.ts))
+                transitions = u_arr = signal_to_send
+                live_changes = u_arr.scheduled_changes(pin_num)
+                schedule = OutputSchedule(())
+            else:
+                u_arr = np.asarray(signal_to_send, dtype=np.float64)
+                duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
+                changes = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
+                transitions = set(changes)
+                schedule = OutputSchedule((k, {pin_num: int(duty_arr[k])}) for k in changes)
+
             def enqueue(next_sample):
+                if live:
+                    schedule.replenish(live_changes)
                 # Keep whole commands below the AVR RX buffer size, leaving
                 # time for the ADC scan and USB bridge between bursts.
                 batch = bytearray()
@@ -417,11 +432,11 @@ class GetModel(Base):
             st_worker = time.perf_counter()
             empty_reads = 0
 
-            while num_cycles_performed < self.cycles:
+            while live or num_cycles_performed < self.cycles:
                 if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                remaining = self.cycles - num_cycles_performed
+                remaining = 256 if live else self.cycles - num_cycles_performed
                 chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
                 waiting = getattr(self.ser, "in_waiting", 0) or 0
                 want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
@@ -444,11 +459,19 @@ class GetModel(Base):
                 empty_reads = 0
 
                 last = frames[-1][0]
-                frames = [f for f in frames if f[0] < self.cycles]
-                samples = np.array([f[0] for f in frames], dtype=int)
+                if not live:
+                    frames = [f for f in frames if f[0] < self.cycles]
                 out_chunk = np.array([f[1][idx] for f in frames], dtype=np.float64)
-                buffer.append_chunk(self.timing.excitation(frames, u_arr, transitions), {"inp": u_arr[samples], "out": out_chunk})
-                num_cycles_performed = min(last + 1, self.cycles)
+                timestamps = self.timing.excitation(frames, u_arr, transitions)
+                if live:
+                    if not self.timing.valid or self.timing.overruns:
+                        raise ValueError("Arduino lost timing or output confirmation during live identification.")
+                    previous_sample = self._store_live_arduino_chunk(buffer, timestamps, out_chunk, previous_sample)
+                    num_cycles_performed = last + 1
+                else:
+                    samples = np.array([f[0] for f in frames], dtype=int)
+                    buffer.append_chunk(timestamps, {"inp": u_arr[samples], "out": out_chunk})
+                    num_cycles_performed = min(last + 1, self.cycles)
                 if probe is not None:
                     if not self.timing.valid or self.timing.overruns:
                         raise ValueError("Arduino timing or applied output could not be confirmed during the step.")
@@ -483,7 +506,7 @@ class GetModel(Base):
             warnings.warn(f"[PYDAQ] {self.identification_error}")
         finally:
             if self.timing:
-                self.timing.complete = buffer.count == self.cycles or (
+                self.timing.complete = (stop_event.is_set() if live else buffer.count == self.cycles) or (
                     probe is not None and self._step_plateau is not None
                 )
             if hasattr(self, "ser") and self.ser.is_open:
@@ -492,8 +515,8 @@ class GetModel(Base):
                     stop_msg = f"{pin_num}:0\n"
                     self.ser.write(stop_msg.encode())
                 except Exception as exc:
-                    if probe is not None:
-                        self.identification_error = f"Could not confirm safe Arduino output after the step: {exc}"
+                    if probe is not None or live:
+                        self.identification_error = f"Could not confirm safe Arduino output: {exc}"
                         warnings.warn(self.identification_error)
                 self.ser.close()
             if st_worker is not None:
@@ -510,6 +533,85 @@ class GetModel(Base):
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+
+    def _store_live_arduino_chunk(self, buffer, times, response, previous):
+        clock = self.timing
+        command, _ = clock.pairs(len(times))
+        times, response = times[clock.first_pair:], response[clock.first_pair:]
+        clock.discard_history()
+        if not len(times):
+            return previous
+        last = times[-1], response[-1]
+        if previous is None:
+            command = command[1:]
+        else:
+            times = np.r_[previous[0], times]
+            response = np.r_[previous[1], response]
+        buffer.append_chunk(times[:-1], {"inp": command, "out": response[:-1]})
+        return last
+
+    def _live_worker_nidaq(self, buffer, stop_event, excitation):
+        ao = f"{self.device}/{self.ao_channels[0]}"
+        clock = self.ni_timing = NITiming(self.device, excitation.period, self.channels[:1])
+        task_ao = nidaqmx.Task()
+        try:
+            with nidaqmx.Task() as task_ai:
+                task_ao.ao_channels.add_ao_voltage_chan(ao, min_val=self.ao_min, max_val=self.ao_max)
+                task_ai.ai_channels.add_ai_voltage_chan(
+                    f"{self.device}/{self.channels[0]}", terminal_config=self.terminal,
+                )
+                rate = 1 / excitation.period
+                if configure_ao_continuous(task_ao, rate, len(excitation.values), f"/{self.device}/ai/SampleClock"):
+                    if not configure_ai_continuous(task_ai, rate):
+                        raise ValueError("NI-DAQ could not synchronize the live input and output clocks.")
+                    if self.automatic_prbs:
+                        self._check_design_clock(1 / task_ai.timing.samp_clk_rate)
+                    rate = clock.start_pair(task_ai, task_ao, excitation.values, require_trigger=True)
+                    if rate is None:
+                        raise ValueError("NI-DAQ could not synchronize the live output start trigger.")
+                    origin = time.perf_counter()
+                    while not stop_event.is_set():
+                        n = compute_chunk_size(rate, chunk_s=.03)
+                        chunk = read_ai_chunk(task_ai, n, 1, timeout=n / rate + .25)
+                        start = clock.position
+                        stamps = clock.paired_scans(task_ai, chunk.shape[1])
+                        commands = excitation[np.arange(start, clock.position)]
+                        buffer.append_chunk(stamps, {"inp": commands, "out": chunk[0]})
+                        self._pace_chunks(origin, clock.position, stop_event, rate=rate)
+                        if clock.host_overruns:
+                            raise RuntimeError("NI-DAQ missed a live sampling deadline.")
+                else:
+                    self._live_nidaq_software(task_ai, task_ao, buffer, stop_event, excitation, clock)
+        finally:
+            if not release_ao(task_ao, [ao], self.ao_min, self.ao_max):
+                self.identification_error = "Could not confirm safe NI-DAQ output after live identification."
+
+    def _live_nidaq_software(self, ai, ao, buffer, stop_event, excitation, clock):
+        if excitation.period < .001:
+            raise ValueError("Use a sample period of at least 1 ms for software-timed live NI-DAQ output.")
+        clock.output_source = "host write completion"
+        ao.write(float(excitation[0]))
+        start = time.perf_counter()
+        previous_read, previous_write = None, None
+        while not stop_event.is_set():
+            value = ai.read()
+            received = time.perf_counter()
+            if previous_read is not None and (
+                previous_write >= received or abs(received - previous_read - excitation.period) > .1 * excitation.period
+            ):
+                clock.paired = False
+                raise ValueError("NI-DAQ live input and output timing became irregular. Increase the sample period.")
+            previous_read = received
+            command = float(excitation[clock.position])
+            ao.write(command)
+            previous_write = time.perf_counter()
+            clock.position += 1
+            deadline = start + clock.position * excitation.period
+            if previous_write >= deadline:
+                clock.host_overruns += 1
+                raise RuntimeError("NI-DAQ missed a live sampling deadline. Increase the sample period.")
+            buffer.append_sample(received - start, {"inp": command, "out": value})
+            precise_sleep_until(deadline, stop_event=stop_event)
 
     def _step_worker_nidaq(self, buffer, stop_event):
         probe = self._step_probe
@@ -533,8 +635,8 @@ class GetModel(Base):
                     if stop_event.is_set():
                         break
                     value = float(io.read()[0])
-                    buffer.append_sample(io.read_time, {"inp": voltage, "out": value})
                     self.input_time.append(previous_write)
+                    buffer.append_sample(io.read_time, {"inp": voltage, "out": value})
                     if raised is None:
                         _, tail = buffer.snapshot(slice(max(1, k + 1 - 3 * probe.window), None))
                         if probe.baseline_ready(tail["out"]):
@@ -743,6 +845,53 @@ class GetModel(Base):
     def _check_design_clock(self, period):
         if not self.prbs_design or abs(period / self.prbs_design.sample_period - 1) > 0.001:
             raise ValueError("The acquisition clock changed after the step. Rerun automatic PRBS design.")
+
+    def _live_excitation(self, board):
+        arduino = board == "arduino"
+        period = round(self.ts * 1e6) / 1e6 if arduino else self.ts
+        if not np.isfinite(period) or period <= 0:
+            raise ValueError("Select a finite positive period for live identification.")
+        if arduino:
+            shortest = max(min_stream_period_us(1, "prbs", board=None, baud=None),
+                           adc_scan_floor(self.adc_profile, 1)) * 1e-6
+            if not shortest <= period < 2**30 / 1e6:
+                raise ValueError(f"Use an Arduino sampling period of at least {shortest:g} s within the timer range.")
+        if self.excitation_kind == "prbs":
+            if self.prbs_bits <= 1 or self.var_tb <= 0:
+                raise ValueError("Use at least 2 PRBS register bits and a positive hold.")
+            period = self.prbs_design.sample_period if self.prbs_design is not None else period
+            parameters = dict(bits=self.prbs_bits, seed=self.prbs_seed, samples_per_bit=self.var_tb,
+                              low=self.ao_min, high=self.ao_max)
+            duration = (2**self.prbs_bits - 1) * self.var_tb * period
+        else:
+            parameters, duration = self.excitation_parameters, self.session_duration
+        if duration / period > 1_000_000 + 1e-6:
+            raise ValueError("The live excitation block exceeds the one-million-sample planning limit.")
+        bounds = (0, 5) if arduino else (self.ao_min, self.ao_max)
+        wave = prepare_excitation(self.excitation_kind, period, duration, parameters, bounds,
+                                  pwm="floor" if arduino else None)
+        length = wave.block_samples or len(wave.values)
+        return LiveExcitation(wave.values[:length], period, wave.block_samples, arduino=arduino)
+
+    def _run_live_acquisition(self, board, excitation, history, update):
+        """Run a continuous session, keeping Qt and model fitting out of its worker."""
+        self.timing = self.ni_timing = None
+        self.identification_error = None
+        self.acquisition_running = True
+        if board == "arduino":
+            worker = lambda buf, stop: self._acquisition_worker_arduino(buf, stop, excitation, None)
+        else:
+            worker = lambda buf, stop: self._live_worker_nidaq(buf, stop, excitation)
+        session = AcquisitionSession(worker, plot_mode="realtime", plot_limit=1,
+                                     on_plot=lambda *_: None, process_events=lambda: update(session))
+        self._session = session
+        try:
+            session.run(history)
+            if session.worker_error and not self.identification_error:
+                self.identification_error = str(session.worker_error) or type(session.worker_error).__name__
+        finally:
+            self._session = None
+            self.acquisition_running = False
 
     def _automatic_prbs_preflight(self, nominal_period, *, arduino=False):
         """Measure one step, release the device, then fit the dynamics and plan the PRBS."""

@@ -243,24 +243,28 @@ class AcquisitionSession:
         last_version = -1
         last_draw = 0.0
 
-        if self.plot_mode == "realtime" and self._on_plot is not None:
-            while not self.stop_event.is_set() and not self.done_event.is_set():
-                ver = buffer.version
-                if ver != last_version and buffer.count > 0:
-                    now = time.monotonic()
-                    if last_draw == 0.0 or (now - last_draw) >= self._plot_interval_s:
-                        draw()
-                        last_version = ver
-                        last_draw = now
-                # A plot callback can close the window and request shutdown synchronously.
-                if self.stop_event.is_set():
-                    break
-                if self._process_events is not None:
-                    self._process_events()
-                if not self.stop_event.is_set():
-                    self.done_event.wait(timeout=0.015)
-
-        worker.join()
+        try:
+            if self.plot_mode == "realtime" and self._on_plot is not None:
+                while not self.stop_event.is_set() and not self.done_event.is_set():
+                    ver = buffer.version
+                    if ver != last_version and buffer.count > 0:
+                        now = time.monotonic()
+                        if last_draw == 0.0 or (now - last_draw) >= self._plot_interval_s:
+                            draw()
+                            last_version = ver
+                            last_draw = now
+                    # A plot callback can close the window and request shutdown synchronously.
+                    if self.stop_event.is_set():
+                        break
+                    if self._process_events is not None:
+                        self._process_events()
+                    if not self.stop_event.is_set():
+                        self.done_event.wait(timeout=0.015)
+        except BaseException:
+            self.request_stop()
+            raise
+        finally:
+            worker.join()
         if self.worker_error is not None:
             warnings.warn(
                 "[PYDAQ] The session stopped because of an unexpected error. "
@@ -341,6 +345,14 @@ class BoardTime:
         values = np.where(idx >= 0, duty * 5 / 255, np.nan)
         stamps = np.where(idx >= 0, np.asarray(self.actions[:count])[self.first_pair:] * self.tick_us / 1e6, np.nan)
         return values.tolist(), stamps.tolist()
+
+    def discard_history(self):
+        """Keep confirmation of the last edge and the last tick on each channel."""
+        for column in self.ticks.values():
+            del column[:-1]
+        del self.events[:-1]
+        del self.indices[:]
+        del self.actions[:]
 
     def columns(self, count, selection=None):
         if selection is not None:

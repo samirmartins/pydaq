@@ -72,6 +72,16 @@ def configure_ao_finite(
         return False
 
 
+def configure_ao_continuous(task, rate, samples, source):
+    """Configure repeating, hardware-clocked output where the device supports it."""
+    try:
+        task.timing.cfg_samp_clk_timing(rate, source=source, sample_mode=AcquisitionType.CONTINUOUS,
+                                       samps_per_chan=samples)
+    except DaqError:
+        return False
+    return True
+
+
 def release_ao(task, channels, min_val: float, max_val: float) -> bool:
     """Close an AO task and leave its outputs at 0 V, or at the limit closest to it.
 

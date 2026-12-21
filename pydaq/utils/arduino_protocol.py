@@ -243,6 +243,12 @@ class OutputSchedule:
             raise ValueError("Arduino output changes must be in increasing sample order.")
         self._waiting.append((sample, pins))
 
+    def replenish(self, changes):
+        """Read only enough future changes to refill the device queue."""
+        from itertools import islice
+
+        self._waiting.extend(islice(changes, OUTPUT_QUEUE_SIZE - len(self._waiting)))
+
     def next_commands(self, next_sample: int) -> bytes:
         """Return the changes that fit in the board once samples before ``next_sample`` were received."""
         while self._on_board and self._on_board[0][0] < next_sample:

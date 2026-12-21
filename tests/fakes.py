@@ -365,6 +365,8 @@ class FakeTask:
             ch_idx = _index(self.ai_channels.names[0])
             out = []
             for _ in range(n):
+                if ao_wave is not None and getattr(board, "_active_ao_repeats", False):
+                    board._active_ao_cursor %= ao_wave.shape[-1]
                 if ao_wave is not None and board._active_ao_cursor < ao_wave.shape[-1]:
                     cur = board._active_ao_cursor
                     board._active_ao_cursor += 1
@@ -411,6 +413,7 @@ class FakeTask:
             board._active_ao_wave = arr
             board._active_ao_names = list(self.ao_channels.names)
             board._active_ao_cursor = 0
+            board._active_ao_repeats = getattr(self.timing.sample_mode, "name", None) == "CONTINUOUS"
             board.ao_now.update(zip(self.ao_channels.names, np.atleast_2d(arr)[:, -1].tolist()))
             return arr.shape[-1]
         values = np.atleast_1d(arr)
@@ -425,6 +428,7 @@ class FakeTask:
             board._active_ao_wave = None
             board._active_ao_names = None
             board._active_ao_cursor = 0
+            board._active_ao_repeats = False
         board.closed += 1
 
     def __enter__(self):
@@ -488,6 +492,7 @@ class Board:
         self._active_ao_wave = None
         self._active_ao_names = None
         self._active_ao_cursor = 0
+        self._active_ao_repeats = False
 
 
 board = Board()

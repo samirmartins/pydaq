@@ -1,0 +1,43 @@
+import numpy as np
+import pytest
+
+from fakes import Plant
+from pydaq.get_model import GetModel
+
+
+@pytest.mark.parametrize("board, hardware_ao", [("arduino", True), ("nidaq", True), ("nidaq", False)])
+def test_live_acquisition_keeps_emitting_and_releases_after_stop(
+        board, hardware_ao, arduino, nidaq, clock, tmp_path):
+    from pydaq.utils.live_identification import LiveHistory
+
+    if board == "arduino":
+        arduino.plant = Plant(0.55, 0.24, inputs=(9,))
+        channels = dict(device="Arduino", ai_channels=["A0"], ao_channels=["D9"])
+    else:
+        nidaq.plant = Plant(0.55, 0.24, inputs=(0,))
+        nidaq.ao_hw_timed = hardware_ao
+        channels = dict(ai_channels=["ai0"], ao_channels=["ao0"])
+    experiment = GetModel(**channels, ts=.04, prbs_bits=3, prbs_seed=5, session_duration=.48, save=False)
+    experiment.path = str(tmp_path)
+    model = experiment._live_excitation(board)
+    events = []
+
+    def update(session):
+        events.append(history.count)
+        if history.count >= 38:
+            session.request_stop()
+
+    with LiveHistory() as history:
+        experiment._run_live_acquisition(board, model, history, update)
+        assert experiment.identification_error is None
+        assert events
+        t, data = history.snapshot(slice(0, 38))
+    assert len(t) == 38
+    np.testing.assert_allclose(np.diff(t), .04, atol=2e-4)
+    u = data["inp"]
+    np.testing.assert_allclose(u[:-model.block_samples], u[model.block_samples:])
+    assert np.ptp(u) > 0
+    if board == "arduino":
+        assert not arduino.is_open and arduino.sent[-1] == "9:0"
+    else:
+        assert nidaq.written[-1] == 0 and all(not task.started for task in nidaq.tasks)
