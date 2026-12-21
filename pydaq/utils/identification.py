@@ -15,13 +15,34 @@ _ESTIMATOR_PARAMETERS = {
 }
 _KEYWORD = {Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD}
 INFORMATION_CRITERIA = {"aic": "AIC", "aicc": "AICc", "bic": "BIC", "fpe": "FPE", "lilc": "LILC", "apress": "APRESS"}
-SELECTION_METHODS = {"frols": "FROLS", "aols": "AOLS", "osf": "OSF", "oif": "OIF", "oos": "OOS", "o2s": "O2S (alias of OOS)"}
-ORDER_SELECTION_METHODS = frozenset(SELECTION_METHODS) - {"aols"}
+SELECTION_METHODS = {
+    "frols": "FROLS", "aols": "AOLS", "osf": "OSF", "oif": "OIF", "oos": "OOS", "o2s": "O2S (alias of OOS)",
+    "er": "ER", "metamss": "MetaMSS", "rmss": "RMSS", "uofr": "UOFR",
+}
+ORDER_SELECTION_METHODS = frozenset(SELECTION_METHODS) - {"aols", "er", "metamss"}
+NO_EXTENDED_LEAST_SQUARES = {"aols", "er"}
+NO_ERR = {"aols", "er", "metamss"}
 METHOD_PARAMETERS = {
     "oos": {"max_search_depth": (3, 1, 16)},
     "o2s": {"max_search_depth": (3, 1, 16)},
+    "er": {"n_perm": (32, 1, 200), "random_state": (42, 0, 2**32 - 1), "q": (.99, .01, .999),
+           "k": (2, 1, 20), "h": (.01, 0., 1.)},
+    "metamss": {"maxiter": (15, 1, 60), "n_agents": (10, 2, 30), "random_state": (42, 0, 2**32 - 1),
+                "test_size": (.25, .05, .5), "p_value": (.05, .001, .5)},
+    "rmss": {"resampling": ("bootstrap", "loo"), "error_measure": ("mae", "mse", "phi3", "rmse_ratio"),
+             "n_subsets": (10, 1, 40), "subset_size": (20, 3, 2000), "random_state": (42, 0, 2**32 - 1)},
+    "uofr": {"sobolev_order": (2, 0, 6), "test_support": (11, 3, 101),
+             "modulating_function": ("bspline", "gaussian"), "gaussian_sigma": (1., .01, 10.)},
 }
-METHOD_PARAMETER_LABELS = {"max_search_depth": "Maximum search depth"}
+METHOD_PARAMETER_LABELS = {
+    "max_search_depth": "Maximum search depth", "n_perm": "Permutations", "random_state": "Random seed",
+    "q": "Noise quantile", "k": "Nearest neighbors", "h": "Coefficient threshold",
+    "maxiter": "Iterations", "n_agents": "Agents", "test_size": "Internal validation fraction",
+    "p_value": "Significance level", "resampling": "Resampling", "error_measure": "Resampling error",
+    "n_subsets": "Bootstrap samples", "subset_size": "Bootstrap sample size",
+    "sobolev_order": "Sobolev order", "test_support": "Test function width (samples)",
+    "modulating_function": "Modulating function", "gaussian_sigma": "Gaussian sigma",
+}
 BASES = {"polynomial": "Polynomial", "fourier": "Fourier"}
 
 
@@ -56,18 +77,50 @@ def criterion_sample_issue(criterion, training_samples, max_lag, term_limit, apr
     return None
 
 
+def method_compatibility_issue(method, basis, unbiased):
+    if method == "metamss" and basis != "polynomial":
+        return "MetaMSS requires the Polynomial basis in SysIdentPy 0.9.1."
+    if method in NO_EXTENDED_LEAST_SQUARES and unbiased:
+        return f"{SELECTION_METHODS[method]} does not apply extended least squares."
+    return None
+
+
+def method_parameter_visible(method, name, options):
+    if name not in METHOD_PARAMETERS.get(method, {}):
+        return False
+    if method == "rmss" and name in {"n_subsets", "subset_size", "random_state"}:
+        return options.get("resampling", "bootstrap") == "bootstrap"
+    if method == "uofr" and name == "gaussian_sigma":
+        return options.get("modulating_function", "bspline") == "gaussian"
+    return True
+
+
 def method_keywords(method, options):
     parameters = METHOD_PARAMETERS.get(method, {})
     for name in options.keys() - parameters.keys():
         raise ValueError(f"{SELECTION_METHODS[method]} does not offer {name}.")
     kwargs = {}
-    for name, (default, minimum, maximum) in parameters.items():
+    for name, spec in parameters.items():
+        if not method_parameter_visible(method, name, options):
+            continue
+        default = spec[0]
         value = options.get(name, default)
+        if isinstance(default, str):
+            if value not in spec:
+                raise ValueError(f"Select {name} from {', '.join(spec)}.")
+            kwargs[name] = value
+            continue
+        minimum, maximum = spec[1:]
         if (isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value)
                 or not minimum <= value <= maximum or isinstance(default, int) and int(value) != value):
             number = "an integer" if isinstance(default, int) else "a number"
             raise ValueError(f"{name} must be {number} between {minimum} and {maximum}.")
         kwargs[name] = type(default)(value)
+    if method == "uofr":
+        if kwargs["test_support"] % 2 == 0:
+            raise ValueError("UOFR test_support must be odd.")
+        if kwargs["modulating_function"] == "bspline" and kwargs["sobolev_order"] > 3:
+            raise ValueError("The B-spline modulating function supports Sobolev order 0 to 3.")
     return kwargs
 
 

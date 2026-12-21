@@ -4,9 +4,10 @@ from PySide6 import QtWidgets as W
 
 from ..uis.ui_PyDAQ_get_model_sysconfig_Arduino_widget import Ui_Arduino_GetModel_W
 from ..utils.identification import (
-    BASES, INFORMATION_CRITERIA, METHOD_PARAMETERS, METHOD_PARAMETER_LABELS, ORDER_SELECTION_METHODS, SELECTION_METHODS,
+    BASES, INFORMATION_CRITERIA, METHOD_PARAMETERS, METHOD_PARAMETER_LABELS, NO_EXTENDED_LEAST_SQUARES,
+    ORDER_SELECTION_METHODS, SELECTION_METHODS,
     aols_keywords, criterion_keywords, estimator_defaults, estimator_issue, estimator_keywords, fourier_keywords,
-    method_keywords, supports_extended_least_squares,
+    method_compatibility_issue, method_keywords, method_parameter_visible, supports_extended_least_squares,
 )
 from .presentation import editor_layout, style_dialog
 
@@ -79,9 +80,13 @@ class SysIdentConfig_W(W.QDialog):
             form.addRow(controls)
         self.method_fields = {}
         for name, spec in {key: value for fields in METHOD_PARAMETERS.values() for key, value in fields.items()}.items():
-            field = W.QLineEdit(str(spec[0]))
+            if isinstance(spec[0], str):
+                field = self._combo({choice: choice for choice in spec})
+                field.currentIndexChanged.connect(self._refresh)
+            else:
+                field = W.QLineEdit(str(spec[0]))
+                field.textChanged.connect(self._refresh)
             controls = self._fields(((METHOD_PARAMETER_LABELS[name], field),))
-            field.textChanged.connect(self._refresh)
             form.addRow(controls)
             self.method_fields[name] = (controls, field)
         details.addWidget(selection)
@@ -159,7 +164,11 @@ class SysIdentConfig_W(W.QDialog):
         self.apress_lambda.setText(str(settings.get("apress_lambda", 1.0)))
         for key, value in settings.get("method_options", {}).items():
             if key in self.method_fields:
-                self.method_fields[key][1].setText(str(value))
+                field = self.method_fields[key][1]
+                if isinstance(field, W.QComboBox):
+                    field.setCurrentIndex(field.findData(value))
+                else:
+                    field.setText(str(value))
         self.fourier_harmonics.setValue(settings.get("fourier_harmonics", 1))
         self.fourier_period.setText(str(settings.get("fourier_period", 6.283185307179586)))
         self.fourier_ensemble.setChecked(settings.get("fourier_ensemble", True))
@@ -208,14 +217,15 @@ class SysIdentConfig_W(W.QDialog):
             self.family.setCurrentIndex(self.family.findData("linear" if linear else "nonlinear"))
         self.frols_controls.setVisible(method in ORDER_SELECTION_METHODS)
         self.apress_controls.setVisible(method in ORDER_SELECTION_METHODS and self.criterion.currentData() == "apress")
+        choices = self._method_choices()
         for name, (controls, _) in self.method_fields.items():
-            controls.setVisible(name in METHOD_PARAMETERS.get(method, {}))
+            controls.setVisible(method_parameter_visible(method, name, choices))
         self.aols_controls.setVisible(is_aols)
         self.fourier_controls.setVisible(is_fourier)
         estimator = self._estimators.get(self.ui.esti_sysid_in.currentText())
         els_reason = ""
-        if is_aols:
-            els_reason = "AOLS does not apply extended least squares."
+        if method in NO_EXTENDED_LEAST_SQUARES:
+            els_reason = f"{SELECTION_METHODS[method]} does not apply extended least squares."
         elif estimator and not supports_extended_least_squares(estimator):
             els_reason = "Extended least squares is unavailable for this estimator."
         if els_reason:
@@ -244,6 +254,10 @@ class SysIdentConfig_W(W.QDialog):
                                  "The validation portion is held out of fitting.")
             self.apply.setEnabled(True)
 
+    def _method_choices(self):
+        return {name: field.currentData() for name, (_, field) in self.method_fields.items()
+                if isinstance(field, W.QComboBox) and name in METHOD_PARAMETERS.get(self.method.currentData(), {})}
+
     def settings(self):
         name = self.ui.esti_sysid_in.currentText()
         estimator = self._estimators[name]
@@ -261,14 +275,18 @@ class SysIdentConfig_W(W.QDialog):
                 options[key] = value
         estimator_keywords(estimator, options, unbiased)
         method, basis = self.method.currentData(), self.basis.currentData()
+        if issue := method_compatibility_issue(method, basis, unbiased):
+            raise ValueError(issue)
         try:
             apress_lambda = float(self.apress_lambda.text())
         except ValueError:
             apress_lambda = float("nan")
         if method in ORDER_SELECTION_METHODS:
             criterion_keywords(self.criterion.currentData(), apress_lambda)
-        method_options = {}
+        method_options = self._method_choices()
         for key in METHOD_PARAMETERS.get(method, {}):
+            if key in method_options or not method_parameter_visible(method, key, method_options):
+                continue
             try:
                 method_options[key] = float(self.method_fields[key][1].text())
             except ValueError as error:

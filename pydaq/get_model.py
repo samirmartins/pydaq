@@ -26,9 +26,9 @@ from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_r
 from pydaq.utils.prbs_step import SettledStep, estimate_step
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
-    BASES, INFORMATION_CRITERIA, ORDER_SELECTION_METHODS, SELECTION_METHODS, IdentificationFit, IdentificationRecord,
-    aols_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords, fourier_keywords, method_keywords,
-    regressor_count,
+    BASES, INFORMATION_CRITERIA, NO_ERR, ORDER_SELECTION_METHODS, SELECTION_METHODS, IdentificationFit,
+    IdentificationRecord, aols_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords,
+    fourier_keywords, method_compatibility_issue, method_keywords, regressor_count,
 )
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
@@ -1059,9 +1059,11 @@ class GetModel(Base):
     def _validate_selection(self):
         if not isinstance(self.selection_method, str) or self.selection_method not in SELECTION_METHODS:
             raise ValueError("Select an available method for model structure selection.")
+        unbiased = self.ext_lsq or getattr(self.estimator, "unbiased", False)
+        if issue := method_compatibility_issue(self.selection_method, self.basis, unbiased):
+            raise ValueError(issue)
         options = method_keywords(self.selection_method, self.method_options)
         if self.selection_method == "aols":
-            unbiased = self.ext_lsq or getattr(self.estimator, "unbiased", False)
             return aols_keywords(self.aols_terms, self.aols_group_size, self.aols_threshold, unbiased)
         if self.selection_method in ORDER_SELECTION_METHODS:
             options.update(order_selection=True, n_info_values=self.num_info_val, info_criteria=self.information_criterion,
@@ -1104,6 +1106,13 @@ class GetModel(Base):
                                            min(candidates, self.num_info_val), self.apress_lambda)
             if issue:
                 raise ValueError(issue)
+        usable = len(x_train) - max_lag
+        if method == "er" and usable <= options["k"]:
+            raise ValueError("ER needs more training samples after the lags than the nearest-neighbor count.")
+        if method == "rmss" and options["resampling"] == "loo" and usable * (usable - 1) * candidates > 6_000_000:
+            raise ValueError("RMSS leave-one-out exceeds the memory budget. Use bootstrap or fewer training samples.")
+        if method == "uofr" and usable < options["test_support"]:
+            raise ValueError("UOFR needs more training samples after the lags or a narrower test function.")
         basis_function = Fourier(degree=self.degree, **fourier) if fourier else Polynomial(degree=self.degree)
 
         if estimator is None:
@@ -1120,11 +1129,12 @@ class GetModel(Base):
             estimator=estimator,
             basis_function=basis_function,
         )
-        if method == "aols" and getattr(estimator, "unbiased", False):
-            raise ValueError("AOLS does not apply extended least squares.")
+        if issue := method_compatibility_issue(method, self.basis, getattr(estimator, "unbiased", False)):
+            raise ValueError(issue)
         from sysidentpy import model_structure_selection
 
-        selector = FROLS if method == "frols" else getattr(model_structure_selection, method.upper())
+        class_name = "MetaMSS" if method == "metamss" else method.upper()
+        selector = FROLS if method == "frols" else getattr(model_structure_selection, class_name)
         model = selector(**shared, **options)
         model.fit(X=x_train, y=y_train)
         if method == "aols" and not model.n_terms:
@@ -1143,7 +1153,7 @@ class GetModel(Base):
             err_precision=8,
             dtype="sci",
         )
-        if fit.method == "aols":
+        if fit.method in NO_ERR:
             results_data = [[regressor, value, "Unavailable"] for regressor, value, _ in results_data]
         if isinstance(model.basis_function, Fourier):
             results_data, equation_texts, html_blocks = self._fourier_results(model, results_data)
