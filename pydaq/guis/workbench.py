@@ -647,13 +647,11 @@ def _identification_samples(f):
                 result = None, None, str(error)
         f._identification_preview = key, result
         return result
-    if getattr(f, "prbs_selection", None):
-        from .gui_helpers import _identification_prbs_context
-
-        if f.prbs_context != _identification_prbs_context(f):
-            return None, "Experiment settings changed. Recalculate the PRBS design.", None
-        plan = f.prbs_selection.plan
-        return (plan.samples - plan.period_samples, plan.period_samples), None, None
+    if getattr(f, "automatic_prbs", False):
+        duration = f.sesh_dur_in.value()
+        if duration / period < 50:
+            return None, "The step needs at least 50 sample intervals. Increase the session duration.", None
+        return None, None, f"Automatic PRBS   Up to {duration:g} s for the step and {duration:g} s for PRBS"
     count = sample_count(f.sesh_dur_in.value(), period)
     first = min(count, identification_reserve(f.save_time_in.value(), period))
     split = math.floor(count - count * f.perc_value / 100)
@@ -709,6 +707,13 @@ def session_report(result, *, arduino_step=False):
     """Lines for the end-of-session notice: where the data went, timing quality and tuning results."""
     lines = [f"Ziegler–Nichols {channel}   {format_pid_gains(*gains)}"
              for channel, gains in (getattr(result, "pid_parameters", None) or {}).items()]
+    if getattr(result, "automatic_prbs", False) and result.prbs_selection:
+        selection = result.prbs_selection
+        design = selection.plan
+        lines.extend((
+            f"Automatic PRBS   τ {selection.tau:.4g} s / settling {selection.settling_time:.4g} s",
+            f"{design.bits} bits / {design.samples_per_bit} samples per bit / {design.duration:g} s",
+        ))
     save = getattr(result, "save", None)
     if hasattr(result, "saved_time_file"):
         if result.saved_time_file is not None:
@@ -1379,11 +1384,15 @@ class Workbench(C.QObject):
             from ..utils.identification import BASES, INFORMATION_CRITERIA, SELECTION_METHODS
 
             lines.append("Excitation   " + f.inp_signal_combo.currentText())
-            if f.excitation_combo.currentData() == "prbs":
+            auto_prbs = f.excitation_combo.currentData() == "prbs" and getattr(f, "automatic_prbs", False)
+            if f.excitation_combo.currentData() == "prbs" and not auto_prbs:
                 lines.append(f"Bits   {f.signal_bits}   /   Seed   {f.signal_seed}")
             if hasattr(f, "prbs_low"):
                 label = "Levels" if f.excitation_combo.currentData() == "prbs" else "Output range"
-                lines.append(f"{label}   {f.prbs_low:g} → {f.prbs_high:g} V")
+                low, high = f.prbs_low, f.prbs_high
+                if auto_prbs and not hasattr(f, "terminal_config_combo"):
+                    low, high = (int(level / 5 * 255) * 5 / 255 for level in (low, high))
+                lines.append(f"{label}   {low:g} → {high:g} V")
             lines.append("Estimator   " + f.estimator)
             options = getattr(f, "identification_options", {})
             method = options.get("selection_method", "frols")
@@ -1397,10 +1406,8 @@ class Workbench(C.QObject):
                 lines.append(f"Planned samples   {max(0, train)} training / {valid} validation")
             if notice:
                 lines.append(notice)
-            design = getattr(f, "prbs_selection", None)
-            if design and f.excitation_combo.currentData() == "prbs":
-                lines.append(f"Auto PRBS   {design.plan.bit_duration:g} s/bit")
-                lines.append(f"Validation   1 complete period ({design.plan.period_samples} samples)")
+            if auto_prbs:
+                lines.append("Validation   1 complete PRBS period")
             else:
                 lines.append(f"Validation   {f.perc_value:g}%")
             if f.yes_save_radio.isChecked():

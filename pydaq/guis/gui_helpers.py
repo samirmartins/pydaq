@@ -527,15 +527,16 @@ def add_prbs_levels(config, low, high, *, limits=(-10, 10)):
     config.high_in.valueChanged.connect(lambda v: config.low_in.setMaximum(v - 0.001))
 
 
-def add_prbs_preview(config, period, duration, reserve=0):
+def add_prbs_preview(config, period, duration):
     """Plot the excitation the session will apply and how many sequence periods it holds."""
     import warnings
-    from PySide6.QtWidgets import QVBoxLayout
+    from PySide6.QtWidgets import QPushButton, QVBoxLayout
     from pydaq.utils.excitation import generate_excitation
     from pydaq.utils.timing import sample_count
     from .realtime_plot import RealtimePlotWidget
 
     panel = QVBoxLayout()
+    apply = config.findChild(QPushButton, "applySettings")
     config.layout().removeWidget(config.context)
     config.context.setFixedWidth(350)
     panel.addWidget(config.context, 1)
@@ -549,16 +550,34 @@ def add_prbs_preview(config, period, duration, reserve=0):
 
     def draw():
         count = manual_count
-        selection = getattr(config, 'prbs_selection', None)
-        if selection:
-            count = selection.plan.samples + reserve
-        show_levels = hasattr(config, "low_in") and (not config.prbs_arduino or selection is not None)
+        automatic = config.auto_design.isChecked()
+        show_levels = not config.prbs_arduino or automatic
         low, high = (config.low_in.value(), config.high_in.value()) if show_levels else (0, 5)
         seed = config.ui.prbs_seed_in.text().strip()
         try:
             seed_value = int(seed) if seed else None
         except ValueError:
             config.context.setText('Enter an integer PRBS seed.')
+            apply.setEnabled(False)
+            return
+        if automatic:
+            config.preview.curve("prbs").setData([], [])
+            if config.prbs_arduino:
+                low, high = (int(level / 5 * 255) * 5 / 255 for level in (low, high))
+            issue = ""
+            if low >= high:
+                issue = "Choose distinct applied levels for the step."
+            elif period <= 0 or duration / period < 50:
+                issue = "Increase the session duration or decrease the sample period for the step."
+            config.context.setText(issue or (
+                f"Applied step   {low:g} → {high:g} V\n\n"
+                f"Up to {duration:g} s to verify settling. The PRBS preview depends on the measured step."
+            ))
+            apply.setEnabled(not issue)
+            return
+        apply.setEnabled(True)
+        if not count:
+            config.context.setText("Set a positive sample period to preview the PRBS.")
             return
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # The dialog only offers available lengths
@@ -569,8 +588,7 @@ def add_prbs_preview(config, period, duration, reserve=0):
         config.preview.curve("prbs").setData(np.arange(count) * period, waveform.values,
                                              stepMode="right")
         length = waveform.block_samples
-        note = f"Auto-designed · {selection.source}\n\n" if selection else ""
-        config.context.setText(note + f"PRBS\n\nSequence of {length} samples ({length * period:g} s).\n\n"
+        config.context.setText(f"PRBS\n\nSequence of {length} samples ({length * period:g} s).\n\n"
                                f"The session holds {count / length:.2g} periods of it.")
 
     for field in (config.ui.prbs_bits_in, config.ui.prbs_tb_var_in, *(
@@ -581,16 +599,6 @@ def add_prbs_preview(config, period, duration, reserve=0):
     return draw
 
 
-def _identification_prbs_context(widget):
-    terminal = getattr(widget, "terminal_config_combo", None)
-    adc = getattr(widget, "adc_profile", None)
-    device = widget.device_combo.currentData() or widget.device_combo.currentText()
-    return (device, widget.ai_channel_combo.currentText(), widget.ao_channel_combo.currentText(),
-            terminal.currentText() if terminal else None, adc.currentData() if adc else None,
-            widget.Ts_in.value(), widget.sesh_dur_in.value(), widget.save_time_in.value(),
-            widget.inp_lag, widget.out_lag, widget.num_info_val, widget.degree)
-
-
 def apply_identification_prbs(widget, experiment):
     kind = widget.excitation_combo.currentData()
     if kind != "prbs":
@@ -599,20 +607,13 @@ def apply_identification_prbs(widget, experiment):
         experiment.excitation_kind = kind
         experiment.excitation_parameters = widget.excitation_settings[kind].copy()
         return
-    selection = getattr(widget, "prbs_selection", None)
-    if selection:
-        if widget.prbs_context != _identification_prbs_context(widget):
-            raise ValueError("The experiment settings changed. Recalculate the PRBS design.")
-        experiment.prbs_design = selection.plan
-        experiment.prbs_selection = selection
+    experiment.automatic_prbs = getattr(widget, "automatic_prbs", False)
+    experiment.show_step_progress = experiment.automatic_prbs
 
 
 def open_prbs_config_dialog(widget, dialog_cls):
     """Open the PRBS configuration dialog and store accepted settings."""
-    from PySide6.QtWidgets import QHBoxLayout, QPushButton
-
     from ..utils.prbs_design import identification_reserve
-    from .prbs_designer import _PRBSDesignDialog, open_workbench_step
 
     if widget.excitation_combo.currentData() != "prbs":
         from .excitation_editor import open_excitation_editor
@@ -633,66 +634,27 @@ def open_prbs_config_dialog(widget, dialog_cls):
     config.ui.prbs_seed_in.setCursorPosition(len(str(widget.signal_seed)))
     arduino = config.prbs_arduino = not hasattr(widget, "terminal_config_combo")
 
-    context = _identification_prbs_context(widget)
     period, duration = widget.Ts_in.value(), widget.sesh_dur_in.value()
     if arduino:
         period = round(period * 1e6) / 1e6
-    reserve = identification_reserve(widget.save_time_in.value(), period, arduino=arduino) if period else 0
-    config.prbs_selection = (getattr(widget, "prbs_selection", None)
-                             if getattr(widget, "prbs_context", None) == context else None)
-    if not arduino or config.prbs_selection:
-        add_prbs_levels(config, widget.prbs_low, widget.prbs_high, limits=(0, 5) if arduino else (-10, 10))
-    redraw = add_prbs_preview(config, period, duration, reserve)
-    config.auto_design = QPushButton("Auto-design PRBS…")
-    config.auto_design.setEnabled(period > 0 and duration > reserve * period)
-    manual = QPushButton("Use manual PRBS")
-    manual.setEnabled(config.prbs_selection is not None)
-    controls = QHBoxLayout()
-    controls.addWidget(config.auto_design)
-    controls.addWidget(manual)
-    config.layout().addLayout(controls, 3, 0, 1, 2)
+    low, high = (getattr(widget, "automatic_prbs_levels", (0., 5.)) if arduino
+                 else (widget.prbs_low, widget.prbs_high))
+    config.auto_design = QCheckBox("Design PRBS automatically from a step")
+    config.auto_design.setChecked(getattr(widget, "automatic_prbs", False))
+    grid = config.ui.widget.layout()
+    grid.addWidget(config.auto_design, grid.rowCount(), 0)
+    add_prbs_levels(config, low, high, limits=(0, 5) if arduino else (-10, 10))
+    redraw = add_prbs_preview(config, period, duration)
 
-    def clear_design():
-        config.prbs_selection = None
-        manual.setEnabled(False)
-        if arduino:
-            for control in getattr(config, "prbs_levels", ()):
-                control.hide()
+    def toggle(automatic):
+        config.ui.prbs_bits_in.setEnabled(not automatic)
+        config.ui.prbs_tb_var_in.setEnabled(not automatic)
+        for control in config.prbs_levels:
+            control.setVisible(automatic or not arduino)
         redraw()
 
-    def design():
-        dialog = _PRBSDesignDialog(period, duration, periods=2, reserve=reserve,
-                                   min_period_samples=max(widget.inp_lag, widget.out_lag,
-                                                          widget.num_info_val) + 1,
-                                   previous=config.prbs_selection, parent=config)
-        host = widget.device_combo.window()
-        device, ai, ao, terminal = context[:4]
-        target = ("arduino" if arduino else "nidaq", device, ai, ao, terminal)
-        dialog.offer_session_step(host, target)
-        accepted = dialog.exec()
-        if dialog.step_requested:
-            config.reject()
-            open_workbench_step(host, target, period)
-        elif accepted and dialog.selection:
-            plan = dialog.selection.plan
-            config.ui.prbs_bits_in.setValue(plan.bits)
-            config.ui.prbs_tb_var_in.setMaximum(max(config.ui.prbs_tb_var_in.maximum(), plan.samples_per_bit))
-            config.ui.prbs_tb_var_in.setValue(plan.samples_per_bit)
-            config.prbs_selection = dialog.selection
-            if arduino:
-                if not hasattr(config, "low_in"):
-                    add_prbs_levels(config, widget.prbs_low, widget.prbs_high, limits=(0, 5))
-                    config.low_in.valueChanged.connect(redraw)
-                    config.high_in.valueChanged.connect(redraw)
-                for control in config.prbs_levels:
-                    control.show()
-            manual.setEnabled(True)
-            redraw()
-
-    config.auto_design.clicked.connect(design)
-    manual.clicked.connect(clear_design)
-    config.ui.prbs_bits_in.valueChanged.connect(clear_design)
-    config.ui.prbs_tb_var_in.valueChanged.connect(clear_design)
+    config.auto_design.toggled.connect(toggle)
+    toggle(config.auto_design.isChecked())
     if not config.exec():
         return
     seed = config.ui.prbs_seed_in.text().strip()
@@ -701,15 +663,14 @@ def open_prbs_config_dialog(widget, dialog_cls):
     except ValueError:
         show_error("Enter an integer PRBS seed.")
         return
-    if arduino and config.prbs_selection is None:
-        widget.prbs_low, widget.prbs_high = 0.0, 5.0
-    else:
-        widget.prbs_low, widget.prbs_high = config.low_in.value(), config.high_in.value()
+    widget.automatic_prbs = config.auto_design.isChecked()
+    widget.automatic_prbs_levels = config.low_in.value(), config.high_in.value()
+    widget.prbs_low, widget.prbs_high = (
+        (0., 5.) if arduino and not widget.automatic_prbs else widget.automatic_prbs_levels
+    )
     widget.signal_bits = config.ui.prbs_bits_in.value()
     widget.signal_seed = actual_seed
     widget.signal_var_tb = config.ui.prbs_tb_var_in.value()
-    widget.prbs_selection = config.prbs_selection
-    widget.prbs_context = context
 
 
 _IDENTIFICATION_FIELDS = {

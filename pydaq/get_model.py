@@ -287,6 +287,7 @@ class GetModel(Base):
         self.prbs_bits = prbs_bits
         self.prbs_design = None
         self.automatic_prbs = automatic_prbs
+        self.show_step_progress = False
         self.offline_search = False
         self._step_probe = None
         self._applied_step_time = None
@@ -747,6 +748,9 @@ class GetModel(Base):
         self.title = "Automatic PRBS — Waiting for stable initial output"
         diagnostic = {"status": "refused", "levels_v": [low, high], "limit_s": self.session_duration}
         recording = None
+        plot_mode = self.plot_mode
+        if self.show_step_progress:
+            self.plot_mode = "realtime"
         try:
             if self.excitation_kind != "prbs":
                 raise ValueError("Select PRBS to use automatic PRBS design.")
@@ -791,6 +795,11 @@ class GetModel(Base):
             if issue:
                 raise ValueError(issue)
             self.title = "Automatic PRBS — Designing excitation"
+            if self.plot_mode == "realtime" and self.fig is not None:
+                self.fig.setWindowTitle(self.title)
+                self.fig.process_events()
+                if self.plot_closed_by_user:
+                    raise ValueError("Automatic PRBS design cancelled.")
             start = self._step_plateau
             estimate = estimate_step(*(values[start:] for values in recording),
                                      transition_time=self._applied_step_time)
@@ -813,6 +822,7 @@ class GetModel(Base):
             self._step_probe = None
             if self.plot_mode == "realtime":
                 self._close_plot_window()
+            self.plot_mode = plot_mode
             if self.save:
                 if recording is not None:
                     diagnostic["samples"] = len(recording[0])
@@ -926,6 +936,8 @@ class GetModel(Base):
         sent_data_bytes = [str(int(np.clip((v / 5.0) * 255, 0, 255))) for v in signal_finale]
         
         self.title = f"PYDAQ - System Identification — Data Collection (Arduino)"
+        if self.automatic_prbs:
+            self.title = f"Automatic PRBS — Collecting {self.prbs_design.duration:g} s (Arduino)"
         self.identification_error = None
         self._orchestrate_acquisition(self._acquisition_worker_arduino, (signal_finale, sent_data_bytes))
 
@@ -1294,6 +1306,8 @@ class GetModel(Base):
         signal_finale = self._excitation(self.ts)
         
         self.title = f"PYDAQ - System Identification — Data Collection (NIDAQ)"
+        if self.automatic_prbs:
+            self.title = f"Automatic PRBS — Collecting {self.prbs_design.duration:g} s (NI-DAQ)"
         self._orchestrate_acquisition(self._acquisition_worker_nidaq, (signal_finale,))
 
         self.acquired_model = None
