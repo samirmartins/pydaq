@@ -24,6 +24,28 @@ def run(obj, board):
     getattr(obj, f"step_response_{board}")()
 
 
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_prbs_design_baseline_from_a_confirmed_step(step, board):
+    from pydaq.utils.prbs_design import design_prbs
+    from pydaq.utils.prbs_step import estimate_step, session_step_recording
+
+    period, tau = 0.04, 0.6
+    pin = 9 if board == "arduino" else 0
+    plant = first_order(K=0.7, a=np.exp(-period / tau), pin=pin)
+    experiment = step(board, plant, ts=period, session_duration=6, step_time=1.2, step_max=4)
+    run(experiment, board)
+    target = ("arduino", experiment.com_port, "A0", "D9", "") if board == "arduino" else (
+        "nidaq", experiment.device, "ai0", "ao0", "Diff")
+    data, edge = session_step_recording(experiment, target)
+    estimate = estimate_step(*data, transition_time=edge)
+    assert estimate.transition == pytest.approx(1.2, abs=period)
+    assert estimate.tau == pytest.approx(tau, rel=0.12)
+    assert estimate.settling_time == pytest.approx(3 * tau, abs=0.18)
+    design = design_prbs(estimate.tau, estimate.settling_time, period, 12, periods=2)
+    assert estimate.tau / 10 <= design.bit_duration <= estimate.tau / 3
+    assert design.period_samples * period >= estimate.settling_time and design.duration <= 12
+
+
 @pytest.mark.parametrize("mode", ["no", "realtime", "end"])
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_step_response(step, load, tmp_path, board, mode):
