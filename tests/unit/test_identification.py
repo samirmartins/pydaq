@@ -8,13 +8,52 @@ from pydaq.get_model import GetModel, display_formated_results, plot_combined_re
 from pydaq.utils.signals import Signal
 
 
-def test_identify_recovers_known_arx(tmp_path):
-    u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
-    y = lfilter([0, 0.3], [1, -0.5], u)
-    model = GetModel(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+@pytest.mark.parametrize("quadratic", [0.0, 0.08])
+def test_identify_and_export_the_fitted_model(quadratic, tmp_path, monkeypatch):
+    from sysidentpy.utils.save_load import load_model
+
+    results = {}
+    monkeypatch.setattr("pydaq.get_model.plot_combined_results_with_metrics",
+                        lambda **kwargs: results.update(kwargs))
+    u = np.random.default_rng(4).uniform(-1, 1, 200)
+    y = lfilter([0, 1], [1, -0.5], 0.3 * u + quadratic * u**2)
+    model = GetModel(ts=0.1, degree=2 if quadratic else 1, out_lag=2, inp_lag=2,
+                     num_info_values=4, start_save_time=0)
     model._identify(list(u), list(y))
-    theta = dict(zip((int(c[0]) for c in model.final_model), model.theta.ravel()))
-    assert theta[1001] == pytest.approx(0.5, rel=0.01) and theta[2001] == pytest.approx(0.3, rel=0.01)
+    theta = dict(zip(map(tuple, model.final_model), model.theta.ravel()))
+    assert theta[(1001, 0) if quadratic else (1001,)] == pytest.approx(0.5, rel=0.01)
+    assert theta[(2001, 0) if quadratic else (2001,)] == pytest.approx(0.3, rel=0.01)
+    if quadratic:
+        assert theta[(2001, 2001)] == pytest.approx(quadratic, rel=0.01)
+
+    fitted = model.acquired_model
+    model.acquired_model = None  # An open window must still export its original model.
+    path = tmp_path / "fitted model.syspy"
+    results["model_panel"]["save_model"](path)
+    loaded = load_model(file_name=str(path))
+    np.testing.assert_array_equal(loaded.final_model, fitted.final_model)
+    np.testing.assert_array_equal(loaded.theta, fitted.theta)
+    x_valid, y_valid = u[-35:, None], y[-35:, None]
+    np.testing.assert_array_equal(loaded.predict(X=x_valid, y=y_valid), fitted.predict(X=x_valid, y=y_valid))
+
+
+def test_model_export_keeps_previous_file_if_serialization_fails(tmp_path, monkeypatch):
+    from pydaq.get_model import _save_fitted_model
+
+    path = tmp_path / "model.syspy"
+    path.write_bytes(b"existing model")
+    initial_files = set(tmp_path.iterdir())
+
+    def fail(*, model, file_name):
+        with open(file_name, "wb") as partial:
+            partial.write(b"incomplete model")
+        raise OSError("disk full")
+
+    monkeypatch.setattr("pydaq.get_model.save_model", fail)
+    with pytest.raises(OSError, match="disk full"):
+        _save_fitted_model(object(), path)
+    assert path.read_bytes() == b"existing model"
+    assert set(tmp_path.iterdir()) == initial_files
 
 
 def test_identify_handles_zero_residual_cross_correlation(monkeypatch):

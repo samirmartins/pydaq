@@ -32,9 +32,13 @@ from sysidentpy.residues.residues_correlation import (
     compute_cross_correlation,
 )
 from collections import Counter
+from functools import partial
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Tuple
 
 from sysidentpy.parameter_estimation import LeastSquares, estimators
+from sysidentpy.utils.save_load import save_model
 
 # Estimators that can be chosen by name, e.g. "RidgeRegression"
 ESTIMATORS = {
@@ -44,6 +48,15 @@ ESTIMATORS = {
     and issubclass(cls, estimators.BaseEstimator)
     and cls is not estimators.BaseEstimator
 }
+
+
+def _save_fitted_model(model, destination):
+    """Export a fitted SysIdentPy model without replacing an existing file on failure."""
+    destination = Path(destination)
+    with TemporaryDirectory(dir=destination.parent) as staging_directory:
+        staged_model = Path(staging_directory) / destination.name
+        save_model(model=model, file_name=str(staged_model))
+        staged_model.replace(destination)
 
 
 def display_formated_results(results_array):
@@ -857,7 +870,8 @@ class GetModel(Base):
             metrics_namelist=metrics_namelist,
             metrics_vallist=metrics_vallist,
             model_panel=dict(html_blocks=html_blocks, equation_texts=equation_texts, err_rows=results_data,
-                             warning=self._results_warning(len(self.out_read or data_x), yhat)),
+                             warning=self._results_warning(len(self.out_read or data_x), yhat),
+                             save_model=partial(_save_fitted_model, model)),
         )
 
     def get_model_nidaq(self):

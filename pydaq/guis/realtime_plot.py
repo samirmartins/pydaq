@@ -732,7 +732,7 @@ def show_model_results_window(
     """Display system identification validation plots, residuals, and metrics table.
 
     ``model_panel`` adds the model equation, its ERR table, a warning about the recording,
-    and buttons to copy the LaTeX equation or export a Markdown report.
+    and buttons to copy the LaTeX equation, export a Markdown report or save the fitted model.
     """
     win = _TrackedMainWindow("PYDAQ - System Identification Results",
                              size=(1360, 720) if model_panel else (1120, 680))
@@ -879,8 +879,26 @@ def _model_panel(win, parent, metrics_table, panel):
     buttons = QtWidgets.QHBoxLayout()
     buttons.addWidget(copy)
     buttons.addWidget(export)
+    if save_model := panel.get("save_model"):
+        save = QtWidgets.QPushButton("Save model…", column)
+        save.clicked.connect(lambda: _export_fitted_model(win, save_model))
+        buttons.addWidget(save)
     layout.addLayout(buttons)
     return column
+
+
+def _export_fitted_model(win, save_model):
+    dialog = QtWidgets.QFileDialog(win, "Save model")
+    dialog.setAcceptMode(QtWidgets.QFileDialog.AcceptMode.AcceptSave)
+    dialog.setNameFilter("SysIdentPy model (*.syspy)")
+    dialog.setDefaultSuffix("syspy")
+    dialog.selectFile("model.syspy")
+    if not dialog.exec():
+        return
+    try:
+        save_model(dialog.selectedFiles()[0])
+    except Exception as error:
+        QtWidgets.QMessageBox.warning(win, "Could not save model", str(error))
 
 
 def _export_model_report(win, metrics_table, panel):

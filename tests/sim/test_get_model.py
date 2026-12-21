@@ -358,14 +358,19 @@ def test_ni_software_prbs_uses_on_demand_input(model, nidaq, tmp_path):
     assert np.all(np.loadtxt(tmp_path / "input_time.dat") >= np.loadtxt(tmp_path / "time.dat"))
 
 
-def test_identification_opens_one_results_window(model, monkeypatch):
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_identification_opens_one_results_window(model, monkeypatch, board, tmp_path):
+    from PySide6.QtWidgets import QPushButton
     from pydaq.guis import realtime_plot
 
     monkeypatch.setattr(realtime_plot, "show_equation_window", lambda *a, **k: pytest.fail("second window"))
-    obj = model("arduino", plot_mode="no")
-    run(obj, "arduino")
+    obj = model(board, plot_mode="no", save=False)
+    run(obj, board)
     assert obj.results_window.err_table.rowCount() == obj.n_terms
     assert obj.results_window.warning.isHidden()
+    assert any(button.text() == "Save model…" and button.isEnabled()
+               for button in obj.results_window.findChildren(QPushButton))
+    assert not list(tmp_path.glob("*.syspy"))
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

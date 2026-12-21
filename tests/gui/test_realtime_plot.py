@@ -446,14 +446,21 @@ def test_live_status_counts_samples_period_and_gaps(qtbot):
     assert win.stats.text() == "Samples 20000  ·  Period 0.02 ms  ·  Display 1/2"
 
 
-def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch, tmp_path):
+def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch, tmp_path, errors):
     from pydaq.guis import realtime_plot as plots
 
     monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
     values = np.arange(8)
+    exports = []
+
+    def save_model(path):
+        exports.append(Path(path))
+        if Path(path).stem == "blocked":
+            raise OSError("destination unavailable")
+
     panel = dict(html_blocks=["<i>y</i>"], equation_texts=["Mathematical Model", "$y_k = 0.5 y_{k-1}$"],
                  err_rows=[["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0.9"]],
-                 warning="Recording incomplete: 5 of 10 samples.")
+                 warning="Recording incomplete: 5 of 10 samples.", save_model=save_model)
     win = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0.1"], model_panel=panel)
     qtbot.addWidget(win)
     assert win.err_table.rowCount() == 1 and win.err_table.item(0, 2).text() == "0.9"
@@ -466,6 +473,29 @@ def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch,
     buttons["Export report…"].click()
     report = target.read_text()
     assert all(text in report for text in ("$y_k = 0.5 y_{k-1}$", "| y(k-1) | 0.5 | 0.9 |", "| RRSE | 0.1 |", "5 of 10"))
+
+    choices = iter([None, "blocked", "fitted model"])
+
+    def choose_model_path(dialog):
+        assert dialog.acceptMode() == QtWidgets.QFileDialog.AcceptMode.AcceptSave
+        assert not dialog.testOption(QtWidgets.QFileDialog.Option.DontConfirmOverwrite)
+        assert dialog.defaultSuffix() == "syspy"
+        assert Path(dialog.selectedFiles()[0]).name == "model.syspy"
+        choice = next(choices)
+        if choice is None:
+            return QtWidgets.QDialog.DialogCode.Rejected
+        dialog.selectFile(str(tmp_path / choice))
+        return QtWidgets.QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(QtWidgets.QFileDialog, "exec", choose_model_path)
+    save = buttons["Save model…"]
+    save.click()
+    assert not exports and not errors
+    save.click()
+    assert "destination unavailable" in errors[-1]
+    assert save.isEnabled()
+    save.click()
+    assert exports == [tmp_path / "blocked.syspy", tmp_path / "fitted model.syspy"]
 
 
 def test_automatic_colors_skip_the_ones_already_in_the_panel(qtbot):
