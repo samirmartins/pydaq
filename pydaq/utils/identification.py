@@ -1,8 +1,74 @@
 """Data shared by identification and repeated fits of the same experiment."""
 
 from dataclasses import dataclass
+from functools import lru_cache
+from inspect import Parameter, signature
+from math import isfinite
+from numbers import Real
 
 import numpy as np
+
+
+_ESTIMATOR_PARAMETERS = {
+    "alpha", "delta", "lam", "mu", "offset_covariance", "eps", "gama", "weight",
+    "damp", "atol", "btol", "tol", "uiter",
+}
+_KEYWORD = {Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD}
+
+
+def estimator_defaults(estimator):
+    """Return numeric settings understood by this PyDAQ and SysIdentPy version."""
+    return {name: field.default for name, field in signature(estimator).parameters.items()
+            if name in _ESTIMATOR_PARAMETERS and field.kind in _KEYWORD and isinstance(field.default, Real)}
+
+
+def supports_extended_least_squares(estimator):
+    option = signature(estimator).parameters.get("unbiased")
+    return (option is not None and option.kind in _KEYWORD
+            and callable(getattr(estimator, "unbiased_estimator", None)))
+
+
+@lru_cache(maxsize=None)
+def estimator_issue(estimator):
+    """Check the known NNLS dependency mismatch without relying on release numbers."""
+    if estimator.__name__ == "NonNegativeLeastSquares" and estimator.__module__.startswith("sysidentpy."):
+        from scipy.optimize import nnls
+
+        if "atol" not in signature(nnls).parameters:
+            try:
+                estimator().optimize(np.ones((1, 1)), np.ones((1, 1)))
+            except TypeError as error:
+                if "atol" not in str(error):
+                    raise
+                return "SciPy's nnls no longer accepts the atol argument passed by this SysIdentPy version."
+    return None
+
+
+def estimator_keywords(estimator, options, unbiased):
+    """Validate visible settings before opening the experiment or constructing the estimator."""
+    issue = estimator_issue(estimator)
+    if issue:
+        raise ValueError(f"{estimator.__name__}: {issue}")
+    supports_els = supports_extended_least_squares(estimator)
+    if unbiased and not supports_els:
+        raise ValueError(f"{estimator.__name__} does not support extended least squares.")
+    defaults = estimator_defaults(estimator)
+    kwargs = {}
+    for name, value in options.items():
+        if name not in defaults:
+            raise ValueError(f"{estimator.__name__} does not offer the {name} setting.")
+        if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value) or value < 0:
+            raise ValueError(f"{estimator.__name__}: {name} must be a finite nonnegative number.")
+        if name in {"delta", "lam", "mu", "tol", "uiter"} and value == 0:
+            raise ValueError(f"{estimator.__name__}: {name} must be positive.")
+        if name in {"lam", "weight"} and value > 1:
+            raise ValueError(f"{estimator.__name__}: {name} must be at most one.")
+        if name == "uiter" and int(value) != value:
+            raise ValueError(f"{estimator.__name__}: extended least squares iterations must be an integer.")
+        kwargs[name] = int(value) if name == "uiter" else float(value)
+    if supports_els:
+        kwargs["unbiased"] = bool(unbiased)
+    return kwargs
 
 
 @dataclass(frozen=True)

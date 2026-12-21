@@ -23,7 +23,7 @@ from pydaq.utils.excitation import (
 )
 from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
-from pydaq.utils.identification import IdentificationFit, IdentificationRecord
+from pydaq.utils.identification import IdentificationFit, IdentificationRecord, estimator_keywords
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
 from sysidentpy.basis_function import Polynomial
@@ -218,6 +218,8 @@ class GetModel(Base):
         prbs_seed=101,
         perc_value=30,
         adc_profile="precision",
+        *,
+        estimator_options=None,
     ):
 
         super().__init__()
@@ -254,6 +256,8 @@ class GetModel(Base):
         self.inp_lag = inp_lag
         self.num_info_val = num_info_values
         self.estimator = estimator
+        self.estimator_options = dict(estimator_options or {})
+        self._named_estimator = None
         self.ext_lsq = ext_lsq
         self.prbs_bits = prbs_bits
         self.prbs_design = None
@@ -673,6 +677,7 @@ class GetModel(Base):
 
     def get_model_arduino(self):
         self.identification_record = None
+        self._estimator_config()
         if self.input_channels:
             self.channels = self.input_channels
         elif self._default_ai_channels and self.channels == ['ai0']:
@@ -806,6 +811,17 @@ class GetModel(Base):
             self._identification_sampling(time_save, end), self._recording_warning(len(self.out_read) or count),
         )
 
+    def _estimator_config(self):
+        if self.estimator is None or isinstance(self.estimator, str):
+            estimator = ESTIMATORS.get(self.estimator, LeastSquares)
+            return estimator, estimator_keywords(estimator, self.estimator_options, self.ext_lsq)
+        if self.estimator_options:
+            if self.estimator is not self._named_estimator:
+                raise ValueError("Configure a custom estimator when constructing its instance.")
+            estimator = type(self.estimator)
+            return estimator, estimator_keywords(estimator, self.estimator_options, self.ext_lsq)
+        return None, {}
+
     def _fit_record(self, record, estimator=None):
         x_train, x_valid, y_train, y_valid = record.partitions()
         max_lag = max(self.out_lag, self.inp_lag)
@@ -818,9 +834,9 @@ class GetModel(Base):
         basis_function = Polynomial(degree=self.degree)
 
         if estimator is None:
-            if self.estimator is None or isinstance(self.estimator, str):
-                estimator_cls = ESTIMATORS.get(self.estimator, LeastSquares)
-                self.estimator = estimator_cls(unbiased=bool(self.ext_lsq))
+            estimator_cls, options = self._estimator_config()
+            if estimator_cls is not None:
+                self._named_estimator = self.estimator = estimator_cls(**options)
             elif isinstance(self.estimator, LeastSquares):
                 self.estimator.unbiased = bool(self.ext_lsq)
             estimator = self.estimator
@@ -928,6 +944,7 @@ class GetModel(Base):
         # --- NIDAQ SAFETY LOCK ---
         if not self._check_nidaq_availability():
             return
+        self._estimator_config()
 
         if self._default_ai_channels and self.channels == ['A0']:
             self.channels = ['ai0']
