@@ -940,7 +940,48 @@ def _model_panel(win, parent, metrics_table, panel):
         save.clicked.connect(lambda: _export_fitted_model(win, save_model))
         buttons.addWidget(save)
     layout.addLayout(buttons)
+    if compare := panel.get("compare"):
+        win.compare_button = QtWidgets.QPushButton("Fit and compare another model…", column)
+        win.compare_button.clicked.connect(lambda: compare(win))
+        layout.addWidget(win.compare_button)
     return column
+
+
+def show_identification_comparison(time, measured, predictions, rows, save_candidate, parent):
+    win = _TrackedMainWindow("PYDAQ - Compare identification models", size=(920, 620), parent=parent)
+    win.setWindowFlag(QtCore.Qt.WindowType.Window, True)
+    win.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+    page = QtWidgets.QWidget(win)
+    layout = QtWidgets.QVBoxLayout(page)
+    summary = QtWidgets.QLabel(f"{len(time)} shared validation samples · Free-run prediction", page)
+    layout.addWidget(summary)
+    win.plot = RealtimePlotWidget(parent=page)
+    win.plot.add_panel("comparison", ylabel="Output", xlabel="Experiment time (s)")
+    for (key, label), values in zip((("measured", "Measured"), ("original", "Original"),
+                                      ("candidate", "Candidate")), (measured, *predictions)):
+        win.plot.add_curve("comparison", key, label=label, dashed=key != "measured")
+        win.plot.update_curve(key, time, values)
+    layout.addWidget(win.plot, 1)
+    win.table = QtWidgets.QTableWidget(len(rows), 3, page)
+    win.table.setHorizontalHeaderLabels(["Model", "Terms", "Validation RRSE"])
+    win.table.setVerticalHeaderLabels(["Original", "Candidate"])
+    win.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+    for index, (label, terms, rrse) in enumerate(rows):
+        score = f"{rrse:.5g}" if np.isfinite(rrse) else "Unavailable"
+        for column, value in enumerate((label, str(terms), score)):
+            cell = QtWidgets.QTableWidgetItem(value)
+            cell.setToolTip(value)
+            win.table.setItem(index, column, cell)
+    win.table.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
+    win.table.resizeColumnToContents(2)
+    win.table.setMaximumHeight(105)
+    layout.addWidget(win.table)
+    save = QtWidgets.QPushButton("Save candidate model…", page)
+    save.clicked.connect(lambda: _export_fitted_model(win, save_candidate))
+    layout.addWidget(save, alignment=QtCore.Qt.AlignmentFlag.AlignRight)
+    win.setCentralWidget(page)
+    win.show()
+    return win
 
 
 def _export_fitted_model(win, save_model):

@@ -184,6 +184,52 @@ def test_refits_the_aligned_record_without_another_acquisition(model, board, loa
     assert fitted.prediction.shape == (record.end - record.split, 1)
 
 
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_compare_models_reuses_the_record_and_the_same_prediction_start(
+        model, board, arduino, nidaq, qtbot, monkeypatch, errors):
+    from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+    from pydaq.guis.realtime_plot import get_open_plot_windows
+
+    experiment = model(board, out_lag=1, inp_lag=1)
+    run(experiment, board)
+    window, original = experiment.results_window, experiment.acquired_model
+    record = experiment.identification_record
+    samples = record.response.copy()
+    traffic = len(arduino.sent), len(nidaq.tasks)
+    candidates = iter(("cancel", "invalid", "fit"))
+
+    def configure(dialog):
+        action = next(candidates)
+        assert not dialog.ui.perc_data_val_in.isEnabled()
+        if action == "cancel":
+            return 0
+        dialog.ui.inp_lag_sysid_in.setValue(100 if action == "invalid" else 3)
+        dialog.criterion.setCurrentIndex(dialog.criterion.findData("bic"))
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(SysIdentConfig_W, "exec", configure)
+    before = get_open_plot_windows()
+    window.compare_button.click()
+    assert not errors and get_open_plot_windows() == before
+    window.compare_button.click()
+    assert "maximum lag" in errors[-1] and get_open_plot_windows() == before
+    window.compare_button.click()
+    [comparison] = [win for win in get_open_plot_windows() if win not in before]
+    qtbot.addWidget(comparison)
+    assert comparison.table.rowCount() == 2
+    assert "AIC" in comparison.table.item(0, 0).text() and "BIC" in comparison.table.item(1, 0).text()
+    time, measured = comparison.plot.curve("measured").getData()
+    np.testing.assert_allclose(time, record.time[record.split + 3:record.end])
+    np.testing.assert_allclose(measured, record.response[record.split + 3:record.end])
+    x = record.command[record.split + 2:record.end].reshape(-1, 1)
+    y = record.response[record.split + 2:record.end].reshape(-1, 1)
+    np.testing.assert_allclose(comparison.plot.curve("original").getData()[1], original.predict(X=x, y=y).ravel()[1:])
+    assert experiment.acquired_model is original and experiment.identification_record is record
+    np.testing.assert_array_equal(record.response, samples)
+    assert (len(arduino.sent), len(nidaq.tasks)) == traffic
+
+
 def test_output_and_input_lags(model, monkeypatch):
     seen = {}
     real = get_model.FROLS

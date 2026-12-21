@@ -37,6 +37,7 @@ from sysidentpy.residues.residues_correlation import (
     compute_cross_correlation,
 )
 from functools import partial
+from copy import copy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Tuple
@@ -981,13 +982,9 @@ class GetModel(Base):
 
         transfers = self._model_transfers()
         self._last_equation_texts = equation_texts + [s["latex"] for s in transfers.values() if "latex" in s]
-        method = SELECTION_METHODS[fit.method]
-        if fit.method == "frols":
-            criterion = getattr(model, "info_criteria", self.information_criterion)
-            method += f" · {INFORMATION_CRITERIA[criterion]}"
-        basis = "Fourier" if isinstance(model.basis_function, Fourier) else "Polynomial"
-        validation = dict(model=f"{method} · {basis}", training=record.split - record.start,
+        validation = dict(model=self._fit_label(fit), training=record.split - record.start,
                           validation=len(y_valid), rrse=fit.rrse)
+        comparison_settings = self._comparison_settings(fit)
         self.results_window = plot_combined_results_with_metrics(
             y=y_valid,
             yhat=yhat,
@@ -1010,9 +1007,75 @@ class GetModel(Base):
             model_panel=dict(html_blocks=html_blocks,
                              equation_texts=equation_texts, err_rows=results_data, transfers=transfers,
                              validation=validation,
+                             compare=partial(self._compare_from_results, record, fit, comparison_settings),
                              warning=self._results_warning(record.warning, yhat),
                              save_model=partial(_save_fitted_model, model)),
         )
+
+    def _fit_label(self, fit):
+        method = SELECTION_METHODS[fit.method]
+        if fit.method == "frols":
+            criterion = getattr(fit.model, "info_criteria", self.information_criterion)
+            method += f" · {INFORMATION_CRITERIA[criterion]}"
+        basis = "Fourier" if isinstance(fit.model.basis_function, Fourier) else "Polynomial"
+        return f"{method} · {basis}"
+
+    def _comparison_settings(self, fit):
+        options = {name: getattr(self, name) for name in (
+            "degree", "inp_lag", "out_lag", "num_info_val", "ext_lsq", "perc_value",
+            "selection_method", "information_criterion", "aols_terms", "aols_group_size",
+            "aols_threshold", "basis", "fourier_harmonics", "fourier_period", "fourier_ensemble",
+        )}
+        options["num_info_values"] = options.pop("num_info_val")
+        name = type(getattr(fit.model, "estimator", None)).__name__
+        options["estimator"] = name if name in ESTIMATORS else "LeastSquares"
+        options["estimator_options"] = self.estimator_options.copy()
+        return options
+
+    def _compare_from_results(self, record, original, settings, parent):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from .guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+        from .guis.realtime_plot import show_identification_comparison
+
+        editor = SysIdentConfig_W(parent)
+        editor.load(settings, ESTIMATORS)
+        editor.ui.perc_data_val_in.setEnabled(False)
+        editor.ui.perc_data_val_in.setToolTip("Comparison uses the validation samples from the original experiment.")
+        if not editor.exec():
+            return
+        options = editor.settings()
+        candidate = copy(self)
+        for name, value in options.items():
+            setattr(candidate, "num_info_val" if name == "num_info_values" else name, value)
+        candidate._named_estimator = None
+        try:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            alternative = candidate._fit_record(record)
+            models = original.model, alternative.model
+            warmup = max(model.max_lag for model in models)
+            _, command, _, response = record.partitions()
+            measured = response[warmup:].ravel()
+            if len(measured) < 2:
+                raise ValueError("Comparison needs at least two validation samples after the largest lag.")
+            rows, predictions = [], []
+            for fit, model in zip((original, alternative), models):
+                start = warmup - model.max_lag
+                prediction = model.predict(X=command[start:], y=response[start:])[model.max_lag:].ravel()
+                if len(prediction) != len(measured):
+                    raise ValueError("The model did not predict over the shared validation interval.")
+                predictions.append(prediction)
+                rrse = root_relative_squared_error(measured, prediction) if np.ptp(measured) else np.nan
+                estimator = type(model.estimator).__name__
+                label = f"{self._fit_label(fit)} · {estimator} · lag {model.max_lag}"
+                rows.append((label, model.n_terms, rrse))
+            time = record.time[record.split + warmup:record.end]
+            show_identification_comparison(time, measured, predictions, rows,
+                                           partial(_save_fitted_model, alternative.model), parent)
+        except Exception as error:
+            QMessageBox.warning(parent, "Could not compare models", str(error))
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def get_model_nidaq(self):
         self.identification_record = None
