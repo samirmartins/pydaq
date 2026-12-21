@@ -20,6 +20,64 @@ class StepEstimate:
         return self.initial + (self.final - self.initial) * (-np.expm1(-elapsed / self.tau))
 
 
+class SettledStep:
+    """Recognize a measured, persistent plateau before accepting a step fit."""
+
+    def __init__(self, window=8, resolution=0.0, limits=None):
+        self.window = window
+        self.resolution = resolution
+        self.limits = limits
+        self.reason = "Waiting for a stable initial output."
+
+    def baseline_ready(self, response):
+        if len(response) < 3 * self.window:
+            return False
+        windows = np.asarray(response[-3 * self.window:]).reshape(3, self.window)
+        centers = np.median(windows, axis=1)
+        noise = np.median(np.abs(windows - centers[:, None]))
+        tolerance = max(2 * self.resolution, 4 * noise, 1e-9)
+        slope = np.abs(np.median(windows[:, :self.window // 2], axis=1)
+                       - np.median(windows[:, -self.window // 2:], axis=1))
+        return bool(np.ptp(centers) <= tolerance and np.max(slope) <= tolerance)
+
+    def assess(self, time, command, response):
+        time, command, response = (np.asarray(values) for values in (time, command, response))
+        edges = np.flatnonzero(np.diff(command)) + 1
+        if not len(edges):
+            self.reason = "Waiting for confirmation of the applied step."
+            return None
+        if len(edges) != 1:
+            raise ValueError("Expected one confirmed change in the applied voltage.")
+        edge = edges[0]
+        if self.limits is not None:
+            low, high = self.limits
+            saturated = (response <= low + self.resolution / 2) | (response >= high - self.resolution / 2)
+            if len(response) >= self.window and np.all(saturated[-self.window:]):
+                raise ValueError("The measured response is saturated at an input limit.")
+        if len(response) - edge < 3 * self.window:
+            self.reason = "Waiting for enough samples after the step."
+            return None
+        before = response[:edge]
+        windows = response[-3 * self.window:].reshape(3, self.window)
+        initial = np.median(before)
+        plateau = np.median(windows)
+        change = abs(plateau - initial)
+        noise = np.median(np.abs(before - initial))
+        if change <= max(8 * noise, 4 * self.resolution, 1e-9):
+            self.reason = "The measured response has not exceeded the initial noise."
+            return None
+        band = max(0.05 * change, self.resolution)
+        if (np.max(np.abs(windows - plateau)) > band
+                or np.ptp(np.median(windows, axis=1)) > band / 2):
+            self.reason = "The output has not remained in the 5% settling band."
+            return None
+        try:
+            return estimate_step(time, command, response)
+        except ValueError as exc:
+            self.reason = str(exc)
+            return None
+
+
 def read_step_recording(directory):
     """Read a single-channel PYDAQ Step Response recording."""
     names = ("time.dat", "input.dat", "output.dat")

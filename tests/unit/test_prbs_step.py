@@ -79,3 +79,42 @@ def test_only_a_matching_completed_session_can_be_used():
     clock.valid = False
     with pytest.raises(ValueError, match="incomplete|timing"):
         session_step_recording(result, target)
+
+
+@pytest.mark.parametrize("gain", [3, -3])
+def test_preflight_waits_through_dead_time_and_accepts_persistent_settling(gain):
+    from pydaq.utils.prbs_step import SettledStep
+
+    detector = SettledStep(window=8, resolution=0.005)
+    time, command, response = trace(gain, noise=0.007)
+    assert detector.baseline_ready(response[:30])
+    assert detector.assess(time[:38], command[:38], response[:38]) is None
+    assert detector.assess(time[:63], command[:63], response[:63]) is None
+    estimate = detector.assess(time, command, response)
+    assert estimate.tau == pytest.approx(0.8, rel=0.05)
+
+
+@pytest.mark.parametrize("kind", ["drift", "oscillation", "no response"])
+def test_preflight_rejects_inconclusive_tails(kind):
+    from pydaq.utils.prbs_step import SettledStep
+
+    detector = SettledStep(window=8, resolution=0.005)
+    time, command, response = trace()
+    if kind == "drift":
+        response += 0.15 * np.maximum(time - 4, 0)
+    elif kind == "oscillation":
+        response[120:] += 0.3 * np.sin(np.arange(len(response) - 120) / 3)
+    else:
+        response[:] = 2
+    assert detector.assess(time, command, response) is None
+    assert detector.reason
+
+
+def test_preflight_rejects_saturation_and_unstable_initial_level():
+    from pydaq.utils.prbs_step import SettledStep
+
+    detector = SettledStep(window=8, resolution=0.005, limits=(0, 5))
+    assert not detector.baseline_ready(np.linspace(0.5, 1.5, 30))
+    time, command, response = trace(gain=4)
+    with pytest.raises(ValueError, match="saturat"):
+        detector.assess(time, command, np.minimum(response, 5))
