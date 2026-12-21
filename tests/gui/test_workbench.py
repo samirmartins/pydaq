@@ -2020,18 +2020,25 @@ def test_ni_ncbt_reports_outcome_and_partial_samples(desk, monkeypatch, state, h
 
 
 @pytest.mark.parametrize("board", [0, 1])
-def test_prbs_voltage_range_is_offered_only_on_nidaq(desk, monkeypatch, board):
+def test_manual_prbs_voltage_range_is_offered_only_on_nidaq(desk, monkeypatch, board):
     from pydaq.guis.prbs_config_widget import PRBSConfig_W
 
     seen = []
 
     def accept(dialog):
-        seen.append(hasattr(dialog, "low_in"))
-        if hasattr(dialog, "low_in"):
+        seen.append(not dialog.low_in.isHidden())
+        if not dialog.low_in.isHidden():
             dialog.high_in.setValue(2.5)
             dialog.low_in.setValue(3)  # cannot pass the high level
             assert dialog.low_in.value() < 2.5
             dialog.low_in.setValue(-1)
+        else:
+            dialog.auto_design.setChecked(True)
+            assert not dialog.low_in.isHidden()
+            assert dialog.low_in.minimum() == 0
+            assert dialog.high_in.maximum() == 5
+            dialog.auto_design.setChecked(False)
+            assert dialog.low_in.isHidden()
         return 1
 
     desk.family.setCurrentIndex(board)

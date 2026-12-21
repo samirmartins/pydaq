@@ -3,12 +3,20 @@
 import importlib
 import pkgutil
 
+import numpy as np
 import pytest
 from PySide6.QtWidgets import QWidget
 
 import pydaq.guis
 from pydaq.pydaq_global import PYDAQ_Global_GUI
 from pydaq.utils import base
+from pydaq.get_model import GetModel
+from pydaq.guis.live_identification import LiveIdentificationWindow
+from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
+from pydaq.guis.offline_identification import OfflineIdentificationWindow
+from pydaq.utils.identification import IdentificationRecord
+from pydaq.utils.live_identification import LiveHistory
+from pydaq.utils.static_identification import StaticCurve
 
 MODULES = [
     importlib.import_module(f"pydaq.guis.{m.name}") for m in pkgutil.iter_modules(pydaq.guis.__path__)
@@ -30,7 +38,24 @@ def test_window_opens(request, qtbot, monkeypatch, cls, driver):
     for module in [base, *MODULES]:
         if hasattr(module, "NIDAQ_AVAILABLE"):
             monkeypatch.setattr(module, "NIDAQ_AVAILABLE", driver != "no-nidaq")
-    window = cls()
+    if cls in (LiveIdentificationWindow, ParetoAnalysisWindow, OfflineIdentificationWindow):
+        model = GetModel(degree=1, inp_lag=1, out_lag=1)
+        settings = model._comparison_settings(None)
+        if cls is LiveIdentificationWindow:
+            history = LiveHistory()
+            request.addfinalizer(history.close)
+            window = cls(model, history, settings, 30)
+        else:
+            time = np.arange(60) * .1
+            command = 2 + np.sin(time * 4)
+            record = IdentificationRecord(command, command * .5, time, 0, 0, len(time), (.1, "simulation"), None)
+            if cls is ParetoAnalysisWindow:
+                setup = ParetoSetup(StaticCurve.from_polynomial([0, .5], 1, 3, 12))
+                window = cls(model, record, setup, previously_seen=False, settings=settings)
+            else:
+                window = cls(model, record, settings, previously_seen=False)
+    else:
+        window = cls()
     qtbot.addWidget(window)
     window.show()
     assert window.isVisible()
