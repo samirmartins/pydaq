@@ -133,6 +133,16 @@ The experiment collects input/output data and reports a candidate model and vali
 
 One results window holds the free-run validation, the residual analysis, the model equation with H[z] when the model is linear, the regressors with their parameters and ERR, and the validation metrics. A warning on top says when the recording stopped early and the model used only part of the session. **Copy LaTeX** copies the equation, and **Export report…** saves the equation and both tables as a Markdown file.
 
+Select **Save model…** to export the fitted model as a SysIdentPy `.syspy` file. To reuse it in Python:
+
+```python
+from sysidentpy.utils.save_load import load_model
+
+model = load_model(file_name="model.syspy")
+```
+
+Provide the input data and initial output samples when calling `model.predict()`. Only load trusted `.syspy` files because SysIdentPy uses Python's pickle format.
+
 The fit uses confirmed command and output pairs. The start threshold applies to the measured output times. A gap or late command leaves the recording available for inspection and skips the fit.
 
 ## Next steps

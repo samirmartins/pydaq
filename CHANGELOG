@@ -9,6 +9,7 @@ v0.0.9
 - Load SysIdentPy when system identification first needs it.
 - Design PRBS automatically from step dynamics in System Identification and Data-Driven Control.
 - Add APRBS, multisine, chirp, band-limited noise, ternary PRS and double pulse to both experiment workflows.
+- Export fitted System Identification models as SysIdentPy `.syspy` files.
 
 v0.0.8.1
 --------
