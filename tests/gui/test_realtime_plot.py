@@ -491,7 +491,7 @@ def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch,
     target = tmp_path / "report.md"
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
     buttons["Export report…"].click()
-    report = target.read_text()
+    report = target.read_text(encoding="utf-8")
     assert all(text in report for text in ("$y_k = 0.5 y_{k-1}$", "| y(k-1) | 0.5 | 0.9 |", "| RRSE | 0.1 |", "5 of 10"))
     for domain, section in transfers.items():
         assert f"### {domain}\n\n{section['latex']}\n\n{section['note']}" in report
@@ -552,7 +552,7 @@ def test_model_results_prioritize_held_out_validation(qtbot, monkeypatch, tmp_pa
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
     next(button for button in window.findChildren(QtWidgets.QPushButton)
          if button.text() == "Export report…").click()
-    assert "FROLS · AIC · Polynomial" in target.read_text()
+    assert "FROLS · AIC · Polynomial" in target.read_text(encoding="utf-8")
 
 
 def test_automatic_colors_skip_the_ones_already_in_the_panel(qtbot):
