@@ -6,6 +6,10 @@ description: Install PYDAQ with pip, check Python and hardware requirements, and
 
 PYDAQ is a Python package with a desktop graphical interface and Python classes for acquisition, identification and control.
 
+## Desktop downloads
+
+Get the Windows executable or Linux AppImage from the [latest GitHub release](https://github.com/samirmartins/pydaq/releases/latest). Both desktop builds are for x86-64 systems.
+
 ## Install in a virtual environment
 
 PYDAQ 0.0.8 requires **Python 3.10 or newer**. PYDAQ is tested in CI on Python 3.10 and 3.13 across Linux and Windows; individual dependencies may impose additional requirements.

@@ -114,6 +114,9 @@ article.md-typeset :is(p, li, td, figcaption) > a[href]:not(.pydaq-button) {
 .md-typeset .pydaq-button.primary { background: var(--pydaq-accent); color: var(--pydaq-on-accent); }
 .md-typeset .pydaq-button:hover { text-decoration: underline; }
 .home-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; }
+.pydaq-home .download-options { gap: 0 14px; margin: 4px 0 0; font-size: 14px; }
+.download-options span { color: var(--pydaq-muted); }
+.pydaq-home .download-options + .home-links { margin-top: 4px; }
 .pydaq-home figure { display: block; margin: 0 auto; width: 100%; max-width: 635px; }
 .pydaq-home figure > a, .pydaq-home figure img { display: block; width: 100%; }
 .pydaq-hero figure > a { cursor: zoom-in; }

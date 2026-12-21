@@ -1,5 +1,6 @@
 """Browser gates for the built Zensical artifact. No hardware or network access."""
 import functools
+import json
 import os
 import re
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -44,7 +45,7 @@ def test_home_task_paths(browser, server, width, scheme):
     capture(page, f'home-{width}-{scheme}')
     hero = page.locator('.pydaq-hero')
     expect(hero.locator('h1')).to_be_visible()
-    for name, route in [('Install PYDAQ', 'getting_started/installation/'),
+    for name, route in [('All download options', 'getting_started/installation/'),
                         ('Quickstart', 'getting_started/quickstart/'),
                         ('Try a simulation', 'getting_started/simulation/'),
                         ('Python API', 'reference/')]:
@@ -62,6 +63,48 @@ def test_home_task_paths(browser, server, width, scheme):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), width
     assert not errors, errors
     context.close()
+
+
+
+@pytest.mark.parametrize('platform,ua,architecture,bitness,mobile,wow64,name,asset', [
+    ('Windows', 'Windows NT 10.0; Win64; x64', 'x86', '64', False, False, 'Download for Windows', 'windows-x86_64.exe'),
+    ('Windows', 'Windows NT 10.0; WOW64', 'x86', '32', False, True, 'Download for Windows', 'windows-x86_64.exe'),
+    ('Linux', 'X11; Linux x86_64', 'x86', '64', False, False, 'Download AppImage', 'linux-x86_64.AppImage'),
+    ('Linux', 'X11; Linux x86_64', 'arm', '64', False, False, 'Install with pip', None),
+    ('Windows', 'Windows NT 10.0', 'x86', '32', False, False, 'Install with pip', None),
+    ('macOS', 'Macintosh', 'arm', '64', False, False, 'Install with pip', None),
+    ('Android', 'Linux; Android 13', 'arm', '64', True, False, 'Install with pip', None),
+    ('', 'X11; CrOS x86_64', '', '', False, False, 'Install with pip', None),
+    ('', 'X11; Linux aarch64', '', '', False, False, 'Install with pip', None),
+    ('', 'X11; Linux x86_64', '', '', False, False, 'Download AppImage', 'linux-x86_64.AppImage'),
+    ('', 'Unknown client', '', '', False, False, 'Install with pip', None),
+])
+def test_home_download_matches_the_platform(browser, server, platform, ua, architecture, bitness, mobile, wow64, name, asset):
+    page = browser.new_page(user_agent=ua)
+    data = json.dumps(dict(platform=platform, architecture=architecture, bitness=bitness, mobile=mobile, wow64=wow64))
+    page.add_init_script(f"""const hints = {data};
+        Object.defineProperty(navigator, 'userAgentData', {{
+            value: hints.platform ? {{ ...hints, getHighEntropyValues: async () => hints }} : undefined
+        }});
+    """)
+    page.goto(server, wait_until='networkidle')
+    action = page.locator('.hero-actions .primary')
+    expected = (f'https://github.com/samirmartins/pydaq/releases/download/v0.0.8.1/PYDAQ-v0.0.8.1-{asset}'
+                if asset else 'getting_started/installation/#install-in-a-virtual-environment')
+    expect(action).to_have_text(name)
+    expect(action).to_have_attribute('href', expected)
+    expect(page.get_by_role('link', name='All download options')).to_have_attribute('href', 'getting_started/installation/')
+    page.close()
+
+
+def test_home_download_fallback_without_javascript(browser, server):
+    page = browser.new_page(java_script_enabled=False)
+    page.goto(server)
+    expect(page.get_by_role('link', name='Install with pip', exact=True)).to_have_attribute(
+        'href', 'getting_started/installation/#install-in-a-virtual-environment')
+    page.get_by_role('link', name='All download options').click()
+    expect(page.get_by_role('heading', name='Desktop downloads')).to_be_visible()
+    page.close()
 
 
 def capture(page, name):
@@ -113,7 +156,7 @@ def test_navigation_copy_and_budget(browser, server):
     page.locator('.install-command pre').hover()
     copy.click()
     assert (page.evaluate('navigator.clipboard.readText()')).strip() == 'pip install pydaq'
-    page.locator('.pydaq-hero a[href="getting_started/installation/"]').click()
+    page.get_by_role('link', name='All download options').click()
     assert '/getting_started/installation/' in page.url
     assert page.locator('main h1').is_visible()
     page.goto(server + '/step_response_arduino/')
@@ -201,7 +244,7 @@ def test_mobile_drawer(browser, server):
     if page.locator('#__drawer').is_checked():
         page.locator('.md-overlay').click(position={'x': 365, 'y': 100})
     assert not page.locator('#__drawer').is_checked()
-    page.locator('.pydaq-hero a[href="getting_started/installation/"]').click()
+    page.get_by_role('link', name='All download options').click()
     assert '/getting_started/installation/' in page.url
     page.close()
 
