@@ -26,8 +26,8 @@ from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_r
 from pydaq.utils.prbs_step import SettledStep, estimate_step
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
-    BASES, INFORMATION_CRITERIA, SELECTION_METHODS, IdentificationFit, IdentificationRecord, aicc_sample_issue,
-    aols_keywords, estimator_keywords, fourier_keywords, regressor_count,
+    BASES, INFORMATION_CRITERIA, SELECTION_METHODS, IdentificationFit, IdentificationRecord,
+    aols_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords, fourier_keywords, regressor_count,
 )
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
@@ -227,6 +227,7 @@ class GetModel(Base):
         *,
         estimator_options=None,
         information_criterion="aic",
+        apress_lambda=1.0,
         selection_method="frols",
         aols_terms=3,
         aols_group_size=1,
@@ -274,6 +275,7 @@ class GetModel(Base):
         self.estimator = estimator
         self.estimator_options = dict(estimator_options or {})
         self.information_criterion = information_criterion
+        self.apress_lambda = apress_lambda
         self.selection_method = selection_method
         self.aols_terms = aols_terms
         self.aols_group_size = aols_group_size
@@ -1057,8 +1059,7 @@ class GetModel(Base):
         if self.selection_method == "aols":
             unbiased = self.ext_lsq or getattr(self.estimator, "unbiased", False)
             return aols_keywords(self.aols_terms, self.aols_group_size, self.aols_threshold, unbiased)
-        if not isinstance(self.information_criterion, str) or self.information_criterion not in INFORMATION_CRITERIA:
-            raise ValueError("Select a FROLS information criterion: AIC, AICc or BIC.")
+        criterion_keywords(self.information_criterion, self.apress_lambda)
         return None
 
     def _fourier_config(self):
@@ -1091,8 +1092,9 @@ class GetModel(Base):
             usable = min(candidates, len(x_train) - max_lag)
             if max(aols["k"], aols["L"]) > usable:
                 raise ValueError(f"AOLS can use at most {usable} terms with these regressors and training samples.")
-        elif self.information_criterion == "aicc":
-            issue = aicc_sample_issue(len(x_train), max_lag, min(candidates, self.num_info_val))
+        else:
+            issue = criterion_sample_issue(self.information_criterion, len(x_train), max_lag,
+                                           min(candidates, self.num_info_val), self.apress_lambda)
             if issue:
                 raise ValueError(issue)
         basis_function = Fourier(degree=self.degree, **fourier) if fourier else Polynomial(degree=self.degree)
@@ -1119,7 +1121,8 @@ class GetModel(Base):
             model = AOLS(**shared, **aols)
         else:
             model = FROLS(**shared, order_selection=True, n_info_values=self.num_info_val,
-                          info_criteria=self.information_criterion)
+                          info_criteria=self.information_criterion,
+                          **criterion_keywords(self.information_criterion, self.apress_lambda))
         model.fit(X=x_train, y=y_train)
         if aols and not model.n_terms:
             raise ValueError("AOLS selected no terms. Lower the residual threshold or check the recorded signal.")
@@ -1230,7 +1233,7 @@ class GetModel(Base):
     def _comparison_settings(self, fit):
         options = {name: getattr(self, name) for name in (
             "degree", "inp_lag", "out_lag", "num_info_val", "ext_lsq", "perc_value",
-            "selection_method", "information_criterion", "aols_terms", "aols_group_size",
+            "selection_method", "information_criterion", "apress_lambda", "aols_terms", "aols_group_size",
             "aols_threshold", "basis", "fourier_harmonics", "fourier_period", "fourier_ensemble",
         )}
         options["num_info_values"] = options.pop("num_info_val")

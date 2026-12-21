@@ -14,7 +14,7 @@ _ESTIMATOR_PARAMETERS = {
     "damp", "atol", "btol", "tol", "uiter",
 }
 _KEYWORD = {Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD}
-INFORMATION_CRITERIA = {"aic": "AIC", "aicc": "AICc", "bic": "BIC"}
+INFORMATION_CRITERIA = {"aic": "AIC", "aicc": "AICc", "bic": "BIC", "fpe": "FPE", "lilc": "LILC", "apress": "APRESS"}
 SELECTION_METHODS = {"frols": "FROLS", "aols": "AOLS"}
 BASES = {"polynomial": "Polynomial", "fourier": "Fourier"}
 
@@ -24,6 +24,29 @@ def aicc_sample_issue(training_samples, max_lag, term_limit):
     if usable <= term_limit + 1:
         return (f"AICc needs more training samples after the lags ({usable} available for a {term_limit}-term limit). "
                 "Increase the training data or lower the term limit.")
+    return None
+
+
+def criterion_keywords(criterion, apress_lambda):
+    if not isinstance(criterion, str) or criterion not in INFORMATION_CRITERIA:
+        raise ValueError("Select a FROLS information criterion: " + ", ".join(INFORMATION_CRITERIA.values()) + ".")
+    if criterion != "apress":
+        return {}
+    if (isinstance(apress_lambda, bool) or not isinstance(apress_lambda, Real)
+            or not isfinite(apress_lambda) or apress_lambda <= 0):
+        raise ValueError("APRESS lambda must be finite and positive.")
+    return {"apress_lambda": float(apress_lambda)}
+
+
+def criterion_sample_issue(criterion, training_samples, max_lag, term_limit, apress_lambda=1.0):
+    if criterion == "aicc":
+        return aicc_sample_issue(training_samples, max_lag, term_limit)
+    usable = training_samples - max_lag
+    minimum = apress_lambda * term_limit if criterion == "apress" else term_limit if criterion == "fpe" else 1
+    if usable <= minimum:
+        return (f"{INFORMATION_CRITERIA[criterion]} needs more training samples after the lags "
+                f"({usable} available for a {term_limit}-term limit). Increase the training data "
+                "or lower the term limit.")
     return None
 
 

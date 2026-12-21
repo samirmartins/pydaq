@@ -4,7 +4,7 @@ from PySide6 import QtWidgets as W
 
 from ..uis.ui_PyDAQ_get_model_sysconfig_Arduino_widget import Ui_Arduino_GetModel_W
 from ..utils.identification import (
-    BASES, INFORMATION_CRITERIA, SELECTION_METHODS, aols_keywords, estimator_defaults,
+    BASES, INFORMATION_CRITERIA, SELECTION_METHODS, aols_keywords, criterion_keywords, estimator_defaults,
     estimator_issue, estimator_keywords, fourier_keywords, supports_extended_least_squares,
 )
 from .presentation import editor_layout, style_dialog
@@ -34,6 +34,7 @@ class SysIdentConfig_W(W.QDialog):
         self.advanced = W.QCheckBox("Advanced model settings")
         self.method = self._combo(SELECTION_METHODS)
         self.criterion = self._combo(INFORMATION_CRITERIA)
+        self.apress_lambda = W.QLineEdit("1.0")
         self.basis = self._combo(BASES)
         self.aols_terms = self._positive_int()
         self.aols_group_size = self._positive_int()
@@ -64,6 +65,7 @@ class SysIdentConfig_W(W.QDialog):
         self.frols_controls = self._fields((
             ("Information criterion", self.criterion), ("Maximum terms to evaluate", self.ui.num_inf_value_sysid_in),
         ))
+        self.apress_controls = self._fields((("APRESS lambda", self.apress_lambda),))
         self.aols_controls = self._fields((
             ("Term limit", self.aols_terms), ("Terms per iteration", self.aols_group_size),
             ("Residual threshold", self.aols_threshold),
@@ -72,7 +74,7 @@ class SysIdentConfig_W(W.QDialog):
             ("Harmonics", self.fourier_harmonics), ("Fourier basis period", self.fourier_period),
             ("", self.fourier_ensemble),
         ))
-        for controls in (self.frols_controls, self.aols_controls, self.fourier_controls):
+        for controls in (self.frols_controls, self.apress_controls, self.aols_controls, self.fourier_controls):
             form.addRow(controls)
         details.addWidget(selection)
 
@@ -101,6 +103,7 @@ class SysIdentConfig_W(W.QDialog):
         for field in (self.ui.degree_sysid_in, self.aols_terms, self.aols_group_size, self.fourier_harmonics):
             field.valueChanged.connect(self._refresh)
         self.aols_threshold.textChanged.connect(self._refresh)
+        self.apress_lambda.textChanged.connect(self._refresh)
         self.fourier_period.textChanged.connect(self._refresh)
         self.ui.true_ext_lsq.toggled.connect(self._refresh)
         self.apply.setEnabled(False)
@@ -145,6 +148,7 @@ class SysIdentConfig_W(W.QDialog):
         self.aols_terms.setValue(settings.get("aols_terms", 3))
         self.aols_group_size.setValue(settings.get("aols_group_size", 1))
         self.aols_threshold.setText(str(settings.get("aols_threshold", 1e-9)))
+        self.apress_lambda.setText(str(settings.get("apress_lambda", 1.0)))
         self.fourier_harmonics.setValue(settings.get("fourier_harmonics", 1))
         self.fourier_period.setText(str(settings.get("fourier_period", 6.283185307179586)))
         self.fourier_ensemble.setChecked(settings.get("fourier_ensemble", True))
@@ -191,6 +195,7 @@ class SysIdentConfig_W(W.QDialog):
             linear = not is_fourier and self.ui.degree_sysid_in.value() == 1
             self.family.setCurrentIndex(self.family.findData("linear" if linear else "nonlinear"))
         self.frols_controls.setVisible(not is_aols)
+        self.apress_controls.setVisible(not is_aols and self.criterion.currentData() == "apress")
         self.aols_controls.setVisible(is_aols)
         self.fourier_controls.setVisible(is_fourier)
         estimator = self._estimators.get(self.ui.esti_sysid_in.currentText())
@@ -241,6 +246,12 @@ class SysIdentConfig_W(W.QDialog):
         estimator_keywords(estimator, options, unbiased)
         method, basis = self.method.currentData(), self.basis.currentData()
         try:
+            apress_lambda = float(self.apress_lambda.text())
+        except ValueError:
+            apress_lambda = float("nan")
+        if method == "frols":
+            criterion_keywords(self.criterion.currentData(), apress_lambda)
+        try:
             threshold = float(self.aols_threshold.text())
         except ValueError as error:
             if method == "aols":
@@ -264,6 +275,7 @@ class SysIdentConfig_W(W.QDialog):
                     inp_lag=self.ui.inp_lag_sysid_in.value(), num_info_values=self.ui.num_inf_value_sysid_in.value(),
                     perc_value=self.ui.perc_data_val_in.value(), estimator=name, ext_lsq=unbiased,
                     estimator_options=options, selection_method=method, information_criterion=self.criterion.currentData(),
+                    apress_lambda=apress_lambda,
                     aols_terms=self.aols_terms.value(), aols_group_size=self.aols_group_size.value(),
                     aols_threshold=threshold, basis=basis, fourier_harmonics=self.fourier_harmonics.value(),
                     fourier_period=period, fourier_ensemble=self.fourier_ensemble.isChecked())

@@ -73,12 +73,41 @@ def test_listed_estimator_fits_with_its_defaults(identification_record, name, un
     assert np.isfinite(fit.rrse)
 
 
-@pytest.mark.parametrize("criterion", ["aic", "aicc", "bic"])
+@pytest.mark.parametrize("criterion", ["aic", "aicc", "bic", "fpe", "lilc", "apress"])
 def test_frols_uses_the_chosen_information_criterion(identification_record, criterion):
-    fit = GetModel(degree=1, ext_lsq=False, information_criterion=criterion)._fit_record(identification_record)
+    from sysidentpy.basis_function import Polynomial
+    from sysidentpy.model_structure_selection import FROLS
+
+    params = {"apress_lambda": 2.5} if criterion == "apress" else {}
+    x_train, x_valid, y_train, y_valid = identification_record.partitions()
+    direct = FROLS(ylag=[1, 2, 3], xlag=[1, 2, 3], n_info_values=6,
+                   info_criteria=criterion, basis_function=Polynomial(degree=1),
+                   estimator=LeastSquares(), **params)
+    direct.fit(X=x_train, y=y_train)
+    fit = GetModel(degree=1, ext_lsq=False, information_criterion=criterion, **params)._fit_record(
+        identification_record
+    )
     assert fit.model.info_criteria == criterion
-    assert np.all(np.isfinite(fit.model.info_values))
+    np.testing.assert_allclose(fit.model.info_values, direct.info_values)
+    np.testing.assert_allclose(fit.prediction, direct.predict(X=x_valid, y=y_valid))
     assert fit.rrse < .05
+
+
+@pytest.mark.parametrize("criterion, params, split, message", [
+    ("apress", {"apress_lambda": 0}, 24, "lambda"),
+    ("apress", {"apress_lambda": np.nan}, 24, "lambda"),
+    ("apress", {"apress_lambda": 5}, 12, "APRESS.*training samples"),
+    ("fpe", {}, 7, "FPE.*training samples"),
+    ("lilc", {}, 4, "LILC.*training samples"),
+])
+def test_information_criteria_validate_the_usable_samples(
+        identification_record, criterion, params, split, message):
+    from dataclasses import replace
+
+    with pytest.raises(ValueError, match=message):
+        GetModel(ext_lsq=False, information_criterion=criterion, **params)._fit_record(
+            replace(identification_record, split=split)
+        )
 
 
 def test_aicc_explains_when_the_candidate_models_exhaust_the_samples(identification_record):

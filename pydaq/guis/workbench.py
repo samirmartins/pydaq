@@ -660,7 +660,7 @@ def _identification_samples(f):
 
 def identification_split_problem(f):
     """Explain a setup that would leave too few samples for the configured model."""
-    from ..utils.identification import aicc_sample_issue, fourier_keywords, regressor_count
+    from ..utils.identification import criterion_sample_issue, fourier_keywords, regressor_count
 
     counts, error, _ = _identification_samples(f)
     if error or counts is None:
@@ -679,9 +679,9 @@ def identification_split_problem(f):
         usable = min(candidates, training - lag)
         if max(options["aols_terms"], options["aols_group_size"]) > usable:
             return f"AOLS can use at most {usable} terms here. Lengthen the session or lower the AOLS term or group limit."
-    elif options.get("information_criterion") == "aicc":
-        return aicc_sample_issue(training, lag, min(candidates, f.num_info_val))
-    return None
+        return None
+    return criterion_sample_issue(options.get("information_criterion", "aic"), training, lag,
+                                  min(candidates, f.num_info_val), options.get("apress_lambda", 1.0))
 
 
 def timing_quality(result):
