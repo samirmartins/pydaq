@@ -362,6 +362,12 @@ def save_ddc_recording(path, result, basis):
     if not result:
         return
     data = result.get("data", {}).copy()
+    excitation = result.get("excitation")
+    if excitation is not None:
+        from ..utils.excitation import save_excitation_record
+
+        save_excitation_record(folder, excitation, data.pop("collection_time"), data.pop("requested_prbs"),
+                               data.pop("collection_input"), data.pop("collection_output"))
     time = data.pop("control_time", [])
     clocks = result.get("clocks", {})
     timing = result.get("timing", {}).copy()
@@ -396,7 +402,8 @@ def save_ddc_recording(path, result, basis):
 
     from ..utils.prbs_design import save_prbs_record
 
-    save_prbs_record(folder, result.get("prbs_design"))
+    if excitation is None:
+        save_prbs_record(folder, result.get("prbs_design"))
 
 
 def finish_cycle(dialog, result, collection_key, control_key):

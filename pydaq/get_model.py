@@ -18,7 +18,9 @@ from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
 import sysidentpy.metrics as metrics
 
-from pydaq.utils.excitation import excitation_split, generate_excitation, prepare_excitation
+from pydaq.utils.excitation import (
+    excitation_metadata, excitation_split, generate_excitation, prepare_excitation, save_excitation_record,
+)
 from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
@@ -595,6 +597,14 @@ class GetModel(Base):
         except OSError as exc:
             warnings.warn(f"[PYDAQ] Could not save the PRBS design: {exc}")
 
+    def _save_excitation_record(self, time, requested, applied, response, period):
+        metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, period,
+                                       self.excitation_waveform, len(time))
+        try:
+            save_excitation_record(self.path, metadata, time, requested, applied, response)
+        except (OSError, ValueError) as exc:
+            warnings.warn(f"[PYDAQ] Could not save the excitation recording: {exc}")
+
     def _identification_endpoints(self, count, start):
         plan = self.prbs_design
         if plan is None:
@@ -660,7 +670,16 @@ class GetModel(Base):
             self._save_data(sliced_time_var, "time.dat")
             self._save_data(sliced_input, "input.dat")
             self._save_data(sliced_output, "output.dat")
-            self._save_prbs_record(len(sliced_output))
+            if self.excitation_waveform is None:
+                self._save_prbs_record(len(sliced_output))
+            else:
+                indices = np.asarray(self.timing.indices[self.timing.first_pair:len(self.time_var)], dtype=int)
+                planned = self.excitation_waveform.values
+                requested = np.full(len(indices), np.nan)
+                paired = (0 <= indices) & (indices < len(planned))
+                requested[paired] = planned[indices[paired]]
+                self._save_excitation_record(sliced_time_var, requested, sliced_input, sliced_output,
+                                             period_us / 1e6)
             print("\n[PYDAQ] Data saved ...")
 
         # Plot at the end if requested
@@ -879,7 +898,11 @@ class GetModel(Base):
             self.ni_timing.save(self.path, self.time_var, self.cycles)
             self._save_data(self.inp_read, "input.dat")
             self._save_data(self.out_read, "output.dat")
-            self._save_prbs_record(len(self.out_read))
+            if self.excitation_waveform is None:
+                self._save_prbs_record(len(self.out_read))
+            else:
+                requested = self.excitation_waveform.values[:len(self.time_var)]
+                self._save_excitation_record(self.time_var, requested, self.inp_read, self.out_read, self.ts)
             print("\n[PYDAQ] Data saved ...")
 
         # Plot at the end if requested

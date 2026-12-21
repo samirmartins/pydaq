@@ -1298,14 +1298,17 @@ class Workbench(C.QObject):
             lines.append(reference_model_check(f.lineEdit_num_M, f.lineEdit_den_M))
             paths = {key: getattr(f, f"lineEdit_{key}_data_path").text().strip() for key in "uyrt"}
             paths = {key: path for key, path in paths.items() if path}
-            f.ddc_files_model.setText("Open loop uses u and y. Closed loop adds r. A PRBS recording can supply u, y and t.")
+            f.ddc_files_model.setText("Open loop uses u and y. Closed loop adds r. A combined recording can supply u, y and t.")
+            lines.append("Excitation   " + f.excitation_combo.currentText())
             if paths:
                 selected = ", ".join(paths)
                 f.ddc_files_model.setText(f"Files selected: {selected}")
                 lines.append(f"Files selected   {selected}")
-                combined_prbs = os.path.basename(paths.get("u", "")).lower() == "prbs.dat" and "y" not in paths
+                combined_prbs = os.path.basename(paths.get("u", "")).lower() in ("prbs.dat", "excitation.dat") and "y" not in paths
                 if combined_prbs:
-                    lines.append("PRBS file selected · Format checked on estimation")
+                    filename = os.path.basename(paths["u"])
+                    label = "PRBS" if filename.lower() == "prbs.dat" else "Excitation"
+                    lines.append(f"{label} file selected · Format checked on estimation")
                 elif "u" in paths and "y" in paths:
                     lines.append("Method   " + ("Closed loop" if "r" in paths else "Open loop"))
                     lines.append("Time   " + ("File t" if "t" in paths else "Sample period"))

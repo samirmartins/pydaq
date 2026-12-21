@@ -194,6 +194,8 @@ def install_ddc_excitation_menu(dialog, *, arduino):
     def refresh():
         prbs = combo.currentData() == "prbs"
         dialog.group_prbs.setTitle("PRBS" if prbs else "Excitation")
+        index = dialog.tabs.indexOf(dialog.tab_prbs)
+        dialog.tabs.setTabText(index, "01 PRBS collection" if prbs else "01 Excitation collection")
         for control in (*fields, *labels, dialog.auto_prbs, dialog.manual_prbs):
             if control is not None:
                 control.setVisible(prbs)

@@ -1213,7 +1213,7 @@ def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot,
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_ddc_collects_the_confirmed_aprbs(dialog, ni_dialog, qtbot, monkeypatch, board):
+def test_ddc_collects_the_confirmed_aprbs(dialog, ni_dialog, qtbot, monkeypatch, tmp_path, board):
     from pydaq.guis.excitation_editor import ExcitationEditor
 
     if board == "arduino":
@@ -1239,3 +1239,9 @@ def test_ddc_collects_the_confirmed_aprbs(dialog, ni_dialog, qtbot, monkeypatch,
     expected = cfg["excitation_waveform"].values
     np.testing.assert_array_equal(result["data"]["requested_prbs"], expected)
     assert len(result["data"]["collection_time"]) == len(expected)
+    assert result["excitation"]["kind"] == "aprbs"
+    window.save_data(tmp_path)
+    assert (tmp_path / "excitation.json").is_file()
+    table = np.loadtxt(tmp_path / "excitation.dat")
+    np.testing.assert_array_equal(table[:, 1], expected)
+    assert not (tmp_path / "prbs.dat").exists()

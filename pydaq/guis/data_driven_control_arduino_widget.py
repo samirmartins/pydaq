@@ -16,7 +16,7 @@ from .gui_helpers import ARDUINO_ANALOG_INPUTS, bind_ddc_simulation_defaults, co
 
 
 def _recording_columns(path):
-    first_columns = {"prbs.dat": ("time_s",), "measurement.dat": ("time_s", "setpoint_v"),
+    first_columns = {"prbs.dat": ("time_s",), "excitation.dat": ("time_s",), "measurement.dat": ("time_s", "setpoint_v"),
                      "control_action.dat": ("applied_voltage_v", "pwm_count")}.get(path.name.lower())
     if first_columns and path.is_file():
         with path.open(encoding="utf-8") as stream:
@@ -65,7 +65,7 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
     """Run NCbT on recorded u and y (closed loop when r is given) and describe the estimate."""
     if u_path and not y_path:
         source = Path(u_path.strip())
-        if source.name.lower() == "prbs.dat" and _recording_columns(source):
+        if source.name.lower() in ("prbs.dat", "excitation.dat") and _recording_columns(source):
             y_path = u_path
             t_path = t_path or u_path
     # u and y are required
@@ -457,7 +457,10 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             copy_excitation_settings(plot_window, self)
             result = getattr(plot_window, "last_result", None)
             if result and result.get("ok", True):
-                self.signals.returned.emit({"rho": result.get("rho"), "data": result.get("data")})
+                payload = {"rho": result.get("rho"), "data": result.get("data")}
+                if "excitation" in result:
+                    payload["excitation"] = result["excitation"]
+                self.signals.returned.emit(payload)
         except Exception as e:
             err_msg = f"[PYDAQ] Error starting data-driven control:\n{str(e)}"
             warnings.warn(err_msg)

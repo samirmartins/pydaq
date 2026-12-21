@@ -243,3 +243,32 @@ def validate_instrument_regression(instruments, regressors):
     singular = np.linalg.svd(projection, compute_uv=False)
     if len(singular) < regressors.shape[1] or singular[-1] <= singular[0] * 1e-8:
         raise ValueError("The NCbT instrument regression has insufficient rank or is ill-conditioned.")
+
+
+def excitation_metadata(kind, parameters, period, waveform, recorded_samples):
+    """Return the settings needed to reproduce the requested recording."""
+    return {
+        "schema": "pydaq-excitation-v1",
+        "kind": kind,
+        "parameters": parameters,
+        "effective_parameters": {**parameters, **waveform.effective},
+        "sample_period_s": period,
+        "block_samples": waveform.block_samples,
+        "planned_samples": len(waveform.values),
+        "recorded_samples": recorded_samples,
+    }
+
+
+def save_excitation_record(directory, metadata, time, requested, applied, response):
+    """Save a complete or partial aligned excitation record."""
+    import json
+    from pathlib import Path
+
+    folder = Path(directory)
+    folder.mkdir(parents=True, exist_ok=True)
+    columns = np.column_stack((time, requested, applied, response))
+    if len(columns) != metadata["recorded_samples"]:
+        raise ValueError("Excitation metadata does not match the number of recorded samples.")
+    np.savetxt(folder / "excitation.dat", columns,
+               header="time_s requested_voltage_v applied_voltage_v measurement_v")
+    (folder / "excitation.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")

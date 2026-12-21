@@ -12,7 +12,7 @@ from .gui_helpers import set_ddc_sample_period
 from .presentation import prepare_cycle, show_cycle_configuration, show_cycle_stage
 from pydaq.utils.arduino_protocol import BAUD_RATE_V2, negotiate_timing, encode_poll, poll, verify_firmware_v2
 from pydaq.utils.base import Base, get_default_desktop_path
-from pydaq.utils.excitation import generate_excitation
+from pydaq.utils.excitation import excitation_metadata, generate_excitation
 from pydaq.utils.streaming import BoardTime, GrowableChannelBuffer
 from pydaq.utils.arduino_schedule import DeadlineMissed, actuate, enable, suspend
 from pydaq.utils.timing import sample_count, precise_sleep_until
@@ -303,6 +303,12 @@ class ExperimentWorker(QObject):
             record = ddc_prbs_record(self.cfg, len(result["data"]["collection_time"]), arduino=True)
             if record is not None:
                 result["prbs_design"] = record
+            waveform = self.cfg.get("excitation_waveform")
+            if waveform is not None:
+                result["excitation"] = excitation_metadata(
+                    self.cfg["excitation_kind"], self.cfg["excitation_parameters"], self.cfg["Ts"],
+                    waveform, len(result["data"]["collection_time"]),
+                )
             self.finished.emit(result)
     def data(self):
         tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()

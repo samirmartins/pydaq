@@ -8,7 +8,7 @@ from .realtime_plot import RealtimePlotWidget
 from .presentation import prepare_cycle, show_cycle_configuration, show_cycle_stage
 from pydaq.utils.base import NIDAQ_AVAILABLE,get_default_desktop_path,is_nidaq_available,nidaqmx,TerminalConfiguration
 from pydaq.utils.nidaq_engine import SingleSampleIO
-from pydaq.utils.excitation import generate_excitation
+from pydaq.utils.excitation import excitation_metadata, generate_excitation
 from pydaq.utils.streaming import GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
@@ -48,6 +48,12 @@ class Worker(QObject):
   record = ddc_prbs_record(self.c, len(data["collection_time"]), arduino=False)
   if record is not None:
    result["prbs_design"] = record
+  waveform = self.c.get("excitation_waveform")
+  if waveform is not None:
+   result["excitation"] = excitation_metadata(
+    self.c["excitation_kind"], self.c["excitation_parameters"], self.c["Ts"], waveform,
+    len(data["collection_time"]),
+   )
   return result
 
  def start_phase(self,io,phase,expected):
