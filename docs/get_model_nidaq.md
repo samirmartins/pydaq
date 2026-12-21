@@ -45,6 +45,18 @@ The start button stays disabled while the samples saved for training or for vali
 
 Select **System Identification** in the footer to collect data and estimate the model.
 
+## Live identification
+
+Set **Identification mode** to **Live identification**. Start with FROLS or AOLS in **Advanced settings** and configure the excitation as usual. The signal runs continuously. **From the start** uses all usable samples, while **Last X samples** lets you change the window size during the same run. You can also change the validation share, fit interval and model settings while collecting.
+
+The graph shades the training and validation portions of the last completed fit and marks their boundary. Samples that arrived since that fit appear under **Awaiting fit**. The displayed counts reflect the split actually used, including rounding to complete excitation blocks where required. Use **Stop and keep this model** to end acquisition and open the selected model's equation, validation results and export controls.
+
+## Automatic offline model selection
+
+In **Fixed-duration experiment**, enable **With automatic offline model selection** before starting if you want an independent test on this recording. The search editor starts at 60% training, 20% validation and 20% test. For example, select FROLS and AOLS with input and output lags from 1 to 3, and degree 1 for a linear polynomial model. Review the candidate budget and actual partition sizes. The ranking uses the validation RRSE. After choosing the winner, PYDAQ scores it on the test interval and shows that score separately.
+
+**Select model automatically…** also appears in the results of an ordinary or live experiment. The search marks such data as exploratory. If the planned PRBS recording is too short for three complete periods, start a new fixed-duration experiment with the offline option selected. See [Model settings and comparison](identification_models.md) for the search budget, metric and tie rule.
+
 ## Run System Identification from the command line { #run-get-model-from-the-command-line }
 ```python
 # Importing PYDAQ

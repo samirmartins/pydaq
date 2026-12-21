@@ -15,19 +15,29 @@ Expand **Advanced model settings** to see the choices for term selection and coe
 
 | Setting | Options | What it controls |
 | --- | --- | --- |
-| Term selection | FROLS | Evaluates model sizes up to the selected term limit and uses AIC, AICc or BIC. AICc requires enough usable training samples for the largest candidate. |
+| Term selection | FROLS | Evaluates model sizes up to the selected term limit and uses AIC, AICc, BIC, FPE, LILC or APRESS. APRESS exposes lambda. PYDAQ checks how many samples remain after the lags before evaluating terms. |
 | Term selection | AOLS | Uses a term limit, terms per iteration and a residual stopping threshold. AOLS estimates coefficients without extended least squares and does not supply an ERR for each term. |
+| Term selection | ER, MetaMSS, OIF, OOS, OSF, RMSS and UOFR | The editor shows settings for each method. O2S is a second name for OOS in SysIdentPy 0.9.1. MetaMSS uses Polynomial and an internal split of the training data. |
 | Basis | Polynomial | Uses lagged inputs and outputs and their products up to the selected degree. |
 | Basis | Fourier | Uses sine and cosine terms. Choose the number of harmonics and the basis period, and optionally include polynomial terms. The period is the scale of the basis argument. Set the sampling period and the excitation frequencies in the experiment settings. |
+| Basis | Bernstein, Bilinear, Hermite, HermiteNormalized, Laguerre and Legendre | Use the available intercept and ensemble controls. Bernstein scales each channel with bounds learned from training, clips the normalized argument to [0, 1], and saves those bounds in the model. Bilinear uses FROLS and degree 2 or above. |
 | Coefficient estimator | Least squares, Ridge and other SysIdentPy estimators | The editor shows settings supported by the installed class, such as Ridge regularization or the RLS forgetting factor. |
 
-**Extended least squares (unbiased)** fits an additional residual model for supported FROLS configurations. The editor explains when it is unavailable and shows the iteration count when enabled. Available settings depend on the installed dependencies. Fourier is offered on versions of SysIdentPy with the feature mapping required to label the actual selected harmonics. The estimator menu marks NonNegativeLeastSquares unavailable if the installed SysIdentPy calls SciPy's `nnls` with the removed `atol` argument.
+**Extended least squares (unbiased)** fits an additional residual model for supported FROLS configurations. The editor explains when it is unavailable and shows the iteration count when enabled. Available settings depend on the installed dependencies. Fourier is offered on versions of SysIdentPy with the feature mapping required to label the actual selected harmonics. The estimator menu marks NonNegativeLeastSquares unavailable with SciPy 1.18 and SysIdentPy 0.9.1 because that SysIdentPy version still passes the removed `atol` argument to SciPy's `nnls`.
 
 ## Read and compare results
 
 **Validation** shows the measured output and the free-run prediction for the held-out data. The summary reports the selected method, sample counts and root relative squared error (RRSE). Inspect the residual autocorrelation and input–residual cross-correlation, the equation, coefficients and individual ERR values where available. Linear polynomial ARX results also show the applicable discrete and inverse Tustin transfer functions.
 
 To try a different configuration, choose **Fit and compare another model…** in the results window. For example, fit with FROLS and AIC, then change the candidate criterion to BIC. The comparison uses the same applied input and measured output from the original experiment, with the same training and validation boundaries. Both free runs start forecasting at the same instant, after the largest lag of the two models. The comparison reports the error on that common interval. The original result remains available, and **Save candidate model…** saves the second fitted model in SysIdentPy format.
+
+## Read metrics from live and offline identification
+
+In live mode, PYDAQ fits one model at a time. If the model configuration changes while fitting, the latest settings take precedence. The default interval is two seconds. The interval increases when a fit takes longer, so recording can continue in the background. FROLS and AOLS are available live. Use a fixed-duration experiment to try the other methods.
+
+In offline search, the three data segments are chronological. A candidate sees only the training data during fitting. Each validation prediction starts with measured lag history and then runs freely over the same scored interval. RRSE divides the prediction error norm by the error norm of a constant prediction equal to the mean of the scored output. Values below 1 improve on that descriptive reference. Among validation errors within 0.000001 of the best error in a group, the model with fewer terms ranks first. A remaining tie follows candidate order.
+
+The search defaults to 24 candidates, supports up to 64, and starts no new fits after 90 seconds. The progress display reports models that were evaluated, rejected or skipped. Cancel stops the search after the current fit. Export the selected `.syspy` model or a JSON search report with the ranked settings, interval boundaries, validation RRSE, test RRSE and dependency versions. Plan a new recording with automatic selection enabled to keep the test independent when you have already inspected the available data.
 
 ## Python configuration
 
