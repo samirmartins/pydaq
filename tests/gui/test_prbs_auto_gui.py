@@ -26,7 +26,9 @@ def test_identification_applies_design_to_its_preview_and_preserves_cancel(qtbot
         return dialog.result()
 
     def apply(dialog):
+        assert hasattr(dialog, "low_in") == bool(board)
         dialog.auto_design.click()
+        assert not dialog.low_in.isHidden()
         assert len(dialog.preview.curve("prbs").getData()[1]) == 372 + extra
         dialog.accept()
         return dialog.result()
