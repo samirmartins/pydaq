@@ -606,6 +606,9 @@ def add_prbs_preview(config, period, duration):
 
 
 def apply_identification_prbs(widget, experiment):
+    offline = getattr(widget, "offline_selection", None)
+    experiment.offline_search = bool(offline and offline.isChecked()
+                                     and widget.identification_mode.currentData() == "fixed")
     kind = widget.excitation_combo.currentData()
     if kind != "prbs":
         if kind not in widget.excitation_settings:

@@ -630,3 +630,26 @@ def test_automatic_prbs_refuses_no_response_and_releases_output(model, board, ar
         assert all(np.ndim(item) == 0 for item in nidaq.written)
         assert nidaq.written[-1] == 1
         assert all(not task.started for task in nidaq.tasks)
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_automatic_prbs_reserves_three_periods_for_offline_search(model, board, arduino, nidaq, monkeypatch):
+    from pydaq.utils.offline_identification import offline_partition
+
+    obj = model(board, ao_min=1, ao_max=4, session_duration=30, out_lag=1, inp_lag=1,
+                automatic_prbs=True, save=False)
+    device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
+    device.plant = Plant(0.9, 0.08, inputs=(pin,), x0=.8)
+    obj.offline_search = True
+
+    def search(record, settings, previously_seen):
+        assert not previously_seen and obj.acquired_model is None
+        partitions = offline_partition(record, (60, 20, 20), lag=1)
+        assert len(set(partitions.counts)) == 1
+        assert partitions.counts == (obj.prbs_design.period_samples,) * 3
+
+    monkeypatch.setattr(obj, "_open_offline_search", search)
+    run(obj, board)
+    assert obj.identification_error is None
+    assert obj.prbs_design.periods == 3
+    assert obj.identification_record is not None

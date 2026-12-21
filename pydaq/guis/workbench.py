@@ -249,6 +249,11 @@ def experiment(form, key):
         form.identification_mode.addItem("Fixed-duration experiment", "fixed")
         form.identification_mode.addItem("Live identification", "live")
         field(12, 0, "Identification mode", form.identification_mode)
+        form.offline_selection = W.QCheckBox("With automatic offline model selection")
+        form.identification_mode.currentIndexChanged.connect(
+            lambda: form.offline_selection.setVisible(form.identification_mode.currentData() == "fixed")
+        )
+        grid.addWidget(form.offline_selection, 10, 0, 1, 2)
     if key == "step":
         field(3, 0, "Step time (s)", form.step_on_s_in)
         grid.addWidget(step_preview(form), 12, 0, 1, 2)

@@ -300,6 +300,9 @@ class GetModel(Base):
         self.automatic_prbs = automatic_prbs
         self.show_step_progress = False
         self.offline_search = False
+        self._offline_seen = False
+        self._offline_source = None
+        self.offline_search_result = None
         self._step_probe = None
         self._applied_step_time = None
         self._step_plateau = None
@@ -1175,6 +1178,15 @@ class GetModel(Base):
 
         print("\n[PYDAQ] Identifying model...")
         record = self.identification_record = self._record_for_identification(inp, out)
+        self._offline_seen = False
+        self._offline_source = None
+        if self.offline_search:
+            search = self._open_offline_search(record, self._comparison_settings(None), False)
+            if search is not None:
+                model = search.ranked[0].model
+                self.acquired_model = model
+                self.final_model, self.theta, self.n_terms = model.final_model, model.theta, model.n_terms
+            return
         fit = self._fit_record(record)
         print(f"\n[PYDAQ] Root relative squared error: {fit.rrse}")
         self._show_identification(record, fit)
@@ -1185,15 +1197,22 @@ class GetModel(Base):
         time_save = np.searchsorted(time, self.start_save_time)
         count = min(len(inp), len(out))
         command = np.asarray(inp)[:count]
+        block_samples = None
         if self.excitation_waveform is None:
             split, end = self._identification_endpoints(count, time_save)
+            if self.prbs_design is not None:
+                block_samples = self.prbs_design.period_samples
+            elif self.excitation_kind == "prbs":
+                block_samples = (2**self.prbs_bits - 1) * self.var_tb
         else:
+            block_samples = self.excitation_waveform.block_samples
             split, end = excitation_split(
-                command, time_save, self.perc_value, block_samples=self.excitation_waveform.block_samples,
+                command, time_save, self.perc_value, block_samples=block_samples,
             )
         return IdentificationRecord(
             command, out[:count], time[:count], time_save, split, end,
             self._identification_sampling(time_save, end), self._recording_warning(len(self.out_read) or count),
+            block_samples,
         )
 
     def _estimator_config(self):
@@ -1403,7 +1422,9 @@ class GetModel(Base):
             model_panel=dict(html_blocks=html_blocks,
                              equation_texts=equation_texts, err_rows=results_data, transfers=transfers,
                              validation=validation,
-                             compare=partial(self._compare_from_results, record, fit, comparison_settings),
+                             compare=None if record.validation_warmup else partial(
+                                 self._compare_from_results, record, fit, comparison_settings),
+                             offline=partial(self._open_offline_search, record, comparison_settings, True),
                              warning=self._results_warning(record.warning, yhat),
                              save_model=partial(_save_fitted_model, model)),
         )
@@ -1425,7 +1446,8 @@ class GetModel(Base):
         options["num_info_values"] = options.pop("num_info_val")
         options["method_options"] = self.method_options.copy()
         options["basis_options"] = self.basis_options.copy()
-        name = type(getattr(fit.model, "estimator", None)).__name__
+        estimator = getattr(fit.model, "estimator", None) if fit is not None else self.estimator
+        name = estimator if isinstance(estimator, str) else type(estimator).__name__
         options["estimator"] = name if name in ESTIMATORS else "LeastSquares"
         options["estimator_options"] = self.estimator_options.copy()
         return options
@@ -1436,6 +1458,16 @@ class GetModel(Base):
             setattr(candidate, "num_info_val" if name == "num_info_values" else name, value)
         candidate._named_estimator = None
         return candidate
+
+    def _open_offline_search(self, record, settings, previously_seen, parent=None):
+        from .guis.offline_identification import open_offline_identification
+
+        if self._offline_source is not None:
+            record = self._offline_source()
+        result = open_offline_identification(self, record, settings, previously_seen, parent)
+        if result is not None:
+            self.offline_search_result = result
+        return result
 
     def _fit_live_record(self, record, settings):
         if settings.get("selection_method", "frols") not in {"frols", "aols"}:
@@ -1460,13 +1492,24 @@ class GetModel(Base):
         if self.excitation_kind == "prbs":
             self._save_prbs_record(history.count)
 
-    def _show_live_model(self, chosen, history, excitation, warmup, phase, percent):
+    def _show_live_model(self, chosen, history, excitation, warmup, phase):
         selected = self._configured_model(chosen.settings)
         selected.identification_record = chosen.record
+        selected._offline_source = partial(self._record_for_live_search, history, excitation, warmup, phase)
         selected._show_identification(chosen.record, chosen.fit)
         self.identification_record = chosen.record
         self.acquired_model, self.results_window = selected.acquired_model, selected.results_window
         self.final_model, self.theta, self.n_terms = selected.final_model, selected.theta, selected.n_terms
+        self.offline_search_result = selected.offline_search_result
+
+    @staticmethod
+    def _record_for_live_search(history, excitation, warmup, phase):
+        start = warmup
+        if excitation.block_samples:
+            start += (-start - phase) % excitation.block_samples
+        time, channels = history.snapshot(slice(start, None))
+        return IdentificationRecord(channels["inp"], channels["out"], time, 0, 0, len(time),
+                                    (excitation.period, "live acquisition"), None, excitation.block_samples, start)
 
     def _compare_from_results(self, record, original, settings, parent):
         from PySide6.QtCore import Qt

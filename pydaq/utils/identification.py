@@ -262,6 +262,7 @@ class IdentificationRecord:
     warning: str | None
     block_samples: int | None = None
     offset: int = 0
+    validation_warmup: int = 0
 
     def __post_init__(self):
         for name in ("command", "response", "time"):
@@ -271,7 +272,7 @@ class IdentificationRecord:
 
     def partitions(self):
         training = slice(self.start, self.split)
-        validation = slice(self.split, self.end)
+        validation = slice(self.split + self.validation_warmup, self.end)
         command = self.command.reshape(-1, 1)
         response = self.response.reshape(-1, 1)
         return command[training], command[validation], response[training], response[validation]

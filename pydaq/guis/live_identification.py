@@ -45,6 +45,12 @@ class LiveIdentificationWindow(W.QDialog):
 
         self.summary = W.QLabel("Waiting for samples")
         self.status = W.QLabel("Waiting for usable samples.", wordWrap=True)
+        if plan := experiment.prbs_design:
+            selection = experiment.prbs_selection
+            layout.addWidget(W.QLabel(f"Automatic PRBS · τ {selection.tau:.4g} s · "
+                                      f"Settling {selection.settling_time:.4g} s · {plan.bits} bits · "
+                                      f"{plan.samples_per_bit} samples per bit · "
+                                      f"{plan.period_samples * plan.sample_period:g} s per period"))
         layout.addWidget(self.summary)
         layout.addWidget(self.status)
         self.plot = RealtimePlotWidget(parent=self)
@@ -176,11 +182,25 @@ def run_live_identification(experiment, board, settings, parent):
             window.close()
         if experiment.save and history.count:
             experiment._save_live_samples(history, excitation)
+        if experiment.identification_error and chosen is not None:
+            window.keep_model = True
         if not window.keep_model:
+            if not experiment.identification_error and history.count > warmup + 3:
+                answer = W.QMessageBox.question(parent, "Live acquisition stopped", "Select a model offline?",
+                                               W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
+                if answer == W.QMessageBox.Yes:
+                    record = experiment._record_for_live_search(history, excitation, warmup, phase)
+                    result = experiment._open_offline_search(record, window.settings, True, parent)
+                    if result:
+                        winner = result.ranked[0].model
+                        experiment.identification_record, experiment.acquired_model = record, winner
+                        experiment.final_model, experiment.theta, experiment.n_terms = (
+                            winner.final_model, winner.theta, winner.n_terms
+                        )
             return
         if chosen is None:
             experiment.identification_error = experiment.identification_error or (
                 "No valid model was ready when live identification stopped."
             )
             return
-        experiment._show_live_model(chosen, history, excitation, warmup, phase, window.percent.value())
+        experiment._show_live_model(chosen, history, excitation, warmup, phase)
