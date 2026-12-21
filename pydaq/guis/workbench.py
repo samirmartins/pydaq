@@ -660,7 +660,7 @@ def _identification_samples(f):
 
 def identification_split_problem(f):
     """Explain a setup that would leave too few samples for the configured model."""
-    from ..utils.identification import criterion_sample_issue, fourier_keywords, regressor_count
+    from ..utils.identification import ORDER_SELECTION_METHODS, criterion_sample_issue, fourier_keywords, regressor_count
 
     counts, error, _ = _identification_samples(f)
     if error or counts is None:
@@ -680,8 +680,10 @@ def identification_split_problem(f):
         if max(options["aols_terms"], options["aols_group_size"]) > usable:
             return f"AOLS can use at most {usable} terms here. Lengthen the session or lower the AOLS term or group limit."
         return None
-    return criterion_sample_issue(options.get("information_criterion", "aic"), training, lag,
-                                  min(candidates, f.num_info_val), options.get("apress_lambda", 1.0))
+    if options.get("selection_method", "frols") in ORDER_SELECTION_METHODS:
+        return criterion_sample_issue(options.get("information_criterion", "aic"), training, lag,
+                                      min(candidates, f.num_info_val), options.get("apress_lambda", 1.0))
+    return None
 
 
 def timing_quality(result):
@@ -1381,7 +1383,7 @@ class Workbench(C.QObject):
             else:
                 lines.append("Step   0 → 5 V")
         elif self.op.key == "model":
-            from ..utils.identification import BASES, INFORMATION_CRITERIA, SELECTION_METHODS
+            from ..utils.identification import BASES, INFORMATION_CRITERIA, ORDER_SELECTION_METHODS, SELECTION_METHODS
 
             lines.append("Excitation   " + f.inp_signal_combo.currentText())
             auto_prbs = f.excitation_combo.currentData() == "prbs" and getattr(f, "automatic_prbs", False)
@@ -1398,7 +1400,9 @@ class Workbench(C.QObject):
             method = options.get("selection_method", "frols")
             criterion = INFORMATION_CRITERIA[options.get("information_criterion", "aic")]
             basis = BASES[options.get("basis", "polynomial")]
-            description = f"FROLS · {criterion}" if method == "frols" else SELECTION_METHODS[method]
+            description = SELECTION_METHODS[method]
+            if method in ORDER_SELECTION_METHODS:
+                description += f" · {criterion}"
             lines.append(f"Model   {description} · {basis}")
             counts, _, notice = _identification_samples(f)
             if counts is not None:

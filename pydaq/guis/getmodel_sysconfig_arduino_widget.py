@@ -4,8 +4,9 @@ from PySide6 import QtWidgets as W
 
 from ..uis.ui_PyDAQ_get_model_sysconfig_Arduino_widget import Ui_Arduino_GetModel_W
 from ..utils.identification import (
-    BASES, INFORMATION_CRITERIA, SELECTION_METHODS, aols_keywords, criterion_keywords, estimator_defaults,
-    estimator_issue, estimator_keywords, fourier_keywords, supports_extended_least_squares,
+    BASES, INFORMATION_CRITERIA, METHOD_PARAMETERS, METHOD_PARAMETER_LABELS, ORDER_SELECTION_METHODS, SELECTION_METHODS,
+    aols_keywords, criterion_keywords, estimator_defaults, estimator_issue, estimator_keywords, fourier_keywords,
+    method_keywords, supports_extended_least_squares,
 )
 from .presentation import editor_layout, style_dialog
 
@@ -76,6 +77,13 @@ class SysIdentConfig_W(W.QDialog):
         ))
         for controls in (self.frols_controls, self.apress_controls, self.aols_controls, self.fourier_controls):
             form.addRow(controls)
+        self.method_fields = {}
+        for name, spec in {key: value for fields in METHOD_PARAMETERS.values() for key, value in fields.items()}.items():
+            field = W.QLineEdit(str(spec[0]))
+            controls = self._fields(((METHOD_PARAMETER_LABELS[name], field),))
+            field.textChanged.connect(self._refresh)
+            form.addRow(controls)
+            self.method_fields[name] = (controls, field)
         details.addWidget(selection)
 
         estimation = W.QGroupBox("Coefficient estimation")
@@ -149,6 +157,9 @@ class SysIdentConfig_W(W.QDialog):
         self.aols_group_size.setValue(settings.get("aols_group_size", 1))
         self.aols_threshold.setText(str(settings.get("aols_threshold", 1e-9)))
         self.apress_lambda.setText(str(settings.get("apress_lambda", 1.0)))
+        for key, value in settings.get("method_options", {}).items():
+            if key in self.method_fields:
+                self.method_fields[key][1].setText(str(value))
         self.fourier_harmonics.setValue(settings.get("fourier_harmonics", 1))
         self.fourier_period.setText(str(settings.get("fourier_period", 6.283185307179586)))
         self.fourier_ensemble.setChecked(settings.get("fourier_ensemble", True))
@@ -189,13 +200,16 @@ class SysIdentConfig_W(W.QDialog):
         self._refresh()
 
     def _refresh(self):
-        is_aols = self.method.currentData() == "aols"
+        method = self.method.currentData()
+        is_aols = method == "aols"
         is_fourier = self.basis.currentData() == "fourier"
         with QSignalBlocker(self.family):
             linear = not is_fourier and self.ui.degree_sysid_in.value() == 1
             self.family.setCurrentIndex(self.family.findData("linear" if linear else "nonlinear"))
-        self.frols_controls.setVisible(not is_aols)
-        self.apress_controls.setVisible(not is_aols and self.criterion.currentData() == "apress")
+        self.frols_controls.setVisible(method in ORDER_SELECTION_METHODS)
+        self.apress_controls.setVisible(method in ORDER_SELECTION_METHODS and self.criterion.currentData() == "apress")
+        for name, (controls, _) in self.method_fields.items():
+            controls.setVisible(name in METHOD_PARAMETERS.get(method, {}))
         self.aols_controls.setVisible(is_aols)
         self.fourier_controls.setVisible(is_fourier)
         estimator = self._estimators.get(self.ui.esti_sysid_in.currentText())
@@ -222,7 +236,9 @@ class SysIdentConfig_W(W.QDialog):
             self.context.setText(str(error))
             self.apply.setEnabled(False)
         else:
-            selection = "AOLS" if is_aols else f"FROLS · {INFORMATION_CRITERIA[self.criterion.currentData()]}"
+            selection = SELECTION_METHODS[method]
+            if method in ORDER_SELECTION_METHODS:
+                selection += f" · {INFORMATION_CRITERIA[self.criterion.currentData()]}"
             self.context.setText(f"{selection}\n{BASES[self.basis.currentData()]} basis\n"
                                  f"{self.ui.esti_sysid_in.currentText()}\n\n"
                                  "The validation portion is held out of fitting.")
@@ -249,8 +265,15 @@ class SysIdentConfig_W(W.QDialog):
             apress_lambda = float(self.apress_lambda.text())
         except ValueError:
             apress_lambda = float("nan")
-        if method == "frols":
+        if method in ORDER_SELECTION_METHODS:
             criterion_keywords(self.criterion.currentData(), apress_lambda)
+        method_options = {}
+        for key in METHOD_PARAMETERS.get(method, {}):
+            try:
+                method_options[key] = float(self.method_fields[key][1].text())
+            except ValueError as error:
+                raise ValueError(f"Enter a number for {METHOD_PARAMETER_LABELS[key].lower()}.") from error
+        method_options = method_keywords(method, method_options)
         try:
             threshold = float(self.aols_threshold.text())
         except ValueError as error:
@@ -276,6 +299,7 @@ class SysIdentConfig_W(W.QDialog):
                     perc_value=self.ui.perc_data_val_in.value(), estimator=name, ext_lsq=unbiased,
                     estimator_options=options, selection_method=method, information_criterion=self.criterion.currentData(),
                     apress_lambda=apress_lambda,
+                    method_options=method_options,
                     aols_terms=self.aols_terms.value(), aols_group_size=self.aols_group_size.value(),
                     aols_threshold=threshold, basis=basis, fourier_harmonics=self.fourier_harmonics.value(),
                     fourier_period=period, fourier_ensemble=self.fourier_ensemble.isChecked())

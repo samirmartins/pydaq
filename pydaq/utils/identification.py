@@ -15,7 +15,13 @@ _ESTIMATOR_PARAMETERS = {
 }
 _KEYWORD = {Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD}
 INFORMATION_CRITERIA = {"aic": "AIC", "aicc": "AICc", "bic": "BIC", "fpe": "FPE", "lilc": "LILC", "apress": "APRESS"}
-SELECTION_METHODS = {"frols": "FROLS", "aols": "AOLS"}
+SELECTION_METHODS = {"frols": "FROLS", "aols": "AOLS", "osf": "OSF", "oif": "OIF", "oos": "OOS", "o2s": "O2S (alias of OOS)"}
+ORDER_SELECTION_METHODS = frozenset(SELECTION_METHODS) - {"aols"}
+METHOD_PARAMETERS = {
+    "oos": {"max_search_depth": (3, 1, 16)},
+    "o2s": {"max_search_depth": (3, 1, 16)},
+}
+METHOD_PARAMETER_LABELS = {"max_search_depth": "Maximum search depth"}
 BASES = {"polynomial": "Polynomial", "fourier": "Fourier"}
 
 
@@ -48,6 +54,21 @@ def criterion_sample_issue(criterion, training_samples, max_lag, term_limit, apr
                 f"({usable} available for a {term_limit}-term limit). Increase the training data "
                 "or lower the term limit.")
     return None
+
+
+def method_keywords(method, options):
+    parameters = METHOD_PARAMETERS.get(method, {})
+    for name in options.keys() - parameters.keys():
+        raise ValueError(f"{SELECTION_METHODS[method]} does not offer {name}.")
+    kwargs = {}
+    for name, (default, minimum, maximum) in parameters.items():
+        value = options.get(name, default)
+        if (isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value)
+                or not minimum <= value <= maximum or isinstance(default, int) and int(value) != value):
+            number = "an integer" if isinstance(default, int) else "a number"
+            raise ValueError(f"{name} must be {number} between {minimum} and {maximum}.")
+        kwargs[name] = type(default)(value)
+    return kwargs
 
 
 def aols_keywords(terms, group_size, threshold, unbiased):

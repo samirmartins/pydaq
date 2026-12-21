@@ -26,8 +26,9 @@ from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_r
 from pydaq.utils.prbs_step import SettledStep, estimate_step
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
-    BASES, INFORMATION_CRITERIA, SELECTION_METHODS, IdentificationFit, IdentificationRecord,
-    aols_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords, fourier_keywords, regressor_count,
+    BASES, INFORMATION_CRITERIA, ORDER_SELECTION_METHODS, SELECTION_METHODS, IdentificationFit, IdentificationRecord,
+    aols_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords, fourier_keywords, method_keywords,
+    regressor_count,
 )
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
@@ -229,6 +230,7 @@ class GetModel(Base):
         information_criterion="aic",
         apress_lambda=1.0,
         selection_method="frols",
+        method_options=None,
         aols_terms=3,
         aols_group_size=1,
         aols_threshold=1e-9,
@@ -277,6 +279,7 @@ class GetModel(Base):
         self.information_criterion = information_criterion
         self.apress_lambda = apress_lambda
         self.selection_method = selection_method
+        self.method_options = dict(method_options or {})
         self.aols_terms = aols_terms
         self.aols_group_size = aols_group_size
         self.aols_threshold = aols_threshold
@@ -1055,12 +1058,15 @@ class GetModel(Base):
 
     def _validate_selection(self):
         if not isinstance(self.selection_method, str) or self.selection_method not in SELECTION_METHODS:
-            raise ValueError("Select FROLS or AOLS for model structure selection.")
+            raise ValueError("Select an available method for model structure selection.")
+        options = method_keywords(self.selection_method, self.method_options)
         if self.selection_method == "aols":
             unbiased = self.ext_lsq or getattr(self.estimator, "unbiased", False)
             return aols_keywords(self.aols_terms, self.aols_group_size, self.aols_threshold, unbiased)
-        criterion_keywords(self.information_criterion, self.apress_lambda)
-        return None
+        if self.selection_method in ORDER_SELECTION_METHODS:
+            options.update(order_selection=True, n_info_values=self.num_info_val, info_criteria=self.information_criterion,
+                           **criterion_keywords(self.information_criterion, self.apress_lambda))
+        return options
 
     def _fourier_config(self):
         if not isinstance(self.basis, str) or self.basis not in BASES:
@@ -1077,7 +1083,8 @@ class GetModel(Base):
         self._estimator_config()
 
     def _fit_record(self, record, estimator=None):
-        aols = self._validate_selection()
+        method = self.selection_method
+        options = self._validate_selection()
         fourier = self._fourier_config()
         x_train, x_valid, y_train, y_valid = record.partitions()
         max_lag = max(self.out_lag, self.inp_lag)
@@ -1088,11 +1095,11 @@ class GetModel(Base):
             )
 
         candidates = regressor_count(self.inp_lag, self.out_lag, self.degree, fourier)
-        if aols:
+        if method == "aols":
             usable = min(candidates, len(x_train) - max_lag)
-            if max(aols["k"], aols["L"]) > usable:
+            if max(options["k"], options["L"]) > usable:
                 raise ValueError(f"AOLS can use at most {usable} terms with these regressors and training samples.")
-        else:
+        elif method in ORDER_SELECTION_METHODS:
             issue = criterion_sample_issue(self.information_criterion, len(x_train), max_lag,
                                            min(candidates, self.num_info_val), self.apress_lambda)
             if issue:
@@ -1100,9 +1107,9 @@ class GetModel(Base):
         basis_function = Fourier(degree=self.degree, **fourier) if fourier else Polynomial(degree=self.degree)
 
         if estimator is None:
-            estimator_cls, options = self._estimator_config()
+            estimator_cls, estimator_options = self._estimator_config()
             if estimator_cls is not None:
-                self._named_estimator = self.estimator = estimator_cls(**options)
+                self._named_estimator = self.estimator = estimator_cls(**estimator_options)
             elif isinstance(self.estimator, LeastSquares):
                 self.estimator.unbiased = bool(self.ext_lsq)
             estimator = self.estimator
@@ -1113,18 +1120,14 @@ class GetModel(Base):
             estimator=estimator,
             basis_function=basis_function,
         )
-        if aols:
-            from sysidentpy.model_structure_selection import AOLS
+        if method == "aols" and getattr(estimator, "unbiased", False):
+            raise ValueError("AOLS does not apply extended least squares.")
+        from sysidentpy import model_structure_selection
 
-            if getattr(estimator, "unbiased", False):
-                raise ValueError("AOLS does not apply extended least squares.")
-            model = AOLS(**shared, **aols)
-        else:
-            model = FROLS(**shared, order_selection=True, n_info_values=self.num_info_val,
-                          info_criteria=self.information_criterion,
-                          **criterion_keywords(self.information_criterion, self.apress_lambda))
+        selector = FROLS if method == "frols" else getattr(model_structure_selection, method.upper())
+        model = selector(**shared, **options)
         model.fit(X=x_train, y=y_train)
-        if aols and not model.n_terms:
+        if method == "aols" and not model.n_terms:
             raise ValueError("AOLS selected no terms. Lower the residual threshold or check the recorded signal.")
         yhat = model.predict(X=x_valid, y=y_valid)
         return IdentificationFit(model, yhat, root_relative_squared_error(y_valid, yhat), self.selection_method)
@@ -1224,7 +1227,7 @@ class GetModel(Base):
 
     def _fit_label(self, fit):
         method = SELECTION_METHODS[fit.method]
-        if fit.method == "frols":
+        if fit.method in ORDER_SELECTION_METHODS:
             criterion = getattr(fit.model, "info_criteria", self.information_criterion)
             method += f" · {INFORMATION_CRITERIA[criterion]}"
         basis = "Fourier" if isinstance(fit.model.basis_function, Fourier) else "Polynomial"
@@ -1237,6 +1240,7 @@ class GetModel(Base):
             "aols_threshold", "basis", "fourier_harmonics", "fourier_period", "fourier_ensemble",
         )}
         options["num_info_values"] = options.pop("num_info_val")
+        options["method_options"] = self.method_options.copy()
         name = type(getattr(fit.model, "estimator", None)).__name__
         options["estimator"] = name if name in ESTIMATORS else "LeastSquares"
         options["estimator_options"] = self.estimator_options.copy()
