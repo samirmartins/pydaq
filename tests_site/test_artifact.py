@@ -81,10 +81,21 @@ def test_sitemap_and_sharing():
     assert (SITE / 'CNAME').read_text().strip() == 'pydaq.org'
     assert f'Sitemap: {DOMAIN}/sitemap.xml' in (SITE / 'robots.txt').read_text()
     assert (SITE / '404.html').is_file()
-    home = read_html(SITE / 'index.html')
-    assert home.select_one('meta[property="og:title"]')
-    image = home.select_one('meta[property="og:image"]')['content']
-    assert image.startswith(DOMAIN + '/') and (SITE / urlsplit(image).path.lstrip('/')).is_file()
+    image_path = 'img/pydaq_social.png'
+    image_url = f'{DOMAIN}/{image_path}'
+    width, height = struct.unpack('>II', (SITE / image_path).read_bytes()[16:24])
+    assert (width, height) == (1200, 630)
+    for page in (SITE / 'index.html', route('get_data_arduino.md')):
+        soup = read_html(page)
+        assert soup.select_one('meta[property="og:title"]')
+        for prop, value in {
+            'og:image': image_url,
+            'og:image:width': str(width),
+            'og:image:height': str(height),
+            'og:image:type': 'image/png',
+        }.items():
+            assert [tag['content'] for tag in soup.select(f'meta[property="{prop}"]')] == [value]
+        assert [tag['content'] for tag in soup.select('meta[name="twitter:image"]')] == [image_url]
 
 
 def test_public_artifact_allowlist():
