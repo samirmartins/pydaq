@@ -8,6 +8,14 @@
   --md-primary-fg-color: #fff;
   --md-primary-bg-color: #263238;
 }
+[data-md-color-scheme="default"] {
+  --pydaq-accent: #006968;
+  --pydaq-border: #bfced7;
+  --md-default-bg-color: var(--pydaq-surface);
+  --md-default-fg-color--light: var(--pydaq-muted);
+  --md-primary-fg-color: #d4e2eb;
+  --md-primary-bg-color: var(--pydaq-ink);
+}
 [data-md-color-scheme="slate"] {
   --pydaq-accent: #55ddd0;
   --pydaq-on-accent: var(--pydaq-surface);
