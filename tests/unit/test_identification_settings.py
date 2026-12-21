@@ -93,3 +93,41 @@ def test_unknown_information_criterion_is_rejected_before_acquisition(nidaq):
     with pytest.raises(ValueError, match="information criterion"):
         GetModel(information_criterion="unknown").get_model_nidaq()
     assert not nidaq.tasks
+
+
+@pytest.mark.parametrize("group_size", [1, 2])
+def test_aols_fits_and_exports_without_claiming_an_err_value(
+        identification_record, group_size, monkeypatch, tmp_path):
+    from sysidentpy.model_structure_selection import AOLS
+    from sysidentpy.utils.save_load import load_model
+    from pydaq import get_model
+
+    experiment = GetModel(degree=1, out_lag=1, inp_lag=1, ext_lsq=False, selection_method="aols",
+                          aols_terms=2, aols_group_size=group_size, aols_threshold=1e-7)
+    fit = experiment._fit_record(identification_record)
+    assert isinstance(fit.model, AOLS)
+    assert (fit.model.k, fit.model.L, fit.model.threshold) == (2, group_size, 1e-7)
+    assert fit.model.n_terms == 2 and fit.rrse < .05
+    plotted = {}
+    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
+    experiment._show_identification(identification_record, fit)
+    panel = plotted["model_panel"]
+    assert [row[2] for row in panel["err_rows"][1:]] == ["Unavailable"] * 2
+    filename = tmp_path / "aols.syspy"
+    panel["save_model"](filename)
+    saved = load_model(file_name=str(filename))
+    _, x_valid, _, y_valid = identification_record.partitions()
+    np.testing.assert_allclose(saved.predict(X=x_valid, y=y_valid), fit.prediction)
+
+
+@pytest.mark.parametrize("options, message", [
+    ({"ext_lsq": True}, "AOLS.*extended least squares"),
+    ({"aols_terms": 0}, "AOLS.*term"),
+    ({"aols_group_size": 0}, "AOLS.*group"),
+    ({"aols_threshold": np.nan}, "AOLS.*threshold"),
+])
+def test_aols_invalid_configuration_never_opens_the_device(nidaq, options, message):
+    settings = {"ext_lsq": False, **options}
+    with pytest.raises(ValueError, match=message):
+        GetModel(selection_method="aols", **settings).get_model_nidaq()
+    assert not nidaq.tasks

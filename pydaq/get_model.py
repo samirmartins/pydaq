@@ -24,7 +24,8 @@ from pydaq.utils.excitation import (
 from pydaq.utils.prbs_design import identification_reserve, prbs_record, save_prbs_record
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
-    INFORMATION_CRITERIA, IdentificationFit, IdentificationRecord, aicc_sample_issue, estimator_keywords,
+    INFORMATION_CRITERIA, SELECTION_METHODS, IdentificationFit, IdentificationRecord, aicc_sample_issue,
+    aols_keywords, estimator_keywords,
 )
 from math import comb, floor
 from sysidentpy.model_structure_selection import FROLS
@@ -223,6 +224,10 @@ class GetModel(Base):
         *,
         estimator_options=None,
         information_criterion="aic",
+        selection_method="frols",
+        aols_terms=3,
+        aols_group_size=1,
+        aols_threshold=1e-9,
     ):
 
         super().__init__()
@@ -261,6 +266,10 @@ class GetModel(Base):
         self.estimator = estimator
         self.estimator_options = dict(estimator_options or {})
         self.information_criterion = information_criterion
+        self.selection_method = selection_method
+        self.aols_terms = aols_terms
+        self.aols_group_size = aols_group_size
+        self.aols_threshold = aols_threshold
         self._named_estimator = None
         self.ext_lsq = ext_lsq
         self.prbs_bits = prbs_bits
@@ -828,11 +837,17 @@ class GetModel(Base):
         return None, {}
 
     def _validate_selection(self):
+        if not isinstance(self.selection_method, str) or self.selection_method not in SELECTION_METHODS:
+            raise ValueError("Select FROLS or AOLS for model structure selection.")
+        if self.selection_method == "aols":
+            unbiased = self.ext_lsq or getattr(self.estimator, "unbiased", False)
+            return aols_keywords(self.aols_terms, self.aols_group_size, self.aols_threshold, unbiased)
         if not isinstance(self.information_criterion, str) or self.information_criterion not in INFORMATION_CRITERIA:
             raise ValueError("Select a FROLS information criterion: AIC, AICc or BIC.")
+        return None
 
     def _fit_record(self, record, estimator=None):
-        self._validate_selection()
+        aols = self._validate_selection()
         x_train, x_valid, y_train, y_valid = record.partitions()
         max_lag = max(self.out_lag, self.inp_lag)
         if min(len(x_train), len(x_valid)) <= max_lag:
@@ -841,8 +856,12 @@ class GetModel(Base):
                 f"both must be greater than {max_lag}, the maximum lag)"
             )
 
-        if self.information_criterion == "aicc":
-            candidates = comb(self.inp_lag + self.out_lag + self.degree, self.degree)
+        candidates = comb(self.inp_lag + self.out_lag + self.degree, self.degree)
+        if aols:
+            usable = min(candidates, len(x_train) - max_lag)
+            if max(aols["k"], aols["L"]) > usable:
+                raise ValueError(f"AOLS can use at most {usable} terms with these regressors and training samples.")
+        elif self.information_criterion == "aicc":
             issue = aicc_sample_issue(len(x_train), max_lag, min(candidates, self.num_info_val))
             if issue:
                 raise ValueError(issue)
@@ -856,19 +875,26 @@ class GetModel(Base):
                 self.estimator.unbiased = bool(self.ext_lsq)
             estimator = self.estimator
 
-        model = FROLS(
-            order_selection=True,
-            n_info_values=self.num_info_val,
-            # The extended_least_squares parameter no longer goes here; it's defined by the estimator above.
+        shared = dict(
             ylag=[i + 1 for i in range(self.out_lag)],
             xlag=[i + 1 for i in range(self.inp_lag)],
-            info_criteria=self.information_criterion,
             estimator=estimator,
             basis_function=basis_function,
         )
+        if aols:
+            from sysidentpy.model_structure_selection import AOLS
+
+            if getattr(estimator, "unbiased", False):
+                raise ValueError("AOLS does not apply extended least squares.")
+            model = AOLS(**shared, **aols)
+        else:
+            model = FROLS(**shared, order_selection=True, n_info_values=self.num_info_val,
+                          info_criteria=self.information_criterion)
         model.fit(X=x_train, y=y_train)
+        if aols and not model.n_terms:
+            raise ValueError("AOLS selected no terms. Lower the residual threshold or check the recorded signal.")
         yhat = model.predict(X=x_valid, y=y_valid)
-        return IdentificationFit(model, yhat, root_relative_squared_error(y_valid, yhat))
+        return IdentificationFit(model, yhat, root_relative_squared_error(y_valid, yhat), self.selection_method)
 
     def _show_identification(self, record, fit):
         model, yhat = fit.model, fit.prediction
@@ -881,6 +907,8 @@ class GetModel(Base):
             err_precision=8,
             dtype="sci",
         )
+        if fit.method == "aols":
+            results_data = [[regressor, value, "Unavailable"] for regressor, value, _ in results_data]
 
         results_data.insert(0, ["Regressors", "Parameters", "ERR"])
 

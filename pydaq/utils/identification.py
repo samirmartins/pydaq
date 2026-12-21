@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from inspect import Parameter, signature
 from math import isfinite
-from numbers import Real
+from numbers import Integral, Real
 
 import numpy as np
 
@@ -15,6 +15,7 @@ _ESTIMATOR_PARAMETERS = {
 }
 _KEYWORD = {Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD}
 INFORMATION_CRITERIA = {"aic": "AIC", "aicc": "AICc", "bic": "BIC"}
+SELECTION_METHODS = {"frols": "FROLS", "aols": "AOLS"}
 
 
 def aicc_sample_issue(training_samples, max_lag, term_limit):
@@ -23,6 +24,18 @@ def aicc_sample_issue(training_samples, max_lag, term_limit):
         return (f"AICc needs more training samples after the lags ({usable} available for a {term_limit}-term limit). "
                 "Increase the training data or lower the term limit.")
     return None
+
+
+def aols_keywords(terms, group_size, threshold, unbiased):
+    if unbiased:
+        raise ValueError("AOLS does not apply extended least squares.")
+    if isinstance(terms, bool) or not isinstance(terms, Integral) or terms < 1:
+        raise ValueError("AOLS term limit must be a positive integer.")
+    if isinstance(group_size, bool) or not isinstance(group_size, Integral) or group_size < 1:
+        raise ValueError("AOLS group size must be a positive integer.")
+    if isinstance(threshold, bool) or not isinstance(threshold, Real) or not isfinite(threshold) or threshold < 0:
+        raise ValueError("AOLS residual threshold must be finite and nonnegative.")
+    return {"k": int(terms), "L": int(group_size), "threshold": float(threshold)}
 
 
 def estimator_defaults(estimator):
@@ -112,3 +125,4 @@ class IdentificationFit:
     model: object
     prediction: np.ndarray
     rrse: float
+    method: str
