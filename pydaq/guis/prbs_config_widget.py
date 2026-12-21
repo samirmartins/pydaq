@@ -11,7 +11,7 @@ class PRBSConfig_W(QDialog):
         self.ui.setupUi(self)
         from .presentation import editor_layout, style_dialog
         style_dialog(self)
-        editor_layout(self, "System Identification   /   Excitation", [], "PRBS\n\nSet sequence length, initial state and bit duration.", 870, 530)
+        editor_layout(self, "System Identification   /   Excitation", [], "PRBS\n\nSet sequence length, initial state and bit duration.", 760, 425)
         self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
         
     def close_dialog(self):

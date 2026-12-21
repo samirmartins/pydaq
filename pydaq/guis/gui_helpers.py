@@ -530,20 +530,26 @@ def add_prbs_levels(config, low, high, *, limits=(-10, 10)):
 def add_prbs_preview(config, period, duration):
     """Plot the excitation the session will apply and how many sequence periods it holds."""
     import warnings
-    from PySide6.QtWidgets import QPushButton, QVBoxLayout
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton, QSizePolicy, QVBoxLayout
     from pydaq.utils.excitation import generate_excitation
     from pydaq.utils.timing import sample_count
     from .realtime_plot import RealtimePlotWidget
 
     panel = QVBoxLayout()
+    panel.setAlignment(Qt.AlignTop)
     apply = config.findChild(QPushButton, "applySettings")
     config.layout().removeWidget(config.context)
     config.context.setFixedWidth(350)
-    panel.addWidget(config.context, 1)
+    config.context.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Maximum)
+    config.context.setMaximumHeight(125)
+    panel.addWidget(config.context)
     config.preview = RealtimePlotWidget(parent=config)
     config.preview.add_panel("prbs", ylabel="Output (V)", xlabel="Time (s)")
     config.preview.add_curve("prbs", "prbs", label="PRBS")
-    config.preview.setFixedSize(350, 260)
+    config.preview.setFixedWidth(350)
+    config.preview.setMinimumHeight(140)
+    config.preview.setMaximumHeight(185)
     panel.addWidget(config.preview)
     config.layout().addLayout(panel, 1, 1)
     manual_count = sample_count(duration, period) if period > 0 else 0
@@ -588,7 +594,7 @@ def add_prbs_preview(config, period, duration):
         config.preview.curve("prbs").setData(np.arange(count) * period, waveform.values,
                                              stepMode="right")
         length = waveform.block_samples
-        config.context.setText(f"PRBS\n\nSequence of {length} samples ({length * period:g} s).\n\n"
+        config.context.setText(f"Sequence of {length} samples ({length * period:g} s).\n"
                                f"The session holds {count / length:.2g} periods of it.")
 
     for field in (config.ui.prbs_bits_in, config.ui.prbs_tb_var_in, *(

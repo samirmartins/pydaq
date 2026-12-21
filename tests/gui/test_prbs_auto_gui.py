@@ -75,3 +75,35 @@ def test_identification_uses_two_complete_periods_after_alignment():
         model._prbs_sample_count(0.05)
     model.start_save_time = 1
     assert model._prbs_sample_count(0.04, arduino=True) == 399
+
+
+def test_manual_prbs_preview_fits_a_compact_window(qtbot):
+    from PySide6.QtWidgets import QPushButton
+
+    from pydaq.guis.gui_helpers import open_prbs_config_dialog
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    window.workbench.buttons.button(3).click()
+    form = window.workbench.form
+    form.Ts_in.setValue(0.04)
+
+    class CompactPreview(PRBSConfig_W):
+        def exec(self):
+            self.resize(760, 480)
+            self.show()
+            qtbot.waitUntil(self.isVisible)
+            self.layout().activate()
+            assert 135 <= self.preview.height() <= 200
+            assert self.preview.mapTo(self, self.preview.rect().bottomLeft()).y() < 420
+            before = self.preview.curve("prbs").getData()[1].copy()
+            self.ui.prbs_tb_var_in.setValue(4)
+            assert self.preview.curve("prbs").opts["stepMode"] == "right"
+            assert (self.preview.curve("prbs").getData()[1] != before).any()
+            for action in (self.cancel_button, self.findChild(QPushButton, "applySettings")):
+                assert action.isVisible()
+                assert self.rect().contains(action.mapTo(self, action.rect().bottomRight()))
+            self.reject()
+            return self.result()
+
+    open_prbs_config_dialog(form, CompactPreview)
