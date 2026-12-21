@@ -46,3 +46,81 @@ def test_live_history_can_expand_a_window_without_retaining_old_samples_in_ram()
         np.testing.assert_array_equal(data_all["inp"], original % 2)
         np.testing.assert_array_equal(data["out"], original[-8:] * 2)
         assert all(not signal.flags.writeable for signal in (complete, small, *data.values()))
+
+
+def test_live_windows_can_move_both_ways_without_changing_the_source():
+    from pydaq.utils.live_identification import LiveHistory, live_record
+
+    with LiveHistory() as history:
+        samples = np.arange(40)
+        history.append_chunk(samples * .05, {"inp": samples % 3, "out": samples % 11})
+        recent = live_record(history, 40, .05, window=22, percent=40, warmup=3, block_samples=5)
+        wider = live_record(history, 40, .05, window=28, percent=40, warmup=3, block_samples=5)
+        full = live_record(history, 40, .05, window=None, percent=40, warmup=3, block_samples=5)
+        assert (recent.offset, recent.split, recent.end) == (20, 10, 20)
+        assert (wider.offset, wider.split, wider.end) == (15, 15, 25)
+        assert (full.offset, full.split, full.end) == (5, 20, 35)
+        np.testing.assert_allclose(full.time, samples[5:] * .05)
+        assert not full.response.flags.writeable
+        with pytest.raises(ValueError, match="complete excitation blocks"):
+            live_record(history, 40, .05, window=6, percent=40, warmup=3, block_samples=5)
+
+
+def test_slow_live_fit_coalesces_requests_and_preserves_selected_result():
+    from concurrent.futures import Future
+    from types import SimpleNamespace
+
+    from pydaq.utils.live_identification import LiveFitter, LiveHistory
+
+    class Executor:
+        def __init__(self):
+            self.calls = []
+
+        def submit(self, function):
+            future = Future()
+            future.set_running_or_notify_cancel()
+            self.calls.append((function, future))
+            return future
+
+        def finish(self, index):
+            function, future = self.calls[index]
+            future.set_result(function())
+
+        def shutdown(self, **kwargs):
+            pass
+
+    executor = Executor()
+    now = [0.0]
+    fitted = []
+
+    def fit(record, settings):
+        fitted.append((record.offset, record.end, settings["degree"]))
+        return SimpleNamespace(rrse=.1, prediction=np.ones(record.end - record.split))
+
+    with LiveHistory() as history:
+        samples = np.arange(40)
+        history.append_chunk(samples * .05, {"inp": samples % 3, "out": samples % 11})
+        engine = LiveFitter(history, fit, .05, clock=lambda: now[0], executor=executor)
+        engine.configure({"degree": 1}, window=20, percent=30, cadence=1)
+        engine.tick()
+        engine.configure({"degree": 2}, window=30, percent=30, cadence=1)
+        engine.tick()
+        engine.configure({"degree": 3}, window=None, percent=40, cadence=1)
+        engine.tick()
+        assert len(executor.calls) == 1
+        extra = np.arange(40, 50)
+        history.append_chunk(extra * .05, {"inp": extra % 3, "out": extra % 11})
+        executor.finish(0)
+        now[0] = 2.0
+        assert engine.tick() is None
+        assert len(executor.calls) == 2
+        executor.finish(1)
+        chosen = engine.tick()
+        assert fitted == [(20, 20, 1), (0, 50, 3)]
+        assert chosen.record.split == 30
+        engine.configure({"degree": 4}, window=10, percent=50, cadence=1)
+        engine.tick()
+        assert len(executor.calls) == 3
+        assert engine.stop() is chosen
+        executor.finish(2)
+        assert engine.tick() is chosen

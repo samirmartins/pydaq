@@ -260,6 +260,8 @@ class IdentificationRecord:
     end: int
     sampling: tuple[float | None, str]
     warning: str | None
+    block_samples: int | None = None
+    offset: int = 0
 
     def __post_init__(self):
         for name in ("command", "response", "time"):

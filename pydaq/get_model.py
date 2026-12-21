@@ -1420,6 +1420,18 @@ class GetModel(Base):
         options["estimator_options"] = self.estimator_options.copy()
         return options
 
+    def _configured_model(self, settings):
+        candidate = copy(self)
+        for name, value in settings.items():
+            setattr(candidate, "num_info_val" if name == "num_info_values" else name, value)
+        candidate._named_estimator = None
+        return candidate
+
+    def _fit_live_record(self, record, settings):
+        if settings.get("selection_method", "frols") not in {"frols", "aols"}:
+            raise ValueError("Select FROLS or AOLS for live identification.")
+        return self._configured_model(settings)._fit_record(record)
+
     def _compare_from_results(self, record, original, settings, parent):
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication, QMessageBox
@@ -1433,10 +1445,7 @@ class GetModel(Base):
         if not editor.exec():
             return
         options = editor.settings()
-        candidate = copy(self)
-        for name, value in options.items():
-            setattr(candidate, "num_info_val" if name == "num_info_values" else name, value)
-        candidate._named_estimator = None
+        candidate = self._configured_model(options)
         try:
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             alternative = candidate._fit_record(record)
