@@ -163,3 +163,21 @@ def bundled_files(monkeypatch):
 def load(tmp_path):
     """Read a .dat file saved by PyDAQ."""
     return lambda name: np.loadtxt(tmp_path / name)
+
+
+EXCITATION_CASES = {
+    "prbs": dict(bits=5, seed=101, samples_per_bit=2, low=.5, high=4.5),
+    "aprbs": dict(low=.5, high=4.5, base=2.5, min_hold=.08, max_hold=.28, seed=19),
+    "multisine": dict(period=1.6, frequencies=[1.25, 2.5, 3.75, 5],
+                      amplitudes=[.65, .55, .45, .35], phases=None, bias=2.5, seed=19),
+    "chirp": dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5),
+    "band_limited_noise": dict(low_frequency=1, high_frequency=8, rms=.45, bias=2.5, seed=19),
+    "ternary": dict(low=.5, middle=2.5, high=4.5, hold=.12, seed=19),
+    "double_pulse": dict(base=2.5, first_level=4.5, second_level=.5,
+                         lead=.16, first=.24, gap=.2, second=.24, tail=.36),
+}
+
+
+@pytest.fixture(params=EXCITATION_CASES)
+def excitation_case(request):
+    return request.param, EXCITATION_CASES[request.param].copy()

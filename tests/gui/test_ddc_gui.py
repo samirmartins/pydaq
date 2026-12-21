@@ -1255,3 +1255,50 @@ def test_ddc_collects_the_confirmed_aprbs(dialog, ni_dialog, qtbot, monkeypatch,
     table = np.loadtxt(tmp_path / "excitation.dat")
     np.testing.assert_array_equal(table[:, 1], expected)
     assert not (tmp_path / "prbs.dat").exists()
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_excitation_drives_the_complete_simulated_cycle_under_a_common_budget(
+        dialog, ni_dialog, qtbot, excitation_case, board):
+    kind, settings = excitation_case
+    if board == "arduino":
+        window = dialog
+        window.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+        window._incoming.update(numerator="[0, 0.2]", denominator="[1, -0.8]")
+        run = finish
+    else:
+        window = ni_dialog(True)
+        window.cfg0.update(pn="[0, 0.2]", pd="[1, -0.8]")
+        window.edit_beta.setPlainText(str(BETA))
+        window.edit_num_M.setText(str(NUM_M))
+        window.edit_den_M.setText(str(DEN_M))
+        run = finish_nidaq
+    window.spin_ts.setValue(.04)
+    window.spin_collection_time.setValue(8)
+    window.spin_control_time.setValue(2)
+    window.spin_l.setValue(10)
+    window.spin_vmin.setValue(.5)
+    window.spin_vmax.setValue(4.5)
+    window.spin_prbs_bits.setValue(5)
+    window.spin_prbs_seed.setValue(101)
+    window.spin_var_tb.setValue(2)
+    window.spin_umin.setValue(0)
+    window.spin_umax.setValue(5)
+    window.spin_setpoint.setValue(2.5)
+    window.excitation_settings[kind] = settings
+    combo = window.excitation_combo
+    combo.setCurrentIndex(combo.findData(kind))
+
+    result = run(window, qtbot)
+    data = result["data"]
+    samples = len(data["collection_time"])
+    assert 0 < samples <= 201
+    assert np.all((.5 <= np.asarray(data["collection_input"])) & (np.asarray(data["collection_input"]) <= 4.5))
+    if kind != "prbs":
+        assert result["excitation"]["recorded_samples"] == samples
+        np.testing.assert_array_equal(data["collection_input"], data["requested_prbs"])
+    assert result.get("rho") is not None, result.get("error") or window.label_status.text()
+    assert len(data["control_time"]) == 51
+    tracking_rmse = float(np.sqrt(np.mean((np.asarray(data["measurement"]) - data["reference"]) ** 2)))
+    assert tracking_rmse < .8
+    print(f"BENCH DDC {board} {kind} {samples} {tracking_rmse:.6f}")

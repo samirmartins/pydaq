@@ -409,3 +409,30 @@ def test_automatic_prbs_recovers_known_plant_with_complete_periods(
     assert auto.cycles <= manual.cycles
     assert auto_error < 0.04 and auto_error <= manual_error + 0.02
     assert json.loads(sidecar.read_text())["mode"] == "manual"
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_excitation_identifies_the_same_plant_within_a_common_budget(model, board, excitation_case,
+                                                                     tmp_path, capsys):
+    import json
+
+    kind, settings = excitation_case
+    obj = model(board, ts=.04, session_duration=8, ao_min=.5, ao_max=4.5, perc_value=30,
+                plot_mode="no", prbs_bits=5, var_tb=2, prbs_seed=101)
+    obj.excitation_kind = kind
+    obj.excitation_parameters = settings
+    run(obj, board)
+    assert obj.identification_error is None
+    assert obj.acquired_model is not None
+    rrse = float(capsys.readouterr().out.split("Root relative squared error: ")[-1].splitlines()[0])
+    assert rrse < .10
+    if kind != "prbs":
+        metadata = json.loads((tmp_path / "excitation.json").read_text())
+        time, requested, applied, response = np.loadtxt(tmp_path / "excitation.dat").T
+        assert metadata["kind"] == kind and metadata["recorded_samples"] == len(time)
+        assert len(time) <= 8 / .04
+        assert np.all((.5 <= requested) & (requested <= 4.5))
+        np.testing.assert_allclose(response, np.loadtxt(tmp_path / "output.dat"))
+        tolerance = 5 / 255 if board == "arduino" else 1e-9
+        np.testing.assert_allclose(applied, requested, atol=tolerance)
+    print(f"BENCH SID {board} {kind} {rrse:.6f}")
