@@ -541,7 +541,7 @@ static uint8_t initialDuty, lastDuty;
 static volatile uint8_t nextDuty;
 static volatile uint32_t nextEdge;
 static volatile bool edgePending;
-static bool dense, binaryDuty;
+static bool dense, binaryDuty, zeroTrial;
 static uint32_t actionScan;
 
 static volatile uint8_t *dutyQueue() {
@@ -573,7 +573,9 @@ static void applyScanOutput(uint8_t slot) {
       duty = duty & (1 << (actionScan & 7)) ? 255 : 0;
       if ((actionScan & 7) == 7) ++outputHead;
     } else ++outputHead;
-    if (actionScan && duty == lastDuty) return;
+    // Exercise a write on every benchmark scan without exciting the plant.
+    if (zeroTrial) duty = 0;
+    else if (actionScan && duty == lastDuty) return;
     lastDuty = duty;
   } else if (actionScan) {
     if (!edgePending) return;
@@ -887,7 +889,8 @@ static void scheduleCommand(const char *cmd) {
       initialDuty = hexField(data+12, 2);
       nextDuty = hexField(data+14, 2);
       uint8_t kind = hexField(data+16, 2);
-      if (kind > 3) return failSchedule(3);
+      zeroTrial = kind == 7;
+      if (kind > 3 && !zeroTrial) return failSchedule(3);
       dense = kind & 1;
       binaryDuty = kind & 2;
       if (binaryDuty && ((initialDuty && initialDuty != 255) || (nextDuty && nextDuty != 255)))

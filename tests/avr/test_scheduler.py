@@ -519,6 +519,8 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     qtbot.addWidget(window)
     window._show_result(result)
     assert format_period(1 / result.profiles[0].recommended_hz) in window.acquisition_card.value.text()
+    assert len(result.step_profiles) == len(result.identification_profiles) == 2
+    assert all(p.recommended_hz for p in (*result.step_profiles, *result.identification_profiles))
     assert format_period(result.control.recommended_s) in window.control_card.value.text()
     report = report_text(result)
     lines = report.splitlines()
@@ -1281,3 +1283,23 @@ def test_static_plateau_advances_only_after_confirmed_event(firmware):
     assert not obj.identification_error and sweep.done
     assert len(sweep.events) == len(sweep.levels)
     assert firmware.pin(3) == 0
+
+
+def test_benchmark_confirms_every_binary_write_while_holding_d9_low(firmware):
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.streaming import BoardTime
+    import numpy as np
+
+    port = ContinuousPort(firmware)
+    port.pydaq4 = True
+    session = negotiate_timing(port, [0])
+    session.baud = 500000
+    clock = BoardTime(session, ["A0"], .0002, 200)
+    parser = excited_blocks(port, clock, [9], "performance", pwm=False)
+    parser.start(port, 0, 0, 2048, duties=np.zeros(1, dtype=int), benchmark=True)
+    for _ in range(28):
+        frames = parser.read(port)
+        assert all(f.applied == f.seq - 1 for f in frames if f.seq)
+        assert firmware.pin(9) == 0
+    port.write(b"0\n")

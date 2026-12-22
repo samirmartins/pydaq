@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from .arduino_blocks import (ADC_PROFILES, begin_blocks, conversion_floor, negotiate_link,
+from .arduino_blocks import (ADC_PROFILES, ExcitedBlocks, begin_blocks, conversion_floor, excited_blocks, negotiate_link,
                              read_blocks, stop_trial, verify_stream_link)
 from .arduino_protocol import BAUD_RATE_V2, negotiate_timing
 from .benchmark_boards import StreamCheck, StreamResult
@@ -91,12 +91,31 @@ class Profile:
         return 1 / self.stream.ts if self.stream.ts else None
 
 
+def _confirmed_reads(port, parser, stopped):
+    """Check the same event history consumed by the experiment, including refills."""
+    empty = 0
+    while not stopped():
+        frames = parser.read(port)
+        if not frames:
+            empty += 1
+            if empty >= 5:
+                raise TimeoutError("No confirmed excitation blocks")
+            continue
+        empty = 0
+        for f in frames:
+            expected = (parser.total if f.seq > parser.total else 0) if parser.sparse else f.seq - 1
+            if f.seq and f.applied != expected:
+                raise RuntimeError("Unconfirmed benchmark output")
+        yield frames
+
+
 def measure(port, parser, duration, stop):
     rate = 1e6 / (parser.period * parser.tick_us)
     expected = max(5 * parser.scans, math.ceil(duration * rate))
     start = time.perf_counter()
     arrivals = []
-    for _, _values in read_blocks(port, parser, stop.is_set):
+    reader = _confirmed_reads if isinstance(parser, ExcitedBlocks) else read_blocks
+    for _ in reader(port, parser, stop.is_set):
         now = time.perf_counter()
         arrivals.append((parser.frames_received, now - start))
         if parser.frames_received >= expected or now - start > duration * 2 + .3:
@@ -168,7 +187,9 @@ def compare_clocks(port, channels, stop):
     return tuple(results)
 
 
-def acquisition(port, channels, stop, log, duration):
+def acquisition(port, channels, stop, log, duration, *, workload="Acquisition", pin=9):
+    from .streaming import BoardTime
+
     profiles = []
     width = len(channels)
     scale = port.tick_us
@@ -181,11 +202,22 @@ def acquisition(port, channels, stop, log, duration):
             if stop.is_set():
                 return None
             period = slot * width
-            log(f"Acquisition · {name} · {1e6/(period*scale):.1f} Hz" + (" · confirming" if full else ""))
+            log(f"{workload} · {name} · {1e6/(period*scale):.1f} Hz" + (" · confirming" if full else ""))
             try:
-                session = negotiate_timing(port, channels)
+                session = negotiate_timing(port, channels, pins=[pin]) if workload != "Acquisition" else negotiate_timing(port, channels)
                 baud = negotiate_link(port, session)
-                parser = begin_blocks(port, session, channels, period, name, baud)
+                if workload == "Acquisition":
+                    parser = begin_blocks(port, session, channels, period, name, baud)
+                else:
+                    session.baud = baud
+                    clock = BoardTime(session, channels, period * scale / 1e6, period)
+                    parser = excited_blocks(port, clock, [pin], name, pwm=False)
+                    if parser is None:
+                        raise ValueError("Excitation blocks unavailable")
+                    if workload == "Step Response":
+                        parser.start(port, 0, 0, parser.scans)
+                    else:
+                        parser.start(port, 0, 0, 0xffffffff, duties=np.zeros(1, dtype=int), benchmark=True)
                 result = measure(port, parser, duration if full else min(.15, duration), stop)
             except (RuntimeError, TimeoutError, ValueError) as exc:
                 result = StreamCheck(1e6 / (period * scale), 1, 0, error=str(exc))

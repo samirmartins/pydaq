@@ -94,6 +94,8 @@ class BenchmarkResult:
     calibrated: bool = False
     comparison: tuple = ()
     tick_us: float = 1.
+    step_profiles: tuple = ()
+    identification_profiles: tuple = ()
 
 
 def verify_feedback(base, trial, stop_event):
@@ -306,7 +308,7 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
                 # The version check succeeded. A failed clock calibration needs no upload.
                 raise
             raise FirmwareRequired(port, str(err)) from err
-        profiles = comparison = ()
+        profiles = comparison = step_profiles = identification_profiles = ()
         if getattr(ser, "pydaq4", False):
             from .arduino_benchmark import acquisition, feedback, compare_clocks
             log("Comparing ADC clocks at a fixed scan rate...")
@@ -315,6 +317,15 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             if not profiles:
                 return None
             stream = profiles[0].stream
+            from .arduino_blocks import supports_excitation
+            if supports_excitation(ser):
+                step_profiles = acquisition(ser, channels, stop_event, log, stream_s, workload="Step Response", pin=pin)
+                if not step_profiles:
+                    return None
+                identification_profiles = acquisition(ser, channels[:1], stop_event, log, stream_s,
+                                                        workload="System Identification", pin=pin)
+                if not identification_profiles:
+                    return None
         else:
             periods = _longer_periods(min_stream_period_us(n_inputs, board=board) * 1e-6, STREAM_TRIES)
             stream = _stream_ladder(
@@ -337,11 +348,16 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             if control is None:
                 return None
             from .arduino_calibration import save, settings
-            for profile in profiles:
-                config = settings(ser, board, channels, [], profile.baud, profile.name, "acquisition")
-                peak = round(1e6 / profile.peak_hz) if profile.peak_hz else None
-                safe = round(1e6 / profile.recommended_hz) if profile.recommended_hz else None
-                calibrated |= save(config, peak, safe)
+            for workload, inputs, outputs, results in (
+                ("acquisition", channels, [], profiles),
+                ("X1 step", channels, [pin], step_profiles),
+                ("X1 binary", channels[:1], [pin], identification_profiles),
+            ):
+                for profile in results:
+                    config = settings(ser, board, inputs, outputs, profile.baud, profile.name, workload)
+                    peak = round(1e6 / profile.peak_hz) if profile.peak_hz else None
+                    safe = round(1e6 / profile.recommended_hz) if profile.recommended_hz else None
+                    calibrated |= save(config, peak, safe)
             config = settings(ser, board, channels, [pin], getattr(ser, "control_baud", None),
                               "control", "combined feedback")
             calibrated |= save(config, round(control.ts * 1e6) if control.ts else None,
@@ -355,6 +371,7 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
         return BenchmarkResult(
             timing=mode,
             board=f"Arduino {board} on {port}" if profiles else f"Arduino on {port}",
+            step_profiles=step_profiles, identification_profiles=identification_profiles,
             profiles=profiles, calibrated=calibrated, comparison=comparison, tick_us=getattr(ser, 'tick_us', 1.),
             inputs=tuple(f"A{ch}" for ch in channels),
             output=f"D{pin}",

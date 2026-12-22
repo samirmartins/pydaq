@@ -401,7 +401,7 @@ def excited_blocks(port, clock, pins, profile, *, pwm):
 class ExcitedBlocks(BlockParser):
     """Timer-triggered scans with sparse edges or a contiguous duty FIFO."""
 
-    def start(self, port, initial, final, index, *, duties=None):
+    def start(self, port, initial, final, index, *, duties=None, benchmark=False):
         from .arduino_schedule import packet
 
         self.sparse = duties is None
@@ -414,7 +414,7 @@ class ExcitedBlocks(BlockParser):
         self.total = index
         self.binary = (not np.any((duties != 0) & (duties != 255)) if duties is not None
                        else index > 0 and initial in (0, 255) and final in (0, 255))
-        kind = int(duties is not None) + 2 * self.binary
+        kind = 7 if benchmark else int(duties is not None) + 2 * self.binary
         pins = "".join(f"{pin:02X}" for pin in self.pins)
         config = (f"{self.period:04X}{self.mask:02X}{ADC_PROFILES[self.profile]:02X}"
                   f"{self.scans:02X}{self.wire_bits:02X}{initial:02X}{final:02X}"
