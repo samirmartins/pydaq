@@ -65,3 +65,17 @@ def test_nidaq_notebooks_close_their_tasks_and_leave_the_outputs_at_zero(path, r
 def test_nidaq_loops_stop_without_the_driver(path, run, no_driver):
     with pytest.raises(RuntimeError, match="NI-DAQ"):
         run(path, board="nidaq")
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_identification_notebook_designs_prbs_from_step(board, run, arduino, nidaq, tmp_path):
+    source = next(p for p in HARDWARE if p.stem == "example_system_identification")
+    automatic = tmp_path / source.name
+    automatic.write_text(source.read_text(encoding="utf-8").replace(
+        "automatic_prbs = False", "automatic_prbs = True"), encoding="utf-8")
+    arduino.plant = fakes.first_order()
+    nidaq.plant = fakes.first_order(pin=0)
+    result = run(automatic, board)
+    assert result["plan"].periods == 2
+    assert result["g"].acquired_model is not None
+    assert not any(arduino.duty.values()) and not any(nidaq.ao_now.values())
