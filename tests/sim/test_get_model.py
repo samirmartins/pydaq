@@ -797,7 +797,7 @@ def test_unwritable_experiment_directory_reports_each_failed_export(model, tmp_p
     obj.excitation_kind = "ternary"
     obj.excitation_parameters = dict(low=1., middle=2., high=3., hold=.2, seed=3)
     values = obj._excitation(.1, arduino=True)
-    with pytest.warns(UserWarning, match="excitation recording"):
+    with pytest.warns(UserWarning, match="excitation recording"), pytest.raises(OSError):
         obj._save_excitation_record(values, values, values, values, .1)
     obj.excitation_kind = "prbs"
     from pydaq.utils.prbs_design import design_prbs
@@ -805,7 +805,7 @@ def test_unwritable_experiment_directory_reports_each_failed_export(model, tmp_p
     obj.prbs_design = design_prbs(1., 4., .1, 20.)
     obj.cycles = obj.prbs_design.samples
     obj.prbs_seed = 1
-    with pytest.warns(UserWarning, match="Could not save the PRBS design"):
+    with pytest.warns(UserWarning, match="Could not save the PRBS design"), pytest.raises(OSError):
         obj._save_prbs_record(obj.cycles)
     obj.prbs_seed = None
     with pytest.warns(UserWarning) as caught:
@@ -1034,3 +1034,23 @@ def test_fixed_ni_pair_restarts_only_before_output(model, nidaq, monkeypatch, fa
         assert obj.ni_timing.rate_hz is None and obj.ni_timing.paired
         assert obj.ni_timing.fallback_reason and all(np.ndim(v) == 0 for v in nidaq.written)
     assert all(not task.started for task in nidaq.tasks)
+
+
+def test_incomplete_excitation_export_is_not_published(model, monkeypatch, tmp_path):
+    from pathlib import Path
+
+    original = Path.write_text
+
+    def fail_metadata(path, *args, **kwargs):
+        if path.name == "excitation.json":
+            raise OSError("disk full")
+        return original(path, *args, **kwargs)
+
+    obj = model("nidaq", ts=.04, session_duration=8)
+    obj.excitation_kind = "chirp"
+    obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
+    monkeypatch.setattr(Path, "write_text", fail_metadata)
+    before = set(tmp_path.iterdir())
+    with pytest.warns(UserWarning, match="disk full"), pytest.raises(OSError, match="disk full"):
+        run(obj, "nidaq")
+    assert set(tmp_path.iterdir()) == before

@@ -1138,6 +1138,7 @@ class GetModel(Base):
             save_prbs_record(self.path, record)
         except OSError as exc:
             warnings.warn(f"[PYDAQ] Could not save the PRBS design: {exc}")
+            raise
 
     def _save_excitation_record(self, time, requested, applied, response, period):
         metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, period,
@@ -1153,6 +1154,7 @@ class GetModel(Base):
             save_excitation_record(self.path, metadata, time, requested, applied, response)
         except (OSError, ValueError) as exc:
             warnings.warn(f"[PYDAQ] Could not save the excitation recording: {exc}")
+            raise
 
     def _identification_endpoints(self, count, start):
         plan = self.prbs_design
