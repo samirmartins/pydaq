@@ -663,3 +663,99 @@ def test_pid_actions_align_with_fields_without_moving_plot(qtbot, board, port, o
         assert button_origin.x() == label_origin.x() == left
         assert label_origin.y() >= button_origin.y() + dialog.pushButton_apply.height()
         assert (dialog.plot_widget.mapTo(dialog, QPoint()), dialog.plot_widget.size()) == plot_geometry
+
+
+def test_pid_refuses_invalid_period_and_ignores_failure_after_close(qtbot, errors):
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    dialog.period = float("nan")
+    with pytest.warns(UserWarning, match="Sample period"):
+        assert not dialog.start_control()
+    assert "Sample period" in errors[-1] and not dialog.control_running
+    dialog.go_back()
+    dialog._on_control_failed("late error")
+    assert len(errors) == 1 and dialog.control_error is None
+
+
+@pytest.mark.parametrize("hardware", [True, False])
+def test_ni_pid_records_overruns_only_for_late_host_cycles(qtbot, clock, hardware, capsys):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+    dialog = PID_Control_Window_Dialog()
+    qtbot.addWidget(dialog)
+    dialog.simulate = False
+    dialog.board = "nidaq"
+    dialog.ts = .01
+    dialog.ao_channels = ["ao0", "ao1"]
+    dialog.ni_timing = SimpleNamespace(host_overruns=0)
+    dialog.control_times = []
+    dialog.control_running = True
+
+    def cycle():
+        clock.now += .02
+        dialog.control_running = False
+        return 1., 2., 3., 4.
+
+    io = SimpleNamespace(hardware=hardware, pause=Mock())
+    pid = dialog.pid = SimpleNamespace(_io=io, update_plot_nidaq=cycle, measurement_time=.001,
+                                       control_time=.002, task_ao=Mock(), _close_nidaq_tasks=Mock())
+    if hardware:
+        dialog.control_loop_task()
+        io.pause.assert_called_once()
+    else:
+        with pytest.warns(UserWarning, match="exceeded"):
+            dialog.control_loop_task()
+        io.pause.assert_not_called()
+    assert dialog.ni_timing.host_overruns == int(not hardware)
+    assert dialog.control_times == [.002] and dialog.buffer.count == 1
+    pid.task_ao.write.side_effect = OSError("lost output")
+    dialog.go_back()
+    pid.task_ao.write.assert_called_once_with([0., 0.])
+    pid._close_nidaq_tasks.assert_called_once()
+    assert "lost output" in capsys.readouterr().out
+
+
+def test_lqr_legacy_column_references_and_decimal_comma_edits(qtbot):
+    from pydaq.guis.lqr_reference_widget import Select_LQR_Reference_Widget
+
+    editor = Select_LQR_Reference_Widget(3, 1)
+    qtbot.addWidget(editor)
+    editor.default_matrices = {"X": np.array([[1.], [2.], [3.]])}
+    editor.update_sizes()
+    np.testing.assert_array_equal(editor.read_matrix(editor.tableX), [[1., 2., 3.]])
+    for index, text in enumerate(["1,5", "", "unfinished"]):
+        editor.tableX.item(index, 0).setText(text)
+    np.testing.assert_array_equal(editor.read_matrix(editor.tableX), [[1.5, 0., 0.]])
+
+
+def test_lqr_reference_preview_limits_columns_without_truncating_the_trajectory(
+        qtbot, tmp_path, monkeypatch, errors):
+    from PySide6.QtWidgets import QFileDialog
+    from pydaq.guis.lqr_reference_widget import Select_LQR_Reference_Widget
+
+    editor = Select_LQR_Reference_Widget(4, 1)
+    qtbot.addWidget(editor)
+    editor.tabWidget_refs.setCurrentIndex(1)
+    path = tmp_path / "references.dat"
+    trajectory = np.arange(12).reshape(3, 4)
+    np.savetxt(path, trajectory)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(path), ""))
+    editor.browse_file(editor.path_x_ref)
+    assert "First three columns only" in editor.context.text()
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: ("", ""))
+    editor.browse_file(editor.path_x_ref)
+    assert editor.path_x_ref.text() == str(path)
+    captured = []
+    editor.dataEntered.connect(captured.append)
+    path.write_text("broken\n")
+    with pytest.warns(UserWarning, match="Reference Configuration Error"):
+        editor.send_data()
+    assert not captured and "Reference configuration error" in errors[-1]
+    np.savetxt(path, trajectory)
+    editor.send_data()
+    assert captured[0]["is_trajectory"] and captured[0]["steps"] == 3
+    np.testing.assert_array_equal(captured[0]["X"], trajectory)
