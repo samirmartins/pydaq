@@ -64,7 +64,8 @@ def test_only_a_matching_completed_session_can_be_used():
     from pydaq.utils.prbs_step import session_step_recording
 
     time, command, response = trace()
-    clock = SimpleNamespace(first_pair=0, valid=True, complete=True, tick_us=1,
+    # BoardTime stores events in calibrated microseconds even for a non-unit tick.
+    clock = SimpleNamespace(first_pair=0, valid=True, complete=True, tick_us=1.004,
                             events=[(0, 0), (30, 1_200_000)],
                             pairs=lambda n: (command[:n], time[:n]))
     result = SimpleNamespace(com_port="COM1", timing=clock, ni_timing=None,

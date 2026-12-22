@@ -184,7 +184,7 @@ def session_step_recording(result, target):
         if not clock or not clock.valid:
             raise ValueError("The step recording is incomplete or has invalid timing.")
         command, _ = clock.pairs(len(times))
-        transition = next((stamp * clock.tick_us / 1e6 for index, stamp in clock.events
+        transition = next((stamp / 1e6 for index, stamp in clock.events
                            if index > 0 or result.step_time == 0), None)
         times = times[clock.first_pair:]
         measured = measured[clock.first_pair:]
