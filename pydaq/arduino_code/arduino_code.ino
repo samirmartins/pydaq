@@ -726,7 +726,7 @@ static void scheduleCommand(const char *cmd) {
     if (!(digital ? n == 19 : (op == 'C' || op == 'D') && n == 10))
       return failSchedule(3);
     periodUs = hexField(data, 8);
-    if (periodUs < 100 || periodUs > 0x7fffffffUL) return failSchedule(3);
+    if (!periodUs || (op != 'J' && periodUs < 100) || periodUs > 0x7fffffffUL) return failSchedule(3);
     mode = op;
     seq = index;
     queueHead = queueCount = flags = 0;
@@ -852,7 +852,7 @@ static void handleCommand(char *cmd) {
   if (*cmd == '!') return scheduleCommand(cmd);
   if (mode == 'J' && running) return damagedCommand();  // Lost packet prefix
   if (mode) return failSchedule(3);
-  if (!strcmp(cmd, "H2")) {
+  if (!strcmp(cmd, "H2") || !strcmp(cmd, "H2F")) {
     Serial.println(F("PYDAQ4-G2"));
     return;
   }

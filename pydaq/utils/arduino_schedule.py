@@ -65,10 +65,10 @@ def confirm(port, session, index, expected=0, *, stopped=None, timeout=.25):
     return tick
 
 
-def period_us(seconds):
+def period_us(seconds, *, minimum=100):
     us = round(seconds * 1e6)
-    if not 100 <= us < 2**31:
-        raise ValueError("The Arduino scheduler requires a period of at least 100 µs and below 2147.483648 s in board time.")
+    if not minimum <= us < 2**31:
+        raise ValueError(f"The Arduino scheduler requires a period of at least {minimum} µs and below 2147.483648 s in board time.")
     return us
 
 
@@ -109,7 +109,7 @@ def _output_block(port, session, index, remaining, stopped, timeout, period):
 
 def generate(port, channels, data, seconds, buffer, stopped):
     """Stream the waveform and return whether the board confirmed completion."""
-    period = period_us(seconds)
+    period = period_us(seconds, minimum=1)
     pins = [int(ch[1:]) for ch in channels]
     if len(set(pins)) != len(pins) or any(p not in range(2, 14) for p in pins):
         raise ValueError("Select distinct digital pins D2 through D13")
@@ -120,13 +120,17 @@ def generate(port, channels, data, seconds, buffer, stopped):
         raise ValueError("Unsupported Arduino waveform length")
     parser = negotiate_timing(port, [0])
     timer = False
-    if getattr(port, "pydaq4", False):
-        from .arduino_blocks import negotiate_link, required_link
-        period = period_us(seconds / parser.tick_us)
+    pydaq4 = getattr(port, "pydaq4", False)
+    if pydaq4:
+        period = period_us(seconds / parser.tick_us, minimum=1)
         if period <= 4000:
             set_read_timeout(port, .1)
-            port.write(b"H2\n")
+            port.write(b"H2F\n" if period < 100 else b"H2\n")
             timer = port.readline().strip() == b"PYDAQ4-G2"
+    if not timer and period < 100:
+        raise ValueError("Legacy Arduino firmware requires at least 100 µs. Upload the latest firmware for faster generation.")
+    if pydaq4:
+        from .arduino_blocks import negotiate_link, required_link
         # G2 sends up to 71 bytes and receives 48 per 16 samples. S1 receives 17 per sample.
         negotiate_link(port, parser, required_link(5 if timer else 17, period))
     session = parser.session
@@ -141,7 +145,7 @@ def generate(port, channels, data, seconds, buffer, stopped):
             port.write(b'0\n')
             return False
         while sent < total and sent - index <= capacity - 16:
-            if not index and getattr(port, "pydaq4", False):
+            if not index and pydaq4:
                 # Space the preload packets before starting the output timer.
                 port.flush()
                 time.sleep(.003)

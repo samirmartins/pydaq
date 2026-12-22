@@ -845,6 +845,7 @@ class OutputPort(Port):
                 self.loaded = min(self.total, int(command[10:18], 16) + 16)
             assert len(command) <= 32  # two-channel refill fits twice in a USB packet
         if command.startswith((b"!G", b"!J")):
+            self.period = int(command[18:26], 16)
             self.op = command[1:2]
             self.total = int(command[29:37], 16)
         if command.startswith(b"!R"):
@@ -856,12 +857,13 @@ class OutputPort(Port):
     def read(self, n):
         if self.started and not self.rx:
             self.elapsed += 1
-            self.write(b"", 204 if self.elapsed == 2 else 196 if self.elapsed == 3 else 200)
+            self.write(b"", self.period + {2: 4, 3: -4}.get(self.elapsed, 0))
         return super().read(min(n, 7) if self.started else n)
 
 
-@pytest.mark.parametrize("count,timer", [(24991, True), (16, True), (1, True), (145, False)])
-def test_fast_output_refills_and_preserves_measurements(firmware, count, timer):
+@pytest.mark.parametrize("count,timer,us", [(24991, True, 200), (16, True, 200), (1, True, 200),
+                                            (145, False, 200), (257, True, 50), (257, True, 67)])
+def test_fast_output_refills_and_preserves_measurements(firmware, count, timer, us):
     import numpy as np
     from pydaq.utils.arduino_schedule import generate
     from pydaq.utils.streaming import GrowableChannelBuffer
@@ -872,10 +874,10 @@ def test_fast_output_refills_and_preserves_measurements(firmware, count, timer):
     channels = ["D2", "D13"]
     data = np.resize([[0., 4.], [5., 2.5]], (count, 2))
     buffer = GrowableChannelBuffer(channels)
-    assert generate(port, channels, data, .0002, buffer, lambda: False)
+    assert generate(port, channels, data, us / 1e6, buffer, lambda: False)
     assert port.op == (b"J" if timer else b"G")
     times, outputs = buffer.snapshot()
-    expected = np.arange(count) * .0002
+    expected = np.arange(count) * us / 1e6
     if count > 2:
         expected[1 if timer else 2] += .000004
     np.testing.assert_allclose(times, expected, atol=1e-12)
@@ -940,3 +942,19 @@ def test_fast_output_retries_damaged_refill_before_queue_runs_dry(firmware, miss
     buffer = GrowableChannelBuffer(["D9"])
     assert generate(port, ["D9"], np.full(513, 5.), .0002, buffer, lambda: False)
     assert port.attempts == 2 and buffer.count == 513
+
+
+def test_fast_output_requires_updated_firmware_before_arming(firmware):
+    import numpy as np
+    from pydaq.utils.arduino_schedule import generate
+
+    class LegacyG2(OutputPort):
+        def write(self, command, dt=0):
+            if command == b"H2F\n":
+                return len(command)
+            return super().write(command, dt)
+
+    port = LegacyG2(firmware)
+    with pytest.raises(ValueError, match="Upload the latest firmware"):
+        generate(port, ["D9"], np.ones(16), 50e-6, None, lambda: False)
+    assert not hasattr(port, "op")
