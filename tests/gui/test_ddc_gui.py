@@ -216,7 +216,9 @@ def test_invalid_beta(tab, beta):
         tab.validate_beta(beta)
 
 
-@pytest.mark.parametrize("field, text", [("num_M", ""), ("den_M", ""), ("den_M", "[0, 1]")])
+@pytest.mark.parametrize("field, text", [
+    ("num_M", ""), ("den_M", ""), ("den_M", "[0, 1]"), ("num_M", "[1,"), ("den_M", "[x]"),
+])
 def test_invalid_reference_model(tab, monkeypatch, field, text):
     class Text:
         def text(self):
@@ -1320,3 +1322,83 @@ def test_excitation_drives_the_complete_simulated_cycle_under_a_common_budget(
     tracking_rmse = float(np.sqrt(np.mean((np.asarray(data["measurement"]) - data["reference"]) ** 2)))
     assert tracking_rmse < .8
     print(f"BENCH DDC {board} {kind} {samples} {tracking_rmse:.6f}")
+
+
+def test_ddc_vector_import_checks_headers_and_supports_legacy_spaces(tmp_path):
+    load = arduino_tab.load_vector_file
+    with pytest.raises(ValueError, match="path for y cannot be empty"):
+        load(" ", "y")
+    data = tmp_path / "measurement.dat"
+    data.write_text("# time_s measurement_v\n0 1\n.1 3\n")
+    with pytest.raises(ValueError, match="setpoint_v"):
+        load(str(data), "r")
+    np.testing.assert_array_equal(load(str(data), "y"), [1, 3])
+    data.write_text("1 2 3\n")
+    np.testing.assert_array_equal(load(str(data), "u"), [1, 2, 3])
+
+
+@pytest.mark.parametrize("text", ["", "[([1],"])
+def test_incomplete_beta_edits_cannot_be_used_for_design(tab, monkeypatch, text):
+    monkeypatch.setattr(tab, "plainTextEdit_beta", SimpleNamespace(toPlainText=lambda: text))
+    with pytest.raises(ValueError, match="beta"):
+        tab.read_beta_from_ui()
+
+
+@pytest.mark.parametrize("index,previous,stamp,reason", [
+    (0, [(0, 50)], 10000, "Unconfirmed"),
+    (1, [], 10000, "Unconfirmed"),
+    (1, [(0, 50)], 20000, "deadline"),
+])
+def test_arduino_final_frame_must_confirm_each_output_on_time(dialog, monkeypatch, index, previous, stamp, reason):
+    worker = ExperimentWorker(config(dialog, Ts=.01))
+    worker.clock = SimpleNamespace(confirmed=True, events=previous.copy(), tick_us=1)
+    for t in (0., .01):
+        worker.prbs_buffer.append_sample(t, {"requested": 1., "u": 1., "y": 1.})
+    monkeypatch.setattr(worker, "_read_frame", lambda: SimpleNamespace(applied=index, applied_us=stamp))
+    commands = []
+    monkeypatch.setattr(worker, "_send_only", commands.append)
+    with pytest.raises(RuntimeError, match=reason):
+        worker._confirm_polled_collection()
+    assert not worker.clock.confirmed
+    assert commands == [worker.cfg["safe"]]
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+@pytest.mark.parametrize("kind", ["aprbs", "prbs"])
+def test_controller_rejects_incomplete_record_and_reports_actual_size(
+        board, kind, request, clock, monkeypatch):
+    from pydaq.utils.excitation import generate_excitation
+    from pydaq.utils.prbs_design import PRBSSelection, design_prbs
+
+    if board == "arduino":
+        cfg = config(request.getfixturevalue("dialog"), simulate=True)
+        worker = ExperimentWorker(cfg)
+        monkeypatch.setattr(worker, "_wait", lambda t: setattr(clock, "now", t))
+    else:
+        cfg = nidaq_config(request.getfixturevalue("ni_dialog")(True))
+        worker = Worker(cfg)
+        monkeypatch.setattr(worker, "wait", lambda t: setattr(clock, "now", t))
+
+    cfg.update(Ts=.01, l=5, cycles=124)
+    if kind == "aprbs":
+        parameters = dict(low=0., high=2., base=1., min_hold=.02, max_hold=.05, seed=13)
+        waveform = generate_excitation("aprbs", 123, .01, **parameters)
+        cfg.update(excitation_kind=kind, excitation_parameters=parameters, excitation_waveform=waveform)
+        expected = "complete excitation"
+    else:
+        plan = design_prbs(.2, .65, .01, 3.)
+        assert plan.samples == cfg["cycles"]
+        cfg["prbs_selection"] = PRBSSelection(plan, .2, .65, "Entered dynamics")
+        append = worker.prbs_buffer.append_sample
+        monkeypatch.setattr(worker.prbs_buffer, "append_sample", lambda t, data: append(t, data) if t < 1.225 else None)
+        expected = "complete PRBS period"
+
+    messages, results = [], []
+    worker.error.connect(messages.append)
+    worker.finished.connect(results.append)
+    worker.run()
+    assert expected in messages[0]
+    result, = results
+    assert result.get("rho") is None and not len(result["data"]["control_time"])
+    metadata = result["excitation" if kind == "aprbs" else "prbs_design"]
+    assert metadata["recorded_samples"] == len(result["data"]["collection_time"]) == 123
