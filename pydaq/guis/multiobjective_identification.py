@@ -150,6 +150,7 @@ class ParetoConfigDialog(W.QDialog):
             curve = StaticCurve.from_polynomial(values, self.low.value(), self.high.value(), self.points.value())
         elif source == "stored":
             curve = self.setup.curve
+            sweep = self.setup.sweep
         elif source == "sweep":
             if self.low.value() >= self.high.value() or self.minimum_hold.value() >= self.maximum_hold.value():
                 raise ValueError("Use increasing level limits and a maximum hold longer than the minimum.")
@@ -531,7 +532,45 @@ def configure_pareto(setup=None, parent=None, *, allow_sweep=True):
     return dialog.selected_setup if dialog.exec() else None
 
 
-def measure_static_curve(experiment, board, setup):
+def run_workbench_static_sweep(form):
+    from ..get_model import GetModel
+    from .gui_helpers import check_ni_inputs, show_error
+
+    arduino = not hasattr(form, "terminal_config_combo")
+    ai, ao = form.ai_channel_combo.currentText(), form.ao_channel_combo.currentText()
+    try:
+        if not ai or not ao:
+            raise ValueError("Choose both an input and an output channel.")
+        if arduino:
+            port = form.device_combo.currentData()
+            if not port:
+                raise ValueError("Choose an Arduino port.")
+            device = dict(device="Arduino", com=port, ai_channels=[ai], ao_channels=[ao],
+                          adc_profile=form.adc_profile.currentData())
+        else:
+            terminal = form.terminal_config_combo.currentText()
+            check_ni_inputs([ai], terminal)
+            name, output = ao.split("/", 1)
+            device = dict(device=name, ai_channels=[ai.rsplit("/", 1)[-1]], ao_channels=[output], terminal=terminal)
+        experiment = GetModel(ts=form.Ts_in.value(), save=form.yes_save_radio.isChecked(), **device)
+        experiment.path = form.path_line_edit.text().strip()
+        if experiment.save and not experiment.path:
+            raise ValueError("Select a save folder or turn off saving.")
+        if not arduino and not experiment._check_nidaq_availability():
+            return
+        setup = measure_static_curve(experiment, "arduino" if arduino else "nidaq",
+                                     form.pareto_setup, standalone=True)
+    except (ValueError, OSError) as exc:
+        show_error(str(exc))
+        return
+    if setup is not None:
+        form.pareto_setup = setup
+        form.multiobjective.setToolTip(f"{setup.method.upper()} · {setup.source} static curve")
+    elif experiment.identification_error:
+        show_error(experiment.identification_error)
+
+
+def measure_static_curve(experiment, board, setup, *, standalone=False):
     arduino = board == "arduino"
     period = round(experiment.ts * 1e6) / 1e6 if arduino else experiment.ts
     sweep = setup.sweep.plan(period, arduino=arduino)
@@ -564,7 +603,8 @@ def measure_static_curve(experiment, board, setup):
             if now - tick < .15:
                 return
             tick = now
-            status.setText(f"After the sweep, identification starts. Waiting at {sweep.current:g} V · "
+            following = "" if standalone else "After the sweep, identification starts. "
+            status.setText(f"{following}Waiting at {sweep.current:g} V · "
                            f"{len(sweep.points)} of {len(sweep.levels)} stable points.")
             stride = max(1, (history.count + 1499) // 1500)
             time, data = history.snapshot(slice(None, None, stride))
@@ -592,4 +632,36 @@ def measure_static_curve(experiment, board, setup):
                     np.savetxt(path / "static_curve_descending.dat", sweep.curve("descending").samples)
     if experiment.identification_error:
         return None
-    return replace(setup, curve=sweep.curve(sweep.settings.branch))
+    if not standalone:
+        return replace(setup, curve=sweep.curve(sweep.settings.branch))
+
+    layout.removeWidget(plot)
+    plot.hide()
+    measured = RealtimePlotWidget()
+    measured.add_panel("static", ylabel="Steady output (V)", xlabel="Applied input (V)")
+    branches = {"ascending": sweep.curve("ascending")}
+    if sweep.settings.return_sweep:
+        branches["descending"] = sweep.curve("descending")
+    selection = W.QComboBox()
+    for name, curve in branches.items():
+        measured.add_curve("static", name, label=name.capitalize()).setData(*curve.samples.T)
+        selection.addItem(name.capitalize(), name)
+    selection.setCurrentIndex(selection.findData(sweep.settings.branch))
+    layout.insertWidget(1, measured, 1)
+    layout.insertWidget(2, selection)
+    status.setText(f"{len(sweep.points)} settled operating points · Choose the curve to reuse.")
+    cancel.setText("Close")
+    save = W.QPushButton("Save selected curve…")
+
+    def save_curve():
+        file, _ = W.QFileDialog.getSaveFileName(dialog, "Save selected static curve", "", "Static data (*.dat)")
+        if file:
+            try:
+                np.savetxt(Path(file).with_suffix(".dat"), branches[selection.currentData()].samples)
+            except OSError as exc:
+                status.setText(str(exc))
+
+    save.clicked.connect(save_curve)
+    layout.addWidget(save)
+    dialog.exec()
+    return replace(setup, curve=branches[selection.currentData()])

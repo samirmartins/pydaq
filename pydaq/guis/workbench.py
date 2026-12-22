@@ -270,7 +270,8 @@ def experiment(form, key):
                 form.pareto_changed()
 
         configure.clicked.connect(set_up_pareto)
-        grid.addLayout(row(form.multiobjective, configure), 11, 0, 1, 2)
+        form.run_static_sweep = W.QPushButton("Run static sweep only", enabled=False)
+        grid.addLayout(row(form.multiobjective, configure, form.run_static_sweep), 11, 0, 1, 2)
     if key == "step":
         field(3, 0, "Step time (s)", form.step_on_s_in)
         grid.addWidget(step_preview(form), 12, 0, 1, 2)
@@ -973,6 +974,11 @@ class Workbench(C.QObject):
         scroll.setWidgetResizable(True)
         if op.group == "Experiments":
             scroll.setWidget(experiment(form, op.key))
+            if op.key == "model":
+                from .multiobjective_identification import run_workbench_static_sweep
+
+                button = form.run_static_sweep
+                button.clicked.connect(lambda: self.execute(lambda: run_workbench_static_sweep(form), standalone=button))
         else:
             scroll.setWidget(control_form(form, op.key, form is getattr(self.window, op.forms[1])))
             form.show()
@@ -990,8 +996,8 @@ class Workbench(C.QObject):
             elif isinstance(control, W.QLineEdit):
                 control.textChanged.connect(self.sync)
 
-    def execute(self, run):
-        if not self.actions.isEnabled():
+    def execute(self, run, *, standalone=None):
+        if not (self.actions if standalone is None else standalone).isEnabled():
             return
         previous = self.window.fetched_object
         arduino_acquisition = self.op.key == "get" and not self.family.currentIndex()
@@ -999,6 +1005,8 @@ class Workbench(C.QObject):
             self.verified_port = None
         for area in (self.rail, self.family, self.devices, self.actions, self.board_setup):
             area.setEnabled(False)
+        if hasattr(self.form, "run_static_sweep"):
+            self.form.run_static_sweep.setEnabled(False)
         self.status.setText("Running   /   " + self.status.text())
         # PID and step-response read isEnabled() to select parameters.
         # Block interaction without changing the state of those controls.
@@ -1348,7 +1356,14 @@ class Workbench(C.QObject):
         if period and period.value() <= 0:
             error = "Sample period must be greater than 0 s."
         if self.op.key == "model" and not error:
+            setup = f.pareto_setup
+            f.run_static_sweep.setEnabled(bool(
+                self.family.isEnabled() and f.multiobjective.isChecked() and setup and setup.sweep
+                and (self.family.currentIndex() or self._firmware_worker is None)
+            ))
             error = identification_split_problem(f)
+        elif self.op.key == "model":
+            f.run_static_sweep.setEnabled(False)
         if not error and hasattr(f, "adc_profile"):
             from pydaq.utils.arduino_blocks import adc_scan_floor
             profile = f.adc_profile.currentData()

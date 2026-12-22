@@ -84,3 +84,38 @@ def test_fixed_pareto_run_acquires_the_static_curve_before_the_dynamic_signal(ar
     obj.get_model_arduino()
     assert obj.identification_error is None and visited
     assert not arduino.is_open
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_workbench_can_measure_a_static_curve_without_starting_identification(
+        board, arduino, nidaq, clock, qtbot, tmp_path, monkeypatch):
+    from pydaq.guis.multiobjective_identification import ParetoSetup
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Standalone sweep started dynamic acquisition")
+
+    monkeypatch.setattr(GetModel, f"get_model_{board}", unexpected)
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    desk = window.workbench
+    desk.family.setCurrentIndex(int(board == "nidaq"))
+    desk.buttons.button(3).click()
+    form = desk.form
+    device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
+    device.plant = Plant(.54, .23, inputs=(pin,))
+    if board == "arduino":
+        form.ao_channel_combo.setCurrentText("D9")
+    form.Ts_in.setValue(.04)
+    form.path_line_edit.setText(str(tmp_path))
+    form.yes_save_radio.setChecked(True)
+    form.pareto_setup = ParetoSetup(sweep=StaticSweepSettings(1., 4., points=5, min_hold=.48, max_hold=1.8))
+    form.multiobjective.setChecked(True)
+    assert form.run_static_sweep.isEnabled()
+    form.run_static_sweep.click()
+
+    assert form.pareto_setup.curve.source == "Measured"
+    assert (tmp_path / "static_curve_ascending.dat").is_file()
+    assert not (tmp_path / "input.dat").exists()
+    assert arduino.sent[-1] == "9:0" if board == "arduino" else nidaq.written[-1] == 0
