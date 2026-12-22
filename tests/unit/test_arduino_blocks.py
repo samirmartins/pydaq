@@ -291,3 +291,21 @@ def test_host_rate_excludes_first_usb_latency_but_rejects_growing_lag(monkeypatc
         result = bench.measure(None, parser, .15, Event())
         assert result.ok == (multiplier == 1)
         assert result.measured_hz == pytest.approx(2000 / parser.tick_us)
+
+
+@pytest.mark.parametrize("board,pin", [("UNO", 9), ("NANO", 10), ("LEONARDO", 9),
+                                        ("MEGA2560", 11), ("MEGA1280", 12)])
+def test_timer_conflict_preserves_pwm_and_suggests_free_pin(board, pin):
+    from types import SimpleNamespace
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.arduino_protocol import MeasurementParser
+    from pydaq.utils.streaming import BoardTime
+
+    port = SimpleNamespace(pydaq4=True, timeout=.1, write=lambda _: None, readline=lambda: b"PYDAQ4-X1")
+    session = MeasurementParser(1, [0])
+    session.board, session.baud = board, 500000
+    clock = BoardTime(session, ["A0"], .0002, 200)
+    assert excited_blocks(port, clock, [pin], "precision", pwm=True) is None
+    assert clock.parser is session and "D3" in clock.pwm_hint
+    assert excited_blocks(port, clock, [pin], "precision", pwm=False)
+    assert clock.summary()["output_source"] == "Firmware write after last ADC channel"

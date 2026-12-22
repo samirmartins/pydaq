@@ -1103,3 +1103,32 @@ def test_excitation_underrun_stops_instead_of_repeating_duty(firmware):
     firmware.conversion(200, 100)
     port.write(b"")
     assert port.rx[18] == 4 and firmware.pin(3) == 0
+
+
+@pytest.mark.parametrize("profile", ["performance", "precision"])
+def test_excited_parser_preserves_scan_order_and_confirms_edge(firmware, profile):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.streaming import BoardTime
+
+    port = Port(firmware)
+    port.pydaq4 = True
+    session = negotiate_timing(port, [1, 0], [9])
+    session.baud = 500000
+    session.board = "UNO"
+    clock = BoardTime(session, ["A1", "A0"], .0004, 400)
+    parser = excited_blocks(port, clock, [9], profile, pwm=False)
+    parser.start(port, 0, 255, parser.scans - 1)
+    for i in range(2):
+        for _ in range(parser.scans):
+            firmware.conversion(200, 0)
+            firmware.conversion(200, 1023)
+        port.write(b"")
+        assert not parser.feed(port.read(24))
+        frames = parser.feed(port.read(parser.size))
+        assert frames[0].times == (i * parser.scans * 400 + 200, i * parser.scans * 400)
+        assert frames[0].values == {0: 0, 1: 5}
+        assert frames[0].applied == (parser.scans - 1 if i else None)
+        assert frames[-1].applied == (parser.scans - 1 if i else 0)
+    assert frames[0].applied_us == parser.scans * 400 - 200
+    port.write(b"0\n")

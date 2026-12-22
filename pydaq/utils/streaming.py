@@ -385,6 +385,8 @@ class BoardTime:
                           resolution_us=self.tick_us, anchor_resolution_us=4*self.tick_us, adc_profile=p.profile,
                           channel_spacing_us=p.spacing * self.tick_us, baud=p.baud, block_scans=p.scans,
                           high_water_blocks=p.high_water)
+            if p.write_offsets is not None:
+                record.update(output_source="Firmware write after last ADC channel", output_resolution_us=self.tick_us)
         if hasattr(self, "host_events"):
             record.update(mode="Arduino periodic", output_source="confirmed by firmware",
                           host_clock="perf_counter seconds, independent of micros",

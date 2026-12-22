@@ -25,6 +25,7 @@ class BlockParser(MeasurementParser):
         if remainder or not 0 < period <= 65535:
             raise ValueError("Choose an integral ADC slot per channel")
         self.wire_bits = 16
+        self.write_offsets = None
         self.high_water = 0
         self.anchors = deque(maxlen=4096)
         self.protocol = "PYDAQ4"
@@ -39,7 +40,16 @@ class BlockParser(MeasurementParser):
             offsets = tuple(self.order.index(c) * self.spacing for c in self.channels)
             for seq, row in enumerate(data.tolist(), start):
                 frames.append(Measurement(seq, dict(zip(self.order, row)),
-                                          tuple(seq * self.period + t for t in offsets), None, None))
+                                          tuple(seq * self.period + t for t in offsets),
+                                          self.event, self.event_time))
+                # A write belongs to the next scan, even across a USB read boundary.
+                if self.write_offsets is not None:
+                    stamp = self.write_offsets.popleft()
+                    if stamp:
+                        if stamp > self.spacing:
+                            self._reject("late output")
+                        self.event = seq
+                        self.event_time = (seq + 1) * self.period - self.spacing + stamp - 1
         return frames
 
     def decode(self, chunk):
@@ -56,9 +66,10 @@ class BlockParser(MeasurementParser):
             words = count * width
             if not 0 < words <= MAX_WORDS:
                 self._reject("invalid block length")
-            if self.wire_bits == 10 and count != self.scans:
+            if (self.wire_bits == 10 or self.write_offsets is not None) and count != self.scans:
                 self._reject("invalid packed block length")
-            size = OVERHEAD + words * self.wire_bits // 8
+            payload = words * self.wire_bits // 8
+            size = OVERHEAD + payload + (count if self.write_offsets is not None else 0)
             if len(buf) < size:
                 break
             if crc_hqx(buf[2:size-2], 65535) != int.from_bytes(buf[size-2:size], "big"):
@@ -67,6 +78,9 @@ class BlockParser(MeasurementParser):
             if (session, mask, period) != (self.session, self.mask, self.period):
                 self._reject("stale session or changed configuration")
             if status:
+                if status in (4, 8):
+                    self.late_outputs = True
+                    self._reject("output queue underrun" if status == 4 else "late output")
                 self.overflow = bool(status & 1)
                 self._reject("buffer overflow" if self.overflow else "missed ADC trigger")
             if seq != self.frames_received & 0xffffffff:
@@ -82,7 +96,7 @@ class BlockParser(MeasurementParser):
             self.high_water = max(self.high_water, queued)
             self.anchors.append((self.frames_received, elapsed + err, queued))
             if self.wire_bits == 10:
-                groups = np.frombuffer(buf, "u1", size - OVERHEAD, 2 + HEADER.size).reshape(-1, 5)
+                groups = np.frombuffer(buf, "u1", payload, 2 + HEADER.size).reshape(-1, 5)
                 counts = groups[:, :4].astype(float)
                 for i in range(4):
                     counts[:, i] += ((groups[:, 4] >> (2 * i)) & 3) * 256.
@@ -91,6 +105,8 @@ class BlockParser(MeasurementParser):
                 counts = np.frombuffer(buf, "<u2", words, 2 + HEADER.size).astype(float)
             if counts.max() > 1023:
                 self._reject("out-of-range ADC code")
+            if self.write_offsets is not None:
+                self.write_offsets.extend(buf[size-2-count:size-2])
             del buf[:size]
             counts *= self.scale
             blocks.append((self.frames_received, counts.reshape(count, width)))
@@ -327,3 +343,91 @@ def verify_stream_link(port, channel, stopped, ceiling=2000000):
         finally:
             stop_trial(port)
     return notes
+
+
+def supports_excitation(port):
+    if not getattr(port, "pydaq4", False):
+        return False
+    previous = port.timeout
+    try:
+        set_read_timeout(port, .1)
+        port.write(b"HX\n")
+        return port.readline().strip() == b"PYDAQ4-X1"
+    finally:
+        set_read_timeout(port, previous)
+
+
+def excited_blocks(port, clock, pins, profile, *, pwm):
+    """Negotiate before any write. A legacy session retains its original limits."""
+    from .arduino_protocol import _parse_digital_pin
+
+    session = clock.parser
+    outputs = tuple(map(_parse_digital_pin, pins))
+    if not outputs or len(outputs) > 12 or clock.period > 10000 or not supports_excitation(port):
+        return None
+    timers = (11, 12) if session.board.startswith("MEGA") else (9, 10)
+    if pwm and set(outputs).intersection(timers):
+        clock.pwm_hint = " Timer1 is required for this PWM pin. Try D3 for faster sampling."
+        return None
+    width = len(session.order)
+    period = scan_period(clock.requested * 1e6, width, clock.tick_us, profile)
+    p = ExcitedBlocks(session.session, session.channels, period, vref=session.scale, adc_max=1)
+    p.board, p.baud, p.tick_us = session.board, session.baud, clock.tick_us
+    p.profile, p.pins = profile, outputs
+    p.scans = block_count(p.board, width, period)
+    # Reserve one confirmation byte per scan inside the existing block.
+    p.scans = min(p.scans, 160 // (2 * width + 1))
+    if profile == "performance" and p.scans >= 4:
+        p.scans -= p.scans % 4
+        p.wire_bits = 10
+    p.size = OVERHEAD + p.scans * width * p.wire_bits // 8 + p.scans
+    if p.baud and p.size * 10000000 > p.baud * period * p.scans:
+        raise ValueError("The negotiated serial rate cannot carry this stream. Increase the sample period.")
+    p.write_offsets = deque()
+    clock.parser, clock.period = p, period
+    set_read_timeout(port, .05)
+    return p
+
+
+class ExcitedBlocks(BlockParser):
+    """Timer-triggered scans with sparse edges or a contiguous duty FIFO."""
+
+    def start(self, port, initial, final, index, *, duties=None):
+        from .arduino_schedule import packet
+
+        self.duties = duties
+        self.sent = 0
+        self.total = index
+        pins = "".join(f"{pin:02X}" for pin in self.pins)
+        config = (f"{self.period:04X}{self.mask:02X}{ADC_PROFILES[self.profile]:02X}"
+                  f"{self.scans:02X}{self.wire_bits:02X}{initial:02X}{final:02X}"
+                  f"{int(duties is not None):02X}{pins}")
+        port.write(packet("X", self.session, index, config))
+        self.refill(port)
+        port.write(packet("R", self.session, 0))
+
+    def edge(self, port, index, duty):
+        from .arduino_schedule import packet
+
+        port.write(packet("L", self.session, index, f"{duty:02X}"))
+
+    def refill(self, port):
+        from .arduino_schedule import packet
+
+        if self.duties is None:
+            return
+        limit = min(self.total, self.frames_received + 128)
+        while self.sent < limit:
+            end = min(limit, self.sent + 20)
+            values = self.duties[np.arange(self.sent, end) % len(self.duties)]
+            if not self.frames_received:
+                time.sleep(.002)
+            port.write(packet("L", self.session, self.sent, values.astype("u1").tobytes().hex().upper()))
+            self.sent = end
+        if not self.frames_received:
+            time.sleep(.002)
+
+    def read(self, port):
+        frames = self.feed(port.read(max(self.size, min(getattr(port, "in_waiting", 0), 8192))))
+        self.refill(port)
+        return frames
