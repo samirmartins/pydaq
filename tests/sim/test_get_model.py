@@ -663,6 +663,12 @@ def test_automatic_prbs_measures_a_step_before_identification(
     design = json.loads((tmp_path / "prbs_design.json").read_text())
     assert design["step"]["source"] == "Automatic step"
     assert obj.prbs_design.periods == 2
+    from pydaq.guis.workbench import session_report
+
+    report = "\n".join(session_report(obj))
+    plan = obj.prbs_design
+    assert f"Automatic PRBS   τ {diagnostic['tau']:.4g} s" in report
+    assert f"{plan.bits} bits / {plan.samples_per_bit} samples per bit" in report
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -785,6 +791,13 @@ def test_unwritable_experiment_directory_reports_each_failed_export(model, tmp_p
     with pytest.warns(UserWarning, match="excitation recording"):
         obj._save_excitation_record(values, values, values, values, .1)
     obj.excitation_kind = "prbs"
+    from pydaq.utils.prbs_design import design_prbs
+
+    obj.prbs_design = design_prbs(1., 4., .1, 20.)
+    obj.cycles = obj.prbs_design.samples
+    obj.prbs_seed = 1
+    with pytest.warns(UserWarning, match="Could not save the PRBS design"):
+        obj._save_prbs_record(obj.cycles)
     obj.prbs_seed = None
     with pytest.warns(UserWarning) as caught:
         obj._automatic_prbs_preflight(.1, arduino=True)
@@ -796,14 +809,20 @@ def test_unwritable_experiment_directory_reports_each_failed_export(model, tmp_p
     ("clock", "live input and output clocks"), ("trigger", "start trigger"),
     ("deadline", "sampling deadline"), ("release", "confirm safe"),
     ("software", "at least 1 ms"), ("jitter", "irregular"),
+    ("changed_rate", "clock changed"), ("slow_write", "live sampling deadline"),
 ])
-def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, monkeypatch, failure, reason):
+def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, clock, monkeypatch, failure, reason):
     from pydaq.utils.live_identification import LiveHistory
 
     obj = model("nidaq", ts=.04, prbs_bits=3)
     signal = obj._live_excitation("nidaq")
     if failure == "clock":
         monkeypatch.setattr(get_model, "configure_ai_continuous", lambda *a: False)
+    elif failure == "changed_rate":
+        from pydaq.utils.prbs_design import design_prbs
+
+        obj.automatic_prbs = True
+        obj.prbs_design = design_prbs(1., 4., .05, 20.)
     elif failure == "trigger":
         monkeypatch.setattr(get_model.NITiming, "start_pair", lambda *a, **k: None)
     elif failure == "deadline":
@@ -820,6 +839,14 @@ def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, monke
         nidaq.ao_hw_timed = False
         if failure == "software":
             signal.period = .0005
+        elif failure == "slow_write":
+            write = fakes.FakeTask.write
+
+            def delayed_write(task, value, **kwargs):
+                clock.now += .1
+                return write(task, value, **kwargs)
+
+            monkeypatch.setattr(fakes.FakeTask, "write", delayed_write)
         else:
             monkeypatch.setattr(get_model, "precise_sleep_until", lambda *a, **k: None)
 
@@ -832,3 +859,133 @@ def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, monke
     assert reason in obj.identification_error
     assert not obj.acquisition_running and obj._session is None
     assert all(not task.started for task in nidaq.tasks)
+
+
+def test_arduino_rejects_invalid_timer_and_quantized_design_before_writing(model, arduino):
+    from pydaq.utils.prbs_design import design_prbs
+
+    obj = model("arduino", ts=np.inf, save=False)
+    with pytest.raises(ValueError, match="timer range"):
+        obj.get_model_arduino()
+    obj.ts = .1
+    plan = obj.prbs_design = design_prbs(1., 4., .1, 20.)
+    obj.prbs_bits, obj.var_tb, obj.prbs_seed = plan.bits, plan.samples_per_bit, 1
+    obj.ao_min, obj.ao_max = 1., 1.001
+    with pytest.raises(ValueError, match="distinct Arduino PWM"):
+        obj.get_model_arduino()
+    assert not arduino.sent
+
+
+def test_fixed_offline_search_exposes_the_selected_model_and_clears_it_if_cancelled(model, monkeypatch):
+    from types import SimpleNamespace
+
+    obj = model("nidaq", save=False)
+    obj.offline_search = True
+    obj.time_var = np.arange(200) * .1
+    u = np.sin(obj.time_var)
+    y = obj.out_read = .2 * u
+    winner = SimpleNamespace(final_model=[[2001]], theta=[[.2]], n_terms=1)
+    results = iter([SimpleNamespace(ranked=[SimpleNamespace(model=winner)]), None])
+
+    def search(record, settings, exploratory):
+        assert not exploratory and record is obj.identification_record
+        np.testing.assert_allclose(record.response, y)
+        return next(results)
+
+    monkeypatch.setattr(obj, "_open_offline_search", search)
+    obj._identify(u, y)
+    assert obj.acquired_model is winner
+    assert (obj.final_model, obj.theta, obj.n_terms) == ([[2001]], [[.2]], 1)
+    obj._identify(u, y)
+    assert obj.acquired_model is obj.final_model is obj.theta is obj.n_terms is None
+
+
+@pytest.mark.parametrize("phase", ["step", "static"])
+@pytest.mark.parametrize("fault", ["delayed", "release"])
+def test_ni_preliminary_measurements_report_deadlines_and_unconfirmed_release(
+        model, nidaq, clock, monkeypatch, phase, fault):
+    import threading
+    from types import SimpleNamespace
+    from pydaq.utils.streaming import GrowableChannelBuffer
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    obj = model("nidaq", save=False)
+    stop = threading.Event()
+    buf = GrowableChannelBuffer(["inp", "out"])
+    obj.cycles = 2
+    obj._step_probe = SimpleNamespace(window=1, baseline_ready=lambda x: False)
+    sweep = StaticSweepSettings(points=5).plan(obj.ts, arduino=False)
+
+    def read():
+        if fault == "release":
+            stop.set()
+        else:
+            clock.now += 2 * obj.ts
+        return [.5]
+
+    io = SimpleNamespace(hardware=False, read_time=0., write_time=.001, read=read, write=lambda v: None)
+    monkeypatch.setattr(get_model, "SingleSampleIO", lambda *a, **kw: io)
+    release = get_model.release_ao
+
+    def finish(*args):
+        assert release(*args)
+        return fault != "release"
+
+    monkeypatch.setattr(get_model, "release_ao", finish)
+
+    def run_phase():
+        if phase == "static":
+            obj._static_worker_nidaq(buf, stop, sweep)
+        else:
+            obj._step_worker_nidaq(buf, stop)
+
+    if fault == "release":
+        run_phase()
+        assert "confirm safe NI-DAQ output" in obj.identification_error
+    else:
+        with pytest.raises(ValueError, match="deadline"):
+            run_phase()
+    assert nidaq.written[-1] == 0 and all(not task.started for task in nidaq.tasks)
+
+
+@pytest.mark.parametrize("period,error", [(.0005, "at least 1 ms"), (.01, "irregular")])
+def test_static_fallback_rejects_unreliable_ni_timing(model, monkeypatch, nidaq, period, error):
+    import threading
+    from types import SimpleNamespace
+    from pydaq.utils.streaming import GrowableChannelBuffer
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    obj = model("nidaq", ts=period)
+    sweep = StaticSweepSettings(points=5).plan(period, arduino=False)
+    io = SimpleNamespace(hardware=False, read_time=0., write_time=.001, read=lambda: [.5], write=lambda v: None)
+    monkeypatch.setattr(get_model, "SingleSampleIO", lambda *a, **kw: io)
+    monkeypatch.setattr(get_model, "precise_sleep_until", lambda *a, **kw: None)
+    buf = GrowableChannelBuffer(["inp", "out"])
+    with pytest.raises(ValueError, match=error):
+        obj._static_worker_nidaq(buf, threading.Event(), sweep)
+    assert not buf.count and not sweep.points
+    assert nidaq.written[-1] == 0
+
+
+def test_cancelling_after_the_step_stops_before_prbs_generation(model, monkeypatch, nidaq):
+    from unittest.mock import Mock
+
+    obj = model("nidaq", save=False, automatic_prbs=True, ao_min=1., ao_max=4.)
+    obj.show_step_progress = True
+    progress = obj.fig = Mock()
+
+    def recorded_step(worker, args):
+        obj.time_var = [0., .1, .2]
+        obj.input_time = [0., .01, .11]
+        obj.out_read = [0., .1, .4]
+        obj.inp_read = [1., 1., 4.]
+        obj.ni_timing = get_model.NITiming(obj.device, .1, obj.channels)
+        obj._step_plateau = 0
+
+    monkeypatch.setattr(obj, "_orchestrate_acquisition", recorded_step)
+    progress.process_events.side_effect = lambda: setattr(obj, "plot_closed_by_user", True)
+    with pytest.warns(UserWarning, match="design cancelled"):
+        assert not obj._automatic_prbs_preflight(.1, arduino=False)
+    progress.setWindowTitle.assert_called_once_with("Automatic PRBS — Designing excitation")
+    progress.close.assert_called_once()
+    assert obj.prbs_design is None and not nidaq.written
