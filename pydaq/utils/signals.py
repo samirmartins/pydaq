@@ -1,4 +1,5 @@
 import warnings
+from itertools import islice
 from random import randint
 
 
@@ -21,23 +22,26 @@ PRBS_TAPS = {
 }
 
 
+def supported_prbs_bits(requested, taps=PRBS_TAPS):
+    return min((bits for bits in taps if bits >= requested), default=max(taps))
+
+
+def prbs_period_samples(bits, samples_per_bit):
+    return (2**supported_prbs_bits(bits) - 1) * samples_per_bit
+
+
 class Signal:
 
-    def __init__(self, prbs_bits: int, prbs_seed: int, prbs_var_tb: int = 1):
+    def __init__(self, prbs_bits: int, prbs_seed: int, prbs_var_tb: int = 1, *, sample_limit=None):
         self.prbs_types = {bits: taps.copy() for bits, taps in PRBS_TAPS.items()}
         self.prbs_bits = prbs_bits
         self.prbs_seed = prbs_seed
         self.prbs_var_tb = prbs_var_tb
-        self.sinal_prbs = self.generate_prbs()
+        self.sinal_prbs = self.generate_prbs(sample_limit)
 
-    def generate_prbs(self) -> list:
+    def generate_prbs(self, sample_limit=None) -> list:
         asked_bits = self.prbs_bits
-        if self.prbs_bits >= max(self.prbs_types.keys()):
-            self.prbs_bits = max(self.prbs_types.keys())
-        else:
-            self.prbs_bits = min(
-                b for b in self.prbs_types.keys() if b >= self.prbs_bits
-            )
+        self.prbs_bits = supported_prbs_bits(asked_bits, self.prbs_types)
 
         if self.prbs_bits != asked_bits:
             warnings.warn(f"[PYDAQ] prbs_bits={asked_bits} is not available, using {self.prbs_bits}.")
@@ -50,17 +54,16 @@ class Signal:
 
         bit_sequence = [start_value & 0x1]
         new_value = start_value
-        for _ in range(size - 1):
+        bit_count = size
+        if sample_limit is not None:
+            bit_count = min(size, (sample_limit + self.prbs_var_tb - 1) // self.prbs_var_tb)
+        for _ in range(bit_count - 1):
             new_bit = ~((new_value >> bit_1) ^ (new_value >> bit_2)) & 0x1
             new_value = ((new_value << 1) + new_bit) & size
             bit_sequence.append(new_bit)
 
-        # Repeating the signal to the correct size
-        bit_sequence = [
-            elem for elem in bit_sequence for _ in range(self.prbs_var_tb)
-        ]
-
-        return bit_sequence
+        samples = (elem for elem in bit_sequence for _ in range(self.prbs_var_tb))
+        return list(islice(samples, sample_limit))
 
     def prbs_final(self, cycles, ao_max, ao_min=0):
         """

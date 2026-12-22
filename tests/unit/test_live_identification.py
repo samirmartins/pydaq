@@ -29,6 +29,17 @@ def test_live_excitation_has_reproducible_period_and_pwm_edges(kind, parameters)
     assert next(changes)[0] >= len(duty)
 
 
+def test_fallback_prbs_order_defines_both_live_and_offline_periods():
+    experiment = GetModel(ts=.04, prbs_bits=8, var_tb=2, prbs_seed=101, start_save_time=0)
+    with pytest.warns(UserWarning, match="using 9"):
+        signal = experiment._live_excitation("nidaq")
+    assert len(signal.values) == signal.block_samples == 1022
+    experiment.time_var = np.arange(3066) * .04
+    samples = np.tile(signal.values, 3)
+    record = experiment._record_for_identification(samples, samples)
+    assert record.block_samples == signal.block_samples
+
+
 def test_live_history_can_expand_a_window_without_retaining_old_samples_in_ram():
     from pydaq.utils.live_identification import LiveHistory
 

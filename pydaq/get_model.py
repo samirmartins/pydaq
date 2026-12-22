@@ -29,6 +29,7 @@ from pydaq.utils.excitation import (
 )
 from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_reserve, prbs_record, save_prbs_record
 from pydaq.utils.prbs_step import SettledStep, estimate_step
+from pydaq.utils.signals import prbs_period_samples
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
     BASES, INFORMATION_CRITERIA, NO_ERR, ORDER_SELECTION_METHODS, SELECTION_METHODS, UNIVARIATE_SYMBOLS, IdentificationFit,
@@ -942,7 +943,7 @@ class GetModel(Base):
             period = self.prbs_design.sample_period if self.prbs_design is not None else period
             parameters = dict(bits=self.prbs_bits, seed=self.prbs_seed, samples_per_bit=self.var_tb,
                               low=self.ao_min, high=self.ao_max)
-            duration = (2**self.prbs_bits - 1) * self.var_tb * period
+            duration = prbs_period_samples(self.prbs_bits, self.var_tb) * period
         else:
             parameters, duration = self.excitation_parameters, self.session_duration
         if duration / period > 1_000_000 + 1e-6:
@@ -1288,7 +1289,7 @@ class GetModel(Base):
             if self.prbs_design is not None:
                 block_samples = self.prbs_design.period_samples
             elif self.excitation_kind == "prbs":
-                block_samples = (2**self.prbs_bits - 1) * self.var_tb
+                block_samples = prbs_period_samples(self.prbs_bits, self.var_tb)
         else:
             block_samples = self.excitation_waveform.block_samples
             # Match the planned grid after alignment, independent of first-scan delay.

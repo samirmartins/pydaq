@@ -14,6 +14,22 @@ def test_shared_generator_preserves_manual_prbs(samples):
     assert waveform.block_samples == 14
 
 
+def test_short_prbs_preview_does_not_expand_unused_holds(monkeypatch):
+    from pydaq.utils.signals import Signal
+
+    expected = Signal(10, 123, 7).prbs_final(25, 5)
+    original = Signal.prbs_final
+
+    def check_prefix(signal, cycles, ao_max, ao_min):
+        assert len(signal.sinal_prbs) <= cycles + signal.prbs_var_tb - 1
+        return original(signal, cycles, ao_max, ao_min)
+
+    monkeypatch.setattr(Signal, "prbs_final", check_prefix)
+    wave = generate_excitation("prbs", 25, .04, bits=10, seed=123, samples_per_bit=7, low=0, high=5)
+    assert wave.block_samples == 1023 * 7
+    np.testing.assert_array_equal(wave.values, expected)
+
+
 def test_shared_generator_respects_the_exact_count_of_a_prbs_design():
     from pydaq.utils.prbs_design import design_prbs
 

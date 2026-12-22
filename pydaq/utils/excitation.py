@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 
-from .signals import Signal
+from .signals import Signal, prbs_period_samples
 
 
 @dataclass(frozen=True)
@@ -19,9 +19,11 @@ class ExcitationWaveform:
 def generate_excitation(kind, samples, sample_period, **parameters):
     """Generate samples at the acquisition period, starting at time zero."""
     if kind == "prbs":
-        signal = Signal(parameters["bits"], parameters["seed"], parameters["samples_per_bit"])
+        signal = Signal(parameters["bits"], parameters["seed"], parameters["samples_per_bit"],
+                        sample_limit=samples)
         values = signal.prbs_final(samples, parameters["high"], parameters["low"])
-        return ExcitationWaveform(np.asarray(values, dtype=float), len(signal.sinal_prbs))
+        block = prbs_period_samples(signal.prbs_bits, signal.prbs_var_tb)
+        return ExcitationWaveform(np.asarray(values, dtype=float), block)
     if kind not in GENERATORS:
         raise ValueError(f"Unknown excitation signal: {kind}.")
     if not math.isfinite(sample_period) or sample_period <= 0 or not 1 <= samples <= 1_000_000:
