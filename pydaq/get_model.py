@@ -1292,7 +1292,7 @@ class GetModel(Base):
     def _record_for_identification(self, inp, out):
         first = self.timing.first_pair if getattr(self, "timing", None) else 0
         time = np.asarray(self.time_var[first:])
-        time_save = np.searchsorted(time, self.start_save_time)
+        time_save = int(np.searchsorted(time, self.start_save_time))
         count = min(len(inp), len(out))
         command = np.asarray(inp)[:count]
         block_samples = None

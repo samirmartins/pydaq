@@ -6,7 +6,6 @@ from importlib.metadata import version
 from itertools import islice, product
 from pathlib import Path
 from threading import Event
-import json
 
 from PySide6 import QtCore as C, QtWidgets as W
 
@@ -14,7 +13,7 @@ from ..utils.identification import (
     BASES, INFORMATION_CRITERIA, ORDER_SELECTION_METHODS, SELECTION_CHOICES, SELECTION_METHODS, IdentificationFit,
     estimator_issue, method_compatibility_issue,
 )
-from ..utils.offline_identification import SearchCancelled, offline_partition, search_offline
+from ..utils.offline_identification import SearchCancelled, offline_partition, save_search_report, search_offline
 from .presentation import style_dialog
 
 DEFAULT_BUDGET = 24
@@ -334,8 +333,8 @@ class OfflineIdentificationWindow(W.QDialog):
                                for item in result.ranked],
                       rejected=[dict(model=settings, reason=reason) for settings, reason in result.rejected])
         try:
-            Path(name).with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        except OSError as exc:
+            save_search_report(name, report)
+        except (OSError, TypeError, ValueError) as exc:
             self.progress_note.setText(str(exc))
 
     def reject(self):

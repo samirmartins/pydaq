@@ -16,7 +16,7 @@ from PySide6 import QtCore as C, QtWidgets as W
 from ..utils.identification import IdentificationFit
 from ..utils.live_identification import LiveHistory
 from ..utils.multiobjective_identification import evaluate_family, pareto_settings, pareto_weights, score_selected_model
-from ..utils.offline_identification import SearchCancelled, offline_partition
+from ..utils.offline_identification import SearchCancelled, offline_partition, save_search_report
 from ..utils.static_identification import (
     StaticCurve, StaticSweepSettings, compare_theory_to_measurements, static_range_issue,
 )
@@ -667,8 +667,8 @@ class ParetoAnalysisWindow(W.QDialog):
             report["theory_check"] = dict(asdict(agreement), source=self.setup.experimental_curve.description,
                                           points=self.setup.experimental_curve.samples.tolist())
         try:
-            Path(filename).with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        except (OSError, ValueError) as exc:
+            save_search_report(filename, report)
+        except (OSError, TypeError, ValueError) as exc:
             self.status.setText(str(exc))
 
     def _keep(self):

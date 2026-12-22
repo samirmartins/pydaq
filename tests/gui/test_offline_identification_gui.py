@@ -131,3 +131,39 @@ def test_offline_cancel_and_failure_allow_another_search(recording, qtbot):
     window._collect()
     assert window.progress_note.text() == "No varying inputs"
     assert window.setup.isEnabled() and window.cancel.isEnabled()
+
+
+@pytest.mark.parametrize("start", [0, .1])
+def test_prbs_report_indices_are_json_integers(start, qtbot, tmp_path, monkeypatch):
+    import json
+    from PySide6.QtWidgets import QFileDialog
+    from pydaq.guis.offline_identification import OfflineIdentificationWindow
+    from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
+    from pydaq.utils.static_identification import StaticCurve
+
+    g = GetModel(ts=.01, start_save_time=start, degree=1, out_lag=1, inp_lag=1,
+                 ext_lsq=False, num_info_values=3)
+    u = np.random.default_rng(71).uniform(0, 4, 630)
+    y = np.zeros_like(u)
+    for i in range(1, len(y)):
+        y[i] = .8*y[i-1] + .2*u[i-1] + .01*np.sin(i)
+    g.time_var = np.arange(len(u))*.01
+    record = g._record_for_identification(u, y)
+    settings = g._comparison_settings(None)
+    report = tmp_path / "report.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(report), ""))
+    search = OfflineIdentificationWindow(g, record, settings, previously_seen=False)
+    qtbot.addWidget(search)
+    search.start.click()
+    qtbot.waitUntil(lambda: search.result_data is not None, timeout=15000)
+    search.export_report()
+    training = json.loads(report.read_text())["intervals"]["training"]
+    assert training["indices"][0] == int(start * 100)
+    assert training["count"] == training["indices"][1] - training["indices"][0]
+    setup = ParetoSetup(curve=StaticCurve.from_polynomial([0, 1], 0., 4., 16))
+    window = ParetoAnalysisWindow(g, record, setup, previously_seen=False)
+    qtbot.addWidget(window)
+    window.run.click()
+    qtbot.waitUntil(lambda: window.result is not None, timeout=15000)
+    window._report()
+    assert json.loads(report.read_text())["partitions"]["training"][0] == int(start * 100)

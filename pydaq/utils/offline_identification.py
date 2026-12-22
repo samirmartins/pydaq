@@ -5,6 +5,19 @@ from dataclasses import dataclass
 import numpy as np
 
 
+def save_search_report(filename, report):
+    """Leave an existing report intact on serialization or write failure."""
+    import json
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    target = Path(filename).with_suffix(".json")
+    with TemporaryDirectory(dir=target.parent, prefix=target.name + ".") as directory:
+        staged = Path(directory) / target.name
+        staged.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        staged.replace(target)
+
+
 @dataclass(frozen=True)
 class OfflinePartition:
     training: slice
