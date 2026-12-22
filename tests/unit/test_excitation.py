@@ -24,6 +24,15 @@ def test_shared_generator_respects_the_exact_count_of_a_prbs_design():
     assert waveform.block_samples == plan.period_samples
 
 
+def test_aprbs_reserves_a_transition_when_only_two_minimum_holds_fit():
+    wave = generate_excitation("aprbs", 10, .01, low=0, high=5, base=2.5,
+                               min_hold=.05, max_hold=.2, seed=3)
+    assert len(wave.values) == 10
+    assert np.all(wave.values[:5] == 2.5)
+    assert np.all(wave.values[5:] == wave.values[5])
+    assert wave.values[5] != 2.5
+
+
 def test_aprbs_uses_reproducible_random_levels_and_integer_holding_times():
     options = dict(low=-1, high=2, base=0, min_hold=0.03, max_hold=0.07, seed=19)
     a = generate_excitation("aprbs", 200, .01, **options)

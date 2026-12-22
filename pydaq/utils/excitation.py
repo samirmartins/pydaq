@@ -67,6 +67,8 @@ def _aprbs(samples, sample_period, *, low, high, base, min_hold, max_hold, seed)
     index, level = 0, base
     while samples - index >= first:
         hold = int(rng.integers(first, min(last, samples - index) + 1))
+        if index == 0:
+            hold = min(hold, samples - first)
         values[index:index + hold] = level
         index += hold
         level = rng.uniform(low, high)
