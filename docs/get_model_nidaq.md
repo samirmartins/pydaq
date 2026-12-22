@@ -157,6 +157,7 @@ Provide the input data and initial output samples when calling `model.predict()`
 
 ## Next steps
 
+- [Try ARX selection and Pareto analysis offline](jupyter_notebooks.md#offline-system-identification-examples)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

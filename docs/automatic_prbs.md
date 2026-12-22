@@ -5,6 +5,8 @@ description: Design a PRBS from a step response for system identification or dat
 
 # Automatic PRBS design
 
+Try the [excitation design notebook](jupyter_notebooks.md#offline-system-identification-examples) to calculate the bit duration and register length for an RC circuit before connecting a board.
+
 ## System Identification
 
 1. Select the device and channels, then set the sample period and session duration. Open **Configure signal** with PRBS selected.

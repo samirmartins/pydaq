@@ -7,6 +7,15 @@ description: Choose a model, review held-out validation and compare two fits fro
 
 Open **System Identification**, select the device and channels, then set the excitation and sampling. The experiment summary shows the planned training and validation sample counts. Actual counts depend on the aligned samples obtained during the run. For PRBS designed automatically, the split uses complete periods. Multisine, chirp and double pulse also use complete blocks when fitting and validating.
 
+| Goal | Workflow |
+| --- | --- |
+| Watch the fit evolve during acquisition | [Live identification](#read-metrics-from-live-and-offline-identification) |
+| Compare two settings on one recording | [Fit and compare another model](#read-and-compare-results) |
+| Reserve an independent test interval | [Automatic offline selection](#read-metrics-from-live-and-offline-identification) before acquisition |
+| Balance transient and steady-state errors | [Multiobjective identification](#multiobjective-identification) |
+
+Try the [ARX and Pareto notebooks](jupyter_notebooks.md#offline-system-identification-examples) without hardware.
+
 ## Configure the model
 
 Open the model settings from **Advanced settings** on the experiment page. Choose **Linear (ARX)** for a first-degree polynomial or **Nonlinear (NARX)** for a nonlinear model. Set the input and output lag limits and the share of data reserved for validation. The standard configuration uses **FROLS**, **AIC**, the **Polynomial** basis and **LeastSquares**.
@@ -25,7 +34,7 @@ Expand **Advanced model settings** to see the choices for term selection and coe
 
 **Extended least squares (unbiased)** fits an additional residual model for supported FROLS configurations. The editor explains when it is unavailable and shows the iteration count when enabled. Available settings depend on the installed dependencies. Fourier is offered on versions of SysIdentPy with the feature mapping required to label the actual selected harmonics. The estimator menu marks NonNegativeLeastSquares unavailable with SciPy 1.18 and SysIdentPy 0.9.2 because that SysIdentPy version still passes the removed `atol` argument to SciPy's `nnls`.
 
-MERR uses SysIdentPy 0.9.2 and a measured static input/output curve. Choose **Polynomial**, set the static weight and provide a two-column file in sample order. Use whitespace-separated values for `.dat` or `.txt` and comma-separated values for `.csv`. The number of rows must match the dynamic training segment. In offline search, use the training count shown before starting. PYDAQ uses the static curve and the dynamic training data to select terms. The dynamic training data determines the coefficients. The validation and test intervals come from the dynamic experiment.
+**MERR as a term selector** uses SysIdentPy 0.9.2 and a measured static input/output curve. Choose **Polynomial**, set the static weight and provide a two-column file in sample order. Use whitespace-separated values for `.dat` or `.txt` and comma-separated values for `.csv`. The number of rows must match the dynamic training segment. In offline search, use the training count shown before starting. PYDAQ uses the static curve and the dynamic training data to select terms. The dynamic training data determines the coefficients. The validation and test intervals come from the dynamic experiment.
 
 ## Read and compare results
 
@@ -45,9 +54,13 @@ The search defaults to 24 candidates, supports up to 64, and starts no new fits 
 
 Enable **Multiobjective identification** and open **Pareto settings…** in System Identification. Choose **MERR** to compare term structures or **AILS** to compare coefficient sets for a polynomial structure. Both use the same dynamic training and validation intervals for all candidates. The front relates free-run dynamic RRSE to static output RMSE, with a FROLS/AIC reference for comparison.
 
+**MERR in Pareto analysis** accepts a static curve with a different number of points. PYDAQ sets aside the static validation points, then interpolates the remaining input and output pairs in their original order to match the dynamic training length. For example, the Pareto notebook uses 16 static points and 108 dynamic training samples.
+
 1. Select a static reference. Import an ordered two-column input/output recording, define a theoretical polynomial over the operating range, or let PYDAQ measure a static sweep before dynamic acquisition. An optional third column gives the static gain for AILS. Supply a single operating branch when importing data. Review the imported points in file order and their training or validation assignments. The static range must cover the applied excitation to start a multiobjective identification. With a theoretical polynomial, **Check theory with measured points** optionally imports a separate experiment. The results show a comparison in volts, with RMSE and signed bias for measurements inside the theoretical domain. Those points do not enter model fitting or Pareto ranking. For sweeps with a return path, choose the ascending or descending branch. To measure only the curve, configure an automatic sweep and select **Run static sweep only**. Inspect the measured branches and choose which one to reuse. **Save selected curve…** exports a two-column file that can be imported in another session.
-2. Set the weight grid and collect the dynamic data. The static validation points are held out before fitting. With gain enabled for AILS, dominance uses all three errors and the plot provides two-dimensional projections.
+2. Set the weight grid and collect the dynamic data. Select **Build Pareto front** to evaluate the candidates. Different weights can yield the same model, so there may be fewer points than weights. The static validation points are held out before fitting. With gain enabled for AILS, dominance uses all three errors and the plot provides two-dimensional projections.
 3. Select a point to inspect the model predictions, weights and errors. **Best dynamic**, **Best static** and **Suggested compromise** jump to the corresponding candidates. The plot uses distinct marker shapes for the two extremes. The selected point reports local equilibrium stability over the curve, static training RMSE, and the original training sums of squared errors when AILS supplies them. The JSON report includes per-point equilibrium stability. In a fixed-duration session with unseen test data, confirm the selected model to unlock its reserved test score. Save the selected model as `.syspy` or export the family report as JSON.
+
+If no model passes validation, review the reported reasons. AILS needs a structure with an input term. On a simulated NI-DAQ device the input may vary independently of the output command. Check the recorded response before interpreting a fit. See [identification errors](error_dictionary.md#system-identification-errors).
 
 In **Live identification**, the exploratory plot uses a small two-objective grid with five weights by default. The settings show the current slice, and each update ranks points on that slice's validation data. Use **Stop and keep this model** to retain the point shown on screen. To change the weight grid and recompute the front after collection, choose **Stop** and accept the full analysis. Treat scores computed from data already shown during live identification as exploratory.
 

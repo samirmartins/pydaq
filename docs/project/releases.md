@@ -8,6 +8,19 @@ The [PyPI package page](https://pypi.org/project/pydaq/) is the official source 
 
 ## Recent highlights
 
+### 0.0.9
+
+- **Excitation design** for System Identification and Data-Driven Control. [Design a PRBS from a step](../automatic_prbs.md) or choose from [six additional signals](../excitation_signals.md).
+- **System Identification** with live fitting, offline selection on separate training, validation and test intervals, and [MERR and AILS Pareto analysis](../identification_models.md#multiobjective-identification).
+- **Model comparison and export** with configurable term selection, basis functions and estimators, incremental H(z) and inverse Tustin H(s) for ARX models, and SysIdentPy `.syspy` files.
+- **Three [offline notebooks](../jupyter_notebooks.md#offline-system-identification-examples)** covering excitation design, ARX models and multiobjective identification.
+- **Desktop startup** with a splash screen, reuse of the open window and on-demand loading of SysIdentPy. Python 3.14 joins the Linux and Windows test matrix.
+
+### 0.0.8.1
+
+- Arduino firmware detection and clock calibration fixes on Windows.
+- NI-DAQ device detection fix in desktop builds.
+
 ### 0.0.8
 
 - **Data-Driven Control** with NCbT ([pyncbt](https://pypi.org/project/pyncbt/)) on Arduino, NI-DAQ and simulation, developed by [João Pedro](https://github.com/JoaoLeroy/).

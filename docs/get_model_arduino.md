@@ -1,7 +1,6 @@
 ---
 title: System Identification with Arduino
-description: Use PRBS excitation and SysIdentPy to estimate and validate dynamic models
-  from Arduino experimental data.
+description: Estimate and validate dynamic models from Arduino input and output measurements using SysIdentPy.
 ---
 
 # System Identification with Arduino { #model-acquisition-with-arduino }
@@ -165,6 +164,7 @@ The fit uses confirmed command and output pairs. The start threshold applies to 
 
 ## Next steps
 
+- [Try ARX selection and Pareto analysis offline](jupyter_notebooks.md#offline-system-identification-examples)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

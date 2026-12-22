@@ -35,6 +35,16 @@ Quick reference for common PYDAQ errors and how to fix them. Terminal messages s
 
 ---
 
+## System Identification Errors
+
+| Message | What to check |
+| --- | --- |
+| SysIdentPy {version} is loaded | For MERR and Pareto analysis, install `sysidentpy==0.9.2` in the environment running PYDAQ and restart the application or notebook kernel. |
+| No model passed validation | Review the rejection reasons. Check the input–output response, model lags and static input range. Try the [Pareto notebook](jupyter_notebooks.md#offline-system-identification-examples) with a known plant. |
+| No candidate produced a usable validation prediction | Check that the scored interval contains varying input and output samples. Reduce the lag limits or acquire a longer recording. |
+
+For standalone MERR, match the static file length to the dynamic training segment. [Pareto analysis](identification_models.md#multiobjective-identification) handles different lengths automatically.
+
 ## LQR Errors
 
 | Error Reference | GUI Message | Terminal Message | Module | How to Fix |

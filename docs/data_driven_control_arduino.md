@@ -1,6 +1,6 @@
 ---
 title: Data-Driven Control with Arduino
-description: Collect PRBS excitation data, tune a fixed-structure controller with
+description: Collect open-loop data, tune a fixed-structure controller with
   NCbT, and run a control session with Arduino.
 ---
 

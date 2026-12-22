@@ -23,6 +23,7 @@ The window opens on **Data Acquisition**. Pick the device family and device at t
 | An Arduino | [Configure Arduino](arduino.md) → [Data Acquisition](../get_data_arduino.md) | Voltage samples plotted against time |
 | An NI-DAQ device | [Configure NI-DAQ](nidaq.md) → [Data Acquisition](../get_data_nidaq.md) | Samples from selected analog input channels |
 | No board | [Simulation](simulation.md) | Feedback controller response on a mathematical plant |
+| No board, with Jupyter | [Offline system identification](../jupyter_notebooks.md#offline-system-identification-examples) | A validated ARX model or a Pareto front |
 
 ## 3. Record and inspect data
 
