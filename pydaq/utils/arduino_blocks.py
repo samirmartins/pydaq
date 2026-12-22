@@ -419,7 +419,12 @@ class ExcitedBlocks(BlockParser):
 
         if self.duties is None:
             return
-        limit = min(self.total, self.frames_received + 128)
+        # A binary FIFO slot stays occupied until all eight scans have run.
+        available = (self.frames_received // 8 * 8 + 1024 if self.binary
+                     else self.frames_received + 128)
+        limit = min(self.total, available)
+        if self.binary and limit < self.total and limit - self.sent < 96:
+            return
         first = self.sent
         while self.sent < limit:
             end = min(limit, self.sent + (128 if self.binary else 16))

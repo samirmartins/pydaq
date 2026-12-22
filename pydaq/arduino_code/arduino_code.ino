@@ -569,7 +569,10 @@ static void applyScanOutput(uint8_t slot) {
       return;
     }
     duty = dutyQueue()[outputHead & 127];
-    ++outputHead;
+    if (binaryDuty) {
+      duty = duty & (1 << (actionScan & 7)) ? 255 : 0;
+      if ((actionScan & 7) == 7) ++outputHead;
+    } else ++outputHead;
     if (actionScan && duty == lastDuty) return;
     lastDuty = duty;
   } else if (actionScan) {
@@ -822,15 +825,13 @@ static void scheduleCommand(const char *cmd) {
     }
     if (op == 'P' && dense && binaryDuty && n >= 4) {
       uint8_t count = hexField(data, 2);
-      if (!count || count > 128 || n != 2 + 2 * ((count+7)/8) ||
-          index != acceptedMasks || count > total-index ||
-          (uint8_t)(outputTail-outputHead) + count > 128) return failSchedule(3);
-      uint8_t tail = outputTail, bits = 0;
-      for (uint8_t i = 0; i < count; ++i) {
-        if (!(i & 7)) bits = hexField(data+2+i/4, 2);
-        dutyQueue()[tail++ & 127] = (bits & 1) ? 255 : 0;
-        bits >>= 1;
-      }
+      uint8_t bytes = (count + 7) / 8;
+      if (!count || count > 128 || n != 2 + 2 * bytes || index != acceptedMasks ||
+          count > total-index || ((count & 7) && count != total-index) ||
+          (uint8_t)(outputTail-outputHead) + bytes > 128) return failSchedule(3);
+      uint8_t tail = outputTail;
+      for (uint8_t i = 0; i < bytes; ++i)
+        dutyQueue()[tail++ & 127] = hexField(data+2+2*i, 2);
       acceptedMasks += count;
       outputTail = tail;
       return;

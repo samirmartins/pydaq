@@ -1218,3 +1218,28 @@ def test_binary_excitation_fits_one_uart_burst_per_block(firmware):
             if 0 < f.seq <= len(duty):
                 assert duty[f.applied] == duty[f.seq-1]
     port.write(b"0\n")
+
+
+def test_binary_queue_survives_a_host_pause_longer_than_128_scans(firmware):
+    import numpy as np
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.streaming import BoardTime
+
+    port = ContinuousPort(firmware)
+    port.pydaq4 = True
+    session = negotiate_timing(port, [0])
+    session.baud = 500000
+    clock = BoardTime(session, ["A0"], .0001, 100)
+    parser = excited_blocks(port, clock, [9], "performance", pwm=False)
+    duty = np.resize([255, 0, 255, 0, 0], 2501)
+    parser.start(port, 0, 0, len(duty), duties=duty)
+    for i, value in enumerate(duty):
+        firmware.conversion(100, 0)
+        assert firmware.pin(9) == value
+        if (i + 1) % parser.scans == 0:
+            port.write(b"")
+            parser.feed(port.readline())
+            if (i + 1) % (parser.scans * 6) == 0:
+                parser.refill(port)
+    port.write(b"0\n")
