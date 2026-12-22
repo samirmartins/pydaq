@@ -270,6 +270,7 @@ def excitation_metadata(kind, parameters, period, waveform, recorded_samples):
         "block_samples": waveform.block_samples,
         "planned_samples": len(waveform.values),
         "recorded_samples": recorded_samples,
+        "command_offset_samples": 0,
     }
 
 

@@ -618,6 +618,9 @@ def test_excitation_identifies_the_same_plant_within_a_common_budget(model, boar
         metadata = json.loads((tmp_path / "excitation.json").read_text())
         time, requested, applied, response = np.loadtxt(tmp_path / "excitation.dat").T
         assert metadata["kind"] == kind and metadata["recorded_samples"] == len(time)
+        shift = metadata["command_offset_samples"]
+        assert shift == int(board == "arduino")
+        np.testing.assert_allclose(applied[shift:], obj.identification_record.command)
         assert len(time) <= 8 / .04
         assert np.all((.5 <= requested) & (requested <= 4.5))
         np.testing.assert_allclose(response, np.loadtxt(tmp_path / "output.dat"))

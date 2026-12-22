@@ -133,6 +133,16 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
         if combined_excitation:
             from ..utils.excitation import validate_ddc_samples
 
+            import json
+
+            metadata = source.with_suffix(".json")
+            if metadata.exists():
+                info = json.loads(metadata.read_text(encoding="utf-8"))
+                offset = info.get("command_offset_samples", 0)
+                if offset not in (0, 1):
+                    raise ValueError("Unsupported excitation command alignment.")
+                if offset:
+                    u, y, t = u[1:], y[:-1], t[:-1]
             validate_ddc_samples(t, u, y, len(u), period, l, len(beta))
         rho = ddc.tune_ncbt_open_loop(
             u=u, y=y,

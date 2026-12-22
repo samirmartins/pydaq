@@ -112,6 +112,7 @@ def test_live_signal_crosses_blocks_and_replays_the_same_fit(
             metadata = json.loads((tmp_path / "excitation.json").read_text(encoding="utf-8"))
             assert metadata["kind"] == kind
             assert metadata["recorded_samples"] == history.count
+            assert metadata["command_offset_samples"] == 0
             saved = np.loadtxt(tmp_path / "excitation.dat")
             assert saved.shape == (history.count, 4)
             np.testing.assert_allclose(saved[:target, 0], time)

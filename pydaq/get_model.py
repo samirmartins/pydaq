@@ -1133,6 +1133,9 @@ class GetModel(Base):
     def _save_excitation_record(self, time, requested, applied, response, period):
         metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, period,
                                        self.excitation_waveform, len(time))
+        # Fixed Arduino files retain the command in force at the scan.
+        if self.timing is not None:
+            metadata["command_offset_samples"] = 1
         try:
             save_excitation_record(self.path, metadata, time, requested, applied, response)
         except (OSError, ValueError) as exc:
