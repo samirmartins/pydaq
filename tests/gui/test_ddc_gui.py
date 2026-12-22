@@ -130,7 +130,23 @@ def test_combined_excitation_checks_recorded_timing_before_ncbt(experiment_data)
                                                   den_M=DEN_M, period=.05, l=20, numerator=[0, .2],
                                                   denominator=[1, -.8], setpoint=2.5, unit="V")
 
-    assert np.all(np.isfinite(estimate()[1]))
+    import json
+
+    reference = estimate()[1]
+    assert np.all(np.isfinite(reference))
+    metadata = path.with_suffix(".json")
+    settings = dict(schema="pydaq-excitation-v1", planned_samples=len(u)+1,
+                    recorded_samples=len(u), sample_period_s=.05)
+    metadata.write_text(json.dumps(settings))
+    with pytest.raises(ValueError, match="complete"):
+        estimate()
+    settings.update(mode="live", sample_period_s=.1)
+    metadata.write_text(json.dumps(settings))
+    with pytest.raises(ValueError, match="period"):
+        estimate()
+    settings.update(sample_period_s=.05)
+    metadata.write_text(json.dumps(settings))
+    np.testing.assert_allclose(estimate()[1], reference)
     t[100:] += .05
     with pytest.raises(ValueError, match="irregular sample timing"):
         estimate()

@@ -275,6 +275,23 @@ def excitation_metadata(kind, parameters, period, waveform, recorded_samples):
     }
 
 
+def recording_offset(info, count, period):
+    """Validate the raw row count before aligning a recorded experiment for NCbT."""
+    if (not isinstance(info, dict) or info.get("schema") != "pydaq-excitation-v1"
+            or not info.get("valid", True) or info.get("recorded_samples") != count):
+        raise ValueError("Invalid or incomplete excitation recording.")
+    saved_period = info.get("sample_period_s")
+    if not isinstance(saved_period, (float, int)) or not math.isclose(saved_period, period, rel_tol=.001):
+        raise ValueError("The sample period does not match the recording.")
+    offset = info.get("command_offset_samples", 0)
+    prefix = info.get("discarded_prefix_samples", 0)
+    if offset not in (0, 1) or prefix not in (0, 1):
+        raise ValueError("Unsupported excitation command alignment.")
+    if info.get("mode") != "live" and info.get("planned_samples") != count + prefix:
+        raise ValueError("The complete excitation must be recorded before estimating the controller.")
+    return offset
+
+
 def save_excitation_record(directory, metadata, time, requested, applied, response):
     """Save a complete or partial aligned excitation record."""
     import json

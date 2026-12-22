@@ -1156,6 +1156,8 @@ class GetModel(Base):
         # Fixed Arduino files retain the command in force at the scan.
         if getattr(self, "timing", None) is not None:
             metadata["command_offset_samples"] = 1
+            metadata["discarded_prefix_samples"] = self.timing.first_pair
+            metadata["valid"] = bool(self.timing.valid and not self.identification_error)
         try:
             save_excitation_record(self.path, metadata, time, requested, applied, response)
         except (OSError, ValueError) as exc:
@@ -1707,7 +1709,7 @@ class GetModel(Base):
         else:
             metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, excitation.period,
                                            excitation, history.count)
-            metadata.update(mode="live", phase_samples=phase)
+            metadata.update(mode="live", phase_samples=phase, valid=timing["valid"])
             (path / "excitation.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
     def _show_live_model(self, chosen, history, excitation, warmup, phase):
