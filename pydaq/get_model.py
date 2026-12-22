@@ -401,11 +401,14 @@ class GetModel(Base):
             )
 
             baud = getattr(parser, "baud", BAUD_RATE_V2)
-            blocks = None
-            if not live and probe is None:
+            if live:
+                duty_arr = signal_to_send.duty
+            else:
                 duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
-                blocks = excited_blocks(self.ser, self.timing, self.ao_channels, self.adc_profile,
-                                         pwm=np.any((duty_arr != 0) & (duty_arr != 255)))
+            pwm = np.any((duty_arr != 0) & (duty_arr != 255))
+            if probe is not None:
+                pwm |= self.ao_max not in (0, 5)
+            blocks = excited_blocks(self.ser, self.timing, [pin_num], self.adc_profile, pwm=pwm)
             minimum_us = min_stream_period_us(1, "prbs", parser.board, baud=baud)
             if not blocks and self.timing.period < round(minimum_us / self.timing.tick_us):
                 transport = "native USB CDC" if baud is None else f"{baud} baud"
@@ -432,8 +435,6 @@ class GetModel(Base):
                 schedule = OutputSchedule(())
             else:
                 u_arr = np.asarray(signal_to_send, dtype=np.float64)
-                if probe is not None:
-                    duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
                 changes = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
                 transitions = set(changes)
                 if not blocks:
@@ -455,7 +456,10 @@ class GetModel(Base):
                     self.ser.write(bytes(batch))
 
             if blocks:
-                blocks.start(self.ser, 0, 0, len(duty_arr), duties=duty_arr)
+                if sweep is not None or probe is not None:
+                    blocks.start(self.ser, duty_arr[0], 0, 0)
+                else:
+                    blocks.start(self.ser, 0, 0, 0xffffffff if live else len(duty_arr), duties=duty_arr)
             else:
                 enqueue(0)
                 self.ser.write(command)
@@ -512,7 +516,11 @@ class GetModel(Base):
                             sweep.advance()
                             period = self.timing.period * self.timing.tick_us / 1e6
                             activation = num_cycles_performed + max(2, int(np.ceil(.06 / period)))
-                            schedule.append(activation, sweep.schedule(activation, pin_num))
+                            change = sweep.schedule(activation, pin_num)
+                            if blocks:
+                                blocks.edge(self.ser, activation, change[pin_num])
+                            else:
+                                schedule.append(activation, change)
                 else:
                     samples = np.array([f[0] for f in frames], dtype=int)
                     buffer.append_chunk(timestamps, {"inp": u_arr[samples], "out": out_chunk})
@@ -531,7 +539,11 @@ class GetModel(Base):
                             self.title = "Automatic PRBS — Applying step"
                             transitions.add(step_index)
                             u_arr[step_index:] = self.ao_max
-                            schedule.append(step_index, {pin_num: int(self.ao_max / 5 * 255)})
+                            duty = int(self.ao_max / 5 * 255)
+                            if blocks:
+                                blocks.edge(self.ser, step_index, duty)
+                            else:
+                                schedule.append(step_index, {pin_num: duty})
                     elif num_cycles_performed > step_index + 3 * probe.window:
                         if not (self.timing.events and self.timing.events[-1][0] == step_index):
                             raise ValueError("Arduino did not confirm the scheduled step.")
@@ -948,8 +960,7 @@ class GetModel(Base):
         if not np.isfinite(period) or period <= 0:
             raise ValueError("Select a finite positive period for live identification.")
         if arduino:
-            shortest = max(min_stream_period_us(1, "prbs", board=None, baud=None),
-                           adc_scan_floor(self.adc_profile, 1)) * 1e-6
+            shortest = adc_scan_floor(self.adc_profile, 1) * 1e-6
             if not shortest <= period < 2**30 / 1e6:
                 raise ValueError(f"Use an Arduino sampling period of at least {shortest:g} s within the timer range.")
         if self.excitation_kind == "prbs":

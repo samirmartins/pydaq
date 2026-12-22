@@ -1137,20 +1137,23 @@ def test_excited_parser_preserves_scan_order_and_confirms_edge(firmware, profile
     port.write(b"0\n")
 
 
+class ExcitationPort(ContinuousPort):
+    output = 9
+
+    def read(self, n):
+        if self.words and not self.rx:
+            for _ in range(self.words):
+                self.firmware.conversion(self.dt, round(self.firmware.pin(self.output) * 1023 / 255))
+            self.write(b"")
+        return super().read(n)
+
+
 @pytest.mark.parametrize("low,high", [(0, 5), (5, 0)])
 def test_step_matches_loopback_at_every_scan(firmware, tmp_path, low, high):
     import numpy as np
     from pydaq.step_response import StepResponse
 
-    class Loopback(ContinuousPort):
-        def read(self, n):
-            if self.words and not self.rx:
-                for _ in range(self.words):
-                    firmware.conversion(self.dt, 1023 if firmware.pin(9) else 0)
-                self.write(b"")
-            return super().read(n)
-
-    port = Loopback(firmware)
+    port = ExcitationPort(firmware)
     obj = StepResponse(device="Arduino", ai_channels=["A0", "A1"], ao_channels=["D9"],
                        ts=.0002, step_time=.003, session_duration=.012, adc_profile="performance",
                        step_min=low, step_max=high)
@@ -1167,15 +1170,7 @@ def test_fast_prbs_refills_without_shifting_model_inputs(firmware, tmp_path):
     import numpy as np
     from pydaq.get_model import GetModel
 
-    class Loopback(ContinuousPort):
-        def read(self, n):
-            if self.words and not self.rx:
-                for _ in range(self.words):
-                    firmware.conversion(self.dt, 1023 if firmware.pin(9) else 0)
-                self.write(b"")
-            return super().read(n)
-
-    port = Loopback(firmware)
+    port = ExcitationPort(firmware)
     obj = GetModel(device="Arduino", ai_channels=["A0"], ao_channels=["D9"], ts=.0002,
                    session_duration=.15, var_tb=1, plot_mode="no")
     obj.path = str(tmp_path)
@@ -1246,3 +1241,43 @@ def test_binary_queue_survives_a_host_pause_longer_than_128_scans(firmware):
             if (i + 1) % (parser.scans * 6) == 0:
                 parser.refill(port)
     port.write(b"0\n")
+
+
+def test_live_duty_cycle_wraps_across_multiple_refills(firmware):
+    import numpy as np
+    from pydaq.get_model import GetModel
+    from pydaq.utils.live_identification import LiveHistory
+
+    port = ExcitationPort(firmware)
+    port.output = 3
+    obj = GetModel(device="Arduino", ai_channels=["A0"], ao_channels=["D3"], ts=.0005,
+                   session_duration=.15, var_tb=1, prbs_bits=4, ao_min=1., ao_max=4., save=False)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    signal = obj._live_excitation("arduino")
+    with LiveHistory() as history:
+        def update(session):
+            if history.count > 300:
+                session.request_stop()
+
+        obj._run_live_acquisition("arduino", signal, history, update)
+        assert not obj.identification_error
+        _, data = history.snapshot(slice(0, 300))
+        np.testing.assert_allclose(data["inp"], signal.duty[np.arange(1, 301) % len(signal.duty)] * 5 / 255)
+    assert firmware.pin(3) == 0 and not port.is_open
+
+
+def test_static_plateau_advances_only_after_confirmed_event(firmware):
+    from pydaq.get_model import GetModel
+    from pydaq.utils.live_identification import LiveHistory
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    port = ExcitationPort(firmware)
+    port.output = 3
+    obj = GetModel(device="Arduino", ai_channels=["A0"], ao_channels=["D3"], ts=.0005, save=False)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    sweep = StaticSweepSettings(low=1., high=4., points=5, min_hold=.02, max_hold=.5).plan(obj.ts, arduino=True)
+    with LiveHistory() as history:
+        obj._run_live_acquisition("arduino", sweep, history, lambda session: None)
+    assert not obj.identification_error and sweep.done
+    assert len(sweep.events) == len(sweep.levels)
+    assert firmware.pin(3) == 0
