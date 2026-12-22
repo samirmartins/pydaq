@@ -142,3 +142,36 @@ def test_live_recording_isolates_previous_timing_and_reports_errors(tmp_path):
     assert json.loads(previous.read_text())["samples"] == 500
     saved = json.loads((folder / "timing.json").read_text())
     assert saved["samples"] == 630 and not saved["valid"] and saved["error"] == "Connection lost"
+
+
+def test_keeping_window_defers_full_record_until_search(monkeypatch):
+    from types import SimpleNamespace
+    from pydaq.utils.live_identification import LiveHistory, live_record
+
+    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    signal = experiment._live_excitation("nidaq")
+    u = np.random.default_rng(9).uniform(0, 4, 1000)
+    snapshots, callbacks = [], []
+    original = LiveHistory.snapshot
+
+    def snapshot(history, selection):
+        snapshots.append(selection)
+        return original(history, selection)
+
+    def display(**kwargs):
+        callbacks.append(kwargs["model_panel"]["offline"].func.__self__._offline_source)
+        return SimpleNamespace(closed=SimpleNamespace(connect=callbacks.append))
+
+    with LiveHistory() as history:
+        history.append_chunk(np.arange(1000)*signal.period, {"inp": u, "out": np.roll(u, 1)*.5})
+        record = live_record(history, history.count, signal.period, window=120, percent=30)
+        chosen = SimpleNamespace(record=record, fit=experiment._fit_record(record),
+                                 settings=experiment._comparison_settings(None))
+        monkeypatch.setattr(LiveHistory, "snapshot", snapshot)
+        monkeypatch.setattr("pydaq.get_model.plot_combined_results_with_metrics", display)
+        experiment._show_live_model(chosen, history, signal, 0, 0)
+        assert not snapshots
+    np.testing.assert_allclose(callbacks[0]().command, u)
+    callbacks[1]()
+    with pytest.raises(ValueError):
+        callbacks[0]()

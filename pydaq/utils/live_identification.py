@@ -1,7 +1,7 @@
 """Continuous excitation and disk-backed sample history for identification."""
 
 from concurrent.futures import ThreadPoolExecutor
-from copy import deepcopy
+from copy import copy, deepcopy
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import count
@@ -82,6 +82,15 @@ class LiveHistory:
         samples = np.array(mapped[selection], copy=True)
         samples.setflags(write=False)
         return samples[:, 0], {"inp": samples[:, 1], "out": samples[:, 2]}
+
+    def reader(self):
+        """Retain a read-only handle for a result window after acquisition stops."""
+        import os
+
+        with self._lock:
+            reader = copy(self)
+            reader._file = os.fdopen(os.dup(self._file.fileno()), "rb", buffering=0)
+        return reader
 
     def close(self):
         self._file.close()

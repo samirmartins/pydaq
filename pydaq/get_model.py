@@ -1713,9 +1713,15 @@ class GetModel(Base):
         selected = self._configured_model(settings)
         selected.identification_record = record
         # The results window outlives the acquisition's temporary file.
-        recording = self._record_for_live_search(history, excitation, warmup, phase)
-        selected._offline_source = lambda: recording
-        selected._show_identification(record, fit)
+        reader = history.reader()
+        selected._offline_source = partial(self._record_for_live_search, reader, excitation, warmup, phase)
+        try:
+            selected._show_identification(record, fit)
+            if selected.results_window is not None:
+                selected.results_window.closed.connect(reader.close)
+        except Exception:
+            reader.close()
+            raise
         self.identification_record = record
         self.acquired_model, self.results_window = selected.acquired_model, selected.results_window
         self.final_model, self.theta, self.n_terms = selected.final_model, selected.theta, selected.n_terms
