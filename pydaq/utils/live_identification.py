@@ -95,13 +95,12 @@ class LiveHistory:
 
 def live_record(history, count, period, *, window, percent, warmup=0, block_samples=None, phase=0):
     """Take an immutable chronological snapshot of the requested model window."""
-    start = warmup if window is None else max(warmup, count - window)
-    end = count
+    end = count - (count + phase) % block_samples if block_samples else count
+    start = warmup if window is None else max(warmup, end - window)
     if block_samples:
         start += (-start - phase) % block_samples
-        end -= (end + phase) % block_samples
         if end - start < 2 * block_samples:
-            raise ValueError("Waiting for two complete excitation blocks in the selected window.")
+            raise ValueError(f"Waiting for two complete excitation blocks (minimum {2 * block_samples} samples).")
     if end - start < 4:
         raise ValueError("Waiting for enough samples in the selected window.")
     time, data = history.snapshot(slice(start, end))
@@ -169,7 +168,10 @@ class LiveFitter:
                     self.status = str(exc) or type(exc).__name__
                 self._next_fit = now + max(self.cadence, 2 * (now - self._started))
             self.future = None
-        request = self.history.count, self.revision
+        end = self.history.count
+        if self.block_samples:
+            end -= (end + self.phase) % self.block_samples
+        request = end, self.revision
         if self.future is None and request != self._last_request and now >= self._next_fit:
             count, revision = request
             settings, window, percent = self.latest

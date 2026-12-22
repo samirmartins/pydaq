@@ -170,3 +170,16 @@ def test_invalid_settings_and_nonfinite_fit_are_not_published():
             assert fitter.tick() is None and "finite" in fitter.status
         finally:
             fitter.stop()
+
+
+@pytest.mark.parametrize("phase", [0, 1])
+def test_rolling_window_retains_two_complete_blocks_between_edges(phase):
+    from pydaq.utils.live_identification import LiveHistory, live_record
+
+    with LiveHistory() as history:
+        x = np.arange(510)
+        history.append_chunk(x*.01, {"inp": x % 5, "out": x % 7})
+        for count in (500, 504, 505):
+            r = live_record(history, count, .01, window=126, percent=30, block_samples=63, phase=phase)
+            assert r.end == 126 and r.split == 63
+            assert r.offset + r.end == count - (count + phase) % 63
