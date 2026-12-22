@@ -133,3 +133,10 @@ def test_tangent_uses_the_previous_post_step_baseline(perturbation):
     crossing_time = applied_at + 2 * kd / kp
     post_step_baseline = response[time >= applied_at].min()
     assert np.interp(crossing_time, time, tangent) == pytest.approx(post_step_baseline)
+
+
+def test_three_point_step_cannot_infer_a_delay_from_falling_post_step_samples():
+    step = StepResponse()
+    kp, ki, kd, tangent = step.get_parameters([0., 1., 2.], [0., 3., 2.], 1.5, "PID", 0., 1., "ai0")
+    assert (kp, ki, kd) == (0., 0., 0.)
+    np.testing.assert_allclose(tangent, [2., 2., 2.])

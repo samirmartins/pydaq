@@ -466,3 +466,22 @@ def test_tuning_plot_shows_only_the_tangent_between_response_endpoints(step, mon
     assert 2 <= len(tangent) < len(response)
     assert np.all((low <= tangent) & (tangent <= high))
     assert np.all(np.diff(tangent) > 0)
+
+
+def test_invalid_arduino_timer_cannot_open_the_port(step, arduino):
+    obj = step("arduino", ts=1e-8)
+    with pytest.raises(ValueError, match="timer range"):
+        obj.step_response_arduino()
+    assert not arduino.is_open and not arduino.sent
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_too_few_aligned_step_samples_cannot_produce_pid_gains(step, board):
+    # The first Arduino scan precedes confirmation of the first applied command.
+    duration = .2 if board == "arduino" else .1
+    obj = step(board, save=False, ts=.1, session_duration=duration, step_time=.1)
+    obj.calculate_pid = True
+    with pytest.warns(UserWarning, match="PID tuning skipped"):
+        run(obj, board)
+    assert not obj.pid_parameters
+    assert "fewer than three" in obj.pid_tuning_notice
