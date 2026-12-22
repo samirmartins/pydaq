@@ -1024,3 +1024,33 @@ def test_fast_refills_four_words_in_order(firmware, jitter, pins):
     assert port.confirmations == (13 if jitter else 12)
     np.testing.assert_array_equal(port.levels[:-1], (data > 2.5) * 255)
     assert not any(port.levels[-1])
+
+
+@pytest.mark.parametrize("packed", [True, False])
+def test_adc_stream_round_trips_every_code_with_legacy_fallback(firmware, packed):
+    import numpy as np
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_blocks import begin_blocks, OVERHEAD
+
+    class ADCBoard(Port):
+        def write(self, command, dt=0):
+            if command == b"HADC\n" and not packed:
+                return len(command)
+            return super().write(command, dt)
+
+    port = ADCBoard(firmware)
+    session = negotiate_timing(port, [0, 1])
+    parser = begin_blocks(port, session, [0, 1], 100, "performance", 500000, vref=1023.)
+    words = 80 if packed else 48
+    assert parser.size == OVERHEAD + (100 if packed else 96)
+    for start in range(0, 1024, words):
+        codes = np.arange(start, start + words) % 1024
+        for value in codes:
+            firmware.conversion(50, int(value))
+        port.write(b"")
+        assert len(port.rx) == parser.size
+        assert not parser.decode(port.read(30))
+        [(index, data)] = parser.decode(port.read(parser.size))
+        assert index == start // 2
+        np.testing.assert_array_equal(data.ravel(), codes)
+    port.write(b"0\n")

@@ -65,7 +65,7 @@ static const uint8_t LATE_FLAG = 0x40;
 #if defined(ARDUINO_AVR_MEGA2560) || defined(ARDUINO_AVR_MEGA)
 static const uint8_t RING_SIZE = 16, BLOCK_WORDS = 96;
 #else
-static const uint8_t RING_SIZE = 4, BLOCK_WORDS = 48;
+static const uint8_t RING_SIZE = 4, BLOCK_WORDS = 80;
 #endif
 struct __attribute__((packed)) ScanBlock {
   uint16_t magic;
@@ -638,6 +638,8 @@ static bool startADC(uint8_t divider) {
   return true;
 }
 
+static bool packedADC;
+
 static void drainADC() {
   uint8_t slot = consumed;
   uint8_t depth = (produced + RING_SIZE - slot) % RING_SIZE;
@@ -653,6 +655,18 @@ static void drainADC() {
   b.error = fault;
   b.depth = depth;
   uint8_t end = 20 + 2 * wordsPerBlock;
+  if (packedADC) {
+    // Four low bytes followed by the four high pairs. Read before overwriting.
+    end = 20;
+    for (uint8_t i = 20; i < 20 + 2 * wordsPerBlock; i += 8) {
+      uint8_t high = frame[i+1] | (frame[i+3] << 2) | (frame[i+5] << 4) | (frame[i+7] << 6);
+      frame[end++] = frame[i];
+      frame[end++] = frame[i+2];
+      frame[end++] = frame[i+4];
+      frame[end++] = frame[i+6];
+      frame[end++] = high;
+    }
+  }
   uint16_t crc = 0xffff;
   for (uint8_t i=2; i<end; ++i) crc = _crc_xmodem_update(crc, frame[i]);
   frame[end] = highByte(crc);
@@ -727,7 +741,10 @@ static void scheduleCommand(const char *cmd) {
       ack(0, index, micros());
       return;
     }
-    if (op == 'F' && n == 10 && !index && !queueCount) {
+    if (op == 'F' && (n == 10 || n == 12) && !index && !queueCount) {
+      packedADC = n == 12;
+      if (packedADC && (hexField(data+10, 2) != 10 || hexField(data+8, 2) % 4))
+        return failSchedule(3);
       periodUs = hexField(data, 4);
       streamMask = hexField(data+4, 2);
       scansPerBlock = hexField(data+8, 2);
@@ -890,6 +907,10 @@ static void handleCommand(char *cmd) {
   if (*cmd == '!') return scheduleCommand(cmd);
   if (mode == 'J' && running) return damagedCommand();  // Lost packet prefix
   if (mode) return failSchedule(3);
+  if (!strcmp(cmd, "HADC")) {
+    Serial.println(F("PYDAQ4-ADC10"));
+    return;
+  }
   if (!strcmp(cmd, "H2") || !strcmp(cmd, "H2F") || !strcmp(cmd, "H2C")) {
     compactGrid = cmd[2] == 'C';
     Serial.println(F("PYDAQ4-G2"));

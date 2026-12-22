@@ -24,6 +24,7 @@ class BlockParser(MeasurementParser):
         self.spacing, remainder = divmod(period, len(self.order))
         if remainder or not 0 < period <= 65535:
             raise ValueError("Choose an integral ADC slot per channel")
+        self.wire_bits = 16
         self.high_water = 0
         self.anchors = deque(maxlen=4096)
         self.protocol = "PYDAQ4"
@@ -55,7 +56,9 @@ class BlockParser(MeasurementParser):
             words = count * width
             if not 0 < words <= MAX_WORDS:
                 self._reject("invalid block length")
-            size = OVERHEAD + 2 * words
+            if self.wire_bits == 10 and count != self.scans:
+                self._reject("invalid packed block length")
+            size = OVERHEAD + words * self.wire_bits // 8
             if len(buf) < size:
                 break
             if crc_hqx(buf[2:size-2], 65535) != int.from_bytes(buf[size-2:size], "big"):
@@ -78,7 +81,14 @@ class BlockParser(MeasurementParser):
                 self._reject("ADC clock discontinuity")
             self.high_water = max(self.high_water, queued)
             self.anchors.append((self.frames_received, elapsed + err, queued))
-            counts = np.frombuffer(buf, "<u2", words, 2 + HEADER.size).astype(float)
+            if self.wire_bits == 10:
+                groups = np.frombuffer(buf, "u1", size - OVERHEAD, 2 + HEADER.size).reshape(-1, 5)
+                counts = groups[:, :4].astype(float)
+                for i in range(4):
+                    counts[:, i] += ((groups[:, 4] >> (2 * i)) & 3) * 256.
+                del groups
+            else:
+                counts = np.frombuffer(buf, "<u2", words, 2 + HEADER.size).astype(float)
             if counts.max() > 1023:
                 self._reject("out-of-range ADC code")
             del buf[:size]
@@ -218,9 +228,10 @@ def scan_period(period, width, tick_us=1., profile="precision"):
     return ticks
 
 
-def block_count(board, width, period):
-    capacity = 96 if board in ("MEGA2560", "MEGA1280") else 48
-    return max(1, min(capacity // width, 10000 // period))
+def block_count(board, width, period, *, packed=False):
+    capacity = 96 if board in ("MEGA2560", "MEGA1280") else (80 if packed else 48)
+    scans = max(1, min(capacity // width, 10000 // period))
+    return scans - scans % 4 if packed else scans
 
 
 def stream_ceiling(board, width, period):
@@ -248,11 +259,19 @@ def begin_blocks(port, session, channels, period, profile, baud, *, divider=None
     if p.spacing < conversion_floor(divider) or p.spacing > 32768:
         raise ValueError(f"Unsupported {profile} ADC spacing. Choose at least {conversion_floor(divider)} µs per channel.")
     p.scans = block_count(p.board, width, period)
-    p.size = OVERHEAD + p.scans * width * 2
+    encoding = ""
+    if profile == "performance" and p.scans >= 4 and port is not None:
+        set_read_timeout(port, .05)
+        port.write(b"HADC\n")
+        if port.readline().strip() == b"PYDAQ4-ADC10":
+            p.wire_bits = 10
+            p.scans = block_count(p.board, width, period, packed=True)
+            encoding = f"{p.wire_bits:02X}"
+    p.size = OVERHEAD + p.scans * width * p.wire_bits // 8
     if baud and p.size * 10000000 > baud * period * p.scans:
         raise ValueError("The negotiated serial rate cannot carry this stream. Increase the sample period.")
     set_read_timeout(port, .05)
-    port.write(packet("F", p.session, 0, f"{period:04X}{p.mask:02X}{divider:02X}{p.scans:02X}"))
+    port.write(packet("F", p.session, 0, f"{period:04X}{p.mask:02X}{divider:02X}{p.scans:02X}{encoding}"))
     return p
 
 
