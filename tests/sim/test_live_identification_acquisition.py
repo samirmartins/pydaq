@@ -5,6 +5,27 @@ from fakes import Plant
 from pydaq.get_model import GetModel
 
 
+def test_live_identification_uses_the_actual_ni_clock(nidaq, clock, monkeypatch):
+    import fakes
+    from pydaq.utils.live_identification import LiveHistory
+
+    monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", property(lambda _: 24.75))
+    nidaq.plant = Plant(.55, .24, inputs=(0,))
+    experiment = GetModel(ts=.04, prbs_bits=3, save=False)
+    signal = experiment._live_excitation("nidaq")
+
+    def update(session):
+        if history.count >= 30:
+            session.request_stop()
+
+    with LiveHistory() as history:
+        experiment._run_live_acquisition("nidaq", signal, history, update)
+        assert experiment.identification_error is None
+        record = experiment._record_for_live_search(history, signal, 0, 0)
+        assert signal.period == pytest.approx(1 / 24.75)
+        assert record.sampling[0] == pytest.approx(np.median(np.diff(record.time)))
+
+
 @pytest.mark.parametrize("board, hardware_ao", [("arduino", True), ("nidaq", True), ("nidaq", False)])
 def test_live_acquisition_keeps_emitting_and_releases_after_stop(
         board, hardware_ao, arduino, nidaq, clock, tmp_path):

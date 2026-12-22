@@ -223,6 +223,10 @@ def run_live_identification(experiment, board, settings, parent):
             if window.stopping:
                 session.request_stop()
                 return
+            if fitter.period != excitation.period:
+                # The board confirms its clock before publishing the first sample.
+                fitter.period = excitation.period
+                fitter.warmup = identification_reserve(experiment.start_save_time, excitation.period)
             percent = window.percent.value()
             fitter.configure(window.settings,
                              window=window.samples.value() if window.scope.currentData() == "last" else None,
@@ -242,6 +246,7 @@ def run_live_identification(experiment, board, settings, parent):
             window.close()
         if window.displayed is not None:
             chosen = window.displayed  # the model actually shown when the user stopped
+        warmup = identification_reserve(experiment.start_save_time, excitation.period)
         if experiment.save and history.count:
             experiment._save_live_samples(history, excitation)
         if experiment.identification_error and chosen is not None:

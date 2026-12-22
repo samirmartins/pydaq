@@ -415,6 +415,7 @@ class GetModel(Base):
                 transitions = u_arr = sweep
                 schedule = OutputSchedule(((0, sweep.schedule(0, pin_num)),))
             elif live:
+                signal_to_send.period = self.timing.period * self.timing.tick_us / 1e6
                 set_read_timeout(self.ser, max(.10, 2 * self.ts))
                 transitions = u_arr = signal_to_send
                 live_changes = u_arr.scheduled_changes(pin_num)
@@ -651,6 +652,7 @@ class GetModel(Base):
                     rate = clock.start_pair(task_ai, task_ao, excitation.values, require_trigger=True)
                     if rate is None:
                         raise ValueError("NI-DAQ could not synchronize the live output start trigger.")
+                    excitation.period = 1 / rate
                     origin = time.perf_counter()
                     while not stop_event.is_set():
                         n = compute_chunk_size(rate, chunk_s=.03)
