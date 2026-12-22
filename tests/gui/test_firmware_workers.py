@@ -91,3 +91,36 @@ def test_firmware_check_reports_connection_and_protocol_errors(arduino, monkeypa
     assert worker.ready == (error is None)
     assert message in worker.message
     assert not arduino.is_open
+
+
+@pytest.mark.parametrize("action", ["close", "invalidate"])
+def test_workbench_interrupts_a_pending_probe_and_discards_its_result(qtbot, monkeypatch, action):
+    from unittest.mock import Mock
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    desk = window.workbench
+    window.show()
+    port = desk.form.device_combo.currentData()
+    probe = Mock(port=port, ready=True)
+    desk._firmware_worker = probe
+    desk._discard_firmware_result = False
+    for method in ("open_benchmarking_arduino", "open_firmware_upload_arduino"):
+        monkeypatch.setattr(window, method, lambda: pytest.fail("The probe still owns the port"))
+    desk.benchmark()
+    desk.setup()
+    if action == "close":
+        assert not window.close()
+        assert window.isVisible()
+    else:
+        desk._reset_firmware_precheck()
+    probe.requestInterruption.assert_called_once()
+    desk._firmware_precheck_finished()
+    probe.deleteLater.assert_called_once()
+    assert desk._firmware_worker is None and port not in desk._firmware_checks
+    assert window.isVisible() == (action != "close")
+    if action == "invalidate":
+        desk.enable_firmware_precheck()
+        desk.firmware_checked(port, True)
+        assert desk._firmware_checks[port] and desk.verified_port == port
