@@ -368,16 +368,20 @@ def feedback_mode(controller):
 
 def save_ddc_recording(path, result, basis):
     """Save aligned signals in tables and asynchronous events in the timing record."""
-    import ast
-    import json
-    from pathlib import Path
+    from ..utils.excitation import recording_folder, staged_recording
 
-    import numpy as np
-
-    folder = Path(path)
-    folder.mkdir(parents=True, exist_ok=True)
     if not result:
         return
+    folder = recording_folder(path)
+    with staged_recording(folder) as staging:
+        _write_ddc_recording(staging, result, basis)
+    return folder
+
+
+def _write_ddc_recording(folder, result, basis):
+    import ast
+    import json
+    import numpy as np
     data = result.get("data", {}).copy()
     excitation = result.get("excitation")
     if excitation is not None:
@@ -434,12 +438,12 @@ def finish_cycle(dialog, result, collection_key, control_key):
     path = dialog.edit_path.text().strip()
     if dialog.check_save.isChecked() and path:
         try:
-            dialog.save_data(path)
+            target = dialog.save_data(path)
         except (OSError, ValueError) as exc:
             destination = "Save incomplete"
             QMessageBox.critical(dialog, "Save data", str(exc))
         else:
-            destination = "Saved"
+            destination = f"Saved to {target}" if target and str(target) != path else "Saved"
     dialog.cycle_summary.setText(f"Collection {count} samples   /   Control {controlled} samples   /   {destination}")
     if dialog.label_state.text() in ("ERROR", "FAILED"):
         return  # Keep the diagnostic already shown by the worker.

@@ -580,7 +580,11 @@ def test_automatic_prbs_recovers_known_plant_with_complete_periods(
     manual, manual_error = measure(False)
     assert auto.cycles <= manual.cycles
     assert auto_error < 0.04 and auto_error <= manual_error + 0.02
-    assert json.loads(sidecar.read_text())["mode"] == "manual"
+    from pathlib import Path
+    assert json.loads(sidecar.read_text())["mode"] == "automatic"
+    assert Path(manual.path).parent == tmp_path
+    assert (Path(manual.path) / "input.dat").exists()
+    assert not (Path(manual.path) / "prbs_design.json").exists()
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

@@ -119,3 +119,26 @@ def test_live_signal_crosses_blocks_and_replays_the_same_fit(
             np.testing.assert_allclose(saved[:target, 1], signal[np.arange(target) + offset])
             np.testing.assert_allclose(saved[:target, 2], data["inp"])
             np.testing.assert_allclose(saved[:target, 3], data["out"])
+
+
+def test_live_recording_isolates_previous_timing_and_reports_errors(tmp_path):
+    import json
+    from pathlib import Path
+    from pydaq.utils.live_identification import LiveHistory
+
+    experiment = GetModel(ts=.04, prbs_bits=3, save=True)
+    experiment.path = str(tmp_path)
+    previous = tmp_path / "timing.json"
+    previous.write_text('{"samples": 500}')
+    (tmp_path / "input_time.dat").write_text("42")
+    signal = experiment._live_excitation("nidaq")
+    experiment.identification_error = "Connection lost"
+    with LiveHistory() as history:
+        t = np.arange(630)*.04
+        history.append_chunk(t, {"inp": t, "out": t})
+        experiment._save_live_samples(history, signal)
+    folder = Path(experiment.path)
+    assert folder != tmp_path and not (folder / "input_time.dat").exists()
+    assert json.loads(previous.read_text())["samples"] == 500
+    saved = json.loads((folder / "timing.json").read_text())
+    assert saved["samples"] == 630 and not saved["valid"] and saved["error"] == "Connection lost"

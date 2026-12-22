@@ -1,4 +1,5 @@
 import re
+from contextlib import contextmanager
 import json
 import time
 import warnings
@@ -26,7 +27,7 @@ import sysidentpy.metrics as metrics
 
 from pydaq.utils.excitation import (
     EXCITATION_HEADER, excitation_metadata, excitation_split, generate_excitation, prepare_excitation,
-    save_excitation_record,
+    save_excitation_record, recording_folder, staged_recording,
 )
 from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_reserve, prbs_record, save_prbs_record
 from pydaq.utils.prbs_step import SettledStep, estimate_step
@@ -988,6 +989,8 @@ class GetModel(Base):
         """Measure one step, release the device, then fit the dynamics and plan the PRBS."""
         from dataclasses import asdict
 
+        if self.save:
+            self.path = str(recording_folder(self.path))
         low, high = self.ao_min, self.ao_max
         self.identification_error = None
         self.prbs_design = self.prbs_selection = None
@@ -1126,6 +1129,16 @@ class GetModel(Base):
             raise ValueError("The complete PRBS periods exceed the session duration.")
         return count
 
+    @contextmanager
+    def _recording_destination(self):
+        target = recording_folder(self.path, include_probe=not self.automatic_prbs)
+        try:
+            with staged_recording(target) as staging:
+                self.path = str(staging)
+                yield
+        finally:
+            self.path = str(target)
+
     def _save_prbs_record(self, count):
         plan = self.prbs_design
         record = prbs_record(
@@ -1141,7 +1154,7 @@ class GetModel(Base):
         metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, period,
                                        self.excitation_waveform, len(time))
         # Fixed Arduino files retain the command in force at the scan.
-        if self.timing is not None:
+        if getattr(self, "timing", None) is not None:
             metadata["command_offset_samples"] = 1
         try:
             save_excitation_record(self.path, metadata, time, requested, applied, response)
@@ -1217,21 +1230,22 @@ class GetModel(Base):
         sliced_time_var = self.time_var[self.timing.first_pair:]
         sliced_output = self.out_read[self.timing.first_pair:]
         if self.save:
-            self.timing.save(self.path)
-            self._save_data(stamps, "input_time.dat")
-            self._save_data(sliced_time_var, "time.dat")
-            self._save_data(sliced_input, "input.dat")
-            self._save_data(sliced_output, "output.dat")
-            if self.excitation_waveform is None:
-                self._save_prbs_record(len(sliced_output))
-            else:
-                indices = np.asarray(self.timing.indices[self.timing.first_pair:len(self.time_var)], dtype=int)
-                planned = self.excitation_waveform.values
-                requested = np.full(len(indices), np.nan)
-                paired = (0 <= indices) & (indices < len(planned))
-                requested[paired] = planned[indices[paired]]
-                self._save_excitation_record(sliced_time_var, requested, sliced_input, sliced_output,
-                                             period_us / 1e6)
+            with self._recording_destination():
+                self.timing.save(self.path)
+                self._save_data(stamps, "input_time.dat", raise_on_error=True)
+                self._save_data(sliced_time_var, "time.dat", raise_on_error=True)
+                self._save_data(sliced_input, "input.dat", raise_on_error=True)
+                self._save_data(sliced_output, "output.dat", raise_on_error=True)
+                if self.excitation_waveform is None:
+                    self._save_prbs_record(len(sliced_output))
+                else:
+                    indices = np.asarray(self.timing.indices[self.timing.first_pair:len(self.time_var)], dtype=int)
+                    planned = self.excitation_waveform.values
+                    requested = np.full(len(indices), np.nan)
+                    paired = (0 <= indices) & (indices < len(planned))
+                    requested[paired] = planned[indices[paired]]
+                    self._save_excitation_record(sliced_time_var, requested, sliced_input, sliced_output,
+                                                 period_us / 1e6)
             print("\n[PYDAQ] Data saved ...")
 
         # Plot at the end if requested
@@ -1659,6 +1673,10 @@ class GetModel(Base):
         return self._configured_model(settings)._fit_record(record)
 
     def _save_live_samples(self, history, excitation):
+        with self._recording_destination():
+            self._write_live_samples(history, excitation)
+
+    def _write_live_samples(self, history, excitation):
         from contextlib import ExitStack
 
         path = Path(self.path)
@@ -1680,6 +1698,9 @@ class GetModel(Base):
                 if combined is not None:
                     requested = excitation[np.arange(start, start + len(time)) + phase]
                     np.savetxt(combined, np.column_stack((time, requested, data["inp"], data["out"])))
+        timing = dict(mode="live", unit="s", samples=history.count, sample_period_s=excitation.period,
+                      command_offset_samples=0, valid=not self.identification_error, error=self.identification_error)
+        (path / "timing.json").write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")
         self.cycles = history.count
         if self.excitation_kind == "prbs":
             self._save_prbs_record(history.count)
@@ -1801,17 +1822,18 @@ class GetModel(Base):
         
         if self.save:
             print("\n[PYDAQ] Saving data ...")
-            # Saving time_var and data
-            self._save_data(self.time_var, "time.dat")
-            self._save_data(self.input_time, "input_time.dat")
-            self.ni_timing.save(self.path, self.time_var, self.cycles)
-            self._save_data(self.inp_read, "input.dat")
-            self._save_data(self.out_read, "output.dat")
-            if self.excitation_waveform is None:
-                self._save_prbs_record(len(self.out_read))
-            else:
-                requested = self.excitation_waveform.values[:len(self.time_var)]
-                self._save_excitation_record(self.time_var, requested, self.inp_read, self.out_read, self.ts)
+            with self._recording_destination():
+                # Saving time_var and data
+                self._save_data(self.time_var, "time.dat", raise_on_error=True)
+                self._save_data(self.input_time, "input_time.dat", raise_on_error=True)
+                self.ni_timing.save(self.path, self.time_var, self.cycles)
+                self._save_data(self.inp_read, "input.dat", raise_on_error=True)
+                self._save_data(self.out_read, "output.dat", raise_on_error=True)
+                if self.excitation_waveform is None:
+                    self._save_prbs_record(len(self.out_read))
+                else:
+                    requested = self.excitation_waveform.values[:len(self.time_var)]
+                    self._save_excitation_record(self.time_var, requested, self.inp_read, self.out_read, self.ts)
             print("\n[PYDAQ] Data saved ...")
 
         # Plot at the end if requested

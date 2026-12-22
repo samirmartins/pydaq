@@ -981,9 +981,10 @@ def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_
     window.spin_vmin.setValue(.5)
     result = finish_nidaq(window, qtbot)
     assert result["state"] == "FINISHED", result["error"]
-    window.save_data(tmp_path)
+    repeated = window.save_data(tmp_path)
+    assert repeated.parent == tmp_path
     data = result["data"]
-    assert_cycle_exports(tmp_path, result, window.edit_beta.toPlainText())
+    assert_cycle_exports(repeated, result, window.edit_beta.toPlainText())
     np.testing.assert_array_equal(np.loadtxt(tmp_path / "prbs.dat", usecols=1), data["collection_input"])
     # u(k) is written right after the reading y(k) it was computed from
     np.testing.assert_allclose(data["control_action"], data["requested_control"])

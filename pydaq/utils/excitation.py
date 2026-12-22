@@ -1,5 +1,6 @@
 """Waveforms shared by experiment previews and acquisition workers."""
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 import math
 
@@ -286,3 +287,30 @@ def save_excitation_record(directory, metadata, time, requested, applied, respon
         raise ValueError("Excitation metadata does not match the number of recorded samples.")
     np.savetxt(folder / "excitation.dat", columns, header=EXCITATION_HEADER)
     (folder / "excitation.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+
+
+def recording_folder(directory, *, include_probe=True):
+    """Keep a new experiment separate when the requested folder already holds data."""
+    from pathlib import Path
+    from tempfile import mkdtemp
+
+    folder = Path(directory)
+    names = ("time.dat", "input_time.dat", "timing.json", "input.dat", "output.dat",
+             "prbs.dat", "excitation.dat", "excitation.json", "prbs_design.json",
+             "control_action.dat", "measurement.dat")
+    if any((folder / name).exists() for name in names) or (include_probe and any(folder.glob("prbs_step*"))):
+        return Path(mkdtemp(prefix="pydaq-", dir=folder))
+    return folder
+
+
+@contextmanager
+def staged_recording(folder):
+    """Prepare all tables before publishing them, with the timing record last."""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    folder.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=folder) as staging:
+        yield Path(staging)
+        for source in sorted(Path(staging).iterdir(), key=lambda item: item.name == "timing.json"):
+            source.replace(folder / source.name)

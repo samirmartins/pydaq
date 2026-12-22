@@ -372,7 +372,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  def save_data(self, path):
   from .presentation import save_ddc_recording
 
-  save_ddc_recording(path, self.result, self.edit_beta.toPlainText())
+  return save_ddc_recording(path, self.result, self.edit_beta.toPlainText())
  def browse(self):
   p=QFileDialog.getExistingDirectory(self,'Output directory');self.edit_path.setText(p) if p else None
  def draw(self):

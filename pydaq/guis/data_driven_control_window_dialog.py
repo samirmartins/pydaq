@@ -466,7 +466,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     def save_data(self, path):
         from .presentation import save_ddc_recording
 
-        save_ddc_recording(path, self.last_result, self.edit_beta.toPlainText())
+        return save_ddc_recording(path, self.last_result, self.edit_beta.toPlainText())
     # Compatibility with the previous outer widget.
     def check_board(self,board,hardware_id,ao,ai,terminal,simulate):
         self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "Arduino"))
