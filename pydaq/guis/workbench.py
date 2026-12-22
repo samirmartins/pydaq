@@ -244,7 +244,8 @@ def experiment(form, key):
         form.config_signal_button.setText("Configure signal")
         form.system_settings_button.setText("Advanced settings")
         grid.addLayout(row(form.config_signal_button, form.system_settings_button), 5, 0, 1, 2)
-        field(8, 0, "Start saving at (s)", form.save_time_in)
+        field(8, 0, "Start identification at (s)", form.save_time_in)
+        form.save_time_in.setToolTip("Earlier samples are excluded from identification but kept when saving is enabled.")
         form.identification_mode = W.QComboBox()
         form.identification_mode.addItem("Fixed duration", "fixed")
         form.identification_mode.addItem("Live identification", "live")
@@ -770,7 +771,7 @@ def identification_split_problem(f):
     lag = max(f.out_lag, f.inp_lag)
     if min(training, validation) <= lag:
         return (f"{max(training, 0)} samples for training and {validation} for validation: both must exceed "
-                f"the maximum lag, {lag}. Lengthen the session, start saving earlier or change the validation share.")
+                f"the maximum lag, {lag}. Lengthen the session, start identification earlier or change the validation share.")
     if multiobjective:
         from ..utils.multiobjective_identification import pareto_settings
 
@@ -1538,8 +1539,7 @@ class Workbench(C.QObject):
                 lines.append("Validation   1 complete PRBS period")
             else:
                 lines.append(f"Validation   {f.perc_value:g}%")
-            if f.yes_save_radio.isChecked():
-                lines.append(f"Save from   {f.save_time_in.value():g} s")
+            lines.append(f"Start identification at   {f.save_time_in.value():g} s")
         if not simulation:
             lines.extend(f"{key.title()}   {value}" for key, value in channels.items())
         if period and period.value():

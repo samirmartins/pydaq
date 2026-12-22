@@ -25,8 +25,8 @@ Select **System Identification** in the left rail, choose **NI-DAQ** in the devi
 
 See [Excitation signals](excitation_signals.md) for signal selection, parameter previews and recording formats.
 
-- **Signal routing**: input and output channels, terminal configuration, the **Excitation** signal, **Configure signal**, **Advanced settings** and the time to start saving data.
-- **Sampling**: sample period and session duration.
+- **Signal routing**: input and output channels, terminal configuration, the **Excitation** signal, **Configure signal** and **Advanced settings**.
+- **Sampling**: sample period, session duration and **Start identification at (s)**. Earlier samples are excluded from identification but remain in the recording when saving is enabled.
 - **Output**: plot option, save option and folder.
 
 ### Input Signal
@@ -38,7 +38,7 @@ For more information: [Nonlinear System Identification: Theory and Practice with
 
 See [Automatic PRBS design](automatic_prbs.md) for step-based configuration.
 
-The start button stays disabled while the samples saved for training or for validation would not exceed the largest lag of the model; the status line says how many each would have.
+The start button stays disabled while the samples available for training or for validation would not exceed the largest lag of the model; the status line says how many each would have.
 
 ### Advanced Settings
 **Advanced settings** opens the model editor. Choose linear ARX or nonlinear NARX, set the lags, and review **Validation (%)**. In the editor, expand **Advanced settings** for term selection, the basis and estimator settings. See [Model settings and comparison](identification_models.md).
@@ -79,7 +79,7 @@ plot_data = "realtime" # Can be realtime, end or no
 
 # system identification parameters
 degree = 2
-start_save_time_in_s = 0
+identification_start_s = 0
 out_lag = 2
 inp_lag = 2
 num_info_val = 6
@@ -105,7 +105,7 @@ g = GetModel(
     save= save_data,
     plot_mode= plot_data,
     degree=degree,
-    start_save_time=start_save_time_in_s,
+    start_save_time=identification_start_s,
     out_lag=out_lag,
     inp_lag=inp_lag,
     num_info_values=num_info_val,

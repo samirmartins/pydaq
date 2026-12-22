@@ -558,7 +558,7 @@ QPushButton#reload_devices:pressed{
          </size>
         </property>
         <property name="text">
-         <string>Start saving data (s):</string>
+         <string>Start identification at (s):</string>
         </property>
        </widget>
       </item>

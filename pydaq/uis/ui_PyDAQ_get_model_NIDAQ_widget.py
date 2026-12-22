@@ -648,7 +648,7 @@ class Ui_Arduino_GetModel_W(object):
         self.label_3.setText(QCoreApplication.translate("Arduino_GetModel_W", u"System Identification:", None))
         self.yes_save_radio.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Yes", None))
         self.no_save_radio.setText(QCoreApplication.translate("Arduino_GetModel_W", u"No", None))
-        self.label_9.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Start saving data (s):", None))
+        self.label_9.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Start identification at (s):", None))
         self.label_6.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Plot data?", None))
         self.label_7.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Save data?", None))
         self.label_5.setText(QCoreApplication.translate("Arduino_GetModel_W", u"Session duration (s):", None))

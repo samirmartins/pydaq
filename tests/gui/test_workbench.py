@@ -2065,6 +2065,10 @@ def test_identification_summary_shows_the_method_and_planned_split(desk, board):
     summary = desk.summary.text()
     assert "FROLS" in summary and "AIC" in summary
     assert "70 training" in summary and "31 validation" in summary
+    form.no_save_radio.click()
+    form.save_time_in.setValue(1)
+    summary = desk.summary.text()
+    assert "Start identification at" in summary and ">1 s<" in summary
 
 
 @pytest.mark.parametrize("board", [0, 1])
