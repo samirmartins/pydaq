@@ -88,4 +88,5 @@ omit = ["pydaq/uis/*"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-fail_under = 90
+precision = 2
+fail_under = 96
