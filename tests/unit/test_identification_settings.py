@@ -226,3 +226,70 @@ def test_fourier_validates_its_parameters_before_collection(nidaq, options, mess
     with pytest.raises(ValueError, match=message):
         GetModel(basis="fourier", **options).get_model_nidaq()
     assert not nidaq.tasks
+
+
+@pytest.mark.parametrize("settings, size, reason", [
+    (dict(selection_method="unknown"), 12, "available method"),
+    (dict(basis="bilinear"), 12, "degree 2"),
+    (dict(selection_method="aols", aols_terms=9), 12, "at most"),
+    (dict(selection_method="er", method_options={"k": 12}), 12, "nearest-neighbor"),
+    (dict(selection_method="rmss", method_options={"resampling": "loo"}), 2000, "memory budget"),
+    (dict(selection_method="uofr"), 10, "test function"),
+    (dict(selection_method="uofr", method_options={"sobolev_order": 4}), 20, "B-spline"),
+    (dict(basis="fourier", fourier_ensemble="yes"), 10, "include polynomial"),
+    (dict(selection_method="osf", basis="legendre"), 10, "FROLS or AOLS"),
+    (dict(selection_method="aols", basis="bilinear"), 10, "Use FROLS"),
+    (dict(basis="unknown"), 10, "available basis"),
+    (dict(basis="polynomial", basis_options={"ensemble": True}), 10, "does not offer"),
+    ({}, 1, "insufficient samples"),
+])
+def test_incompatible_models_are_rejected_before_fitting(settings, size, reason):
+    obj = GetModel(inp_lag=1, out_lag=1, degree=1, ext_lsq=False, num_info_values=2, **settings)
+    x = np.arange(size)[:, None]
+    with pytest.raises(ValueError, match=reason):
+        obj._estimate_model(x, x)
+
+
+def test_unsupported_estimator_parameters_do_not_reach_solver():
+    from pydaq.utils.identification import aols_keywords, estimator_keywords
+
+    with pytest.raises(ValueError, match="extended"):
+        aols_keywords(1, 1, .1, True)
+    for value in (0, 1.01):
+        with pytest.raises(ValueError, match="lam must"):
+            estimator_keywords(ESTIMATORS["RecursiveLeastSquares"], {"lam": value}, False)
+    custom = GetModel(estimator=LeastSquares(), estimator_options={"uiter": 1})
+    with pytest.raises(ValueError, match="custom estimator"):
+        custom._estimator_config()
+
+
+def test_windows_memory_limit_is_in_bytes_or_unavailable(monkeypatch):
+    import ctypes
+    import os
+    from types import SimpleNamespace
+    from pydaq.utils.identification import physical_memory_bytes
+
+    def memory(pointer):
+        ctypes.cast(pointer, ctypes.POINTER(ctypes.c_ulonglong))[0] = 8192
+        return True
+
+    kernel = SimpleNamespace(GetPhysicallyInstalledSystemMemory=memory)
+    with monkeypatch.context() as patch:
+        patch.setattr(ctypes, "windll", SimpleNamespace(kernel32=kernel), raising=False)
+        patch.setattr(os, "name", "nt")
+        total = physical_memory_bytes.__wrapped__()
+        kernel.GetPhysicallyInstalledSystemMemory = lambda pointer: False
+        unknown = physical_memory_bytes.__wrapped__()
+    assert total == 8192 * 1024 and unknown is None
+
+
+def test_bernstein_ensemble_keeps_lag_columns_in_physical_units():
+    from pydaq.utils.bernstein import ScaledBernstein
+
+    x = np.arange(10.) + 2
+    y = 3. * x
+    with pytest.raises(ValueError, match="varying"):
+        ScaledBernstein(2, command=x, response=np.ones_like(y))
+    basis = ScaledBernstein(2, command=x, response=y, ensemble=True)
+    features = basis.fit(np.column_stack((np.ones_like(x), y, x)))
+    np.testing.assert_allclose(features[:, :2], np.column_stack((y[1:], x[1:])))

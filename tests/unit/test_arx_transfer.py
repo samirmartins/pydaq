@@ -75,3 +75,13 @@ def test_inverse_bilinear_preserves_a_pole_near_nyquist():
 def test_inverse_bilinear_requires_positive_finite_period(period):
     with pytest.raises(ValueError, match="sample period"):
         inverse_bilinear([0, 1], [1, -0.5], period)
+
+
+@pytest.mark.parametrize("numerator, denominator, reason", [
+    ([1.], [0.], "nonzero denominator"),
+    ([1.e300], [1.e-100], "numeric range"),
+    ([1.e-300], [1.e100], "numeric range"),
+])
+def test_unrepresentable_transfer_coefficients(numerator, denominator, reason):
+    with pytest.raises(ValueError, match=reason):
+        inverse_bilinear(numerator, denominator, .04)
