@@ -838,6 +838,8 @@ class OutputPort(Port):
     elapsed = 0
 
     def write(self, command, dt=0):
+        if command.startswith(b"H2"):
+            self.compact = command == b"H2C\n"
         if command == b"H2\n" and not self.timer:
             return len(command)  # older firmware ignores the capability query
         if self.timer and command.startswith((b"!B", b"!K")):
@@ -846,6 +848,8 @@ class OutputPort(Port):
             assert len(command) <= 32  # two-channel refill fits twice in a USB packet
         if command.startswith((b"!G", b"!J")):
             self.period = int(command[18:26], 16)
+            if self.period <= 100 and self.timer:
+                assert self.compact
             self.op = command[1:2]
             self.total = int(command[29:37], 16)
         if command.startswith(b"!R"):
@@ -862,7 +866,7 @@ class OutputPort(Port):
 
 
 @pytest.mark.parametrize("count,timer,us", [(24991, True, 200), (16, True, 200), (1, True, 200),
-                                            (145, False, 200), (257, True, 50), (257, True, 67)])
+                                            (145, False, 200), (257, True, 50), (257, True, 67), (257, True, 100)])
 def test_fast_output_refills_and_preserves_measurements(firmware, count, timer, us):
     import numpy as np
     from pydaq.utils.arduino_schedule import generate
@@ -980,3 +984,41 @@ def test_fast_output_packs_measured_avr_ticks_off_the_four_us_grid(firmware, us)
         ticks.append(target)
     assert len(port.rx) == 26
     assert _output_block(port, session, 0, 16, None, .1, us) == (5, ticks[:16])
+
+
+@pytest.mark.parametrize("jitter", [0, 32])
+def test_fast_single_pin_refills_four_words_in_order(firmware, jitter):
+    import numpy as np
+    from pydaq.utils.arduino_schedule import generate
+    from pydaq.utils.streaming import GrowableChannelBuffer
+
+    class PinMonitor(OutputPort):
+        levels = []
+        refills = 0
+        confirmations = 0
+
+        def write(self, command, dt=0):
+            if self.started and dt:
+                dt += 2 if self.elapsed % 2 else -2  # AVR micros() advances in 4 us increments.
+                dt += {7: jitter, 8: -jitter}.get(self.elapsed, 0)
+            if self.started and command.startswith(b"!"):
+                self.refills += 1
+            size = super().write(command, dt)
+            if self.started and dt:
+                if self.rx.startswith(b"\xa5G"):
+                    self.confirmations += 1
+                self.levels.append(firmware.pin(9))
+            return size
+
+    port = PinMonitor(firmware)
+    data = np.random.default_rng(1).uniform(0, 5, 365)
+    buffer = GrowableChannelBuffer(["D9"])
+    assert generate(port, ["D9"], data, 50e-6, buffer, lambda: False)
+    expected = ((np.arange(1, 366) * 50 + 3) & ~3) - 52
+    expected[1] += 4  # OutputPort delays the second tick.
+    expected[6] += jitter
+    np.testing.assert_allclose(buffer.snapshot()[0], expected / 1e6, atol=1e-12)
+    assert port.refills == 2
+    assert port.confirmations == (13 if jitter else 12)
+    np.testing.assert_array_equal(port.levels[:-1], (data > 2.5) * 255)
+    assert port.levels[-1] == 0

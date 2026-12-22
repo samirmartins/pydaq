@@ -80,12 +80,12 @@ def _output_block(port, session, index, remaining, stopped, timeout, period):
     if len(header) != 12:
         raise TimeoutError("Missing Arduino output block")
     nonce, first, status, count = struct.unpack("<IIBB", header[2:])
-    compact = count == 0x90
+    compact = count in (0x90, 0xA0)
     if compact:
-        count = 16
-    if header[:2] != b"\xa5G" or count > min(remaining, 16):
+        count &= 0x7f
+    if header[:2] != b"\xa5G" or count > min(remaining, 32 if compact else 16):
         raise RuntimeError("Invalid Arduino output block")
-    size = 14 if compact else (4 + 2 * count if count else 2)
+    size = 6 + count // 2 if compact else (4 + 2 * count if count else 2)
     body = _read(port, size, stopped, timeout)
     if body is None:
         return None
@@ -95,7 +95,7 @@ def _output_block(port, session, index, remaining, stopped, timeout, period):
         return status, first
     if (nonce, first) != (session, index):
         raise RuntimeError("Stale Arduino output block")
-    if (status == 0 and (count != 16 or count >= remaining)) or (status == 5 and count != remaining):
+    if (status == 0 and (count not in (16, 32) or count >= remaining)) or (status == 5 and count != remaining):
         raise RuntimeError("Incomplete Arduino output block")
     if not count:
         _output_error(status)
@@ -120,15 +120,16 @@ def generate(port, channels, data, seconds, buffer, stopped):
     if not 0 < total < 2**32:
         raise ValueError("Unsupported Arduino waveform length")
     parser = negotiate_timing(port, [0])
-    timer = False
+    timer = grouped = False
     pydaq4 = getattr(port, "pydaq4", False)
     if pydaq4:
         period = period_us(seconds / parser.tick_us, minimum=1)
         if period <= 4000:
             set_read_timeout(port, .1)
-            if period % 4:
+            if period % 4 or period <= 100:
                 port.write(b"H2C\n")
                 timer = port.readline().strip() == b"PYDAQ4-G2"
+                grouped = timer and period <= 100 and len(bits) == 1
             if not timer:
                 port.write(b"H2F\n" if period < 100 else b"H2\n")
                 timer = port.readline().strip() == b"PYDAQ4-G2"
@@ -149,13 +150,18 @@ def generate(port, channels, data, seconds, buffer, stopped):
         if stopped():
             port.write(b'0\n')
             return False
-        while sent < total and sent - index <= capacity - 16:
+        batch = 64 if grouped and index else 16
+        while sent < total and sent - index <= capacity - batch:
             if not index and pydaq4:
                 # Space the preload packets before starting the output timer.
                 port.flush()
                 time.sleep(.003)
-            block = rows[sent:sent + 16]
-            if timer:
+            block = rows[sent:sent + batch]
+            if batch == 64:
+                words = [sum(1 << i for i, x in enumerate(block[j:j + 16, 0]) if x > 2.5)
+                         for j in range(0, len(block), 16)]
+                port.write(packet("L", session, sent, "".join(f"{w:04X}" for w in words)))
+            elif timer:
                 words = [sum(1 << i for i, x in enumerate(col) if x > 2.5)
                          for _, col in sorted(zip(bits, block.T))]
                 if index:

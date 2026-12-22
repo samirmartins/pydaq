@@ -365,6 +365,12 @@ static struct {
 
 static void writeDigitalMask(uint16_t bits) {
 #if defined(__AVR__)
+  if (pinCount == 1) {
+    const auto &pin = fastPins[0];
+    if (bits & pin.mask) *pin.reg |= pin.bit;
+    else *pin.reg &= ~pin.bit;
+    return;
+  }
   for (uint8_t i = 0; i < pinCount; ++i) {
     const auto &pin = fastPins[i];
     if (bits & pin.mask) *pin.reg |= pin.bit;
@@ -461,9 +467,10 @@ static void drainOutput() {
     count = 0;
   }
   // Hold the last block until the last sample has lasted a full period.
-  if (!status && (count < 16 || confirmedMasks + 16 == total)) return;
-  if (count > 16) {
-    count = 16;
+  uint8_t limit = compactGrid && periodUs <= 100 && total - confirmedMasks >= 32 ? 32 : 16;
+  if (!status && (count < limit || confirmedMasks + limit == total)) return;
+  if (count > limit) {
+    count = limit;
     status = 0;
   }
   uint8_t frame[48] = {0xa5, 'G'};
@@ -477,7 +484,7 @@ static void drainOutput() {
     uint32_t first = storage.output.ticks[reported & 63];
     append(frame, pos, first);
     // Pack deviations in 4 us ticks only when every offset is exactly representable.
-    bool compact = count == 16 && (compactGrid || !(periodUs & 3));
+    bool compact = (count == 16 || count == 32) && (compactGrid || !(periodUs & 3));
     uint16_t expected = 0;
     for (uint8_t i = 1; compact && i < count; ++i) {
       expected += periodUs;
@@ -487,8 +494,12 @@ static void drainOutput() {
     }
     if (compact) {
       frame[11] |= 0x80;
-      pos += 8;
+      pos += count / 2;
     } else {
+      if (count > 16) {
+        frame[10] = status = 0;
+        frame[11] = count = 16;
+      }
       for (uint8_t i = 1; i < count; ++i)
         append(frame, pos, storage.output.ticks[(reported + i) & 63] - first, 2);
     }
@@ -753,13 +764,31 @@ static void scheduleCommand(const char *cmd) {
   if (mode == 'J') {
     if (outputStatus) return;
     if (op == 'R' && !running && !n && !index && acceptedMasks) return startOutput();
-    if (op == 'K') {
+    if (op == 'K' || op == 'L') {
       if (running && index > acceptedMasks) return damagedCommand();
       awaitingRefill = false;
       // One 16-bit word per selected pin, earliest sample in bit zero.
       if (index != acceptedMasks || index >= total) return failSchedule(3);
-      uint8_t count = total - index < 16 ? total - index : 16;
+      const uint8_t batch = op == 'L' ? 64 : 16;
+      uint8_t count = total - index < batch ? total - index : batch;
       if ((uint8_t)(outputTail - outputHead) + count > 240) return failSchedule(7);
+      if (op == 'L') {
+        // Consecutive words on one pin. Publish only after the entire refill.
+        if (!running || (outputMask & (outputMask - 1)) || n != 4 * ((count + 15) / 16))
+          return failSchedule(3);
+        uint16_t word = 0;
+        for (uint8_t i = 0; i < count; ++i) {
+          if (!(i & 15)) {
+            word = hexField(data, 4);
+            data += 4;
+          }
+          storage.output.masks[(uint8_t)(outputTail + i)] = word & 1 ? outputMask : 0;
+          word >>= 1;
+        }
+        acceptedMasks += count;
+        outputTail += count;
+        return;
+      }
       for (uint8_t i = 0; i < count; ++i) storage.output.masks[(outputTail + i) & 255] = 0;
       for (uint16_t bit = 1; bit <= 0x800; bit <<= 1) {
         if (!(bit & outputMask)) continue;
