@@ -72,8 +72,7 @@ class Signal:
         """
         len_prbs_signal = len(self.sinal_prbs)
 
-        # Checks if Nt is less than the length of self.signal.sinal_prbs
-        if cycles < len_prbs_signal:
+        if cycles <= len_prbs_signal:
             signal = self.sinal_prbs[:cycles]
             return [ao_max if x else ao_min for x in signal]
         else:

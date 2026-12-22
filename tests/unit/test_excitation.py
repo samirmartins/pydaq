@@ -4,7 +4,7 @@ import pytest
 from pydaq.utils.excitation import generate_excitation
 
 
-@pytest.mark.parametrize("samples", [4, 14, 35])
+@pytest.mark.parametrize("samples", [0, 4, 14, 35])
 def test_shared_generator_preserves_manual_prbs(samples):
     from pydaq.utils.signals import Signal
 
