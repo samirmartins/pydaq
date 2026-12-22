@@ -114,3 +114,44 @@ def test_offline_search_fits_actual_sysidentpy_without_scored_output_in_predict(
                             model._fit_offline_candidate)
     assert result.ranked[0].rrse < 1e-10
     assert result.test_rrse < 1e-10
+
+
+@pytest.mark.parametrize("change, shares, reason", [
+    ({}, (60, 20, 10), "total 100"),
+    (dict(end=400), (60, 20, 20), "incomplete"),
+    (dict(time=np.zeros(302)), (60, 20, 20), "order"),
+    (dict(end=4), (60, 20, 20), "more samples"),
+])
+def test_invalid_partition_sources(recording, change, shares, reason):
+    from pydaq.utils.offline_identification import offline_partition
+
+    with pytest.raises(ValueError, match=reason):
+        offline_partition(replace(recording, **change), shares, lag=1)
+
+
+def test_bad_test_data_cannot_change_the_winner_or_extend_the_budget(recording):
+    from types import SimpleNamespace
+    from pydaq.utils.offline_identification import offline_partition, search_offline
+
+    parts = offline_partition(recording, (60, 20, 20), lag=1)
+    model = SimpleNamespace(max_lag=1, n_terms=1, predict=lambda X, y: np.r_[0, .3 * X[:-1, 0]])
+
+    def fit(settings, x, y):
+        return model
+
+    with pytest.raises(ValueError, match="eligible"):
+        search_offline(recording, parts, [], fit)
+    with pytest.raises(ValueError, match="Training needs"):
+        search_offline(replace(recording, response=np.zeros(302)), parts, [{}], fit)
+    for lag, reason in [(2, "more lag"), (-1, "initialized")]:
+        model.max_lag = lag
+        with pytest.raises(ValueError, match=reason):
+            search_offline(recording, parts, [{}], fit)
+    model.max_lag = 1
+    for value, reason in [(np.nan, "nonfinite"), (1., "varying")]:
+        y = recording.response.copy()
+        y[parts.test] = value
+        result = search_offline(replace(recording, response=y), parts, [{"id": 1}, {"id": 2}], fit,
+                                seconds=1., clock=iter([0., 2., 3.]).__next__)
+        assert result.skipped == 1 and result.ranked[0].settings["id"] == 1
+        assert result.test_rrse is None and reason in result.test_issue

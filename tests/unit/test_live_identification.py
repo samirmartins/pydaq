@@ -135,3 +135,38 @@ def test_slow_live_fit_coalesces_requests_and_preserves_selected_result():
         assert engine.stop() is chosen
         executor.finish(2)
         assert engine.tick() is chosen
+
+
+def test_unusable_live_windows_and_collapsed_pwm():
+    from pydaq.utils.live_identification import LiveHistory, LiveExcitation, live_record
+
+    with pytest.raises(ValueError, match="PWM"):
+        LiveExcitation([1., 1.001], .1, None, arduino=True)
+    with LiveHistory() as history:
+        t = np.arange(24) * .04
+        history.append_chunk(t, {"inp": t, "out": np.ones(len(t))})
+        for count, period, reason in [(3, .04, "enough"), (24, .08, "irregular"), (24, .04, "vary")]:
+            with pytest.raises(ValueError, match=reason):
+                live_record(history, count, period, window=None, percent=25)
+
+
+def test_invalid_settings_and_nonfinite_fit_are_not_published():
+    from types import SimpleNamespace
+    from pydaq.utils.live_identification import LiveHistory, LiveFitter
+
+    with LiveHistory() as history:
+        t = np.arange(24) * .04
+        history.append_chunk(t, {"inp": t, "out": t})
+        fitter = LiveFitter(history, lambda *a: SimpleNamespace(rrse=np.inf), .04)
+        try:
+            for window, percent in [(2, 20), (12, 100)]:
+                with pytest.raises(ValueError):
+                    fitter.configure({}, window=window, percent=percent, cadence=1.)
+            for cadence in (1., 2.):
+                fitter.configure({}, window=20, percent=25, cadence=cadence)
+            assert fitter.revision == 1
+            fitter.tick()
+            assert fitter.future.exception(timeout=5)
+            assert fitter.tick() is None and "finite" in fitter.status
+        finally:
+            fitter.stop()
