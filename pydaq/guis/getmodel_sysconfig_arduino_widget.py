@@ -5,7 +5,7 @@ from PySide6 import QtWidgets as W
 from ..uis.ui_PyDAQ_get_model_sysconfig_Arduino_widget import Ui_Arduino_GetModel_W
 from ..utils.identification import (
     BASES, INFORMATION_CRITERIA, METHOD_PARAMETERS, METHOD_PARAMETER_LABELS, NO_EXTENDED_LEAST_SQUARES,
-    ORDER_SELECTION_METHODS, SELECTION_METHODS, UNIVARIATE_BASES,
+    ORDER_SELECTION_METHODS, SELECTION_CHOICES, SELECTION_METHODS, UNIVARIATE_BASES,
     aols_keywords, basis_keywords, criterion_keywords, estimator_defaults, estimator_issue, estimator_keywords, fourier_keywords,
     method_compatibility_issue, method_keywords, method_parameter_visible, supports_extended_least_squares,
 )
@@ -41,7 +41,7 @@ class SysIdentConfig_W(W.QDialog):
 
         self.family = self._combo({"linear": "Linear (ARX)", "nonlinear": "Nonlinear (NARX)"})
         self.advanced = W.QCheckBox("Advanced model settings")
-        self.method = self._combo(SELECTION_METHODS)
+        self.method = self._combo(SELECTION_CHOICES)
         self.criterion = self._combo(INFORMATION_CRITERIA)
         self.apress_lambda = W.QLineEdit("1.0")
         self.basis = self._combo(BASES)
@@ -177,8 +177,9 @@ class SysIdentConfig_W(W.QDialog):
         self.ui.inp_lag_sysid_in.setValue(settings["inp_lag"])
         self.ui.num_inf_value_sysid_in.setValue(settings["num_info_values"])
         self.ui.perc_data_val_in.setValue(settings["perc_value"])
+        method = settings.get("selection_method", "frols")
+        self.method.setCurrentIndex(self.method.findData("oos" if method == "o2s" else method))
         for field, key, default in (
-            (self.method, "selection_method", "frols"),
             (self.criterion, "information_criterion", "aic"),
             (self.basis, "basis", "polynomial"),
         ):

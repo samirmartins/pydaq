@@ -11,7 +11,7 @@ import json
 from PySide6 import QtCore as C, QtWidgets as W
 
 from ..utils.identification import (
-    BASES, INFORMATION_CRITERIA, ORDER_SELECTION_METHODS, SELECTION_METHODS, IdentificationFit,
+    BASES, INFORMATION_CRITERIA, ORDER_SELECTION_METHODS, SELECTION_CHOICES, SELECTION_METHODS, IdentificationFit,
     estimator_issue, method_compatibility_issue,
 )
 from ..utils.offline_identification import SearchCancelled, offline_partition, search_offline
@@ -96,8 +96,8 @@ class OfflineIdentificationWindow(W.QDialog):
         fields.addWidget(W.QLabel("Candidate budget"), 2, 1)
         fields.addWidget(self.budget, 2, 2)
 
-        self.methods = _choices({key: value for key, value in SELECTION_METHODS.items() if key != "o2s"},
-                                {"frols", settings.get("selection_method", "frols").replace("o2s", "oos")})
+        method = settings.get("selection_method", "frols")
+        self.methods = _choices(SELECTION_CHOICES, {"frols", "oos" if method == "o2s" else method})
         if not settings.get("merr_static_curve"):
             item = next(self.methods.item(i) for i in range(self.methods.count())
                         if self.methods.item(i).data(C.Qt.UserRole) == "merr")

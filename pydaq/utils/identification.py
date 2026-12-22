@@ -15,11 +15,12 @@ _ESTIMATOR_PARAMETERS = {
 }
 _KEYWORD = {Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD}
 INFORMATION_CRITERIA = {"aic": "AIC", "aicc": "AICc", "bic": "BIC", "fpe": "FPE", "lilc": "LILC", "apress": "APRESS"}
-SELECTION_METHODS = {
-    "frols": "FROLS", "aols": "AOLS", "osf": "OSF", "oif": "OIF", "oos": "OOS", "o2s": "O2S (alias of OOS)",
+SELECTION_CHOICES = {
+    "frols": "FROLS", "aols": "AOLS", "osf": "OSF", "oif": "OIF", "oos": "OOS (O2S)",
     "er": "ER", "metamss": "MetaMSS", "rmss": "RMSS", "uofr": "UOFR",
     "merr": "MERR",
 }
+SELECTION_METHODS = {**SELECTION_CHOICES, "o2s": SELECTION_CHOICES["oos"]}
 ORDER_SELECTION_METHODS = frozenset(SELECTION_METHODS) - {"aols", "er", "metamss"}
 NO_EXTENDED_LEAST_SQUARES = {"aols", "er"}
 NO_ERR = {"aols", "er", "metamss"}
