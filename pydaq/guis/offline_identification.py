@@ -330,7 +330,7 @@ class OfflineIdentificationWindow(W.QDialog):
                       versions={package: version(package) for package in ("sysidentpy", "numpy", "scipy")},
                       intervals=intervals, lag_warmup=part.lag, skipped=result.skipped, seconds=result.elapsed,
                       test_rrse=result.test_rrse, test_issue=result.test_issue,
-                      ranking=[dict(model=item.settings, n_terms=item.model.n_terms, validation_rrse=item.rrse)
+                      ranking=[dict(model=item.settings, n_terms=int(item.model.n_terms), validation_rrse=item.rrse)
                                for item in result.ranked],
                       rejected=[dict(model=settings, reason=reason) for settings, reason in result.rejected])
         try:

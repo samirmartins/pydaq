@@ -70,3 +70,64 @@ def test_offline_dialog_rejects_two_prbs_periods_without_fitting(qtbot, recordin
     qtbot.addWidget(window)
     assert not window.start.isEnabled()
     assert "2 complete excitation blocks" in window.preview.text()
+
+
+def test_inspect_save_and_export_use_same_winner_and_reserved_interval(recording, qtbot, monkeypatch, tmp_path):
+    import json
+    from dataclasses import replace
+    from PySide6 import QtWidgets as W
+    from sysidentpy.utils.save_load import load_model
+    from pydaq.guis.offline_identification import OfflineIdentificationWindow
+
+    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False)
+    inspected = []
+    monkeypatch.setattr(GetModel, "_show_identification", lambda self, rec, fit: inspected.append((rec, fit)))
+    target = tmp_path / "winner"
+    monkeypatch.setattr(W.QFileDialog, "getSaveFileName", lambda *args: (str(target), ""))
+
+    def search(window):
+        window.start.click()
+        qtbot.waitUntil(lambda: window.result_data is not None, timeout=15000)
+        window.inspect.click()
+        window.save.click()
+        window.report.click()
+        assert window.winner().model is inspected[0][1].model
+        window.cancel.click()
+
+    monkeypatch.setattr(OfflineIdentificationWindow, "exec", search)
+    result = experiment._open_offline_search(replace(recording, offset=12), {}, False)
+    winner = result.ranked[0]
+    assert inspected[0][0].end == result.partition.test.start
+    saved = load_model(file_name=str(target.with_suffix(".syspy")))
+    np.testing.assert_allclose(saved.theta, winner.model.theta)
+    report = json.loads(target.with_suffix(".json").read_text(encoding="utf-8"))
+    assert report["test_rrse"] == pytest.approx(result.test_rrse)
+    assert report["intervals"]["test"]["indices"] == [108, 132]
+    assert report["ranking"][0]["validation_rrse"] == pytest.approx(winner.rrse)
+    assert report["ranking"][0]["n_terms"] == winner.model.n_terms
+    assert not report["exploratory"]
+
+
+def test_offline_cancel_and_failure_allow_another_search(recording, qtbot):
+    from concurrent.futures import Future
+    from pydaq.guis.offline_identification import OfflineIdentificationWindow
+
+    window = OfflineIdentificationWindow(GetModel(), recording, {}, previously_seen=False)
+    qtbot.addWidget(window)
+    window.input_max.setValue(1)
+    window.input_min.setValue(2)
+    assert not window.start.isEnabled()
+    window.input_min.setValue(1)
+    window.future = Future()
+    window._collect()
+    window.cancel.click()
+    assert window.cancel_event.is_set() and not window.cancel.isEnabled()
+    window.future.set_result(None)
+    window._collect()
+    assert "cancelled" in window.progress_note.text()
+    assert window.result_data is None and window.start.isEnabled()
+    window.future = Future()
+    window.future.set_exception(ValueError("No varying inputs"))
+    window._collect()
+    assert window.progress_note.text() == "No varying inputs"
+    assert window.setup.isEnabled() and window.cancel.isEnabled()
