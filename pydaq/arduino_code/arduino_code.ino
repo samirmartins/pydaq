@@ -78,7 +78,7 @@ static union {
   OutputChange changes[OUTPUT_QUEUE_SIZE];
   uint16_t digital[64];
   struct {
-    volatile uint16_t masks[128];
+    volatile uint16_t masks[256];
     volatile uint32_t ticks[64];
   } output;
   volatile ScanBlock blocks[RING_SIZE];
@@ -353,6 +353,7 @@ static uint16_t oldTop, oldCompare;
 // consumes committed masks and publishes ticks via atomic 8-bit cursors.
 static volatile uint8_t outputHead, outputTail, reported;
 static uint32_t acceptedMasks, confirmedMasks;
+static bool retryPending, awaitingRefill;
 #if defined(__AVR__)
 static uint8_t oldInterrupts, pinCount;
 static struct {
@@ -401,7 +402,7 @@ static void outputTick() {
   else if (head == outputTail) outputStatus = 1;
   else if ((uint8_t)(head - reported) >= 64) outputStatus = 2;
   else {
-    writeDigitalMask(storage.output.masks[head & 127]);
+    writeDigitalMask(storage.output.masks[head]);
     storage.output.ticks[head & 63] = micros();
     outputHead = head + 1;
     ++seq;
@@ -452,7 +453,13 @@ static void startOutput() {
 
 static void drainOutput() {
   uint8_t status = outputStatus;
+  const bool retry = retryPending && !status;
   uint8_t count = outputHead - reported;
+  if (retry) {
+    retryPending = false;
+    status = 6;
+    count = 0;
+  }
   // Hold the last block until the last sample has lasted a full period.
   if (!status && (count < 16 || confirmedMasks + 16 == total)) return;
   if (count > 16) {
@@ -462,19 +469,31 @@ static void drainOutput() {
   uint8_t frame[48] = {0xa5, 'G'};
   uint8_t pos = 2;
   append(frame, pos, session);
-  append(frame, pos, confirmedMasks);
+  append(frame, pos, retry ? acceptedMasks : confirmedMasks);
   frame[pos++] = status;
   frame[pos++] = count;
   // At most 16 periods of 4000 us fit in an unsigned 16-bit offset.
   if (count) {
     uint32_t first = storage.output.ticks[reported & 63];
     append(frame, pos, first);
-    for (uint8_t i = 1; i < count; ++i)
-      append(frame, pos, storage.output.ticks[(reported + i) & 63] - first, 2);
+    // Pack deviations in 4 us ticks only when every offset is exactly representable.
+    bool compact = count == 16 && !(periodUs & 3);
+    for (uint8_t i = 1; compact && i < count; ++i) {
+      int32_t delta = storage.output.ticks[(reported + i) & 63] - first - periodUs * i;
+      compact = delta >= -32 && delta <= 28 && !(delta & 3);
+      if (compact) frame[pos + i/2] |= (uint8_t)(delta/4 + 8) << (4 * (i & 1));
+    }
+    if (compact) {
+      frame[11] |= 0x80;
+      pos += 8;
+    } else {
+      for (uint8_t i = 1; i < count; ++i)
+        append(frame, pos, storage.output.ticks[(reported + i) & 63] - first, 2);
+    }
   }
   reported += count;
   confirmedMasks += count;
-  if (status) stopAndZeroOutputs();
+  if (status && !retry) stopAndZeroOutputs();
   uint16_t crc = 0xffff;
   for (uint8_t i = 2; i < pos; ++i) crc = _crc_xmodem_update(crc, frame[i]);
   frame[pos++] = highByte(crc);
@@ -662,18 +681,25 @@ static void compactControl(const uint8_t *p, uint8_t len) {
   commitControl(index);
 }
 
+// Discard a damaged refill without moving either queue cursor. Only an
+// already running timer can request a retry, and its deadline still applies.
+static void damagedCommand() {
+  if (mode != 'J' || !running || acceptedMasks == total) return failSchedule(3);
+  if (!awaitingRefill) retryPending = awaitingRefill = true;
+}
+
 static void scheduleCommand(const char *cmd) {
   uint8_t n = strlen(cmd);
-  if (!timed || streaming || n < 22) return failSchedule(3);
+  if (!timed || streaming || n < 22) return damagedCommand();
   uint16_t crc = 0xffff;
   for (uint8_t i = 0; i < n; ++i) {
     char c = cmd[i];
     if (i >= 2 && !(c >= '0' && c <= '9') && !(c >= 'A' && c <= 'F'))
-      return failSchedule(3);
+      return damagedCommand();
     if (i < n - 4) crc = _crc_xmodem_update(crc, c);
   }
-  if (crc != hexField(cmd+n-4, 4) || hexField(cmd+2, 8) != session)
-    return failSchedule(3);
+  if (crc != hexField(cmd+n-4, 4)) return damagedCommand();
+  if (hexField(cmd+2, 8) != session) return failSchedule(3);
   char op = cmd[1];
   uint32_t index = hexField(cmd+10, 8);
   const char *data = cmd+18;
@@ -708,6 +734,7 @@ static void scheduleCommand(const char *cmd) {
       if (mode == 'J') {
         outputHead = outputTail = reported = outputStatus = 0;
         acceptedMasks = confirmedMasks = 0;
+        retryPending = awaitingRefill = false;
         if (periodUs > 4000) return failSchedule(3);
       }
       outputMask = hexField(data+8, 3);
@@ -724,11 +751,33 @@ static void scheduleCommand(const char *cmd) {
   if (mode == 'J') {
     if (outputStatus) return;
     if (op == 'R' && !running && !n && !index && acceptedMasks) return startOutput();
+    if (op == 'K') {
+      if (running && index > acceptedMasks) return damagedCommand();
+      awaitingRefill = false;
+      // One 16-bit word per selected pin, earliest sample in bit zero.
+      if (index != acceptedMasks || index >= total) return failSchedule(3);
+      uint8_t count = total - index < 16 ? total - index : 16;
+      if ((uint8_t)(outputTail - outputHead) + count > 240) return failSchedule(2);
+      for (uint8_t i = 0; i < count; ++i) storage.output.masks[(outputTail + i) & 255] = 0;
+      for (uint16_t bit = 1; bit <= 0x800; bit <<= 1) {
+        if (!(bit & outputMask)) continue;
+        if (n < 4) return failSchedule(3);
+        uint16_t word = hexField(data, 4);
+        data += 4;
+        n -= 4;
+        for (uint8_t i = 0; i < count; ++i, word >>= 1)
+          if (word & 1) storage.output.masks[(outputTail + i) & 255] |= bit;
+      }
+      if (n) return failSchedule(3);
+      acceptedMasks += count;
+      outputTail += count;
+      return;
+    }
     if (op != 'B' || index != acceptedMasks || !n || n % 3 || n/3 > total - index)
       return failSchedule(3);
-    if ((uint8_t)(outputTail - outputHead) + n/3 > 128) return failSchedule(2);
+    if ((uint8_t)(outputTail - outputHead) + n/3 > 240) return failSchedule(2);
     for (uint8_t i = 0; i < n; i += 3)
-      storage.output.masks[(outputTail + i/3) & 127] = hexField(data+i, 3);
+      storage.output.masks[(outputTail + i/3) & 255] = hexField(data+i, 3);
     acceptedMasks += n/3;
     outputTail += n/3;
     return;
@@ -801,6 +850,7 @@ static void handleCommand(char *cmd) {
     return;
   }
   if (*cmd == '!') return scheduleCommand(cmd);
+  if (mode == 'J' && running) return damagedCommand();  // Lost packet prefix
   if (mode) return failSchedule(3);
   if (!strcmp(cmd, "H2")) {
     Serial.println(F("PYDAQ4-G2"));

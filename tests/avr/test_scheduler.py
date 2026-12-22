@@ -782,7 +782,7 @@ def test_timer_output_blocks_report_actual_ticks_and_hold_last_sample(firmware):
     port.write(b"H2\n")
     assert port.readline().strip() == b"PYDAQ4-G2"
     port.write(packet("J", session, 0, "000000C808100000003"))
-    port.write(packet("B", session, 0, "080001081"))
+    port.write(packet("K", session, 0, "00060005"))
     port.write(packet("R", session, 0))
     start = firmware.now()
     for dt, levels in [(200, (255, 0)), (204, (0, 255)), (196, (255, 255))]:
@@ -807,7 +807,7 @@ def test_timer_output_stops_and_releases_board(firmware, fault):
 
     port = Port(firmware)
     session = negotiate_timing(port, [0]).session
-    port.write(packet("J", session, 0, "000000C808000000100"))
+    port.write(packet("J", session, 0, "000000C808000000200"))
     port.write(packet("B", session, 0, "080"))
     port.write(packet("R", session, 0))
     port.write(b"", 200)
@@ -819,7 +819,7 @@ def test_timer_output_stops_and_releases_board(firmware, fault):
         if fault == "invalid":
             port.write(packet("B", session, 2, "080"))
         elif fault == "overflow":
-            for index in range(1, 145, 16):
+            for index in range(1, 257, 16):
                 port.write(packet("B", session, index, "080" * 16))
         else:
             port.write(b"", 400 if fault == "late" else 200)
@@ -829,3 +829,114 @@ def test_timer_output_stops_and_releases_board(firmware, fault):
     parser = negotiate_timing(port, [0])
     port.write(b"P:1,0\n")
     assert parser.feed(port.read(parser.size))
+
+
+class OutputPort(Port):
+    pydaq4 = True
+    timer = True
+    started = False
+    elapsed = 0
+
+    def write(self, command, dt=0):
+        if command == b"H2\n" and not self.timer:
+            return len(command)  # older firmware ignores the capability query
+        if self.timer and command.startswith((b"!B", b"!K")):
+            if not self.started:
+                self.loaded = min(self.total, int(command[10:18], 16) + 16)
+            assert len(command) <= 32  # two-channel refill fits twice in a USB packet
+        if command.startswith((b"!G", b"!J")):
+            self.op = command[1:2]
+            self.total = int(command[29:37], 16)
+        if command.startswith(b"!R"):
+            if self.timer and hasattr(self, "loaded"):
+                assert self.loaded == min(240, self.total)
+            self.started = True
+        return super().write(command, dt)
+
+    def read(self, n):
+        if self.started and not self.rx:
+            self.elapsed += 1
+            self.write(b"", 204 if self.elapsed == 2 else 196 if self.elapsed == 3 else 200)
+        return super().read(min(n, 7) if self.started else n)
+
+
+@pytest.mark.parametrize("count,timer", [(24991, True), (16, True), (1, True), (145, False)])
+def test_fast_output_refills_and_preserves_measurements(firmware, count, timer):
+    import numpy as np
+    from pydaq.utils.arduino_schedule import generate
+    from pydaq.utils.streaming import GrowableChannelBuffer
+
+    port = OutputPort(firmware)
+    port.timer = timer
+    port.write(b"", (0xfffff000 - firmware.now()) & 0xffffffff)
+    channels = ["D2", "D13"]
+    data = np.resize([[0., 4.], [5., 2.5]], (count, 2))
+    buffer = GrowableChannelBuffer(channels)
+    assert generate(port, channels, data, .0002, buffer, lambda: False)
+    assert port.op == (b"J" if timer else b"G")
+    times, outputs = buffer.snapshot()
+    expected = np.arange(count) * .0002
+    if count > 2:
+        expected[1 if timer else 2] += .000004
+    np.testing.assert_allclose(times, expected, atol=1e-12)
+    for i, pin in enumerate(channels):
+        np.testing.assert_array_equal(outputs[pin], 5. * (data[:, i] > 2.5))
+    assert firmware.pin(2) == firmware.pin(13) == 0
+
+
+@pytest.mark.parametrize("fault", ["crc", "stale", "late", "stop"])
+def test_fast_output_only_publishes_confirmed_samples(firmware, fault):
+    import numpy as np
+    from binascii import crc_hqx
+    from pydaq.utils.arduino_schedule import generate
+    from pydaq.utils.streaming import GrowableChannelBuffer
+
+    class FaultPort(OutputPort):
+        def read(self, n):
+            if self.started and not self.rx and self.elapsed == 18 and fault == "late":
+                self.write(b"", 400)
+            return super().read(n)
+
+        def write(self, command, dt=0):
+            size = super().write(command, dt)
+            if self.rx.startswith(b"\xa5G") and self.rx[11] & 127 == 16:
+                assert len(self.rx) == 26
+            if self.rx.startswith(b"\xa5G") and fault in ("crc", "stale"):
+                self.rx = self.rx[:2] + bytes([self.rx[2] ^ 1]) + self.rx[3:]
+                if fault == "stale":
+                    self.rx = self.rx[:-2] + crc_hqx(self.rx[2:-2], 65535).to_bytes(2, "big")
+            return size
+
+    port = FaultPort(firmware)
+    buffer = GrowableChannelBuffer(["D9"])
+    args = (port, ["D9"], np.full(48, 5.), .0002, buffer, lambda: fault == "stop" and port.elapsed == 5)
+    if fault == "stop":
+        assert generate(*args) is False
+    else:
+        with pytest.raises(RuntimeError, match={"crc": "CRC", "stale": "Stale", "late": "deadline"}[fault]):
+            generate(*args)
+    assert buffer.count == (18 if fault == "late" else 0)
+    if fault in ("stop", "late"):
+        assert firmware.pin(9) == 0
+
+
+@pytest.mark.parametrize("missing", [0, 18])
+def test_fast_output_retries_damaged_refill_before_queue_runs_dry(firmware, missing):
+    import numpy as np
+    from pydaq.utils.arduino_schedule import generate
+    from pydaq.utils.streaming import GrowableChannelBuffer
+
+    class DamagedRefill(OutputPort):
+        attempts = 0
+
+        def write(self, command, dt=0):
+            if command.startswith(b"!K") and command[10:18] == b"000000F0":
+                self.attempts += 1
+                if self.attempts == 1:
+                    command = command[:missing] + command[missing + 1:]
+            return super().write(command, dt)
+
+    port = DamagedRefill(firmware)
+    buffer = GrowableChannelBuffer(["D9"])
+    assert generate(port, ["D9"], np.full(513, 5.), .0002, buffer, lambda: False)
+    assert port.attempts == 2 and buffer.count == 513
