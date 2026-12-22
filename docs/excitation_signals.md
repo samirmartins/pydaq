@@ -19,13 +19,13 @@ In **System Identification** or **Data-Driven Control**, choose an **Excitation*
 
 The preview shows the time trace, voltage range, AC RMS and crest factor. Multisine and band-limited noise also show the amplitude spectrum. Frequency limits are evaluated against the Nyquist frequency. Hold times and block lengths use the sample grid, while periodic signals and double pulses are collected as complete blocks. The configured duration is the time budget. For Arduino, the preview accounts for the PWM resolution, and the three ternary levels must map to three different PWM values.
 
-System Identification uses separate fitting and validation data. For multisine, chirp and double pulse it needs at least two complete blocks. For APRBS, band-limited noise and ternary PRS, the applied input must vary in both portions. DDC checks the new signals' recorded sample count, timing, signal variation and NCbT regression before closing the loop. If a check fails, the cycle reports the reason and retains the data already collected.
+System Identification uses separate fitting and validation data. For multisine, chirp and double pulse it needs at least two complete blocks after warmup, or three when reserving a separate test interval. For APRBS, band-limited noise and ternary PRS, the applied input must vary in both portions. DDC checks the new signals' recorded sample count, timing, signal variation and NCbT regression before closing the loop. If a check fails, the cycle reports the reason and retains the data already collected.
 
 Compare a PRBS and a chirp at the same sample period and voltage limits in the [excitation design notebook](jupyter_notebooks.md#offline-system-identification-examples).
 
 ## Recordings
 
-With saving enabled, the six additional signals produce `excitation.dat` with time in seconds, requested voltage, applied voltage and measured response, plus `excitation.json` with the signal, parameters, effective timing and sample counts. In DDC, select `excitation.dat` for **u** and leave **y** blank to load the open-loop recording. Original PRBS recordings, including `prbs.dat` and earlier separate vector files, remain supported.
+With saving enabled, the six additional signals produce `excitation.dat` with time in seconds, requested voltage, applied voltage and measured response, plus `excitation.json` with the signal, parameters, effective timing and sample counts. In DDC, select `excitation.dat` for **u** and leave **y** blank to load the open-loop recording. Keep the JSON beside the data. It identifies the command alignment (`command_offset_samples`) and the recorded sample count. Incomplete recordings cannot be used for control. When identification files already exist, PYDAQ saves the new recording in a separate `pydaq-` subfolder. Original PRBS recordings, including `prbs.dat` and earlier separate vector files, remain supported.
 
 ## Simulation comparison
 

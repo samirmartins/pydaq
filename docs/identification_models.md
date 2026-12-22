@@ -5,7 +5,7 @@ description: Choose a model, review held-out validation and compare two fits fro
 
 # Model settings and comparison
 
-Open **System Identification**, select the device and channels, then set the excitation and sampling. The experiment summary shows the planned training and validation sample counts. Actual counts depend on the aligned samples obtained during the run. For PRBS designed automatically, the split uses complete periods. Multisine, chirp and double pulse also use complete blocks when fitting and validating.
+Open **System Identification**, select the device and channels, then set the excitation and sampling. The experiment summary shows the planned training and validation sample counts. Actual counts depend on the aligned samples obtained during the run. The first measured samples used to initialize a forecast are excluded from its error metrics and residuals. For PRBS designed automatically, the split uses complete periods. Multisine, chirp and double pulse also use complete blocks when fitting and validating.
 
 | Goal | Workflow |
 | --- | --- |
@@ -44,15 +44,15 @@ To try a different configuration, choose **Compare models…** in the results wi
 
 ## Read metrics from live and offline identification
 
-In live mode, PYDAQ fits one model at a time. If the model configuration changes while fitting, the latest settings take precedence. The default interval is two seconds. The interval increases when a fit takes longer, so recording can continue in the background. FROLS and AOLS are available live. Use a fixed-duration experiment to try the other methods.
+In live mode, PYDAQ fits one model at a time. After a settings change, the display identifies the previous fit until a new one succeeds. For block signals, the window ends at the latest complete block. An unfinished block is excluded. The default interval is two seconds. The interval increases when a fit takes longer, so recording can continue in the background. FROLS and AOLS are available live. Use a fixed-duration experiment to try the other methods.
 
 In offline search, the three data segments are chronological. A candidate sees only the training data during fitting. Each validation prediction starts with measured lag history and then runs freely over the same scored interval. RRSE divides the prediction error norm by the error norm of a constant prediction equal to the mean of the scored output. Values below 1 improve on that descriptive reference. Among validation errors within 0.000001 of the best error in a group, the model with fewer terms ranks first. A remaining tie follows candidate order.
 
-**Max. candidates** defaults to 24 and accepts up to 64. The search starts no new fits after 90 seconds. The progress display reports models that were evaluated, rejected or skipped. Cancel stops the search after the current fit. Export the selected `.syspy` model or a JSON search report with the ranked settings, interval boundaries, validation RRSE, test RRSE and dependency versions. Plan a new recording with automatic selection enabled to keep the test independent when you have already inspected the available data.
+**Max. candidates** defaults to 24 and accepts up to 64. The search distributes the budget across the selected methods. Clear FROLS to exclude it from the search. The search starts no new fits after 90 seconds. The progress display reports models that were evaluated, rejected or skipped. Cancel stops the search after the current fit. Export the selected `.syspy` model or a JSON search report with the ranked settings, interval boundaries, validation RRSE, test RRSE and dependency versions. Plan a new recording with automatic selection enabled to keep the test independent when you have already inspected the available data.
 
 ## Multiobjective identification
 
-Enable **Multiobjective identification** and open **Pareto settings…** in System Identification. Choose **MERR** to compare term structures or **AILS** to compare coefficient sets for a polynomial structure. Both use the same dynamic training and validation intervals for all candidates. The front relates free-run dynamic RRSE to static output RMSE, with a FROLS/AIC reference for comparison.
+Enable **Multiobjective identification** and open **Pareto settings…** in System Identification. Choose **MERR** to compare term structures or **AILS** to compare coefficient sets for a polynomial structure. Both use the same dynamic training and validation intervals for all candidates. After AILS refinement, the ERR values describe the original term selection. The front relates free-run dynamic RRSE to static output RMSE, with a FROLS/AIC reference for comparison.
 
 **MERR in Pareto analysis** accepts a static curve with a different number of points. PYDAQ sets aside the static validation points, then interpolates the remaining input and output pairs in their original order to match the dynamic training length. For example, the Pareto notebook uses 16 static points and 108 dynamic training samples.
 
