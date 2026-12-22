@@ -1186,3 +1186,35 @@ def test_fast_prbs_refills_without_shifting_model_inputs(firmware, tmp_path):
     np.testing.assert_array_equal(u[:-1], y[1:])
     np.testing.assert_array_equal(np.loadtxt(tmp_path / "input.dat"), np.loadtxt(tmp_path / "output.dat"))
     assert firmware.pin(9) == 0 and not port.is_open
+
+
+def test_binary_excitation_fits_one_uart_burst_per_block(firmware):
+    import numpy as np
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.streaming import BoardTime
+
+    class LimitedPort(ContinuousPort):
+        packets = []
+
+        def write(self, command, dt=0):
+            if command.startswith((b"!L", b"!P")):
+                self.packets.append(command)
+            return super().write(command, dt)
+
+    port = LimitedPort(firmware)
+    port.pydaq4 = True
+    session = negotiate_timing(port, [0])
+    session.baud = 500000
+    clock = BoardTime(session, ["A0"], .0001, 100)
+    parser = excited_blocks(port, clock, [9], "performance", pwm=False)
+    duty = np.resize([0, 255, 255, 0, 255], 513)
+    parser.start(port, 0, 0, len(duty), duties=duty)
+    while parser.frames_received < len(duty):
+        port.packets.clear()
+        frames = parser.read(port)
+        assert sum(map(len, port.packets)) <= 63
+        for f in frames:
+            if 0 < f.seq <= len(duty):
+                assert duty[f.applied] == duty[f.seq-1]
+    port.write(b"0\n")

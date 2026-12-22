@@ -398,10 +398,13 @@ class ExcitedBlocks(BlockParser):
         self.duties = duties
         self.sent = 0
         self.total = index
+        self.binary = (not np.any((duties != 0) & (duties != 255)) if duties is not None
+                       else index > 0 and initial in (0, 255) and final in (0, 255))
+        kind = int(duties is not None) + 2 * self.binary
         pins = "".join(f"{pin:02X}" for pin in self.pins)
         config = (f"{self.period:04X}{self.mask:02X}{ADC_PROFILES[self.profile]:02X}"
                   f"{self.scans:02X}{self.wire_bits:02X}{initial:02X}{final:02X}"
-                  f"{int(duties is not None):02X}{pins}")
+                  f"{kind:02X}{pins}")
         port.write(packet("X", self.session, index, config))
         self.refill(port)
         port.write(packet("R", self.session, 0))
@@ -419,12 +422,16 @@ class ExcitedBlocks(BlockParser):
         limit = min(self.total, self.frames_received + 128)
         first = self.sent
         while self.sent < limit:
-            end = min(limit, self.sent + 16)
+            end = min(limit, self.sent + (128 if self.binary else 16))
             values = self.duties[np.arange(self.sent, end) % len(self.duties)]
             # Leave room for the AVR to consume each packet from its 64-byte UART buffer.
             if not self.frames_received or self.sent != first:
                 time.sleep(.002 if not self.frames_received else .0018)
-            port.write(packet("L", self.session, self.sent, values.astype("u1").tobytes().hex().upper()))
+            if self.binary:
+                bits = np.packbits(values, bitorder="little")
+                port.write(packet("P", self.session, self.sent, f"{len(values):02X}" + bits.tobytes().hex().upper()))
+            else:
+                port.write(packet("L", self.session, self.sent, values.astype("u1").tobytes().hex().upper()))
             self.sent = end
         if not self.frames_received:
             time.sleep(.002)

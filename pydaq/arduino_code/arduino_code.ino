@@ -541,7 +541,7 @@ static uint8_t initialDuty, lastDuty;
 static volatile uint8_t nextDuty;
 static volatile uint32_t nextEdge;
 static volatile bool edgePending;
-static bool dense;
+static bool dense, binaryDuty;
 static uint32_t actionScan;
 
 static volatile uint8_t *dutyQueue() {
@@ -582,6 +582,10 @@ static void applyScanOutput(uint8_t slot) {
     duty = nextDuty;
     edgePending = false;
   }
+#if defined(__AVR__)
+  if (binaryDuty) writeDigitalMask(duty != 0);
+  else
+#endif
   for (uint8_t i = 0; i < xCount; ++i) setOutput(xPins[i], duty);
 #if defined(__AVR__)
   uint16_t delta = (TCNT1 + 1U) >> 1;
@@ -683,7 +687,7 @@ static bool startADC(uint8_t divider) {
   ringSlots = RING_SIZE;
   if (mode == 'X') {
     if (2 * wordsPerBlock + scansPerBlock > 2 * BLOCK_WORDS) return false;
-    --ringSlots;
+    if (dense) --ringSlots;
     scanChannel = scanOffset = actionScan = 0;
   }
   produced = consumed = wordIndex = muxIndex = fault = 0;
@@ -816,7 +820,22 @@ static void scheduleCommand(const char *cmd) {
       if (!startADC(xDivider)) failSchedule(3);
       return;
     }
-    if (op != 'L' || !n || n % 2) return failSchedule(3);
+    if (op == 'P' && dense && binaryDuty && n >= 4) {
+      uint8_t count = hexField(data, 2);
+      if (!count || count > 128 || n != 2 + 2 * ((count+7)/8) ||
+          index != acceptedMasks || count > total-index ||
+          (uint8_t)(outputTail-outputHead) + count > 128) return failSchedule(3);
+      uint8_t tail = outputTail, bits = 0;
+      for (uint8_t i = 0; i < count; ++i) {
+        if (!(i & 7)) bits = hexField(data+2+i/4, 2);
+        dutyQueue()[tail++ & 127] = (bits & 1) ? 255 : 0;
+        bits >>= 1;
+      }
+      acceptedMasks += count;
+      outputTail = tail;
+      return;
+    }
+    if (binaryDuty || op != 'L' || !n || n % 2) return failSchedule(3);
     if (!dense) {
       if (edgePending || !index || n != 2) return failSchedule(3);
       nextDuty = hexField(data, 2);
@@ -849,7 +868,12 @@ static void scheduleCommand(const char *cmd) {
       if (packedADC ? scansPerBlock % 4 : bits != 16) return failSchedule(3);
       initialDuty = hexField(data+12, 2);
       nextDuty = hexField(data+14, 2);
-      dense = hexField(data+16, 2);
+      uint8_t kind = hexField(data+16, 2);
+      if (kind > 3) return failSchedule(3);
+      dense = kind & 1;
+      binaryDuty = kind & 2;
+      if (binaryDuty && ((initialDuty && initialDuty != 255) || (nextDuty && nextDuty != 255)))
+        return failSchedule(3);
       xCount = (n - 18) / 2;
       if (dense && (xCount != 1 || !index)) return failSchedule(3);
       for (uint8_t i = 0; i < xCount; ++i) {
@@ -858,6 +882,16 @@ static void scheduleCommand(const char *cmd) {
             || conflictsPWM(pin, nextDuty)) return failSchedule(3);
         xPins[i] = pin;
       }
+#if defined(__AVR__)
+      if (binaryDuty) {
+        pinCount = xCount;
+        for (uint8_t i = 0; i < xCount; ++i) {
+          uint8_t pin = xPins[i];
+          setOutput(pin, 0);
+          fastPins[i] = {portOutputRegister(digitalPinToPort(pin)), digitalPinToBitMask(pin), 1};
+        }
+      }
+#endif
       outputHead = outputTail = acceptedMasks = 0;
       total = nextEdge = index;
       edgePending = index && !dense;
