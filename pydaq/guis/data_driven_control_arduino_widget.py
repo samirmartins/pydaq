@@ -130,6 +130,7 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
         if t is not None and len(u) != len(t):
             raise ValueError("u, y and t must have the same length.")
 
+        mode_text = "NCbT mode: Open-loop"
         if combined_excitation:
             import json
             from ..utils.excitation import recording_offset, validate_ddc_samples
@@ -139,13 +140,14 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
                 info = json.loads(metadata.read_text(encoding="utf-8"))
                 if recording_offset(info, len(u), period):
                     u, y, t = u[1:], y[:-1], t[:-1]
+            else:
+                mode_text += " (no metadata, completeness unverified)"
             validate_ddc_samples(t, u, y, len(u), period, l, len(beta))
         rho = ddc.tune_ncbt_open_loop(
             u=u, y=y,
             num_M=num_M, den_M=den_M,
             Ts=period, t=t, l=l, beta=beta, verify_excitation=combined_excitation
         )
-        mode_text = "NCbT mode: Open-loop"
         call_text = f"NCbT_open(u, y, num_M, den_M, Ts={period}, l={l})"
 
     # Text shown in the rho box

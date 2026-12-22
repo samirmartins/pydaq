@@ -132,8 +132,9 @@ def test_combined_excitation_checks_recorded_timing_before_ncbt(experiment_data)
 
     import json
 
-    reference = estimate()[1]
+    _, reference, display = estimate()
     assert np.all(np.isfinite(reference))
+    assert "completeness unverified" in display
     metadata = path.with_suffix(".json")
     settings = dict(schema="pydaq-excitation-v1", planned_samples=len(u)+1,
                     recorded_samples=len(u), sample_period_s=.05)
@@ -147,6 +148,13 @@ def test_combined_excitation_checks_recorded_timing_before_ncbt(experiment_data)
     settings.update(sample_period_s=.05)
     metadata.write_text(json.dumps(settings))
     np.testing.assert_allclose(estimate()[1], reference)
+    original = u, y, t
+    u, y, t = np.r_[0, u], np.r_[y, y[-1]], np.r_[t, t[-1] + .05]
+    settings.update(mode="fixed", recorded_samples=len(u), command_offset_samples=1)
+    metadata.write_text(json.dumps(settings))
+    np.testing.assert_allclose(estimate()[1], reference)
+    u, y, t = original
+    metadata.unlink()
     t[100:] += .05
     with pytest.raises(ValueError, match="irregular sample timing"):
         estimate()
