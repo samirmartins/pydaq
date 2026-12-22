@@ -89,6 +89,7 @@ def test_fixed_pareto_run_acquires_the_static_curve_before_the_dynamic_signal(ar
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_workbench_can_measure_a_static_curve_without_starting_identification(
         board, arduino, nidaq, clock, qtbot, tmp_path, monkeypatch):
+    from PySide6 import QtWidgets as W
     from pydaq.guis.multiobjective_identification import ParetoSetup
     from pydaq.pydaq_global import PYDAQ_Global_GUI
     from pydaq.utils.static_identification import StaticSweepSettings
@@ -110,12 +111,61 @@ def test_workbench_can_measure_a_static_curve_without_starting_identification(
     form.Ts_in.setValue(.04)
     form.path_line_edit.setText(str(tmp_path))
     form.yes_save_radio.setChecked(True)
-    form.pareto_setup = ParetoSetup(sweep=StaticSweepSettings(1., 4., points=5, min_hold=.48, max_hold=1.8))
+    form.pareto_setup = ParetoSetup(sweep=StaticSweepSettings(
+        1., 4., points=5, min_hold=.48, max_hold=1.8, return_sweep=True))
     form.multiobjective.setChecked(True)
     assert form.run_static_sweep.isEnabled()
+
+    def choose_return_curve(dialog):
+        combo = dialog.findChild(W.QComboBox)
+        combo.setCurrentIndex(combo.findData("descending"))
+        save = next(b for b in dialog.findChildren(W.QPushButton) if b.text().startswith("Save selected"))
+        save.click()
+        save.click()
+        assert any("missing" in label.text() for label in dialog.findChildren(W.QLabel))
+        save.click()
+        return 0
+
+    destinations = iter(["", str(tmp_path / "missing" / "return.dat"), str(tmp_path / "return")])
+    monkeypatch.setattr(W.QDialog, "exec", choose_return_curve)
+    monkeypatch.setattr(W.QFileDialog, "getSaveFileName", lambda *a: (next(destinations), ""))
     form.run_static_sweep.click()
 
     assert form.pareto_setup.curve.source == "Measured"
     assert (tmp_path / "static_curve_ascending.dat").is_file()
+    expected = np.loadtxt(tmp_path / "static_curve_descending.dat")
+    assert np.all(np.diff(expected[:, 0]) < 0)
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "return.dat"), expected)
+    np.testing.assert_array_equal(form.pareto_setup.curve.samples, expected)
     assert not (tmp_path / "input.dat").exists()
     assert arduino.sent[-1] == "9:0" if board == "arduino" else nidaq.written[-1] == 0
+
+
+def test_closed_sweep_keeps_raw_samples_but_cannot_seed_live_identification(tmp_path, monkeypatch, qapp):
+    import json
+    from unittest.mock import Mock
+    from PySide6 import QtWidgets as W
+    from pydaq.guis.live_identification import run_live_identification
+    from pydaq.guis.multiobjective_identification import ParetoSetup
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    model = GetModel(device="Dev1", ts=.04, save=True)
+    model.path = str(tmp_path)
+    model.pareto_setup = ParetoSetup(sweep=StaticSweepSettings(points=5))
+
+    def cancel(board, sweep, history, update):
+        session = Mock()
+        history.append_chunk(np.arange(2) * .04, {"inp": np.ones(2), "out": np.zeros(2)})
+        dialog = next(w for w in W.QApplication.topLevelWidgets()
+                      if w.isVisible() and w.windowTitle().endswith("Static operating points"))
+        dialog.reject()
+        update(session)
+        session.request_stop.assert_called_once()
+
+    monkeypatch.setattr(model, "_run_live_acquisition", cancel)
+    run_live_identification(model, "nidaq", {}, None)
+    assert model.pareto_setup.curve is None
+    report = json.loads((tmp_path / "static_sweep.json").read_text())
+    assert not report["complete"] and "cancelled" in report["reason"]
+    np.testing.assert_allclose(np.loadtxt(tmp_path / "static_sweep.dat"), [[0., 1., 0.], [.04, 1., 0.]])
+    assert not list(tmp_path.glob("static_curve*.dat"))
