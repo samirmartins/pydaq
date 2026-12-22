@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from PySide6.QtCore import Qt
@@ -9,7 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
 import pydaq
-from pydaq import pydaq_global
+from pydaq import desktop, pydaq_global
 
 
 def visible_splashes():
@@ -196,3 +198,61 @@ def test_desktop_opens_if_local_ipc_is_unavailable(monkeypatch):
     monkeypatch.setattr(desktop, "_listen_for_launches", unavailable)
     monkeypatch.setattr(QApplication, "exec", run)
     assert pydaq._main() is None
+
+
+@pytest.mark.parametrize("outcome", ["busy", "permission", "connected"])
+def test_secondary_launch_respects_the_session_lock(monkeypatch, outcome):
+    lock = Mock()
+    lock.tryLock.return_value = False
+    lock.error.return_value = ("denied" if outcome == "permission" else "locked")
+    monkeypatch.setattr(desktop.QtCore, "QLockFile", Mock(return_value=lock, LockFailedError="locked"))
+    client = Mock()
+    client.waitForConnected.side_effect = [False, outcome == "connected"]
+    monkeypatch.setattr(desktop.QtNetwork, "QLocalSocket", Mock(return_value=client))
+    monkeypatch.setattr(desktop, "time", SimpleNamespace(
+        monotonic=iter([0., .1, 2.1]).__next__, sleep=Mock()))
+    server = Mock()
+    if outcome == "permission":
+        with pytest.raises(OSError, match="Could not lock"):
+            desktop._listen_for_launches(server)
+        client.connectToServer.assert_not_called()
+    elif outcome == "busy":
+        with pytest.raises(RuntimeError, match="could not be reached"):
+            desktop._listen_for_launches(server)
+        assert client.abort.call_count == 2
+    else:
+        splash = Mock()
+        monkeypatch.setattr(desktop, "_make_splash", splash)
+        desktop.run_desktop()
+        splash.assert_not_called()
+        assert client.connectToServer.call_count == 2
+    server.listen.assert_not_called()
+    lock.unlock.assert_not_called()
+
+
+def test_launch_during_startup_is_delivered_once_the_window_is_ready(monkeypatch, qapp):
+    server, lock, window = Mock(), Mock(), Mock()
+    monkeypatch.setattr(desktop.QtNetwork, "QLocalServer", lambda: server)
+    monkeypatch.setattr(desktop, "_listen_for_launches", lambda s: lock)
+    monkeypatch.setattr(desktop, "_make_splash", Mock())
+    monkeypatch.setattr(qapp, "_pydaq_window", None, raising=False)
+    server.hasPendingConnections.side_effect = [True, False, True, False]
+
+    def build(_window_ready):
+        receive = server.newConnection.connect.call_args.args[0]
+        receive()
+        window.activateWindow.assert_not_called()
+        qapp._pydaq_window = window
+        window.isMinimized.return_value = True
+        _window_ready(window)
+        window.activateWindow.assert_called_once()
+        window.isMinimized.return_value = False
+        receive()
+        window.showNormal.assert_called_once()
+        assert window.activateWindow.call_count == window.raise_.call_count == 2
+
+    monkeypatch.setattr(pydaq_global, "PydaqGui", build)
+    desktop.run_desktop()
+    assert server.nextPendingConnection.return_value.deleteLater.call_count == 2
+    server.close.assert_called_once()
+    lock.unlock.assert_called_once()
