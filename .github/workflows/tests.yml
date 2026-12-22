@@ -29,6 +29,7 @@ jobs:
             pydaq
             tests
             examples
+            scripts
             docs/getting_started
       - uses: actions/setup-python@v6
         with:
