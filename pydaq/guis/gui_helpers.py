@@ -546,6 +546,8 @@ def add_prbs_preview(config, period, duration):
     panel.addWidget(config.context)
     config.preview = RealtimePlotWidget(parent=config)
     config.preview.add_panel("prbs", ylabel="Output (V)", xlabel="Time (s)")
+    if config.prbs_arduino:
+        config.preview.add_pwm_axis("prbs")
     config.preview.add_curve("prbs", "prbs", label="PRBS")
     config.preview.setFixedWidth(350)
     config.preview.setMinimumHeight(140)

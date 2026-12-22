@@ -127,7 +127,8 @@ def step_preview(form):
 
     def refresh():
         start, end = 0, 5
-        if hasattr(form, "step_range_min_in"):
+        arduino = not hasattr(form, "step_range_min_in")
+        if not arduino:
             start, end = form.step_range_min_in.value(), form.step_range_max_in.value()
         moment, duration = form.step_on_s_in.value(), form.sesh_dur_in.value()
         if duration <= 0 or moment >= duration:
@@ -135,15 +136,21 @@ def step_preview(form):
             label.setAccessibleName(label.text())
             return
         title = f"Requested step: {start:g} → {end:g} V at {moment:g} s"
-        label.setAccessibleName(title)
+        label.setAccessibleName(title + (" · PWM 0–255" if arduino else ""))
         image = preview_canvas(label)
         painter = G.QPainter(image)
         painter.setPen(G.QColor("#16325F"))
         painter.drawText(12, 20, title)
-        x = round(14 + 292 * moment / duration)
+        right = 266 if arduino else 306
+        if arduino:
+            painter.drawText(273, 20, "PWM")
+            painter.drawLine(right, 36, right, 72)
+            painter.drawText(273, 41, "255")
+            painter.drawText(273, 77, "0")
+        x = round(14 + (right - 14) * moment / duration)
         y1, y2 = (72, 36) if start < end else (36, 72) if start > end else (54, 54)
         painter.setPen(G.QPen(G.QColor("#005452"), 3))
-        painter.drawPolyline([C.QPoint(14, y1), C.QPoint(x, y1), C.QPoint(x, y2), C.QPoint(306, y2)])
+        painter.drawPolyline([C.QPoint(14, y1), C.QPoint(x, y1), C.QPoint(x, y2), C.QPoint(right, y2)])
         painter.end()
         label.setPixmap(image)
 

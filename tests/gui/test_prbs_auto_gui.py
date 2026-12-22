@@ -94,6 +94,7 @@ def test_manual_prbs_preview_fits_a_compact_window(qtbot):
             self.show()
             qtbot.waitUntil(self.isVisible)
             self.layout().activate()
+            assert self.preview.panel("prbs").getAxis("right").isVisible()
             assert 135 <= self.preview.height() <= 200
             assert self.preview.mapTo(self, self.preview.rect().bottomLeft()).y() < 420
             before = self.preview.curve("prbs").getData()[1].copy()

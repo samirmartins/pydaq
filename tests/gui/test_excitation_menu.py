@@ -52,6 +52,7 @@ def test_live_preview_allows_one_repeating_block_with_warmup(qtbot, monkeypatch,
     def inspect(editor):
         assert editor.waveform is not None
         assert len(editor.waveform.values) == 50
+        assert editor.preview.panel("excitation").getAxis("right").isVisible() == (board == 0)
         return 0
 
     monkeypatch.setattr(_ExcitationEditor, "exec", inspect)

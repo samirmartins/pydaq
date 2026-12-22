@@ -98,6 +98,8 @@ class _ExcitationEditor(W.QDialog):
         self.preview = RealtimePlotWidget(parent=side)
         self.preview.setMinimumHeight(210)
         self.preview.add_panel("excitation", ylabel="Output (V)", xlabel="Time (s)")
+        if pwm is not None:
+            self.preview.add_pwm_axis("excitation")
         self.preview.add_curve("excitation", "waveform", label=EXCITATION_LABELS[kind])
         self.spectrum = None
         if kind in ("multisine", "band_limited_noise"):

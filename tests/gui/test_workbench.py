@@ -2133,3 +2133,10 @@ def test_offline_preflight_requires_three_usable_periods(desk, board):
     form.sesh_dur_in.setValue(1.88 if board else 1.90)
     assert desk.actions.isEnabled()
     assert "63 training / 63 validation / 63 test" in desk.summary.text()
+
+
+def test_arduino_step_preview_labels_pwm_endpoints(desk):
+    desk.family.setCurrentIndex(0)
+    desk.buttons.button(2).click()
+    preview = desk.forms.currentWidget().findChild(QtWidgets.QLabel, "stepPreview")
+    assert "PWM 0–255" in preview.accessibleName()
