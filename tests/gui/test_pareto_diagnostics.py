@@ -28,9 +28,15 @@ def test_inspect_ails_identifies_the_selected_merr_structure(qtbot, monkeypatch)
     row = next(i for i, point in enumerate(window.result.points) if point.candidate.method == "ails")
     window.plot.select(row)
     labels = []
-    monkeypatch.setattr(GetModel, "_show_identification", lambda self, record, fit: labels.append(self._fit_label(fit)))
-    window.inspect.click()
+    with monkeypatch.context() as patch:
+        patch.setattr(GetModel, "_show_identification", lambda self, record, fit: labels.append(self._fit_label(fit)))
+        window.inspect.click()
     assert labels == ["AILS · Polynomial · MERR · BIC structure"]
+    panels = []
+    monkeypatch.setattr("pydaq.get_model.plot_combined_results_with_metrics",
+                        lambda **kwargs: panels.append(kwargs["model_panel"]))
+    window.inspect.click()
+    assert panels[0]["err_rows"][0][-1] == "ERR (MERR structure)"
 
 
 def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkeypatch, tmp_path):

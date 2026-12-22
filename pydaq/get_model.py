@@ -1493,7 +1493,10 @@ class GetModel(Base):
             results_data, equation_texts, html_blocks = self._univariate_results(model, results_data)
         else:
             equation_texts, html_blocks = self._model_equation([None, *results_data])
-        results_data.insert(0, ["Regressors", "Parameters", "ERR"])
+        err_label = "ERR"
+        if fit.pareto_method == "ails":
+            err_label = f"ERR ({SELECTION_METHODS[fit.method]} structure)"
+        results_data.insert(0, ["Regressors", "Parameters", err_label])
 
         display_formated_results(results_data)
 
