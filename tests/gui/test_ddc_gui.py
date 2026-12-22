@@ -364,6 +364,8 @@ def test_estimated_rho_is_shown(dialog, qtbot):
 
 def test_arduino_prbs_preview_shows_quantized_levels_after_control_limits(dialog):
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
+    axis = dialog.plot_prbs.panel("prbs").getAxis("right")
+    assert axis.isVisible()
     dialog.spin_vmin.setValue(0)
     dialog.spin_vmax.setValue(2.5)
     assert dialog.label_prbs_pwm.text() == "PWM levels · 0/255 (0%) and 128/255 (50.2%)"
@@ -374,6 +376,7 @@ def test_arduino_prbs_preview_shows_quantized_levels_after_control_limits(dialog
     assert dialog.label_prbs_pwm.text() == "PWM levels · 26/255 (10.2%) and 230/255 (90.2%)"
     dialog.check_board("arduino", None, [], [], None, True)
     assert dialog.label_prbs_pwm.isHidden()
+    assert not axis.isVisible()
 
 
 @pytest.mark.parametrize("simulate", [True, False], ids=["simulated", "hardware"])

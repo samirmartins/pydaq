@@ -209,6 +209,8 @@ def run_live_identification(experiment, board, settings, parent):
     phase = int(board == "arduino")
     with LiveHistory() as history:
         window = LiveIdentificationWindow(experiment, history, settings, experiment.perc_value, parent)
+        if board == "arduino":
+            window.plot.add_pwm_axis("live")
         setup = experiment.pareto_setup
         cancelled = Event()
         fit = (experiment._fit_live_record if setup is None else

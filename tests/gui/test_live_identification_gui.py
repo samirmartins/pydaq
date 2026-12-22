@@ -57,8 +57,9 @@ def test_live_plot_keeps_the_last_published_partitions_when_new_data_arrive(qtbo
         assert "previous settings" not in window.status.text()
 
 
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
 @pytest.mark.parametrize("stop", ["keep", "lost connection"])
-def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, monkeypatch, tmp_path, stop):
+def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, monkeypatch, tmp_path, stop, board):
     from pydaq.guis import live_identification as live
     from pydaq.utils.live_identification import LiveExcitation
 
@@ -78,6 +79,7 @@ def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, mon
         experiment._session = session
         window = next(w for w in W.QApplication.topLevelWidgets()
                       if isinstance(w, live.LiveIdentificationWindow) and w.isVisible())
+        assert window.plot.panel("live").getAxis("right").isVisible() == (board == "arduino")
         window.scope.setCurrentIndex(window.scope.findData("last"))
         window.samples.setValue(80)
         window.percent.setValue(25)
@@ -101,7 +103,7 @@ def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, mon
         update(session)
 
     monkeypatch.setattr(experiment, "_run_live_acquisition", acquire)
-    live.run_live_identification(experiment, "nidaq", experiment._comparison_settings(None), None)
+    live.run_live_identification(experiment, board, experiment._comparison_settings(None), None)
     assert stopped and experiment.acquired_model is selected[0]
     assert experiment.identification_error == (None if stop == "keep" else stop)
     record = experiment.identification_record

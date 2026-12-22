@@ -341,6 +341,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     def _make_plots(self):
         self.plot_prbs = RealtimePlotWidget(parent=self)
         self.plot_prbs.add_panel('prbs', ylabel='Voltage (V)', xlabel='Time (s)')
+        self.plot_prbs.add_pwm_axis("prbs")
         self.plot_prbs.add_curve('prbs', 'u', label='Input u', color='#33aaff')
         self.plot_prbs.add_curve('prbs', 'y', label='Output y', color='#ff5555')
         self.prbs_plot_layout.addWidget(self.plot_prbs)
@@ -471,6 +472,7 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     def check_board(self,board,hardware_id,ao,ai,terminal,simulate):
         self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "Arduino"))
         self._incoming['simulate']=bool(simulate)
+        self.plot_prbs.panel('prbs').showAxis('right', not simulate)
         self._update_prbs_pwm()
         if hardware_id:
             from .gui_helpers import restore_device
