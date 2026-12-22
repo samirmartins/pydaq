@@ -39,7 +39,8 @@ def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkey
     record = IdentificationRecord(u, y, np.arange(len(u)) * .04, 0, 90, len(u), (.04, "simulation"), None)
     experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=True, num_info_values=3,
                           estimator="RidgeRegression", information_criterion="bic", basis="fourier")
-    setup = ParetoSetup(StaticCurve.from_polynomial([0., .6], 1., 4., 12), count=5)
+    measured = StaticCurve([[1., .5], [2., 1.1], [3., 1.7], [4., 2.3]], "Imported", "bench.dat")
+    setup = ParetoSetup(StaticCurve.from_polynomial([0., .6], 1., 4., 12), count=5, experimental_curve=measured)
     window = ParetoAnalysisWindow(experiment, record, setup, previously_seen=False)
     qtbot.addWidget(window)
     window.show()
@@ -72,6 +73,23 @@ def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkey
     assert report["settings"]["information_criterion"] == "aic"
     assert not report["settings"]["ext_lsq"]
     assert report["method"] == "ails"
+    comparison = report["theory_check"]
+    assert comparison["source"] == "bench.dat" and comparison["points"] == measured.samples.tolist()
+    np.testing.assert_allclose([comparison["bias"], comparison["rmse"]], [.1, .1])
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: ("", ""))
+    previous = window.status.text()
+    window.report.click()
+    window.save.click()
+    assert window.status.text() == previous
+    destination = tmp_path / "missing" / "family"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(destination), ""))
+    window.report.click()
+    assert "family.json" in window.status.text()
+    window.status.clear()
+    window.save.click()
+    assert "missing" in window.status.text()
+    assert not destination.parent.exists()
 
 
 def test_reopen_pareto_sources_and_validate_gain_and_hold(qtbot, tmp_path, monkeypatch):
