@@ -22,13 +22,14 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
     steps:
-      # Only the package, the tests and the root files: docs, papers and logos are large.
+      # The installation requirements test also reads the getting-started guide.
       - uses: actions/checkout@v6
         with:
           sparse-checkout: |
             pydaq
             tests
             examples
+            docs/getting_started
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
