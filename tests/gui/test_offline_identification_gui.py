@@ -182,3 +182,24 @@ def test_one_candidate_budget_respects_aols_only(qtbot, recording):
     candidates, total, _ = window._configuration()
     assert [item["selection_method"] for item in candidates] == ["aols"]
     assert total == 18
+
+
+def test_short_budget_spans_methods_orders_and_lags(qtbot, recording):
+    from PySide6.QtCore import Qt
+    from pydaq.guis.offline_identification import OfflineIdentificationWindow
+
+    window = OfflineIdentificationWindow(GetModel(), recording, {}, previously_seen=False)
+    qtbot.addWidget(window)
+    for control, choices in [(window.methods, {"frols", "aols"}), (window.criteria, {"aic", "bic"})]:
+        for i in range(control.count()):
+            item = control.item(i)
+            item.setSelected(item.data(Qt.UserRole) in choices)
+    window.budget.setValue(4)
+    sample, total, _ = window._configuration()
+    assert {s["selection_method"] for s in sample[:2]} == {"frols", "aols"}
+    assert {s["degree"] for s in sample} == {1, 2}
+    assert max(s["inp_lag"] for s in sample) == max(s["out_lag"] for s in sample) == 3
+    window.budget.setValue(64)
+    all_models, _, _ = window._configuration()
+    assert len(all_models) == total == len(set(map(str, all_models))) == 54
+    assert sample == all_models[:4]

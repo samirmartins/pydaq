@@ -38,6 +38,39 @@ def _selected(field):
     return tuple(field.item(i).data(C.Qt.UserRole) for i in range(field.count()) if field.item(i).isSelected())
 
 
+def _balanced_grid(options, ranges):
+    """Rotate methods and visit opposite ends of each order range first."""
+    inputs, outputs, degrees = ranges
+
+    def spread(values):
+        for i in range(len(values)):
+            yield values[i // 2 if i % 2 == 0 else -(i // 2) - 1]
+
+    def candidates(choices):
+        for k, out, inp in product(range(len(degrees)), range(len(outputs)), range(len(inputs))):
+            for i, choice in enumerate(choices):
+                orders = bilinear if choice[1] == "bilinear" else degree_order
+                if k < len(orders):
+                    # Cyclic offsets preserve the full Cartesian product for each choice.
+                    yield (orders[(k + inp + out + i) % len(orders)],
+                           input_order[(inp + i) % len(inputs)], output_order[(out + inp + i) % len(outputs)], choice)
+
+    input_order, output_order = tuple(spread(inputs)), tuple(spread(outputs))
+    degree_order = tuple(spread(degrees))
+    bilinear = tuple(d for d in degree_order if d >= 2)
+    groups = {}
+    for choice in options:
+        groups.setdefault(choice[0], []).append(choice)
+    active = [candidates(group) for group in groups.values()]
+    while active:
+        for stream in active.copy():
+            item = next(stream, None)
+            if item is None:
+                active.remove(stream)
+            else:
+                yield item
+
+
 def _label(settings):
     method = settings["selection_method"]
     name = SELECTION_METHODS[method]
@@ -169,9 +202,7 @@ class OfflineIdentificationWindow(W.QDialog):
                     "method_options": method_options, "basis_options": basis_options, "estimator_options": estimator_options}
 
         ranges = [range(a, b + 1) for a, b in zip(lower, upper)]
-        spaces = ((degree, inp, out, choice)
-                  for degree, inp, out, choice in product(ranges[2], ranges[0], ranges[1], compatible)
-                  if choice[1] != "bilinear" or degree >= 2)
+        spaces = _balanced_grid(compatible, ranges)
         budget = self.budget.value()
         candidates = [make(*choice, inp, out, degree) for degree, inp, out, choice in islice(spaces, budget)]
         if not candidates:
@@ -196,7 +227,7 @@ class OfflineIdentificationWindow(W.QDialog):
         else:
             train, valid, test = partition.counts
             self.preview.setText(f"{train} training / {valid} validation / {test} test samples · "
-                                 f"{len(candidates)} of {total} eligible candidates scheduled · "
+                                 f"{len(candidates)} of {total} eligible candidates scheduled · {total - len(candidates)} over budget · "
                                  f"{SEARCH_SECONDS} s between-fit budget")
             self.start.setEnabled(True)
 
