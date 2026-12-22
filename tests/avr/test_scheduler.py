@@ -987,7 +987,8 @@ def test_fast_output_packs_measured_avr_ticks_off_the_four_us_grid(firmware, us)
 
 
 @pytest.mark.parametrize("jitter", [0, 32])
-def test_fast_single_pin_refills_four_words_in_order(firmware, jitter):
+@pytest.mark.parametrize("pins", [[9], [10, 9]])
+def test_fast_refills_four_words_in_order(firmware, jitter, pins):
     import numpy as np
     from pydaq.utils.arduino_schedule import generate
     from pydaq.utils.streaming import GrowableChannelBuffer
@@ -1007,13 +1008,14 @@ def test_fast_single_pin_refills_four_words_in_order(firmware, jitter):
             if self.started and dt:
                 if self.rx.startswith(b"\xa5G"):
                     self.confirmations += 1
-                self.levels.append(firmware.pin(9))
+                self.levels.append([firmware.pin(pin) for pin in pins])
             return size
 
     port = PinMonitor(firmware)
-    data = np.random.default_rng(1).uniform(0, 5, 365)
-    buffer = GrowableChannelBuffer(["D9"])
-    assert generate(port, ["D9"], data, 50e-6, buffer, lambda: False)
+    data = np.random.default_rng(1).uniform(0, 5, (365, len(pins)))
+    channels = [f"D{pin}" for pin in pins]
+    buffer = GrowableChannelBuffer(channels)
+    assert generate(port, channels, data, 50e-6, buffer, lambda: False)
     expected = ((np.arange(1, 366) * 50 + 3) & ~3) - 52
     expected[1] += 4  # OutputPort delays the second tick.
     expected[6] += jitter
@@ -1021,4 +1023,4 @@ def test_fast_single_pin_refills_four_words_in_order(firmware, jitter):
     assert port.refills == 2
     assert port.confirmations == (13 if jitter else 12)
     np.testing.assert_array_equal(port.levels[:-1], (data > 2.5) * 255)
-    assert port.levels[-1] == 0
+    assert not any(port.levels[-1])

@@ -129,7 +129,7 @@ def generate(port, channels, data, seconds, buffer, stopped):
             if period % 4 or period <= 100:
                 port.write(b"H2C\n")
                 timer = port.readline().strip() == b"PYDAQ4-G2"
-                grouped = timer and period <= 100 and len(bits) == 1
+                grouped = timer and period <= 100 and len(bits) <= 2
             if not timer:
                 port.write(b"H2F\n" if period < 100 else b"H2\n")
                 timer = port.readline().strip() == b"PYDAQ4-G2"
@@ -158,8 +158,8 @@ def generate(port, channels, data, seconds, buffer, stopped):
                 time.sleep(.003)
             block = rows[sent:sent + batch]
             if batch == 64:
-                words = [sum(1 << i for i, x in enumerate(block[j:j + 16, 0]) if x > 2.5)
-                         for j in range(0, len(block), 16)]
+                words = [sum(1 << i for i, x in enumerate(col[j:j + 16]) if x > 2.5)
+                         for j in range(0, len(block), 16) for _, col in sorted(zip(bits, block.T))]
                 port.write(packet("L", session, sent, "".join(f"{w:04X}" for w in words)))
             elif timer:
                 words = [sum(1 << i for i, x in enumerate(col) if x > 2.5)

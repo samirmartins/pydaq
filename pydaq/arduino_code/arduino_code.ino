@@ -773,17 +773,24 @@ static void scheduleCommand(const char *cmd) {
       uint8_t count = total - index < batch ? total - index : batch;
       if ((uint8_t)(outputTail - outputHead) + count > 240) return failSchedule(7);
       if (op == 'L') {
-        // Consecutive words on one pin. Publish only after the entire refill.
-        if (!running || (outputMask & (outputMask - 1)) || n != 4 * ((count + 15) / 16))
+        // Interleave words by ascending pin. Publish only after the entire refill.
+        uint16_t second = outputMask & (outputMask - 1);
+        uint16_t first = outputMask ^ second;
+        if (!running || (second & (second - 1)) || n != (second ? 8 : 4) * ((count + 15) / 16))
           return failSchedule(3);
-        uint16_t word = 0;
+        uint16_t a = 0, b = 0;
         for (uint8_t i = 0; i < count; ++i) {
           if (!(i & 15)) {
-            word = hexField(data, 4);
+            a = hexField(data, 4);
             data += 4;
+            if (second) {
+              b = hexField(data, 4);
+              data += 4;
+            }
           }
-          storage.output.masks[(uint8_t)(outputTail + i)] = word & 1 ? outputMask : 0;
-          word >>= 1;
+          storage.output.masks[(uint8_t)(outputTail + i)] = (a & 1 ? first : 0) | (b & 1 ? second : 0);
+          a >>= 1;
+          b >>= 1;
         }
         acceptedMasks += count;
         outputTail += count;
