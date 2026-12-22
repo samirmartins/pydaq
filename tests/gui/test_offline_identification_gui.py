@@ -45,6 +45,23 @@ def test_offline_dialog_runs_one_search_and_flags_reopening(qtbot, recording):
     assert "Exploratory" in reopened.independence.text()
 
 
+def test_unreadable_merr_curve_only_rejects_merr_candidates(qtbot, recording, tmp_path):
+    from pydaq.guis.offline_identification import OfflineIdentificationWindow
+
+    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, selection_method="merr",
+                          merr_static_curve=str(tmp_path / "missing.csv"))
+    window = OfflineIdentificationWindow(experiment, recording, experiment._comparison_settings(None),
+                                         previously_seen=False)
+    qtbot.addWidget(window)
+    window.start.click()
+    qtbot.waitUntil(lambda: not window.timer.isActive(), timeout=10000)
+    result = window.result_data
+    assert result is not None
+    assert result.ranked[0].settings["selection_method"] == "frols"
+    assert len(result.rejected) == 1
+    assert "MERR static curve" in result.rejected[0][1]
+
+
 def test_offline_dialog_rejects_two_prbs_periods_without_fitting(qtbot, recording):
     from dataclasses import replace
     from pydaq.guis.offline_identification import OfflineIdentificationWindow

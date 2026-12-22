@@ -220,9 +220,19 @@ class OfflineIdentificationWindow(W.QDialog):
         def work():
             verified = offline_partition(record, (*shares, 100 - sum(shares)), lag=part.lag)
             model = self.experiment._configured_model(self.settings)
+            curve_error = None
             if any(candidate["selection_method"] == "merr" for candidate in candidates):
-                model._merr_frozen_curve = model._merr_curve()
-            return search_offline(record, verified, candidates, model._fit_offline_candidate,
+                try:
+                    model._merr_frozen_curve = model._merr_curve()
+                except ValueError as exc:
+                    curve_error = str(exc)
+
+            def fit(settings, command, response):
+                if curve_error and settings["selection_method"] == "merr":
+                    raise ValueError(curve_error)
+                return model._fit_offline_candidate(settings, command, response)
+
+            return search_offline(record, verified, candidates, fit,
                                   cancelled=self.cancel_event.is_set, progress=update, seconds=SEARCH_SECONDS)
 
         self.executor = ThreadPoolExecutor(max_workers=1)
