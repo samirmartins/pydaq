@@ -123,6 +123,7 @@ pydaq.gui()
   <div>
     <h2 id="jupyter-notebook-examples">Jupyter notebook examples</h2>
     <ul>
+      <li><a href="jupyter_notebooks/#offline-system-identification-examples">Offline system identification</a></li>
       <li id="teaching"><a href="jupyter_notebooks/#offline-control-and-filtering-examples">Offline control and filtering</a></li>
       <li id="laboratory"><a href="jupyter_notebooks/#hardware-experiments-arduino-ni-daq">Arduino and NI-DAQ experiments</a></li>
       <li><a href="jupyter_notebooks/">All notebooks</a></li>

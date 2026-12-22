@@ -41,8 +41,8 @@ PYDAQ supports the following experimental workflows:
 | Data Acquisition | Acquire, plot, and save single- or multi-channel data from Arduino or NI-DAQ boards |
 | Signal Generation | Send user-defined 1D or 2D multi-channel input signals (analog, digital, and PWM) |
 | Step Response | Run automatic step-response tests with Ziegler-Nichols PID gain estimation |
-| PRBS-based experiments | Generate excitation signals for system identification workflows |
-| System Identification | Estimate linear and nonlinear NARX/ARX models from experimental data using [SysIdentPy](https://www.sysidentpy.org) |
+| Excitation design | Design a PRBS from a step response or choose APRBS, multisine, chirp, band-limited noise, ternary PRS or double pulse |
+| System Identification | Fit ARX and NARX models with [SysIdentPy](https://www.sysidentpy.org), compare live or offline fits, explore Pareto fronts and export models |
 | Digital filtering | Apply FIR and IIR filters directly to acquired data in real time |
 | PID Control | Run real-time or simulated P, PI, PD, and PID control with anti-windup and sensor calibration |
 | LQR Control | Simulate or implement Linear Quadratic Regulator control with reference and trajectory tracking |
@@ -91,7 +91,7 @@ import pydaq
 pydaq.gui()
 ```
 
-More details are available in the [documentation](https://pydaq.org) and in the [12 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 5 offline simulation notebooks that require no hardware).
+More details are available in the [documentation](https://pydaq.org) and in the [15 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 8 offline simulation notebooks that require no hardware).
 
 ---
 

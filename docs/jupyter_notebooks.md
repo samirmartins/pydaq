@@ -1,10 +1,10 @@
 ---
 title: Jupyter notebook examples
-description: Browse PYDAQ notebook examples by experiment and hardware, plus offline PID, LQR, digital filtering and data-driven control exercises.
+description: Browse PYDAQ notebook examples by experiment and hardware, including offline excitation design, system identification, filtering and control.
 ---
 # Jupyter Notebooks
 
-Explore examples grouped by purpose. Install PYDAQ in your notebook environment and choose the correct kernel. Hardware notebooks must be run on a configured device; review channel names, voltage limits and ports before execution.
+Install PYDAQ and Matplotlib in your notebook environment and select that kernel in Jupyter. For hardware experiments, check the channel names, voltage limits and ports before running the first cell.
 
 ## Notebook gallery
 
@@ -23,6 +23,16 @@ Most notebooks run on both boards: set `board` in their first code cell.
 | Data-driven control | Advanced | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_data_driven_control.ipynb) | Controller tuned from data (`pyncbt`) |
 
 Browse the [complete examples directory](https://github.com/samirmartins/pydaq/tree/main/examples).
+
+## Offline system identification examples
+
+Run these examples with PYDAQ 0.0.9 and SysIdentPy 0.9.2. Each notebook generates its own data. Start with the RC circuit to see how the excitation affects the frequencies you can observe.
+
+| Simulation notebook | Level | Topics covered |
+| --- | --- | --- |
+| [Excitation design](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_excitation_design_simulation.ipynb) | Intermediate | Design a PRBS for an RC circuit and compare its spectrum with a chirp. |
+| [ARX model selection](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_arx_simulation.ipynb) | Intermediate | Compare lag limits, obtain H(z) and H(s), then reload a saved `.syspy` model and reproduce its forecast. |
+| [Multiobjective identification](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_pareto_simulation.ipynb) | Advanced | Compare MERR and AILS Pareto fronts and score one model on reserved test data. |
 
 ## Offline control and filtering examples
 
