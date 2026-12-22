@@ -98,7 +98,7 @@ class LiveIdentificationWindow(W.QDialog):
         actions.addStretch()
         stop = W.QPushButton("Stop")
         stop.clicked.connect(lambda: self.stop(False))
-        self.keep = W.QPushButton("Stop and keep this model", enabled=False)
+        self.keep = W.QPushButton("Stop and keep model", enabled=False)
         self.keep.clicked.connect(lambda: self.stop(True))
         actions.addWidget(stop)
         actions.addWidget(self.keep)

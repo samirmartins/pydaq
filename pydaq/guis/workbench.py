@@ -246,10 +246,11 @@ def experiment(form, key):
         grid.addLayout(row(form.config_signal_button, form.system_settings_button), 5, 0, 1, 2)
         field(8, 0, "Start saving at (s)", form.save_time_in)
         form.identification_mode = W.QComboBox()
-        form.identification_mode.addItem("Fixed-duration experiment", "fixed")
+        form.identification_mode.addItem("Fixed duration", "fixed")
         form.identification_mode.addItem("Live identification", "live")
-        field(12, 0, "Identification mode", form.identification_mode)
-        form.offline_selection = W.QCheckBox("With automatic offline model selection")
+        field(12, 0, "Mode", form.identification_mode)
+        form.offline_selection = W.QCheckBox("Automatic model selection")
+        form.offline_selection.setToolTip("Compare models after acquisition and reserve separate data for testing.")
         form.identification_mode.currentIndexChanged.connect(
             lambda: form.offline_selection.setVisible(form.identification_mode.currentData() == "fixed")
         )
@@ -275,7 +276,7 @@ def experiment(form, key):
                 form.pareto_changed()
 
         configure.clicked.connect(set_up_pareto)
-        form.run_static_sweep = W.QPushButton("Run static sweep only", enabled=False)
+        form.run_static_sweep = W.QPushButton("Static sweep only", enabled=False)
         grid.addLayout(row(form.multiobjective, configure, form.run_static_sweep), 11, 0, 1, 2)
     if key == "step":
         field(3, 0, "Step time (s)", form.step_on_s_in)

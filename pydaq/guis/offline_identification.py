@@ -93,7 +93,7 @@ class OfflineIdentificationWindow(W.QDialog):
                 editor.setAccessibleName(title)
             fields.addLayout(row, 1, column)
         fields.addWidget(self.test_share, 2, 0)
-        fields.addWidget(W.QLabel("Candidate budget"), 2, 1)
+        fields.addWidget(W.QLabel("Max. candidates"), 2, 1)
         fields.addWidget(self.budget, 2, 2)
 
         method = settings.get("selection_method", "frols")
@@ -134,11 +134,11 @@ class OfflineIdentificationWindow(W.QDialog):
         self.start.clicked.connect(self.run)
         self.cancel = W.QPushButton("Close")
         self.cancel.clicked.connect(self.reject)
-        self.inspect = W.QPushButton("Inspect winner…", enabled=False)
+        self.inspect = W.QPushButton("View best model…", enabled=False)
         self.inspect.clicked.connect(self.show_winner)
         self.save = W.QPushButton("Save model…", enabled=False)
         self.save.clicked.connect(self.save_model)
-        self.report = W.QPushButton("Export search report…", enabled=False)
+        self.report = W.QPushButton("Export report…", enabled=False)
         self.report.clicked.connect(self.export_report)
         for button in (self.start, self.cancel, self.inspect, self.save, self.report):
             buttons.addWidget(button)

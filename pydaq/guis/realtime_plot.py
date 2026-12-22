@@ -941,15 +941,15 @@ def _model_panel(win, parent, metrics_table, panel):
         buttons.addWidget(save)
     layout.addLayout(buttons)
     if compare := panel.get("compare"):
-        win.compare_button = QtWidgets.QPushButton("Fit and compare another model…", column)
+        win.compare_button = QtWidgets.QPushButton("Compare models…", column)
         win.compare_button.clicked.connect(lambda: compare(win))
         layout.addWidget(win.compare_button)
     if offline := panel.get("offline"):
-        win.offline_button = QtWidgets.QPushButton("Select model automatically…", column)
+        win.offline_button = QtWidgets.QPushButton("Automatic selection…", column)
         win.offline_button.clicked.connect(lambda: offline(win))
         layout.addWidget(win.offline_button)
     if pareto := panel.get("pareto"):
-        win.pareto_button = QtWidgets.QPushButton("Open identification Pareto…", column)
+        win.pareto_button = QtWidgets.QPushButton("Pareto analysis…", column)
         win.pareto_button.clicked.connect(lambda: pareto(win))
         layout.addWidget(win.pareto_button)
     return column

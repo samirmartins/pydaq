@@ -173,7 +173,7 @@ def test_dialog_checkbox_indicators_are_visible(qtbot, monkeypatch, arduino, nid
 
     monkeypatch.setattr(PRBSConfig_W, "exec", inspect_prbs)
     open_prbs_config_dialog(form, PRBSConfig_W)
-    assert captured == ["Design PRBS automatically from a step"]
+    assert captured == ["Auto-design PRBS"]
 
     # DDC cycle dialogs hide check_save by design (recording summary is shown instead)
     for cls in (Data_Driven_Control_Window_Dialog, Data_Driven_Control_NIDAQ_Window_Dialog):

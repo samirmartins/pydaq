@@ -10,7 +10,7 @@ Try the [excitation design notebook](jupyter_notebooks.md#offline-system-identif
 ## System Identification
 
 1. Select the device and channels, then set the sample period and session duration. Open **Configure signal** with PRBS selected.
-2. Check **Design PRBS automatically from a step** and set the low and high output levels. The Arduino preview shows the voltages after rounding down to available PWM duty cycles. Use levels appropriate for the plant and the operating point.
+2. Check **Auto-design PRBS** and set the low and high output levels. The Arduino preview shows the voltages after rounding down to available PWM duty cycles. Use levels appropriate for the plant and the operating point.
 3. Choose **Apply**, then start the experiment. PYDAQ holds the lower level until the initial output stabilizes, applies the step and checks that the output has responded and stays within its settling band. The step has a separate time budget equal to the session duration. Close the progress window to cancel.
 4. When the step passes the checks, PYDAQ estimates a local time constant and settling time, releases the step output and collects the calculated PRBS on the same channels. The session summary shows the estimate, register length, samples per bit and PRBS duration. If the measurement or design fails, the session displays the cause and ends before PRBS collection.
 
@@ -18,7 +18,7 @@ Clear the checkbox to recover the manual register length and samples per bit. Th
 
 The design fits a first-order response with dead time and checks for settling within a 5% band around the measured change. The duration of each PRBS bit is an integer multiple of the sample period and between one tenth and one third of the estimated time constant. A complete period must cover the settling time. A short time budget, an undersampled or inconclusive response, clipping or a timing error can prevent a design. [Explanation of the timing rule](https://repositorio.ufpa.br/server/api/core/bitstreams/9a828f35-a521-4974-be9d-081eab26c44b/content#page=45)
 
-A fixed-duration run collects two complete periods after its warmup and alignment reserves. Enable **With automatic offline model selection** before starting to reserve at least three periods. Live identification starts with the two-period design and keeps emitting it until stopped.
+A fixed-duration run collects two complete periods after its warmup and alignment reserves. Enable **Automatic model selection** before starting to reserve at least three periods. Live identification starts with the two-period design and keeps emitting it until stopped.
 
 When saving is enabled, `prbs_step.json` and `prbs_step_*.dat` store the step diagnosis and trace. `prbs_design.json` stores the design, applied clock and recorded sample count. The identification data files contain the PRBS experiment.
 

@@ -45,21 +45,21 @@ See [Automatic PRBS design](automatic_prbs.md) for step-based configuration.
 The start button stays disabled while the samples saved for training or for validation would not exceed the largest lag of the model; the status line says how many each would have.
 
 ### Advanced Settings
-**Advanced settings** opens the model editor. Choose linear ARX or nonlinear NARX, set the lags, and review the validation share. Expand **Advanced model settings** for term selection, the basis and estimator settings. See [Model settings and comparison](identification_models.md).
+**Advanced settings** opens the model editor. Choose linear ARX or nonlinear NARX, set the lags, and review **Validation (%)**. In the editor, expand **Advanced settings** for term selection, the basis and estimator settings. See [Model settings and comparison](identification_models.md).
 
 Select **System Identification** in the footer to collect data and estimate the model.
 
 ## Live identification
 
-Set **Identification mode** to **Live identification**. Start with FROLS or AOLS in **Advanced settings** and configure the excitation as usual. The signal runs continuously. **From the start** uses all usable samples, while **Last X samples** lets you change the window size during the same run. You can also change the validation share, fit interval and model settings while collecting.
+Set **Mode** to **Live identification**. Start with FROLS or AOLS in **Advanced settings** and configure the excitation as usual. The signal runs continuously. **From the start** uses all usable samples, while **Last X samples** lets you change the window size during the same run. You can also change the validation share, fit interval and model settings while collecting.
 
-The graph shades the training and validation portions of the last completed fit and marks their boundary. Samples that arrived since that fit appear under **Awaiting fit**. The displayed counts reflect the split actually used, including rounding to complete excitation blocks where required. Use **Stop and keep this model** to end acquisition and open the selected model's equation, validation results and export controls.
+The graph shades the training and validation portions of the last completed fit and marks their boundary. Samples that arrived since that fit appear under **Awaiting fit**. The displayed counts reflect the split actually used, including rounding to complete excitation blocks where required. Use **Stop and keep model** to end acquisition and open the selected model's equation, validation results and export controls.
 
 ## Automatic offline model selection
 
-In **Fixed-duration experiment**, enable **With automatic offline model selection** before starting if you want an independent test on this recording. The search editor starts at 60% training, 20% validation and 20% test. For example, select FROLS and AOLS with input and output lags from 1 to 3, and degree 1 for a linear polynomial model. Review the candidate budget and actual partition sizes. The ranking uses the validation RRSE. After choosing the winner, PYDAQ scores it on the test interval and shows that score separately.
+Set **Mode** to **Fixed duration** and enable **Automatic model selection** before starting if you want an independent test on this recording. The search editor starts at 60% training, 20% validation and 20% test. For example, select FROLS and AOLS with input and output lags from 1 to 3, and degree 1 for a linear polynomial model. Review the candidate budget and actual partition sizes. The ranking uses the validation RRSE. After choosing the winner, PYDAQ scores it on the test interval and shows that score separately.
 
-**Select model automatically…** also appears in the results of an ordinary or live experiment. The search marks such data as exploratory. If the planned PRBS recording is too short for three complete periods, start a new fixed-duration experiment with the offline option selected. See [Model settings and comparison](identification_models.md) for the search budget, metric and tie rule.
+**Automatic selection…** also appears in the results of an ordinary or live experiment. The search marks such data as exploratory. If the planned PRBS recording is too short for three complete periods, start a new fixed-duration experiment with the offline option selected. See [Model settings and comparison](identification_models.md) for the search budget, metric and tie rule.
 
 To balance dynamic prediction and static operating points, enable **Multiobjective identification** and choose the reference curve and method in **Pareto settings…**. See the [multiobjective workflow](identification_models.md#multiobjective-identification).
 
@@ -144,7 +144,7 @@ The experiment collects input/output data and reports a candidate model and vali
 
 **On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): the validation RRSE was about 0.011, with a static gain of 0.99 and a dominant pole equivalent to τ = 44.6 ms.
 
-The results window summarizes the free-run validation and preserves the residual plots, model equation and regressor table. Choose **Fit and compare another model…** to compare two fits from the same recorded experiment.
+The results window summarizes the free-run validation and preserves the residual plots, model equation and regressor table. Choose **Compare models…** to fit a second model to the same recording.
 
 For a linear ARX model, use **H(z)** and **H(s)** next to **ARX equation**. The transfer functions describe changes in output due to changes in input. Any constant stays in the model equation. **H(s)** is the equivalent under the inverse bilinear (Tustin) transform, using the board timer period. The tab shows the period and its source. If the period cannot be established, only **H(z)** is available.
 

@@ -40,7 +40,7 @@ class SysIdentConfig_W(W.QDialog):
         self.estimator_fields = {}
 
         self.family = self._combo({"linear": "Linear (ARX)", "nonlinear": "Nonlinear (NARX)"})
-        self.advanced = W.QCheckBox("Advanced model settings")
+        self.advanced = W.QCheckBox("Advanced settings")
         self.method = self._combo(SELECTION_CHOICES)
         self.criterion = self._combo(INFORMATION_CRITERIA)
         self.apress_lambda = W.QLineEdit("1.0")
@@ -51,9 +51,10 @@ class SysIdentConfig_W(W.QDialog):
         self.fourier_harmonics = self._positive_int()
         self.fourier_period = W.QLineEdit()
         self.fourier_ensemble = W.QCheckBox("Include polynomial terms")
-        self.basis_ensemble = W.QCheckBox("Include the original lagged variables")
-        self.basis_bias = W.QCheckBox("Include an intercept", checked=True)
-        self.ui.true_ext_lsq = W.QCheckBox("Extended least squares (unbiased)")
+        self.basis_ensemble = W.QCheckBox("Include lagged variables")
+        self.basis_bias = W.QCheckBox("Include intercept", checked=True)
+        self.ui.true_ext_lsq = W.QCheckBox("Extended least squares")
+        self.ui.true_ext_lsq.setToolTip("Fit a residual model to reduce estimation bias.")
         self.els_reason = W.QLabel(wordWrap=True)
         self.estimator_form = W.QFormLayout()
 
@@ -61,7 +62,7 @@ class SysIdentConfig_W(W.QDialog):
         basic.addRow("Model", self.family)
         basic.addRow("Input lag limit", self.ui.inp_lag_sysid_in)
         basic.addRow("Output lag limit", self.ui.out_lag_sysid_in)
-        basic.addRow("Validation share (%)", self.ui.perc_data_val_in)
+        basic.addRow("Validation (%)", self.ui.perc_data_val_in)
         self.layout().addLayout(basic)
         self.layout().addWidget(self.advanced)
 
@@ -114,7 +115,7 @@ class SysIdentConfig_W(W.QDialog):
         form.addRow(self.merr_controls)
         details.addWidget(selection)
 
-        self.estimation = W.QGroupBox("Coefficient estimation")
+        self.estimation = W.QGroupBox("Estimation")
         form = W.QFormLayout(self.estimation)
         form.addRow("Estimator", self.ui.esti_sysid_in)
         form.addRow(self.ui.true_ext_lsq)

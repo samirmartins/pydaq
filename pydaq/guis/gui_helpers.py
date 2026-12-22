@@ -659,7 +659,8 @@ def open_prbs_config_dialog(widget, dialog_cls):
         period = round(period * 1e6) / 1e6
     low, high = (getattr(widget, "automatic_prbs_levels", (0., 5.)) if arduino
                  else (widget.prbs_low, widget.prbs_high))
-    config.auto_design = QCheckBox("Design PRBS automatically from a step")
+    config.auto_design = QCheckBox("Auto-design PRBS")
+    config.auto_design.setToolTip("Use a step response to determine the register length and samples per bit.")
     config.auto_design.setChecked(getattr(widget, "automatic_prbs", False))
     grid = config.ui.widget.layout()
     grid.addWidget(config.auto_design, grid.rowCount(), 0)
