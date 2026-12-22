@@ -149,6 +149,8 @@ def open_workbench_step(host, target, period):
         desk.buttons.button(2).click()
         form = desk.form
         device_index = form.device_combo.findData(device)
+        if board == "nidaq" and device_index == -1 and device in form.device_names:
+            device_index = form.device_names.index(device)
         if device_index == -1:
             device_index = form.device_combo.findText(device)
         form.device_combo.setCurrentIndex(device_index)
