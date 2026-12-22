@@ -1402,3 +1402,75 @@ def test_controller_rejects_incomplete_record_and_reports_actual_size(
     assert result.get("rho") is None and not len(result["data"]["control_time"])
     metadata = result["excitation" if kind == "aprbs" else "prbs_design"]
     assert metadata["recorded_samples"] == len(result["data"]["collection_time"]) == 123
+
+
+@pytest.mark.parametrize("stop_at", ["collection", "design", "control", "invalid"])
+def test_ni_ddc_never_starts_or_resumes_control_after_interruption(
+        ni_dialog, monkeypatch, clock, stop_at):
+    from pydaq.data_driven_control import DataDrivenControl
+
+    cfg = nidaq_config(ni_dialog(True), pn=np.array([0, B_RC]), pd=np.array([1, -A_RC]),
+                       numM=[0, 1 - P_M], denM=[1, -P_M], beta=BETA, cycles=601)
+    worker = Worker(cfg)
+    states, results = [], []
+    worker.state.connect(states.append)
+    worker.finished.connect(results.append)
+    monkeypatch.setattr(worker, "wait", lambda t: setattr(clock, "now", t))
+    if stop_at == "collection":
+        worker.sample.connect(lambda sample: worker.halt() if sample[0] == cfg["cycles"] else None)
+    elif stop_at == "design":
+        worker.designed.connect(lambda data: worker.halt())
+    elif stop_at == "control":
+        worker.ctl.connect(lambda data: worker.halt())
+    else:
+        monkeypatch.setattr(DataDrivenControl, "tune_ncbt_open_loop", lambda *a, **kw: [np.nan] * len(BETA))
+    worker.run()
+    result, = results
+    assert len(result["data"]["collection_time"]) == cfg["cycles"]
+    assert ("CONTROLLING" in states) == (stop_at == "control")
+    assert len(result["data"]["control_time"]) == int(stop_at == "control")
+    if stop_at == "invalid":
+        assert result["state"] == "FAILED" and "non-finite" in result["error"]
+        assert result["rho"] is None
+    else:
+        assert result["state"] == "STOPPED" and not result["error"]
+
+
+def test_ni_ddc_refresh_preserves_physical_channel_pair(ni_dialog):
+    dialog = ni_dialog(False)
+    dialog.combo_ao.setCurrentIndex(1)
+    dialog.combo_ai.setCurrentIndex(1)
+    before = dialog.cfg()
+    assert before["ai"].endswith("ai1") and before["ao"].endswith("ao1")
+    dialog.refresh()
+    after = dialog.cfg()
+    for name in ("device", "ai", "ao", "terminal"):
+        assert after[name] == before[name]
+
+
+def test_ddc_arduino_auto_design_checks_pwm_and_restores_manual_duration(dialog, monkeypatch):
+    from pydaq.guis.prbs_designer import _PRBSDesignDialog
+
+    def apply(editor):
+        editor.tau.setValue(.2)
+        editor.settling.setValue(.65)
+        assert editor.apply.isEnabled()
+        editor.apply.click()
+        return editor.result()
+
+    monkeypatch.setattr(_PRBSDesignDialog, "exec", apply)
+    dialog.spin_l.setValue(5)
+    dialog.spin_umin.setValue(0.)
+    dialog.spin_umax.setValue(5.)
+    dialog.spin_vmin.setValue(0.)
+    dialog.spin_vmax.setValue(1.)
+    manual = config(dialog)
+    dialog.auto_prbs.click()
+    assert dialog._cfg()["cycles"] < manual["cycles"]
+    dialog.spin_umax.setValue(.5)
+    dialog.auto_prbs.click()
+    with pytest.raises(ValueError, match="control limits"):
+        dialog._cfg()
+    dialog.manual_prbs.click()
+    assert dialog.prbs_selection is None and not dialog.manual_prbs.isEnabled()
+    assert dialog._cfg()["cycles"] == manual["cycles"]
