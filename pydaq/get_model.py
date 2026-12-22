@@ -541,9 +541,9 @@ class GetModel(Base):
                     stop_msg = f"{pin_num}:0\n"
                     self.ser.write(stop_msg.encode())
                 except Exception as exc:
-                    if probe is not None or live:
-                        self.identification_error = f"Could not confirm safe Arduino output: {exc}"
-                        warnings.warn(self.identification_error)
+                    reason = f"Could not confirm safe Arduino output: {exc}"
+                    self.identification_error = " ".join(filter(None, (self.identification_error, reason)))
+                    warnings.warn(self.identification_error)
                 self.ser.close()
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
@@ -820,7 +820,10 @@ class GetModel(Base):
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task_ao is not None:
-                release_ao(task_ao, [f"{self.device}/{ch}" for ch in self.ao_channels[:1]], self.ao_min, self.ao_max)
+                outputs = [f"{self.device}/{ch}" for ch in self.ao_channels[:1]]
+                if not release_ao(task_ao, outputs, self.ao_min, self.ao_max):
+                    reason = "Could not confirm safe NI-DAQ output after identification."
+                    clock.error = " ".join(filter(None, (clock.error, reason)))
             if task_ai is not None:
                 try:
                     task_ai.stop()
@@ -911,7 +914,8 @@ class GetModel(Base):
             self.acquisition_running = False
 
         if (is_arduino or self._step_probe is not None) and session.worker_error is not None:
-            self.identification_error = str(session.worker_error) or type(session.worker_error).__name__
+            reason = str(session.worker_error) or type(session.worker_error).__name__
+            self.identification_error = " ".join(filter(None, (self.identification_error, reason)))
         self.time_var, d_lists = buffer.to_lists()
         self.inp_read = d_lists["inp"]
         self.out_read = d_lists["out"]

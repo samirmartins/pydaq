@@ -468,6 +468,44 @@ def test_ni_prbs_gap_blocks_identification(model, tmp_path, monkeypatch):
     assert obj.identification_error
 
 
+def test_arduino_excitation_reports_failed_output_release_before_fitting(model, monkeypatch, arduino, tmp_path):
+    original = arduino.write
+
+    def failed_release(message):
+        if message == b"9:0\n":
+            raise OSError("lost connection")
+        return original(message)
+
+    monkeypatch.setattr(arduino, "write", failed_release)
+    obj = model("arduino", ts=.04, session_duration=8)
+    obj.excitation_kind = "chirp"
+    obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
+    run(obj, "arduino")
+    assert "safe Arduino output" in (obj.identification_error or "")
+    assert obj.acquired_model is None and not arduino.is_open
+    assert (tmp_path / "excitation.dat").exists()
+
+
+def test_ni_excitation_reports_failed_output_release_before_fitting(model, monkeypatch, tmp_path):
+    import json
+
+    original = get_model.release_ao
+
+    def failed_release(*args):
+        original(*args)
+        return False
+
+    monkeypatch.setattr(get_model, "release_ao", failed_release)
+    obj = model("nidaq", ts=.04, session_duration=8)
+    obj.excitation_kind = "chirp"
+    obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
+    run(obj, "nidaq")
+    assert "safe NI-DAQ output" in (obj.identification_error or "")
+    assert obj.acquired_model is None
+    assert not json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))["valid"]
+    assert (tmp_path / "excitation.dat").exists()
+
+
 def test_ni_software_prbs_uses_on_demand_input(model, nidaq, tmp_path):
     nidaq.ao_hw_timed = False
     obj = model("nidaq")
