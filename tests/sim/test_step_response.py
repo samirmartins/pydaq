@@ -65,6 +65,7 @@ def test_step_response(step, load, tmp_path, board, mode):
         timing = json.loads((tmp_path / "timing.json").read_text())
         edge = timing["output_events_us"][-1][1] / 1e6 if board == "arduino" else timing["step_time_s"]
         _assert_step_plot(obj, load("time.dat"), edge)
+        assert obj.ax.getAxis("right").isVisible() == (board == "arduino")
 
 
 def _assert_step_plot(obj, times, edge):

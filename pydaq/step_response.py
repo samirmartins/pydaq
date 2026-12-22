@@ -294,7 +294,7 @@ class StepResponse(Base):
 
         if self.plot_mode == "realtime":
             self.title = realtime_title
-            self._start_updatable_plot(title_str=self.title)
+            self._start_updatable_plot(title_str=self.title, show_pwm_axis=align_arduino)
             self._connect_plot_close(self._on_plot_close)
 
         def _on_plot(t_arr, d_map):
@@ -485,7 +485,7 @@ class StepResponse(Base):
         if self.plot_mode == 'end' and any(self.time_var.values()):
 
             self.title = f"PYDAQ - Final Step Response: Arduino, Port: {self.com_port}"
-            self._start_updatable_plot(title_str=self.title)
+            self._start_updatable_plot(title_str=self.title, show_pwm_axis=True)
             self._update_plot(
                 time_save,
                 output_save,

@@ -636,3 +636,19 @@ def test_standalone_window_waits_for_close_only_outside_workbench(qtbot, monkeyp
     with qtbot.waitSignal(win.closed):
         win.show_blocking()
     assert events == ["closed"] and not win.isVisible()
+
+
+def test_pwm_axis_tracks_voltage_zoom_and_only_labels_valid_codes(qtbot):
+    widget = RealtimePlotWidget()
+    qtbot.addWidget(widget)
+    panel = widget.add_panel("input", ylabel="Voltage (V)")
+    widget.add_pwm_axis("input")
+    axis = panel.getAxis("right")
+    assert axis.linkedView() is panel.vb
+    for low, high, endpoints in [(-0.5, 5.5, (0, 255)), (2.48, 2.52, (127, 128))]:
+        panel.setYRange(low, high, padding=0)
+        assert axis.range == pytest.approx([low, high])
+        spacing, volts = axis.tickValues(*axis.range, 300)[0]
+        codes = list(map(int, axis.tickStrings(volts, axis.scale, spacing)))
+        assert (codes[0], codes[-1]) == endpoints
+        assert volts == pytest.approx(np.array(codes) * 5 / 255)

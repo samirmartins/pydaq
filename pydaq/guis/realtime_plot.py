@@ -70,6 +70,17 @@ _STYLE = {
 }
 
 
+class _PWMAxis(pg.AxisItem):
+    """Label the voltage view with integer Arduino duty codes, including both endpoints."""
+
+    def tickValues(self, minVal, maxVal, size):
+        low, high = sorted((minVal, maxVal))
+        minimum = (high - low) * self.scale * 24 / max(size, 1)
+        step = next((n for n in (1, 3, 5, 15, 17, 51, 85) if n >= minimum), 255)
+        ticks = [code / self.scale for code in range(0, 256, step) if low <= code / self.scale <= high]
+        return [(step / self.scale, ticks)]
+
+
 class _ReadableAxis(pg.AxisItem):
     """Left axis that widens its tick step so short panels keep at least two numbers apart."""
 
@@ -209,6 +220,17 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
             self._attach_secondary_axis(name, plot_item, secondary_ylabel, float(secondary_scale), fg)
 
         return plot_item
+
+    def add_pwm_axis(self, name: str):
+        panel = self.panel(name)
+        axis = _PWMAxis("right")
+        panel.setAxisItems({"right": axis})
+        axis.enableAutoSIPrefix(False)
+        axis.setScale(255 / 5)
+        axis.setPen(pg.mkPen(_STYLE["grid"]))
+        axis.setTextPen(pg.mkPen(_STYLE["foreground"]))
+        axis.setLabel("PWM (0–255)", color=_STYLE["foreground"])
+        panel.showAxis("right")
 
     def _attach_secondary_axis(
         self,

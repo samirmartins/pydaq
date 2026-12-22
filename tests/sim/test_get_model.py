@@ -51,6 +51,7 @@ def test_identifies_the_plant(model, load, board, mode):
     assert len(load("input.dat")) == len(load("output.dat")) == len(load("time.dat")) == length
     if mode != "no":
         _assert_excitation_plot(obj, load)
+        assert obj.ax.getAxis("right").isVisible() == (board == "arduino")
 
 
 def _assert_excitation_plot(obj, load):

@@ -855,13 +855,13 @@ class GetModel(Base):
         capacity = max(64, min((self.cycles or 64) + 16, 16384))
         buffer = GrowableChannelBuffer(["inp", "out"], initial_capacity=capacity)
 
+        is_arduino = worker_target == self._acquisition_worker_arduino
         if self.plot_mode == "realtime":
-            self._start_updatable_plot(title_str=self.title)
+            self._start_updatable_plot(title_str=self.title, show_pwm_axis=is_arduino)
             self._connect_plot_close(self._on_plot_close)
 
         self.timing = None
         self.ni_timing = None
-        is_arduino = worker_target == self._acquisition_worker_arduino
 
         def _on_plot(t_arr, d_map):
             initial = None
@@ -1245,7 +1245,7 @@ class GetModel(Base):
 
         # Plot at the end if requested
         if self.plot_mode == 'end' and len(self.time_var) > 0:
-            self._start_updatable_plot(title_str=self.title)
+            self._start_updatable_plot(title_str=self.title, show_pwm_axis=True)
             
             aligned_time = sliced_time_var
             aligned_out = self.out_read[self.timing.first_pair:]

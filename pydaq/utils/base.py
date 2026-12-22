@@ -201,13 +201,15 @@ class Base:
                 "shifted in time. Consider increasing ts."
             )
 
-    def _start_updatable_plot(self, title_str="Data Acquisition"):
+    def _start_updatable_plot(self, title_str="Data Acquisition", *, show_pwm_axis=False):
         """Start an interactive pyqtgraph real-time plot window."""
         from pydaq.guis.realtime_plot import RealtimePlotWindow
 
         self.fig = RealtimePlotWindow(title=title_str, live=True)
         self.fig._label = "iter_plot"
         self.ax = self.fig.configure_standard(ylabel="Voltage (V)", xlabel="Time (s)", title=title_str)
+        if show_pwm_axis:
+            self.fig.plot_widget.add_pwm_axis("main")
         self.fig.show()
         self.fig.process_events()
 
