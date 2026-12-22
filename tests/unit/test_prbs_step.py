@@ -132,3 +132,44 @@ def test_preflight_waits_for_dynamic_settling_without_multiplying_dead_time():
     estimate = detector.assess(time, command, response)
     assert estimate.delay == pytest.approx(4, abs=.04)
     assert estimate.tau == pytest.approx(.6, rel=.05)
+
+
+def test_missing_misaligned_and_unresolved_step_transitions():
+    from pydaq.utils.prbs_step import SettledStep
+
+    t, u, y = trace()
+    with pytest.raises(ValueError, match="aligned"):
+        estimate_step(t, u[:-1], y)
+    with pytest.raises(ValueError, match="20 finite"):
+        estimate_step(t[:10], u[:10], y[:10])
+    with pytest.raises(ValueError, match="applied step time"):
+        estimate_step(t, u, y, transition_time=3.)
+    with pytest.raises(ValueError, match="stable input"):
+        estimate_step(t, np.where(t == t[35], 1.8, u), y)
+    step = SettledStep()
+    assert step.assess(t[:20], u[:20], y[:20]) is None
+    assert "confirmation" in step.reason
+    with pytest.raises(ValueError, match="one confirmed"):
+        step.assess(t, np.where(t > 4., 0., u), y)
+    assert step.assess(t, u, u.astype(float)) is None
+    assert "first-order" in step.reason
+    y[-2] -= 1
+    with pytest.raises(ValueError, match="5% band"):
+        estimate_step(t, u, y)
+
+
+def test_ni_recording_requires_a_confirmed_transition_and_valid_timing():
+    from types import SimpleNamespace
+    from pydaq.utils.prbs_step import session_step_recording
+
+    t, u, y = trace()
+    timing = SimpleNamespace(analysis_issue=lambda *args: "Missing sample")
+    result = SimpleNamespace(channels=["ai0"], ao_channels=["ao0"], device="Dev1", ni_timing=timing,
+                             term_map={"RSE": 1}, terminal=1, cycles=len(t), time_var={"ai0": t},
+                             input={"ai0": u}, input_time=t, output={"ai0": y}, step_max=4.)
+    target = ("nidaq", "Dev1", "ai0", "ao0", "RSE")
+    with pytest.raises(ValueError, match="Missing sample"):
+        session_step_recording(result, target)
+    timing.analysis_issue = lambda *args: None
+    with pytest.raises(ValueError, match="not confirmed"):
+        session_step_recording(result, target)
