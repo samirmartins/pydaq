@@ -26,6 +26,8 @@ class BlockParser(MeasurementParser):
             raise ValueError("Choose an integral ADC slot per channel")
         self.wire_bits = 16
         self.write_offsets = None
+        self.edge_bytes = 0
+        self.sparse = False
         self.high_water = 0
         self.anchors = deque(maxlen=4096)
         self.protocol = "PYDAQ4"
@@ -69,7 +71,7 @@ class BlockParser(MeasurementParser):
             if (self.wire_bits == 10 or self.write_offsets is not None) and count != self.scans:
                 self._reject("invalid packed block length")
             payload = words * self.wire_bits // 8
-            size = OVERHEAD + payload + (count if self.write_offsets is not None else 0)
+            size = OVERHEAD + payload + self.edge_bytes
             if len(buf) < size:
                 break
             if crc_hqx(buf[2:size-2], 65535) != int.from_bytes(buf[size-2:size], "big"):
@@ -105,7 +107,16 @@ class BlockParser(MeasurementParser):
                 counts = np.frombuffer(buf, "<u2", words, 2 + HEADER.size).astype(float)
             if counts.max() > 1023:
                 self._reject("out-of-range ADC code")
-            if self.write_offsets is not None:
+            if self.sparse:
+                offsets = bytearray(count)
+                for i in (size-6, size-4):
+                    index, stamp = buf[i:i+2]
+                    if index >= count or (stamp and offsets[index]):
+                        self._reject("invalid step confirmation")
+                    if stamp:
+                        offsets[index] = stamp
+                self.write_offsets.extend(offsets)
+            elif self.write_offsets is not None:
                 self.write_offsets.extend(buf[size-2-count:size-2])
             del buf[:size]
             counts *= self.scale
@@ -380,9 +391,7 @@ def excited_blocks(port, clock, pins, profile, *, pwm):
     if profile == "performance" and p.scans >= 4:
         p.scans -= p.scans % 4
         p.wire_bits = 10
-    p.size = OVERHEAD + p.scans * width * p.wire_bits // 8 + p.scans
-    if p.baud and p.size * 10000000 > p.baud * period * p.scans:
-        raise ValueError("The negotiated serial rate cannot carry this stream. Increase the sample period.")
+    p.size = OVERHEAD + p.scans * width * p.wire_bits // 8
     p.write_offsets = deque()
     clock.parser, clock.period = p, period
     set_read_timeout(port, .05)
@@ -395,6 +404,11 @@ class ExcitedBlocks(BlockParser):
     def start(self, port, initial, final, index, *, duties=None):
         from .arduino_schedule import packet
 
+        self.sparse = duties is None
+        self.edge_bytes = 4 if self.sparse else self.scans
+        self.size += self.edge_bytes
+        if self.baud and self.size * 10000000 > self.baud * self.period * self.scans:
+            raise ValueError("The negotiated serial rate cannot carry this stream. Increase the sample period.")
         self.duties = duties
         self.sent = 0
         self.total = index

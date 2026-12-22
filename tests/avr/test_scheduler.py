@@ -1084,8 +1084,10 @@ def test_excited_blocks_apply_only_after_the_last_channel(firmware, dense):
             frame = port.readline()
             assert len(frame) == 36
             assert crc_hqx(frame[2:-2], 65535) == int.from_bytes(frame[-2:], "big")
-            assert [bool(x) for x in frame[-6:-2]] == [
-                k in ({0, 2, 4} if dense else {0, 3}) for k in range(i - 3, i + 1)]
+            if dense:
+                assert [bool(x) for x in frame[-6:-2]] == [k in {0, 2, 4} for k in range(i - 3, i + 1)]
+            else:
+                assert frame[-6:-2] == (bytes([0, 1, 3, 1]) if i == 3 else bytes(4))
     port.write(b"0\n")
     assert not any(firmware.pin(p) for p in [3, 9, 10])
 
@@ -1119,6 +1121,7 @@ def test_excited_parser_preserves_scan_order_and_confirms_edge(firmware, profile
     clock = BoardTime(session, ["A1", "A0"], .0004, 400)
     parser = excited_blocks(port, clock, [9], profile, pwm=False)
     parser.start(port, 0, 255, parser.scans - 1)
+    assert parser.size == 22 + parser.scans * 2 * parser.wire_bits // 8 + 4
     for i in range(2):
         for _ in range(parser.scans):
             firmware.conversion(200, 0)

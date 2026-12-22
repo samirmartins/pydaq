@@ -751,8 +751,25 @@ static void drainADC() {
     }
   }
   if (mode == 'X') {
-    if (packedADC) memmove(frame + end, frame + 20 + 2 * wordsPerBlock, scansPerBlock);
-    end += scansPerBlock;
+    uint8_t *offsets = frame + 20 + 2 * wordsPerBlock;
+    if (dense) {
+      if (packedADC) memmove(frame + end, offsets, scansPerBlock);
+      end += scansPerBlock;
+    } else {
+      // A preloaded step has at most two writes, including the initial level.
+      uint8_t edges[4] = {}, pos = 0;
+      for (uint8_t i = 0; i < scansPerBlock; ++i) {
+        if (!offsets[i]) continue;
+        if (pos == 4) {
+          b.error = 8;
+          break;
+        }
+        edges[pos++] = i;
+        edges[pos++] = offsets[i];
+      }
+      memcpy(frame + end, edges, 4);
+      end += 4;
+    }
   }
   uint16_t crc = 0xffff;
   for (uint8_t i=2; i<end; ++i) crc = _crc_xmodem_update(crc, frame[i]);
