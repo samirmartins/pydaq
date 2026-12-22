@@ -1384,7 +1384,12 @@ class GetModel(Base):
             )
         model = self._estimate_model(x_train, y_train, estimator)
         yhat = model.predict(X=x_valid, y=y_valid)
-        return IdentificationFit(model, yhat, root_relative_squared_error(y_valid, yhat), self.selection_method)
+        # SysIdentPy copies the measured history into the start of the prediction.
+        lag = model.max_lag
+        measured = y_valid[lag:]
+        if len(measured) < 2 or np.ptp(measured) <= 1e-12:
+            raise ValueError("At least two varying validation outputs are required after initialization.")
+        return IdentificationFit(model, yhat, root_relative_squared_error(measured, yhat[lag:]), self.selection_method)
 
     def _fit_offline_candidate(self, settings, x_train, y_train):
         return self._configured_model(settings)._estimate_model(x_train, y_train)
@@ -1466,6 +1471,9 @@ class GetModel(Base):
     def _show_identification(self, record, fit):
         model, yhat = fit.model, fit.prediction
         _, x_valid, _, y_valid = record.partitions()
+        if not record.validation_warmup:
+            lag = model.max_lag
+            x_valid, y_valid, yhat = x_valid[lag:], y_valid[lag:], yhat[lag:]
         results_data = results(
             model.final_model,
             model.theta,

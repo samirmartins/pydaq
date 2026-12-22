@@ -108,9 +108,10 @@ def test_default_frols_matches_the_reference_fit_on_recorded_data(
     assert type(fitted.estimator) is LeastSquares and not fitted.estimator.unbiased
     np.testing.assert_array_equal(fitted.final_model, reference.final_model)
     np.testing.assert_allclose(fitted.theta, reference.theta, atol=1e-8)
-    np.testing.assert_allclose(plotted["y"], y[split:], atol=1e-8)
-    np.testing.assert_allclose(plotted["yhat"], expected, atol=1e-8)
-    assert root_relative_squared_error(y[split:], plotted["yhat"]) < 0.05
+    measured = y[split + reference.max_lag:]
+    np.testing.assert_allclose(plotted["y"], measured, atol=1e-8)
+    np.testing.assert_allclose(plotted["yhat"], expected[reference.max_lag:], atol=1e-8)
+    assert root_relative_squared_error(measured, plotted["yhat"]) < 0.05
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

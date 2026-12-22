@@ -43,7 +43,7 @@ def test_live_plot_keeps_the_last_published_partitions_when_new_data_arrive(qtbo
         window.render(published, "Model updated.")
         assert window.validation_band.getRegion() == (t[16], t[23])
         assert window.split_line.value() == t[16]
-        assert "16 training" in window.summary.text() and "8 validation" in window.summary.text()
+        assert "16 training" in window.summary.text() and "7 validation" in window.summary.text()
         history.append_chunk(t[24:], {"inp": command[24:], "out": response[24:]})
         window.render(published, "Settings pending.")
         assert window.validation_band.getRegion() == (t[16], t[23])

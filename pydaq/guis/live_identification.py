@@ -187,7 +187,7 @@ class LiveIdentificationWindow(W.QDialog):
         stride = max(1, (record.end - first + 1999) // 2000)
         self.plot.update_curve("prediction", record.time[first:record.end:stride], values[::stride])
         self.summary.setText(f"{label}\n"
-                             f"{record.split - record.start} training / {record.end - record.split} validation "
+                             f"{record.split - record.start} training / {record.end - first} validation "
                              f"· {pending} awaiting fit · Updated {published.completed_at:%H:%M:%S}")
 
 

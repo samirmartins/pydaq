@@ -310,3 +310,17 @@ def test_merr_rejects_invalid_static_columns_before_collecting(tmp_path, content
 def test_live_identification_cannot_run_an_offline_only_method(identification_record):
     with pytest.raises(ValueError, match="FROLS or AOLS"):
         GetModel()._fit_live_record(identification_record, {"selection_method": "merr"})
+
+
+@pytest.mark.parametrize("lag", [1, 3])
+def test_validation_scores_only_forecast_samples(identification_record, lag):
+    from dataclasses import replace
+
+    record = replace(identification_record, end=249)
+    experiment = GetModel(degree=1, inp_lag=lag, out_lag=lag, ext_lsq=False)
+    fit = experiment._fit_record(record)
+    measured = record.response[240 + lag:249]
+    error = measured - fit.prediction[lag:].ravel()
+    assert fit.rrse == pytest.approx(np.linalg.norm(error) / np.linalg.norm(measured - measured.mean()))
+    with pytest.raises(ValueError, match="validation"):
+        experiment._fit_record(replace(record, end=241 + lag))
