@@ -66,6 +66,25 @@ def test_workbench_passes_the_configured_family_to_identification(qtbot):
         assert not experiment.offline_search
 
 
+def test_pareto_settings_override_single_model_options_only_for_acquisition(qtbot):
+    from pydaq.guis.gui_helpers import identification_model_arguments
+    from pydaq.guis.multiobjective_identification import ParetoSetup
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    window.workbench.buttons.button(3).click()
+    form = window.workbench.form
+    form.identification_options = dict(selection_method="merr", merr_static_curve="missing.dat")
+    form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0., .5], 0., 5., 12))
+    form.multiobjective.setChecked(True)
+    settings = identification_model_arguments(form)
+    GetModel(**settings)._validate_identification_options()
+    assert settings["selection_method"] == "frols"
+    form.multiobjective.setChecked(False)
+    assert identification_model_arguments(form)["merr_static_curve"] == "missing.dat"
+
+
 def test_pareto_settings_can_defer_an_automatic_curve_until_start(qtbot):
     from pydaq.guis.multiobjective_identification import ParetoConfigDialog
 

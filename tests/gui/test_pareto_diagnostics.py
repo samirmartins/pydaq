@@ -13,7 +13,8 @@ def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkey
     u = np.random.default_rng(14).uniform(1, 4, 120)
     y = np.r_[0., .4 * u[:-1] + .003 * np.sin(np.arange(len(u) - 1))]
     record = IdentificationRecord(u, y, np.arange(len(u)) * .04, 0, 90, len(u), (.04, "simulation"), None)
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=True, num_info_values=3,
+                          estimator="RidgeRegression", information_criterion="bic", basis="fourier")
     setup = ParetoSetup(StaticCurve.from_polynomial([0., .6], 1., 4., 12), count=5)
     window = ParetoAnalysisWindow(experiment, record, setup, previously_seen=False)
     qtbot.addWidget(window)
@@ -42,3 +43,8 @@ def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkey
     assert report["extremes"] == {"dynamic": dynamic, "static": static}
     assert len(report["models"][static]["equilibrium_stability"]) == len(setup.curve.samples)
     assert report["models"][static]["training_costs"]
+    assert report["settings"]["estimator"] == "LeastSquares"
+    assert report["settings"]["basis"] == "polynomial"
+    assert report["settings"]["information_criterion"] == "aic"
+    assert not report["settings"]["ext_lsq"]
+    assert report["method"] == "ails"

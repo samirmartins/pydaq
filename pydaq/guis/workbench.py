@@ -765,6 +765,10 @@ def identification_split_problem(f):
         return (f"{max(training, 0)} samples for training and {validation} for validation: both must exceed "
                 f"the maximum lag, {lag}. Lengthen the session, start saving earlier or change the validation share.")
     options = getattr(f, "identification_options", {})
+    if getattr(f, "pareto_setup", None) and f.multiobjective.isChecked():
+        from ..utils.multiobjective_identification import pareto_settings
+
+        options = pareto_settings(options, f.pareto_setup.method)
     fourier = None
     if options.get("basis") == "fourier":
         fourier = fourier_keywords(options["fourier_harmonics"], options["fourier_period"], options["fourier_ensemble"])
@@ -1505,14 +1509,18 @@ class Workbench(C.QObject):
                 if auto_prbs and not hasattr(f, "terminal_config_combo"):
                     low, high = (int(level / 5 * 255) * 5 / 255 for level in (low, high))
                 lines.append(f"{label}   {low:g} → {high:g} V")
-            lines.append("Estimator   " + f.estimator)
-            options = getattr(f, "identification_options", {})
+            from .gui_helpers import identification_model_arguments
+
+            options = identification_model_arguments(f)
+            lines.append("Estimator   " + options["estimator"])
             method = options.get("selection_method", "frols")
             criterion = INFORMATION_CRITERIA[options.get("information_criterion", "aic")]
             basis = BASES[options.get("basis", "polynomial")]
             description = SELECTION_METHODS[method]
             if method in ORDER_SELECTION_METHODS:
                 description += f" · {criterion}"
+            if f.multiobjective.isChecked() and f.pareto_setup and f.pareto_setup.method == "ails":
+                description = "AILS · " + description
             lines.append(f"Model   {description} · {basis}")
             counts, _, notice = _identification_samples(f)
             if counts is not None:

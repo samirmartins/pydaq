@@ -699,9 +699,13 @@ _IDENTIFICATION_FIELDS = {
 }
 
 
-def identification_model_arguments(widget):
+def identification_model_arguments(widget, *, editing=False):
     settings = getattr(widget, "identification_options", {}).copy()
     settings.update({key: getattr(widget, attribute) for key, attribute in _IDENTIFICATION_FIELDS.items()})
+    if not editing and getattr(widget, "pareto_setup", None) and widget.multiobjective.isChecked():
+        from ..utils.multiobjective_identification import pareto_settings
+
+        return pareto_settings(settings, widget.pareto_setup.method)
     return settings
 
 
@@ -711,7 +715,7 @@ def open_sysident_config_dialog(widget, dialog_cls):
     from ..get_model import ESTIMATORS
 
     choices = {text: ESTIMATORS[key] for text, key in widget.estimators_handle_dict.items()}
-    config.load(identification_model_arguments(widget), choices)
+    config.load(identification_model_arguments(widget, editing=True), choices)
     if config.exec() == 0:
         return
 

@@ -111,8 +111,10 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         try:
             # Instantiating the GetModel class
             from ..get_model import GetModel
+            from .gui_helpers import apply_identification_prbs
 
             g = GetModel(**identification_model_arguments(self))
+            apply_identification_prbs(self, g)
             g._validate_identification_options()
 
             # 1. Config Validation: Path
@@ -149,9 +151,6 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.ao_min, g.ao_max = self.prbs_low, self.prbs_high
             g.prbs_seed = self.signal_seed
             g.var_tb = self.signal_var_tb
-            from .gui_helpers import apply_identification_prbs
-
-            apply_identification_prbs(self, g)
 
             # Restarting variables
             g.data = []

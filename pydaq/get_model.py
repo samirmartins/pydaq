@@ -1351,7 +1351,7 @@ class GetModel(Base):
         self._validate_selection()
         self._basis_config()
         self._estimator_config()
-        if self.selection_method == "merr":
+        if self.selection_method == "merr" and self.pareto_setup is None:
             self._merr_curve()
 
     def _merr_curve(self):

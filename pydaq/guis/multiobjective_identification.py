@@ -15,7 +15,7 @@ from PySide6 import QtCore as C, QtWidgets as W
 
 from ..utils.identification import IdentificationFit
 from ..utils.live_identification import LiveHistory
-from ..utils.multiobjective_identification import evaluate_family, pareto_weights, score_selected_model
+from ..utils.multiobjective_identification import evaluate_family, pareto_settings, pareto_weights, score_selected_model
 from ..utils.offline_identification import SearchCancelled, offline_partition
 from ..utils.static_identification import (
     StaticCurve, StaticSweepSettings, compare_theory_to_measurements, static_range_issue,
@@ -437,7 +437,8 @@ class ParetoAnalysisWindow(W.QDialog):
         self.setWindowTitle("PYDAQ — Multiobjective identification")
         self.resize(960, 760)
         self.experiment, self.record, self.setup = experiment, record, setup
-        self.settings = experiment._comparison_settings(None) if settings is None else settings
+        draft = experiment._comparison_settings(None) if settings is None else settings
+        self.settings = pareto_settings(draft, setup.method)
         self.previously_seen = previously_seen or getattr(experiment, "_offline_seen", False)
         self.result = self.selected_model = self.tested_index = self.result_test = None
         self.future = self.work_type = self.partitions = self.structure = None
@@ -648,7 +649,7 @@ class ParetoAnalysisWindow(W.QDialog):
         report = dict(schema="pydaq-pareto-v1", sysidentpy=version("sysidentpy"), exploratory=self.previously_seen,
                       static_source=self.setup.curve.source, static_description=self.setup.curve.description,
                       static_points=self.setup.curve.samples.tolist(), validation_static=self.result.static_indices.tolist(),
-                      settings=self.settings, partitions=partitions, front=self.result.front,
+                      method=self.setup.method, settings=self.settings, partitions=partitions, front=self.result.front,
                       extremes=self.result.extremes, models=rows,
                       rejected=self.result.rejected, tested_index=self.tested_index, test_rrse=self.result_test)
         if agreement := self.setup.theory_agreement:

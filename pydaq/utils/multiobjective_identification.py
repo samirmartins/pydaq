@@ -34,6 +34,17 @@ def pareto_weights(count, *, objectives=2):
                        for j in range(divisions - i, -1, -1)], dtype=float).T / divisions
 
 
+def pareto_settings(draft, method):
+    """Use the same polynomial structure settings for fitting, inspection and reports."""
+    settings = dict(draft, basis="polynomial", basis_options={}, method_options={},
+                    estimator="LeastSquares", estimator_options={}, ext_lsq=False, merr_static_curve="")
+    if method == "merr":
+        settings["selection_method"] = "merr"
+    else:
+        settings.update(selection_method="frols", information_criterion="aic")
+    return settings
+
+
 def fit_family(experiment, record, training, curve, method, weights, *, settings=None, structure=None,
                cancelled=lambda: False, progress=lambda *_: None):
     """Fit MERR structures or AILS coefficients without reading any held-out observations."""
@@ -57,8 +68,7 @@ def fit_family(experiment, record, training, curve, method, weights, *, settings
             or np.ptp(x) <= 1e-12 or np.ptp(y) <= 1e-12):
         raise ValueError("Collect finite, varying dynamic input and output for training.")
     draft = experiment._comparison_settings(None) if settings is None else settings
-    common = dict(draft, basis="polynomial", basis_options={}, method_options={},
-                  estimator="LeastSquares", estimator_options={}, ext_lsq=False)
+    common = pareto_settings(draft, method)
     base = experiment._configured_model(dict(common, selection_method="frols", information_criterion="aic"))
     reference = base._estimate_model(x, y)
     family = [FamilyModel("reference", (), reference)]
