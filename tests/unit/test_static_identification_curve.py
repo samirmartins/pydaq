@@ -68,3 +68,46 @@ def test_constant_static_response_is_allowed_when_inputs_vary():
 
     curve = StaticCurve(np.column_stack((np.arange(6.), np.ones(6))), "Imported")
     np.testing.assert_array_equal(curve.pair_training(10)[:, 1], 1.)
+
+
+@pytest.mark.parametrize("changes, reason", [
+    (dict(low=np.nan), "finite"), (dict(high=6), "within"), (dict(tolerance=0), "positive"),
+    (dict(points=3), "operating points"), (dict(branch="descending"), "return sweep"),
+    (dict(min_hold=.1, max_hold=.2), "three settling windows"),
+])
+def test_unusable_sweep_refused_before_output(changes, reason):
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    with pytest.raises(ValueError, match=reason):
+        StaticSweepSettings(**changes).plan(.05, arduino=True)
+
+
+def test_saturation_is_not_another_equilibrium():
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    sweep = StaticSweepSettings(points=4).plan(.05, arduino=True)
+    for k in range(24):
+        sweep.observe(.05 * k, sweep.current, 1.)
+    assert sweep.ready
+    sweep.advance()
+    with pytest.raises(ValueError, match="saturated"):
+        for k in range(24, 48):
+            sweep.observe(.05 * k, sweep.current, 5.)
+    assert len(sweep.points) == 1
+
+
+def test_static_comparison_requires_measured_points_inside_the_theory_domain(tmp_path):
+    from pydaq.utils.static_identification import StaticCurve, compare_theory_to_measurements
+
+    with pytest.raises(ValueError, match="Could not read"):
+        StaticCurve.from_file(tmp_path / "missing.csv")
+    with pytest.raises(ValueError, match="columns"):
+        StaticCurve(np.ones((5, 4)), "Measured")
+    with pytest.raises(ValueError, match="polynomial"):
+        StaticCurve.from_polynomial([1, np.inf], 0, 2, 8)
+    measured = StaticCurve(np.column_stack((np.arange(6), np.arange(6)**2)), "Measured")
+    with pytest.raises(ValueError, match="theoretical"):
+        compare_theory_to_measurements(measured, measured)
+    theory = StaticCurve.from_polynomial([0., 0., 1.], 1, 4, 8)
+    with pytest.raises(ValueError, match="domain"):
+        compare_theory_to_measurements(theory, measured)
