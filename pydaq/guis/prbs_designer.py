@@ -219,9 +219,17 @@ def install_ddc_prbs_designer(dialog, *, arduino):
     def open_designer():
         if dialog.thread is not None:
             return
+        from ..utils.excitation import instrument_minimum
+        from .gui_helpers import show_error
+
+        try:
+            minimum = instrument_minimum(dialog.spin_l.value(), len(dialog.edit_beta.beta()))
+        except ValueError as exc:
+            show_error(str(exc))
+            return
         editor = _PRBSDesignDialog(
             dialog.spin_ts.value(), dialog.spin_collection_time.value(), periods=1,
-            min_period_samples=max(20, 2 * dialog.spin_l.value() + 1),
+            min_period_samples=max(20, minimum),
             previous=dialog.prbs_selection, parent=dialog,
         )
         host = getattr(dialog, "prbs_host", None)

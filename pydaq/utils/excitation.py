@@ -227,12 +227,18 @@ def excitation_split(values, start, validation_percent, *, block_samples=None):
     return split, end
 
 
+def instrument_minimum(instrument_length, terms):
+    if instrument_length < 1 or 2 * instrument_length + 1 < terms:
+        raise ValueError("Insufficient dimensions for the NCbT instrument window. Increase instrument length.")
+    return 2 * instrument_length + terms
+
+
 def validate_ddc_samples(time, command, response, expected, period, instrument_length, terms):
     """Check the observed record before running the NCbT estimator."""
     time, command, response = (np.asarray(sequence, dtype=float) for sequence in (time, command, response))
     if any(sequence.shape != (expected,) for sequence in (time, command, response)):
         raise ValueError("The complete excitation must be recorded before estimating the controller.")
-    if instrument_length < 1 or min(expected - 2 * instrument_length, 2 * instrument_length + 1) < terms:
+    if expected < instrument_minimum(instrument_length, terms):
         raise ValueError("Insufficient samples or dimensions for the NCbT instrument window.")
     if not all(np.all(np.isfinite(sequence)) for sequence in (time, command, response)):
         raise ValueError("NCbT requires finite time, input and output samples.")

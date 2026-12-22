@@ -1474,3 +1474,23 @@ def test_ddc_arduino_auto_design_checks_pwm_and_restores_manual_duration(dialog,
     dialog.manual_prbs.click()
     assert dialog.prbs_selection is None and not dialog.manual_prbs.isEnabled()
     assert dialog._cfg()["cycles"] == manual["cycles"]
+
+
+def test_auto_prbs_reserves_rows_for_every_basis(dialog, monkeypatch):
+    from pydaq.guis.prbs_designer import _PRBSDesignDialog
+
+    dialog.edit_beta.setPlainText(repr(BETA))
+    dialog.spin_l.setValue(15)
+    dialog.spin_ts.setValue(.01)
+    dialog.spin_collection_time.setValue(.4)
+    seen = []
+
+    def inspect(editor):
+        editor.tau.setValue(.05)
+        editor.settling.setValue(.15)
+        seen.append((editor.min_period_samples, editor.selection))
+        return False
+
+    monkeypatch.setattr(_PRBSDesignDialog, "exec", inspect)
+    dialog.auto_prbs.click()
+    assert seen == [(36, None)]
