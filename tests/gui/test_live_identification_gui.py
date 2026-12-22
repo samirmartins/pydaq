@@ -49,3 +49,77 @@ def test_live_plot_keeps_the_last_published_partitions_when_new_data_arrive(qtbo
         assert window.split_line.value() == t[16]
         assert "8 awaiting fit" in window.summary.text()
         assert window.status.text() == "Settings pending."
+
+
+def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, monkeypatch, tmp_path):
+    from pydaq.guis import live_identification as live
+    from pydaq.utils.live_identification import LiveExcitation
+
+    experiment = GetModel(save=True, start_save_time=0, degree=1, inp_lag=1, out_lag=1,
+                          num_info_values=3, ext_lsq=False)
+    experiment.path = str(tmp_path)
+    u = np.random.default_rng(6).uniform(0, 4, 120)
+    y = np.r_[0., .5 * u[:-1]] + .002 * np.sin(np.arange(120))
+    excitation = LiveExcitation(u, .04, None)
+    monkeypatch.setattr(experiment, "_live_excitation", lambda board: excitation)
+    monkeypatch.setattr("pydaq.get_model.plot_combined_results_with_metrics", lambda **kw: None)
+    stopped = []
+    session = SimpleNamespace(request_stop=lambda: stopped.append(True))
+    selected = []
+
+    def acquire(board, signal, history, update):
+        experiment._session = session
+        window = next(w for w in W.QApplication.topLevelWidgets()
+                      if isinstance(w, live.LiveIdentificationWindow) and w.isVisible())
+        window.scope.setCurrentIndex(window.scope.findData("last"))
+        window.samples.setValue(80)
+        window.percent.setValue(25)
+        window.edit()
+        signal.period = .05
+        history.append_chunk(np.arange(120)*.05, {"inp": u, "out": y})
+        update(session)
+
+        def published():
+            update(session)
+            return window.displayed is not None
+
+        qtbot.waitUntil(published, timeout=10000)
+        selected.append(window.displayed.fit.model)
+        assert window.validation_band.getRegion() == (5., 119 * .05)
+        window.keep.click()
+        update(session)
+
+    monkeypatch.setattr(experiment, "_run_live_acquisition", acquire)
+    live.run_live_identification(experiment, "nidaq", experiment._comparison_settings(None), None)
+    assert stopped and experiment.acquired_model is selected[0]
+    record = experiment.identification_record
+    assert (record.offset, record.split, record.end) == (40, 60, 80)
+    assert record.sampling[0] == .05
+    np.testing.assert_allclose(np.loadtxt(tmp_path / "output.dat"), y)
+
+
+def test_stop_without_a_model_and_refused_preflight(monkeypatch):
+    import pytest
+    from pydaq.guis import live_identification as live
+
+    experiment = GetModel(save=False, ts=.04, start_save_time=0)
+    with pytest.raises(ValueError, match="FROLS or AOLS"):
+        live.run_live_identification(experiment, "arduino", {"selection_method": "merr"}, None)
+    attempts = []
+    experiment.automatic_prbs = True
+    monkeypatch.setattr(experiment, "_automatic_prbs_preflight",
+                        lambda period, arduino: attempts.append((period, arduino)))
+    live.run_live_identification(experiment, "arduino", {}, None)
+    assert attempts == [(.04, True)]
+    experiment.automatic_prbs = False
+
+    def acquire(board, signal, history, update):
+        window = next(w for w in W.QApplication.topLevelWidgets()
+                      if isinstance(w, live.LiveIdentificationWindow) and w.isVisible())
+        window.render(None, "Waiting")
+        assert not window.keep.isEnabled()
+        window.reject()
+
+    monkeypatch.setattr(experiment, "_run_live_acquisition", acquire)
+    live.run_live_identification(experiment, "arduino", {}, None)
+    assert "No valid model" in experiment.identification_error
