@@ -56,40 +56,32 @@ Further details about benchmarking are available in the [Performance Benchmark d
 
 ---
 
-## Installation
+## Using PYDAQ
 
-Install PYDAQ with `pip`:
+PYDAQ can be used through its graphical interface (GUI) or programmatically from the command line, Python scripts, and Jupyter notebooks.
 
-```console
+- **Standalone application:** Download the Windows `.exe` or Linux `.AppImage` from [GitHub Releases](https://github.com/samirmartins/pydaq/releases/latest). No Python installation is required.
+- **Python package:** Install PYDAQ with `pip`:
+
+```bash
 pip install pydaq
 ```
 
-Main dependencies include `numpy`, `scipy`, `pyqtgraph`, `pyserial`, `nidaqmx`, `PySide6-Essentials`, `sysidentpy`, and `pyncbt`.
-
-**Hardware notes:**
-
-- Arduino workflows do not require NI-DAQmx drivers and support automated firmware upload on both Windows and Linux (`arduino-cli` is downloaded on demand).
-- NI-DAQ workflows require the [NI-DAQmx drivers](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html#494676).
-
-PYDAQ requires **Python 3.10 or newer** (`>=3.10`). The CI matrix covers Python 3.10, 3.13, and 3.14 on Linux and Windows. See the [installation guide](https://pydaq.org/getting_started/installation/) for compatibility and hardware requirements.
-
----
-
-## Graphical user interface
-
-After installation, run this command in your terminal:
-
-```console
-pydaq
-```
-
-Or open the same interface from Python:
+Launch the GUI by running `pydaq` in a terminal or directly from Python:
 
 ```python
 import pydaq
-
 pydaq.gui()
 ```
+
+Alternatively, use the Python API to run experiments without the GUI.
+
+**Hardware notes:**
+
+- Arduino supports automated firmware upload on Windows and Linux (`arduino-cli` is downloaded on demand).
+- NI-DAQ requires the [NI-DAQmx drivers](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html#494676).
+
+The Python package requires **Python 3.10 or newer**. See the [installation guide](https://pydaq.org/getting_started/installation/) for additional details.
 
 More details are available in the [documentation](https://pydaq.org) and in the [15 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 8 offline simulation notebooks that require no hardware).
 
