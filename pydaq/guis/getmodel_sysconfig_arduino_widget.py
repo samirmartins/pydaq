@@ -26,6 +26,12 @@ class SysIdentConfig_W(W.QDialog):
         super().__init__(parent)
         self.ui = Ui_Arduino_GetModel_W()
         self.ui.setupUi(self)
+        self.ui.perc_data_val_in.setRange(1, 99)
+        # SysIdentPy encodes the signal number in the thousands digit.
+        for lag in (self.ui.inp_lag_sysid_in, self.ui.out_lag_sysid_in):
+            lag.setRange(1, 999)
+        self.ui.degree_sysid_in.setMinimum(1)
+        self.ui.num_inf_value_sysid_in.setMinimum(1)
         old_body = self.layout().takeAt(0).widget()
         self._estimators = {}
         self._drafts = {}
