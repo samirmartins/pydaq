@@ -327,3 +327,26 @@ def test_stale_applied_output_invalidates_only_the_affected_phase(tmp_path):
     report = json.loads((tmp_path / "timing.json").read_text())
     assert report["collection"]["confirmed"] and report["collection"]["valid"]
     assert not report["control"]["confirmed"] and not report["control"]["valid"]
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_actuation_after_last_channel_belongs_to_next_scan_across_chunks(confirmed):
+    from pydaq.utils.arduino_protocol import Measurement, MeasurementParser
+    from pydaq.utils.streaming import BoardTime
+
+    clock = BoardTime(MeasurementParser(7, [1, 0]), ["A1", "A0"], .0002, 200)
+    signal = np.array([0., 5., 5., 5.])
+    frames = [
+        Measurement(0, {}, (100, 0), None, None),
+        Measurement(1, {}, (300, 200), 0, 120),
+        Measurement(2, {}, (500, 400), 1 if confirmed else 0, 320 if confirmed else 120),
+        Measurement(3, {}, (700, 600), 1, 320),
+    ]
+    for chunk in (frames[:2], frames[2:]):
+        clock.excitation(chunk, signal, {0, 1})
+    assert clock.valid is confirmed
+    if confirmed:
+        values, times = clock.pairs(4)
+        assert values == [0., 5., 5.]
+        np.testing.assert_allclose(times, [120e-6, 320e-6, 320e-6])
+        assert clock.events == [(0, 120), (1, 320)]
