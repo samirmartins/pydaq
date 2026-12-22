@@ -272,3 +272,58 @@ def test_acquisition_pumps_event_loop_without_copying_the_history():
     session.run(buffer)
     assert session.stop_event.is_set()
     assert buffer.count == 1
+
+
+def test_realtime_event_failure_stops_and_joins_the_acquisition():
+    stopped = threading.Event()
+
+    def acquire(buffer, stop):
+        if stop.wait(3):
+            stopped.set()
+
+    def process():
+        raise RuntimeError("window destroyed")
+
+    session = AcquisitionSession(acquire, plot_mode="realtime", process_events=process)
+    with pytest.raises(RuntimeError, match="window destroyed"):
+        session.run(GrowableChannelBuffer(["A0"]))
+    assert stopped.is_set() and session.done_event.is_set()
+
+
+def test_scalar_gain_preserves_chunk_boundaries_without_state():
+    filt = StatefulDigitalFilter(([3.], [2.]))
+    for chunk in ([0., 2.], [], [1., -1.]):
+        np.testing.assert_allclose(filt.filter_chunk("A0", chunk), np.array(chunk) * 1.5)
+
+
+def test_board_time_requires_complete_monotonic_channel_clocks():
+    from types import SimpleNamespace
+    from pydaq.utils.streaming import BoardTime
+
+    clock = BoardTime(None, ["A0", "A1"], .01)
+    with pytest.raises(ValueError, match="Missing ADC timestamp"):
+        clock.extend([SimpleNamespace(times=[10])])
+    clock.extend([SimpleNamespace(times=[10, 14], applied=None)])
+    with pytest.raises(ValueError, match="Non-increasing"):
+        clock.extend([SimpleNamespace(times=[10, 15], applied=None)])
+    with pytest.raises(ValueError, match="Missing channel times"):
+        clock.columns(2)
+    np.testing.assert_allclose(clock.columns(1)["A1"], [14e-6])
+
+
+def test_stale_applied_output_invalidates_only_the_affected_phase(tmp_path):
+    import json
+    from types import SimpleNamespace
+    from pydaq.utils.arduino_protocol import MeasurementParser
+    from pydaq.utils.streaming import BoardTime
+
+    parser = MeasurementParser(42, [0])
+    parser.board = "Mega"
+    clock = BoardTime(parser, ["A0"], .01)
+    clock.save(tmp_path, phase="collection")
+    frame = SimpleNamespace(seq=2, applied=0, times=[20000], applied_us=500)
+    clock.excitation([frame], np.array([1., 2.]), {0, 1})
+    clock.save(tmp_path, phase="control")
+    report = json.loads((tmp_path / "timing.json").read_text())
+    assert report["collection"]["confirmed"] and report["collection"]["valid"]
+    assert not report["control"]["confirmed"] and not report["control"]["valid"]
