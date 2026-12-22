@@ -1158,3 +1158,31 @@ def test_step_matches_loopback_at_every_scan(firmware, tmp_path, low, high):
     assert [i for i, _ in obj.timing.events] == [0, 15]
     np.testing.assert_array_equal(np.loadtxt(tmp_path / "input.dat"), np.loadtxt(tmp_path / "output.dat"))
     assert firmware.pin(9) == 0
+
+
+def test_fast_prbs_refills_without_shifting_model_inputs(firmware, tmp_path):
+    import numpy as np
+    from pydaq.get_model import GetModel
+
+    class Loopback(ContinuousPort):
+        def read(self, n):
+            if self.words and not self.rx:
+                for _ in range(self.words):
+                    firmware.conversion(self.dt, 1023 if firmware.pin(9) else 0)
+                self.write(b"")
+            return super().read(n)
+
+    port = Loopback(firmware)
+    obj = GetModel(device="Arduino", ai_channels=["A0"], ao_channels=["D9"], ts=.0002,
+                   session_duration=.15, var_tb=1, plot_mode="no")
+    obj.path = str(tmp_path)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    obj._pace_chunks = lambda *args: None
+    pairs = []
+    obj._try_identify = lambda u, y: pairs.append((u, y))
+    obj.get_model_arduino()
+    assert obj.timing.valid and len(obj.timing.events) > 128
+    u, y = pairs[0]
+    np.testing.assert_array_equal(u[:-1], y[1:])
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "input.dat"), np.loadtxt(tmp_path / "output.dat"))
+    assert firmware.pin(9) == 0 and not port.is_open

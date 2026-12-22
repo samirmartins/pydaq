@@ -6,7 +6,7 @@ import warnings
 import numpy as np
 import serial
 import serial.tools.list_ports
-from pydaq.utils.arduino_blocks import adc_scan_floor, profiled_stream_command
+from pydaq.utils.arduino_blocks import adc_scan_floor, excited_blocks, profiled_stream_command
 from pydaq.utils.arduino_protocol import (
     BAUD_RATE_V2,
     OutputSchedule,
@@ -401,16 +401,24 @@ class GetModel(Base):
             )
 
             baud = getattr(parser, "baud", BAUD_RATE_V2)
+            blocks = None
+            if not live and probe is None:
+                duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
+                blocks = excited_blocks(self.ser, self.timing, self.ao_channels, self.adc_profile,
+                                         pwm=np.any((duty_arr != 0) & (duty_arr != 255)))
             minimum_us = min_stream_period_us(1, "prbs", parser.board, baud=baud)
-            if self.timing.period < round(minimum_us / self.timing.tick_us):
+            if not blocks and self.timing.period < round(minimum_us / self.timing.tick_us):
                 transport = "native USB CDC" if baud is None else f"{baud} baud"
                 raise ValueError(
                     f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS using {transport}: "
                     f"use ts >= {minimum_us * 1e-6:g} s (at most {1e6 / minimum_us:.2f} Hz)."
+                    + getattr(self.timing, "pwm_hint", "")
                 )
             if probe is None and sweep is None and self.automatic_prbs:
                 self._check_design_clock(self.timing.period * self.timing.tick_us / 1e6)
-            command = profiled_stream_command(self.ser, self.timing, [idx], self.adc_profile)
+            if not blocks:
+                command = profiled_stream_command(self.ser, self.timing, [idx], self.adc_profile)
+            parser = self.timing.parser
             frame_len = parser.size
             self.ser.reset_input_buffer()
             if sweep is not None:
@@ -424,10 +432,12 @@ class GetModel(Base):
                 schedule = OutputSchedule(())
             else:
                 u_arr = np.asarray(signal_to_send, dtype=np.float64)
-                duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
+                if probe is not None:
+                    duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
                 changes = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
                 transitions = set(changes)
-                schedule = OutputSchedule((k, {pin_num: int(duty_arr[k])}) for k in changes)
+                if not blocks:
+                    schedule = OutputSchedule((k, {pin_num: int(duty_arr[k])}) for k in changes)
 
             def enqueue(next_sample):
                 if live and sweep is None:
@@ -444,8 +454,11 @@ class GetModel(Base):
                 if batch:
                     self.ser.write(bytes(batch))
 
-            enqueue(0)
-            self.ser.write(command)
+            if blocks:
+                blocks.start(self.ser, 0, 0, len(duty_arr), duties=duty_arr)
+            else:
+                enqueue(0)
+                self.ser.write(command)
 
             st_worker = time.perf_counter()
             empty_reads = 0
@@ -454,12 +467,15 @@ class GetModel(Base):
                 if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                remaining = 256 if live else self.cycles - num_cycles_performed
-                chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
-                waiting = getattr(self.ser, "in_waiting", 0) or 0
-                want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
-                raw = self.ser.read(want_bytes)
-                frames = parser.feed(raw)
+                if blocks:
+                    frames = blocks.read(self.ser)
+                else:
+                    remaining = 256 if live else self.cycles - num_cycles_performed
+                    chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                    waiting = getattr(self.ser, "in_waiting", 0) or 0
+                    want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
+                    raw = self.ser.read(want_bytes)
+                    frames = parser.feed(raw)
                 if parser.checksum_errors > 0 and not warned_checksum:
                     warned_checksum = True
                     warnings.warn(
@@ -527,7 +543,8 @@ class GetModel(Base):
                             self._applied_step_time = self.timing.events[-1][1] / 1e6
                             if self._step_plateau is not None:
                                 break
-                enqueue(num_cycles_performed)
+                if not blocks:
+                    enqueue(num_cycles_performed)
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
             self._warn_stream_problems(parser)
         except serial.SerialException as e:
@@ -1181,8 +1198,7 @@ class GetModel(Base):
         if not np.isfinite(self.ts) or not 0 < self.ts < (2**30 - .5) / 1e6:
             raise ValueError("[PYDAQ] Arduino PRBS sample period is outside the timer range.")
         period_us = round(self.ts * 1e6)
-        shortest = max(min_stream_period_us(1, "prbs", board=None, baud=None),
-                       adc_scan_floor(self.adc_profile, 1))
+        shortest = adc_scan_floor(self.adc_profile, 1)
         if period_us < shortest:
             raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS: "
                              f"use ts >= {shortest * 1e-6:g} s.")

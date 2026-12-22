@@ -417,11 +417,13 @@ class ExcitedBlocks(BlockParser):
         if self.duties is None:
             return
         limit = min(self.total, self.frames_received + 128)
+        first = self.sent
         while self.sent < limit:
-            end = min(limit, self.sent + 20)
+            end = min(limit, self.sent + 16)
             values = self.duties[np.arange(self.sent, end) % len(self.duties)]
-            if not self.frames_received:
-                time.sleep(.002)
+            # Leave room for the AVR to consume each packet from its 64-byte UART buffer.
+            if not self.frames_received or self.sent != first:
+                time.sleep(.002 if not self.frames_received else .0018)
             port.write(packet("L", self.session, self.sent, values.astype("u1").tobytes().hex().upper()))
             self.sent = end
         if not self.frames_received:

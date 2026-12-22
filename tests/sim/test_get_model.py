@@ -414,8 +414,8 @@ def test_arduino_identification_preserves_the_worker_error(model, monkeypatch):
     assert not obj.fig.isVisible()
 
 
-@pytest.mark.parametrize("period", [.00001, .000999])
-def test_reject_prbs_below_fast_candidate_limit_before_opening_port(model, arduino, period):
+@pytest.mark.parametrize("period", [.00001, .0001])
+def test_reject_prbs_below_adc_floor_before_opening_port(model, arduino, period):
     with pytest.raises(ValueError, match="too short"):
         model("arduino", ts=period).get_model_arduino()
     assert not arduino.sent
