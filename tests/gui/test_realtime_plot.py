@@ -427,7 +427,11 @@ def test_crosshair_reads_the_point_under_the_cursor(qtbot):
     qtbot.waitExposed(win)
     QtWidgets.QApplication.processEvents()
     panel = win.plot_widget.panel("main")
+    win._move_crosshair(panel.sceneBoundingRect().center())
+    assert not win.readout.text()
     actions["Crosshair"].trigger()
+    win._move_crosshair(QtCore.QPointF(-10., -10.))
+    assert not win.readout.text()
     win.plot_widget.scene().sigMouseMoved.emit(panel.vb.mapViewToScene(QtCore.QPointF(5, 2.5)))
     assert "x 5" in win.readout.text() and "y 2.5" in win.readout.text()
     actions["Crosshair"].trigger()
@@ -582,3 +586,53 @@ def test_secondary_axis_draws_no_grid_over_the_primary_one(qtbot):
     qtbot.addWidget(widget)
     widget.add_panel("u", ylabel="Control (V)", secondary_ylabel="PWM", secondary_scale=51.)
     assert widget.panel("u").getAxis("right").grid is False
+
+
+def test_pid_label_replaces_the_placeholder_then_reuses_the_equation(qtbot):
+    from pydaq.guis.realtime_plot import show_pid_equation_label
+
+    parent = QtWidgets.QWidget()
+    qtbot.addWidget(parent)
+    layout = QtWidgets.QVBoxLayout(parent)
+    placeholder = QtWidgets.QWidget()
+    layout.addWidget(placeholder)
+    assert show_pid_equation_label(layout, None, None, None) is None
+    assert layout.itemAt(0).widget() is placeholder
+    label = show_pid_equation_label(layout, None, 2., None)
+    assert placeholder.parent() is None
+    assert "2.00" in label.text() and "&int;" in label.text()
+    assert show_pid_equation_label(layout, 1., None, .5) is label
+    assert layout.count() == 1 and "&int;" not in label.text() and "0.50" in label.text()
+
+
+def test_channel_update_truncates_samples_without_timestamps_and_skips_empty_filters(qtbot):
+    win = RealtimePlotWindow()
+    qtbot.addWidget(win)
+    win.update_channel_series([0., .01], {"A0": [1., 2., 3.]}, {"A0": []})
+    x, y = win.plot_widget.curve("y1:A0").getOriginalDataset()
+    np.testing.assert_array_equal(x, [0., .01])
+    np.testing.assert_array_equal(y, [1., 2.])
+    assert "y2:A0" not in win.plot_widget._curves
+
+
+def test_standalone_window_waits_for_close_only_outside_workbench(qtbot, monkeypatch, qapp):
+    from pydaq.guis import realtime_plot
+
+    monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
+    monkeypatch.setattr(realtime_plot, "_is_jupyter_notebook", lambda: False)
+    monkeypatch.setattr(qapp, "_pydaq_window", object(), raising=False)
+    win = _TrackedMainWindow()
+    qtbot.addWidget(win)
+    events = []
+
+    def close_loop(loop):
+        win.close()
+        events.append("closed")
+
+    monkeypatch.setattr(QtCore.QEventLoop, "exec", close_loop)
+    win.show_blocking()
+    assert win.isVisible() and not events
+    qapp._pydaq_window = None
+    with qtbot.waitSignal(win.closed):
+        win.show_blocking()
+    assert events == ["closed"] and not win.isVisible()
