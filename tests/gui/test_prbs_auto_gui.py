@@ -107,3 +107,51 @@ def test_manual_prbs_preview_fits_a_compact_window(qtbot):
             return self.result()
 
     open_prbs_config_dialog(form, CompactPreview)
+
+
+def test_prbs_preview_blocks_invalid_timing_and_indistinct_pwm_levels(qtbot):
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QPushButton
+    from pydaq.guis.gui_helpers import open_prbs_config_dialog
+
+    form = SimpleNamespace(
+        excitation_combo=SimpleNamespace(currentData=lambda: "prbs"),
+        signal_bits=5, signal_seed=101, signal_var_tb=1,
+        Ts_in=SimpleNamespace(value=lambda: 0.), sesh_dur_in=SimpleNamespace(value=lambda: 1.))
+
+    class InvalidPreview(PRBSConfig_W):
+        def exec(self):
+            qtbot.addWidget(self)
+            apply = self.findChild(QPushButton, "applySettings")
+            assert "positive sample period" in self.context.text()
+            self.auto_design.setChecked(True)
+            assert not apply.isEnabled() and "duration" in self.context.text()
+            self.high_in.setValue(.01)
+            assert not apply.isEnabled() and "distinct applied levels" in self.context.text()
+            self.high_in.setValue(1.)
+            assert not apply.isEnabled() and "duration" in self.context.text()
+            return 0
+
+    open_prbs_config_dialog(form, InvalidPreview)
+    assert not getattr(form, "automatic_prbs", False)
+
+
+def test_identification_needs_a_configured_signal_and_isolates_the_parameters():
+    from types import SimpleNamespace
+    from pydaq.guis.gui_helpers import apply_identification_prbs
+
+    form = SimpleNamespace(multiobjective=SimpleNamespace(isChecked=lambda: True), pareto_setup=None,
+                           excitation_combo=SimpleNamespace(currentData=lambda: "aprbs"),
+                           excitation_settings={})
+    experiment = GetModel()
+    with pytest.raises(ValueError, match="static curve"):
+        apply_identification_prbs(form, experiment)
+    form.pareto_setup = object()
+    with pytest.raises(ValueError, match="selected excitation"):
+        apply_identification_prbs(form, experiment)
+    form.excitation_settings["aprbs"] = {"seed": 12}
+    apply_identification_prbs(form, experiment)
+    form.excitation_settings["aprbs"]["seed"] = 13
+    assert experiment.pareto_setup is form.pareto_setup
+    assert experiment.excitation_kind == "aprbs"
+    assert experiment.excitation_parameters == {"seed": 12}
