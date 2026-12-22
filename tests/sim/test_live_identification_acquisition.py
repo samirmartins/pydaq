@@ -83,3 +83,17 @@ def test_live_signal_crosses_blocks_and_replays_the_same_fit(
         np.testing.assert_array_equal(live.model.final_model, fixed.model.final_model)
         np.testing.assert_allclose(live.prediction, fixed.prediction, atol=1e-10)
         assert live.rrse < .12
+        if kind != "prbs":
+            import json
+
+            experiment.path = str(tmp_path)
+            experiment._save_live_samples(history, signal)
+            metadata = json.loads((tmp_path / "excitation.json").read_text(encoding="utf-8"))
+            assert metadata["kind"] == kind
+            assert metadata["recorded_samples"] == history.count
+            saved = np.loadtxt(tmp_path / "excitation.dat")
+            assert saved.shape == (history.count, 4)
+            np.testing.assert_allclose(saved[:target, 0], time)
+            np.testing.assert_allclose(saved[:target, 1], signal[np.arange(target) + offset])
+            np.testing.assert_allclose(saved[:target, 2], data["inp"])
+            np.testing.assert_allclose(saved[:target, 3], data["out"])

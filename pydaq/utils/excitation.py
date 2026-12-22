@@ -7,6 +7,8 @@ import numpy as np
 
 from .signals import Signal, prbs_period_samples
 
+EXCITATION_HEADER = "time_s requested_voltage_v applied_voltage_v measurement_v"
+
 
 @dataclass(frozen=True)
 class ExcitationWaveform:
@@ -275,6 +277,5 @@ def save_excitation_record(directory, metadata, time, requested, applied, respon
     columns = np.column_stack((time, requested, applied, response))
     if len(columns) != metadata["recorded_samples"]:
         raise ValueError("Excitation metadata does not match the number of recorded samples.")
-    np.savetxt(folder / "excitation.dat", columns,
-               header="time_s requested_voltage_v applied_voltage_v measurement_v")
+    np.savetxt(folder / "excitation.dat", columns, header=EXCITATION_HEADER)
     (folder / "excitation.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")

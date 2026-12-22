@@ -25,7 +25,8 @@ from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_u
 import sysidentpy.metrics as metrics
 
 from pydaq.utils.excitation import (
-    excitation_metadata, excitation_split, generate_excitation, prepare_excitation, save_excitation_record,
+    EXCITATION_HEADER, excitation_metadata, excitation_split, generate_excitation, prepare_excitation,
+    save_excitation_record,
 )
 from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_reserve, prbs_record, save_prbs_record
 from pydaq.utils.prbs_step import SettledStep, estimate_step
@@ -952,7 +953,8 @@ class GetModel(Base):
         wave = prepare_excitation(self.excitation_kind, period, duration, parameters, bounds,
                                   pwm="floor" if arduino else None)
         length = wave.block_samples or len(wave.values)
-        return LiveExcitation(wave.values[:length], period, wave.block_samples, arduino=arduino)
+        return LiveExcitation(wave.values[:length], period, wave.block_samples,
+                              arduino=arduino, effective=wave.effective)
 
     def _run_live_acquisition(self, board, excitation, history, update):
         """Run a continuous session, keeping Qt and model fitting out of its worker."""
@@ -1632,13 +1634,26 @@ class GetModel(Base):
                 files.enter_context((path / name).open("w", encoding="utf-8"))
                 for name in ("time.dat", "input.dat", "output.dat")
             ]
+            combined = None
+            if self.excitation_kind != "prbs":
+                combined = files.enter_context((path / "excitation.dat").open("w", encoding="utf-8"))
+                combined.write(f"# {EXCITATION_HEADER}\n")
+                phase = int(excitation.duty is not None)
             for start in range(0, history.count, 8192):
                 time, data = history.snapshot(slice(start, start + 8192))
                 for file, values in ((time_file, time), (input_file, data["inp"]), (output_file, data["out"])):
                     np.savetxt(file, values)
+                if combined is not None:
+                    requested = excitation[np.arange(start, start + len(time)) + phase]
+                    np.savetxt(combined, np.column_stack((time, requested, data["inp"], data["out"])))
         self.cycles = history.count
         if self.excitation_kind == "prbs":
             self._save_prbs_record(history.count)
+        else:
+            metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, excitation.period,
+                                           excitation, history.count)
+            metadata.update(mode="live", phase_samples=phase)
+            (path / "excitation.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
     def _show_live_model(self, chosen, history, excitation, warmup, phase):
         record, fit = chosen.record, chosen.fit

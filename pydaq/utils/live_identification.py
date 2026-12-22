@@ -18,11 +18,12 @@ from .identification import IdentificationFit, IdentificationRecord
 class LiveExcitation:
     """Repeat a complete, deterministic waveform without resetting its phase."""
 
-    def __init__(self, values, period, block_samples, *, arduino=False):
+    def __init__(self, values, period, block_samples, *, arduino=False, effective=None):
         self.values = np.asarray(values, dtype=np.float64)
         self.values.setflags(write=False)
         self.period = period
         self.block_samples = block_samples
+        self.effective = effective or {}
         self.duty = np.floor(self.values / 5 * 255).astype(int) if arduino else None
         if self.duty is not None and np.ptp(self.duty) == 0:
             raise ValueError("The live excitation must vary after PWM quantization.")
