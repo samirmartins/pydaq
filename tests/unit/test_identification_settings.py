@@ -293,3 +293,20 @@ def test_bernstein_ensemble_keeps_lag_columns_in_physical_units():
     basis = ScaledBernstein(2, command=x, response=y, ensemble=True)
     features = basis.fit(np.column_stack((np.ones_like(x), y, x)))
     np.testing.assert_allclose(features[:, :2], np.column_stack((y[1:], x[1:])))
+
+
+@pytest.mark.parametrize("contents", [
+    [[0., 0.]], [[1., 0.], [1., 2.]], [[0., 1.], [1., 1.]], [[0., 1.], [1., np.inf]],
+    [[0., 1., 2.], [1., 2., 3.]],
+])
+def test_merr_rejects_invalid_static_columns_before_collecting(tmp_path, contents):
+    source = tmp_path / "static.csv"
+    np.savetxt(source, contents, delimiter=",")
+    experiment = GetModel(selection_method="merr", merr_static_curve=str(source), ext_lsq=False)
+    with pytest.raises(ValueError, match="two finite, varying columns"):
+        experiment._validate_identification_options()
+
+
+def test_live_identification_cannot_run_an_offline_only_method(identification_record):
+    with pytest.raises(ValueError, match="FROLS or AOLS"):
+        GetModel()._fit_live_record(identification_record, {"selection_method": "merr"})

@@ -75,7 +75,7 @@ def test_bilinear_terms_have_the_same_columns_as_sysidentpy(experiment_record, t
     np.testing.assert_allclose(load_model(file_name=str(destination)).predict(X=x_valid, y=y_valid), fit.prediction)
 
 
-def test_bernstein_scaling_is_frozen_on_the_training_columns(experiment_record, tmp_path):
+def test_bernstein_scaling_is_frozen_on_the_training_columns(experiment_record, tmp_path, monkeypatch):
     from sysidentpy.utils.information_matrix import build_lagged_matrix
 
     record = experiment_record
@@ -96,3 +96,23 @@ def test_bernstein_scaling_is_frozen_on_the_training_columns(experiment_record, 
     destination = tmp_path / "bernstein.syspy"
     _save_fitted_model(first.model, destination)
     np.testing.assert_allclose(load_model(file_name=str(destination)).predict(X=x_valid, y=y_valid), first.prediction)
+
+    shown = {}
+    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **kw: shown.update(kw))
+    experiment._show_identification(record, first)
+    labels = [row[0] for row in shown["model_panel"]["err_rows"][1:] if "Bernstein" in row[0]]
+    assert labels
+    for label in labels:
+        series = x_train if "x1" in label else y_train
+        assert "clip(" in label
+        assert f"− {series.min():.8g}) / {np.ptp(series):.8g}, 0, 1)" in label
+
+
+@pytest.mark.parametrize("basis", ["fourier", "bernstein"])
+def test_equations_refuse_to_label_out_of_range_regressors(experiment_record, basis):
+    experiment = GetModel(degree=2, out_lag=1, inp_lag=1, num_info_values=4, basis=basis, ext_lsq=False)
+    model = experiment._fit_record(experiment_record).model
+    render = experiment._fourier_results if basis == "fourier" else experiment._univariate_results
+    model.pivv[0] = len(model.regressor_code)
+    with pytest.raises(ValueError, match="inconsistent .* regressor map"):
+        render(model, [["x1(k-1)", "1", "0"]] * model.n_terms)
