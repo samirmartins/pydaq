@@ -9,7 +9,7 @@ desktop_download: true
 
 Use the standalone desktop app without installing Python, or install the Python package.
 
-[Install with pip](installation.md#install-in-a-virtual-environment){ #desktop-download .pydaq-button .primary } <span id="desktop-download-format" hidden></span>
+[Install with pip](https://pypi.org/project/pydaq/){ #desktop-download .pydaq-button .primary } <span id="desktop-download-format" hidden></span>
 { .download-options .quickstart-download }
 
 | Platform | Getting started |
@@ -18,7 +18,7 @@ Use the standalone desktop app without installing Python, or install the Python 
 | Linux (x86-64) | [Download](https://github.com/samirmartins/pydaq/releases/latest) the `.AppImage`, make it executable and run it. |
 | Python 3.10-3.14 | Run `pip install pydaq`, then type `pydaq` in your terminal. |
 
-With the [Python package installed](installation.md), you can also open the interface from Python.
+With the [Python package installed](https://pypi.org/project/pydaq/), you can also open the interface from Python.
 
 ```python
 import pydaq

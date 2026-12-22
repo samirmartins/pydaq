@@ -81,7 +81,7 @@ Alternatively, use the Python API to run experiments without the GUI.
 - Arduino supports automated firmware upload on Windows and Linux (`arduino-cli` is downloaded on demand).
 - NI-DAQ requires the [NI-DAQmx drivers](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html#494676).
 
-The Python package requires **Python 3.10 or newer**. See the [installation guide](https://pydaq.org/getting_started/installation/) for additional details.
+The Python package requires **Python 3.10 or newer**. See the [Quickstart](https://pydaq.org/getting_started/quickstart/) for additional details.
 
 More details are available in the [documentation](https://pydaq.org) and in the [15 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 8 offline simulation notebooks that require no hardware).
 

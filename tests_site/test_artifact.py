@@ -137,7 +137,7 @@ def test_experiment_links():
 
 def test_site_favicon():
     icon = SITE / 'img/favicon.ico'
-    for page in [SITE / 'index.html', SITE / 'getting_started/installation/index.html']:
+    for page in [SITE / 'index.html', SITE / 'getting_started/quickstart/index.html']:
         href = read_html(page).select_one('link[rel~="icon"]')['href']
         assert (page.parent / href).resolve() == icon
 

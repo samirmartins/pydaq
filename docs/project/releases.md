@@ -48,4 +48,4 @@ The [PyPI package page](https://pypi.org/project/pydaq/) is the official source 
 
 - [Full project changelog](https://github.com/samirmartins/pydaq/blob/main/CHANGELOG)
 - [GitHub Releases](https://github.com/samirmartins/pydaq/releases)
-- [Installation and compatibility](../getting_started/installation.md)
+- [Quickstart](../getting_started/quickstart.md)

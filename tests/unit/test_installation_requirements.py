@@ -12,9 +12,11 @@ def test_identification_dependency_is_pinned_for_the_release():
     assert pins == ["sysidentpy==0.9.2"]
 
 
-def test_installation_guide_documents_sysidentpy_pin_and_separate_venv():
-    guide = (Path(__file__).resolve().parents[2] / "docs" / "getting_started" / "installation.md").read_text(
-        encoding="utf-8"
-    )
-    assert "sysidentpy==0.9.2" in guide
-    assert "separate virtual environment" in guide.lower()
+def test_quickstart_documents_package_and_console_command():
+    root = Path(__file__).resolve().parents[2]
+    guide = (root / "docs/getting_started/quickstart.md").read_text(encoding="utf-8")
+    project = (root / "pyproject.toml").read_text(encoding="utf-8")
+    command = re.search(r'(?m)^([\w-]+)\s*=\s*"pydaq:_main"', project)
+    assert command is not None
+    assert "`pip install pydaq`" in guide
+    assert f"`{command[1]}`" in guide

@@ -10,7 +10,6 @@ nav:
   - Home: index.md
   - Documentation:
       - Getting started:
-          - Installation: getting_started/installation.md
           - Quickstart: getting_started/quickstart.md
           - Arduino setup: getting_started/arduino.md
           - NI-DAQ setup: getting_started/nidaq.md

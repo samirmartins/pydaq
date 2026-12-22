@@ -45,7 +45,7 @@ def test_home_task_paths(browser, server, width, scheme):
     capture(page, f'home-{width}-{scheme}')
     hero = page.locator('.pydaq-hero')
     expect(hero.locator('h1')).to_be_visible()
-    for name, route in [('All download options', 'getting_started/installation/'),
+    for name, route in [('All download options', 'getting_started/quickstart/#1-launch-pydaq'),
                         ('Quickstart', 'getting_started/quickstart/'),
                         ('Try a simulation', 'getting_started/simulation/'),
                         ('Python API', 'reference/')]:
@@ -91,10 +91,10 @@ def test_home_download_matches_the_platform(browser, server, platform, ua, archi
     page.goto(server, wait_until='networkidle')
     action = page.locator('.hero-actions .primary')
     expected = ('https://github.com/samirmartins/pydaq/releases/latest'
-                if asset else 'getting_started/installation/#install-in-a-virtual-environment')
+                if asset else 'https://pypi.org/project/pydaq/')
     expect(action).to_have_text(name)
     expect(action).to_have_attribute('href', expected)
-    expect(page.get_by_role('link', name='All download options')).to_have_attribute('href', 'getting_started/installation/')
+    expect(page.get_by_role('link', name='All download options')).to_have_attribute('href', 'getting_started/quickstart/#1-launch-pydaq')
     page.close()
 
 
@@ -139,13 +139,21 @@ def test_home_download_resolves_the_latest_release_on_click(browser, server, ua,
     page.close()
 
 
+def test_old_installation_url_opens_quickstart(browser, server):
+    page = browser.new_page(java_script_enabled=False)
+    page.goto(server + '/getting_started/installation/#open-the-interface')
+    page.wait_for_url(server + '/getting_started/quickstart/')
+    expect(page.locator('main h1')).to_contain_text('Quickstart')
+    page.close()
+
+
 def test_home_download_fallback_without_javascript(browser, server):
     page = browser.new_page(java_script_enabled=False)
     page.goto(server)
     expect(page.get_by_role('link', name='Install with pip', exact=True)).to_have_attribute(
-        'href', 'getting_started/installation/#install-in-a-virtual-environment')
+        'href', 'https://pypi.org/project/pydaq/')
     page.get_by_role('link', name='All download options').click()
-    expect(page.get_by_role('heading', name='Desktop downloads')).to_be_visible()
+    expect(page.get_by_role('heading', name='1. Launch PYDAQ')).to_be_visible()
     page.close()
 
 
@@ -199,7 +207,7 @@ def test_navigation_copy_and_budget(browser, server):
     copy.click()
     assert (page.evaluate('navigator.clipboard.readText()')).strip() == 'pip install pydaq'
     page.get_by_role('link', name='All download options').click()
-    assert '/getting_started/installation/' in page.url
+    assert '/getting_started/quickstart/' in page.url
     assert page.locator('main h1').is_visible()
     page.goto(server + '/step_response_arduino/')
     video = page.locator('main video').first
@@ -227,7 +235,7 @@ def select_scheme(page, scheme):
 
 
 @pytest.mark.parametrize('route', [
-    '/', '/getting_started/installation/', '/getting_started/quickstart/', '/get_data_arduino/',
+    '/', '/getting_started/quickstart/', '/get_data_arduino/',
     '/data_driven_control_nidaq/', '/error_dictionary/', '/reference/', '/jupyter_notebooks/',
 ])
 @pytest.mark.parametrize('scheme', ['default', 'slate'])
@@ -271,7 +279,7 @@ def test_theme_switch_persists(browser, server):
     expect(body).to_have_attribute('data-md-color-scheme', 'default')
     select_scheme(page, 'slate')
     page.evaluate("() => __md_set('__palette', {...__md_get('__palette'), index: 0})")
-    page.goto(server + '/getting_started/installation/', wait_until='networkidle')
+    page.goto(server + '/getting_started/quickstart/', wait_until='networkidle')
     expect(body).to_have_attribute('data-md-color-scheme', 'slate')
     select_scheme(page, 'default')
     page.reload(wait_until='networkidle')
@@ -290,7 +298,7 @@ def test_mobile_drawer(browser, server):
         page.locator('.md-overlay').click(position={'x': 365, 'y': 100})
     assert not page.locator('#__drawer').is_checked()
     page.get_by_role('link', name='All download options').click()
-    assert '/getting_started/installation/' in page.url
+    assert '/getting_started/quickstart/' in page.url
     page.close()
 
 
@@ -298,7 +306,7 @@ def test_mobile_drawer(browser, server):
 def test_brand_theme_switch(browser, server, width):
     page = browser.new_page(viewport={'width': width, 'height': 844})
     mobile = width == 390
-    page.goto(server if mobile else server + '/getting_started/installation/', wait_until='networkidle')
+    page.goto(server if mobile else server + '/getting_started/quickstart/', wait_until='networkidle')
     for scheme, filename in [('slate', 'logo-dark.png'), ('default', 'logo.png')]:
         select_scheme(page, scheme)
         page.reload(wait_until='networkidle')
@@ -326,7 +334,7 @@ def test_brand_theme_switch(browser, server, width):
     page.close()
 
 
-@pytest.mark.parametrize('route', ['getting_started/installation', 'get_data_arduino', 'reference'])
+@pytest.mark.parametrize('route', ['getting_started/quickstart', 'get_data_arduino', 'reference'])
 @pytest.mark.parametrize('width', [390, 1440])
 def test_documentation_layout(browser, server, route, width):
     page = browser.new_page(viewport={'width': width, 'height': 844})
@@ -344,7 +352,7 @@ COLORS = {
 }
 
 
-@pytest.mark.parametrize('route', ['getting_started/installation', 'get_data_arduino'])
+@pytest.mark.parametrize('route', ['getting_started/quickstart', 'get_data_arduino'])
 @pytest.mark.parametrize('scheme', ['default', 'slate'])
 def test_documentation_palette(browser, server, scheme, route):
     page = browser.new_page(reduced_motion='reduce')
@@ -359,7 +367,7 @@ def test_documentation_palette(browser, server, scheme, route):
         expect(page.locator('header')).to_have_css('background-color', header)
         for background in (canvas, header):
             assert contrast_ratio(COLORS[scheme]['accent'], background) >= 4.5
-    link = page.locator('article :is(p, td) > a[href]').first
+    link = page.locator('article :is(p, td) > a[href]:not(.pydaq-button)').first
     expect(link).to_have_css('color', COLORS[scheme]['accent'])
     expect(link).to_have_css('text-decoration-line', 'underline')
     link.hover()
