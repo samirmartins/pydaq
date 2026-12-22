@@ -52,6 +52,14 @@ def test_live_acquisition_keeps_emitting_and_releases_after_stop(
         experiment._run_live_acquisition(board, model, history, update)
         assert experiment.identification_error is None
         assert events
+        if board == "nidaq":
+            import json
+
+            experiment._save_live_samples(history, model)
+            timing = json.loads((tmp_path / "timing.json").read_text())
+            assert timing["source"] == ("DAQmx sample clock" if hardware_ao else "host read completion")
+            assert bool(timing.get("fallback_reason")) == (not hardware_ao)
+            assert timing["paired"] and timing["output_source"]
         t, data = history.snapshot(slice(0, 38))
     assert len(t) == 38
     np.testing.assert_allclose(np.diff(t), .04, atol=2e-4)

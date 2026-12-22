@@ -1695,6 +1695,9 @@ class GetModel(Base):
                     np.savetxt(combined, np.column_stack((time, requested, data["inp"], data["out"])))
         timing = dict(mode="live", unit="s", samples=history.count, sample_period_s=excitation.period,
                       command_offset_samples=0, valid=not self.identification_error, error=self.identification_error)
+        if (clock := getattr(self, "ni_timing", None)) is not None:
+            timing.update(source=clock.source, output_source=clock.output_source, paired=clock.paired,
+                          fallback_reason=getattr(clock, "fallback_reason", None))
         (path / "timing.json").write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")
         self.cycles = history.count
         if self.excitation_kind == "prbs":
