@@ -823,7 +823,7 @@ def test_timer_output_stops_and_releases_board(firmware, fault):
                 port.write(packet("B", session, index, "080" * 16))
         else:
             port.write(b"", 400 if fault == "late" else 200)
-        assert port.rx[10:12] == bytes([{"underrun": 1, "late": 4, "invalid": 3, "overflow": 2}[fault], 1])
+        assert port.rx[10:12] == bytes([{"underrun": 1, "late": 4, "invalid": 3, "overflow": 7}[fault], 1])
         port.rx = b""
     assert firmware.pin(9) == 0
     parser = negotiate_timing(port, [0])

@@ -400,7 +400,7 @@ static void outputTick() {
   if ((int32_t)(now - nextTick) >= (int32_t)periodUs) outputStatus = 4;
   else if (seq == total) outputStatus = 5;
   else if (head == outputTail) outputStatus = 1;
-  else if ((uint8_t)(head - reported) >= 64) outputStatus = 2;
+  else if ((uint8_t)(head - reported) >= 64) outputStatus = 8;
   else {
     writeDigitalMask(storage.output.masks[head]);
     storage.output.ticks[head & 63] = micros();
@@ -757,7 +757,7 @@ static void scheduleCommand(const char *cmd) {
       // One 16-bit word per selected pin, earliest sample in bit zero.
       if (index != acceptedMasks || index >= total) return failSchedule(3);
       uint8_t count = total - index < 16 ? total - index : 16;
-      if ((uint8_t)(outputTail - outputHead) + count > 240) return failSchedule(2);
+      if ((uint8_t)(outputTail - outputHead) + count > 240) return failSchedule(7);
       for (uint8_t i = 0; i < count; ++i) storage.output.masks[(outputTail + i) & 255] = 0;
       for (uint16_t bit = 1; bit <= 0x800; bit <<= 1) {
         if (!(bit & outputMask)) continue;
@@ -775,7 +775,7 @@ static void scheduleCommand(const char *cmd) {
     }
     if (op != 'B' || index != acceptedMasks || !n || n % 3 || n/3 > total - index)
       return failSchedule(3);
-    if ((uint8_t)(outputTail - outputHead) + n/3 > 240) return failSchedule(2);
+    if ((uint8_t)(outputTail - outputHead) + n/3 > 240) return failSchedule(7);
     for (uint8_t i = 0; i < n; i += 3)
       storage.output.masks[(outputTail + i/3) & 255] = hexField(data+i, 3);
     acceptedMasks += n/3;

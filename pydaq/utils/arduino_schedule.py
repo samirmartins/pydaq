@@ -44,7 +44,8 @@ class DeadlineMissed(RuntimeError):
 
 
 def _output_error(status):
-    reason = {1: "underrun", 2: "overflow", 3: "invalid command", 4: "deadline missed"}
+    reason = {1: "underrun", 2: "overflow", 3: "invalid command", 4: "deadline missed",
+              7: "output queue overflow", 8: "timestamp queue overflow"}
     error = DeadlineMissed if status == 4 else RuntimeError
     raise error("Arduino " + reason.get(status, "unexpected confirmation"))
 
