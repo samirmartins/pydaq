@@ -6,6 +6,17 @@ from pathlib import Path
 import numpy as np
 
 
+def static_range_issue(static_range, dynamic_range):
+    if dynamic_range is None:
+        return None
+    low, high = static_range
+    start, end = dynamic_range
+    if start < low - 1e-9 or end > high + 1e-9:
+        return (f"The static range ({low:g}–{high:g} V) does not cover the applied excitation "
+                f"({start:g}–{end:g} V). Extend the static curve or reduce the excitation range.")
+    return None
+
+
 @dataclass(frozen=True)
 class StaticCurve:
     """One ordered operating branch, with optional local gain at each point."""
@@ -66,6 +77,11 @@ class StaticCurve:
     @property
     def has_gain(self):
         return self.samples.shape[1] == 3
+
+    @property
+    def input_range(self):
+        inputs = self.samples[:, 0]
+        return float(inputs.min()), float(inputs.max())
 
     def pair_training(self, count):
         """Interpolate only training points along the original order for MERR pairing."""

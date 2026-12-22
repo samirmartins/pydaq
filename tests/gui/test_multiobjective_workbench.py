@@ -78,3 +78,38 @@ def test_pareto_settings_can_defer_an_automatic_curve_until_start(qtbot):
     assert prepared.curve is None
     assert prepared.sweep.points == 8
     assert prepared.sweep.branch == "descending"
+
+
+def test_imported_curve_preview_preserves_path_order_and_checks_excitation_coverage(qtbot, tmp_path):
+    from pydaq.guis.multiobjective_identification import ParetoConfigDialog
+
+    samples = np.array([[4., 2.], [3., 1.5], [2., 1.], [1., .5]])
+    path = tmp_path / "descending.dat"
+    np.savetxt(path, samples)
+    dialog = ParetoConfigDialog(excitation_range=(0., 5.))
+    qtbot.addWidget(dialog)
+    dialog.file.setText(str(path))
+    dialog.file.editingFinished.emit()
+
+    assert dialog.curve_preview.rowCount() == 4
+    assert [float(dialog.curve_preview.item(i, 1).text()) for i in range(4)] == [4., 3., 2., 1.]
+    assert [dialog.curve_preview.item(i, 3).text() for i in range(4)] == [
+        "Training", "Validation", "Validation", "Training",
+    ]
+    assert "1–4 V" in dialog.coverage.text()
+    assert "0–5 V" in dialog.coverage.text()
+    assert "does not cover" in dialog.coverage.text()
+
+
+def test_workbench_rejects_a_curve_that_misses_the_configured_excitation_range(qtbot):
+    from pydaq.guis.multiobjective_identification import ParetoSetup
+    from pydaq.guis.workbench import identification_split_problem
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    window.workbench.buttons.button(3).click()
+    form = window.workbench.form
+    form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0., 1.], 0., 4., 12))
+    form.multiobjective.setChecked(True)
+    assert "does not cover" in identification_split_problem(form)

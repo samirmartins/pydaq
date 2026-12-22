@@ -263,7 +263,12 @@ def experiment(form, key):
         def set_up_pareto():
             from .multiobjective_identification import configure_pareto
 
-            setup = configure_pareto(form.pareto_setup, body.window())
+            try:
+                applied = identification_excitation_range(form)
+            except ValueError:
+                applied = None
+            setup = configure_pareto(form.pareto_setup, body.window(), excitation_range=applied,
+                                     arduino=not hasattr(form, "terminal_config_combo"))
             if setup is not None:
                 form.pareto_setup = setup
                 form.multiobjective.setToolTip(f"{setup.method.upper()} · {setup.source} static curve")
@@ -685,12 +690,57 @@ def _identification_samples(f):
     return (split - first, count - split), None, None
 
 
+def identification_excitation_range(f):
+    """Use applied waveform extrema instead of the device's full output range."""
+    from ..utils.excitation import prepare_excitation
+    from ..utils.prbs_design import identification_reserve
+
+    arduino = not hasattr(f, "terminal_config_combo")
+    kind = f.excitation_combo.currentData()
+    if kind == "prbs":
+        levels = f.prbs_low, f.prbs_high
+        return tuple(int(value / 5 * 255) * 5 / 255 for value in levels) if arduino else levels
+    if kind not in f.excitation_settings:
+        raise ValueError("Configure the selected excitation.")
+    period = f.Ts_in.value()
+    if arduino:
+        period = round(period * 1e6) / 1e6
+    if period <= 0:
+        raise ValueError("Sample period must be greater than 0 s.")
+    live = f.identification_mode.currentData() == "live"
+    duration, warmup = f.sesh_dur_in.value(), f.save_time_in.value()
+    bounds = (0, 5) if arduino else (f.prbs_low, f.prbs_high)
+    params = f.excitation_settings[kind]
+    key = kind, live, period, duration, warmup, bounds, repr(params)
+    cached = getattr(f, "_pareto_excitation_range", None)
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    prefix = 0 if live else identification_reserve(warmup, period)
+    suffix = 2 if arduino and not live else 0
+    wave = prepare_excitation(kind, period, duration, params, bounds, prefix=prefix, suffix=suffix,
+                              pwm="floor" if arduino else None)
+    applied = wave.applied
+    result = float(applied.min()), float(applied.max())
+    f._pareto_excitation_range = key, result
+    return result
+
+
 def identification_split_problem(f):
     """Explain a setup that would leave too few samples for the configured model."""
     from ..utils.identification import ORDER_SELECTION_METHODS, criterion_sample_issue, fourier_keywords, regressor_count
 
-    if getattr(f, "multiobjective", None) and f.multiobjective.isChecked() and f.pareto_setup is None:
-        return "Configure the static curve in Pareto settings."
+    if getattr(f, "multiobjective", None) and f.multiobjective.isChecked():
+        from ..utils.static_identification import static_range_issue
+
+        if f.pareto_setup is None:
+            return "Configure the static curve in Pareto settings."
+        try:
+            applied = identification_excitation_range(f)
+        except ValueError as exc:
+            return str(exc)
+        bounds = f.pareto_setup.input_range(arduino=not hasattr(f, "terminal_config_combo"))
+        if issue := static_range_issue(bounds, applied):
+            return issue
     if getattr(f, "identification_mode", None) and f.identification_mode.currentData() == "live":
         options = getattr(f, "identification_options", {})
         if not f.multiobjective.isChecked() and options.get("selection_method", "frols") not in {"frols", "aols"}:

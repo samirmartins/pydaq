@@ -7,6 +7,7 @@ from math import isqrt
 import numpy as np
 
 from .offline_identification import SearchCancelled
+from .static_identification import static_range_issue
 
 
 @dataclass(frozen=True)
@@ -183,6 +184,9 @@ def evaluate_family(experiment, record, training, validation, curve, method, wei
     """Evaluate a family on common dynamic and static validation samples."""
     from .offline_identification import _score
 
+    applied = record.command[training.start:validation.stop]
+    if len(applied) and (issue := static_range_issue(curve.input_range, (np.min(applied), np.max(applied)))):
+        raise ValueError(issue)
     candidates, rejected = fit_family(experiment, record, training, curve, method, weights, settings=settings,
                                       structure=structure, cancelled=cancelled, progress=progress)
     static_train, static_validation = curve.indices()

@@ -17,7 +17,7 @@ from ..utils.identification import IdentificationFit
 from ..utils.live_identification import LiveHistory
 from ..utils.multiobjective_identification import evaluate_family, pareto_weights, score_selected_model
 from ..utils.offline_identification import SearchCancelled, offline_partition
-from ..utils.static_identification import StaticCurve, StaticSweepSettings
+from ..utils.static_identification import StaticCurve, StaticSweepSettings, static_range_issue
 from .presentation import style_dialog
 from .realtime_plot import RealtimePlotWidget
 
@@ -39,12 +39,19 @@ class ParetoSetup:
     def source(self):
         return self.curve.source if self.curve is not None else "Automatic"
 
+    def input_range(self, *, arduino=False):
+        if self.curve is not None:
+            return self.curve.input_range
+        levels = self.sweep.low, self.sweep.high
+        return tuple(int(value / 5 * 255) * 5 / 255 for value in levels) if arduino else levels
+
 
 class ParetoConfigDialog(W.QDialog):
-    def __init__(self, setup=None, parent=None, *, allow_sweep=True):
+    def __init__(self, setup=None, parent=None, *, allow_sweep=True, excitation_range=None, arduino=False):
         super().__init__(parent)
         self.setWindowTitle("PYDAQ — Multiobjective identification settings")
         self.setup = setup
+        self.excitation_range, self.arduino = excitation_range, arduino
         self.resize(560, 420)
         layout = W.QFormLayout(self)
         self.method = W.QComboBox()
@@ -92,6 +99,15 @@ class ParetoConfigDialog(W.QDialog):
         layout.addRow("Weights in live 2D preview", self.preview_count)
         self.note = W.QLabel(wordWrap=True)
         layout.addRow(self.note)
+        self.coverage = W.QLabel(wordWrap=True)
+        layout.addRow(self.coverage)
+        self.curve_preview = W.QTableWidget(0, 5)
+        self.curve_preview.setHorizontalHeaderLabels(("#", "Input (V)", "Output (V)", "Role", "Gain (V/V)"))
+        self.curve_preview.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.curve_preview.setMaximumHeight(165)
+        self.curve_preview.verticalHeader().hide()
+        self.curve_preview.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
+        layout.addRow(self.curve_preview)
         actions = W.QDialogButtonBox(W.QDialogButtonBox.Ok | W.QDialogButtonBox.Cancel)
         actions.accepted.connect(self.accept)
         actions.rejected.connect(self.reject)
@@ -100,6 +116,10 @@ class ParetoConfigDialog(W.QDialog):
         self.method.currentIndexChanged.connect(self.refresh)
         self.gain.toggled.connect(lambda checked: self.count.setValue(21 if checked else 10))
         self.return_sweep.toggled.connect(self.branch.setEnabled)
+        self.file.editingFinished.connect(self._preview)
+        self.coefficients.editingFinished.connect(self._preview)
+        for field in (self.low, self.high, self.points):
+            field.valueChanged.connect(self._preview)
         self.branch.setEnabled(False)
         if setup is not None and setup.curve is not None:
             self.source.insertItem(0, f"Reuse {setup.curve.source.lower()} points", "stored")
@@ -127,6 +147,7 @@ class ParetoConfigDialog(W.QDialog):
         name, _ = W.QFileDialog.getOpenFileName(self, "Static operating points", "", "Static points (*.csv *.dat *.txt)")
         if name:
             self.file.setText(name)
+            self._preview()
 
     def refresh(self):
         source = self.source.currentData()
@@ -141,8 +162,9 @@ class ParetoConfigDialog(W.QDialog):
         if not ails:
             self.gain.setChecked(False)
         self.gain.setEnabled(ails)
+        self._preview()
 
-    def settings(self):
+    def _static_reference(self):
         source = self.source.currentData()
         sweep = None
         if source == "theoretical":
@@ -163,6 +185,39 @@ class ParetoConfigDialog(W.QDialog):
             if not self.file.text().strip():
                 raise ValueError("Choose a file with measured static points.")
             curve = StaticCurve.from_file(self.file.text().strip())
+        return curve, sweep
+
+    def _preview(self):
+        self.curve_preview.clearContents()
+        self.curve_preview.setRowCount(0)
+        try:
+            curve, sweep = self._static_reference()
+        except ValueError as exc:
+            self.coverage.setText(str(exc))
+            self.curve_preview.hide()
+            return
+        bounds = ParetoSetup(curve=curve, sweep=sweep).input_range(arduino=self.arduino)
+        report = static_range_issue(bounds, self.excitation_range)
+        static = f"Static range {bounds[0]:g}–{bounds[1]:g} V"
+        if self.excitation_range is not None and report is None:
+            low, high = self.excitation_range
+            static += f" covers the applied excitation ({low:g}–{high:g} V)."
+        self.coverage.setText(report or static)
+        self.curve_preview.setVisible(curve is not None)
+        if curve is None:
+            return
+        _, held_out = curve.indices()
+        validation = set(held_out.tolist())
+        self.curve_preview.setColumnHidden(4, not curve.has_gain)
+        self.curve_preview.setRowCount(len(curve.samples))
+        for row, (command, response, *gain) in enumerate(curve.samples):
+            values = (str(row + 1), f"{command:.8g}", f"{response:.8g}",
+                      "Validation" if row in validation else "Training", *(f"{value:.8g}" for value in gain))
+            for column, value in enumerate(values):
+                self.curve_preview.setItem(row, column, W.QTableWidgetItem(value))
+
+    def settings(self):
+        curve, sweep = self._static_reference()
         candidate = ParetoSetup(curve, self.method.currentData(), self.count.value(),
                                 self.gain.isChecked(), self.preview_count.value(), sweep)
         if candidate.gain and (curve is None or not curve.has_gain):
@@ -527,8 +582,9 @@ class ParetoAnalysisWindow(W.QDialog):
         super().reject()
 
 
-def configure_pareto(setup=None, parent=None, *, allow_sweep=True):
-    dialog = ParetoConfigDialog(setup, parent, allow_sweep=allow_sweep)
+def configure_pareto(setup=None, parent=None, *, allow_sweep=True, excitation_range=None, arduino=False):
+    dialog = ParetoConfigDialog(setup, parent, allow_sweep=allow_sweep, excitation_range=excitation_range,
+                                arduino=arduino)
     return dialog.selected_setup if dialog.exec() else None
 
 
