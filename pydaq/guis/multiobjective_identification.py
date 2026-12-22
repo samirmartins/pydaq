@@ -451,6 +451,10 @@ class ParetoAnalysisWindow(W.QDialog):
         layout.addWidget(W.QLabel(f"{setup.curve.source} static curve · " + (
             "Exploratory recording" if self.previously_seen else "Independent test reserved until model selection"
         )))
+        if getattr(getattr(experiment, "ni_timing", None), "simulated", False):
+            layout.addWidget(W.QLabel("Simulated NI-DAQ · The measured signal may be independent of the applied "
+                                      "input. Verify the input–output response before interpreting the model.",
+                                      wordWrap=True))
         self.theory_check = W.QLabel(wordWrap=True)
         if agreement := setup.theory_agreement:
             self.theory_check.setText(f"Theory vs experiment · RMSE {agreement.rmse:.5g} V · "

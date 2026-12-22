@@ -202,6 +202,21 @@ def test_reject_invalid_models_weights_and_static_domains(experiment_data):
         evaluate_family(experiment, record, train, slice(108, 180), curve, "ails", weights)
 
 
+def test_pareto_explains_multiple_rejection_causes(experiment_data, monkeypatch):
+    from pydaq.utils import multiobjective_identification as pareto, offline_identification
+
+    experiment, record, curve = experiment_data
+    reasons = iter(["Diverged.", "Unstable."])
+
+    def reject(*args):
+        raise ValueError(next(reasons, "Diverged."))
+
+    monkeypatch.setattr(offline_identification, "_score", reject)
+    with pytest.raises(ValueError, match="AILS.*Diverged.*Unstable"):
+        pareto.evaluate_family(experiment, record, slice(0, 108), slice(109, 180),
+                               curve, "ails", pareto.pareto_weights(3))
+
+
 def test_merr_keeps_valid_candidates_when_a_weight_fails(experiment_data, monkeypatch):
     from pydaq.utils.multiobjective_identification import fit_family, pareto_weights
 

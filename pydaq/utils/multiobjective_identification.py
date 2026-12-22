@@ -1,5 +1,6 @@
 """Generate polynomial model families with a shared dynamic training segment."""
 
+from collections import Counter
 from copy import copy
 from dataclasses import dataclass
 from math import isqrt
@@ -83,7 +84,8 @@ def fit_family(experiment, record, training, curve, method, weights, *, settings
         check_stop()
         basis_model = reference if structure is None else structure
         if not np.any(basis_model.final_model >= 2000):
-            raise ValueError("AILS needs a polynomial structure containing an input term.")
+            raise ValueError("AILS needs a polynomial structure containing an input term. "
+                             "Check the input–output response or use MERR to select a new structure.")
         estimator = AILS(final_model=basis_model.final_model.copy(), static_gain=gain, normalize=False)
         static = curve.samples[curve.indices()[0]]
         progress(0, weights.shape[1], "Estimating AILS coefficients")
@@ -254,8 +256,10 @@ def evaluate_family(experiment, record, training, validation, curve, method, wei
     if cancelled():
         raise SearchCancelled()
     if not points:
-        reason = rejected[0][1] if rejected else "No usable candidate was fitted."
-        raise ValueError(f"No candidate has comparable validation errors. {reason}")
+        reasons = Counter(reason for _, reason in rejected)
+        details = " ".join(f"({count}×) {reason}" for reason, count in reasons.most_common(3))
+        raise ValueError(f"{method.upper()} · No model passed validation. {details} "
+                         "Check the input–output response, static curve and model lags.")
     costs = np.array([point.objectives for point in points])
     front = nondominated(costs)
     span = max(np.ptp(static_samples[static_train, 1]), np.ptp(record.response[training]), 1e-12)

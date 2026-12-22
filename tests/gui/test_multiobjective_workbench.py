@@ -43,17 +43,21 @@ def test_pareto_configuration_builds_a_theoretical_curve(qtbot):
 
 
 def test_pareto_table_selection_updates_the_curves_and_locks_one_test(qtbot):
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QLabel
     from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
 
     rng = np.random.default_rng(4)
     x = rng.uniform(1., 4., 120)
     y = np.r_[0., .45*x[:-1] + .002*rng.normal(size=len(x)-1)]
     record = IdentificationRecord(x, y, np.arange(len(x))*.04, 0, 90, len(x), (.04, "simulation"), None)
-    curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 12)
+    curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 25)
     experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    experiment.ni_timing = SimpleNamespace(simulated=True)
     window = ParetoAnalysisWindow(experiment, record, ParetoSetup(curve=curve, count=5), previously_seen=False)
     qtbot.addWidget(window)
     window.show()
+    assert any("Simulated NI-DAQ" in label.text() for label in window.findChildren(QLabel))
     window.run.click()
     qtbot.waitUntil(lambda: window.result is not None, timeout=15000)
     assert window.plot.table.rowCount() > 1
