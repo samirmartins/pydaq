@@ -70,15 +70,17 @@ These details are for firmware and host developers. Using PYDAQ does not require
 
 ### Scheduled output and feedback
 
-The host asks for `H` and enables the optional scheduler only after receiving `PYDAQ3-S1`. Earlier PYDAQ3 sketches use polling. The scheduler uses the existing `micros()` accumulator and does not reserve a PWM timer. Timestamp resolution, scheduling jitter and electrical settling are different quantities.
+The host asks for `H` and enables the optional scheduler only after receiving `PYDAQ3-S1`. Earlier PYDAQ3 sketches use polling. The S1 scheduler uses the existing `micros()` accumulator and does not reserve a PWM timer. Timestamp resolution, scheduling jitter and electrical settling are different quantities.
 
-- Signal Generation preloads up to 64 digital samples in blocks of 16. All selected pins share one index. A confirmation returns one queue slot. The timestamp follows the last pin write. The last sample is held for one period before shutdown.
+- Signal Generation preloads up to 64 digital samples in blocks of 16 with S1. For periods of 100–4000 µs on D2–D13, the optional G2 extension uses Timer1 and queues up to 240 samples. It restores the timer after generation. All selected pins share one index. S1 confirms individual samples and G2 confirms blocks of up to 16. The timestamp follows the last pin write. The last sample is held for one period before shutdown.
 - PID and LQR acquire scans periodically. Python calculates the action and the board applies it on receipt within the same cycle. Acknowledgements include the session, cycle number, board tick and status.
 - The Data-Driven dialog stages the next command before its target scan. The ADC frame identifies the applied command. A missing command at the next deadline stops the schedule. Constant or irregular collection data blocks automatic design.
 
 A stop clears the queue and drives the outputs low. A bad command, stale index, missed control deadline or queue fault also stops the schedule. The communication watchdog runs on the microcontroller. It cannot protect against loss of board power, a stalled processor or external circuit failures. A disconnected generator may finish queued samples before it detects an empty queue.
 
 The S1 command format is `!<op><session><index><payload><crc>\n`. Each integer uses uppercase hexadecimal, with eight digits for session and index and four for CRC-16/XMODEM seeded with 65535. The CRC covers the bytes preceding it. Operations are G (configure generation), B (block), R (run), C (feedback), D (staged excitation) and A (action). Acknowledgements start with A5 5A, followed by three little-endian 32-bit fields, one status byte and a big-endian CRC covering those fields and status.
+
+For G2, `H2` returns `PYDAQ4-G2`. The host configures generation with `J`, sends `K` blocks (one 16-bit word per pin in ascending order, earliest sample in bit 0) and starts with `R`. Each A5 47 frame carries the session, first index, status, count and CRC. A nonempty block includes the first measured tick and offsets for the remaining writes. Full blocks can encode exact deviations from the period in four-bit units of 4 µs, falling back to 16-bit offsets when necessary. Status 6 requests a refill from the missing index. If the queue runs dry, the board stops and drives the pins low.
 
 ### Serial Protocol
 

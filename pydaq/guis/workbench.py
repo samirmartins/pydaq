@@ -1610,7 +1610,7 @@ class Workbench(C.QObject):
                 lines.append(f"Output range   {f.out_range_min_in.value():g} to {f.out_range_max_in.value():g} V")
                 lines.append("Timing   Hardware-timed AO (software fallback if unsupported)")
             else:
-                lines.append("Clock   Firmware S1 if supported, otherwise host")
+                lines.append("Clock   Firmware G2 or S1 if supported, otherwise host")
                 lines.append("Digital output   5 V above 2.5 V, otherwise 0 V")
             lines.append("Signal file   " + f.path_line_edit.text())
             if signal is not None:
