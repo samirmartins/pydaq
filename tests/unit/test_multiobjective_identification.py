@@ -160,3 +160,82 @@ def test_changing_the_dynamic_test_changes_only_the_selected_test_score(experime
     x = record.command[starting-lag:parts.validation_score.stop, None]
     y = record.response[starting-lag:starting, None]
     np.testing.assert_allclose(loaded.predict(X=x, y=y).ravel()[lag:], chosen.dynamic_prediction)
+
+
+@pytest.mark.parametrize("count, dimension, message", [
+    (1, 2, "two weight"), (10, 4, "two or three"), (5, 3, "triangular"),
+])
+def test_invalid_pareto_grids(count, dimension, message):
+    from pydaq.utils.multiobjective_identification import pareto_weights
+
+    with pytest.raises(ValueError, match=message):
+        pareto_weights(count, objectives=dimension)
+
+
+def test_reject_invalid_models_weights_and_static_domains(experiment_data):
+    from types import SimpleNamespace
+    from pydaq.utils.multiobjective_identification import evaluate_family, fit_family, nondominated, pareto_weights
+    from pydaq.utils.offline_identification import SearchCancelled
+
+    experiment, record, curve = experiment_data
+    train, valid = slice(0, 108), slice(109, 180)
+    weights = pareto_weights(3)
+    args = experiment, record, train, curve
+    with pytest.raises(ValueError, match="MERR or AILS"):
+        fit_family(*args, "frols", weights)
+    with pytest.raises(ValueError, match="nonnegative"):
+        fit_family(*args, "merr", weights * 2)
+    with pytest.raises(ValueError, match="Three objectives"):
+        fit_family(*args, "merr", pareto_weights(3, objectives=3))
+    with pytest.raises(SearchCancelled):
+        fit_family(*args, "ails", weights, cancelled=lambda: True)
+    with pytest.raises(ValueError, match="varying"):
+        fit_family(experiment, replace(record, command=np.ones(180)), train, curve, "ails", weights)
+    with pytest.raises(ValueError, match="input term"):
+        fit_family(*args, "ails", weights, structure=SimpleNamespace(final_model=np.array([[1001]])))
+    with pytest.raises(ValueError, match="finite"):
+        nondominated([[1., np.nan]])
+    narrow = StaticCurve.from_polynomial([0., .5], 1., 2., 8)
+    with pytest.raises(ValueError, match="cover"):
+        evaluate_family(experiment, record, train, valid, narrow, "ails", weights)
+    with pytest.raises(ValueError, match="validation history"):
+        evaluate_family(experiment, record, train, slice(108, 180), curve, "ails", weights)
+
+
+def test_merr_keeps_valid_candidates_when_a_weight_fails(experiment_data, monkeypatch):
+    from pydaq.utils.multiobjective_identification import fit_family, pareto_weights
+
+    experiment, record, curve = experiment_data
+    original = GetModel._estimate_model
+
+    def fit(self, *args):
+        if self.selection_method == "merr" and self.method_options["static_weight"] == .5:
+            raise np.linalg.LinAlgError("singular")
+        return original(self, *args)
+
+    monkeypatch.setattr(GetModel, "_estimate_model", fit)
+    family, rejected = fit_family(experiment, record, slice(0, 108), curve, "merr", pareto_weights(3))
+    assert rejected == [((.5, .5), "singular")]
+    assert [entry.method for entry in family] == ["reference", "merr", "merr"]
+
+
+def test_live_preview_predictions_match_direct_free_run_and_reject_short_windows(experiment_data):
+    from types import SimpleNamespace
+    from pydaq.utils.live_pareto import fit_pareto_preview
+
+    experiment, record, curve = experiment_data
+    setup = SimpleNamespace(method="ails", curve=None, preview_count=5)
+    with pytest.raises(ValueError, match="static curve"):
+        fit_pareto_preview(experiment, record, {}, setup)
+    setup.curve = curve
+    with pytest.raises(ValueError, match="Waiting"):
+        fit_pareto_preview(experiment, replace(record, end=110), {}, setup)
+    fit = fit_pareto_preview(experiment, record, {}, setup)
+    with pytest.raises(IndexError):
+        fit.select(-1)
+    for index in fit.result.front:
+        selected = fit.select(index)
+        model = selected.model
+        start = selected.result.validation.start - model.max_lag
+        prediction = model.predict(X=record.command[start:, None], y=record.response[start:start + model.max_lag, None])
+        np.testing.assert_allclose(selected.prediction, prediction[model.max_lag:])
