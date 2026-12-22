@@ -152,3 +152,91 @@ def test_benchmark_worker_releases_callback_and_emits_once(fail):
     worker.run()
     assert messages == ["probing"] and worker._run is None
     assert [str(value) for value in results] == ["unplugged" if fail else "complete"]
+
+
+@pytest.mark.parametrize("stage", ["firmware", "legacy", "profiles", "control", "feedback", "scheduled"])
+def test_arduino_interrupted_benchmark_closes_port_without_publishing_limits(
+        arduino, control, monkeypatch, stage):
+    stop = Event()
+    stream = boards.StreamResult((), .001, "verified")
+    arduino.pydaq4 = stage in {"profiles", "feedback"}
+
+    def verify(port):
+        if stage == "firmware":
+            stop.set()
+        return True
+
+    def negotiate(port, channels, **kwargs):
+        if stage == "legacy":
+            raise RuntimeError("outdated timer")
+        return SimpleNamespace(board="UNO", size=16)
+
+    monkeypatch.setattr(boards, "verify_firmware_v2", verify)
+    monkeypatch.setattr(boards, "negotiate_timing", negotiate)
+    monkeypatch.setattr(boards, "_stream_ladder", lambda *a, **kw: stream)
+    monkeypatch.setattr(boards, "benchmark_control", lambda *a: None if stage == "control" else control)
+    monkeypatch.setattr(avr, "compare_clocks", lambda *a: ())
+    monkeypatch.setattr(avr, "acquisition", lambda *a: () if stage == "profiles" else (SimpleNamespace(stream=stream),))
+    monkeypatch.setattr(avr, "feedback", lambda *a: None)
+    monkeypatch.setattr("pydaq.utils.arduino_schedule.supported", lambda *a: True)
+    monkeypatch.setattr(boards, "verify_feedback", lambda *a: (None, "cancelled"))
+    if stage == "legacy":
+        with pytest.raises(boards.FirmwareRequired, match="outdated timer"):
+            boards.benchmark_arduino("COM1", 1, stop, lambda msg: None)
+    else:
+        assert boards.benchmark_arduino("COM1", 1, stop, lambda msg: None) is None
+    assert not arduino.is_open and arduino.sent[-1] == "0"
+
+
+def test_adc_clock_comparison_retries_failed_link_and_reports_clipping(monkeypatch):
+    port = SimpleNamespace(link_ceiling=2_000_000)
+    attempts = []
+    stops = []
+
+    def begin(port, session, channels, period, profile, baud, *, divider, vref):
+        attempts.append((baud, divider))
+        if baud == 2_000_000:
+            raise TimeoutError("link saturated")
+        return SimpleNamespace(order=channels, frames_received=128)
+
+    monkeypatch.setattr(avr, "verify_stream_link", lambda *a: None)
+    monkeypatch.setattr(avr, "negotiate_timing", lambda *a: object())
+    monkeypatch.setattr(avr, "negotiate_link", lambda port, session: port.link_ceiling)
+    monkeypatch.setattr(avr, "begin_blocks", begin)
+    monkeypatch.setattr(avr, "read_blocks", lambda *a: [(0., np.tile([[0], [1023], [512], [512]], (32, 1)))])
+    monkeypatch.setattr(avr, "stop_trial", stops.append)
+    rows = avr.compare_clocks(port, [0], Event())
+    assert attempts[:2] == [(2_000_000, 7), (1_000_000, 7)]
+    assert len(stops) == len(attempts) == 5
+    assert [r.khz for r in rows] == [125, 250, 500, 1000]
+    assert all(r.rails == .5 for r in rows)
+
+
+@pytest.mark.parametrize("failure,reason", [
+    ("timeout", "Board rate"), ("queue", "output queue"), ("jitter", "Irregular sampling"),
+])
+def test_stream_integrity_checks_even_when_average_rate_is_correct(monkeypatch, arduino, clock, failure, reason):
+    from unittest.mock import Mock
+
+    ticks = [0, 1300 if failure == "jitter" else 1000, 2000]
+    frames = [SimpleNamespace(times=[t]) for t in ticks]
+    parser = SimpleNamespace(size=16, feed=lambda raw: frames, rejected=0, overflow=failure == "queue",
+                             late_outputs=0, dropped_frames=0, checksum_errors=0)
+    monkeypatch.setattr(boards, "negotiate_timing", lambda *a, **kw: parser)
+    monkeypatch.setattr(arduino, "read", Mock(return_value=b"" if failure == "timeout" else b"frames"))
+    result = boards._arduino_stream(arduino, [0], .001, .003, Event())
+    assert not result.ok and reason in result.error
+    if failure != "timeout":
+        assert result.measured_hz == 1000.
+
+
+def test_benchmark_report_separates_per_input_rate_and_late_cycles(control):
+    stream = boards.StreamResult((), .001, "verified")
+    profiles = (avr.Profile("precision", None, stream, 800., .1),)
+    failed = PeriodCheck(.001, 10, .2, .001)
+    checks = replace(control, checks=(failed, *control.checks))
+    result = boards.BenchmarkResult("Board", ("A0", "A1"), "D9", stream, checks, profiles=profiles)
+    report = ui.report_text(result)
+    assert "native USB" in report and "20.0% late" in report
+    assert "per channel" in report and "Total for 2 inputs" in report
+    assert ui.format_rate(800.) in report and ui.format_rate(1600.) in report
