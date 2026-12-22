@@ -17,10 +17,11 @@ Most notebooks run on both boards: set `board` in their first code cell.
 | Data acquisition | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_data_acquisition.ipynb) | Samples of each channel, raw and filtered |
 | Signal generation | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_signal_generation.ipynb) | Waveform written to an output |
 | Step response and Ziegler-Nichols gains | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_step_response.ipynb) | Step response curve and Ziegler-Nichols gains |
-| System identification | Intermediate | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_system_identification.ipynb) | NARX model and its validation |
+| System identification | Intermediate | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_system_identification.ipynb) | Manual or automatic PRBS, model fit and validation |
+| Live identification | Advanced | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_live_identification.ipynb) | Rolling model updates and free-run validation |
 | PID control | Intermediate | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_pid_control.ipynb) | Setpoint tracking with anti-windup |
 | LQR control | Advanced | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_lqr_control.ipynb) | State held at a reference |
-| Data-driven control | Advanced | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_data_driven_control.ipynb) | Controller tuned from data (`pyncbt`) |
+| Data-driven control | Advanced | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_data_driven_control.ipynb) | PRBS design and NCbT control |
 
 Browse the [complete examples directory](https://github.com/samirmartins/pydaq/tree/main/examples).
 
@@ -31,7 +32,9 @@ Run these examples with PYDAQ 0.0.9 and SysIdentPy 0.9.2. Each notebook generate
 | Simulation notebook | Level | Topics covered |
 | --- | --- | --- |
 | [Excitation design](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_excitation_design_simulation.ipynb) | Intermediate | Design a PRBS for an RC circuit and compare its spectrum with a chirp. |
+| [Excitation comparison](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_excitation_comparison_simulation.ipynb) | Intermediate | Compare seven signals, their spectra and the test errors of the fitted models. |
 | [ARX model selection](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_arx_simulation.ipynb) | Intermediate | Compare lag limits, obtain H(z) and H(s), then reload a saved `.syspy` model and reproduce its forecast. |
+| [Advanced identification](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_advanced_identification_simulation.ipynb) | Advanced | Compare FROLS, AOLS, AIC, BIC, ridge regression and Fourier features on the same record. |
 | [Multiobjective identification](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_pareto_simulation.ipynb) | Advanced | Compare MERR and AILS Pareto fronts and score one model on reserved test data. |
 
 ## Offline control and filtering examples
