@@ -6,6 +6,7 @@ from math import isqrt
 
 import numpy as np
 
+from .identification import multiobjective_version_issue
 from .offline_identification import SearchCancelled
 from .static_identification import static_range_issue
 
@@ -48,6 +49,8 @@ def pareto_settings(draft, method):
 def fit_family(experiment, record, training, curve, method, weights, *, settings=None, structure=None,
                cancelled=lambda: False, progress=lambda *_: None):
     """Fit MERR structures or AILS coefficients without reading any held-out observations."""
+    if issue := multiobjective_version_issue():
+        raise ValueError(issue)
     if method not in {"merr", "ails"}:
         raise ValueError("Select MERR or AILS.")
     weights = np.asarray(weights, dtype=float)

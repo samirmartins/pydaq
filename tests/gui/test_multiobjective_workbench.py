@@ -6,6 +6,29 @@ from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.static_identification import StaticCurve
 
 
+def test_incompatible_sysidentpy_stops_pareto_before_acquisition(qtbot, monkeypatch):
+    import sysidentpy
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+    from pydaq.guis.multiobjective_identification import ParetoSetup
+    from pydaq.guis.workbench import identification_split_problem
+
+    monkeypatch.setattr(sysidentpy, "__version__", "0.9.1")
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    window.workbench.buttons.button(3).click()
+    form = window.workbench.form
+    form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0., .5], 0., 5., 25))
+    form.multiobjective.setChecked(True)
+    issue = identification_split_problem(form)
+    assert issue and "0.9.1" in issue and "sysidentpy==0.9.2" in issue
+    model = GetModel()
+    model.pareto_setup = form.pareto_setup
+    with pytest.raises(ValueError, match="sysidentpy==0.9.2"):
+        model._validate_identification_options()
+    with pytest.raises(ValueError, match="sysidentpy==0.9.2"):
+        GetModel(selection_method="merr")._validate_identification_options()
+
+
 def test_pareto_configuration_builds_a_theoretical_curve(qtbot):
     from pydaq.guis.multiobjective_identification import ParetoConfigDialog
 

@@ -733,9 +733,16 @@ def identification_excitation_range(f):
 
 def identification_split_problem(f):
     """Explain a setup that would leave too few samples for the configured model."""
-    from ..utils.identification import ORDER_SELECTION_METHODS, criterion_sample_issue, fourier_keywords, regressor_count
+    from ..utils.identification import (
+        ORDER_SELECTION_METHODS, criterion_sample_issue, fourier_keywords, multiobjective_version_issue, regressor_count,
+    )
 
-    if getattr(f, "multiobjective", None) and f.multiobjective.isChecked():
+    multiobjective = getattr(f, "multiobjective", None) and f.multiobjective.isChecked()
+    options = getattr(f, "identification_options", {})
+    if multiobjective or options.get("selection_method") == "merr":
+        if issue := multiobjective_version_issue():
+            return issue
+    if multiobjective:
         from ..utils.static_identification import static_range_issue
 
         if f.pareto_setup is None:
@@ -748,8 +755,7 @@ def identification_split_problem(f):
         if issue := static_range_issue(bounds, applied):
             return issue
     if getattr(f, "identification_mode", None) and f.identification_mode.currentData() == "live":
-        options = getattr(f, "identification_options", {})
-        if not f.multiobjective.isChecked() and options.get("selection_method", "frols") not in {"frols", "aols"}:
+        if not multiobjective and options.get("selection_method", "frols") not in {"frols", "aols"}:
             return "Select FROLS or AOLS for live identification."
         if not getattr(f, "automatic_prbs", False) or f.excitation_combo.currentData() != "prbs":
             if f.excitation_combo.currentData() != "prbs":
@@ -764,8 +770,7 @@ def identification_split_problem(f):
     if min(training, validation) <= lag:
         return (f"{max(training, 0)} samples for training and {validation} for validation: both must exceed "
                 f"the maximum lag, {lag}. Lengthen the session, start saving earlier or change the validation share.")
-    options = getattr(f, "identification_options", {})
-    if getattr(f, "pareto_setup", None) and f.multiobjective.isChecked():
+    if multiobjective:
         from ..utils.multiobjective_identification import pareto_settings
 
         options = pareto_settings(options, f.pareto_setup.method)

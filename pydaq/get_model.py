@@ -35,7 +35,8 @@ from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
     BASES, INFORMATION_CRITERIA, NO_ERR, ORDER_SELECTION_METHODS, SELECTION_METHODS, UNIVARIATE_SYMBOLS, IdentificationFit,
     IdentificationRecord, aols_keywords, basis_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords,
-    fourier_keywords, method_compatibility_issue, method_keywords, physical_memory_bytes, regressor_count,
+    fourier_keywords, method_compatibility_issue, method_keywords, multiobjective_version_issue,
+    physical_memory_bytes, regressor_count,
 )
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
@@ -1324,6 +1325,9 @@ class GetModel(Base):
         return None, {}
 
     def _validate_selection(self):
+        if self.selection_method == "merr" or self.pareto_setup is not None:
+            if issue := multiobjective_version_issue():
+                raise ValueError(issue)
         if not isinstance(self.selection_method, str) or self.selection_method not in SELECTION_METHODS:
             raise ValueError("Select an available method for model structure selection.")
         unbiased = self.ext_lsq or getattr(self.estimator, "unbiased", False)

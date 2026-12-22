@@ -9,6 +9,15 @@ from numbers import Integral, Real
 import numpy as np
 
 
+def multiobjective_version_issue():
+    import sysidentpy
+
+    if sysidentpy.__version__ != "0.9.2":
+        return (f"SysIdentPy {sysidentpy.__version__} is loaded. For MERR and Pareto analysis, "
+                "install sysidentpy==0.9.2 in this environment and restart PYDAQ.")
+    return None
+
+
 _ESTIMATOR_PARAMETERS = {
     "alpha", "delta", "lam", "mu", "offset_covariance", "eps", "gama", "weight",
     "damp", "atol", "btol", "tol", "uiter",
