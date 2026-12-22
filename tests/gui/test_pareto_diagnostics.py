@@ -9,6 +9,30 @@ from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.static_identification import StaticCurve
 
 
+def test_inspect_ails_identifies_the_selected_merr_structure(qtbot, monkeypatch):
+    from pydaq.utils.multiobjective_identification import fit_family, pareto_weights
+
+    u = np.random.default_rng(23).uniform(.7, 3.8, 180)
+    y = np.zeros_like(u)
+    for k in range(1, len(y)):
+        y[k] = .25 * y[k - 1] + .4 * u[k - 1] + .002 * np.sin(k)
+    record = IdentificationRecord(u, y, np.arange(len(u)) * .04, 0, 108, 180, (.04, "simulation"), None)
+    curve = StaticCurve.from_polynomial([0., .51, .013], .7, 3.8, 16)
+    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, num_info_values=3, information_criterion="bic")
+    window = ParetoAnalysisWindow(experiment, record, ParetoSetup(curve, count=5), previously_seen=False)
+    qtbot.addWidget(window)
+    family, _ = fit_family(experiment, record, window.partitions.training, curve, "merr", pareto_weights(5))
+    window.structure = next(entry.model for entry in family if entry.method == "merr")
+    window.run.click()
+    qtbot.waitUntil(lambda: window.result is not None, timeout=15_000)
+    row = next(i for i, point in enumerate(window.result.points) if point.candidate.method == "ails")
+    window.plot.select(row)
+    labels = []
+    monkeypatch.setattr(GetModel, "_show_identification", lambda self, record, fit: labels.append(self._fit_label(fit)))
+    window.inspect.click()
+    assert labels == ["AILS · Polynomial · MERR · BIC structure"]
+
+
 def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkeypatch, tmp_path):
     u = np.random.default_rng(14).uniform(1, 4, 120)
     y = np.r_[0., .4 * u[:-1] + .003 * np.sin(np.arange(len(u) - 1))]

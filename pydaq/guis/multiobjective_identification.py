@@ -614,14 +614,19 @@ class ParetoAnalysisWindow(W.QDialog):
         self._work("test", partial(score_selected_model, self.record, self.partitions.test_score, selected))
 
     def _inspect(self):
+        from sysidentpy.model_structure_selection import MERR
+
         point = self.result.points[self.plot.selected]
         model = point.candidate.model
         record = replace(self.record, start=self.partitions.training.start, split=self.partitions.validation.start,
                          end=self.partitions.validation.stop, validation_warmup=self.partitions.lag)
-        method = point.candidate.method
+        # AILS preserves the selected model's structure, including a refined MERR model.
+        structure = "merr" if isinstance(model, MERR) else "frols"
         estimate = IdentificationFit(model, point.dynamic_prediction.reshape(-1, 1), point.objectives[0],
-                                     "merr" if method == "merr" else "frols", method)
-        self.experiment._configured_model(self.settings)._show_identification(record, estimate)
+                                     structure, point.candidate.method)
+        settings = pareto_settings(self.settings, structure)
+        settings["information_criterion"] = model.info_criteria
+        self.experiment._configured_model(settings)._show_identification(record, estimate)
 
     def _save(self):
         from ..get_model import _save_fitted_model
