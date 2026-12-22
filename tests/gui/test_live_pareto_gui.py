@@ -12,6 +12,33 @@ from pydaq.utils.live_identification import LiveHistory, LiveModel
 from pydaq.utils.static_identification import StaticCurve
 
 
+def test_editing_live_merr_preserves_the_order_criterion_and_uses_the_pareto_curve(qtbot, monkeypatch):
+    from pydaq.guis.live_identification import LiveIdentificationWindow, SysIdentConfig_W
+
+    experiment = GetModel(degree=1, information_criterion="bic")
+    curve = StaticCurve.from_polynomial([0., .5], 0., 5., 8)
+    experiment.pareto_setup = ParetoSetup(curve, method="merr")
+
+    def edit(dialog):
+        dialog.ui.degree_sysid_in.setValue(2)
+        assert dialog.method.currentData() == "merr"
+        assert dialog.criterion.currentData() == "bic"
+        assert dialog.merr_controls.isHidden()
+        assert dialog.method_fields["static_weight"][0].isHidden()
+        assert dialog.apply.isEnabled()
+        return 1
+
+    monkeypatch.setattr(SysIdentConfig_W, "exec", edit)
+    with LiveHistory() as history:
+        window = LiveIdentificationWindow(experiment, history, experiment._comparison_settings(None), 30)
+        qtbot.addWidget(window)
+        window.edit()
+        assert window.settings["degree"] == 2
+        assert window.settings["selection_method"] == "merr"
+        assert window.settings["information_criterion"] == "bic"
+        assert not window.settings["method_options"]
+
+
 def test_changing_live_pareto_degree_keeps_the_estimator_locked(qtbot, monkeypatch):
     from pydaq.guis.live_identification import LiveIdentificationWindow, SysIdentConfig_W
 

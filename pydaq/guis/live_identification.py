@@ -10,6 +10,7 @@ from PySide6 import QtWidgets as W
 
 from ..utils.live_identification import LiveFitter, LiveHistory
 from ..utils.live_pareto import fit_pareto_preview
+from ..utils.multiobjective_identification import pareto_settings
 from ..utils.prbs_design import identification_reserve
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
 from .presentation import style_dialog
@@ -107,14 +108,13 @@ class LiveIdentificationWindow(W.QDialog):
     def edit(self):
         from ..get_model import ESTIMATORS
 
-        dialog = SysIdentConfig_W(self)
+        dialog = SysIdentConfig_W(self, pareto=self.setup is not None)
         draft = {**self.settings, "perc_value": self.percent.value()}
         if self.setup is not None:
-            draft.update(selection_method="frols", information_criterion="aic", basis="polynomial",
-                         estimator="LeastSquares", estimator_options={}, ext_lsq=False)
+            draft = pareto_settings(draft, self.setup.method)
         dialog.load(draft, ESTIMATORS)
         for index in range(dialog.method.count()):
-            if dialog.method.itemData(index) not in {"frols", "aols"}:
+            if self.setup is None and dialog.method.itemData(index) not in {"frols", "aols"}:
                 item = dialog.method.model().item(index)
                 item.setEnabled(False)
                 item.setToolTip("Available in fixed-duration identification and offline search.")

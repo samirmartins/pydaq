@@ -22,8 +22,9 @@ _ESTIMATOR_LABELS = {
 
 
 class SysIdentConfig_W(W.QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, pareto=False):
         super().__init__(parent)
+        self.pareto = pareto
         self.ui = Ui_Arduino_GetModel_W()
         self.ui.setupUi(self)
         self.ui.perc_data_val_in.setRange(1, 99)
@@ -247,11 +248,11 @@ class SysIdentConfig_W(W.QDialog):
         self.apress_controls.setVisible(method in ORDER_SELECTION_METHODS and self.criterion.currentData() == "apress")
         choices = self._method_choices()
         for name, (controls, _) in self.method_fields.items():
-            controls.setVisible(method_parameter_visible(method, name, choices))
+            controls.setVisible(not self.pareto and method_parameter_visible(method, name, choices))
         self.aols_controls.setVisible(is_aols)
         self.fourier_controls.setVisible(is_fourier)
         basis = self.basis.currentData()
-        self.merr_controls.setVisible(method == "merr")
+        self.merr_controls.setVisible(method == "merr" and not self.pareto)
         self.basis_controls.setVisible(basis in UNIVARIATE_BASES or basis == "bilinear")
         self.basis_ensemble.setVisible(basis in UNIVARIATE_BASES)
         estimator = self._estimators.get(self.ui.esti_sysid_in.currentText())
@@ -315,7 +316,7 @@ class SysIdentConfig_W(W.QDialog):
         if issue := method_compatibility_issue(method, basis, unbiased):
             raise ValueError(issue)
         curve = self.merr_static_curve.text().strip()
-        if method == "merr" and not curve:
+        if method == "merr" and not self.pareto and not curve:
             raise ValueError("Select a measured static curve with input and output columns for MERR.")
         basis_options = {}
         if basis in UNIVARIATE_BASES:
@@ -339,7 +340,7 @@ class SysIdentConfig_W(W.QDialog):
                 method_options[key] = float(self.method_fields[key][1].text())
             except ValueError as error:
                 raise ValueError(f"Enter a number for {METHOD_PARAMETER_LABELS[key].lower()}.") from error
-        method_options = method_keywords(method, method_options)
+        method_options = {} if self.pareto else method_keywords(method, method_options)
         try:
             threshold = float(self.aols_threshold.text())
         except ValueError as error:
