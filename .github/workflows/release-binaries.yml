@@ -92,7 +92,7 @@ jobs:
           if ($dialog) { throw "The exe showed an error dialog: $($dialog.MainWindowTitle)" }
           Write-Host "The exe was still running after 15 s."
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.pattern }}
@@ -105,7 +105,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist-assets
           merge-multiple: true
