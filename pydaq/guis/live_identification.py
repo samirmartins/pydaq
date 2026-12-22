@@ -119,8 +119,7 @@ class LiveIdentificationWindow(W.QDialog):
                 item.setEnabled(False)
                 item.setToolTip("Available in fixed-duration identification and offline search.")
         if self.setup is not None:
-            for field in (dialog.method, dialog.criterion, dialog.basis,
-                          dialog.ui.esti_sysid_in, dialog.ui.true_ext_lsq):
+            for field in (dialog.method, dialog.criterion, dialog.basis, dialog.estimation):
                 field.setEnabled(False)
         if dialog.exec() and not self.stopping:
             self.settings = dialog.settings()

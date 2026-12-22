@@ -12,6 +12,25 @@ from pydaq.utils.live_identification import LiveHistory, LiveModel
 from pydaq.utils.static_identification import StaticCurve
 
 
+def test_changing_live_pareto_degree_keeps_the_estimator_locked(qtbot, monkeypatch):
+    from pydaq.guis.live_identification import LiveIdentificationWindow, SysIdentConfig_W
+
+    experiment = GetModel(degree=1)
+    experiment.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0., .5], 0., 5., 8))
+
+    def edit(dialog):
+        dialog.ui.degree_sysid_in.setValue(2)
+        assert not dialog.ui.true_ext_lsq.isEnabled()
+        assert not dialog.ui.esti_sysid_in.isEnabled()
+        return 0
+
+    monkeypatch.setattr(SysIdentConfig_W, "exec", edit)
+    with LiveHistory() as history:
+        window = LiveIdentificationWindow(experiment, history, experiment._comparison_settings(None), 30)
+        qtbot.addWidget(window)
+        window.edit()
+
+
 @pytest.mark.parametrize("method", ["ails", "merr"])
 def test_live_pareto_displays_five_weight_attempts_on_the_published_window(qtbot, method, tmp_path, monkeypatch):
     from pydaq.guis.live_identification import LiveIdentificationWindow

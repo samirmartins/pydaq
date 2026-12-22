@@ -113,13 +113,13 @@ class SysIdentConfig_W(W.QDialog):
         form.addRow(self.merr_controls)
         details.addWidget(selection)
 
-        estimation = W.QGroupBox("Coefficient estimation")
-        form = W.QFormLayout(estimation)
+        self.estimation = W.QGroupBox("Coefficient estimation")
+        form = W.QFormLayout(self.estimation)
         form.addRow("Estimator", self.ui.esti_sysid_in)
         form.addRow(self.ui.true_ext_lsq)
         form.addRow(self.els_reason)
         form.addRow(self.estimator_form)
-        details.addWidget(estimation)
+        details.addWidget(self.estimation)
         self.layout().addWidget(self.details)
         old_body.deleteLater()
 
