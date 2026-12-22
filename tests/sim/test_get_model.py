@@ -707,3 +707,128 @@ def test_automatic_prbs_reserves_three_periods_for_offline_search(model, board, 
     assert obj.identification_error is None
     assert obj.prbs_design.periods == 3
     assert obj.identification_record is not None
+
+
+@pytest.mark.parametrize("field, value, message", [
+    ("ts", 0., "positive period"),
+    ("ts", .000001, "Arduino sampling"),
+    ("var_tb", 0, "positive hold"),
+    ("prbs_bits", 23, "planning limit"),
+])
+def test_invalid_live_signal_is_refused_before_connecting(model, arduino, field, value, message):
+    experiment = model("arduino")
+    setattr(experiment, field, value)
+    with pytest.raises(ValueError, match=message):
+        experiment._live_excitation("arduino")
+    assert not arduino.sent
+
+
+@pytest.mark.parametrize("field, value, reason", [
+    ("excitation_kind", "chirp", "Select PRBS"),
+    ("prbs_seed", None, "integer seed"),
+    ("ao_max", .001, "distinct step levels"),
+    ("session_duration", 1., "duration"),
+])
+def test_invalid_auto_step_never_drives_the_output(model, arduino, field, value, reason):
+    experiment = model("arduino", automatic_prbs=True, save=False)
+    setattr(experiment, field, value)
+    with pytest.warns(UserWarning, match=reason):
+        assert not experiment._automatic_prbs_preflight(.1, arduino=True)
+    assert not arduino.sent and experiment.prbs_design is None
+
+
+def test_preflight_stops_after_a_cancelled_or_unconfirmed_step(model, monkeypatch):
+    experiment = model("arduino", save=False, automatic_prbs=True)
+    experiment.show_step_progress = True
+
+    def incomplete(worker, args):
+        experiment.timing = None
+        experiment.time_var = experiment.out_read = []
+        experiment._step_plateau = 0
+
+    monkeypatch.setattr(experiment, "_orchestrate_acquisition", incomplete)
+    for closed, reason in [(True, "cancelled"), (False, "unconfirmed")]:
+        experiment.plot_closed_by_user = closed
+        with pytest.warns(UserWarning, match=reason):
+            assert not experiment._automatic_prbs_preflight(.1, arduino=True)
+        assert experiment.plot_mode == "no"
+        assert experiment.prbs_design is None
+
+
+def test_design_invalidated_by_clock_seed_length_or_register_change(model):
+    from pydaq.utils.prbs_design import design_prbs
+
+    obj = model("nidaq")
+    plan = obj.prbs_design = design_prbs(1., 4., .1, 20)
+    with pytest.raises(ValueError, match="clock changed"):
+        obj._check_design_clock(.11)
+    obj.prbs_bits = plan.bits + 1
+    with pytest.raises(ValueError, match="settings changed"):
+        obj._prbs_sample_count(.1)
+    obj.prbs_bits, obj.var_tb = plan.bits, plan.samples_per_bit
+    obj.prbs_seed = None
+    with pytest.raises(ValueError, match="integer seed"):
+        obj._prbs_sample_count(.1)
+    obj.prbs_seed, obj.session_duration = 1, .5
+    with pytest.raises(ValueError, match="exceed"):
+        obj._prbs_sample_count(.1)
+
+
+def test_unwritable_experiment_directory_reports_each_failed_export(model, tmp_path):
+    obj = model("arduino")
+    target = tmp_path / "file"
+    target.write_bytes(b"original")
+    obj.path = str(target)
+    obj.excitation_kind = "ternary"
+    obj.excitation_parameters = dict(low=1., middle=2., high=3., hold=.2, seed=3)
+    values = obj._excitation(.1, arduino=True)
+    with pytest.warns(UserWarning, match="excitation recording"):
+        obj._save_excitation_record(values, values, values, values, .1)
+    obj.excitation_kind = "prbs"
+    obj.prbs_seed = None
+    with pytest.warns(UserWarning) as caught:
+        obj._automatic_prbs_preflight(.1, arduino=True)
+    assert any("Could not save" in str(w.message) for w in caught)
+    assert target.read_bytes() == b"original"
+
+
+@pytest.mark.parametrize("failure, reason", [
+    ("clock", "live input and output clocks"), ("trigger", "start trigger"),
+    ("deadline", "sampling deadline"), ("release", "confirm safe"),
+    ("software", "at least 1 ms"), ("jitter", "irregular"),
+])
+def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, monkeypatch, failure, reason):
+    from pydaq.utils.live_identification import LiveHistory
+
+    obj = model("nidaq", ts=.04, prbs_bits=3)
+    signal = obj._live_excitation("nidaq")
+    if failure == "clock":
+        monkeypatch.setattr(get_model, "configure_ai_continuous", lambda *a: False)
+    elif failure == "trigger":
+        monkeypatch.setattr(get_model.NITiming, "start_pair", lambda *a, **k: None)
+    elif failure == "deadline":
+        monkeypatch.setattr(obj, "_pace_chunks", lambda *a, **k: setattr(obj.ni_timing, "host_overruns", 1))
+    elif failure == "release":
+        release = get_model.release_ao
+
+        def unconfirmed(*args):
+            release(*args)
+            return False
+
+        monkeypatch.setattr(get_model, "release_ao", unconfirmed)
+    else:
+        nidaq.ao_hw_timed = False
+        if failure == "software":
+            signal.period = .0005
+        else:
+            monkeypatch.setattr(get_model, "precise_sleep_until", lambda *a, **k: None)
+
+    with LiveHistory() as history:
+        def update(session):
+            if history.count >= 5:
+                session.request_stop()
+
+        obj._run_live_acquisition("nidaq", signal, history, update)
+    assert reason in obj.identification_error
+    assert not obj.acquisition_running and obj._session is None
+    assert all(not task.started for task in nidaq.tasks)
