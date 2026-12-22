@@ -110,6 +110,9 @@ class ParetoPoint:
     static_prediction: np.ndarray
     static_gain_prediction: np.ndarray | None
     equivalent_weights: tuple
+    equilibrium_stability: tuple
+    static_training_rmse: float
+    training_costs: tuple
 
 
 @dataclass(frozen=True)
@@ -120,6 +123,11 @@ class ParetoResult:
     rejected: tuple
     static_indices: np.ndarray
     validation: slice
+
+    @property
+    def extremes(self):
+        return {name: min(self.front, key=lambda index: self.points[index].objectives[axis])
+                for axis, name in enumerate(("dynamic", "static"))}
 
 
 def nondominated(objectives):
@@ -135,9 +143,14 @@ def nondominated(objectives):
 
 def static_prediction(model, inputs, *, anchor, incl_gain=False, cancelled=lambda: False):
     """Follow the stable equilibrium branch anchored by a training operating point."""
+    output, gains, _ = _static_branch(model, inputs, anchor=anchor, incl_gain=incl_gain, cancelled=cancelled)
+    return output, gains
+
+
+def _static_branch(model, inputs, *, anchor, incl_gain, cancelled):
     from sysidentpy.model_analysis import classify_stability, find_equilibria, linearize
 
-    output, gains = [], []
+    output, gains, statuses = [], [], []
     previous = anchor
     for voltage in inputs:
         if cancelled():
@@ -153,15 +166,17 @@ def static_prediction(model, inputs, *, anchor, incl_gain=False, cancelled=lambd
             if stability.status in {"asymptotically_stable", "no_output_dynamics"}:
                 break
         else:
-            raise ValueError(f"No stable equilibrium continues the selected branch at {voltage:g} V.")
+            raise ValueError(f"No stable equilibrium continues the selected branch at {voltage:g} V. "
+                             f"{stability.status.replace('_', ' ')} · {stability.reason}")
         previous = value
         output.append(value)
+        statuses.append(stability.status)
         if incl_gain:
             denominator = 1 - local.output_coefficients.sum()
             if abs(denominator) < 1e-10:
                 raise ValueError(f"Static gain cannot be resolved at {voltage:g} V.")
             gains.append(local.input_coefficients.sum() / denominator)
-    return np.array(output), np.array(gains) if incl_gain else None
+    return np.array(output), np.array(gains) if incl_gain else None, tuple(statuses)
 
 
 def _group_equivalent_models(family):
@@ -170,12 +185,12 @@ def _group_equivalent_models(family):
         model = candidate.model
         order = sorted(range(model.n_terms), key=lambda index: tuple(model.final_model[index]))
         signature = model.final_model[order], model.theta[order]
-        for _, codes, coefficients, weights in groups:
+        for _, codes, coefficients, members in groups:
             if np.array_equal(codes, signature[0]) and np.allclose(coefficients, signature[1], rtol=1e-9, atol=1e-11):
-                weights.append(candidate.weights)
+                members.append(candidate)
                 break
         else:
-            groups.append((candidate, *signature, [candidate.weights]))
+            groups.append((candidate, *signature, [candidate]))
     return groups
 
 
@@ -204,9 +219,9 @@ def evaluate_family(experiment, record, training, validation, curve, method, wei
                 raise ValueError("Reserve common validation history at least as long as the model lags.")
             score, predicted = _score(record, candidate.model, validation)
             # Only the first training output is used to select the operating branch.
-            static, gain = static_prediction(candidate.model, static_samples[:, 0],
-                                             anchor=static_samples[static_train[0], 1], incl_gain=incl_gain,
-                                             cancelled=cancelled)
+            static, gain, stability = _static_branch(candidate.model, static_samples[:, 0],
+                                                     anchor=static_samples[static_train[0], 1],
+                                                     incl_gain=incl_gain, cancelled=cancelled)
             objectives = score, float(np.sqrt(np.mean((static[static_validation] - comparable[:, 1])**2)))
             if incl_gain:
                 objectives += (float(np.sqrt(np.mean((gain[static_validation] - comparable[:, 2])**2))),)
@@ -215,7 +230,11 @@ def evaluate_family(experiment, record, training, validation, curve, method, wei
         except (ArithmeticError, RuntimeError, ValueError, NotImplementedError, np.linalg.LinAlgError) as exc:
             rejected.append((candidate.weights, str(exc)))
         else:
-            points.append(ParetoPoint(candidate, objectives, predicted, static, gain, tuple(equivalents)))
+            training_error = static[static_train] - static_samples[static_train, 1]
+            rmse = float(np.linalg.norm(training_error) / np.sqrt(len(static_train)))
+            costs = next((member.training_costs for member in equivalents if member.training_costs), ())
+            points.append(ParetoPoint(candidate, objectives, predicted, static, gain,
+                                      tuple(member.weights for member in equivalents), stability, rmse, costs))
     if cancelled():
         raise SearchCancelled()
     if not points:

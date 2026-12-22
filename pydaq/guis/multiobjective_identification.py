@@ -296,8 +296,20 @@ class ParetoPlot(W.QWidget):
         layout.addWidget(self.front_plot, 1)
         self.summary = W.QLabel(wordWrap=True)
         layout.addWidget(self.summary)
+        self.diagnostics = W.QLabel(wordWrap=True)
+        layout.addWidget(self.diagnostics)
         self.table = None
         if not compact:
+            shortcuts = W.QHBoxLayout()
+            self.best_dynamic = W.QPushButton("Best dynamic", enabled=False)
+            self.best_static = W.QPushButton("Best static", enabled=False)
+            self.compromise = W.QPushButton("Suggested compromise", enabled=False)
+            self.best_dynamic.clicked.connect(lambda: self.select(self.result.extremes["dynamic"]))
+            self.best_static.clicked.connect(lambda: self.select(self.result.extremes["static"]))
+            self.compromise.clicked.connect(lambda: self.select(self.result.suggestion))
+            for button in (self.best_dynamic, self.best_static, self.compromise):
+                shortcuts.addWidget(button)
+            layout.addLayout(shortcuts)
             self.table = W.QTableWidget(0, 5)
             self.table.setHorizontalHeaderLabels(("Model", "Weights", "Terms", "Dynamic RRSE", "Static RMSE"))
             self.table.horizontalHeader().setSectionResizeMode(0, W.QHeaderView.Stretch)
@@ -326,6 +338,8 @@ class ParetoPlot(W.QWidget):
         if not gains:
             self.projection.setCurrentIndex(0)
         if self.table is not None:
+            for button in (self.best_dynamic, self.best_static, self.compromise):
+                button.setEnabled(True)
             self.table.setColumnCount(6 if gains else 5)
             if gains:
                 self.table.setHorizontalHeaderItem(5, W.QTableWidgetItem("Gain RMSE"))
@@ -344,7 +358,9 @@ class ParetoPlot(W.QWidget):
     def _name(self, row):
         point = self.result.points[row]
         name = "FROLS/AIC reference" if point.candidate.method == "reference" else point.candidate.method.upper()
-        return f"{name} · Pareto" if row in self.result.front else name
+        labels = ["Pareto"] if row in self.result.front else []
+        labels.extend(f"Best {name}" for name, index in self.result.extremes.items() if index == row)
+        return " · ".join([name, *labels])
 
     def _draw_front(self):
         if self.result is None:
@@ -354,10 +370,21 @@ class ParetoPlot(W.QWidget):
         panel = self.front_plot.panel("front")
         panel.setLabel("bottom", axes[x])
         panel.setLabel("left", axes[y])
+        extremes = self.result.extremes
+
+        def symbol(index, point):
+            if index == extremes["dynamic"] == extremes["static"]:
+                return "star"
+            if index == extremes["dynamic"]:
+                return "t"
+            if index == extremes["static"]:
+                return "s"
+            return "d" if point.candidate.method == "reference" else "o"
+
         self.scatter.setData([
             dict(pos=(point.objectives[x], point.objectives[y]), data=index,
                  brush=pg.mkBrush("#007574" if index in self.result.front else "#899BAA"),
-                 symbol="d" if point.candidate.method == "reference" else "o")
+                 symbol=symbol(index, point), size=16 if index in extremes.values() else 12)
             for index, point in enumerate(self.result.points)
         ])
         self._mark_selection()
@@ -388,6 +415,18 @@ class ParetoPlot(W.QWidget):
                              f"Dynamic RRSE {point.objectives[0]:.4g} · Static RMSE {point.objectives[1]:.4g} V"
                              + (f" · Weights {weights}" if weights else "")
                              + (f" · {equivalents} equivalent candidates" if equivalents > 1 else ""))
+        stability = point.equilibrium_stability
+        diagnosed = f"Local stability · {len(stability)}/{len(self.curve.samples)} operating points"
+        no_recursion = stability.count("no_output_dynamics")
+        if no_recursion:
+            diagnosed += f" · {no_recursion} without output dynamics"
+        if not self.compact:
+            diagnosed += f"\nStatic training RMSE {point.static_training_rmse:.5g} V"
+            if point.training_costs:
+                costs = " · ".join(f"{label} {value:.5g}" for label, value in
+                                   zip(("dynamic", "static function", "static gain"), point.training_costs))
+                diagnosed += f"\nAILS Training SSE · {costs}"
+        self.diagnostics.setText(diagnosed)
         self._mark_selection()
         self.selectedChanged.emit(row)
 
@@ -598,7 +637,9 @@ class ParetoAnalysisWindow(W.QDialog):
         if not filename:
             return
         rows = [dict(method=entry.candidate.method, weights=entry.equivalent_weights,
-                     costs=entry.objectives, training_costs=entry.candidate.training_costs,
+                     costs=entry.objectives, training_costs=entry.training_costs,
+                     static_training_rmse=entry.static_training_rmse,
+                     equilibrium_stability=entry.equilibrium_stability,
                      terms=entry.candidate.model.final_model.tolist(),
                      coefficients=entry.candidate.model.theta.ravel().tolist()) for entry in self.result.points]
         partitions = {name: [self.record.offset + region.start, self.record.offset + region.stop]
@@ -607,7 +648,8 @@ class ParetoAnalysisWindow(W.QDialog):
         report = dict(schema="pydaq-pareto-v1", sysidentpy=version("sysidentpy"), exploratory=self.previously_seen,
                       static_source=self.setup.curve.source, static_description=self.setup.curve.description,
                       static_points=self.setup.curve.samples.tolist(), validation_static=self.result.static_indices.tolist(),
-                      settings=self.settings, partitions=partitions, front=self.result.front, models=rows,
+                      settings=self.settings, partitions=partitions, front=self.result.front,
+                      extremes=self.result.extremes, models=rows,
                       rejected=self.result.rejected, tested_index=self.tested_index, test_rrse=self.result_test)
         if agreement := self.setup.theory_agreement:
             report["theory_check"] = dict(asdict(agreement), source=self.setup.experimental_curve.description,
