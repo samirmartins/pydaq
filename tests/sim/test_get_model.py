@@ -505,6 +505,7 @@ def test_ni_excitation_reports_failed_output_release_before_fitting(model, monke
     assert obj.acquired_model is None
     assert not json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))["valid"]
     assert (tmp_path / "excitation.dat").exists()
+    assert not json.loads((tmp_path / "excitation.json").read_text(encoding="utf-8"))["valid"]
 
 
 def test_ni_software_prbs_uses_on_demand_input(model, nidaq, tmp_path):

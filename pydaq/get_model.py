@@ -1147,6 +1147,8 @@ class GetModel(Base):
             metadata["command_offset_samples"] = 1
             metadata["discarded_prefix_samples"] = self.timing.first_pair
             metadata["valid"] = bool(self.timing.valid and not self.identification_error)
+        elif getattr(self, "ni_timing", None) is not None:
+            metadata["valid"] = self.ni_timing.analysis_issue(time, self.cycles) is None
         try:
             save_excitation_record(self.path, metadata, time, requested, applied, response)
         except (OSError, ValueError) as exc:
