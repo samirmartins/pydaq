@@ -74,3 +74,22 @@ def test_open_step_preserves_channels_or_clears_the_device(qtbot, nidaq, board, 
         if terminal:
             assert form.device_combo.currentIndex() == 1
             assert form.terminal_config_combo.currentText() == terminal
+
+
+@pytest.mark.parametrize("event", [{"step_time_s": .191}, {"output_events_us": [[0, 0], [20, 191000]]}])
+def test_saved_step_uses_confirmed_transition(qtbot, tmp_path, errors, event):
+    import json
+
+    editor = _PRBSDesignDialog(.01, 10, periods=1)
+    qtbot.addWidget(editor)
+    t = np.arange(150) * .01
+    y = 1 - np.exp(-np.maximum(t - .207, 0) / .044)
+    for name, data in (("time", t), ("input", t >= .2), ("output", y)):
+        np.savetxt(tmp_path / (name + ".dat"), data)
+    timing = tmp_path / "timing.json"
+    timing.write_text(json.dumps(dict(event, valid=True, complete=True, channels=["ai0"], unit="s")))
+    editor.load_recording()
+    assert editor.estimate.delay == pytest.approx(.016, abs=.0001)
+    timing.write_text(json.dumps(dict(event, valid=False)))
+    editor.load_recording()
+    assert errors

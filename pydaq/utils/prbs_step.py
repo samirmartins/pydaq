@@ -103,6 +103,25 @@ def read_step_recording(directory):
     return tuple(array[:, 0] for array in arrays)
 
 
+def saved_step_transition(directory, count):
+    """Recover the confirmed edge in seconds, or mark a legacy recording."""
+    import json
+
+    path = Path(directory) / "timing.json"
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        if (not data["valid"] or not data["complete"] or data["unit"] != "s"
+                or len(data["channels"]) != 1 or data.get("samples", count) != count):
+            raise ValueError
+        if "output_events_us" in data:
+            return next(float(t) / 1e6 for index, t in data["output_events_us"] if index > 0)
+        return float(data["step_time_s"])
+    except (KeyError, StopIteration, TypeError, ValueError) as exc:
+        raise ValueError("Invalid or incompatible Step Response timing metadata.") from exc
+
+
 def estimate_step(time, command, response, *, transition_time=None):
     """Fit a first-order response with dead time to one adequately sampled step."""
     from scipy.optimize import least_squares

@@ -3,7 +3,7 @@
 from PySide6 import QtCore as C, QtWidgets as W
 
 from ..utils.prbs_design import PRBSSelection, design_prbs, prbs_record
-from ..utils.prbs_step import estimate_step, read_step_recording, session_step_recording
+from ..utils.prbs_step import estimate_step, read_step_recording, saved_step_transition, session_step_recording
 from .presentation import editor_layout, style_dialog
 
 
@@ -85,7 +85,11 @@ class _PRBSDesignDialog(W.QDialog):
         directory = W.QFileDialog.getExistingDirectory(self, "Select Step Response recording")
         if directory:
             try:
-                self.use_recording(*read_step_recording(directory), source="Saved Step Response")
+                recording = read_step_recording(directory)
+                edge = saved_step_transition(directory, len(recording[0]))
+                self.use_recording(*recording, source="Saved Step Response", transition_time=edge)
+                if edge is None:
+                    self.context.setText(self.context.text() + "\nStep time estimated from the first changed sample.")
             except (OSError, ValueError) as error:
                 W.QMessageBox.warning(self, "Step recording", str(error))
 
