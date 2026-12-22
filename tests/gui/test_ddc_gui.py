@@ -118,6 +118,24 @@ def test_estimate_closed_loop(tab, errors, experiment_data):
     assert not errors and "Closed-loop" in tab.plainTextEdit_rho.toPlainText()
 
 
+def test_combined_excitation_checks_recorded_timing_before_ncbt(experiment_data):
+    from pydaq.utils.excitation import EXCITATION_HEADER
+
+    u, y, t = (np.loadtxt(experiment_data / f"{name}.dat") for name in ("u", "y", "t"))
+    path = experiment_data / "excitation.dat"
+
+    def estimate():
+        np.savetxt(path, np.column_stack((t, u, u, y)), header=EXCITATION_HEADER)
+        return arduino_tab.estimate_rho_from_files(str(path), "", "", "", beta=BETA, num_M=NUM_M,
+                                                  den_M=DEN_M, period=.05, l=20, numerator=[0, .2],
+                                                  denominator=[1, -.8], setpoint=2.5, unit="V")
+
+    assert np.all(np.isfinite(estimate()[1]))
+    t[100:] += .05
+    with pytest.raises(ValueError, match="irregular sample timing"):
+        estimate()
+
+
 @pytest.mark.parametrize("fixture", ["tab", "ni_tab"])
 def test_estimate_controller_from_combined_ddc_recording(request, fixture, errors, experiment_data):
     widget = request.getfixturevalue(fixture)

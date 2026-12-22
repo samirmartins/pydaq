@@ -63,11 +63,13 @@ from .gui_helpers import ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, 
 def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_M, period, l,
                             numerator, denominator, setpoint, unit):
     """Run NCbT on recorded u and y (closed loop when r is given) and describe the estimate."""
-    if u_path and not y_path:
+    combined_excitation = False
+    if u_path and (not y_path or u_path == y_path):
         source = Path(u_path.strip())
         if source.name.lower() in ("prbs.dat", "excitation.dat") and _recording_columns(source):
             y_path = u_path
             t_path = t_path or u_path
+            combined_excitation = source.name.lower() == "excitation.dat"
     # u and y are required
     if not u_path or not y_path:
         raise ValueError("Missing u or y data files. Both are required for NCbT.")
@@ -128,10 +130,14 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
         if t is not None and len(u) != len(t):
             raise ValueError("u, y and t must have the same length.")
 
+        if combined_excitation:
+            from ..utils.excitation import validate_ddc_samples
+
+            validate_ddc_samples(t, u, y, len(u), period, l, len(beta))
         rho = ddc.tune_ncbt_open_loop(
             u=u, y=y,
             num_M=num_M, den_M=den_M,
-            Ts=period, t=t, l=l, beta=beta
+            Ts=period, t=t, l=l, beta=beta, verify_excitation=combined_excitation
         )
         mode_text = "NCbT mode: Open-loop"
         call_text = f"NCbT_open(u, y, num_M, den_M, Ts={period}, l={l})"
