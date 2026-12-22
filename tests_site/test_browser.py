@@ -45,7 +45,7 @@ def test_home_task_paths(browser, server, width, scheme):
     capture(page, f'home-{width}-{scheme}')
     hero = page.locator('.pydaq-hero')
     expect(hero.locator('h1')).to_be_visible()
-    for name, route in [('All download options', 'getting_started/quickstart/#1-launch-pydaq'),
+    for name, route in [('All download options', 'https://github.com/samirmartins/pydaq/releases/latest'),
                         ('Quickstart', 'getting_started/quickstart/'),
                         ('Try a simulation', 'getting_started/simulation/'),
                         ('Python API', 'reference/')]:
@@ -94,7 +94,7 @@ def test_home_download_matches_the_platform(browser, server, platform, ua, archi
                 if asset else 'https://pypi.org/project/pydaq/')
     expect(action).to_have_text(name)
     expect(action).to_have_attribute('href', expected)
-    expect(page.get_by_role('link', name='All download options')).to_have_attribute('href', 'getting_started/quickstart/#1-launch-pydaq')
+    expect(page.get_by_role('link', name='All download options')).to_have_attribute('href', 'https://github.com/samirmartins/pydaq/releases/latest')
     page.close()
 
 
@@ -152,7 +152,9 @@ def test_home_download_fallback_without_javascript(browser, server):
     page.goto(server)
     expect(page.get_by_role('link', name='Install with pip', exact=True)).to_have_attribute(
         'href', 'https://pypi.org/project/pydaq/')
-    page.get_by_role('link', name='All download options').click()
+    expect(page.get_by_role('link', name='All download options')).to_have_attribute(
+        'href', 'https://github.com/samirmartins/pydaq/releases/latest')
+    page.locator('.hero-actions').get_by_role('link', name='Quickstart').click()
     expect(page.get_by_role('heading', name='1. Launch PYDAQ')).to_be_visible()
     page.close()
 
@@ -206,7 +208,7 @@ def test_navigation_copy_and_budget(browser, server):
     page.locator('.install-command pre').hover()
     copy.click()
     assert (page.evaluate('navigator.clipboard.readText()')).strip() == 'pip install pydaq'
-    page.get_by_role('link', name='All download options').click()
+    page.locator('.hero-actions').get_by_role('link', name='Quickstart').click()
     assert '/getting_started/quickstart/' in page.url
     assert page.locator('main h1').is_visible()
     page.goto(server + '/step_response_arduino/')
@@ -297,7 +299,7 @@ def test_mobile_drawer(browser, server):
     if page.locator('#__drawer').is_checked():
         page.locator('.md-overlay').click(position={'x': 365, 'y': 100})
     assert not page.locator('#__drawer').is_checked()
-    page.get_by_role('link', name='All download options').click()
+    page.locator('.hero-actions').get_by_role('link', name='Quickstart').click()
     assert '/getting_started/quickstart/' in page.url
     page.close()
 

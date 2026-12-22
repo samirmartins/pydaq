@@ -31,7 +31,7 @@ pip install pydaq
 </div>
 <p class="home-links download-options">
   <span id="desktop-download-format" hidden></span>
-  <a href="getting_started/quickstart/#1-launch-pydaq">All download options</a>
+  <a href="https://github.com/samirmartins/pydaq/releases/latest">All download options</a>
 </p>
 <p class="home-links">
   <a id="simulation" href="getting_started/simulation/">Try a simulation</a>

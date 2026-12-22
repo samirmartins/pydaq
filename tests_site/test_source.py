@@ -41,7 +41,7 @@ def test_home_entry_points():
     _, home = page(DOCS / 'index.md')
     assert len(home.select('h1')) == 1
     assert home.select_one('.pydaq-hero h1')
-    for route in ('getting_started/quickstart/#1-launch-pydaq', 'getting_started/quickstart/',
+    for route in ('https://github.com/samirmartins/pydaq/releases/latest', 'getting_started/quickstart/',
                   'getting_started/simulation/', 'reference/'):
         assert home.select_one(f'.pydaq-hero a[href="{route}"]'), route
     assert 'pip install pydaq' in home.select_one('.pydaq-hero').get_text()
