@@ -623,3 +623,73 @@ def test_workbench_discards_nonfinite_preview_when_the_signal_file_changes(tmp_p
     filename.write_text("1 nan\n")
     values, error = read_signal_file(str(filename))
     assert values is None and "not finite" in error
+
+
+@pytest.mark.parametrize("table", [GETDATA, SENDDATA, GETMODEL], ids=["read", "write", "identify"])
+def test_interrupted_firmware_handshake_releases_the_arduino_port(make, table, arduino, monkeypatch, tmp_path, errors):
+    from pydaq.utils.base import Base
+
+    def disconnected(session):
+        assert session.ser.is_open
+        raise OSError("connection lost during handshake")
+
+    method = "_verify_arduino_firmware" if table is SENDDATA else "_verify_timed_firmware"
+    monkeypatch.setattr(Base, method, disconnected)
+    np.savetxt(tmp_path / "data.dat", [1., 4.])
+    widget = make(table, "arduino")
+    with pytest.warns(UserWarning, match="Firmware"):
+        click(widget)
+    assert "Firmware" in errors[-1] and not widget.received
+    assert not arduino.is_open and not arduino.duty
+
+
+def test_arduino_filter_uses_the_calibrated_scan_rate_and_reports_acquisition_failure(make, monkeypatch, errors):
+    from pydaq.get_data import GetData
+
+    def verify(session):
+        session.ser.pydaq4 = True
+        session.ser.tick_us = 1.01
+        return True
+
+    def reject(session, filter_coefs):
+        raise ValueError("ADC session interrupted")
+
+    rates = []
+    monkeypatch.setattr(GetData, "_verify_timed_firmware", verify)
+    monkeypatch.setattr(GetData, "get_data_arduino", reject)
+    monkeypatch.setattr(getdata_arduino_widget, "design_filter", lambda form, fs: rates.append(fs) or [1.])
+    widget = make(GETDATA, "arduino", ts=.001)
+    widget.filter = "FIR"
+    widget.yes_radio.setChecked(True)
+    click(widget)
+    assert rates == pytest.approx([1e6 / (990 * 1.01)])
+    assert "ADC session interrupted" in errors[-1] and not widget.received
+
+
+def test_output_files_preserve_column_order_and_reject_a_single_scalar(make, tmp_path):
+    filename = tmp_path / "signal.dat"
+    np.savetxt(filename, [[2.5, 2.501], [4.9, .1]])
+    arduino = make(SENDDATA, "arduino")
+    ni = make(SENDDATA, "nidaq")
+    assert arduino._prepare_data_matrix(str(filename), ["D3", "D9"]) == [[0, 5], [5, 0]]
+    filename.write_text("1.5\n")
+    with pytest.raises(ValueError, match="Unsupported file format"):
+        arduino._prepare_data_matrix(str(filename), ["D3"])
+    with pytest.raises(ValueError, match="Unsupported file format"):
+        ni._prepare_data_matrix_nidaq(str(filename), ["ao0"], 0., 5.)
+
+
+def test_ni_acquisition_rejects_a_device_lost_during_channel_discovery(make, monkeypatch, errors, nidaq):
+    def missing(*args):
+        raise OSError("Device no longer present")
+
+    monkeypatch.setattr("nidaqmx.system.device.Device", missing)
+    monkeypatch.setattr("pydaq.guis.gui_helpers.ni_inputs_accepting", missing)
+    widget = make(GETDATA, "nidaq")
+    widget.update_channels()
+    assert not widget.get_selected_channels()
+    with pytest.warns(UserWarning, match="device and channel"):
+        click(widget)
+    monkeypatch.setattr(getdata_nidaq_widget, "NIDAQ_AVAILABLE", False)
+    widget.update_channels()
+    assert errors and not widget.received and not nidaq.tasks and not widget.channel_actions
