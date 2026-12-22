@@ -1128,11 +1128,11 @@ class GetModel(Base):
         finally:
             self.path = str(target)
 
-    def _save_prbs_record(self, count):
+    def _save_prbs_record(self, count, *, live=None):
         plan = self.prbs_design
         record = prbs_record(
             plan, seed=self.prbs_seed, low=self.ao_min, high=self.ao_max, acquired=count,
-            expected=self.cycles, selection=getattr(self, "prbs_selection", None),
+            expected=self.cycles, selection=getattr(self, "prbs_selection", None), live=live,
         ) if plan is not None else None
         try:
             save_prbs_record(self.path, record)
@@ -1663,11 +1663,11 @@ class GetModel(Base):
             raise ValueError("Select FROLS or AOLS for live identification.")
         return self._configured_model(settings)._fit_record(record)
 
-    def _save_live_samples(self, history, excitation):
+    def _save_live_samples(self, history, excitation, model_window=None):
         with self._recording_destination():
-            self._write_live_samples(history, excitation)
+            self._write_live_samples(history, excitation, model_window)
 
-    def _write_live_samples(self, history, excitation):
+    def _write_live_samples(self, history, excitation, model_window):
         from contextlib import ExitStack
 
         path = Path(self.path)
@@ -1694,7 +1694,8 @@ class GetModel(Base):
         (path / "timing.json").write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")
         self.cycles = history.count
         if self.excitation_kind == "prbs":
-            self._save_prbs_record(history.count)
+            warmup = identification_reserve(self.start_save_time, excitation.period)
+            self._save_prbs_record(history.count, live=(warmup, int(excitation.duty is not None), model_window))
         else:
             metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, excitation.period,
                                            excitation, history.count)

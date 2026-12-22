@@ -100,7 +100,7 @@ def excitation_padding(start_time, sample_period, *, arduino, live):
     return (warmup + 1, 1) if arduino else (warmup, 0)
 
 
-def prbs_record(plan, *, seed, low, high, acquired, expected, selection=None):
+def prbs_record(plan, *, seed, low, high, acquired, expected, selection=None, live=None):
     """Describe the actual experiment settings and the available recording."""
     record = {
         "schema": "pydaq-prbs-design-v1",
@@ -118,6 +118,16 @@ def prbs_record(plan, *, seed, low, high, acquired, expected, selection=None):
         "recorded_samples": acquired,
         "requested_levels_v": [low, high],
     }
+    if live is not None:
+        warmup, phase, window = live
+        width = plan.period_samples
+        first = min(acquired, warmup + (-warmup - phase) % width)
+        periods, trailing = divmod(acquired - first, width)
+        record.update(acquisition="live", phase_samples=phase, expected_samples=None,
+                      complete_periods=periods, analysis_samples=periods * width,
+                      prefix_samples=first, trailing_samples=trailing)
+        if window is not None:
+            record["model_interval"] = [window.offset, window.offset + window.end]
     if selection is not None:
         record["step"] = {"source": selection.source, "tau_s": selection.tau,
                           "settling_time_s": selection.settling_time,

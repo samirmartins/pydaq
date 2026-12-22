@@ -248,10 +248,11 @@ def run_live_identification(experiment, board, settings, parent):
         if window.displayed is not None:
             chosen = window.displayed  # the model actually shown when the user stopped
         warmup = identification_reserve(experiment.start_save_time, excitation.period)
-        if experiment.save and history.count:
-            experiment._save_live_samples(history, excitation)
         if experiment.identification_error and chosen is not None:
             window.keep_model = True
+        if experiment.save and history.count:
+            kept = chosen.record if window.keep_model and chosen is not None else None
+            experiment._save_live_samples(history, excitation, kept)
         if not window.keep_model:
             if not experiment.identification_error and history.count > warmup + 3:
                 question = "Build the complete Pareto front?" if setup is not None else "Select a model offline?"
