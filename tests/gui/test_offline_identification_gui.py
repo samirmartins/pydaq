@@ -167,3 +167,18 @@ def test_prbs_report_indices_are_json_integers(start, qtbot, tmp_path, monkeypat
     qtbot.waitUntil(lambda: window.result is not None, timeout=15000)
     window._report()
     assert json.loads(report.read_text())["partitions"]["training"][0] == int(start * 100)
+
+
+def test_one_candidate_budget_respects_aols_only(qtbot, recording):
+    from PySide6.QtCore import Qt
+    from pydaq.guis.offline_identification import OfflineIdentificationWindow
+
+    window = OfflineIdentificationWindow(GetModel(), recording, {}, previously_seen=False)
+    qtbot.addWidget(window)
+    for i in range(window.methods.count()):
+        item = window.methods.item(i)
+        item.setSelected(item.data(Qt.UserRole) == "aols")
+    window.budget.setValue(1)
+    candidates, total, _ = window._configuration()
+    assert [item["selection_method"] for item in candidates] == ["aols"]
+    assert total == 18

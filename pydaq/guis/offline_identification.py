@@ -158,8 +158,6 @@ class OfflineIdentificationWindow(W.QDialog):
                       for estimator in estimators]
         if not compatible:
             raise ValueError("Choose at least one compatible method, basis, criterion and estimator.")
-        reference = ("frols", "polynomial", "aic", "LeastSquares")
-        options = [reference, *(item for item in compatible if item != reference)]
 
         def make(method, basis, criterion, estimator, inp, out, degree):
             current = self.settings
@@ -172,16 +170,15 @@ class OfflineIdentificationWindow(W.QDialog):
 
         ranges = [range(a, b + 1) for a, b in zip(lower, upper)]
         spaces = ((degree, inp, out, choice)
-                  for degree, inp, out, choice in product(ranges[2], ranges[0], ranges[1], options)
-                  if (choice in compatible or (inp, out, degree) == lower)
-                  and (choice[1] != "bilinear" or degree >= 2))
+                  for degree, inp, out, choice in product(ranges[2], ranges[0], ranges[1], compatible)
+                  if choice[1] != "bilinear" or degree >= 2)
         budget = self.budget.value()
         candidates = [make(*choice, inp, out, degree) for degree, inp, out, choice in islice(spaces, budget)]
         if not candidates:
             raise ValueError("No compatible model matches these ranges.")
         n_lags = len(ranges[0]) * len(ranges[1])
         total = sum(n_lags * (len(ranges[2]) - int(basis == "bilinear" and lower[2] == 1))
-                    for _, basis, _, _ in compatible) + int(reference not in compatible)
+                    for _, basis, _, _ in compatible)
         shares = (self.training.value(), self.validation.value(), 100 - self.training.value() - self.validation.value())
         lag = max(max(settings["inp_lag"], settings["out_lag"]) for settings in candidates)
         return candidates, total, offline_partition(self.recording, shares, lag=lag, check_data=False)
