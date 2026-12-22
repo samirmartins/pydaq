@@ -123,9 +123,11 @@ def test_send_data_arduino(make, arduino, errors, tmp_path, plot):
     assert [m for m in arduino.sent if ":" in m] == ["9:0", "9:255", "9:0", "9:0"]
 
 
-def test_send_data_nidaq(make, nidaq, errors, tmp_path):
+@pytest.mark.parametrize("plot", ["no_plot_radio", "yes_rt_plot_radio", "yes_ate_plot_radio"])
+def test_send_data_nidaq(make, nidaq, errors, tmp_path, plot):
     np.savetxt(tmp_path / "data.dat", [[1, 2], [3, 4]])
     widget = make(SENDDATA, "nidaq")
+    getattr(widget, plot).setChecked(True)
     check_only(widget.channel_actions, 0, 1)
     click(widget)
     waveform, final = nidaq.written  # one row per channel, then the safe value
@@ -511,3 +513,113 @@ def test_nidaq_identification_uses_the_prbs_voltage_range(make, captured_model, 
     widget.prbs_low, widget.prbs_high = -1.0, 2.5
     click(widget)
     assert not errors and (captured_model[0].ao_min, captured_model[0].ao_max) == (-1.0, 2.5)
+
+
+@pytest.mark.parametrize("board", GETMODEL)
+def test_live_identification_receives_board_settings_and_reports_a_failed_start(
+        make, board, errors, captured_model, monkeypatch):
+    from PySide6.QtWidgets import QComboBox
+    from pydaq.guis import live_identification
+
+    widget = make(GETMODEL, board, ts=.04, duration=20)
+    widget.identification_mode = QComboBox(widget)
+    widget.identification_mode.addItem("Live", "live")
+    widget.yes_rt_plot_radio.setChecked(True)
+    widget.degree = 1
+    attempts = []
+
+    def start(experiment, selected, settings, parent):
+        attempts.append((selected, experiment.ts, experiment.plot_mode, settings["degree"]))
+        raise OSError("connection lost")
+
+    monkeypatch.setattr(live_identification, "run_live_identification", start)
+    click(widget)
+    assert attempts == [(board, .04, "realtime", 1)]
+    assert "connection lost" in errors[-1]
+    assert not widget.received and not captured_model
+
+
+@pytest.mark.parametrize("board", GETMODEL)
+def test_identification_requires_both_channels_before_connecting(
+        make, board, errors, captured_model, arduino, nidaq):
+    widget = make(GETMODEL, board)
+    widget.ai_channel_combo.clear()
+    with pytest.warns(UserWarning, match="Dimension mismatch"):
+        click(widget)
+    assert "Dimension mismatch" in errors[-1] and nothing_ran(arduino, nidaq)
+    assert not widget.received and not captured_model
+
+
+@pytest.mark.parametrize("driver_loaded", [True, False])
+def test_ni_disappearing_device_clears_outputs_and_blocks_generation(
+        make, monkeypatch, errors, arduino, nidaq, driver_loaded):
+    send = make(SENDDATA, "nidaq")
+    model = make(GETMODEL, "nidaq")
+    assert send.get_selected_channels() and model.ao_channel_combo.currentText()
+    if not driver_loaded:
+        def missing_driver(*args):
+            raise OSError("NI driver unavailable")
+
+        monkeypatch.setattr("pydaq.guis.gui_helpers.ni_inputs_accepting", missing_driver)
+    for module, form in [(senddata_nidaq_widget, send), (getmodel_nidaq_widget, model)]:
+        if driver_loaded:
+            form.device_combo.clear()
+        else:
+            monkeypatch.setattr(module, "NIDAQ_AVAILABLE", False)
+        form.update_channels()
+    assert "No analog output" in send.channel_combo.currentText()
+    assert not model.ao_channel_combo.count() and not model.ai_channel_combo.count()
+    with pytest.warns(UserWarning, match="device and channel"):
+        click(send)
+    assert errors and nothing_ran(arduino, nidaq)
+
+
+def test_static_sweep_rejects_incomplete_configurations_without_changing_setup(
+        make, monkeypatch, errors, arduino, nidaq):
+    from pydaq.guis import multiobjective_identification as pareto
+    from PySide6.QtWidgets import QComboBox
+
+    setup = pareto.ParetoSetup()
+    form = make(GETMODEL, "arduino")
+    form.adc_profile = QComboBox(form)
+    form.adc_profile.addItem("Precision", "precision")
+    form.pareto_setup = setup
+    form.yes_save_radio.setChecked(True)
+    form.path_line_edit.clear()
+    pareto.run_workbench_static_sweep(form)
+    assert "save folder" in errors[-1]
+    form.device_combo.clear()
+    pareto.run_workbench_static_sweep(form)
+    assert "Arduino port" in errors[-1]
+    form.ai_channel_combo.clear()
+    pareto.run_workbench_static_sweep(form)
+    assert "input and an output" in errors[-1]
+    assert form.pareto_setup is setup
+
+    def fail(experiment, board, settings, *, standalone):
+        assert board == "nidaq" and standalone and settings is setup
+        experiment.identification_error = "Static clock failed"
+
+    ni = make(GETMODEL, "nidaq")
+    ni.pareto_setup = setup
+    monkeypatch.setattr(pareto, "measure_static_curve", fail)
+    pareto.run_workbench_static_sweep(ni)
+    assert "Static clock failed" in errors[-1]
+    monkeypatch.setattr(get_model.GetModel, "_check_nidaq_availability", lambda self: False)
+    pareto.run_workbench_static_sweep(ni)
+    assert len(errors) == 4 and ni.pareto_setup is setup
+    assert nothing_ran(arduino, nidaq)
+
+
+def test_workbench_discards_nonfinite_preview_when_the_signal_file_changes(tmp_path):
+    from pydaq.guis.workbench import read_signal_file
+
+    filename = tmp_path / "signal.dat"
+    assert "Select" in read_signal_file(" ")[1]
+    filename.write_text("1 2\n")
+    values, error = read_signal_file(str(filename))
+    assert not error and not values.flags.writeable
+    np.testing.assert_array_equal(values, [1, 2])
+    filename.write_text("1 nan\n")
+    values, error = read_signal_file(str(filename))
+    assert values is None and "not finite" in error
