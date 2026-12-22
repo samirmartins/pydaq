@@ -10,11 +10,15 @@ The [PyPI package page](https://pypi.org/project/pydaq/) is the official source 
 
 ### 0.0.9
 
-- **Excitation design** for System Identification and Data-Driven Control. [Design a PRBS from a step](../automatic_prbs.md) or choose from [six additional signals](../excitation_signals.md).
-- **System Identification** with live fitting, offline selection on separate training, validation and test intervals, and [MERR and AILS Pareto analysis](../identification_models.md#multiobjective-identification).
-- **Model comparison and export** with configurable term selection, basis functions and estimators, incremental H(z) and inverse Tustin H(s) for ARX models, and SysIdentPy `.syspy` files.
-- **Three [offline notebooks](../jupyter_notebooks.md#offline-system-identification-examples)** covering excitation design, ARX models and multiobjective identification.
-- **Desktop startup** with a splash screen, reuse of the open window and on-demand loading of SysIdentPy. Python 3.14 joins the Linux and Windows test matrix.
+- **Automatic PRBS design** uses a [step response](../automatic_prbs.md) to choose the register length and samples per bit for System Identification and Data-Driven Control.
+- **Six new [excitation signals](../excitation_signals.md)** are available in both experiments. Choose APRBS, multisine, chirp, band-limited noise, ternary PRS or double pulse.
+- **[Live identification](../identification_models.md#read-metrics-from-live-and-offline-identification)** lets you follow the model fit during acquisition. Automatic offline selection reserves an independent test interval for the final model.
+- **[Model comparison](../identification_models.md#read-and-compare-results)** uses one recording and the same validation samples for both fits. [Advanced settings](../identification_models.md#configure-the-model) include AICc, BIC, AOLS, Fourier basis functions and estimator parameters.
+- **[Multiobjective identification](../identification_models.md#multiobjective-identification)** uses MERR and AILS to explore the trade-off between dynamic and static errors. Import a static curve, define it analytically or measure it on the plant.
+- **Model export and transfer functions.** Save fitted models as SysIdentPy `.syspy` files. For ARX models, inspect the incremental H(z) and its continuous-time equivalent H(s) obtained by the inverse Tustin transform.
+- **Three [offline notebooks](../jupyter_notebooks.md#offline-system-identification-examples)** cover excitation design, ARX models and multiobjective identification without hardware.
+- **Desktop startup.** A splash screen appears while the workbench opens. Launching PYDAQ again reuses the open window. SysIdentPy loads only when first needed.
+- **Python 3.14** is now supported and tested on Linux and Windows.
 
 ### 0.0.8.1
 
