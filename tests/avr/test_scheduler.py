@@ -365,7 +365,7 @@ class ContinuousPort(Port):
         self.is_open = False
 
     def write(self, command, dt=0):
-        if command.startswith(b"!F"):
+        if command.startswith((b"!F", b"!X")):
             mask = int(command[22:24], 16)
             self.channels = [c for c in range(6) if mask & 1 << c]
             self.dt = int(command[18:22], 16) // len(self.channels)
@@ -1132,3 +1132,29 @@ def test_excited_parser_preserves_scan_order_and_confirms_edge(firmware, profile
         assert frames[-1].applied == (parser.scans - 1 if i else 0)
     assert frames[0].applied_us == parser.scans * 400 - 200
     port.write(b"0\n")
+
+
+@pytest.mark.parametrize("low,high", [(0, 5), (5, 0)])
+def test_step_matches_loopback_at_every_scan(firmware, tmp_path, low, high):
+    import numpy as np
+    from pydaq.step_response import StepResponse
+
+    class Loopback(ContinuousPort):
+        def read(self, n):
+            if self.words and not self.rx:
+                for _ in range(self.words):
+                    firmware.conversion(self.dt, 1023 if firmware.pin(9) else 0)
+                self.write(b"")
+            return super().read(n)
+
+    port = Loopback(firmware)
+    obj = StepResponse(device="Arduino", ai_channels=["A0", "A1"], ao_channels=["D9"],
+                       ts=.0002, step_time=.003, session_duration=.012, adc_profile="performance",
+                       step_min=low, step_max=high)
+    obj.path = str(tmp_path)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    obj.step_response_arduino()
+    assert obj.arduino_step_state == "complete" and obj.timing.valid
+    assert [i for i, _ in obj.timing.events] == [0, 15]
+    np.testing.assert_array_equal(np.loadtxt(tmp_path / "input.dat"), np.loadtxt(tmp_path / "output.dat"))
+    assert firmware.pin(9) == 0

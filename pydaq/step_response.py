@@ -5,7 +5,7 @@ import serial
 import serial.tools.list_ports
 from scipy.signal import savgol_filter
 
-from pydaq.utils.arduino_blocks import adc_scan_floor, profiled_stream_command
+from pydaq.utils.arduino_blocks import adc_scan_floor, excited_blocks, profiled_stream_command
 from pydaq.utils.arduino_protocol import (
     BAUD_RATE_V2,
     MAX_PINS_PER_COMMAND,
@@ -159,18 +159,23 @@ class StepResponse(Base):
             try:
                 parser = self._board_time(channels, period_us)
                 baud = getattr(parser, "baud", BAUD_RATE_V2)
+                blocks = excited_blocks(self.ser, self.timing, self.ao_channels, self.adc_profile,
+                                         pwm=any(v not in (0, 5) for v in (self.step_min, self.step_max)))
                 minimum_ticks = min_stream_period_us(len(channels), "step", parser.board, baud=baud)
-                if self.timing.period < minimum_ticks:
+                if not blocks and self.timing.period < minimum_ticks:
                     minimum_s = minimum_ticks * self.timing.tick_us / 1e6
                     transport = "native USB CDC" if baud is None else f"{baud} baud"
                     raise ValueError(
                         f"[PYDAQ] ts = {self.ts:g} s is too short for {len(channels)} Arduino channel(s) "
                         f"using {transport}: use ts >= {minimum_s:.6g} s (at most {1 / minimum_s:.2f} Hz)."
+                        + getattr(self.timing, "pwm_hint", "")
                     )
-                command = profiled_stream_command(self.ser, self.timing, ch_indices, self.adc_profile)
+                if not blocks:
+                    command = profiled_stream_command(self.ser, self.timing, ch_indices, self.adc_profile)
             except ValueError:
                 self.arduino_step_state = "rejected"
                 raise
+            parser = self.timing.parser
             frame_len = parser.size
 
             after_step = np.arange(self.cycles, dtype=np.float64) * period_us >= float(self.step_time) * 1e6
@@ -191,8 +196,12 @@ class StepResponse(Base):
             )
 
             self.ser.reset_input_buffer()
-            self.ser.write(schedule.next_commands(0))
-            self.ser.write(command)
+            if blocks:
+                blocks.start(self.ser, changes[0][1][self.ao_channels[0]],
+                             changes[-1][1][self.ao_channels[0]], changes[-1][0])
+            else:
+                self.ser.write(schedule.next_commands(0))
+                self.ser.write(command)
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker
@@ -202,12 +211,15 @@ class StepResponse(Base):
                 if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                remaining = self.cycles - num_cycles_performed
-                chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
-                waiting = getattr(self.ser, "in_waiting", 0) or 0
-                want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
-                raw = self.ser.read(want_bytes)
-                frames = parser.feed(raw)
+                if blocks:
+                    frames = blocks.read(self.ser)
+                else:
+                    remaining = self.cycles - num_cycles_performed
+                    chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                    waiting = getattr(self.ser, "in_waiting", 0) or 0
+                    want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
+                    raw = self.ser.read(want_bytes)
+                    frames = parser.feed(raw)
                 if parser.checksum_errors > 0 and not warned_checksum:
                     warned_checksum = True
                     warnings.warn(
@@ -232,7 +244,8 @@ class StepResponse(Base):
                     chunk_data[ch] = np.array([f[1][idx] for f in frames], dtype=np.float64)
                 buffer.append_chunk(self.timing.excitation(frames, u_wave, dict(changes)), chunk_data)
                 num_cycles_performed = min(last + 1, self.cycles)
-                self.ser.write(schedule.next_commands(num_cycles_performed))
+                if not blocks:
+                    self.ser.write(schedule.next_commands(num_cycles_performed))
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
             self._warn_stream_problems(parser)
         except serial.SerialException as e:
@@ -406,9 +419,8 @@ class StepResponse(Base):
             raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
         if not np.isfinite(self.ts) or not 0 < round(self.ts * 1e6) < 2**30:
             raise ValueError("[PYDAQ] Arduino Step Response sample period is outside the timer range.")
-        # Reject impossible periods even at the fastest UART and calibrated clock.
-        fastest_ticks = min_stream_period_us(len(self.channels), "step", board=None, baud=2_000_000)
-        fastest_ticks = max(fastest_ticks, adc_scan_floor(self.adc_profile, len(self.channels)))
+        # Check the transport only after negotiating the firmware protocol.
+        fastest_ticks = adc_scan_floor(self.adc_profile, len(self.channels))
         if round(round(self.ts * 1e6) / .95) < fastest_ticks:
             raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino Step Response.")
 
