@@ -487,7 +487,7 @@ class GetModel(Base):
                         previous_sample = self._store_live_arduino_chunk(buffer, timestamps, out_chunk, previous_sample)
                     else:
                         self._observe_static_arduino_chunk(sweep, buffer, timestamps, out_chunk)
-                        if sweep.done:
+                        if stop_event.is_set() or sweep.done:
                             stop_event.set()
                             break
                         if sweep.ready:
@@ -615,7 +615,7 @@ class GetModel(Base):
                             raise ValueError("NI-DAQ static input and output clocks became irregular.")
                         buffer.append_sample(io.read_time, {"inp": voltage, "out": response})
                         sweep.observe(io.read_time, voltage, response)
-                        if sweep.done:
+                        if stop_event.is_set() or sweep.done:
                             stop_event.set()
                             break
                         if sweep.ready:

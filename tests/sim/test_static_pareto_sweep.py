@@ -35,7 +35,7 @@ def test_static_sweep_measures_both_branches_and_releases_output(board, arduino,
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_cancelled_static_sweep_does_not_publish_incomplete_curve(board, arduino, nidaq, clock):
+def test_cancelled_static_sweep_does_not_publish_incomplete_curve(board, arduino, nidaq, clock, monkeypatch):
     from pydaq.utils.live_identification import LiveHistory
     from pydaq.utils.static_identification import StaticSweepSettings
 
@@ -43,8 +43,18 @@ def test_cancelled_static_sweep_does_not_publish_incomplete_curve(board, arduino
     device.plant = Plant(.54, .23, inputs=(pin,))
     obj = GetModel(device="Arduino" if board == "arduino" else "Dev1", ts=.04, save=False)
     sweep = StaticSweepSettings(points=5).plan(obj.ts, arduino=board == "arduino")
+    observe = sweep.observe
+
+    def cancel_after_first_plateau(*args):
+        observe(*args)
+        if sweep.ready:
+            obj._session.request_stop()
+
+    monkeypatch.setattr(sweep, "observe", cancel_after_first_plateau)
     with LiveHistory() as history:
-        obj._run_live_acquisition(board, sweep, history, lambda session: session.request_stop())
+        obj._run_live_acquisition(board, sweep, history, lambda session: None)
+    assert obj.identification_error is None
+    assert len(sweep.points) == 1 and sweep.phase == 0
     with pytest.raises(ValueError, match="incomplete"):
         sweep.curve("ascending")
     assert arduino.sent[-1] == "9:0" if board == "arduino" else nidaq.written[-1] == 0
