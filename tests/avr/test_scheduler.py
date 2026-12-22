@@ -950,7 +950,7 @@ def test_fast_output_requires_updated_firmware_before_arming(firmware):
 
     class LegacyG2(OutputPort):
         def write(self, command, dt=0):
-            if command == b"H2F\n":
+            if command in (b"H2F\n", b"H2C\n"):
                 return len(command)
             return super().write(command, dt)
 
@@ -958,3 +958,25 @@ def test_fast_output_requires_updated_firmware_before_arming(firmware):
     with pytest.raises(ValueError, match="Upload the latest firmware"):
         generate(port, ["D9"], np.ones(16), 50e-6, None, lambda: False)
     assert not hasattr(port, "op")
+
+
+@pytest.mark.parametrize("us", [50, 67])
+def test_fast_output_packs_measured_avr_ticks_off_the_four_us_grid(firmware, us):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_schedule import packet, _output_block
+
+    port = Port(firmware)
+    session = negotiate_timing(port, [0]).session
+    port.write(b"H2C\n")
+    assert port.readline().strip() == b"PYDAQ4-G2"
+    port.write(packet("J", session, 0, f"{us:08X}08000000010"))
+    port.write(packet("K", session, 0, "AAAA"))
+    port.write(packet("R", session, 0))
+    start = firmware.now()
+    ticks = []
+    for i in range(1, 18):
+        target = start + ((i * us + 3) & ~3) + (8 if i == 7 else 0)
+        port.write(b"", target - firmware.now())
+        ticks.append(target)
+    assert len(port.rx) == 26
+    assert _output_block(port, session, 0, 16, None, .1, us) == (5, ticks[:16])

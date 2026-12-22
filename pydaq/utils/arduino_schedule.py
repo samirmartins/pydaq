@@ -101,7 +101,7 @@ def _output_block(port, session, index, remaining, stopped, timeout, period):
         _output_error(status)
     if compact:
         tick = int.from_bytes(body[:4], "little")
-        offsets = [period * i + 4 * (((body[4 + i // 2] >> (4 * (i % 2))) & 15) - 8)
+        offsets = [(period * i & ~3) + 4 * (((body[4 + i // 2] >> (4 * (i % 2))) & 15) - 8)
                    for i in range(1, count)]
     else:
         tick, *offsets = struct.unpack(f"<I{count - 1}H", body[:-2])
@@ -126,8 +126,12 @@ def generate(port, channels, data, seconds, buffer, stopped):
         period = period_us(seconds / parser.tick_us, minimum=1)
         if period <= 4000:
             set_read_timeout(port, .1)
-            port.write(b"H2F\n" if period < 100 else b"H2\n")
-            timer = port.readline().strip() == b"PYDAQ4-G2"
+            if period % 4:
+                port.write(b"H2C\n")
+                timer = port.readline().strip() == b"PYDAQ4-G2"
+            if not timer:
+                port.write(b"H2F\n" if period < 100 else b"H2\n")
+                timer = port.readline().strip() == b"PYDAQ4-G2"
     if not timer and period < 100:
         raise ValueError("Legacy Arduino firmware requires at least 100 µs. Upload the latest firmware for faster generation.")
     if pydaq4:

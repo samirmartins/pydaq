@@ -353,7 +353,7 @@ static uint16_t oldTop, oldCompare;
 // consumes committed masks and publishes ticks via atomic 8-bit cursors.
 static volatile uint8_t outputHead, outputTail, reported;
 static uint32_t acceptedMasks, confirmedMasks;
-static bool retryPending, awaitingRefill;
+static bool retryPending, awaitingRefill, compactGrid;
 #if defined(__AVR__)
 static uint8_t oldInterrupts, pinCount;
 static struct {
@@ -477,9 +477,11 @@ static void drainOutput() {
     uint32_t first = storage.output.ticks[reported & 63];
     append(frame, pos, first);
     // Pack deviations in 4 us ticks only when every offset is exactly representable.
-    bool compact = count == 16 && !(periodUs & 3);
+    bool compact = count == 16 && (compactGrid || !(periodUs & 3));
+    uint16_t expected = 0;
     for (uint8_t i = 1; compact && i < count; ++i) {
-      int32_t delta = storage.output.ticks[(reported + i) & 63] - first - periodUs * i;
+      expected += periodUs;
+      int16_t delta = storage.output.ticks[(reported + i) & 63] - first - (expected & ~3U);
       compact = delta >= -32 && delta <= 28 && !(delta & 3);
       if (compact) frame[pos + i/2] |= (uint8_t)(delta/4 + 8) << (4 * (i & 1));
     }
@@ -852,7 +854,8 @@ static void handleCommand(char *cmd) {
   if (*cmd == '!') return scheduleCommand(cmd);
   if (mode == 'J' && running) return damagedCommand();  // Lost packet prefix
   if (mode) return failSchedule(3);
-  if (!strcmp(cmd, "H2") || !strcmp(cmd, "H2F")) {
+  if (!strcmp(cmd, "H2") || !strcmp(cmd, "H2F") || !strcmp(cmd, "H2C")) {
+    compactGrid = cmd[2] == 'C';
     Serial.println(F("PYDAQ4-G2"));
     return;
   }
