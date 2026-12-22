@@ -115,17 +115,21 @@ def test_live_pareto_displays_five_weight_attempts_on_the_published_window(qtbot
     results["model_panel"]["offline"]()
 
 
-def test_live_pareto_prompts_for_full_settings_only_after_acquisition_closes(monkeypatch):
+@pytest.mark.parametrize("choice", ["cancel", "pareto", "offline", "decline"])
+def test_live_search_only_after_acquisition_closes(monkeypatch, choice):
     from pydaq.guis import live_identification as live
     from pydaq.guis import multiobjective_identification as pareto
 
     curve = StaticCurve.from_polynomial([0., .5], 0., 5., 12)
     setup = ParetoSetup(curve=curve)
     experiment = GetModel(save=False, start_save_time=0)
-    experiment.pareto_setup = setup
+    if choice in {"cancel", "pareto"}:
+        experiment.pareto_setup = setup
     experiment.automatic_prbs = False
     monkeypatch.setattr(experiment, "_live_excitation", lambda board: SimpleNamespace(period=.1, block_samples=None))
     seen = []
+    winner = SimpleNamespace(final_model=[[1001]], theta=[.7], n_terms=1)
+    result = SimpleNamespace(ranked=[SimpleNamespace(model=winner)])
 
     def acquire(board, excitation, history, update):
         history.append_chunk(np.arange(32)*.1, {"inp": np.arange(32), "out": np.arange(32)})
@@ -135,10 +139,31 @@ def test_live_pareto_prompts_for_full_settings_only_after_acquisition_closes(mon
         assert seen == ["acquisition closed"]
         assert previous is setup and not allow_sweep
         seen.append("settings")
-        return None
+        return ParetoSetup(curve=curve, count=15) if choice == "pareto" else None
+
+    def analyze(record, settings, exploratory, parent, *, setup=None):
+        assert exploratory
+        assert seen[0] == "acquisition closed"
+        if setup:
+            assert setup.count == 15
+            experiment.pareto_result = result
+        seen.append("search")
+        return result
 
     monkeypatch.setattr(experiment, "_run_live_acquisition", acquire)
-    monkeypatch.setattr(W.QMessageBox, "question", lambda *_: W.QMessageBox.Yes)
+    monkeypatch.setattr(experiment, "_open_pareto", analyze)
+    monkeypatch.setattr(experiment, "_open_offline_search", analyze)
+    answer = W.QMessageBox.No if choice == "decline" else W.QMessageBox.Yes
+    monkeypatch.setattr(W.QMessageBox, "question", lambda *_: answer)
     monkeypatch.setattr(pareto, "configure_pareto", configure)
     live.run_live_identification(experiment, "nidaq", {"selection_method": "frols"}, None)
-    assert seen == ["acquisition closed", "settings"]
+    if choice in {"cancel", "decline"}:
+        assert seen == (["acquisition closed", "settings"] if choice == "cancel" else ["acquisition closed"])
+        return
+    np.testing.assert_array_equal(experiment.identification_record.response, np.arange(32))
+    if choice == "pareto":
+        assert seen == ["acquisition closed", "settings", "search"]
+    else:
+        assert seen == ["acquisition closed", "search"]
+        assert experiment.acquired_model is winner
+        assert (experiment.final_model, experiment.theta, experiment.n_terms) == ([[1001]], [.7], 1)

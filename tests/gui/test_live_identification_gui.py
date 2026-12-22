@@ -2,6 +2,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from PySide6 import QtWidgets as W
 
 from pydaq.get_model import GetModel
@@ -51,7 +52,8 @@ def test_live_plot_keeps_the_last_published_partitions_when_new_data_arrive(qtbo
         assert window.status.text() == "Settings pending."
 
 
-def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, monkeypatch, tmp_path):
+@pytest.mark.parametrize("stop", ["keep", "lost connection"])
+def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, monkeypatch, tmp_path, stop):
     from pydaq.guis import live_identification as live
     from pydaq.utils.live_identification import LiveExcitation
 
@@ -86,12 +88,17 @@ def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, mon
         qtbot.waitUntil(published, timeout=10000)
         selected.append(window.displayed.fit.model)
         assert window.validation_band.getRegion() == (5., 119 * .05)
-        window.keep.click()
+        if stop == "keep":
+            window.keep.click()
+        else:
+            experiment.identification_error = stop
+            window.stop(False)
         update(session)
 
     monkeypatch.setattr(experiment, "_run_live_acquisition", acquire)
     live.run_live_identification(experiment, "nidaq", experiment._comparison_settings(None), None)
     assert stopped and experiment.acquired_model is selected[0]
+    assert experiment.identification_error == (None if stop == "keep" else stop)
     record = experiment.identification_record
     assert (record.offset, record.split, record.end) == (40, 60, 80)
     assert record.sampling[0] == .05
@@ -99,7 +106,6 @@ def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, mon
 
 
 def test_stop_without_a_model_and_refused_preflight(monkeypatch):
-    import pytest
     from pydaq.guis import live_identification as live
 
     experiment = GetModel(save=False, ts=.04, start_save_time=0)
@@ -123,3 +129,19 @@ def test_stop_without_a_model_and_refused_preflight(monkeypatch):
     monkeypatch.setattr(experiment, "_run_live_acquisition", acquire)
     live.run_live_identification(experiment, "arduino", {}, None)
     assert "No valid model" in experiment.identification_error
+
+
+def test_live_window_reports_period_and_dynamics_from_measured_step(qtbot):
+    from pydaq.guis.live_identification import LiveIdentificationWindow
+    from pydaq.utils.prbs_design import PRBSSelection, design_prbs
+
+    experiment = GetModel(ts=.04)
+    plan = experiment.prbs_design = design_prbs(1.2, 4.8, .04, 20.)
+    experiment.prbs_selection = PRBSSelection(plan, 1.2, 4.8, "Automatic step")
+    with LiveHistory() as history:
+        window = LiveIdentificationWindow(experiment, history, {}, 30)
+        qtbot.addWidget(window)
+        text, = [label.text() for label in window.findChildren(W.QLabel)
+                 if label.text().startswith("Automatic PRBS")]
+        assert "τ 1.2 s" in text and "Settling 4.8 s" in text
+        assert f"{plan.bits} bits" in text and f"{plan.duration:g} s per period" in text
