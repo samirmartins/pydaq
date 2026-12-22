@@ -143,7 +143,7 @@ class LiveIdentificationWindow(W.QDialog):
         self.displayed = replace(self._published, fit=self._published.fit.select(index))
         self._draw_model()
 
-    def render(self, published, status):
+    def render(self, published, status, *, revision=None):
         if published is not None and published is not self._published:
             self._published = self.displayed = published
             if self.pareto_plot is not None and hasattr(published.fit, "result"):
@@ -156,6 +156,8 @@ class LiveIdentificationWindow(W.QDialog):
         if count:
             self.plot.update_curve("input", time, channels["inp"])
             self.plot.update_curve("output", time, channels["out"])
+        if published is not None and revision is not None and published.revision != revision:
+            status = f"Showing the last valid model from previous settings. {status}"
         self.status.setText(status)
         if published is None:
             self.summary.setText(f"{count} aligned samples · Waiting for a model")
@@ -233,7 +235,7 @@ def run_live_identification(experiment, board, settings, parent):
             published = fitter.tick()
             now = monotonic()
             if now - last_draw >= .15:
-                window.render(published, fitter.status)
+                window.render(published, fitter.status, revision=fitter.revision)
                 last_draw = now
 
         try:

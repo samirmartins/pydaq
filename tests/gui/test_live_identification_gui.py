@@ -50,6 +50,11 @@ def test_live_plot_keeps_the_last_published_partitions_when_new_data_arrive(qtbo
         assert window.split_line.value() == t[16]
         assert "8 awaiting fit" in window.summary.text()
         assert window.status.text() == "Settings pending."
+        window.render(published, "Fit failed", revision=2)
+        assert "previous settings" in window.status.text() and "Fit failed" in window.status.text()
+        assert window.keep.isEnabled()
+        window.render(published, "Model updated.", revision=1)
+        assert "previous settings" not in window.status.text()
 
 
 @pytest.mark.parametrize("stop", ["keep", "lost connection"])
