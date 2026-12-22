@@ -129,3 +129,69 @@ def test_excitation_preview_matches_the_actual_arduino_pwm_conversion(pwm, level
     options = dict(low=level, middle=2.5, high=4.5, hold=.12, seed=19)
     wave = prepare_excitation("ternary", .04, 8, options, (0, 5), pwm=pwm)
     np.testing.assert_array_equal(wave.applied[wave.values == level], count * 5 / 255)
+
+
+@pytest.mark.parametrize("kind, options, message", [
+    ("unknown", {}, "Unknown excitation"),
+    ("aprbs", dict(low=0, high=1, base=2, min_hold=.1, max_hold=1, seed=7), "baseline"),
+    ("aprbs", dict(low=0, high=1, base=0, min_hold=.6, max_hold=1, seed=7), "two APRBS holds"),
+    ("ternary", dict(low=0, middle=1, high=2, hold=np.nan, seed=1), "positive"),
+    ("ternary", dict(low=0, middle=1, high=2, hold=.001, seed=1), "one sample"),
+    ("ternary", dict(low=0, middle=1, high=2, hold=.4, seed=1), "three ternary"),
+    ("chirp", dict(start=1, end=1, sweep="linear", duration=1, amplitude=1, bias=0), "distinct"),
+    ("band_limited_noise", dict(low_frequency=.1, high_frequency=.4, rms=.1, bias=0, seed=4), "resolve"),
+    ("double_pulse", dict(base=1, first_level=1, second_level=2, lead=.1, first=.2, gap=.1,
+                          second=.2, tail=.1), "differ"),
+])
+def test_infeasible_signal_is_rejected_before_collection(kind, options, message):
+    with pytest.raises(ValueError, match=message):
+        generate_excitation(kind, 10, .1, **options)
+
+
+@pytest.mark.parametrize("frequencies, amplitudes, phases, message", [
+    ([1], [], None, "matching"),
+    ([1.5], [.1], None, "grid"),
+    ([1, 1], [.1, .2], None, "distinct"),
+    ([1, 2], [.1, .2], [0], "phase"),
+])
+def test_multisine_needs_distinct_bins_and_matching_tones(frequencies, amplitudes, phases, message):
+    with pytest.raises(ValueError, match=message):
+        generate_excitation("multisine", 100, .01, period=1, frequencies=frequencies,
+                            amplitudes=amplitudes, phases=phases, bias=0, seed=1)
+
+
+def test_grid_and_voltage_checks_include_rounded_pwm_limits():
+    from pydaq.utils.excitation import prepare_excitation
+
+    levels = dict(low=.1, middle=1., high=2., hold=.1, seed=1)
+    with pytest.raises(ValueError, match="budget"):
+        generate_excitation("ternary", 0, .1, **levels)
+    with pytest.raises(ValueError, match="period"):
+        prepare_excitation("ternary", 0, 1, levels, (0, 5))
+    with pytest.raises(ValueError, match="reserves"):
+        prepare_excitation("ternary", .1, 1, levels, (0, 5), prefix=-1)
+    with pytest.raises(ValueError, match="output limits"):
+        prepare_excitation("ternary", .1, 1, levels, (0, 1))
+    with pytest.raises(ValueError, match="effective PWM"):
+        prepare_excitation("ternary", .1, 1, levels, (.1, 5), pwm="floor")
+    with pytest.raises(ValueError, match="remain distinct"):
+        prepare_excitation("ternary", .1, 1, dict(levels, middle=.101), (0, 5), pwm="floor")
+    with pytest.raises(ValueError, match="more than one"):
+        prepare_excitation("prbs", .1, 1, dict(low=1, high=1.001, bits=3, samples_per_bit=1, seed=2),
+                           (0, 5), pwm="floor")
+
+
+def test_inconsistent_experiment_cannot_be_partitioned_fitted_or_saved(tmp_path):
+    from pydaq.utils.excitation import (excitation_split, save_excitation_record, validate_ddc_samples,
+                                        validate_instrument_regression)
+
+    u = np.arange(20.)
+    with pytest.raises(ValueError, match="percentage"):
+        excitation_split(u, 0, 100)
+    with pytest.raises(ValueError, match="finite"):
+        validate_ddc_samples(u, u, np.full_like(u, np.nan), len(u), 1., 2, 2)
+    with pytest.raises(ValueError, match="non-finite"):
+        validate_instrument_regression(u[:, None], np.full((20, 1), np.nan))
+    with pytest.raises(ValueError, match="metadata"):
+        save_excitation_record(tmp_path, {"recorded_samples": 21}, u, u, u, u)
+    assert not (tmp_path / "excitation.dat").exists()
