@@ -2115,3 +2115,19 @@ def test_excitation_dialog_previews_the_prbs(desk, monkeypatch, board):
     expected = Signal(9, desk.form.signal_seed, desk.form.signal_var_tb).prbs_final(201, 5, 0)
     np.testing.assert_array_equal(seen["after"], expected)
     assert "511 samples" in seen["text"] and "0.39 periods" in seen["text"]
+
+
+@pytest.mark.parametrize("board", [0, 1])
+def test_offline_preflight_requires_three_usable_periods(desk, board):
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(3).click()
+    form = desk.form
+    form.signal_bits, form.signal_var_tb = 6, 1
+    form.Ts_in.setValue(.01)
+    form.save_time_in.setValue(0)
+    form.offline_selection.setChecked(True)
+    form.sesh_dur_in.setValue(1.26)
+    desk.sync()
+    assert not desk.actions.isEnabled() and "at least 3" in desk.status.text()
+    form.sesh_dur_in.setValue(1.88 if board else 1.90)
+    assert desk.actions.isEnabled()

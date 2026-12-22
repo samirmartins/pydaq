@@ -54,15 +54,20 @@ def offline_partition(record, shares, *, lag, check_data=True):
         period = record.sampling[0] or np.median(np.diff(times))
         if not np.all(np.abs(np.diff(times) - period) <= max(16e-6, .1 * period)):
             raise ValueError("The recording has irregular or missing sample times.")
-    width = record.block_samples or 1
-    units = (end - record.start) // width
+    return plan_partition(record.start, end, record.block_samples, lag, shares)
+
+
+def plan_partition(start, end, block_samples, lag, shares=(60, 20, 20)):
+    """Plan the same complete blocks before and after acquisition."""
+    width = block_samples or 1
+    units = max(0, end - start) // width
     if units < 3:
-        if record.block_samples:
+        if block_samples:
             raise ValueError(f"The recording has {units} complete excitation blocks. Record at least 3 for offline selection.")
         raise ValueError("Record more samples to reserve training, validation and test intervals.")
     split = min(units - 2, max(1, int(units * shares[0] / 100)))
     test = min(units - 1, max(split + 1, int(units * (shares[0] + shares[1]) / 100)))
-    start, split, test, end = (record.start + index * width for index in (0, split, test, units))
+    start, split, test, end = (start + index * width for index in (0, split, test, units))
     result = OfflinePartition(slice(start, split), slice(split, test), slice(test, end), lag)
     if min(result.counts) < lag + 2:
         raise ValueError(f"Each partition needs at least two usable samples after the largest lag ({lag}). "

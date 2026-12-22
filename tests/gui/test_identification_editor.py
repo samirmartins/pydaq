@@ -145,7 +145,7 @@ def test_workbench_checks_effective_pwm_envelope_and_model_budget(qtbot, monkeyp
     assert "output limits" in wb._identification_samples(form)[1]
 
 
-def test_workbench_distinguishes_timer_rejection_from_a_collect_only_waveform():
+def test_workbench_distinguishes_timer_rejection_from_an_invalid_validation_split():
     from types import SimpleNamespace
     from pydaq.guis import workbench as wb
 
@@ -163,6 +163,6 @@ def test_workbench_distinguishes_timer_rejection_from_a_collect_only_waveform():
         wb.identification_excitation_range(form)
     form.Ts_in.value = lambda: .1
     split, error, notice = wb._identification_samples(form)
-    assert split is None and error is None and "vary in both" in notice
+    assert split is None and notice is None and "vary in both" in error
     form.perc_value = 50
     assert wb._identification_samples(form)[0] is not None

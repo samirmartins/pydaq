@@ -1095,12 +1095,19 @@ class GetModel(Base):
             )
             self.excitation_waveform = waveform
             self.cycles = len(waveform.values)
-            return waveform.values
-        self.excitation_waveform = None
-        return generate_excitation(
-            "prbs", self.cycles, period, bits=self.prbs_bits, seed=self.prbs_seed,
-            samples_per_bit=self.var_tb, low=self.ao_min, high=self.ao_max,
-        ).values
+        else:
+            self.excitation_waveform = None
+            waveform = generate_excitation(
+                "prbs", self.cycles, period, bits=self.prbs_bits, seed=self.prbs_seed,
+                samples_per_bit=self.var_tb, low=self.ao_min, high=self.ao_max,
+            )
+        if self.offline_search or self.pareto_setup is not None:
+            from .utils.offline_identification import plan_partition
+            from .utils.prbs_design import identification_reserve
+
+            first = identification_reserve(self.start_save_time, period, arduino=arduino)
+            plan_partition(first, self.cycles, waveform.block_samples, max(self.inp_lag, self.out_lag))
+        return waveform.values
 
     def _prbs_sample_count(self, period, *, arduino=False):
         plan = self.prbs_design

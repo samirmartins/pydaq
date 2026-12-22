@@ -652,6 +652,18 @@ def _identification_samples(f):
     kind = f.excitation_combo.currentData()
     mode = getattr(f, "identification_mode", None)
     live = mode is not None and mode.currentData() == "live"
+    three_way = not live and any(getattr(f, name, None) and getattr(f, name).isChecked()
+                                 for name in ("offline_selection", "multiobjective"))
+    lag = max(f.inp_lag, f.out_lag) if three_way else None
+
+    def planned(start, end, block):
+        from ..utils.offline_identification import plan_partition
+
+        try:
+            return plan_partition(start, end, block, lag).counts, None, None
+        except ValueError as exc:
+            return None, str(exc), None
+
     if kind != "prbs":
         if kind not in f.excitation_settings:
             return None, "Configure the selected excitation.", None
@@ -663,7 +675,7 @@ def _identification_samples(f):
         duration, start, percent = f.sesh_dur_in.value(), f.save_time_in.value(), f.perc_value
         bounds = (0, 5) if arduino else (f.prbs_low, f.prbs_high)
         params = f.excitation_settings[kind]
-        key = (kind, live, period, duration, start, percent, bounds, repr(params))
+        key = (kind, live, period, duration, start, percent, bounds, repr(params), lag)
         cached = getattr(f, "_identification_preview", None)
         if cached is not None and cached[0] == key:
             return cached[1]
@@ -681,9 +693,10 @@ def _identification_samples(f):
             values = wave.applied[:len(wave.values) - suffix]
             try:
                 split, end = excitation_split(values, prefix, percent, block_samples=wave.block_samples)
-                result = (split - prefix, end - split), None, None
+                result = (planned(prefix, end, wave.block_samples) if three_way
+                          else ((split - prefix, end - split), None, None))
             except ValueError as error:
-                result = None, None, str(error)
+                result = None, str(error), None
         f._identification_preview = key, result
         return result
     if getattr(f, "automatic_prbs", False):
@@ -695,6 +708,11 @@ def _identification_samples(f):
         return None, None, None
     count = sample_count(f.sesh_dur_in.value(), period)
     first = min(count, identification_reserve(f.save_time_in.value(), period))
+    if three_way:
+        from ..utils.signals import prbs_period_samples
+
+        aligned = count - (0 if hasattr(f, "terminal_config_combo") else 2)
+        return planned(first, aligned, prbs_period_samples(f.signal_bits, f.signal_var_tb))
     split = math.floor(count - count * f.perc_value / 100)
     return (split - first, count - split), None, None
 
@@ -767,11 +785,13 @@ def identification_split_problem(f):
     counts, error, _ = _identification_samples(f)
     if error or counts is None:
         return error
-    training, validation = counts
+    training, validation = counts[:2]
+    if len(counts) == 3 and not multiobjective:
+        return None
     lag = max(f.out_lag, f.inp_lag)
-    if min(training, validation) <= lag:
-        return (f"{max(training, 0)} samples for training and {validation} for validation: both must exceed "
-                f"the maximum lag, {lag}. Lengthen the session, start identification earlier or change the validation share.")
+    if training <= lag or validation < lag + 2:
+        return (f"{max(training, 0)} samples for training and {validation} for validation: allow more than {lag} "
+                f"training and at least {lag + 2} validation samples. Lengthen the session, start identification earlier or change the validation share.")
     if multiobjective:
         from ..utils.multiobjective_identification import pareto_settings
 
@@ -1531,7 +1551,7 @@ class Workbench(C.QObject):
             lines.append(f"Model   {description} · {basis}")
             counts, _, notice = _identification_samples(f)
             if counts is not None:
-                train, valid = counts
+                train, valid = counts[:2]
                 lines.append(f"Planned samples   {max(0, train)} training / {valid} validation")
             if notice:
                 lines.append(notice)

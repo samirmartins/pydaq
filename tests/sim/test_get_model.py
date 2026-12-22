@@ -993,3 +993,12 @@ def test_cancelling_after_the_step_stops_before_prbs_generation(model, monkeypat
     progress.setWindowTitle.assert_called_once_with("Automatic PRBS — Designing excitation")
     progress.close.assert_called_once()
     assert obj.prbs_design is None and not nidaq.written
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_offline_short_record_rejected_before_output(model, board, arduino, nidaq):
+    obj = model(board, ts=.01, session_duration=1.26, prbs_bits=6, var_tb=1, save=False)
+    obj.offline_search = True
+    obj.cycles = 127
+    with pytest.raises(ValueError, match="at least 3"):
+        obj._excitation(.01, arduino=board == "arduino")
