@@ -79,10 +79,13 @@ def fit_family(experiment, record, training, curve, method, weights, *, settings
             gain=static[:, 2] if gain else None, weighing_matrix=weights,
         )
         objective_order = [0, 2, 1] if gain else [0, 1]
+        # AILS returns columns in regressor-space order. Keep the fitted model's selection order.
+        columns = {tuple(term): index for index, term in enumerate(estimator.final_model)}
+        selection_order = [columns[tuple(sorted(term, reverse=True))] for term in basis_model.final_model]
         check_stop()
         for i, (row, theta) in enumerate(zip(weights.T, coefficients)):
             fitted = copy(basis_model)
-            fitted.theta = theta.reshape(-1, 1)
+            fitted.theta = theta[selection_order, None]
             family.append(FamilyModel(method, tuple(row), fitted, tuple(costs[objective_order, i])))
     else:
         paired = curve.pair_training(len(x))

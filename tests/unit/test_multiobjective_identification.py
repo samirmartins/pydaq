@@ -75,7 +75,13 @@ def test_ails_weights_and_returned_costs_match_the_pinned_library(experiment_dat
         X_static=static[:, 0], y_static=static[:, 1], gain=static[:, 2] if gain else None,
         weighing_matrix=weights,
     )
-    np.testing.assert_allclose([candidate.model.theta.ravel() for candidate in family[1:]], parameters)
+    for candidate, values in zip(family[1:], parameters):
+        coefficients = dict(zip(map(tuple, direct.final_model), values))
+        expected = [coefficients[tuple(term)] for term in candidate.model.final_model]
+        np.testing.assert_allclose(candidate.model.theta.ravel(), expected)
+    # Pure dynamic AILS and the least-squares reference use the same structure.
+    x, y = record.command[:, None], record.response[:, None]
+    np.testing.assert_allclose(family[1].model.predict(X=x, y=y), baseline.predict(X=x, y=y), atol=1e-9)
     costs = np.array([candidate.training_costs for candidate in family[1:]]).T
     np.testing.assert_allclose(costs, outcomes[[0, 2, 1]] if gain else outcomes)
 
