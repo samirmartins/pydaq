@@ -2064,7 +2064,8 @@ def test_identification_summary_shows_the_method_and_planned_split(desk, board):
     desk.sync()
     summary = desk.summary.text()
     assert "FROLS" in summary and "AIC" in summary
-    assert "70 training" in summary and "31 validation" in summary
+    expected = "70 training / 31 validation" if board else "69 training / 30 validation"
+    assert expected in summary
     form.no_save_radio.click()
     form.save_time_in.setValue(1)
     summary = desk.summary.text()
@@ -2131,3 +2132,4 @@ def test_offline_preflight_requires_three_usable_periods(desk, board):
     assert not desk.actions.isEnabled() and "at least 3" in desk.status.text()
     form.sesh_dur_in.setValue(1.88 if board else 1.90)
     assert desk.actions.isEnabled()
+    assert "63 training / 63 validation / 63 test" in desk.summary.text()

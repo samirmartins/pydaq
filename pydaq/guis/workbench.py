@@ -706,13 +706,13 @@ def _identification_samples(f):
         return None, None, f"Automatic PRBS   Up to {duration:g} s for the step and {duration:g} s for PRBS"
     if live:
         return None, None, None
-    count = sample_count(f.sesh_dur_in.value(), period)
-    first = min(count, identification_reserve(f.save_time_in.value(), period))
+    arduino = not hasattr(f, "terminal_config_combo")
+    count = max(0, sample_count(f.sesh_dur_in.value(), period) - (2 if arduino else 0))
+    first = min(count, max(0, identification_reserve(f.save_time_in.value(), period) - int(arduino)))
     if three_way:
         from ..utils.signals import prbs_period_samples
 
-        aligned = count - (0 if hasattr(f, "terminal_config_combo") else 2)
-        return planned(first, aligned, prbs_period_samples(f.signal_bits, f.signal_var_tb))
+        return planned(first, count, prbs_period_samples(f.signal_bits, f.signal_var_tb))
     split = math.floor(count - count * f.perc_value / 100)
     return (split - first, count - split), None, None
 
@@ -1550,15 +1550,26 @@ class Workbench(C.QObject):
                 description = "AILS · " + description
             lines.append(f"Model   {description} · {basis}")
             counts, _, notice = _identification_samples(f)
-            if counts is not None:
-                train, valid = counts[:2]
-                lines.append(f"Planned samples   {max(0, train)} training / {valid} validation")
             if notice:
                 lines.append(notice)
-            if auto_prbs and f.identification_mode.currentData() == "fixed":
-                lines.append("Validation   1 complete PRBS period")
-            else:
-                lines.append(f"Validation   {f.perc_value:g}%")
+            if f.identification_mode.currentData() == "live":
+                lines.append(f"Live window   {f.perc_value:g}% validation target")
+            elif counts is not None:
+                train, valid = counts[:2]
+                text = f"Planned samples   {max(0, train)} training / {valid} validation"
+                if len(counts) == 3:
+                    text += f" / {counts[2]} test"
+                lines.append(text)
+                if f.offline_selection.isChecked():
+                    lines.append("Scoring   After search lag selection")
+                else:
+                    lag = max(f.inp_lag, f.out_lag)
+                    lines.append(f"Validation   {max(0, valid - lag)} forecasts after {lag} initial samples")
+            elif auto_prbs:
+                if f.offline_selection.isChecked() or f.multiobjective.isChecked():
+                    lines.append("Planned periods   1 training / 1 validation / 1 test")
+                else:
+                    lines.append("Validation   1 complete PRBS period")
             lines.append(f"Start identification at   {f.save_time_in.value():g} s")
         if not simulation:
             lines.extend(f"{key.title()}   {value}" for key, value in channels.items())
