@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from pydaq.get_model import GetModel
 from pydaq.utils.identification import IdentificationRecord
@@ -113,3 +114,26 @@ def test_workbench_rejects_a_curve_that_misses_the_configured_excitation_range(q
     form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0., 1.], 0., 4., 12))
     form.multiobjective.setChecked(True)
     assert "does not cover" in identification_split_problem(form)
+
+
+def test_theoretical_static_curve_reports_agreement_on_optional_experimental_data(qtbot, tmp_path):
+    from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoConfigDialog
+
+    path = tmp_path / "check.dat"
+    levels = np.array([1., 1.4, 2.7, 3.2, 4.])
+    np.savetxt(path, np.column_stack((levels, .6 * levels + .1)))
+    config = ParetoConfigDialog()
+    qtbot.addWidget(config)
+    config.source.setCurrentIndex(config.source.findData("theoretical"))
+    config.coefficients.setText("0, 0.6")
+    config.experimental_file.setText(str(path))
+    setup = config.settings()
+    assert setup.experimental_curve.source == "Imported"
+    assert setup.theory_agreement.rmse == pytest.approx(.1)
+    u = np.random.default_rng(4).uniform(1., 4., 120)
+    y = np.r_[0., .45 * u[:-1]]
+    record = IdentificationRecord(u, y, np.arange(len(u))*.04, 0, 90, len(u), (.04, "simulation"), None)
+    window = ParetoAnalysisWindow(GetModel(degree=1), record, setup, previously_seen=False)
+    qtbot.addWidget(window)
+    assert "0.1 V" in window.theory_check.text()
+    assert "5 measured" in window.theory_check.text()

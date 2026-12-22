@@ -17,7 +17,9 @@ from ..utils.identification import IdentificationFit
 from ..utils.live_identification import LiveHistory
 from ..utils.multiobjective_identification import evaluate_family, pareto_weights, score_selected_model
 from ..utils.offline_identification import SearchCancelled, offline_partition
-from ..utils.static_identification import StaticCurve, StaticSweepSettings, static_range_issue
+from ..utils.static_identification import (
+    StaticCurve, StaticSweepSettings, compare_theory_to_measurements, static_range_issue,
+)
 from .presentation import style_dialog
 from .realtime_plot import RealtimePlotWidget
 
@@ -30,6 +32,13 @@ class ParetoSetup:
     gain: bool = False
     preview_count: int = 5
     sweep: StaticSweepSettings | None = None
+    experimental_curve: StaticCurve | None = None
+
+    @property
+    def theory_agreement(self):
+        if self.experimental_curve is not None:
+            return compare_theory_to_measurements(self.curve, self.experimental_curve)
+        return None
 
     @property
     def weights(self):
@@ -64,11 +73,23 @@ class ParetoConfigDialog(W.QDialog):
             self.source.addItem("Measure with an automatic static sweep", "sweep")
         self.file = W.QLineEdit(placeholderText="Input, output and optional gain columns")
         browse = W.QPushButton("Browse…")
-        browse.clicked.connect(self._browse)
+        browse.clicked.connect(lambda: self._browse(self.file))
         self.file_row = W.QHBoxLayout()
         self.file_row.addWidget(self.file, 1)
         self.file_row.addWidget(browse)
         self.coefficients = W.QLineEdit("0, 0.5")
+        self._retained_experiment = setup.experimental_curve if setup else None
+        self.experimental_file = W.QLineEdit(placeholderText="Optional measured points")
+        if self._retained_experiment is not None:
+            self.experimental_file.setPlaceholderText(self._retained_experiment.description)
+        experimental_browse = W.QPushButton("Browse…")
+        experimental_browse.clicked.connect(lambda: self._browse(self.experimental_file))
+        clear = W.QPushButton("Clear")
+        clear.clicked.connect(self._clear_experiment)
+        self.experimental_row = W.QHBoxLayout()
+        self.experimental_row.addWidget(self.experimental_file, 1)
+        self.experimental_row.addWidget(experimental_browse)
+        self.experimental_row.addWidget(clear)
         self.low = W.QDoubleSpinBox(minimum=-10, maximum=10, decimals=3, value=0, suffix=" V")
         self.high = W.QDoubleSpinBox(minimum=-10, maximum=10, decimals=3, value=5, suffix=" V")
         self.points = W.QSpinBox(minimum=4, maximum=101, value=25)
@@ -86,6 +107,7 @@ class ParetoConfigDialog(W.QDialog):
         layout.addRow("Static curve", self.source)
         layout.addRow("Curve file", self.file_row)
         layout.addRow("Coefficients · ascending powers", self.coefficients)
+        layout.addRow("Check theory with measured points", self.experimental_row)
         layout.addRow("Minimum input", self.low)
         layout.addRow("Maximum input", self.high)
         layout.addRow("Operating points", self.points)
@@ -143,16 +165,23 @@ class ParetoConfigDialog(W.QDialog):
         self.refresh()
         style_dialog(self)
 
-    def _browse(self):
+    def _browse(self, field):
         name, _ = W.QFileDialog.getOpenFileName(self, "Static operating points", "", "Static points (*.csv *.dat *.txt)")
         if name:
-            self.file.setText(name)
+            field.setText(name)
             self._preview()
+
+    def _clear_experiment(self):
+        self._retained_experiment = None
+        self.experimental_file.clear()
+        self.experimental_file.setPlaceholderText("Optional measured points")
 
     def refresh(self):
         source = self.source.currentData()
         self.layout().setRowVisible(self.file_row, source == "imported")
         self.layout().setRowVisible(self.coefficients, source == "theoretical")
+        theoretical = source == "theoretical" or (source == "stored" and self.setup.curve.source == "Theoretical")
+        self.layout().setRowVisible(self.experimental_row, theoretical)
         for field in (self.low, self.high, self.points):
             self.layout().setRowVisible(field, source in {"theoretical", "sweep"})
         for field in (self.minimum_hold, self.maximum_hold, self.tolerance, self.return_sweep, self.branch):
@@ -218,11 +247,16 @@ class ParetoConfigDialog(W.QDialog):
 
     def settings(self):
         curve, sweep = self._static_reference()
+        experimental = None
+        if curve is not None and curve.source == "Theoretical":
+            name = self.experimental_file.text().strip()
+            experimental = StaticCurve.from_file(name) if name else self._retained_experiment
         candidate = ParetoSetup(curve, self.method.currentData(), self.count.value(),
-                                self.gain.isChecked(), self.preview_count.value(), sweep)
+                                self.gain.isChecked(), self.preview_count.value(), sweep, experimental)
         if candidate.gain and (curve is None or not curve.has_gain):
             raise ValueError("The static gain objective requires a third column or a theoretical derivative.")
         candidate.weights
+        candidate.theory_agreement
         return candidate
 
     def accept(self):
@@ -271,7 +305,7 @@ class ParetoPlot(W.QWidget):
             self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
             self.table.currentCellChanged.connect(lambda row, *_: self.select(row))
             layout.addWidget(self.table, 1)
-            details = RealtimePlotWidget()
+            self.details = details = RealtimePlotWidget()
             details.add_panel("dynamic", ylabel="Output (V)", xlabel="Experiment time (s)")
             details.add_panel("static", ylabel="Output (V)", xlabel="Constant input (V)")
             self.observed_dynamic = details.add_curve("dynamic", "observed_d", label="Measured")
@@ -279,6 +313,10 @@ class ParetoPlot(W.QWidget):
             self.observed_static = details.add_curve("static", "observed_s", label="Static reference")
             self.static_curve = details.add_curve("static", "model_s", label="Model equilibria", dashed=True)
             layout.addWidget(details, 2)
+
+    def add_experimental_curve(self, experimental):
+        curve = self.details.add_curve("static", "experimental", label="Independent measured points")
+        curve.setData(*experimental.samples[:, :2].T, pen=None, symbol="o", symbolSize=6)
 
     def publish(self, result, record, curve):
         self.result, self.record, self.curve = result, record, curve
@@ -373,6 +411,12 @@ class ParetoAnalysisWindow(W.QDialog):
         layout.addWidget(W.QLabel(f"{setup.curve.source} static curve · " + (
             "Exploratory recording" if self.previously_seen else "Independent test reserved until model selection"
         )))
+        self.theory_check = W.QLabel(wordWrap=True)
+        if agreement := setup.theory_agreement:
+            self.theory_check.setText(f"Theory vs experiment · RMSE {agreement.rmse:.5g} V · "
+                                      f"Bias (theory − measured) {agreement.bias:.5g} V · "
+                                      f"{agreement.samples} measured points")
+            layout.addWidget(self.theory_check)
         split = W.QHBoxLayout()
         self.train = W.QSpinBox(minimum=1, maximum=98, value=60, suffix="%")
         self.validate = W.QSpinBox(minimum=1, maximum=98, value=20, suffix="%")
@@ -391,6 +435,8 @@ class ParetoAnalysisWindow(W.QDialog):
         self.test_label = W.QLabel(wordWrap=True)
         layout.addWidget(self.status)
         self.plot = ParetoPlot()
+        if setup.experimental_curve is not None:
+            self.plot.add_experimental_curve(setup.experimental_curve)
         layout.addWidget(self.plot, 1)
         layout.addWidget(self.test_label)
         actions = W.QHBoxLayout()
@@ -563,6 +609,9 @@ class ParetoAnalysisWindow(W.QDialog):
                       static_points=self.setup.curve.samples.tolist(), validation_static=self.result.static_indices.tolist(),
                       settings=self.settings, partitions=partitions, front=self.result.front, models=rows,
                       rejected=self.result.rejected, tested_index=self.tested_index, test_rrse=self.result_test)
+        if agreement := self.setup.theory_agreement:
+            report["theory_check"] = dict(asdict(agreement), source=self.setup.experimental_curve.description,
+                                          points=self.setup.experimental_curve.samples.tolist())
         try:
             Path(filename).with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         except (OSError, ValueError) as exc:

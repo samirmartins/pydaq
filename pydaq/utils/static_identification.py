@@ -24,6 +24,7 @@ class StaticCurve:
     samples: np.ndarray
     source: str
     description: str = ""
+    polynomial_coefficients: tuple | None = None
 
     def __post_init__(self):
         data = np.array(self.samples, dtype=float, copy=True)
@@ -63,7 +64,8 @@ class StaticCurve:
         outputs = polynomial(inputs)
         gain = polynomial.deriv()(inputs)
         return cls(np.column_stack((inputs, outputs, gain)), "Theoretical",
-                   f"Polynomial coefficients in increasing power order: {coefficients.tolist()}")
+                   f"Polynomial coefficients in increasing power order: {coefficients.tolist()}",
+                   tuple(coefficients.tolist()))
 
     def indices(self):
         """Hold out interior levels while preserving both training endpoints."""
@@ -90,6 +92,25 @@ class StaticCurve:
         positions = np.arange(len(training))
         target = np.linspace(0, len(training) - 1, count)
         return np.column_stack([np.interp(target, positions, column) for column in training.T])
+
+
+@dataclass(frozen=True)
+class TheoryAgreement:
+    samples: int
+    rmse: float
+    bias: float
+
+
+def compare_theory_to_measurements(theory, measured):
+    if theory.polynomial_coefficients is None:
+        raise ValueError("Experimental comparison requires a theoretical polynomial.")
+    low, high = theory.input_range
+    inputs, outputs = measured.samples[:, :2].T
+    if np.any((inputs < low - 1e-9) | (inputs > high + 1e-9)):
+        raise ValueError("The experimental points must be inside the theoretical input domain.")
+    predicted = np.polynomial.polynomial.polyval(np.clip(inputs, low, high), theory.polynomial_coefficients)
+    errors = predicted - outputs
+    return TheoryAgreement(len(inputs), float(np.linalg.norm(errors) / np.sqrt(len(inputs))), float(np.mean(errors)))
 
 
 @dataclass(frozen=True)
