@@ -966,6 +966,7 @@ class Workbench(C.QObject):
         self.summary.setAlignment(C.Qt.AlignTop)
         scroll.setWidget(self.summary)
         session_layout.addWidget(scroll, 1)
+        self._arduino_combo = window.get_ino_placeholder.device_combo
         self.verified_port = None
         self._precheck_enabled = False
         self._firmware_checks = {}
@@ -1040,8 +1041,9 @@ class Workbench(C.QObject):
         device.setLayout(row(form.device_combo, form.reload_devices))
         device.layout().setContentsMargins(0, 0, 0, 0)
         self.devices.addWidget(device)
-        form.device_combo.currentIndexChanged.connect(self.invalidate_board)
-        form.reload_devices.clicked.connect(self._reset_firmware_precheck)
+        if form is getattr(self.window, op.forms[0]):
+            form.device_combo.currentIndexChanged.connect(self.invalidate_board)
+            form.reload_devices.clicked.connect(self._reset_firmware_precheck)
         if op.key == "lqr":
             form.insert_matrices.clicked.connect(lambda: form.Matrices.dataEntered.connect(self.sync))
         if op.key == "get":
@@ -1277,7 +1279,10 @@ class Workbench(C.QObject):
         port = self.form.device_combo.currentData()
         editor.select_port(port)
         if not port or editor.device_combo.currentData() != port:
+            self._firmware_checks.pop(port, None)
             self.invalidate_board()
+        elif self._port_verified(port):
+            editor._phase("Firmware verified for this port. Use Check firmware to verify again.")
         editor.target_invalidated.connect(self._reset_firmware_precheck)
         editor.firmware_checked.connect(self.firmware_checked)
 
@@ -1342,6 +1347,9 @@ class Workbench(C.QObject):
             self._firmware_checks[port] = ready
         self.sync()
 
+    def _port_verified(self, port):
+        return port and (port == self.verified_port or self._firmware_checks.get(port, False))
+
     def update_board_action(self, simulation):
         self.board_setup.setHidden(simulation)
         if self.family.currentIndex():
@@ -1349,7 +1357,7 @@ class Workbench(C.QObject):
             hint = "Open the NI-DAQmx driver download page"
         else:
             port = self.form.device_combo.currentData()
-            ready = port and (port == self.verified_port or self._firmware_checks.get(port, False))
+            ready = self._port_verified(port)
             checking = self._firmware_worker is not None and self._firmware_worker.port == port
             state = "Checking firmware…" if checking else "Verified" if ready else "Check firmware" if port else "No port"
             text = f"Hardware Setup   ·   {state}"
@@ -1371,6 +1379,14 @@ class Workbench(C.QObject):
         index = self.buttons.checkedId()
         self.op = OPERATIONS[index]
         self.form = getattr(self.window, self.op.forms[board])
+        if not board and self.form.device_combo is not self._arduino_combo:
+            port = self._arduino_combo.currentData()
+            self._arduino_combo = combo = self.form.device_combo
+            # Follow the session port even if the forms enumerated USB devices in different orders.
+            with C.QSignalBlocker(combo):
+                if port and combo.findData(port) < 0:
+                    self.form.update_com_ports()
+                combo.setCurrentIndex(combo.findData(port) if port else -1)
         self.heading.setText(self.op.title)
         for stack in (self.forms, self.devices, self.actions):
             stack.setCurrentIndex(index * 2 + board)

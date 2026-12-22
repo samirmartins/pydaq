@@ -944,6 +944,71 @@ def test_firmware_precheck_applies_to_all_arduino_screens_and_the_selected_port(
     assert probes == ["COM1", "COM2"]
 
 
+def test_startup_verification_follows_selected_arduino_across_windows(equal_boards, desk, qtbot, monkeypatch):
+    from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
+
+    probes = []
+
+    def run(worker):
+        probes.append(worker.port)
+        worker.ready = True
+
+    monkeypatch.setattr(FirmwareCheckWorker, "run", run)
+    port = equal_boards[1].device
+    desk.form.device_combo.setCurrentIndex(1)
+    desk.enable_firmware_precheck()
+    qtbot.waitUntil(lambda: "Verified" in desk.board_setup.text())
+    for index in range(1, 7):
+        desk.buttons.button(index).click()
+        assert desk.form.device_combo.currentData() == port
+        assert "Verified" in desk.board_setup.text()
+    desk.benchmark()
+    tool = desk.window.benchmarking
+    qtbot.addWidget(tool)
+    assert tool.device_box.currentData() == port
+    tool.close()
+    desk.setup()
+    editor = desk.window.firmware_upload
+    qtbot.addWidget(editor)
+    assert editor.device_combo.currentData() == port
+    assert "verified" in editor.context.text().lower()
+    editor.close()
+    desk.buttons.button(0).click()
+    desk.family.setCurrentIndex(0)
+    assert "Verified" in desk.board_setup.text()
+    assert probes == [port]
+
+
+def test_refresh_on_ni_keeps_arduino_precheck(desk, qtbot, monkeypatch):
+    from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
+
+    monkeypatch.setattr(FirmwareCheckWorker, "run", lambda worker: setattr(worker, "ready", True))
+    desk.enable_firmware_precheck()
+    qtbot.waitUntil(lambda: "Verified" in desk.board_setup.text())
+    desk.family.setCurrentIndex(1)
+    desk.form.reload_devices.click()
+    desk.family.setCurrentIndex(0)
+    assert "Verified" in desk.board_setup.text()
+
+
+def test_verified_board_connected_after_startup_is_not_replaced_when_unplugged(equal_boards, desk, qtbot):
+    port = "/dev/ttyACM3"
+    equal_boards.append(SimpleNamespace(device=port, description="Arduino Uno"))
+    desk.form.reload_devices.click()
+    desk.form.device_combo.setCurrentIndex(desk.form.device_combo.findData(port))
+    desk.enable_firmware_precheck()
+    desk.firmware_checked(port, True)
+    desk.buttons.button(6).click()
+    assert desk.form.device_combo.currentData() == port
+    assert "Verified" in desk.board_setup.text()
+    equal_boards.pop()
+    desk.setup()
+    editor = desk.window.firmware_upload
+    qtbot.addWidget(editor)
+    assert editor.device_combo.currentData() is None
+    assert "Verified" not in desk.board_setup.text()
+
+
 def test_summary_opens_setup_on_exact_port_and_expires_verification(desk, qtbot, monkeypatch):
     ports = [SimpleNamespace(device=p, description="Uno") for p in ("COM1", "COM2")]
     monkeypatch.setattr(helpers, "list_serial_ports", lambda: ports)
