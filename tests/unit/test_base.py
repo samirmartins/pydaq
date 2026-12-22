@@ -278,3 +278,18 @@ def test_get_default_desktop_path(monkeypatch, tmp_path):
     en_desktop = home / "Desktop"
     en_desktop.mkdir()
     assert base_module.get_default_desktop_path() == str(en_desktop)
+
+
+def test_timestamp_export_does_not_pad_incomplete_channels_or_replace_existing_file(base, tmp_path):
+    target = tmp_path / "states_time.dat"
+    target.write_text("0 0\n")
+    with pytest.raises(ValueError, match="Unequal timestamp"):
+        base._save_data({"ai0": [0, 1], "ai1": [0]}, target.name)
+    assert target.read_text() == "0 0\n"
+
+
+def test_calibration_accepts_signed_expressions_but_preserves_input_on_invalid_terms(base, capsys):
+    assert base._eval_calibration_equation(2., "-x + (+0.5)", "sensor") == -1.5
+    for expression, detail in (("True", "constant"), ("x + y", "variable")):
+        assert base._eval_calibration_equation(2., expression, "sensor") == 2.
+        assert f"Unsupported {detail}" in capsys.readouterr().out
