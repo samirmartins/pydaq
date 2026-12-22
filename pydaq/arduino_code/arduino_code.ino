@@ -77,6 +77,10 @@ struct __attribute__((packed)) ScanBlock {
 static union {
   OutputChange changes[OUTPUT_QUEUE_SIZE];
   uint16_t digital[64];
+  struct {
+    volatile uint16_t masks[128];
+    volatile uint32_t ticks[64];
+  } output;
   volatile ScanBlock blocks[RING_SIZE];
 } storage;
 static uint8_t queueHead = 0;
@@ -110,7 +114,11 @@ static void setLink(uint32_t speed) {
 extern "C" uint32_t linkSpeed() { return baud; }
 #endif
 static void haltADC();
+static void haltOutput();
+static void writeDigitalMask(uint16_t bits);
+static volatile uint8_t outputStatus;
 static void stopAndZeroOutputs() {
+  haltOutput();
   haltADC();
 #if defined(__AVR__)
   ADCSRA = (ADCSRA & ~7) | 6;
@@ -298,6 +306,14 @@ static bool ack(uint8_t status, uint32_t index, uint32_t tick) {
 }
 
 static void failSchedule(uint8_t code) {
+  if (mode == 'J') {
+    if (running) {
+      haltOutput();
+      writeDigitalMask(0);
+    }
+    if (!outputStatus) outputStatus = code;
+    return;
+  }
   stopAndZeroOutputs();
   ack(code, seq, micros());
 }
@@ -320,7 +336,7 @@ static void applyControl(uint32_t index) {
   pending = false;
 }
 
-// PYDAQ4 uses Timer1 only for continuous input. Restore its PWM configuration
+// Timer1 is shared by mutually exclusive input and digital output sessions. Restore its PWM configuration
 // before another operation. The ISR owns the next slot until it publishes it.
 static volatile uint8_t produced, consumed, fault, wordIndex, muxIndex;
 static volatile bool capturing;
@@ -332,6 +348,139 @@ static volatile uint32_t blockTick;
 static uint8_t oldA, oldB, oldADC, oldTrigger, oldMux;
 static uint16_t oldTop, oldCompare;
 #endif
+
+// G2: the foreground publishes masks and drains timestamps. The timer only
+// consumes committed masks and publishes ticks via atomic 8-bit cursors.
+static volatile uint8_t outputHead, outputTail, reported;
+static uint32_t acceptedMasks, confirmedMasks;
+#if defined(__AVR__)
+static uint8_t oldInterrupts, pinCount;
+static struct {
+  volatile uint8_t *reg;
+  uint8_t bit;
+  uint16_t mask;
+} fastPins[12];
+#endif
+
+static void writeDigitalMask(uint16_t bits) {
+#if defined(__AVR__)
+  for (uint8_t i = 0; i < pinCount; ++i) {
+    const auto &pin = fastPins[i];
+    if (bits & pin.mask) *pin.reg |= pin.bit;
+    else *pin.reg &= ~pin.bit;
+  }
+#else
+  for (uint8_t i = 0; i < 12; ++i)
+    if (outputMask & (1 << i)) digitalWrite(i + 2, bits & (1 << i) ? 255 : 0);
+#endif
+}
+
+static void haltOutput() {
+  if (mode != 'J' || !running) return;
+#if defined(__AVR__)
+  uint8_t saved = SREG;
+  cli();
+  TIMSK1 = 0;
+  TCCR1B = 0;
+  TCCR1A = oldA;
+  OCR1A = oldTop;
+  TCNT1 = 0;
+  TIFR1 = _BV(OCF1A);
+  TIMSK1 = oldInterrupts;
+  TCCR1B = oldB;
+  SREG = saved;
+#endif
+  running = false;
+}
+
+static void outputTick() {
+  const uint32_t now = micros();
+  const uint8_t head = outputHead;
+  if ((int32_t)(now - nextTick) >= (int32_t)periodUs) outputStatus = 4;
+  else if (seq == total) outputStatus = 5;
+  else if (head == outputTail) outputStatus = 1;
+  else if ((uint8_t)(head - reported) >= 64) outputStatus = 2;
+  else {
+    writeDigitalMask(storage.output.masks[head & 127]);
+    storage.output.ticks[head & 63] = micros();
+    outputHead = head + 1;
+    ++seq;
+    nextTick += periodUs;
+    return;
+  }
+  writeDigitalMask(0);
+#if defined(__AVR__)
+  TIMSK1 = 0;
+#endif
+}
+
+#if defined(__AVR__)
+ISR(TIMER1_COMPA_vect) {
+  outputTick();
+}
+#endif
+
+static void startOutput() {
+#if defined(__AVR__)
+  pinCount = 0;
+  for (uint8_t p = 2; p <= 13; ++p) {
+    uint16_t mask = 1 << (p - 2);
+    if (!(mask & outputMask)) continue;
+    pinMode(p, OUTPUT);
+    digitalWrite(p, LOW);
+    fastPins[pinCount++] = {portOutputRegister(digitalPinToPort(p)), digitalPinToBitMask(p), mask};
+  }
+  uint8_t saved = SREG;
+  cli();
+  oldA = TCCR1A;
+  oldB = TCCR1B;
+  oldTop = OCR1A;
+  oldInterrupts = TIMSK1;
+  TCCR1B = TCCR1A = 0;
+  TCNT1 = 0;
+  OCR1A = 2UL * periodUs - 1;
+  TIFR1 = _BV(OCF1A);
+  TIMSK1 = _BV(OCIE1A);
+#endif
+  running = true;
+  nextTick = micros() + periodUs;
+#if defined(__AVR__)
+  TCCR1B = _BV(WGM12) | _BV(CS11);
+  SREG = saved;
+#endif
+}
+
+static void drainOutput() {
+  uint8_t status = outputStatus;
+  uint8_t count = outputHead - reported;
+  // Hold the last block until the last sample has lasted a full period.
+  if (!status && (count < 16 || confirmedMasks + 16 == total)) return;
+  if (count > 16) {
+    count = 16;
+    status = 0;
+  }
+  uint8_t frame[48] = {0xa5, 'G'};
+  uint8_t pos = 2;
+  append(frame, pos, session);
+  append(frame, pos, confirmedMasks);
+  frame[pos++] = status;
+  frame[pos++] = count;
+  // At most 16 periods of 4000 us fit in an unsigned 16-bit offset.
+  if (count) {
+    uint32_t first = storage.output.ticks[reported & 63];
+    append(frame, pos, first);
+    for (uint8_t i = 1; i < count; ++i)
+      append(frame, pos, storage.output.ticks[(reported + i) & 63] - first, 2);
+  }
+  reported += count;
+  confirmedMasks += count;
+  if (status) stopAndZeroOutputs();
+  uint16_t crc = 0xffff;
+  for (uint8_t i = 2; i < pos; ++i) crc = _crc_xmodem_update(crc, frame[i]);
+  frame[pos++] = highByte(crc);
+  frame[pos++] = lowByte(crc);
+  Serial.write(frame, pos);
+}
 
 static void haltADC() {
   if (!capturing) return;
@@ -547,14 +696,20 @@ static void scheduleCommand(const char *cmd) {
       if (!startADC(hexField(data+6, 2))) failSchedule(3);
       return;
     }
-    if (!((op == 'G' && n == 19) || ((op == 'C' || op == 'D') && n == 10)))
+    bool digital = op == 'G' || op == 'J';
+    if (!(digital ? n == 19 : (op == 'C' || op == 'D') && n == 10))
       return failSchedule(3);
     periodUs = hexField(data, 8);
     if (periodUs < 100 || periodUs > 0x7fffffffUL) return failSchedule(3);
     mode = op;
     seq = index;
     queueHead = queueCount = flags = 0;
-    if (mode == 'G') {
+    if (digital) {
+      if (mode == 'J') {
+        outputHead = outputTail = reported = outputStatus = 0;
+        acceptedMasks = confirmedMasks = 0;
+        if (periodUs > 4000) return failSchedule(3);
+      }
       outputMask = hexField(data+8, 3);
       total = hexField(data+11, 8);
       if (!outputMask || !total || index) return failSchedule(3);
@@ -564,6 +719,18 @@ static void scheduleCommand(const char *cmd) {
       running = mode == 'C';
       nextTick = micros();
     }
+    return;
+  }
+  if (mode == 'J') {
+    if (outputStatus) return;
+    if (op == 'R' && !running && !n && !index && acceptedMasks) return startOutput();
+    if (op != 'B' || index != acceptedMasks || !n || n % 3 || n/3 > total - index)
+      return failSchedule(3);
+    if ((uint8_t)(outputTail - outputHead) + n/3 > 128) return failSchedule(2);
+    for (uint8_t i = 0; i < n; i += 3)
+      storage.output.masks[(outputTail + i/3) & 127] = hexField(data+i, 3);
+    acceptedMasks += n/3;
+    outputTail += n/3;
     return;
   }
   if (mode == 'G') {
@@ -635,6 +802,10 @@ static void handleCommand(char *cmd) {
   }
   if (*cmd == '!') return scheduleCommand(cmd);
   if (mode) return failSchedule(3);
+  if (!strcmp(cmd, "H2")) {
+    Serial.println(F("PYDAQ4-G2"));
+    return;
+  }
   if (!strcmp(cmd, "H")) {
     Serial.println(F("PYDAQ3-S1"));
     return;
@@ -766,7 +937,7 @@ static void pollSerialCommands() {
   static bool discard;
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
-    linkStarted = micros();
+    if (mode != 'J') linkStarted = micros();
     // A late binary action can arrive after the watchdog cleared the mode.
     // Consume the entire packet so its bytes cannot become text commands.
     if (!discard && (uint8_t)(cmdLen ? cmdBuf[0] : c) == 0xfe) {
@@ -814,6 +985,12 @@ void loop() {
       micros() - linkStarted > (awaitingEcho ? 500000UL : 2000000UL)) setLink(500000);
   pollSerialCommands();
   if (capturing) return drainADC();
+  if (mode == 'J') {
+#ifndef __AVR__
+    if (running && !outputStatus && (int32_t)(micros()-nextTick) >= 0) outputTick();
+#endif
+    return drainOutput();
+  }
   serviceSchedule();
 
   if (streaming) {

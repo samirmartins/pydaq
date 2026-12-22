@@ -769,3 +769,63 @@ def test_pid_session_survives_a_host_pause(firmware, qtbot, monkeypatch, errors)
     dialog.go_back()
     assert not errors and dialog.pid.timing.overruns == 1
     assert len(actions) >= 21 and firmware.pin(9) == int(actions[-1].split(":")[2])
+
+
+def test_timer_output_blocks_report_actual_ticks_and_hold_last_sample(firmware):
+    import struct
+    from binascii import crc_hqx
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_schedule import packet
+
+    port = Port(firmware)
+    session = negotiate_timing(port, [0]).session
+    port.write(b"H2\n")
+    assert port.readline().strip() == b"PYDAQ4-G2"
+    port.write(packet("J", session, 0, "000000C808100000003"))
+    port.write(packet("B", session, 0, "080001081"))
+    port.write(packet("R", session, 0))
+    start = firmware.now()
+    for dt, levels in [(200, (255, 0)), (204, (0, 255)), (196, (255, 255))]:
+        port.write(b"", dt)
+        assert (firmware.pin(9), firmware.pin(2)) == levels
+        assert not port.rx
+    port.write(b"", 200)
+    assert firmware.pin(9) == firmware.pin(2) == 0
+    frame = port.rx
+    assert frame[:2] == b"\xa5G"
+    assert crc_hqx(frame[2:-2], 65535) == int.from_bytes(frame[-2:], "big")
+    nonce, index, status, count, first, *offsets = struct.unpack("<IIBBIHH", frame[2:-2])
+    assert (nonce, index, status, count) == (session, 0, 5, 3)
+    assert (first - start) & 0xffffffff == 200
+    assert offsets == [204, 400]
+
+
+@pytest.mark.parametrize("fault", ["stop", "underrun", "late", "invalid", "overflow"])
+def test_timer_output_stops_and_releases_board(firmware, fault):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_schedule import packet
+
+    port = Port(firmware)
+    session = negotiate_timing(port, [0]).session
+    port.write(packet("J", session, 0, "000000C808000000100"))
+    port.write(packet("B", session, 0, "080"))
+    port.write(packet("R", session, 0))
+    port.write(b"", 200)
+    assert firmware.pin(9) == 255
+    if fault == "stop":
+        port.write(b"0\n")
+        assert not port.rx
+    else:
+        if fault == "invalid":
+            port.write(packet("B", session, 2, "080"))
+        elif fault == "overflow":
+            for index in range(1, 145, 16):
+                port.write(packet("B", session, index, "080" * 16))
+        else:
+            port.write(b"", 400 if fault == "late" else 200)
+        assert port.rx[10:12] == bytes([{"underrun": 1, "late": 4, "invalid": 3, "overflow": 2}[fault], 1])
+        port.rx = b""
+    assert firmware.pin(9) == 0
+    parser = negotiate_timing(port, [0])
+    port.write(b"P:1,0\n")
+    assert parser.feed(port.read(parser.size))
