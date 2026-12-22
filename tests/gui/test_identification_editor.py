@@ -130,3 +130,26 @@ def test_workbench_checks_effective_pwm_envelope_and_model_budget(qtbot, monkeyp
     assert wb.identification_split_problem(form) is None
     form.excitation_settings["ternary"]["high"] = 6.
     assert "output limits" in wb._identification_samples(form)[1]
+
+
+def test_workbench_distinguishes_timer_rejection_from_a_collect_only_waveform():
+    from types import SimpleNamespace
+    from pydaq.guis import workbench as wb
+
+    form = SimpleNamespace(
+        Ts_in=SimpleNamespace(value=lambda: 1e-8),
+        sesh_dur_in=SimpleNamespace(value=lambda: 4.),
+        save_time_in=SimpleNamespace(value=lambda: 0.),
+        identification_mode=SimpleNamespace(currentData=lambda: "fixed"),
+        excitation_combo=SimpleNamespace(currentData=lambda: "ternary"),
+        excitation_settings={"ternary": dict(low=1., middle=2., high=3., hold=.4, seed=5)},
+        perc_value=1,
+    )
+    assert "Arduino timer" in wb._identification_samples(form)[1]
+    with pytest.raises(ValueError, match="period"):
+        wb.identification_excitation_range(form)
+    form.Ts_in.value = lambda: .1
+    split, error, notice = wb._identification_samples(form)
+    assert split is None and error is None and "vary in both" in notice
+    form.perc_value = 50
+    assert wb._identification_samples(form)[0] is not None
