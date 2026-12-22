@@ -196,6 +196,22 @@ def regressor_count(input_lag, output_lag, degree, fourier=None, *, basis="polyn
     return polynomial
 
 
+@lru_cache(maxsize=1)
+def physical_memory_bytes():
+    """Upper bound for a dense regression matrix on the current host."""
+    import os
+
+    if os.name == "nt":
+        import ctypes
+
+        kib = ctypes.c_ulonglong()
+        if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kib)):
+            return kib.value * 1024
+    elif "SC_PHYS_PAGES" in os.sysconf_names:
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    return None
+
+
 def estimator_defaults(estimator):
     """Return numeric settings understood by this PyDAQ and SysIdentPy version."""
     return {name: field.default for name, field in signature(estimator).parameters.items()

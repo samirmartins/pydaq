@@ -17,6 +17,19 @@ def identification_record():
                                 0, 240, command.size, (.04, "simulation"), None)
 
 
+def test_impossible_polynomial_matrix_is_rejected_before_calling_sysidentpy(identification_record, monkeypatch):
+    from pydaq import get_model
+
+    def unexpected_fit(*args, **kwargs):
+        pytest.fail("Attempted to allocate the infeasible design matrix")
+
+    monkeypatch.setattr(get_model, "FROLS", unexpected_fit)
+    monkeypatch.setattr(get_model, "physical_memory_bytes", lambda: 4 * 1024**3)
+    model = GetModel(degree=8, inp_lag=50, out_lag=50, ext_lsq=False)
+    with pytest.raises(ValueError, match="memory"):
+        model._fit_record(identification_record)
+
+
 def test_named_estimator_uses_the_requested_parameters(identification_record, monkeypatch):
     ridge = ESTIMATORS["RidgeRegression"]
     unbiased_estimator = ridge.unbiased_estimator

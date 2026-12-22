@@ -35,7 +35,7 @@ from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.identification import (
     BASES, INFORMATION_CRITERIA, NO_ERR, ORDER_SELECTION_METHODS, SELECTION_METHODS, UNIVARIATE_SYMBOLS, IdentificationFit,
     IdentificationRecord, aols_keywords, basis_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords,
-    fourier_keywords, method_compatibility_issue, method_keywords, regressor_count,
+    fourier_keywords, method_compatibility_issue, method_keywords, physical_memory_bytes, regressor_count,
 )
 from math import floor
 from sysidentpy.model_structure_selection import FROLS
@@ -1390,6 +1390,9 @@ class GetModel(Base):
         candidates = regressor_count(self.inp_lag, self.out_lag, self.degree,
                                      basis_options if self.basis == "fourier" else None,
                                      basis=self.basis, basis_options=self.basis_options)
+        memory = physical_memory_bytes()
+        if memory is not None and 0 < memory < 8 * candidates * (len(x_train) - max_lag):
+            raise ValueError("The regression matrix exceeds physical memory. Reduce the lags, degree or window.")
         if method == "aols":
             usable = min(candidates, len(x_train) - max_lag)
             if max(options["k"], options["L"]) > usable:
