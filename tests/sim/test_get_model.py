@@ -825,7 +825,7 @@ def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, clock
     obj = model("nidaq", ts=.04, prbs_bits=3)
     signal = obj._live_excitation("nidaq")
     if failure == "clock":
-        monkeypatch.setattr(get_model, "configure_ai_continuous", lambda *a: False)
+        monkeypatch.setattr(get_model, "configure_ai_continuous", lambda *a, **k: False)
     elif failure == "changed_rate":
         from pydaq.utils.prbs_design import design_prbs
 
@@ -864,7 +864,12 @@ def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, clock
                 session.request_stop()
 
         obj._run_live_acquisition("nidaq", signal, history, update)
-    assert reason in obj.identification_error
+    if failure in {"clock", "trigger"}:
+        assert obj.identification_error is None and history.count >= 5
+        assert obj.ni_timing.rate_hz is None and obj.ni_timing.paired
+        assert reason in obj.ni_timing.fallback_reason
+    else:
+        assert reason in obj.identification_error
     assert not obj.acquisition_running and obj._session is None
     assert all(not task.started for task in nidaq.tasks)
 
@@ -1006,3 +1011,25 @@ def test_offline_short_record_rejected_before_output(model, board, arduino, nida
     obj.cycles = 127
     with pytest.raises(ValueError, match="at least 3"):
         obj._excitation(.01, arduino=board == "arduino")
+
+
+@pytest.mark.parametrize("failure", ["clock", "trigger", "communication"])
+def test_fixed_ni_pair_restarts_only_before_output(model, nidaq, monkeypatch, failure):
+    from nidaqmx.errors import DaqError
+
+    def reject(*args, **kwargs):
+        raise DaqError("Cannot arm", -89120 if failure == "trigger" else -88705)
+
+    if failure == "clock":
+        monkeypatch.setattr(get_model, "configure_ai_continuous", lambda *a, **k: False)
+    else:
+        monkeypatch.setattr(fakes._FakeStartTrigger, "cfg_dig_edge_start_trig", reject)
+    obj = model("nidaq", save=False)
+    run(obj, "nidaq")
+    if failure == "communication":
+        assert obj.identification_error and all(np.all(np.asarray(v) == 0) for v in nidaq.written)
+    else:
+        assert obj.identification_error is None and obj.acquired_model is not None
+        assert obj.ni_timing.rate_hz is None and obj.ni_timing.paired
+        assert obj.ni_timing.fallback_reason and all(np.ndim(v) == 0 for v in nidaq.written)
+    assert all(not task.started for task in nidaq.tasks)

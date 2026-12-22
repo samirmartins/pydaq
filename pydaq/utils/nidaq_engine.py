@@ -22,11 +22,17 @@ except Exception:  # pragma: no cover - nidaqmx absent
     DaqError = Exception
 
 
+def unsupported_clock(error):
+    """Only known timing capability and routing failures permit a retry."""
+    return error.error_code in {-200077, -200452, -89120, -89125}
+
+
 def configure_ai_continuous(
     task,
     fs: float,
     buffer_seconds: float = 2.0,
     min_buffer_samples: int = 1000,
+    *, strict=False,
 ) -> bool:
     """Configure continuous hardware-timed sample clock on an AI task.
 
@@ -43,7 +49,9 @@ def configure_ai_continuous(
             samps_per_chan=buf_size,
         )
         return True
-    except DaqError:
+    except DaqError as exc:
+        if strict and not unsupported_clock(exc):
+            raise
         return False
 
 
@@ -52,6 +60,7 @@ def configure_ao_finite(
     fs: float,
     n_samples: int,
     source: str = "",
+    *, strict=False,
 ) -> bool:
     """Configure finite hardware-timed sample clock on an AO task.
 
@@ -68,16 +77,20 @@ def configure_ao_finite(
             samps_per_chan=int(n_samples),
         )
         return True
-    except DaqError:
+    except DaqError as exc:
+        if strict and not unsupported_clock(exc):
+            raise
         return False
 
 
-def configure_ao_continuous(task, rate, samples, source):
+def configure_ao_continuous(task, rate, samples, source, *, strict=False):
     """Configure repeating, hardware-clocked output where the device supports it."""
     try:
         task.timing.cfg_samp_clk_timing(rate, source=source, sample_mode=AcquisitionType.CONTINUOUS,
                                        samps_per_chan=samples)
-    except DaqError:
+    except DaqError as exc:
+        if strict and not unsupported_clock(exc):
+            raise
         return False
     return True
 

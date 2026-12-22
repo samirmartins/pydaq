@@ -635,47 +635,70 @@ class GetModel(Base):
             if not release_ao(task_ao, [device], low, high):
                 self.identification_error = "Could not confirm safe NI-DAQ output after the static sweep."
 
+    @contextmanager
+    def _identification_pair(self, clock, values, *, live):
+        """Fall back only before any waveform has been written or started."""
+        channel = f"{self.device}/{self.ao_channels[0]}"
+        rate = 1 / clock.requested_s
+        configure = configure_ao_continuous if live else configure_ao_finite
+        for hardware in (True, False):
+            ao = nidaqmx.Task()
+            retry = False
+            try:
+                with nidaqmx.Task() as ai:
+                    ao.ao_channels.add_ao_voltage_chan(channel, min_val=self.ao_min, max_val=self.ao_max)
+                    ai.ai_channels.add_ai_voltage_chan(f"{self.device}/{self.channels[0]}",
+                                                       terminal_config=self.terminal)
+                    if not hardware:
+                        if clock.requested_s < .001:
+                            raise ValueError("Use a sample period of at least 1 ms for software-timed NI-DAQ output.")
+                        if self.automatic_prbs:
+                            self._check_design_clock(clock.requested_s)
+                        clock.output_source = "host write completion"
+                        yield ai, ao, None
+                        return
+                    if not configure(ao, rate, len(values), f"/{self.device}/ai/SampleClock", strict=True):
+                        clock.fallback_reason = "Output sample clock unavailable"
+                    elif not configure_ai_continuous(ai, rate, strict=True):
+                        clock.fallback_reason = "Cannot synchronize " + ("live " if live else "") + "input and output clocks"
+                    else:
+                        if self.automatic_prbs:
+                            self._check_design_clock(1 / ai.timing.samp_clk_rate)
+                        actual = clock.start_pair(ai, ao, values, require_trigger=True, strict=True)
+                        if actual is not None:
+                            yield ai, ao, actual
+                            return
+                        clock.fallback_reason = "Output start trigger unavailable"
+                    retry = True
+            finally:
+                if retry:
+                    ao.close()
+                elif not release_ao(ao, [channel], self.ao_min, self.ao_max):
+                    reason = "Could not confirm safe NI-DAQ output after identification."
+                    clock.error = " ".join(filter(None, (clock.error, reason)))
+                    if live:
+                        self.identification_error = clock.error
+
     def _live_worker_nidaq(self, buffer, stop_event, excitation):
-        ao = f"{self.device}/{self.ao_channels[0]}"
         clock = self.ni_timing = NITiming(self.device, excitation.period, self.channels[:1])
-        task_ao = nidaqmx.Task()
-        try:
-            with nidaqmx.Task() as task_ai:
-                task_ao.ao_channels.add_ao_voltage_chan(ao, min_val=self.ao_min, max_val=self.ao_max)
-                task_ai.ai_channels.add_ai_voltage_chan(
-                    f"{self.device}/{self.channels[0]}", terminal_config=self.terminal,
-                )
-                rate = 1 / excitation.period
-                if configure_ao_continuous(task_ao, rate, len(excitation.values), f"/{self.device}/ai/SampleClock"):
-                    if not configure_ai_continuous(task_ai, rate):
-                        raise ValueError("NI-DAQ could not synchronize the live input and output clocks.")
-                    if self.automatic_prbs:
-                        self._check_design_clock(1 / task_ai.timing.samp_clk_rate)
-                    rate = clock.start_pair(task_ai, task_ao, excitation.values, require_trigger=True)
-                    if rate is None:
-                        raise ValueError("NI-DAQ could not synchronize the live output start trigger.")
-                    excitation.period = 1 / rate
-                    origin = time.perf_counter()
-                    while not stop_event.is_set():
-                        n = compute_chunk_size(rate, chunk_s=.03)
-                        chunk = read_ai_chunk(task_ai, n, 1, timeout=n / rate + .25)
-                        start = clock.position
-                        stamps = clock.paired_scans(task_ai, chunk.shape[1])
-                        commands = excitation[np.arange(start, clock.position)]
-                        buffer.append_chunk(stamps, {"inp": commands, "out": chunk[0]})
-                        self._pace_chunks(origin, clock.position, stop_event, rate=rate)
-                        if clock.host_overruns:
-                            raise RuntimeError("NI-DAQ missed a live sampling deadline.")
-                else:
-                    self._live_nidaq_software(task_ai, task_ao, buffer, stop_event, excitation, clock)
-        finally:
-            if not release_ao(task_ao, [ao], self.ao_min, self.ao_max):
-                self.identification_error = "Could not confirm safe NI-DAQ output after live identification."
+        with self._identification_pair(clock, excitation.values, live=True) as (task_ai, task_ao, rate):
+            if rate is None:
+                self._live_nidaq_software(task_ai, task_ao, buffer, stop_event, excitation, clock)
+                return
+            excitation.period = 1 / rate
+            origin = time.perf_counter()
+            while not stop_event.is_set():
+                n = compute_chunk_size(rate, chunk_s=.03)
+                chunk = read_ai_chunk(task_ai, n, 1, timeout=n / rate + .25)
+                start = clock.position
+                stamps = clock.paired_scans(task_ai, chunk.shape[1])
+                commands = excitation[np.arange(start, clock.position)]
+                buffer.append_chunk(stamps, {"inp": commands, "out": chunk[0]})
+                self._pace_chunks(origin, clock.position, stop_event, rate=rate)
+                if clock.host_overruns:
+                    raise RuntimeError("NI-DAQ missed a live sampling deadline.")
 
     def _live_nidaq_software(self, ai, ao, buffer, stop_event, excitation, clock):
-        if excitation.period < .001:
-            raise ValueError("Use a sample period of at least 1 ms for software-timed live NI-DAQ output.")
-        clock.output_source = "host write completion"
         ao.write(float(excitation[0]))
         start = time.perf_counter()
         previous_read, previous_write = None, None
@@ -750,8 +773,6 @@ class GetModel(Base):
 
     def _acquisition_worker_nidaq(self, buffer, stop_event, signal_to_send):
         """Send PRBS and acquire paired samples using a shared or host clock."""
-        task_ao = None
-        task_ai = None
         st_worker = None
         num_cycles_performed = 0
 
@@ -759,85 +780,53 @@ class GetModel(Base):
         self.ni_timing = NITiming(self.device, self.ts, self.channels)
         clock = self.ni_timing
         try:
-            task_ao = nidaqmx.Task()
-            task_ai = nidaqmx.Task()
-
-            ao_str = f"{self.device}/{self.ao_channels[0]}"
-            ai_str = f"{self.device}/{self.channels[0]}"
-
-            task_ao.ao_channels.add_ao_voltage_chan(ao_str, min_val=self.ao_min, max_val=self.ao_max)
-            task_ai.ai_channels.add_ai_voltage_chan(ai_str, terminal_config=self.terminal)
-
-            fs = 1.0 / self.ts
             u_arr = np.asarray(signal_to_send, dtype=np.float64).ravel()[:self.cycles]
-            ao_hw = configure_ao_finite(task_ao, fs, self.cycles, source=f"/{self.device}/ai/SampleClock")
-            if ao_hw and not configure_ai_continuous(task_ai, fs):
-                raise ValueError("Cannot clock the buffered output without an AI sample clock")
-            if self.automatic_prbs:
-                configured = 1 / task_ai.timing.samp_clk_rate if ao_hw else self.ts
-                self._check_design_clock(configured)
+            with self._identification_pair(clock, u_arr, live=False) as (task_ai, task_ao, fs):
+                if fs is not None:
+                    st_worker = time.perf_counter()
 
-            if ao_hw:
-                fs = clock.start_pair(task_ai, task_ao, u_arr)
-                st_worker = time.perf_counter()
+                    while num_cycles_performed < self.cycles:
+                        if stop_event.is_set() or not self.acquisition_running:
+                            break
+                        remaining = self.cycles - num_cycles_performed
+                        chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+                        arr = read_ai_chunk(task_ai, chunk_n, 1)
+                        n_got = arr.shape[1]
+                        start = num_cycles_performed
+                        end = start + n_got
+                        t_chunk = clock.paired_scans(task_ai, n_got)
+                        self.input_time.extend(t_chunk.tolist())
+                        buffer.append_chunk(t_chunk, {"inp": u_arr[start:end], "out": arr[0]})
+                        num_cycles_performed = end
+                        self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
+                else:
+                    # Read y(k) while u(k-1) is held, then apply u(k) for the next reading.
+                    clock.output_source = "host write completion"
+                    task_ao.write(self.ao_min)
+                    st_worker = time.perf_counter()
+                    for k in range(self.cycles):
+                        if stop_event.is_set() or not self.acquisition_running:
+                            break
 
-                while num_cycles_performed < self.cycles:
-                    if stop_event.is_set() or not self.acquisition_running:
-                        break
-                    remaining = self.cycles - num_cycles_performed
-                    chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
-                    arr = read_ai_chunk(task_ai, chunk_n, 1)
-                    n_got = arr.shape[1]
-                    start = num_cycles_performed
-                    end = start + n_got
-                    t_chunk = clock.paired_scans(task_ai, n_got)
-                    self.input_time.extend(t_chunk.tolist())
-                    buffer.append_chunk(t_chunk, {"inp": u_arr[start:end], "out": arr[0]})
-                    num_cycles_performed = end
-                    self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
-            else:
-                # Read y(k) while u(k-1) is held, then apply u(k) for the next reading.
-                clock.output_source = "host write completion"
-                task_ao.write(self.ao_min)
-                st_worker = time.perf_counter()
-                for k in range(self.cycles):
-                    if stop_event.is_set() or not self.acquisition_running:
-                        break
+                        read_value = task_ai.read()
+                        time_now = time.perf_counter() - st_worker
+                        sent_value = float(u_arr[k])
+                        task_ao.write(sent_value)
+                        self.input_time.append(time.perf_counter() - st_worker)
+                        buffer.append_sample(time_now, {"inp": sent_value, "out": read_value})
 
-                    read_value = task_ai.read()
-                    time_now = time.perf_counter() - st_worker
-                    sent_value = float(u_arr[k])
-                    task_ao.write(sent_value)
-                    self.input_time.append(time.perf_counter() - st_worker)
-                    buffer.append_sample(time_now, {"inp": sent_value, "out": read_value})
-
-                    num_cycles_performed += 1
-                    target = st_worker + (k + 1) * self.ts
-                    if time.perf_counter() > target:
-                        clock.host_overruns += 1
-                        warnings.warn("[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.")
-                    else:
-                        precise_sleep_until(target, stop_event=stop_event)
-                clock.check_host_pairing(buffer.snapshot()[0], self.input_time)
+                        num_cycles_performed += 1
+                        target = st_worker + (k + 1) * self.ts
+                        if time.perf_counter() > target:
+                            clock.host_overruns += 1
+                            warnings.warn("[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.")
+                        else:
+                            precise_sleep_until(target, stop_event=stop_event)
+                    clock.check_host_pairing(buffer.snapshot()[0], self.input_time)
         except Exception as err:
             clock.error = str(err)
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
-            if task_ao is not None:
-                outputs = [f"{self.device}/{ch}" for ch in self.ao_channels[:1]]
-                if not release_ao(task_ao, outputs, self.ao_min, self.ao_max):
-                    reason = "Could not confirm safe NI-DAQ output after identification."
-                    clock.error = " ".join(filter(None, (clock.error, reason)))
-            if task_ai is not None:
-                try:
-                    task_ai.stop()
-                except Exception:
-                    pass
-                try:
-                    task_ai.close()
-                except Exception:
-                    pass
-
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:
