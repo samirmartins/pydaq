@@ -534,10 +534,72 @@ static void haltADC() {
   capturing = false;
 }
 
+// X1 reserves the last block for a 128-byte duty FIFO. Each completed
+// scan stores its write offset after the raw ADC words (zero = no change).
+static uint8_t ringSlots, scanChannel, scanOffset, xDivider, xPins[12], xCount;
+static uint8_t initialDuty, lastDuty;
+static volatile uint8_t nextDuty;
+static volatile uint32_t nextEdge;
+static volatile bool edgePending;
+static bool dense;
+static uint32_t actionScan;
+
+static volatile uint8_t *dutyQueue() {
+  return (volatile uint8_t *)storage.blocks[RING_SIZE - 1].data;
+}
+
+static bool conflictsPWM(uint8_t pin, uint8_t duty) {
+#if defined(__AVR__)
+  uint8_t timer = digitalPinToTimer(pin);
+  return duty && duty != 255 && (timer == TIMER1A || timer == TIMER1B);
+#else
+  return duty && duty != 255 && (pin == 9 || pin == 10);
+#endif
+}
+
+static void applyScanOutput(uint8_t slot) {
+  volatile uint8_t *offsets = (volatile uint8_t *)(storage.blocks[slot].data + wordsPerBlock);
+  uint8_t position = scanOffset;
+  offsets[position] = 0;
+  uint8_t duty = initialDuty;
+  if (dense) {
+    if (actionScan >= total) return;
+    if (outputHead == outputTail) {
+      fault = 4;
+      return;
+    }
+    duty = dutyQueue()[outputHead & 127];
+    ++outputHead;
+    if (actionScan && duty == lastDuty) return;
+    lastDuty = duty;
+  } else if (actionScan) {
+    if (!edgePending) return;
+    if (actionScan < nextEdge) return;
+    if (actionScan != nextEdge) {
+      fault = 8;
+      return;
+    }
+    duty = nextDuty;
+    edgePending = false;
+  }
+  for (uint8_t i = 0; i < xCount; ++i) setOutput(xPins[i], duty);
+#if defined(__AVR__)
+  uint16_t delta = (TCNT1 + 1U) >> 1;
+  if ((TIFR1 & _BV(OCF1B)) || delta >= slotUs || delta >= 255) {
+    fault = 8;
+    return;
+  }
+  offsets[position] = delta + 1;
+#else
+  offsets[position] = 1;
+#endif
+}
+
 static void captureWord(uint16_t value) {
   if (fault) return;
   uint8_t slot = produced;
-  if ((slot + 1) % RING_SIZE == consumed) {
+  uint8_t next = slot + 1 == ringSlots ? 0 : slot + 1;
+  if (next == consumed) {
     fault = 1;
     return;
   }
@@ -564,10 +626,17 @@ static void captureWord(uint16_t value) {
     }
   }
   storage.blocks[slot].data[wordIndex++] = value;
+  if (mode == 'X' && ++scanChannel == width) {
+    scanChannel = 0;
+    applyScanOutput(slot);
+    ++actionScan;
+    if (++scanOffset == scansPerBlock) scanOffset = 0;
+    if (fault) return;
+  }
   if (wordIndex == wordsPerBlock) {
     wordIndex = 0;
     scanNumber += scansPerBlock;
-    produced = (slot + 1) % RING_SIZE;
+    produced = next;
   }
 }
 
@@ -611,6 +680,12 @@ static bool startADC(uint8_t divider) {
   slotUs = periodUs / width;
   if (slotUs < ((27U << (divider - 4)) + 1) / 2 + 3) return false;
   wordsPerBlock = width * scansPerBlock;
+  ringSlots = RING_SIZE;
+  if (mode == 'X') {
+    if (2 * wordsPerBlock + scansPerBlock > 2 * BLOCK_WORDS) return false;
+    --ringSlots;
+    scanChannel = scanOffset = actionScan = 0;
+  }
   produced = consumed = wordIndex = muxIndex = fault = 0;
   scanNumber = 0;
   capturing = true;
@@ -642,7 +717,8 @@ static bool packedADC;
 
 static void drainADC() {
   uint8_t slot = consumed;
-  uint8_t depth = (produced + RING_SIZE - slot) % RING_SIZE;
+  uint8_t depth = produced;
+  depth = depth >= slot ? depth - slot : depth + ringSlots - slot;
   if (!depth && !fault) return;
   volatile ScanBlock &b = storage.blocks[slot];
   uint8_t *frame = (uint8_t *)&b;
@@ -667,13 +743,17 @@ static void drainADC() {
       frame[end++] = high;
     }
   }
+  if (mode == 'X') {
+    if (packedADC) memmove(frame + end, frame + 20 + 2 * wordsPerBlock, scansPerBlock);
+    end += scansPerBlock;
+  }
   uint16_t crc = 0xffff;
   for (uint8_t i=2; i<end; ++i) crc = _crc_xmodem_update(crc, frame[i]);
   frame[end] = highByte(crc);
   frame[end+1] = lowByte(crc);
   Serial.write(frame, end + 2);
-  consumed = (slot + 1) % RING_SIZE;
   if (b.error) stopAndZeroOutputs();
+  else consumed = slot + 1 == ringSlots ? 0 : slot + 1;
 }
 
 static void commitControl(uint32_t index) {
@@ -731,7 +811,59 @@ static void scheduleCommand(const char *cmd) {
   uint32_t index = hexField(cmd+10, 8);
   const char *data = cmd+18;
   n -= 22;
+  if (mode == 'X') {
+    if (op == 'R' && !capturing && !n && !index && (!dense || outputTail)) {
+      if (!startADC(xDivider)) failSchedule(3);
+      return;
+    }
+    if (op != 'L' || !n || n % 2) return failSchedule(3);
+    if (!dense) {
+      if (edgePending || !index || n != 2) return failSchedule(3);
+      nextDuty = hexField(data, 2);
+      for (uint8_t i = 0; i < xCount; ++i)
+        if (conflictsPWM(xPins[i], nextDuty)) return failSchedule(3);
+      nextEdge = index;
+      edgePending = true;
+      return;
+    }
+    if (index != acceptedMasks || n/2 > total - index ||
+        (uint8_t)(outputTail - outputHead) + n/2 > 128) return failSchedule(3);
+    uint8_t tail = outputTail;
+    for (uint8_t i = 0; i < n; i += 2) {
+      uint8_t duty = hexField(data+i, 2);
+      if (conflictsPWM(xPins[0], duty)) return failSchedule(3);
+      dutyQueue()[tail++ & 127] = duty;
+    }
+    acceptedMasks += n/2;
+    outputTail = tail;
+    return;
+  }
   if (!mode) {
+    if (op == 'X' && !queueCount && n >= 20 && n <= 42 && !(n % 2)) {
+      periodUs = hexField(data, 4);
+      streamMask = hexField(data+4, 2);
+      xDivider = hexField(data+6, 2);
+      scansPerBlock = hexField(data+8, 2);
+      uint8_t bits = hexField(data+10, 2);
+      packedADC = bits == 10;
+      if (packedADC ? scansPerBlock % 4 : bits != 16) return failSchedule(3);
+      initialDuty = hexField(data+12, 2);
+      nextDuty = hexField(data+14, 2);
+      dense = hexField(data+16, 2);
+      xCount = (n - 18) / 2;
+      if (dense && (xCount != 1 || !index)) return failSchedule(3);
+      for (uint8_t i = 0; i < xCount; ++i) {
+        uint8_t pin = hexField(data+18+2*i, 2);
+        if (pin < 2 || pin >= NUM_DIGITAL_PINS || conflictsPWM(pin, initialDuty)
+            || conflictsPWM(pin, nextDuty)) return failSchedule(3);
+        xPins[i] = pin;
+      }
+      outputHead = outputTail = acceptedMasks = 0;
+      total = nextEdge = index;
+      edgePending = index && !dense;
+      mode = 'X';
+      return;
+    }
     if (op == 'U' && !n && (index == 500000 || index == 1000000 || index == 2000000)) {
       setLink(index);
       return;
@@ -907,6 +1039,10 @@ static void handleCommand(char *cmd) {
   if (*cmd == '!') return scheduleCommand(cmd);
   if (mode == 'J' && running) return damagedCommand();  // Lost packet prefix
   if (mode) return failSchedule(3);
+  if (!strcmp(cmd, "HX")) {
+    Serial.println(F("PYDAQ4-X1"));
+    return;
+  }
   if (!strcmp(cmd, "HADC")) {
     Serial.println(F("PYDAQ4-ADC10"));
     return;

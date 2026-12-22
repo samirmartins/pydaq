@@ -1054,3 +1054,52 @@ def test_adc_stream_round_trips_every_code_with_legacy_fallback(firmware, packed
         assert index == start // 2
         np.testing.assert_array_equal(data.ravel(), codes)
     port.write(b"0\n")
+
+
+@pytest.mark.parametrize("dense", [False, True])
+def test_excited_blocks_apply_only_after_the_last_channel(firmware, dense):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_schedule import packet
+    from binascii import crc_hqx
+
+    port = Port(firmware)
+    session = negotiate_timing(port, [0, 1]).session
+    port.write(b"HX\n")
+    assert port.readline().strip() == b"PYDAQ4-X1"
+    port.write(packet("X", session, 8 if dense else 3, "00C80304040A00FF" + ("0103" if dense else "00090A")))
+    if dense:
+        port.write(packet("L", session, 0, "0000" + "FFFF" + "80" * 4))
+    port.write(packet("R", session, 0))
+    previous = 0
+    for i, expected in enumerate([0, 0, 255, 255, 128, 128, 128, 128] if dense else [0]*3+[255]*5):
+        firmware.conversion(100, i)
+        for pin in ([3] if dense else [9, 10]):
+            assert firmware.pin(pin) == previous
+        firmware.conversion(100, i)
+        for pin in ([3] if dense else [9, 10]):
+            assert firmware.pin(pin) == expected
+        previous = expected
+        if i % 4 == 3:
+            port.write(b"")
+            frame = port.readline()
+            assert len(frame) == 36
+            assert crc_hqx(frame[2:-2], 65535) == int.from_bytes(frame[-2:], "big")
+            assert [bool(x) for x in frame[-6:-2]] == [
+                k in ({0, 2, 4} if dense else {0, 3}) for k in range(i - 3, i + 1)]
+    port.write(b"0\n")
+    assert not any(firmware.pin(p) for p in [3, 9, 10])
+
+
+def test_excitation_underrun_stops_instead_of_repeating_duty(firmware):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_schedule import packet
+    port = Port(firmware)
+    session = negotiate_timing(port, [0]).session
+    port.write(packet("X", session, 9, "00C80104040AFF000103"))
+    port.write(packet("L", session, 0, "FF"))
+    port.write(packet("R", session, 0))
+    firmware.conversion(200, 0)
+    assert firmware.pin(3) == 255
+    firmware.conversion(200, 100)
+    port.write(b"")
+    assert port.rx[18] == 4 and firmware.pin(3) == 0
