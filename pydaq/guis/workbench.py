@@ -641,13 +641,15 @@ def control_form(form, key, ni):
 def _identification_samples(f):
     """Return the planned split, a setup error and any acquisition-only notice."""
     from ..utils.excitation import excitation_split, prepare_excitation
-    from ..utils.prbs_design import identification_reserve
+    from ..utils.prbs_design import excitation_padding, identification_reserve
     from ..utils.timing import sample_count
 
     period = f.Ts_in.value()
     if period <= 0:
         return None, "Sample period must be greater than 0 s.", None
     kind = f.excitation_combo.currentData()
+    mode = getattr(f, "identification_mode", None)
+    live = mode is not None and mode.currentData() == "live"
     if kind != "prbs":
         if kind not in f.excitation_settings:
             return None, "Configure the selected excitation.", None
@@ -659,18 +661,21 @@ def _identification_samples(f):
         duration, start, percent = f.sesh_dur_in.value(), f.save_time_in.value(), f.perc_value
         bounds = (0, 5) if arduino else (f.prbs_low, f.prbs_high)
         params = f.excitation_settings[kind]
-        key = (kind, period, duration, start, percent, bounds, repr(params))
+        key = (kind, live, period, duration, start, percent, bounds, repr(params))
         cached = getattr(f, "_identification_preview", None)
         if cached is not None and cached[0] == key:
             return cached[1]
         try:
-            prefix = identification_reserve(start, period)
-            suffix = 2 if arduino else 0
+            prefix, suffix = excitation_padding(start, period, arduino=arduino, live=live)
             wave = prepare_excitation(kind, period, duration, params, bounds, prefix=prefix, suffix=suffix,
                                       pwm="floor" if arduino else None)
         except ValueError as error:
             result = None, str(error), None
         else:
+            if live:
+                result = None, None, None
+                f._identification_preview = key, result
+                return result
             values = wave.applied[:len(wave.values) - suffix]
             try:
                 split, end = excitation_split(values, prefix, percent, block_samples=wave.block_samples)
@@ -684,6 +689,8 @@ def _identification_samples(f):
         if duration / period < 50:
             return None, "The step needs at least 50 sample intervals. Increase the session duration.", None
         return None, None, f"Automatic PRBS   Up to {duration:g} s for the step and {duration:g} s for PRBS"
+    if live:
+        return None, None, None
     count = sample_count(f.sesh_dur_in.value(), period)
     first = min(count, identification_reserve(f.save_time_in.value(), period))
     split = math.floor(count - count * f.perc_value / 100)
@@ -693,7 +700,7 @@ def _identification_samples(f):
 def identification_excitation_range(f):
     """Use applied waveform extrema instead of the device's full output range."""
     from ..utils.excitation import prepare_excitation
-    from ..utils.prbs_design import identification_reserve
+    from ..utils.prbs_design import excitation_padding
 
     arduino = not hasattr(f, "terminal_config_combo")
     kind = f.excitation_combo.currentData()
@@ -715,8 +722,7 @@ def identification_excitation_range(f):
     cached = getattr(f, "_pareto_excitation_range", None)
     if cached is not None and cached[0] == key:
         return cached[1]
-    prefix = 0 if live else identification_reserve(warmup, period)
-    suffix = 2 if arduino and not live else 0
+    prefix, suffix = excitation_padding(warmup, period, arduino=arduino, live=live)
     wave = prepare_excitation(kind, period, duration, params, bounds, prefix=prefix, suffix=suffix,
                               pwm="floor" if arduino else None)
     applied = wave.applied
@@ -1514,7 +1520,7 @@ class Workbench(C.QObject):
                 lines.append(f"Planned samples   {max(0, train)} training / {valid} validation")
             if notice:
                 lines.append(notice)
-            if auto_prbs:
+            if auto_prbs and f.identification_mode.currentData() == "fixed":
                 lines.append("Validation   1 complete PRBS period")
             else:
                 lines.append(f"Validation   {f.perc_value:g}%")

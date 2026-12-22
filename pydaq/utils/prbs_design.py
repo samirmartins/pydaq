@@ -92,6 +92,14 @@ def identification_reserve(start_time, sample_period, *, arduino=False):
     return math.ceil(math.nextafter(start_time / sample_period, -math.inf)) + (2 if arduino else 0)
 
 
+def excitation_padding(start_time, sample_period, *, arduino, live):
+    """Live signals repeat continuously. Fixed Arduino records drop one sample at each end."""
+    if live:
+        return 0, 0
+    warmup = identification_reserve(start_time, sample_period)
+    return (warmup + 1, 1) if arduino else (warmup, 0)
+
+
 def prbs_record(plan, *, seed, low, high, acquired, expected, selection=None):
     """Describe the actual experiment settings and the available recording."""
     record = {

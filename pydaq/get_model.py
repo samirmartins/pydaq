@@ -1075,11 +1075,13 @@ class GetModel(Base):
 
     def _excitation(self, period, *, arduino=False):
         if self.excitation_kind != "prbs":
+            from .utils.prbs_design import excitation_padding
+
+            prefix, suffix = excitation_padding(self.start_save_time, period, arduino=arduino, live=False)
             waveform = prepare_excitation(
                 self.excitation_kind, period, self.session_duration, self.excitation_parameters,
                 (0, 5) if arduino else (self.ao_min, self.ao_max),
-                prefix=identification_reserve(self.start_save_time, period),
-                suffix=2 if arduino else 0, pwm="floor" if arduino else None,
+                prefix=prefix, suffix=suffix, pwm="floor" if arduino else None,
             )
             self.excitation_waveform = waveform
             self.cycles = len(waveform.values)
@@ -1289,6 +1291,9 @@ class GetModel(Base):
                 block_samples = (2**self.prbs_bits - 1) * self.var_tb
         else:
             block_samples = self.excitation_waveform.block_samples
+            # Match the planned grid after alignment, independent of first-scan delay.
+            period = round(self.ts * 1e6) / 1e6 if first else self.ts
+            time_save = identification_reserve(self.start_save_time, period)
             split, end = excitation_split(
                 command, time_save, self.perc_value, block_samples=block_samples,
             )

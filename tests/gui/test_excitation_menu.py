@@ -32,6 +32,33 @@ def test_settings_show_only_fields_of_the_selected_signal(qtbot, kind, fields):
     assert editor.apply.isEnabled() and len(editor.waveform.values) <= 250
 
 
+@pytest.mark.parametrize("board", [0, 1])
+def test_live_preview_allows_one_repeating_block_with_warmup(qtbot, monkeypatch, board):
+    from pydaq.guis.workbench import identification_split_problem
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    desk = window.workbench
+    desk.family.setCurrentIndex(board)
+    desk.buttons.button(3).click()
+    form = desk.form
+    form.identification_mode.setCurrentIndex(form.identification_mode.findData("live"))
+    form.Ts_in.setValue(.04)
+    form.sesh_dur_in.setValue(2.)
+    form.save_time_in.setValue(.4)
+    form.excitation_combo.setCurrentIndex(form.excitation_combo.findData("chirp"))
+    form.excitation_settings["chirp"] = dict(start=1, end=4, sweep="linear", duration=2, amplitude=1, bias=2.5)
+
+    def inspect(editor):
+        assert editor.waveform is not None
+        assert len(editor.waveform.values) == 50
+        return 0
+
+    monkeypatch.setattr(_ExcitationEditor, "exec", inspect)
+    form.open_sig_config()
+    assert not identification_split_problem(form)
+
+
 def test_identification_keeps_separate_settings_and_discards_cancel(qtbot, monkeypatch):
     window = PYDAQ_Global_GUI()
     qtbot.addWidget(window)

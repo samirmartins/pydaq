@@ -545,6 +545,22 @@ def test_automatic_prbs_recovers_known_plant_with_complete_periods(
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
+@pytest.mark.parametrize("warmup", [0, .4])
+def test_fixed_identification_uses_whole_chirp_blocks_after_warmup(model, board, warmup):
+    from pydaq.utils.excitation import prepare_excitation
+
+    obj = model(board, ts=.04, session_duration=6, start_save_time=warmup, plot_mode="no", save=False)
+    obj.excitation_kind = "chirp"
+    obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
+    run(obj, board)
+    record = obj.identification_record
+    block = prepare_excitation("chirp", .04, 1.6, obj.excitation_parameters, (0, 5),
+                               pwm="floor" if board == "arduino" else None)
+    assert record.end - record.start == 3 * block.block_samples
+    np.testing.assert_allclose(record.command[record.start:record.end], np.tile(block.applied, 3))
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_excitation_identifies_the_same_plant_within_a_common_budget(model, board, excitation_case,
                                                                      tmp_path, capsys):
     import json

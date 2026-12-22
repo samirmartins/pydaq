@@ -628,17 +628,22 @@ def apply_identification_prbs(widget, experiment):
 
 def open_prbs_config_dialog(widget, dialog_cls):
     """Open the PRBS configuration dialog and store accepted settings."""
-    from ..utils.prbs_design import identification_reserve
+    from ..utils.prbs_design import excitation_padding
 
     if widget.excitation_combo.currentData() != "prbs":
         from .excitation_editor import open_excitation_editor
 
         arduino = not hasattr(widget, "terminal_config_combo")
         period = widget.Ts_in.value()
-        prefix = identification_reserve(widget.save_time_in.value(), period) if period > 0 else 0
+        if arduino:
+            period = round(period * 1e6) / 1e6
+        mode = getattr(widget, "identification_mode", None)
+        live = mode is not None and mode.currentData() == "live"
+        prefix, suffix = excitation_padding(widget.save_time_in.value(), period, arduino=arduino,
+                                            live=live) if period > 0 else (0, 0)
         bounds = (0, 5) if arduino else (widget.prbs_low, widget.prbs_high)
         open_excitation_editor(widget, period, widget.sesh_dur_in.value(), bounds,
-                               prefix=prefix, suffix=2 if arduino else 0,
+                               prefix=prefix, suffix=suffix,
                                pwm="floor" if arduino else None)
         return
     config = dialog_cls()
