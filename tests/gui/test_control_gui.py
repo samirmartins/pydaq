@@ -759,3 +759,53 @@ def test_lqr_reference_preview_limits_columns_without_truncating_the_trajectory(
     editor.send_data()
     assert captured[0]["is_trajectory"] and captured[0]["steps"] == 3
     np.testing.assert_array_equal(captured[0]["X"], trajectory)
+
+
+@pytest.mark.parametrize("problem", ["path", "channel", "disconnected"])
+def test_ni_pid_invalid_setup_does_not_create_tasks(pid, nidaq, errors, monkeypatch, problem):
+    if problem == "disconnected":
+        def unplugged(*args):
+            raise OSError("Board disconnected")
+
+        monkeypatch.setattr("nidaqmx.system.device.Device", unplugged)
+
+    widget = pid("nidaq")
+    if problem == "path":
+        widget.yes_save_radio.setChecked(True)
+        widget.path_line_edit.clear()
+    elif problem == "channel":
+        widget.ao_channel_combo.clear()
+    else:
+        assert not widget.available_ao_channels and not widget.available_ai_channels
+        monkeypatch.setattr(pid_control_nidaq_widget, "NIDAQ_AVAILABLE", False)
+        widget.update_channels()
+    message = "Empty save path" if problem == "path" else "Invalid channel format"
+    with pytest.warns(UserWarning, match=message):
+        widget.show_graph_window()
+    assert message in errors[-1]
+    assert not widget.opened and not widget.received and not nidaq.tasks
+
+
+@pytest.mark.parametrize("problem,reason", [
+    ("matrix", "Matrix B"), ("input", "Reference U_eq"), ("port", "COM port"),
+    ("handshake", "Firmware not detected"),
+])
+def test_arduino_lqr_preflight_never_drives_unverified_outputs(lqr, arduino, monkeypatch, errors, problem, reason):
+    from pydaq.lqr_control import LQRControl
+
+    widget = lqr("arduino")
+    if problem == "matrix":
+        widget.B = np.ones((1, 2))
+    elif problem == "input":
+        widget.U_eq = np.ones((1, 2))
+    elif problem == "port":
+        widget.device_combo.clear()
+    else:
+        def disconnected(controller):
+            assert controller.ser.is_open
+            raise OSError("lost communication")
+
+        monkeypatch.setattr(LQRControl, "_verify_timed_firmware", disconnected)
+    with pytest.warns(UserWarning, match=reason):
+        start(widget)
+    assert errors and not widget.received and not arduino.is_open and not arduino.duty
