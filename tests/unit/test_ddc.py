@@ -151,8 +151,16 @@ class FakeNCbT:
         self.args = self.signature.bind(*args).arguments
         return self
 
+    def filter(self):
+        pass
+
+    def zeta_and_phi(self):
+        self.zeta = self.phi_final = np.ones((1, 1))
+
     def run(self):
         return [2.0]
+
+    least_squares = run
 
 
 BETA = ddc.create_fir_basis(1)
@@ -168,9 +176,9 @@ def test_tune_open_loop_passes_arguments(monkeypatch):
     fake = FakeNCbT(pyncbt.NCbT_open)
     monkeypatch.setattr(ddc, "NCbT_open", fake)
     control = ddc.DataDrivenControl(period=0.5)
-    _assert_tuned(control, control.tune_ncbt_open_loop(U, Y, [1], [1], l=4, beta=BETA))
-    np.testing.assert_allclose(fake.args["tempo"], [0, 0.5, 1.0])
-    np.testing.assert_allclose(fake.args["y_t"], Y)
+    _assert_tuned(control, control.tune_ncbt_open_loop(U * 3, Y * 3, [1], [1], l=4, beta=BETA))
+    np.testing.assert_allclose(fake.args["tempo"], np.arange(9) * .5)
+    np.testing.assert_allclose(fake.args["y_t"], Y * 3)
     assert fake.args["Ts"] == 0.5 and fake.args["beta"] == BETA
 
 
@@ -346,3 +354,15 @@ def test_discrete_simulation_follows_the_reference_model_exactly():
     control.simulate_system()
     feedback = [control.update_simulated_system()[0] for _ in range(30)]
     np.testing.assert_allclose(feedback, lfilter([0, 1 - p], [1, -p], np.ones(30)), atol=1e-12)
+
+
+@pytest.mark.parametrize("size", [31, 200])
+def test_open_loop_rejects_deficient_prbs_before_control(size):
+    u, y = plant_data()
+    control = ddc.DataDrivenControl(period=TS)
+    basis = ddc.create_default_ncbt_basis(6)
+    if size == 200:
+        basis[-1] = basis[0]
+    with pytest.raises(ValueError, match="instrument|rank"):
+        control.tune_ncbt_open_loop(u[:size], y[:size], [0, .2], [1, -.8], l=15, beta=basis)
+    assert control.controller is None

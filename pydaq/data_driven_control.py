@@ -436,6 +436,11 @@ class DataDrivenControl(Base):
         if len(t) != len(u):
             raise ValueError("[PYDAQ] t must have the same length as u and y.")
 
+        from .utils.excitation import instrument_minimum, validate_instrument_regression
+
+        if len(u) < instrument_minimum(int(l), len(beta)):
+            raise ValueError("Insufficient samples for the NCbT instrument window.")
+
         estimator = NCbT_open(
             u,
             y,
@@ -447,15 +452,11 @@ class DataDrivenControl(Base):
             beta,
         )
 
-        if verify_excitation:
-            from .utils.excitation import validate_instrument_regression
-
-            estimator.filter()
-            estimator.zeta_and_phi()
-            validate_instrument_regression(estimator.zeta, estimator.phi_final)
-            estimate = estimator.least_squares()
-        else:
-            estimate = estimator.run()
+        # Rank is required for every waveform, including legacy PRBS calls.
+        estimator.filter()
+        estimator.zeta_and_phi()
+        validate_instrument_regression(estimator.zeta, estimator.phi_final)
+        estimate = estimator.least_squares()
         self.rho = np.asarray(estimate, dtype=float).flatten()
         self.beta = beta
         self.num_M = num_M
