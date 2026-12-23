@@ -306,7 +306,7 @@ def save_excitation_record(directory, metadata, time, requested, applied, respon
     (folder / "excitation.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
 
-def recording_folder(directory, *, include_probe=True):
+def recording_folder(directory, *, include_probe=True, extra_names=()):
     """Keep a new experiment separate when the requested folder already holds data."""
     from pathlib import Path
     from tempfile import mkdtemp
@@ -315,7 +315,7 @@ def recording_folder(directory, *, include_probe=True):
     names = ("time.dat", "input_time.dat", "timing.json", "input.dat", "output.dat",
              "prbs.dat", "excitation.dat", "excitation.json", "prbs_design.json",
              "control_action.dat", "measurement.dat")
-    if any((folder / name).exists() for name in names) or (include_probe and any(folder.glob("prbs_step*"))):
+    if any((folder / name).exists() for name in (*names, *extra_names)) or (include_probe and any(folder.glob("prbs_step*"))):
         return Path(mkdtemp(prefix="pydaq-", dir=folder))
     return folder
 

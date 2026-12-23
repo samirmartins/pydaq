@@ -777,8 +777,13 @@ def measure_static_curve(experiment, board, setup, *, standalone=False):
         if not sweep.done:
             experiment.identification_error = experiment.identification_error or "The static sweep was cancelled."
         if experiment.save:
-            path = Path(experiment.path)
+            from ..utils.excitation import recording_folder
+
+            path = recording_folder(experiment.path, extra_names=(
+                "static_sweep.json", "static_sweep.dat", "static_curve_ascending.dat", "static_curve_descending.dat",
+            ))
             path.mkdir(parents=True, exist_ok=True)
+            experiment.path = str(path)
             report = dict(settings=asdict(sweep.settings), unit="V", period_s=period,
                           complete=sweep.done and not experiment.identification_error,
                           reason=experiment.identification_error, points=[asdict(point) for point in sweep.points])

@@ -179,3 +179,11 @@ def test_closed_sweep_keeps_raw_samples_but_cannot_seed_live_identification(tmp_
     assert not report["complete"] and "cancelled" in report["reason"]
     np.testing.assert_allclose(np.loadtxt(tmp_path / "static_sweep.dat"), [[0., 1., 0.], [.04, 1., 0.]])
     assert not list(tmp_path.glob("static_curve*.dat"))
+
+    previous = tmp_path / "static_sweep.dat"
+    previous.write_text("previous sweep")
+    run_live_identification(model, "nidaq", {}, None)
+    assert previous.read_text() == "previous sweep"
+    new = next(tmp_path.glob("pydaq-*/static_sweep.dat"))
+    np.testing.assert_allclose(np.loadtxt(new), [[0., 1., 0.], [.04, 1., 0.]])
+    assert new.with_suffix(".json").is_file()
