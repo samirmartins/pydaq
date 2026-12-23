@@ -144,10 +144,50 @@ def clock_scale(observations):
     return float(slope)
 
 
+_BOARD_CACHE: dict[tuple, dict] = {}
+
+
+def _board_cache_key(port):
+    port_name = getattr(port, "port", None)
+    if not port_name:
+        return None
+    try:
+        import serial.tools.list_ports
+        ports = serial.tools.list_ports.comports()
+    except Exception:
+        return None
+    device = next((p for p in ports if p.device == port_name), None)
+    identity = getattr(device, "serial_number", None)
+    if not identity or sum(getattr(p, "serial_number", None) == identity for p in ports) != 1:
+        return None
+    return (
+        port_name,
+        identity,
+        getattr(device, "vid", None),
+        getattr(device, "pid", None),
+        getattr(device, "location", None),
+        getattr(port, "pydaq_version", None),
+    )
+
+
+def clear_board_cache(port=None):
+    """Discard cached clock/link measurements for one port or all ports."""
+    if port is None:
+        _BOARD_CACHE.clear()
+        return
+    for key in [k for k in _BOARD_CACHE if k[0] == port]:
+        _BOARD_CACHE.pop(key, None)
+
+
 def calibrate_clock(port, session):
     from .arduino_schedule import packet, confirm
 
     if not hasattr(port, "tick_us"):
+        key = _board_cache_key(port)
+        cached = _BOARD_CACHE.get(key) if key is not None else None
+        if cached and "tick_us" in cached:
+            port.tick_us = cached["tick_us"]
+            return port.tick_us
         observations = []
         for i in range(40):
             command = packet("E", session, i + 1)
@@ -158,6 +198,8 @@ def calibrate_clock(port, session):
             observations.append((sent, tick, time.perf_counter_ns() / 1000))
             time.sleep(.02)
         port.tick_us = clock_scale(observations)
+        if key is not None:
+            _BOARD_CACHE.setdefault(key, {})["tick_us"] = port.tick_us
     return port.tick_us
 
 
@@ -171,6 +213,10 @@ def negotiate_link(port, parser, ceiling=2000000):
 
     if parser.board == "LEONARDO":
         return None
+    key = _board_cache_key(port)
+    cached_ceiling = _BOARD_CACHE.get(key, {}).get("link_ceiling") if key is not None else None
+    if cached_ceiling is not None and not hasattr(port, "link_ceiling"):
+        ceiling = min(ceiling, cached_ceiling)
     ceiling = min(ceiling, getattr(port, "link_ceiling", ceiling))
     if abs(getattr(port, "tick_us", 1.) - 1) > CLOCK_TOLERANCE_2M:
         # The board clock alone uses most of the UART timing margin. Short echoes still pass at
@@ -191,10 +237,14 @@ def negotiate_link(port, parser, ceiling=2000000):
                     port.write(packet("E", parser.session, challenge))
                     confirm(port, parser.session, challenge)
                 port.link_ceiling = speed
+                if key is not None:
+                    _BOARD_CACHE.setdefault(key, {})["link_ceiling"] = speed
                 return speed
             except (RuntimeError, OSError, ValueError):
                 # An unsupported host divider leaves the AVR waiting for its
                 # first echo. A damaged return path can leave it confirmed.
+                if key is not None and key in _BOARD_CACHE:
+                    _BOARD_CACHE[key].pop("verified_baud", None)
                 if speed == BAUD_RATE_V2:
                     raise
                 port.write(packet("U", parser.session, BAUD_RATE_V2))
@@ -337,19 +387,36 @@ def verify_stream_link(port, channel, stopped, ceiling=2000000):
     from .arduino_protocol import negotiate_timing, BAUD_RATE_V2
 
     notes = []
+    key = _board_cache_key(port)
+    if key is not None:
+        cached = _BOARD_CACHE.get(key, {})
+        verified = cached.get("verified_baud", 0)
+        cached_ceiling = cached.get("link_ceiling")
+        effective = min(ceiling, cached_ceiling) if cached_ceiling is not None else ceiling
+        if verified >= effective and verified > BAUD_RATE_V2:
+            return notes
     while not stopped():
         session = negotiate_timing(port, [channel])
         baud = negotiate_link(port, session, ceiling)
         if baud is None or baud == BAUD_RATE_V2:
+            break
+        if key is not None and _BOARD_CACHE.get(key, {}).get("verified_baud", 0) >= baud:
+            stop_trial(port)
             break
         try:
             parser = begin_blocks(port, session, [channel], 150, "precision", baud)
             for _ in read_blocks(port, parser, stopped):
                 if parser.frames_received >= 8192:
                     break
+            if key is not None:
+                _BOARD_CACHE.setdefault(key, {})["verified_baud"] = baud
             break
         except (RuntimeError, TimeoutError) as exc:
             port.link_ceiling = baud // 2
+            if key is not None:
+                entry = _BOARD_CACHE.setdefault(key, {})
+                entry["link_ceiling"] = baud // 2
+                entry.pop("verified_baud", None)
             notes.append(f"{baud} baud stream failed ({exc}). Retrying at {baud // 2}.")
         finally:
             stop_trial(port)

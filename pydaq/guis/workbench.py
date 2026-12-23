@@ -1327,6 +1327,9 @@ class Workbench(C.QObject):
             self.sync()
 
     def _reset_firmware_precheck(self):
+        from ..utils.arduino_blocks import clear_board_cache
+
+        clear_board_cache()
         self._firmware_checks.clear()
         if self._firmware_worker is not None:
             self._discard_firmware_result = True
