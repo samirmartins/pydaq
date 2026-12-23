@@ -88,6 +88,18 @@ def _control_limit(control):
     return f"{last.error or f'{last.late:.1%} late'} at {format_period(last.ts)}"
 
 
+def _acquisition_rows(result):
+    yield "Data Acquisition / Filters", result.profiles
+    if result.step_profiles:
+        yield "Step Response", result.step_profiles
+        yield "System Identification", result.identification_profiles
+
+
+def _recommendation(profile):
+    rate = profile.recommended_hz
+    return f"{format_rate(rate)} ({format_period(1 / rate)})" if rate else "unconfirmed"
+
+
 def _pydaq4_report(result):
     control, profiles, count = result.control, result.profiles, len(result.inputs)
     output = f"{result.output} held at 0 V" if result.output else "no output"
@@ -105,15 +117,16 @@ def _pydaq4_report(result):
     per_channel = " per channel" if count > 1 else ""
     lines += ["", f"Acquisition{per_channel} · each rate confirmed 3 × {format_period(profiles[0].trial_s)}",
               f"  {'':<15}{'Fastest':<12}{'Recommended':<21}Limited by"]
-    for p in profiles:
-        recommended = (f"{format_rate(p.recommended_hz)} ({format_period(1 / p.recommended_hz)})"
-                       if p.recommended_hz else "unconfirmed")
-        lines.append(f"  {p.name.capitalize():<15}{format_rate(p.peak_hz) if p.peak_hz else '—':<12}"
-                     f"{recommended:<21}{_stream_limit(p.stream.checks, p.peak_hz or 0)}")
+    for name, group in _acquisition_rows(result):
+        if group is not profiles:
+            lines.append(name + (" · binary, A0" if group is result.identification_profiles else " · digital"))
+        for p in group:
+            lines.append(f"  {p.name.capitalize():<15}{format_rate(p.peak_hz) if p.peak_hz else '—':<12}"
+                         f"{_recommendation(p):<21}{_stream_limit(p.stream.checks, p.peak_hz or 0)}")
     totals = " · ".join(f"{p.name.capitalize()} {format_rate(p.recommended_hz * count)}"
                         for p in profiles if p.recommended_hz)
     if per_channel and totals:
-        lines.append(f"  Total for {count} inputs: {totals}")
+        lines.append(f"  Total for {count} inputs (input only): {totals}")
     # The precision and performance profiles run the ADC at 125 kHz and 1 MHz.
     railed = {r.pin: r.mean for r in result.comparison if r.rails == 1}
     noise = {name: max(r.sd for r in result.comparison if r.khz == khz and r.pin not in railed)
@@ -125,7 +138,7 @@ def _pydaq4_report(result):
         lines.append(f"  ! A{pin} at the {'5 V' if mean else '0 V'} rail: ADC noise not measured. "
                      "Use a steady input between the rails.")
     if profiles[0].recommended_hz:
-        lines.append(f"  Use Precision unless you need more than {format_rate(profiles[0].recommended_hz)}.")
+        lines.append(f"  Input only: Use Precision unless you need more than {format_rate(profiles[0].recommended_hz)}.")
 
     lines += ["", "Control · PID + LQR + Data-Driven running together",
               f"  {'Fastest':<14}" + (f"{format_rate(1 / control.ts)} ({format_period(control.ts)})"
@@ -143,7 +156,7 @@ def _pydaq4_report(result):
         lines.append(f"  {'Recommended':<14}unconfirmed")
     lines += [f"  {'Limited by':<14}{_control_limit(control)}", ""]
 
-    corrupted = sum(_corrupted(c.error) for p in profiles for c in p.stream.checks)
+    corrupted = sum(_corrupted(c.error) for _, group in _acquisition_rows(result) for p in group for c in p.stream.checks)
     corrupted += sum(_corrupted(c.error) for c in control.checks)
     if corrupted:
         lines.append(f"! {corrupted} corrupted transfer{'s' if corrupted > 1 else ''} (CRC or lost reply): "
@@ -241,7 +254,8 @@ class _Card(W.QFrame):
         layout = W.QVBoxLayout(self)
         heading = W.QLabel(title)
         heading.setStyleSheet("font-weight:bold; color:#16325F; letter-spacing:1px;")
-        used_by = W.QLabel(uses)
+        self.uses = uses
+        self.used_by = used_by = W.QLabel(uses)
         used_by.setWordWrap(True)
         used_by.setStyleSheet("color:#526C83;")
         self.value = W.QLabel("—")
@@ -253,6 +267,7 @@ class _Card(W.QFrame):
         self.clear()
 
     def clear(self):
+        self.used_by.setText(self.uses)
         self.show_answer("—", "", ok=True)
 
     def show_answer(self, value, detail, ok):
@@ -405,10 +420,22 @@ class _BenchmarkWindow(QWidget, Ui_Form):
             self.value_beench.clear()
             return
         stream, control = result.stream, result.control
-        if result.profiles and result.profiles[0].recommended_hz:
+        if result.profiles and not result.step_profiles:
+            self.acquisition_card.used_by.setText("Data Acquisition and Digital Filters only")
+        if result.step_profiles:
+            rows = ["<tr><th align='left'>Experiment</th><th>Precision</th><th>Performance</th></tr>"]
+            for label, group in _acquisition_rows(result):
+                cells = "".join(f"<td align='center'>{_recommendation(p).replace(' (', '<br>(')}</td>" for p in group)
+                rows.append(f"<tr><td>{label}</td>{cells}</tr>")
+            card = self.acquisition_card
+            card.used_by.setText("Recommended rate and Ts per channel")
+            card.value.setStyleSheet("font-size:13px; color:#16325F;")
+            card.value.setText("<table width='100%' cellspacing='4'>" + "".join(rows) + "</table>")
+            card.detail.setText("Digital step · Binary identification on A0. PWM may require a longer Ts.")
+        elif result.profiles and result.profiles[0].recommended_hz:
             rate = result.profiles[0].recommended_hz
             self.acquisition_card.show_answer(
-                f"Ts ≥ {format_period(1 / rate)}", f"{format_rate(rate)} · precision, short input test. See both profiles in details.", ok=True)
+                f"Ts ≥ {format_period(1 / rate)}", f"{format_rate(rate)} · precision, inputs only. Update firmware for output tests.", ok=True)
         elif result.profiles and stream.ts:
             self.acquisition_card.show_answer(
                 "Unconfirmed", f"{format_rate(1 / stream.ts)} peak · no verified margin", ok=False)
