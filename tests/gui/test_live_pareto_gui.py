@@ -167,3 +167,20 @@ def test_live_search_only_after_acquisition_closes(monkeypatch, choice):
         assert seen == ["acquisition closed", "search"]
         assert experiment.acquired_model is winner
         assert (experiment.final_model, experiment.theta, experiment.n_terms) == ([[1001]], [.7], 1)
+
+
+@pytest.mark.parametrize("gain,expected", [(False, "2 objectives ·"), (True, "2 objectives live (gain offline)")])
+def test_live_pareto_header_states_two_objective_preview(qtbot, gain, expected):
+    from pydaq.guis.live_identification import LiveIdentificationWindow
+
+    u = np.linspace(0, 4, 6)
+    curve = StaticCurve(np.column_stack([u, u]), "measured")
+    experiment = SimpleNamespace(
+        ts=.05,
+        prbs_design=None,
+        pareto_setup=ParetoSetup(curve=curve, gain=gain),
+    )
+    window = LiveIdentificationWindow(experiment, LiveHistory(), {"selection_method": "frols"}, 30)
+    qtbot.addWidget(window)
+    labels = [w.text() for w in window.findChildren(W.QLabel)]
+    assert any(expected in text for text in labels)

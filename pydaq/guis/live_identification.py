@@ -85,8 +85,9 @@ class LiveIdentificationWindow(W.QDialog):
             views = W.QHBoxLayout()
             views.addWidget(self.plot, 3)
             column = W.QVBoxLayout()
+            scope = "2 objectives live (gain offline)" if self.setup.gain else "2 objectives"
             column.addWidget(W.QLabel(f"<b>Exploratory live Pareto</b> · {self.setup.method.upper()} · "
-                                      f"{self.setup.preview_count} weights · {self.setup.source} static curve"))
+                                      f"{self.setup.preview_count} weights · {scope} · {self.setup.source} static curve"))
             column.addWidget(W.QLabel("Polynomial basis · least squares · FROLS/AIC reference"))
             self.pareto_plot = ParetoPlot(self, compact=True)
             self.pareto_plot.selectedChanged.connect(self._choose)
