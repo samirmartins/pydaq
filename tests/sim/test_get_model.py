@@ -1055,3 +1055,13 @@ def test_incomplete_excitation_export_is_not_published(model, monkeypatch, tmp_p
     with pytest.warns(UserWarning, match="disk full"), pytest.raises(OSError, match="disk full"):
         run(obj, "nidaq")
     assert set(tmp_path.iterdir()) == before
+
+
+def test_requested_voltage_tracks_each_sample_even_when_pwm_does_not_change(model, tmp_path):
+    obj = model("arduino", ts=.04, session_duration=8)
+    obj.excitation_kind = "multisine"
+    obj.excitation_parameters = dict(period=2, frequencies=[.5], amplitudes=[.12], phases=[0], bias=2.5, seed=1)
+    run(obj, "arduino")
+    time, requested, applied, _ = np.loadtxt(tmp_path / "excitation.dat").T
+    np.testing.assert_allclose(requested, obj.excitation_waveform.values[:len(time)])
+    np.testing.assert_allclose(applied, obj.excitation_waveform.applied[:len(time)])

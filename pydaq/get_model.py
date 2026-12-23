@@ -523,7 +523,10 @@ class GetModel(Base):
                                 schedule.append(activation, change)
                 else:
                     samples = np.array([f[0] for f in frames], dtype=int)
-                    buffer.append_chunk(timestamps, {"inp": u_arr[samples], "out": out_chunk})
+                    # The requested level for scan k was scheduled after scan k-1,
+                    # even if quantization left the physical duty unchanged.
+                    requested = u_arr[np.maximum(samples - 1, 0)] if self.excitation_waveform is not None else u_arr[samples]
+                    buffer.append_chunk(timestamps, {"inp": requested, "out": out_chunk})
                     num_cycles_performed = min(last + 1, self.cycles)
                 if probe is not None:
                     if not self.timing.valid or self.timing.overruns:
@@ -1261,11 +1264,7 @@ class GetModel(Base):
                 if self.excitation_waveform is None:
                     self._save_prbs_record(len(sliced_output))
                 else:
-                    indices = np.asarray(self.timing.indices[self.timing.first_pair:len(self.time_var)], dtype=int)
-                    planned = self.excitation_waveform.values
-                    requested = np.full(len(indices), np.nan)
-                    paired = (0 <= indices) & (indices < len(planned))
-                    requested[paired] = planned[indices[paired]]
+                    requested = self.inp_read[self.timing.first_pair:]
                     self._save_excitation_record(sliced_time_var, requested, sliced_input, sliced_output,
                                                  period_us / 1e6)
             print("\n[PYDAQ] Data saved ...")
