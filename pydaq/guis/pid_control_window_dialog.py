@@ -503,7 +503,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.com_port = hardware_id
             print ('\n[PYDAQ] Starting PID Control on Arduino ...') 
         elif self.board == 'nidaq':
-            self.device = hardware_id # Recebe o nome do dispositivo, ex: "Dev1"
+            self.device = hardware_id  # Receives the device name, e.g. "Dev1"
             self.terminal = terminal
             print ('\n[PYDAQ] Starting PID Control on NIDAQ ...')
 
