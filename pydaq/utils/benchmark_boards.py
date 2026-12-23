@@ -108,15 +108,17 @@ def verify_feedback(base, trial, stop_event):
     for _ in range(8):
         cycles = 0
         jitter = 0.
+        durations = []
         try:
             for repeat in range(2):
                 if stop_event.is_set():
                     return None, mode
-                mode, times = trial(ts)
+                mode, times, delays = trial(ts)
                 if stop_event.is_set():
                     return None, mode
                 if len(times) < 2:
                     raise RuntimeError("Incomplete timing check")
+                durations.extend(delays)
                 cycles += len(times)
                 jitter = max(jitter, float(np.percentile(abs(np.diff(times) - ts), 99)))
                 if jitter > max(16e-6, ts * .1):
@@ -127,7 +129,7 @@ def verify_feedback(base, trial, stop_event):
                 break
             ts = nice_period(ts * 1.01)
         else:
-            checks.append(PeriodCheck(ts, cycles, 0., jitter))
+            checks.append(PeriodCheck(ts, cycles, 0., jitter, durations_s=tuple(durations)))
             break
     return ControlResult(base.round_trip, tuple(checks), base.latencies), mode
 
@@ -163,10 +165,10 @@ def _scheduled_trial(ser, channels, pin, ts, duration, stop, metrics=None):
     finally:
         if not getattr(ser, "pydaq4", False):
             ser.write(encode_stop())
+    actions = [stamp for _, stamp in clock.events]
+    delays = np.asarray(actions) - np.asarray(times) * 1e6
     if metrics is not None and times:
         host = np.asarray(clock.host_events)
-        actions = np.asarray(clock.events)[:, 1]
-        delays = actions - np.asarray(times) * 1e6
         host_delays = (host[:, 4] - host[:, 0]) * 1e6
         spread = max(delays.max() - np.median(delays), host_delays.max() - np.median(host_delays))
         span = (np.asarray(clock.ticks[channels[-1]]) - np.asarray(clock.ticks[channels[0]])) * clock.tick_us
@@ -175,7 +177,7 @@ def _scheduled_trial(ser, channels, pin, ts, duration, stop, metrics=None):
                        compute_us=float(np.percentile(host[:, 2] - host[:, 1], 99) * 1e6),
                        ack_us=float(np.percentile(host[:, 4] - host[:, 3], 99) * 1e6),
                        baud=parser.baud)
-    return "Arduino periodic ADC + confirmed PWM", times
+    return "Arduino periodic ADC + confirmed PWM", times, delays / 1e6
 
 
 def _ni_trial(names, output, ts, duration, stop):
@@ -188,17 +190,18 @@ def _ni_trial(names, output, ts, duration, stop):
         if not io.hardware:
             raise RuntimeError(clock.fallback)
         load = ControlLoad(len(names))
-        times = []
+        times, delays = [], []
         try:
             for _ in range(max(10, round(duration / ts))):
                 if stop.is_set():
                     break
                 io.write(load(io.read()))
                 times.append(io.read_time)
+                delays.append(io.write_time - io.read_time)
         finally:
             if clock.strategy == "A":
                 io.pause()
-    return f"{clock.strategy} — {clock.source}, {clock.output_source}", times
+    return f"{clock.strategy} — {clock.source}, {clock.output_source}", times, delays
 
 
 def _stream_ladder(check, periods, stop_event, log, first_limit):

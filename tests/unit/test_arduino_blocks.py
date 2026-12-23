@@ -173,7 +173,7 @@ def test_feedback_margin_tracks_latency_and_retests_after_a_missed_deadline(monk
         if ts < .004 or (duration == 1. and .004 < ts < .0045):
             raise RuntimeError("Arduino deadline missed")
         metrics.update(latency_spread_us=port, action_us=3100.)
-        return "scheduled", np.arange(20) * ts
+        return "scheduled", np.arange(20) * ts, [ts * .8] * 20
 
     monkeypatch.setattr(benchmark_boards, "_scheduled_trial", measured)
     monkeypatch.setattr(arduino_benchmark, "stop_trial", lambda port: None)
@@ -181,6 +181,7 @@ def test_feedback_margin_tracks_latency_and_retests_after_a_missed_deadline(monk
     def run(spread):
         result = arduino_benchmark.feedback(spread, [0], 9, base, threading.Event(), lambda _: None, 1.)
         assert result.ts == .004
+        assert result.checks[-1].durations_s == pytest.approx([result.recommended_s * .8] * 20)
         assert all(c.ok and c.ts == result.recommended_s for c in result.checks[-3:])
         return result.recommended_s
 

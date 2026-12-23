@@ -68,6 +68,7 @@ class PeriodCheck:
     error: str = ""
     latency_spread_us: float = 0.
     scan_span_us: float = 0.
+    durations_s: tuple[float, ...] = ()  # paired measurements from this period check only
 
     @property
     def ok(self) -> bool:
@@ -84,6 +85,7 @@ def evaluate_schedule(starts, ends, ts: float) -> PeriodCheck:
     return PeriodCheck(
         ts=ts,
         cycles=int(starts.size),
+        durations_s=tuple(ends - starts),
         late=float(np.mean(ends > (k + 1) * ts)),
         jitter=float(np.percentile(np.abs(starts - k * ts), 99)),
     )

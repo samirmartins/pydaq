@@ -207,8 +207,9 @@ def test_periodic_benchmark_exercises_firmware(firmware):
                 self.write(b"", 9944)
             return super().read(n)
 
-    mode, times = _scheduled_trial(TickPort(firmware), [0], 9, .01, .1, Event())
+    mode, times, delays = _scheduled_trial(TickPort(firmware), [0], 9, .01, .1, Event())
     assert "Arduino" in mode and times == pytest.approx([i / 100 for i in range(10)])
+    assert delays == pytest.approx([56e-6] * 10)
     assert firmware.pin(9) == 0
 
 
@@ -228,7 +229,7 @@ def test_long_control_keeps_session_objects_out_of_full_collections(firmware, mo
     freeze = gc.freeze
     monkeypatch.setattr(gc, "freeze", lambda: (freezes.append(1), freeze()))
     try:
-        _, times = _scheduled_trial(TickPort(firmware), [0], 9, .01, 6., Event())
+        _, times, _ = _scheduled_trial(TickPort(firmware), [0], 9, .01, 6., Event())
     finally:
         gc.unfreeze()
     assert len(times) == 600
