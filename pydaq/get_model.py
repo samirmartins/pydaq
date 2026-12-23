@@ -1172,8 +1172,16 @@ class GetModel(Base):
             raise
 
     def _save_excitation_record(self, time, requested, applied, response, period):
-        metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, period,
+        actual = period
+        if getattr(self, "timing", None) is not None:
+            actual = self.timing.period * self.timing.tick_us / 1e6
+        elif getattr(self, "ni_timing", None) is not None and self.ni_timing.rate_hz:
+            actual = 1 / self.ni_timing.rate_hz
+        metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, actual,
                                        self.excitation_waveform, len(time))
+        metadata["requested_sample_period_s"] = self.ts
+        for key, duration in self.excitation_waveform.effective.items():
+            metadata["effective_parameters"][key] = round(duration / period) * actual
         # Fixed Arduino files retain the command in force at the scan.
         if getattr(self, "timing", None) is not None:
             metadata["command_offset_samples"] = 1

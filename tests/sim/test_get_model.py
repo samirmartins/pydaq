@@ -1065,3 +1065,21 @@ def test_requested_voltage_tracks_each_sample_even_when_pwm_does_not_change(mode
     time, requested, applied, _ = np.loadtxt(tmp_path / "excitation.dat").T
     np.testing.assert_allclose(requested, obj.excitation_waveform.values[:len(time)])
     np.testing.assert_allclose(applied, obj.excitation_waveform.applied[:len(time)])
+
+
+def test_fixed_ni_excitation_uses_actual_clock_for_ddc_replay(model, monkeypatch, tmp_path):
+    import json
+    from pydaq.utils.excitation import recording_offset
+
+    monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", property(lambda _: 24.75))
+    obj = model("nidaq", ts=.04, session_duration=8)
+    obj.excitation_kind = "multisine"
+    obj.excitation_parameters = dict(period=2, frequencies=[.5], amplitudes=[.12], phases=[0], bias=2.5, seed=1)
+    run(obj, "nidaq")
+    info = json.loads((tmp_path / "excitation.json").read_text())
+    time = np.loadtxt(tmp_path / "excitation.dat")[:, 0]
+    period = np.median(np.diff(time))
+    assert info["sample_period_s"] == pytest.approx(period)
+    assert info["requested_sample_period_s"] == .04
+    assert info["effective_parameters"]["period"] == pytest.approx(50 * period)
+    assert recording_offset(info, len(time), period) == 0
