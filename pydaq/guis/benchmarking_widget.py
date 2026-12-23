@@ -337,8 +337,9 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         self.histogram = pg.PlotWidget(background="w")
         self.histogram.setFixedHeight(200)
         # In seconds, so that pyqtgraph writes the prefix (µs, ms) that matches the ticks
-        self.histogram.setLabel("bottom", "Round trip of one control cycle", units="s")
         self.histogram.setLabel("left", "Cycles")
+        for side in ("bottom", "left"):
+            self.histogram.getAxis(side).setTextPen("#16325F")
         self.histogram.setMouseEnabled(x=False, y=False)
         self.histogram.hideButtons()
         self.histogram.hide()
@@ -412,7 +413,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
 
     def _show_result(self, result):
         """Fill the cards, the histogram and the report, or clear them when ``result`` is None."""
-        self.histogram.setVisible(result is not None)
+        self._plot_control(result)
         self.copy_button.setEnabled(result is not None)
         if result is None:
             self.acquisition_card.clear()
@@ -462,20 +463,42 @@ class _BenchmarkWindow(QWidget, Ui_Form):
             self.control_card.show_answer(
                 "Not reached",
                 f"Cycles ran late up to Ts = {format_period(control.checks[-1].ts)}. See the details.", ok=False)
-        self._plot_round_trip(control)
         self.value_beench.setPlainText(report_text(result))
 
-    def _plot_round_trip(self, control):
+    def _plot_control(self, result):
         plot = self.histogram
         plot.clear()
-        ts = control.recommended_s or control.ts or control.checks[-1].ts
-        top = max(ts, control.round_trip.p99) * 1.25
-        counts, edges = np.histogram(np.asarray(control.latencies), bins=40, range=(0, top))
+        plot.hide()
+        if not result or not result.output:
+            return
+        control = result.control
+        ts = control.recommended_s if control.adaptive else control.ts
+        if not ts or not control.checks:
+            return
+        check = control.checks[-1]
+        samples = check.durations_s
+        if not check.ok or check.ts != ts or len(samples) != check.cycles:
+            return
+
+        if result.timing == "Host paced":
+            label = "Host control cycle duration"
+        elif self.board == "Arduino":
+            label = "ADC to output write latency"
+        else:
+            label = "Host latency from scan receipt to write completion"
+        plot.setLabel("bottom", label, units="s")
+        p99 = np.percentile(samples, 99)
+        top = max(ts, max(samples)) * 1.25
+        counts, edges = np.histogram(samples, bins=40, range=(0, top))
         plot.addItem(pg.BarGraphItem(x0=edges[:-1], x1=edges[1:], height=counts, brush=TEAL, pen=None))
-        plot.addItem(pg.InfiniteLine(
-            ts, angle=90, pen=pg.mkPen(RED, width=2, style=C.Qt.DashLine),
-            label=f"Ts {format_period(ts)}", labelOpts={"position": 0.85, "color": RED}))
+        for name, value, color, position in (("Ts", ts, RED, .92), ("P99", p99, "#B45309", .76)):
+            plot.addItem(pg.InfiniteLine(
+                value, angle=90, pen=pg.mkPen(color, width=2, style=C.Qt.DashLine),
+                label=f"{name} {format_period(value)}",
+                labelOpts={"position": position, "color": color, "fill": "#FFFFFF"}))
         plot.setXRange(0, top, padding=0)
+        plot.setYRange(0, max(counts) * 1.5, padding=0)
+        plot.show()
 
     def cancel_benchmark(self):
         self.cancel_button.setEnabled(False)

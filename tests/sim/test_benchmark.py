@@ -53,22 +53,35 @@ def test_the_answers_come_first(widget, qtbot):
     assert QApplication.clipboard().text() == report
 
 
-def test_round_trip_axis_names_the_unit_of_its_ticks(widget, qtbot):
+def test_control_histogram_uses_confirmed_cycles_including_outliers(widget, qtbot):
     widget.show()
-    from pydaq.utils.benchmark import ControlResult, summarize_round_trip
+    from types import SimpleNamespace
+    from pydaq.utils.benchmark import ControlResult, PeriodCheck, summarize_round_trip
 
-    # Use known durations so host load and coverage cannot change the axis scale.
-    for period, unit in ((200e-6, "µs"), (0.02, "ms")):
-        latencies = [period / 2, period]
-        widget._plot_round_trip(ControlResult(
-            summarize_round_trip(latencies), (), latencies,
-            recommended_s=period, verified_s=period / 2, adaptive=True,
-        ))
-        markers = [item for item in widget.histogram.getPlotItem().items
-                   if isinstance(item, benchmarking_widget.pg.InfiniteLine)]
-        assert [marker.value() for marker in markers] == [period]
+    probe = [.001, .002]
+    for period, unit in ((200e-6, "µs"), (.02, "ms")):
+        samples = (period / 2,) * 199 + (period * 2,)
+        check = PeriodCheck(period, 200, .005, 0., durations_s=samples)
+        control = ControlResult(summarize_round_trip(probe), (check,), probe)
+        result = SimpleNamespace(control=control, output="out", timing="clocked")
+        widget._plot_control(result)
+        items = widget.histogram.getPlotItem().items
+        markers = [item.value() for item in items if isinstance(item, benchmarking_widget.pg.InfiniteLine)]
+        assert sorted(markers) == pytest.approx([period / 2, period])
+        bars = next(item for item in items if isinstance(item, benchmarking_widget.pg.BarGraphItem))
+        assert sum(bars.opts["height"]) == check.cycles
+        assert max(bars.opts["x1"]) >= max(samples)
         label = widget.histogram.getAxis("bottom").labelString()
         assert f"({unit})" in label and "x0.001" not in label
+        assert ("ADC" if widget.board == "Arduino" else "Host") in label
+
+    result.output = None
+    widget._plot_control(result)
+    assert widget.histogram.isHidden() and not widget.histogram.getPlotItem().items
+    result.output = "out"
+    result.control = ControlResult(control.round_trip, (check,), probe, verified_s=period, adaptive=True)
+    widget._plot_control(result)
+    assert widget.histogram.isHidden()
 
 
 def test_details_are_folded_until_asked_for(widget, qtbot):

@@ -491,6 +491,7 @@ def test_both_adc_profiles_report_measured_rates_and_limits(firmware, monkeypatc
 
 
 def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypatch, qtbot):
+    import numpy as np
     from threading import Event
     from pydaq.utils.benchmark_boards import benchmark_arduino
     from pydaq.guis.benchmarking_widget import report_text
@@ -525,6 +526,9 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     for label in ("Step Response", "System Identification", "Performance"):
         assert label in window.acquisition_card.value.text() and label in report_text(result)
     assert format_period(result.control.recommended_s) in window.control_card.value.text()
+    assert not window.histogram.isHidden()
+    final = result.control.checks[-1]
+    assert np.percentile(final.durations_s, 99) * 1e6 == pytest.approx(final.action_us)
     report = report_text(result)
     lines = report.splitlines()
     assert len(lines) <= 25 and lines[0].startswith("PYDAQ Benchmark · ") and "D9 held at 0 V" in lines[0]
