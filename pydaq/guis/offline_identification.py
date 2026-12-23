@@ -13,7 +13,9 @@ from ..utils.identification import (
     BASES, INFORMATION_CRITERIA, ORDER_SELECTION_METHODS, SELECTION_CHOICES, SELECTION_METHODS, IdentificationFit,
     estimator_issue, method_compatibility_issue,
 )
-from ..utils.offline_identification import SearchCancelled, offline_partition, save_search_report, search_offline
+from ..utils.offline_identification import (
+    SearchCancelled, load_syspy_model, offline_partition, save_search_report, search_offline,
+)
 from .presentation import style_dialog
 
 DEFAULT_BUDGET = 24
@@ -73,6 +75,8 @@ def _balanced_grid(options, ranges):
 
 def _label(settings):
     method = settings["selection_method"]
+    if method == "syspy":
+        return f"Saved .syspy · {settings['label']}"
     name = SELECTION_METHODS[method]
     if method in ORDER_SELECTION_METHODS:
         name += " / " + INFORMATION_CRITERIA[settings["information_criterion"]]
@@ -90,6 +94,7 @@ class OfflineIdentificationWindow(W.QDialog):
         self.setWindowTitle("PYDAQ — Automatic offline model selection")
         self.resize(900, 670)
         self.result_data = self.future = self.executor = None
+        self.external_models = []
         self.cancel_event = Event()
         self.progress = None
         self.timer = C.QTimer(self, interval=100)
@@ -148,6 +153,17 @@ class OfflineIdentificationWindow(W.QDialog):
             control.setAccessibleName(title)
             control.itemSelectionChanged.connect(self.refresh)
             fields.addWidget(control, 4, column)
+        syspy_row = W.QHBoxLayout()
+        syspy_row.addWidget(W.QLabel("Saved .syspy models"))
+        self.add_syspy = W.QPushButton("Add .syspy…")
+        self.add_syspy.clicked.connect(self._add_syspy_models)
+        self.clear_syspy = W.QPushButton("Clear", enabled=False)
+        self.clear_syspy.clicked.connect(self._clear_syspy_models)
+        self.syspy_summary = W.QLabel("None", wordWrap=True)
+        syspy_row.addWidget(self.add_syspy)
+        syspy_row.addWidget(self.clear_syspy)
+        syspy_row.addWidget(self.syspy_summary, 1)
+        fields.addLayout(syspy_row, 5, 0, 1, 4)
         layout.addWidget(self.setup)
 
         self.preview = W.QLabel(wordWrap=True)
@@ -178,6 +194,46 @@ class OfflineIdentificationWindow(W.QDialog):
         style_dialog(self)
         self.refresh()
 
+    def _add_syspy_models(self):
+        names, _ = W.QFileDialog.getOpenFileNames(
+            self, "Select saved SysIdentPy model(s)", "", "SysIdentPy model (*.syspy)"
+        )
+        if not names:
+            return
+        existing = {settings["source_path"] for settings, _ in self.external_models}
+        issues = []
+        for raw_name in names:
+            resolved = str(Path(raw_name).resolve())
+            if resolved in existing:
+                continue
+            try:
+                loaded = load_syspy_model(resolved)
+            except ValueError as exc:
+                issues.append(str(exc))
+                continue
+            self.external_models.append((
+                {"selection_method": "syspy", "source_path": resolved, "label": Path(resolved).name},
+                loaded,
+            ))
+            existing.add(resolved)
+        self._update_syspy_summary()
+        if issues:
+            self.progress_note.setText(" ".join(issues))
+        self.refresh()
+
+    def _clear_syspy_models(self):
+        self.external_models.clear()
+        self._update_syspy_summary()
+        self.refresh()
+
+    def _update_syspy_summary(self):
+        if self.external_models:
+            text = ", ".join(f"{settings['label']} (lag {model.max_lag})" for settings, model in self.external_models)
+        else:
+            text = "None"
+        self.syspy_summary.setText(text)
+        self.clear_syspy.setEnabled(bool(self.external_models))
+
     def _configuration(self):
         lower = self.input_min.value(), self.output_min.value(), self.degree_min.value()
         upper = self.input_max.value(), self.output_max.value(), self.degree_max.value()
@@ -189,7 +245,7 @@ class OfflineIdentificationWindow(W.QDialog):
                       if not method_compatibility_issue(method, basis, False)
                       for criterion in (criteria if method in ORDER_SELECTION_METHODS else ("aic",))
                       for estimator in estimators]
-        if not compatible:
+        if not compatible and not self.external_models:
             raise ValueError("Choose at least one compatible method, basis, criterion and estimator.")
 
         def make(method, basis, criterion, estimator, inp, out, degree):
@@ -202,16 +258,21 @@ class OfflineIdentificationWindow(W.QDialog):
                     "method_options": method_options, "basis_options": basis_options, "estimator_options": estimator_options}
 
         ranges = [range(a, b + 1) for a, b in zip(lower, upper)]
-        spaces = _balanced_grid(compatible, ranges)
-        budget = self.budget.value()
-        candidates = [make(*choice, inp, out, degree) for degree, inp, out, choice in islice(spaces, budget)]
-        if not candidates:
+        if compatible:
+            spaces = _balanced_grid(compatible, ranges)
+            budget = self.budget.value()
+            candidates = [make(*choice, inp, out, degree) for degree, inp, out, choice in islice(spaces, budget)]
+        else:
+            candidates = []
+        if not candidates and not self.external_models:
             raise ValueError("No compatible model matches these ranges.")
         n_lags = len(ranges[0]) * len(ranges[1])
         total = sum(n_lags * (len(ranges[2]) - int(basis == "bilinear" and lower[2] == 1))
                     for _, basis, _, _ in compatible)
         shares = (self.training.value(), self.validation.value(), 100 - self.training.value() - self.validation.value())
-        lag = max(max(settings["inp_lag"], settings["out_lag"]) for settings in candidates)
+        ext_lag = max((int(model.max_lag) for _, model in self.external_models), default=0)
+        cand_lag = max((max(settings["inp_lag"], settings["out_lag"]) for settings in candidates), default=0)
+        lag = max(1, ext_lag, cand_lag)
         return candidates, total, offline_partition(self.recording, shares, lag=lag, check_data=False)
 
     def refresh(self):
@@ -226,8 +287,9 @@ class OfflineIdentificationWindow(W.QDialog):
             self.start.setEnabled(False)
         else:
             train, valid, test = partition.counts
+            extra = f" + {len(self.external_models)} saved .syspy" if self.external_models else ""
             self.preview.setText(f"{train} training / {valid} validation / {test} test samples · "
-                                 f"{len(candidates)} of {total} eligible candidates scheduled · {total - len(candidates)} over budget · "
+                                 f"{len(candidates)} of {total} eligible candidates scheduled{extra} · {total - len(candidates)} over budget · "
                                  f"{SEARCH_SECONDS} s between-fit budget")
             self.start.setEnabled(True)
 
@@ -260,6 +322,7 @@ class OfflineIdentificationWindow(W.QDialog):
                 return model._fit_offline_candidate(settings, command, response)
 
             return search_offline(record, verified, candidates, fit,
+                                  external_models=list(self.external_models),
                                   cancelled=self.cancel_event.is_set, progress=update, seconds=SEARCH_SECONDS)
 
         self.executor = ThreadPoolExecutor(max_workers=1)
@@ -327,7 +390,8 @@ class OfflineIdentificationWindow(W.QDialog):
                          end=partition.validation.stop, validation_warmup=partition.lag)
         fit = IdentificationFit(winner.model, winner.prediction.reshape(-1, 1), winner.rrse,
                                 winner.settings["selection_method"])
-        model = self.experiment._configured_model(winner.settings)
+        config = self.settings if winner.settings.get("selection_method") == "syspy" else winner.settings
+        model = self.experiment._configured_model(config)
         model._show_identification(record, fit)
 
     def save_model(self):

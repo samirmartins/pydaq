@@ -203,3 +203,43 @@ def test_short_budget_spans_methods_orders_and_lags(qtbot, recording):
     all_models, _, _ = window._configuration()
     assert len(all_models) == total == len(set(map(str, all_models))) == 54
     assert sample == all_models[:4]
+
+
+def test_offline_window_compares_saved_syspy_models_and_views_winner(qtbot, recording, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    from sysidentpy.basis_function import Polynomial
+    from sysidentpy.model_structure_selection import FROLS
+    from sysidentpy.utils.save_load import save_model
+    from pydaq.guis.offline_identification import OfflineIdentificationWindow
+
+    saved = FROLS(ylag=1, xlag=1, basis_function=Polynomial(degree=1), info_criteria="aic")
+    saved.fit(X=recording.command[:180, None], y=recording.response[:180, None])
+    path = tmp_path / "reference.syspy"
+    save_model(model=saved, file_name=str(path))
+
+    experiment = GetModel(ts=.05, degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    window = OfflineIdentificationWindow(experiment, recording, experiment._comparison_settings(None),
+                                         previously_seen=False)
+    qtbot.addWidget(window)
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *a, **k: ([str(path)], ""))
+    window.add_syspy.click()
+    assert len(window.external_models) == 1
+    assert "reference.syspy" in window.syspy_summary.text()
+
+    window.clear_syspy.click()
+    assert window.external_models == []
+    assert "None" in window.syspy_summary.text()
+
+    window.add_syspy.click()
+    window.budget.setValue(1)
+    window.start.click()
+    qtbot.waitUntil(lambda: window.result_data is not None, timeout=15000)
+
+    labels = [window.ranking.item(row, 0).text() for row in range(window.ranking.rowCount())]
+    assert any("reference.syspy" in text for text in labels)
+
+    shown = []
+    monkeypatch.setattr(GetModel, "_show_identification", lambda self, rec, fit: shown.append(fit))
+    window.show_winner()
+    assert len(shown) == 1
