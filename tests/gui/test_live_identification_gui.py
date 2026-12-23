@@ -75,10 +75,19 @@ def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, mon
     session = SimpleNamespace(request_stop=lambda: stopped.append(True))
     selected = []
 
+    shown = []
+    real_show = live.LiveIdentificationWindow.show
+
+    def capture_show(self):
+        shown.append(self)
+        return real_show(self)
+
+    monkeypatch.setattr(live.LiveIdentificationWindow, "show", capture_show)
+
     def acquire(board, signal, history, update):
         experiment._session = session
-        window = next(w for w in W.QApplication.topLevelWidgets()
-                      if isinstance(w, live.LiveIdentificationWindow) and w.isVisible())
+        window = shown[-1]
+        assert window.isVisible()
         assert window.plot.panel("live").getAxis("right").isVisible() == (board == "arduino")
         window.scope.setCurrentIndex(window.scope.findData("last"))
         window.samples.setValue(80)
@@ -126,9 +135,18 @@ def test_stop_without_a_model_and_refused_preflight(monkeypatch):
     assert attempts == [(.04, True)]
     experiment.automatic_prbs = False
 
+    shown = []
+    real_show = live.LiveIdentificationWindow.show
+
+    def capture_show(self):
+        shown.append(self)
+        return real_show(self)
+
+    monkeypatch.setattr(live.LiveIdentificationWindow, "show", capture_show)
+
     def acquire(board, signal, history, update):
-        window = next(w for w in W.QApplication.topLevelWidgets()
-                      if isinstance(w, live.LiveIdentificationWindow) and w.isVisible())
+        window = shown[-1]
+        assert window.isVisible()
         window.render(None, "Waiting")
         assert not window.keep.isEnabled()
         window.reject()
@@ -136,7 +154,8 @@ def test_stop_without_a_model_and_refused_preflight(monkeypatch):
     monkeypatch.setattr(experiment, "_run_live_acquisition", acquire)
     live.run_live_identification(experiment, "arduino", {}, None)
     assert "No valid model" in experiment.identification_error
-    assert not any(isinstance(w, live.LiveIdentificationWindow) for w in W.QApplication.topLevelWidgets())
+    import shiboken6
+    assert not shiboken6.isValid(shown[-1])
 
 
 def test_live_window_reports_period_and_dynamics_from_measured_step(qtbot):

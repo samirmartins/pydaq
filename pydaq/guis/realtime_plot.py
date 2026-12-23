@@ -35,9 +35,14 @@ def close_all_plot_windows() -> None:
     for win in list(_OPEN_WINDOWS):
         try:
             win.close()
+            win.deleteLater()
         except RuntimeError:
             pass
     _OPEN_WINDOWS.clear()
+    app = QtWidgets.QApplication.instance()
+    if app is not None:
+        app.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+        app.processEvents()
 
 DEFAULT_PALETTE: tuple[str, ...] = (
     "#4EA8DE",  # sky blue
