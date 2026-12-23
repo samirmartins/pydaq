@@ -45,43 +45,12 @@ def test_the_answers_come_first(widget, qtbot):
         assert "[simulated]" in status
     for card in (widget.acquisition_card, widget.control_card):
         assert card.value.text().startswith("Ts ≥ ")
-    assert widget.histogram.isVisible()
+    assert not hasattr(widget, "histogram")
     report = widget.value_beench.toPlainText()
     assert "Acquisition" in report and "Control" in report and "Round trip" in report
     assert "without the real-time plot" in report  # the plot adds load that the check does not have
     widget.copy_button.click()
     assert QApplication.clipboard().text() == report
-
-
-def test_control_histogram_uses_confirmed_cycles_including_outliers(widget, qtbot):
-    widget.show()
-    from types import SimpleNamespace
-    from pydaq.utils.benchmark import ControlResult, PeriodCheck, summarize_round_trip
-
-    probe = [.001, .002]
-    for period, unit in ((200e-6, "µs"), (.02, "ms")):
-        samples = (period / 2,) * 199 + (period * 2,)
-        check = PeriodCheck(period, 200, .005, 0., durations_s=samples)
-        control = ControlResult(summarize_round_trip(probe), (check,), probe)
-        result = SimpleNamespace(control=control, output="out", timing="clocked")
-        widget._plot_control(result)
-        items = widget.histogram.getPlotItem().items
-        markers = [item.value() for item in items if isinstance(item, benchmarking_widget.pg.InfiniteLine)]
-        assert sorted(markers) == pytest.approx([period / 2, period])
-        bars = next(item for item in items if isinstance(item, benchmarking_widget.pg.BarGraphItem))
-        assert sum(bars.opts["height"]) == check.cycles
-        assert max(bars.opts["x1"]) >= max(samples)
-        label = widget.histogram.getAxis("bottom").labelString()
-        assert f"({unit})" in label and "x0.001" not in label
-        assert ("ADC" if widget.board == "Arduino" else "Host") in label
-
-    result.output = None
-    widget._plot_control(result)
-    assert widget.histogram.isHidden() and not widget.histogram.getPlotItem().items
-    result.output = "out"
-    result.control = ControlResult(control.round_trip, (check,), probe, verified_s=period, adaptive=True)
-    widget._plot_control(result)
-    assert widget.histogram.isHidden()
 
 
 def test_details_are_folded_until_asked_for(widget, qtbot):
@@ -131,7 +100,7 @@ def test_cancel_button_stops_the_benchmark(widget, qtbot, monkeypatch):
         release.set()
     qtbot.waitUntil(widget.start_button.isEnabled, timeout=5000)
     assert widget.status.text() == "Benchmark cancelled."
-    assert widget.acquisition_card.value.text() == "—" and not widget.histogram.isVisible()
+    assert widget.acquisition_card.value.text() == "—"
     assert not widget.cancel_button.isEnabled()
 
 

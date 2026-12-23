@@ -2,8 +2,6 @@
 
 import threading
 
-import numpy as np
-import pyqtgraph as pg
 from PySide6 import QtCore as C, QtWidgets as W
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtGui import QFontDatabase, QIcon
@@ -334,16 +332,6 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         cards.addWidget(self.acquisition_card)
         cards.addWidget(self.control_card)
 
-        self.histogram = pg.PlotWidget(background="w")
-        self.histogram.setFixedHeight(200)
-        # In seconds, so that pyqtgraph writes the prefix (µs, ms) that matches the ticks
-        self.histogram.setLabel("left", "Cycles")
-        for side in ("bottom", "left"):
-            self.histogram.getAxis(side).setTextPen("#16325F")
-        self.histogram.setMouseEnabled(x=False, y=False)
-        self.histogram.hideButtons()
-        self.histogram.hide()
-
         self.details_button = W.QToolButton(text="Show details", checkable=True)
         self.details_button.toggled.connect(self.value_beench.setVisible)
         self.details_button.toggled.connect(
@@ -353,7 +341,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         self.value_beench.setMinimumHeight(220)
         self.value_beench.hide()
 
-        for row, item in enumerate((self.notice, self.status, self.progress, cards, self.histogram,
+        for row, item in enumerate((self.notice, self.status, self.progress, cards,
                                     self.details_button, self.value_beench), start=3):
             if isinstance(item, W.QLayout):
                 grid.addLayout(item, row, 0)
@@ -412,8 +400,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
             self.status.setText(f"{result.board} • {result.timing}")
 
     def _show_result(self, result):
-        """Fill the cards, the histogram and the report, or clear them when ``result`` is None."""
-        self._plot_control(result)
+        """Fill the cards and the report, or clear them when ``result`` is None."""
         self.copy_button.setEnabled(result is not None)
         if result is None:
             self.acquisition_card.clear()
@@ -449,7 +436,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         if control.recommended_s:
             self.control_card.show_answer(
                 f"Ts ≥ {format_period(control.recommended_s)}",
-                f"{format_rate(1 / control.recommended_s)} recommended (short trial) · "
+                f"{format_rate(1 / control.recommended_s)} recommended · "
                 f"{format_rate(1 / control.ts)} peak", ok=True)
         elif control.adaptive and control.ts:
             self.control_card.show_answer(
@@ -464,41 +451,6 @@ class _BenchmarkWindow(QWidget, Ui_Form):
                 "Not reached",
                 f"Cycles ran late up to Ts = {format_period(control.checks[-1].ts)}. See the details.", ok=False)
         self.value_beench.setPlainText(report_text(result))
-
-    def _plot_control(self, result):
-        plot = self.histogram
-        plot.clear()
-        plot.hide()
-        if not result or not result.output:
-            return
-        control = result.control
-        ts = control.recommended_s if control.adaptive else control.ts
-        if not ts or not control.checks:
-            return
-        check = control.checks[-1]
-        samples = check.durations_s
-        if not check.ok or check.ts != ts or len(samples) != check.cycles:
-            return
-
-        if result.timing == "Host paced":
-            label = "Host control cycle duration"
-        elif self.board == "Arduino":
-            label = "ADC to output write latency"
-        else:
-            label = "Host latency from scan receipt to write completion"
-        plot.setLabel("bottom", label, units="s")
-        p99 = np.percentile(samples, 99)
-        top = max(ts, max(samples)) * 1.25
-        counts, edges = np.histogram(samples, bins=40, range=(0, top))
-        plot.addItem(pg.BarGraphItem(x0=edges[:-1], x1=edges[1:], height=counts, brush=TEAL, pen=None))
-        for name, value, color, position in (("Ts", ts, RED, .92), ("P99", p99, "#B45309", .76)):
-            plot.addItem(pg.InfiniteLine(
-                value, angle=90, pen=pg.mkPen(color, width=2, style=C.Qt.DashLine),
-                label=f"{name} {format_period(value)}",
-                labelOpts={"position": position, "color": color, "fill": "#FFFFFF"}))
-        plot.setXRange(0, top, padding=0)
-        plot.setYRange(0, max(counts) * 1.5, padding=0)
-        plot.show()
 
     def cancel_benchmark(self):
         self.cancel_button.setEnabled(False)

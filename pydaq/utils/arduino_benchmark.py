@@ -260,13 +260,9 @@ def feedback(port, channels, pin, base, stop, log, duration):
         metrics = {}
         error = ""
         try:
-            _, times, delays = _scheduled_trial(
-                port, channels, pin, ts, duration if full else min(duration, .15), stop, metrics
-            )
+            _, times = _scheduled_trial(port, channels, pin, ts, duration if full else min(duration, .15), stop, metrics)
             if stop.is_set():
                 return None
-            if full:
-                metrics["durations_s"] = tuple(delays)
             cycles = len(times)
             errors = np.abs(np.diff(times) - ts)
             jitter = float(np.percentile(errors, 99))
@@ -286,5 +282,5 @@ def feedback(port, channels, pin, base, stop, log, duration):
     peak, safe = qualify(lambda ticks, full: trial(ticks * 4, full), 25, 1250, control_margin=margin_ticks)
     if stop.is_set():
         return None
-    return ControlResult(base.round_trip, tuple(checks), base.latencies,
+    return ControlResult(base.round_trip, tuple(checks),
                          safe * 4 / 1e6 if safe else None, peak * 4 / 1e6 if peak else None, adaptive=True)

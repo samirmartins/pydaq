@@ -16,7 +16,7 @@ from pydaq.utils.benchmark import ControlResult, PeriodCheck, summarize_round_tr
 def control():
     latencies = np.array([.0009, .001])
     check = PeriodCheck(.002, 16, 0., 0., measured_hz=500., action_us=17., compute_us=22., ack_us=700.)
-    return ControlResult(summarize_round_trip(latencies), (check,), latencies)
+    return ControlResult(summarize_round_trip(latencies), (check,))
 
 
 def test_cancel_and_invalid_feedback_never_confirm_a_period(control):
@@ -24,12 +24,12 @@ def test_cancel_and_invalid_feedback_never_confirm_a_period(control):
     empty = replace(control, checks=())
     assert boards.verify_feedback(empty, None, stop) == (empty, "Host limit not reached")
     for timestamps in ([0.], [0., .6]):
-        result, _ = boards.verify_feedback(control, lambda ts: ("trial", timestamps, []), stop)
+        result, _ = boards.verify_feedback(control, lambda ts: ("trial", timestamps), stop)
         assert result.ts is None and all(not check.ok for check in result.checks)
 
     def cancel(ts):
         stop.set()
-        return "trial", [0., ts], []
+        return "trial", [0., ts]
 
     assert boards.verify_feedback(control, cancel, stop)[0] is None
     assert boards.verify_feedback(control, None, stop)[0] is None
@@ -56,7 +56,6 @@ def test_ni_clock_only_approved_after_regular_scans(monkeypatch, nidaq, control,
             return [1.]
 
         def write(self, value):
-            self.write_time = self.read_time + .00035
             if failure == "cancel":
                 stop.set()
 
@@ -69,7 +68,6 @@ def test_ni_clock_only_approved_after_regular_scans(monkeypatch, nidaq, control,
         assert result is None and paused
     elif failure == "none":
         assert result.control.ts == .002 and len(paused) == 2
-        assert result.control.checks[-1].durations_s == pytest.approx([.00035] * 20)
     else:
         assert result.control.ts is None and "failed" in result.timing
     assert all(not task.started for task in nidaq.tasks)

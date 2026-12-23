@@ -20,8 +20,6 @@ def test_a_one_millisecond_cycle_gets_a_period_that_it_keeps():
     assert result.round_trip.median >= 0.001
     assert result.ts in (0.002, 0.005, 0.01)
     assert result.checks[-1].ok and result.checks[-1].ts == result.ts
-    assert len(result.latencies) == result.round_trip.cycles
-    assert len(result.checks[-1].durations_s) == result.checks[-1].cycles
 
 
 def test_the_probe_stops_after_enough_cycles():

@@ -26,13 +26,7 @@ Use the recommended sample period or longer. **Show details** includes the faste
 
 With the latest Arduino firmware, **Acquisition** compares **Maximum precision** and **Maximum performance** for three workloads. Data Acquisition and Digital Filters share the input-only measurement. Step Response tests digital output timing with the selected number of inputs. System Identification tests binary excitation timing with A0 alone. D9 stays at 0 V throughout. PYDAQ warns if a matching digital experiment requests a shorter period than the saved recommendation. The warning does not block the run.
 
-The histogram uses the final control check at the displayed Ts. The red line marks Ts. The orange line marks the 99th percentile (P99) of the plotted durations.
-
-* **Arduino with periodic feedback** measures the time from the first ADC reading to the firmware output write.
-* **Clocked NI-DAQ** measures the host interval from receiving the scan to completing the write. It does not measure the physical voltage transition.
-* **Host-paced control** shows the duration of each read, compute and write cycle.
-
-The histogram is hidden without an output or a confirmed period. **Show details** lists every period tried, and **Copy report** puts the report on the clipboard.
+**Show details** lists every period tried, and **Copy report** puts the report on the clipboard.
 
 ## Limits
 

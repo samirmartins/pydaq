@@ -75,11 +75,11 @@ def test_clock_check_retries_when_first_period_is_unsafe():
     from pydaq.utils.benchmark_boards import verify_feedback
     from pydaq.utils.benchmark import ControlResult, PeriodCheck, summarize_round_trip
 
-    base = ControlResult(summarize_round_trip([.001]), (PeriodCheck(.002, 10, 0., 0.),), [.001])
+    base = ControlResult(summarize_round_trip([.001]), (PeriodCheck(.002, 10, 0., 0.),))
     def trial(ts):
         if ts < .005:
             raise RuntimeError("stale command")
-        return "B", [0., ts, ts * 2], [.001] * 3
+        return "B", [0., ts, ts * 2]
     result, mode = verify_feedback(base, trial, threading.Event())
     assert result.ts == .005 and mode == "B" and not result.checks[0].ok
 
