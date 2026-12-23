@@ -1781,22 +1781,28 @@ class GetModel(Base):
                                     (excitation.period, "live acquisition"), None, excitation.block_samples, start)
 
     def _compare_from_results(self, record, original, settings, parent):
+        from pathlib import Path
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication, QMessageBox
         from .guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
         from .guis.realtime_plot import show_identification_comparison
+        from .utils.offline_identification import load_syspy_model
 
-        editor = SysIdentConfig_W(parent)
+        editor = SysIdentConfig_W(parent, allow_syspy=True)
         editor.load(settings, ESTIMATORS)
         editor.ui.perc_data_val_in.setEnabled(False)
         editor.ui.perc_data_val_in.setToolTip("Comparison uses the validation samples from the original experiment.")
         if not editor.exec():
             return
-        options = editor.settings()
-        candidate = self._configured_model(options)
+        syspy_path = editor.syspy_path
+        candidate = None if syspy_path else self._configured_model(editor.settings())
         try:
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-            alternative = candidate._fit_record(record)
+            if syspy_path:
+                loaded = load_syspy_model(syspy_path)
+                alternative = IdentificationFit(loaded, None, np.nan, "syspy")
+            else:
+                alternative = candidate._fit_record(record)
             models = original.model, alternative.model
             warmup = max(model.max_lag for model in models)
             _, command, _, response = record.partitions()
@@ -1811,8 +1817,11 @@ class GetModel(Base):
                     raise ValueError("The model did not predict over the shared validation interval.")
                 predictions.append(prediction)
                 rrse = root_relative_squared_error(measured, prediction) if np.ptp(measured) else np.nan
-                estimator = type(model.estimator).__name__
-                label = f"{self._fit_label(fit)} · {estimator} · lag {model.max_lag}"
+                if fit is alternative and syspy_path:
+                    label = f"Saved .syspy · {Path(syspy_path).name} · lag {model.max_lag}"
+                else:
+                    estimator = type(model.estimator).__name__
+                    label = f"{self._fit_label(fit)} · {estimator} · lag {model.max_lag}"
                 rows.append((label, model.n_terms, rrse))
             time = record.time[record.split + warmup:record.end]
             show_identification_comparison(time, measured, predictions, rows,

@@ -232,6 +232,50 @@ def test_compare_models_reuses_the_record_and_the_same_prediction_start(
     assert (len(arduino.sent), len(nidaq.tasks)) == traffic
 
 
+def test_compare_models_accepts_a_saved_syspy_model(model, qtbot, tmp_path, monkeypatch, errors):
+    from PySide6.QtWidgets import QFileDialog
+    from sysidentpy.basis_function import Polynomial
+    from sysidentpy.model_structure_selection import FROLS
+    from sysidentpy.utils.save_load import save_model
+    from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+    from pydaq.guis.realtime_plot import get_open_plot_windows
+
+    experiment = model("nidaq", out_lag=1, inp_lag=1)
+    run(experiment, "nidaq")
+    window = experiment.results_window
+    record = experiment.identification_record
+
+    saved = FROLS(ylag=2, xlag=2, basis_function=Polynomial(degree=1), info_criteria="aic")
+    saved.fit(X=record.command[:record.split, None], y=record.response[:record.split, None])
+    syspy_path = tmp_path / "saved_ref.syspy"
+    save_model(model=saved, file_name=str(syspy_path))
+
+    corrupt_path = tmp_path / "corrupt.syspy"
+    corrupt_path.write_bytes(b"invalid")
+    choices = iter((str(corrupt_path), str(syspy_path)))
+
+    def pick_syspy(dialog):
+        selected = next(choices)
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (selected, ""))
+        dialog.load_syspy.click()
+        return dialog.result()
+
+    monkeypatch.setattr(SysIdentConfig_W, "exec", pick_syspy)
+    before = get_open_plot_windows()
+
+    window.compare_button.click()
+    assert "Could not load" in errors[-1] and get_open_plot_windows() == before
+
+    window.compare_button.click()
+    [comparison] = [win for win in get_open_plot_windows() if win not in before]
+    qtbot.addWidget(comparison)
+    assert comparison.table.rowCount() == 2
+    candidate_label = comparison.table.item(1, 0).text()
+    assert "Saved .syspy" in candidate_label and "saved_ref.syspy" in candidate_label
+    time, _ = comparison.plot.curve("measured").getData()
+    np.testing.assert_allclose(time, record.time[record.split + 2:record.end])
+
+
 def test_output_and_input_lags(model, monkeypatch):
     seen = {}
     real = get_model.FROLS

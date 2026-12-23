@@ -22,9 +22,10 @@ _ESTIMATOR_LABELS = {
 
 
 class SysIdentConfig_W(W.QDialog):
-    def __init__(self, parent=None, *, pareto=False):
+    def __init__(self, parent=None, *, pareto=False, allow_syspy=False):
         super().__init__(parent)
         self.pareto = pareto
+        self.syspy_path = None
         self.ui = Ui_Arduino_GetModel_W()
         self.ui.setupUi(self)
         self.ui.perc_data_val_in.setRange(1, 99)
@@ -127,8 +128,13 @@ class SysIdentConfig_W(W.QDialog):
 
         self.apply = W.QPushButton("Apply", objectName="applySettings")
         self.apply.clicked.connect(self.accept)
+        actions = [self.apply]
+        if allow_syspy:
+            self.load_syspy = W.QPushButton("Load .syspy…")
+            self.load_syspy.clicked.connect(self._choose_syspy)
+            actions.insert(0, self.load_syspy)
         style_dialog(self)
-        editor_layout(self, "System Identification / Model", [self.apply], "", 870, 565)
+        editor_layout(self, "System Identification / Model", actions, "", 870, 565)
         self.setWindowTitle("System Identification — Model Settings")
         self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))
         self.advanced.toggled.connect(self.details.setVisible)
@@ -168,6 +174,14 @@ class SysIdentConfig_W(W.QDialog):
         for label, field in entries:
             form.addRow(label, field)
         return group
+
+    def _choose_syspy(self):
+        path, _ = W.QFileDialog.getOpenFileName(
+            self, "Select saved SysIdentPy model", "", "SysIdentPy model (*.syspy)"
+        )
+        if path:
+            self.syspy_path = path
+            self.accept()
 
     def load(self, settings, estimators):
         self._estimators = estimators
