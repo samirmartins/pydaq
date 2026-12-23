@@ -260,9 +260,17 @@ class GetData(Base):
             require_adc_profile(self.ser, self.adc_profile)
             if getattr(self.ser, "pydaq4", False):
                 from pydaq.utils.arduino_blocks import scan_period
-                from pydaq.utils.arduino_protocol import negotiate_timing
+                from pydaq.utils.arduino_protocol import BAUD_RATE_V2, min_stream_period_us, negotiate_timing
                 session = negotiate_timing(self.ser, self.channels)
-                actual = scan_period(self.ts * 1e6, len(self.channels), session.tick_us, self.adc_profile)
+                # Equal-slot blocks space channels by Ts / N; keep them for single-channel
+                # or sub-millisecond multi-channel streams that per-scan mode cannot sustain.
+                use_blocks = (
+                    len(self.channels) == 1
+                    or round(self.ts * 1e6) < min_stream_period_us(
+                        len(self.channels), "acquisition", session.board, baud=BAUD_RATE_V2
+                    )
+                )
+                actual = scan_period(self.ts * 1e6, len(self.channels), session.tick_us, self.adc_profile) if use_blocks else None
                 if actual is not None:
                     programmed = actual * session.tick_us
                     if abs(programmed - self.ts * 1e6) >= .5:

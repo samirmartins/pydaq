@@ -397,3 +397,38 @@ def test_session_report_reads_real_timing(get_arduino, get_nidaq):
     ni = get_nidaq(["Dev1/ai0"], plot_mode="no")
     ni.get_data_nidaq()
     assert session_report(ni)[1] == "Timing   Valid"
+
+
+def test_pydaq4_multichannel_uses_perscan_when_supported_to_avoid_half_period_skew(
+        arduino, monkeypatch, tmp_path):
+    from pydaq.utils import arduino_blocks
+
+    monkeypatch.setattr(arduino_blocks, "calibrate_clock", lambda port, session, **kw: 1.0)
+    monkeypatch.setattr(arduino_blocks, "negotiate_link", lambda port, parser, ceiling=2000000: 500000)
+
+    def verify_pydaq4(self):
+        self.ser.pydaq4 = True
+        self.ser.pydaq_version = "PYDAQ4.1"
+        return True
+
+    monkeypatch.setattr(GetData, "_verify_arduino_firmware", verify_pydaq4)
+
+    block_calls = []
+
+    def spy_blocks(self, session, period, buffer, stop_event, filt, filt_buffer):
+        block_calls.append((list(self.channels), period))
+        self.st_worker = 0.0
+
+    monkeypatch.setattr(GetData, "_continuous_blocks", spy_blocks)
+
+    multi = GetData(device="Arduino", com="COM1", channels=["A0", "A1"], ts=0.001,
+                    session_duration=0.003, plot_mode="no", save=False)
+    multi.get_data_arduino()
+    assert block_calls == []
+    skew = np.asarray(multi.time_var["A1"]) - np.asarray(multi.time_var["A0"])
+    assert np.all(skew > 0) and np.all(skew < 0.0002)
+
+    single = GetData(device="Arduino", com="COM1", channels=["A0"], ts=0.001,
+                     session_duration=0.003, plot_mode="no", save=False)
+    single.get_data_arduino()
+    assert len(block_calls) == 1 and block_calls[0][0] == ["A0"]
