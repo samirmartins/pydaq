@@ -426,14 +426,6 @@ def ddc_form(form, ni):
     form.label_setpoint.setBuddy(form.doubleSpinBox_setpoint)
     form.label_periody.setBuddy(form.doubleSpinBox_period)
     ddc_fields(layout, session)
-    from .excitation_editor import install_excitation_menu
-
-    excitation_menu = W.QComboBox()
-    install_excitation_menu(form, excitation_menu)
-    excitation_label = W.QLabel("Excitation")
-    excitation_label.setBuddy(excitation_menu)
-    excitation_label.setMinimumWidth(label_width)
-    ddc_fields(layout, [(excitation_label, excitation_menu)])
 
     form.ddc_issue = W.QLabel(objectName="ddcCoefficientIssue", wordWrap=True)
     form.ddc_issue.setTextInteractionFlags(C.Qt.LinksAccessibleByMouse | C.Qt.LinksAccessibleByKeyboard)
@@ -1564,7 +1556,6 @@ class Workbench(C.QObject):
             paths = {key: getattr(f, f"lineEdit_{key}_data_path").text().strip() for key in "uyrt"}
             paths = {key: path for key, path in paths.items() if path}
             f.ddc_files_model.setText("Open loop uses u and y. Closed loop adds r. A combined recording can supply u, y and t.")
-            lines.append("Excitation   " + f.excitation_combo.currentText())
             if paths:
                 selected = ", ".join(paths)
                 f.ddc_files_model.setText(f"Files selected: {selected}")

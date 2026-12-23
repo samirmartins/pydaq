@@ -10,11 +10,12 @@ def test_both_experiments_offer_the_same_excitation_menu(qtbot, board):
     qtbot.addWidget(window)
     desk = window.workbench
     desk.family.setCurrentIndex(board)
-    for index in (3, 6):
-        desk.buttons.button(index).click()
-        menu = desk.form.excitation_combo
-        assert menu.currentData() == "prbs"
-        assert [menu.itemText(i) for i in range(menu.count())] == list(EXCITATION_LABELS.values())
+    desk.buttons.button(3).click()
+    menu = desk.form.excitation_combo
+    assert menu.currentData() == "prbs"
+    assert [menu.itemText(i) for i in range(menu.count())] == list(EXCITATION_LABELS.values())
+    desk.buttons.button(6).click()
+    assert not hasattr(desk.form, "excitation_combo")
 
 
 @pytest.mark.parametrize("kind, fields", [
