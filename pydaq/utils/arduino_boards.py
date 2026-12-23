@@ -23,6 +23,32 @@ USB_IDS = {
     "LEONARDO": {(vid, pid) for vid in (0x2341, 0x2A03) for pid in (0x0036, 0x8036)},
 }
 
+_MEGA_PWM = tuple(f"D{i}" for i in (*range(2, 14), 44, 45, 46))
+_UNO_PWM = ("D3", "D5", "D6", "D9", "D10", "D11")
+_LEONARDO_PWM = ("D3", "D5", "D6", "D9", "D10", "D11", "D13")
+
+# Dedicated header pins for each supported board: (analog_count, max_digital_pin, pwm_pins).
+BOARD_PINS = {
+    "UNO": (6, 13, _UNO_PWM),
+    "NANO": (8, 13, _UNO_PWM),
+    "NANO_OLD": (8, 13, _UNO_PWM),
+    "NANO_NEW": (8, 13, _UNO_PWM),
+    "MEGA2560": (16, 53, _MEGA_PWM),
+    "MEGA1280": (16, 53, _MEGA_PWM),
+    "LEONARDO": (12, 13, _LEONARDO_PWM),
+}
+
+
+def board_pins(board):
+    """Return ``(analog_inputs, digital_pins, pwm_pins)`` for a detected Arduino board."""
+    key = board.strip().upper() if isinstance(board, str) else None
+    analog_count, max_digital, pwm = BOARD_PINS.get(key, (16, 53, _MEGA_PWM))
+    return (
+        [f"A{i}" for i in range(analog_count)],
+        [f"D{i}" for i in range(2, max_digital + 1)],
+        list(pwm),
+    )
+
 
 def usb_model(port):
     identity = getattr(port, "vid", None), getattr(port, "pid", None)

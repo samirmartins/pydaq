@@ -326,6 +326,87 @@ def update_channel_selector_text(combo, actions, selected):
     combo.lineEdit().setText(", ".join(selected))
 
 
+def _update_arduino_combo(combo, channels, *, default=None):
+    previous = combo.currentText()
+    if [combo.itemText(i) for i in range(combo.count())] == channels:
+        return
+    blocked = combo.blockSignals(True)
+    try:
+        combo.clear()
+        combo.addItems(channels)
+        target = previous if previous in channels else (default if default in channels else (channels[0] if channels else ""))
+        if target:
+            combo.setCurrentText(target)
+    finally:
+        combo.blockSignals(blocked)
+    if combo.currentText() != previous:
+        combo.currentTextChanged.emit(combo.currentText())
+
+
+def _update_arduino_menu(widget, combo, channels, show_cb, update_cb, menu_attr, actions_attr, *, default=None, scrollable=False):
+    old_actions = getattr(widget, actions_attr, [])
+    if [a.text() for a in old_actions] == channels:
+        return
+    selected = [a.text() for a in old_actions if a.isChecked()]
+    old_menu = getattr(widget, menu_attr, None)
+    setup_channel_selector(
+        widget, combo, channels, show_cb, update_cb, menu_attr, actions_attr,
+        default=default, scrollable=scrollable,
+    )
+    kept = [ch for ch in selected if ch in channels]
+    if kept:
+        for action in getattr(widget, actions_attr):
+            action.setChecked(action.text() in kept)
+        update_cb()
+    if old_menu is not None:
+        old_menu.deleteLater()
+    for action in old_actions:
+        action.deleteLater()
+
+
+def apply_arduino_board_pins(widget, board):
+    """Filter an Arduino form's AI/AO channel selectors to the pins of the detected board."""
+    from pydaq.utils.arduino_boards import board_pins
+
+    ai, digital, pwm = board_pins(board)
+    name = type(widget).__name__
+    if hasattr(widget, "channel_actions"):
+        is_input = "GetData" in name
+        channels = ai if is_input else digital
+        widget.available_channels = list(channels)
+        _update_arduino_menu(
+            widget, widget.channel_combo, channels,
+            widget._show_channel_menu, widget._update_channel_text,
+            "channel_menu", "channel_actions",
+            scrollable=not is_input,
+        )
+        return
+    if hasattr(widget, "available_ai_channels"):
+        widget.available_ai_channels = list(ai)
+        if hasattr(widget, "ai_actions"):
+            _update_arduino_menu(
+                widget, widget.ai_channel_combo, ai,
+                widget._show_ai_menu, widget._update_ai_text,
+                "ai_menu", "ai_actions",
+            )
+        elif hasattr(widget, "ai_channel_combo"):
+            _update_arduino_combo(widget.ai_channel_combo, ai, default="A0")
+    if hasattr(widget, "available_ao_channels"):
+        pwm_only = any(kind in name for kind in ("PID", "LQR", "Data_Driven"))
+        outputs = pwm if pwm_only else digital
+        widget.available_ao_channels = list(outputs)
+        default_ao = ARDUINO_DEFAULT_PWM_PIN if (pwm_only or "GetModel" in name) else None
+        if hasattr(widget, "ao_actions"):
+            _update_arduino_menu(
+                widget, widget.ao_channel_combo, outputs,
+                widget._show_ao_menu, widget._update_ao_text,
+                "ao_menu", "ao_actions",
+                default=default_ao, scrollable=True,
+            )
+        elif hasattr(widget, "ao_channel_combo"):
+            _update_arduino_combo(widget.ao_channel_combo, outputs, default=default_ao)
+
+
 def apply_filter_config(widget, data):
     """Store digital filter parameters emitted by the filter configuration dialog."""
     widget.filter = data["filter"]

@@ -540,3 +540,23 @@ def test_session_checks_pwm_only_when_needed_on_known_boards():
     negotiate_timing(_Board("PYDAQ3,{},OTHER,6,20"), [0], pins=["D2"], pwm=True)
     with pytest.raises(ValueError, match="D2.*PWM"):
         negotiate_timing(uno, [0], pins=["D2"], pwm=True)
+
+
+@pytest.mark.parametrize("board, ai_last, digital_last, pwm", [
+    ("UNO", "A5", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+    ("NANO", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+    ("NANO_OLD", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+    ("NANO_NEW", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+    ("MEGA2560", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+    ("MEGA1280", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+    ("LEONARDO", "A11", "D13", ["D3", "D5", "D6", "D9", "D10", "D11", "D13"]),
+    (None, "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+    ("UNKNOWN", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+])
+def test_board_pins_matches_each_supported_arduino(board, ai_last, digital_last, pwm):
+    from pydaq.utils.arduino_boards import board_pins
+
+    ai, digital, pwm_pins = board_pins(board)
+    assert ai[0] == "A0" and ai[-1] == ai_last
+    assert digital[0] == "D2" and digital[-1] == digital_last
+    assert pwm_pins == pwm
