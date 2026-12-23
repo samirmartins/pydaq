@@ -5,6 +5,23 @@ from dataclasses import dataclass
 import numpy as np
 
 
+def load_syspy_model(filename):
+    """Load a fitted SysIdentPy ``.syspy`` model and verify its prediction interface."""
+    from pathlib import Path
+    from sysidentpy.utils.save_load import load_model
+
+    path = Path(filename)
+    try:
+        model = load_model(file_name=str(path))
+    except Exception as exc:
+        raise ValueError(f"Could not load '{path.name}': {exc}") from exc
+    max_lag = getattr(model, "max_lag", None)
+    n_terms = getattr(model, "n_terms", None)
+    if not callable(getattr(model, "predict", None)) or not isinstance(max_lag, (int, np.integer)) or max_lag < 0 or n_terms is None:
+        raise ValueError(f"'{path.name}' is not a fitted SysIdentPy model.")
+    return model
+
+
 def save_search_report(filename, report):
     """Leave an existing report intact on serialization or write failure."""
     import json
@@ -124,23 +141,26 @@ def _score(record, model, interval):
     return float(score), predicted
 
 
-def search_offline(record, partition, candidates, fit, *, cancelled=lambda: False,
+def search_offline(record, partition, candidates, fit, *, external_models=(), cancelled=lambda: False,
                    progress=lambda *_: None, seconds=90., clock=None):
     """Fit candidates on training only and open the test interval after fixing the winner."""
     from time import monotonic
 
     clock = monotonic if clock is None else clock
     candidates = tuple(candidates)
-    if not candidates:
+    external_models = tuple(external_models)
+    if not candidates and not external_models:
         raise ValueError("Select at least one eligible model to search.")
     started = clock()
-    training_command = record.command[partition.training, None]
-    training_response = record.response[partition.training, None]
-    for data in (training_command, training_response):
-        if not np.all(np.isfinite(data)) or np.ptp(data) <= 1e-12:
-            raise ValueError("Training needs finite, varying input and output samples.")
+    if candidates:
+        training_command = record.command[partition.training, None]
+        training_response = record.response[partition.training, None]
+        for data in (training_command, training_response):
+            if not np.all(np.isfinite(data)) or np.ptp(data) <= 1e-12:
+                raise ValueError("Training needs finite, varying input and output samples.")
 
     scored, rejected = [], []
+    total = len(candidates) + len(external_models)
 
     def check_stop():
         if cancelled():
@@ -150,7 +170,7 @@ def search_offline(record, partition, candidates, fit, *, cancelled=lambda: Fals
         check_stop()
         if index and clock() - started >= seconds:
             break
-        progress(index, len(candidates), settings)
+        progress(index, total, settings)
         try:
             model = fit(settings, training_command, training_response)
             check_stop()
@@ -162,22 +182,37 @@ def search_offline(record, partition, candidates, fit, *, cancelled=lambda: Fals
             raise
         except (ArithmeticError, RuntimeError, ValueError, TypeError, np.linalg.LinAlgError) as exc:
             rejected.append((settings, str(exc)))
+
+    for offset, (settings, model) in enumerate(external_models):
+        check_stop()
+        progress(len(candidates) + offset, total, settings)
+        try:
+            if model.max_lag > partition.lag:
+                raise ValueError("The saved model requires more lag history than reserved.")
+            score, prediction = _score(record, model, partition.validation_score)
+            scored.append(CandidateResult(settings, model, score, prediction))
+        except SearchCancelled:
+            raise
+        except (ArithmeticError, RuntimeError, ValueError, TypeError, np.linalg.LinAlgError) as exc:
+            rejected.append((settings, str(exc)))
+
     check_stop()
     if not scored:
         reason = rejected[0][1] if rejected else "The search budget was exhausted."
         raise ValueError(f"No candidate produced a usable validation prediction. {reason}")
 
     # Within each tolerance group the smallest model wins. Candidate order breaks exact ties.
+    order = [*candidates, *(settings for settings, _ in external_models)]
     scored.sort(key=lambda result: result.rrse)
     ranked = []
     while scored:
         threshold = scored[0].rrse + RRSE_TIE
         end = next((i for i, result in enumerate(scored) if result.rrse > threshold), len(scored))
         ranked.extend(sorted(scored[:end], key=lambda result: (result.model.n_terms,
-                                                              candidates.index(result.settings))))
+                                                              order.index(result.settings))))
         del scored[:end]
-    skipped = len(candidates) - len(ranked) - len(rejected)
-    progress(len(candidates) - skipped, len(candidates), None)
+    skipped = total - len(ranked) - len(rejected)
+    progress(total - skipped, total, None)
     check_stop()
     test_rrse, prediction, issue = None, None, None
     try:

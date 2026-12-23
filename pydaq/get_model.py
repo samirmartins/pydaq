@@ -1528,15 +1528,16 @@ class GetModel(Base):
         if not record.validation_warmup:
             lag = model.max_lag
             x_valid, y_valid, yhat = x_valid[lag:], y_valid[lag:], yhat[lag:]
+        err_values = model.err if getattr(model, "err", None) is not None else np.zeros((model.n_terms, 1))
         results_data = results(
             model.final_model,
             model.theta,
-            model.err,
+            err_values,
             model.n_terms,
             err_precision=8,
             dtype="sci",
         )
-        if fit.method in NO_ERR:
+        if fit.method in NO_ERR or getattr(model, "err", None) is None:
             results_data = [[regressor, value, "Unavailable"] for regressor, value, _ in results_data]
         if isinstance(model.basis_function, Fourier):
             results_data, equation_texts, html_blocks = self._fourier_results(model, results_data)
@@ -1627,7 +1628,7 @@ class GetModel(Base):
         )
 
     def _fit_label(self, fit):
-        method = SELECTION_METHODS[fit.method]
+        method = SELECTION_METHODS.get(fit.method, "Saved .syspy")
         if fit.method in ORDER_SELECTION_METHODS:
             criterion = getattr(fit.model, "info_criteria", self.information_criterion)
             method += f" · {INFORMATION_CRITERIA[criterion]}"

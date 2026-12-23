@@ -155,3 +155,84 @@ def test_bad_test_data_cannot_change_the_winner_or_extend_the_budget(recording):
                                 seconds=1., clock=iter([0., 2., 3.]).__next__)
         assert result.skipped == 1 and result.ranked[0].settings["id"] == 1
         assert result.test_rrse is None and reason in result.test_issue
+
+
+def test_load_syspy_model_reads_saved_model_and_rejects_invalid_files(tmp_path):
+    import pickle
+    from sysidentpy.basis_function import Polynomial
+    from sysidentpy.model_structure_selection import FROLS
+    from sysidentpy.utils.save_load import save_model
+    from pydaq.utils.offline_identification import load_syspy_model
+
+    rng = np.random.default_rng(3)
+    u = rng.uniform(0, 4, 80)
+    y = np.zeros(80)
+    for k in range(1, 80):
+        y[k] = 0.5 * y[k - 1] + 0.4 * u[k - 1]
+    model = FROLS(ylag=1, xlag=1, basis_function=Polynomial(degree=1), info_criteria="aic")
+    model.fit(X=u[:, None], y=y[:, None])
+
+    target = tmp_path / "plant.syspy"
+    save_model(model=model, file_name=str(target))
+    loaded = load_syspy_model(target)
+    assert loaded.max_lag == model.max_lag and loaded.n_terms == model.n_terms
+
+    corrupt = tmp_path / "corrupt.syspy"
+    corrupt.write_bytes(b"not a pickle")
+    with pytest.raises(ValueError, match="Could not load"):
+        load_syspy_model(corrupt)
+
+    wrong = tmp_path / "wrong.syspy"
+    wrong.write_bytes(pickle.dumps({"not": "a model"}))
+    with pytest.raises(ValueError, match="SysIdentPy model"):
+        load_syspy_model(wrong)
+
+
+def test_search_offline_ranks_external_syspy_models_alongside_candidates():
+    from pydaq.utils.offline_identification import offline_partition, search_offline
+
+    rng = np.random.default_rng(7)
+    u = rng.uniform(0, 5, 180)
+    y = np.zeros(180)
+    for k in range(1, 180):
+        y[k] = 0.6 * y[k - 1] + 0.3 * u[k - 1]
+    recording = IdentificationRecord(u, y, np.arange(180) * 0.05, 0, 120, 180, (0.05, "simulated"), None)
+    parts = offline_partition(recording, (60, 20, 20), lag=1)
+
+    class _ExactModel:
+        max_lag = 1
+        n_terms = 2
+
+        def predict(self, X, y):
+            out = np.zeros(len(X))
+            out[0] = float(y[0, 0])
+            for k in range(1, len(X)):
+                out[k] = 0.6 * out[k - 1] + 0.3 * float(X[k - 1, 0])
+            return out[:, None]
+
+    class _WeakModel:
+        max_lag = 1
+        n_terms = 2
+
+        def predict(self, X, y):
+            return np.full((len(X), 1), float(np.mean(y)))
+
+    fit_calls = []
+
+    def fit(settings, x_train, y_train):
+        fit_calls.append(settings)
+        return _WeakModel()
+
+    ext_settings = {"selection_method": "syspy", "source_path": "saved.syspy", "label": "saved.syspy"}
+    result = search_offline(
+        recording, parts, [{"id": "candidate"}], fit,
+        external_models=[(ext_settings, _ExactModel())],
+    )
+    assert len(fit_calls) == 1
+    assert len(result.ranked) == 2
+    assert result.ranked[0].settings is ext_settings
+    assert result.ranked[0].rrse < 1e-10
+    assert result.test_rrse is not None and result.test_rrse < 1e-10
+
+    only_ext = search_offline(recording, parts, [], fit, external_models=[(ext_settings, _ExactModel())])
+    assert len(only_ext.ranked) == 1 and only_ext.ranked[0].settings is ext_settings
