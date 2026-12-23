@@ -414,6 +414,12 @@ class ExcitedBlocks(BlockParser):
         self.total = index
         self.binary = (not np.any((duties != 0) & (duties != 255)) if duties is not None
                        else index > 0 and initial in (0, 255) and final in (0, 255))
+        if (self.binary and not benchmark and (not self.sparse or initial != final)
+                and getattr(port, "pydaq_version", None)):
+            from .arduino_calibration import settings, warn_if_fast
+            workload = "X1 digital step" if self.sparse else "X1 binary identification"
+            config = settings(port, self.board, self.order, self.pins, self.baud, self.profile, workload)
+            warn_if_fast(config, round(self.period * self.tick_us))
         kind = 7 if benchmark else int(duties is not None) + 2 * self.binary
         pins = "".join(f"{pin:02X}" for pin in self.pins)
         config = (f"{self.period:04X}{self.mask:02X}{ADC_PROFILES[self.profile]:02X}"

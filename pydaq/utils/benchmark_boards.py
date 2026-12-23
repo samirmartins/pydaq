@@ -350,8 +350,8 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             from .arduino_calibration import save, settings
             for workload, inputs, outputs, results in (
                 ("acquisition", channels, [], profiles),
-                ("X1 step", channels, [pin], step_profiles),
-                ("X1 binary", channels[:1], [pin], identification_profiles),
+                ("X1 digital step", channels, [pin], step_profiles),
+                ("X1 binary identification", channels[:1], [pin], identification_profiles),
             ):
                 for profile in results:
                     config = settings(ser, board, inputs, outputs, profile.baud, profile.name, workload)

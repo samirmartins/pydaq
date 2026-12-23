@@ -1309,3 +1309,26 @@ def test_benchmark_confirms_every_binary_write_while_holding_d9_low(firmware):
         assert all(f.applied == f.seq - 1 for f in frames if f.seq)
         assert firmware.pin(9) == 0
     port.write(b"0\n")
+
+
+@pytest.mark.parametrize("workload", ["X1 digital step", "X1 binary identification"])
+def test_fast_excitation_warns_only_for_matching_benchmark(firmware, monkeypatch, workload):
+    import numpy as np
+    from pydaq.utils import arduino_calibration as calibration
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.streaming import BoardTime
+
+    port = ContinuousPort(firmware)
+    session = negotiate_timing(port, [0], [9])
+    port.pydaq4 = True
+    port.pydaq_version = "PYDAQ4"
+    session.baud = 500000
+    expected = calibration.settings(port, session.board, [0], [9], session.baud, "performance", workload)
+    monkeypatch.setattr(calibration, "read", lambda cfg: {"recommended_us": 250} if cfg == expected else None)
+    clock = BoardTime(session, ["A0"], .0002, 200)
+    parser = excited_blocks(port, clock, [9], "performance", pwm=False)
+    duties = None if workload == "X1 digital step" else np.array([0, 255])
+    with pytest.warns(UserWarning, match=f"{workload} benchmark recommends at least 250"):
+        parser.start(port, 0, 255, 2, duties=duties)
+    port.write(b"0\n")
