@@ -875,7 +875,7 @@ class Ui_NIDAQ_LQR_Control(object):
         self.label_terminal.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"Terminal Config.", None))
         self.path_folder_browse.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u" BROWSE ", None))
         self.label_plot.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"Plot data?", None))
-        self.label_10.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"A, B and LQR matriz:", None))
+        self.label_10.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"System and LQR matrices", None))
         self.label_8.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"Path:", None))
         self.label_4.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"Sample period (s):", None))
         self.label_simulate.setText(QCoreApplication.translate("NIDAQ_LQR_Control", u"Simulate?", None))

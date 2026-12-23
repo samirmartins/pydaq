@@ -391,9 +391,9 @@ QScrollBar::handle:horizontal {
     min-width: 20px; /* Era min-height */
 }
 
-/* Botão da direita (Add line) */
+/* Right button (add-line) */
 QScrollBar::add-line:horizontal {
-    image: url(:/imgs/imgs/drop_right_arrow.png); /* Ideal trocar para uma seta à direita */
+    image: url(:/imgs/imgs/drop_right_arrow.png); /* Use a right arrow */
     border: 1px solid rgb(140, 140, 140);
     background: rgb(0, 79, 0);
     width: 15px;
@@ -401,9 +401,9 @@ QScrollBar::add-line:horizontal {
     subcontrol-origin: margin;
 }
 
-/* Botão da esquerda (Sub line) */
+/* Left button (sub-line) */
 QScrollBar::sub-line:horizontal {
-    image: url(:/imgs/imgs/drop_left_arrow.png); /* Ideal trocar para uma seta à esquerda */
+    image: url(:/imgs/imgs/drop_left_arrow.png); /* Use a left arrow */
     border: 1px solid rgb(140, 140, 140);
     background: rgb(0, 79, 0);
     width: 15px;
@@ -411,7 +411,7 @@ QScrollBar::sub-line:horizontal {
     subcontrol-origin: margin;
 }
 
-/* Estados de Interação (Hover e Pressed) */
+/* Hover and pressed states */
 QScrollBar::add-line:horizontal:pressed, QScrollBar::sub-line:horizontal:pressed, QScrollBar::handle:horizontal:pressed {
     border: 1px solid rgb(255, 255, 255);
     background: rgb(0, 79, 0);
@@ -421,7 +421,7 @@ QScrollBar::add-line:horizontal:hover, QScrollBar::sub-line:horizontal:hover, QS
     background-color: rgb(0, 50, 0);
 }
 
-/* Área de clique para pular página */
+/* Page step click area */
 QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
     background: none;
 }

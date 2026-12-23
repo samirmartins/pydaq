@@ -882,7 +882,7 @@ class Ui_Arduino_LQR_Control(object):
         self.path_folder_browse.setText(QCoreApplication.translate("Arduino_LQR_Control", u" BROWSE ", None))
         self.insert_matrices.setText(QCoreApplication.translate("Arduino_LQR_Control", u"INSERT MATRICES", None))
         self.label.setText(QCoreApplication.translate("Arduino_LQR_Control", u"Reference State?", None))
-        self.label_14.setText(QCoreApplication.translate("Arduino_LQR_Control", u"A, B and LQR matriz:", None))
+        self.label_14.setText(QCoreApplication.translate("Arduino_LQR_Control", u"System and LQR matrices", None))
         self.label_12.setText(QCoreApplication.translate("Arduino_LQR_Control", u"Path:", None))
         self.label_axes.setText(QCoreApplication.translate("Arduino_LQR_Control", u"Plot axes:", None))
     # retranslateUi
