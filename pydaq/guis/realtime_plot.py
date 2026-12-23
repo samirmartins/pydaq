@@ -761,7 +761,12 @@ def show_model_results_window(
     central = QtWidgets.QWidget(win)
     h_layout = QtWidgets.QHBoxLayout(central)
 
-    central.setStyleSheet("background: #E3EBF1; color: #16325F;")
+    central.setStyleSheet(
+        "background: #E3EBF1; color: #16325F;"
+        "QPushButton { background: #F5F8FA; border: 1px solid #526C83; border-radius: 4px; padding: 5px 10px; }"
+        "QPushButton:hover { background: #CBE4EA; border-color: #005E5D; }"
+        "QPushButton:pressed { background: #9FC9D3; border-color: #003D40; padding: 6px 9px 4px 11px; }"
+    )
     data_color = _INK.get(data_color, data_color)
     model_color = _INK.get(model_color, model_color)
     linewidth = max(linewidth, _TRACE_WIDTH)
@@ -982,6 +987,11 @@ def show_identification_comparison(time, measured, predictions, rows, save_candi
     win.setWindowFlag(QtCore.Qt.WindowType.Window, True)
     win.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
     page = QtWidgets.QWidget(win)
+    page.setStyleSheet(
+        "QPushButton { background: #F5F8FA; border: 1px solid #526C83; border-radius: 4px; padding: 5px 10px; }"
+        "QPushButton:hover { background: #CBE4EA; border-color: #005E5D; }"
+        "QPushButton:pressed { background: #9FC9D3; border-color: #003D40; padding: 6px 9px 4px 11px; }"
+    )
     layout = QtWidgets.QVBoxLayout(page)
     summary = QtWidgets.QLabel(f"{len(time)} shared validation samples · Free-run prediction", page)
     layout.addWidget(summary)

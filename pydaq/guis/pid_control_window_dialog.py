@@ -135,7 +135,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.pause_hint.setText("Paused. Start resumes the loop." if self.paused else
                                 "Stop pauses the loop. Close ends the session.")
         self.pushButton_startstop.setStyleSheet(
-            "" if self.paused else "QPushButton:enabled { background:#983720; color:white; }"
+            "" if self.paused else (
+                "QPushButton:enabled { background:#983720; color:white; }"
+                "QPushButton:enabled:hover { background:#B04328; }"
+                "QPushButton:enabled:pressed { background:#6E2514; padding-top:2px; padding-left:2px; }"
+            )
         )
 
     def _join_threads(self):

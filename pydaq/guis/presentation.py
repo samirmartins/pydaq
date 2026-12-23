@@ -22,6 +22,7 @@ QMenu::item:selected { color: white; background: #005E5D; }
 QHeaderView::section, QTabBar::tab { background: #CCDCE6; color: #102942; padding: 5px; }
 QPushButton { background: #F5F8FA; border: 1px solid #526C83; border-radius: 4px; }
 QPushButton:hover { background: #CBE4EA; border-color: #005E5D; }
+QPushButton:pressed { background: #9FC9D3; border-color: #003D40; padding-top: 2px; padding-left: 2px; }
 QWidget:disabled { color: #43576B; background: #D1DDE5; }
 QRadioButton::indicator {
     width: 12px; height: 12px; border-radius: 8px; border: 2px solid #546D82; background: white;
@@ -187,6 +188,8 @@ def editor_layout(dialog, title, actions, context, width=990, height=650):
     actions[-1].setStyleSheet("""
         QPushButton { font-weight: bold; padding: 6px 14px; }
         QPushButton:enabled { background: #005E5D; color: white; }
+        QPushButton:enabled:hover { background: #007574; }
+        QPushButton:enabled:pressed { background: #003D40; padding: 7px 13px 5px 15px; }
     """)
     layout.addWidget(footer, 2, 0, 1, 2)
     dialog.resize(width, height)
@@ -352,8 +355,16 @@ def style_cycle(dialog, board):
     for page, title in ((dialog.tab_prbs, "01   PRBS collection"), (dialog.tab_control, "02   Closed-loop control")):
         dialog.tabs.setTabText(dialog.tabs.indexOf(page), title)
     dialog.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 8px 14px; font-weight:bold; }")
-    dialog.button_start.setStyleSheet("QPushButton:enabled { background: #005E5D; color: white; padding: 7px; }")
-    dialog.button_stop.setStyleSheet("QPushButton:enabled { background: #983720; color: white; }")
+    dialog.button_start.setStyleSheet(
+        "QPushButton:enabled { background: #005E5D; color: white; padding: 7px; }"
+        "QPushButton:enabled:hover { background: #007574; }"
+        "QPushButton:enabled:pressed { background: #003D40; padding: 8px 6px 6px 8px; }"
+    )
+    dialog.button_stop.setStyleSheet(
+        "QPushButton:enabled { background: #983720; color: white; }"
+        "QPushButton:enabled:hover { background: #B04328; }"
+        "QPushButton:enabled:pressed { background: #6E2514; padding-top: 2px; padding-left: 2px; }"
+    )
 
 
 def feedback_mode(controller):

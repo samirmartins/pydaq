@@ -182,3 +182,57 @@ def test_dialog_checkbox_indicators_are_visible(qtbot, monkeypatch, arduino, nid
         dlg.show()
         qtbot.waitUntil(dlg.isVisible)
         assert not dlg.check_save.isVisible()
+
+
+def test_buttons_define_pressed_visual_feedback(qtbot):
+    import numpy as np
+    from PySide6.QtWidgets import QPushButton
+    from pydaq.guis import presentation, workbench
+    from pydaq.guis.error_window_gui import Error_window
+    from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+    from pydaq.guis.realtime_plot import show_identification_comparison
+
+    assert "QPushButton:pressed" in presentation.DESKTOP_STYLE
+    assert "#footer QPushButton:pressed" in workbench.STYLE
+    assert "#rail QPushButton:pressed" in workbench.STYLE
+    assert 'QRadioButton[segment="true"]:pressed' in workbench.STYLE
+
+    button = QPushButton("Action")
+    button.setStyleSheet(presentation.DESKTOP_STYLE)
+    qtbot.addWidget(button)
+    button.show()
+    qtbot.waitUntil(button.isVisible)
+    idle = button.grab().toImage()
+    button.setDown(True)
+    qtbot.wait(5)
+    pressed = button.grab().toImage()
+    assert pressed != idle
+
+    err = Error_window()
+    qtbot.addWidget(err)
+    assert ":pressed" in err.dismiss.styleSheet()
+
+    editor = SysIdentConfig_W()
+    qtbot.addWidget(editor)
+    assert ":pressed" in editor.apply.styleSheet()
+
+    ddc = Data_Driven_Control_Window_Dialog()
+    qtbot.addWidget(ddc)
+    assert ":pressed" in ddc.button_start.styleSheet()
+    assert ":pressed" in ddc.button_stop.styleSheet()
+
+    pid = PID_Control_Window_Dialog()
+    qtbot.addWidget(pid)
+    pid.paused = False
+    pid._update_pause_action()
+    assert ":pressed" in pid.pushButton_startstop.styleSheet()
+
+    main = PYDAQ_Global_GUI()
+    qtbot.addWidget(main)
+    assert ":pressed" in main.workbench.board_setup.styleSheet()
+
+    t = np.array([0.0, 0.1])
+    cmp_win = show_identification_comparison(t, t, (t, t), [("A", 1, 0.0), ("B", 1, 0.0)], lambda _: None, None)
+    qtbot.addWidget(cmp_win)
+    assert "QPushButton:pressed" in cmp_win.centralWidget().styleSheet()

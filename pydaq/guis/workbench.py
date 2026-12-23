@@ -58,6 +58,8 @@ QPushButton:focus, QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus,
 QRadioButton:focus, QCheckBox:focus { border: 2px solid #007574; }
 QRadioButton, QCheckBox { padding: 5px; spacing: 6px; }
 QRadioButton[segment="true"] { background: #F5F8FA; border: 1px solid #526C83; border-radius: 4px; padding: 7px; }
+QRadioButton[segment="true"]:hover { background: #CBE4EA; }
+QRadioButton[segment="true"]:pressed { background: #9FC9D3; }
 QRadioButton[segment="true"]::indicator { width: 0; height: 0; border: none; }
 QRadioButton[segment="true"]:checked { color: white; background: #005E5D; border-color: #005E5D; font-weight: bold; }
 QRadioButton[segment="true"]:focus { border: 2px solid #16325F; }
@@ -67,6 +69,7 @@ QComboBox QLineEdit, QAbstractSpinBox QLineEdit { border: none; padding: 0; }
 QFrame#rail, #rail QPushButton { background: #122E50; color: white; border: none; }
 #rail QPushButton { text-align: left; padding: 8px 14px; font-weight: 400; }
 #rail QPushButton:hover, #rail QPushButton:checked { background: #214C6A; }
+#rail QPushButton:pressed { background: #0C213A; padding: 9px 13px 7px 15px; }
 #rail QPushButton:focus, #rail QPushButton:checked { border-left: 4px solid #55DDD0; }
 #rail QLabel { color: #B8D2DF; font-size: 11px; letter-spacing: 1px; font-weight: bold; }
 #heading { font-size: 23px; font-weight: bold; }
@@ -76,6 +79,8 @@ QFrame#rail, #rail QPushButton { background: #122E50; color: white; border: none
 #footer, #footer QStackedWidget { background: #C7D7E2; }
 #footer { border-top: 1px solid #94A8B9; }
 #footer QPushButton { color: white; background: #005E5D; padding: 10px 24px; }
+#footer QPushButton:hover { background: #007574; }
+#footer QPushButton:pressed { background: #003D40; padding: 11px 23px 9px 25px; }
 #footer QPushButton:disabled { background: #546A7B; }
 #footer QPushButton:focus { border: 2px solid #16325F; }
 QScrollArea { border: none; }
@@ -1402,6 +1407,7 @@ class Workbench(C.QObject):
             self.board_setup.setStyleSheet(
                 f"QPushButton {{ background: {background}; color: white; border: 2px solid {background}; }}"
                 "QPushButton:hover, QPushButton:focus { border-color: #102338; }"
+                "QPushButton:pressed { background: #102338; border-color: #102338; padding-top: 2px; padding-left: 2px; }"
                 "QPushButton:disabled { background: #465C70; border-color: #465C70; }"
             )
 
