@@ -175,7 +175,7 @@ def test_identity_probe_warms_clock_cache_for_unique_pydaq4_board(monkeypatch):
 
     worker = firmware.FirmwareCheckWorker("COM9", identity_only=True)
     worker.run()
-    assert worker.ready is True
+    assert worker.ready is True and worker.board == "UNO"
     assert calibrated == [("COM9", "PYDAQ4.1", True)]
     assert real_calibrate(SimpleNamespace(port="COM9", pydaq_version="PYDAQ4.1"), 99, stopped=lambda: True) == 1.0012
     arduino_blocks.clear_board_cache()

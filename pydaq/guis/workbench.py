@@ -970,6 +970,8 @@ class Workbench(C.QObject):
         self.verified_port = None
         self._precheck_enabled = False
         self._firmware_checks = {}
+        self._port_boards = {}
+        self._applied_arduino_board = object()
         self._firmware_worker = None
         self._close_after_precheck = False
         self._precheck_timer = C.QTimer(self, singleShot=True)
@@ -1319,6 +1321,8 @@ class Workbench(C.QObject):
         worker, self._firmware_worker = self._firmware_worker, None
         if not self._discard_firmware_result and not self._close_after_precheck:
             self._firmware_checks[worker.port] = worker.ready
+            if worker.ready and getattr(worker, "board", None):
+                self._port_boards[worker.port] = worker.board
         worker.deleteLater()
         if self._close_after_precheck:
             self._close_after_precheck = False
@@ -1331,10 +1335,34 @@ class Workbench(C.QObject):
 
         clear_board_cache()
         self._firmware_checks.clear()
+        self._port_boards.clear()
+        self._applied_arduino_board = object()
         if self._firmware_worker is not None:
             self._discard_firmware_result = True
             self._firmware_worker.requestInterruption()
         self.invalidate_board()
+
+    def _detected_arduino_board(self, port):
+        if not port:
+            return None
+        if port in self._port_boards:
+            return self._port_boards[port]
+        from ..utils.arduino_boards import usb_model
+        from .gui_helpers import list_serial_ports
+
+        device = next((p for p in list_serial_ports() if p.device == port), None)
+        return usb_model(device) if device is not None else None
+
+    def _sync_arduino_pins(self):
+        from .gui_helpers import apply_arduino_board_pins
+
+        combo = self.form.device_combo if not self.family.currentIndex() else self._arduino_combo
+        board = self._detected_arduino_board(combo.currentData())
+        if board == self._applied_arduino_board:
+            return
+        self._applied_arduino_board = board
+        for op in OPERATIONS:
+            apply_arduino_board_pins(getattr(self.window, op.forms[0]), board)
 
     def invalidate_board(self):
         self.verified_port = None
@@ -1402,6 +1430,8 @@ class Workbench(C.QObject):
                 label.hide()
         simulation = hasattr(f, "yes_simulate_radio") and f.yes_simulate_radio.isChecked()
         self.devices.setHidden(simulation)
+        if not self.family.currentIndex():
+            self._sync_arduino_pins()
         self.update_board_action(simulation)
         if self.op.group == "Control":
             mode = "simulation" if simulation else "hardware"

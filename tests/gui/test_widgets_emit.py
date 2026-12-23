@@ -727,3 +727,56 @@ def test_arduino_filter_error_releases_the_verified_serial_port(make, arduino, m
         click(widget)
     assert "Invalid filter settings" in errors[-1]
     assert not arduino.is_open
+
+
+def test_workbench_filters_arduino_pins_to_detected_board(qtbot, monkeypatch):
+    from types import SimpleNamespace
+    import serial.tools.list_ports
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    ports = [
+        SimpleNamespace(name="COM3", device="COM3", description="Arduino Uno", vid=0x2341, pid=0x0043, hwid="USB"),
+        SimpleNamespace(name="COM4", device="COM4", description="USB-SERIAL CH340", vid=0x1A86, pid=0x7523, hwid="USB"),
+    ]
+    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: list(ports))
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    desk = window.workbench
+
+    # COM3 is an Arduino Uno identified immediately by USB VID/PID.
+    assert [a.text() for a in window.get_ino_placeholder.channel_actions] == [f"A{i}" for i in range(6)]
+    assert [a.text() for a in window.send_ino_placeholder.channel_actions] == [f"D{i}" for i in range(2, 14)]
+    assert [a.text() for a in window.step_ino_placeholder.ai_actions] == [f"A{i}" for i in range(6)]
+    assert [a.text() for a in window.step_ino_placeholder.ao_actions] == [f"D{i}" for i in range(2, 14)]
+    assert window.getm_arduino_placeholder.available_ai_channels == [f"A{i}" for i in range(6)]
+    assert window.getm_arduino_placeholder.available_ao_channels == [f"D{i}" for i in range(2, 14)]
+    uno_pwm = ["D3", "D5", "D6", "D9", "D10", "D11"]
+    assert window.widget_3.available_ao_channels == uno_pwm
+    assert [a.text() for a in window.lqr_arduino_placeholder.ao_actions] == uno_pwm
+    assert window.data_driven_arduino_placeholder.available_ao_channels == uno_pwm
+
+    # Switch to generic CH340 port and report a Mega 2560 from the firmware precheck.
+    desk.form.device_combo.setCurrentIndex(desk.form.device_combo.findData("COM4"))
+    desk._firmware_worker = SimpleNamespace(port="COM4", ready=True, board="MEGA2560", deleteLater=lambda: None)
+    desk._discard_firmware_result = False
+    desk._firmware_precheck_finished()
+
+    assert "A15" in [a.text() for a in window.get_ino_placeholder.channel_actions]
+    assert "D53" in [a.text() for a in window.send_ino_placeholder.channel_actions]
+    assert "D46" in window.widget_3.available_ao_channels
+
+    # Select A10 on Mega, then switch back to Uno: A10 must disappear and fall back to A0.
+    window.getm_arduino_placeholder.ai_channel_combo.setCurrentText("A10")
+    assert window.getm_arduino_placeholder.ai_channel_combo.currentText() == "A10"
+    desk.form.device_combo.setCurrentIndex(desk.form.device_combo.findData("COM3"))
+    assert "A10" not in window.getm_arduino_placeholder.available_ai_channels
+    assert window.getm_arduino_placeholder.ai_channel_combo.currentText() == "A0"
+
+    # Leonardo detected by firmware precheck exposes A0-A11, D2-D13 and D13 PWM.
+    desk.form.device_combo.setCurrentIndex(desk.form.device_combo.findData("COM4"))
+    desk._firmware_worker = SimpleNamespace(port="COM4", ready=True, board="LEONARDO", deleteLater=lambda: None)
+    desk._discard_firmware_result = False
+    desk._firmware_precheck_finished()
+    assert window.getm_arduino_placeholder.available_ai_channels == [f"A{i}" for i in range(12)]
+    assert window.widget_3.available_ao_channels == ["D3", "D5", "D6", "D9", "D10", "D11", "D13"]
