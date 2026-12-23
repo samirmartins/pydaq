@@ -124,3 +124,59 @@ def test_workbench_interrupts_a_pending_probe_and_discards_its_result(qtbot, mon
         desk.enable_firmware_precheck()
         desk.firmware_checked(port, True)
         assert desk._firmware_checks[port] and desk.verified_port == port
+
+
+def test_identity_probe_warms_clock_cache_for_unique_pydaq4_board(monkeypatch):
+    import serial
+    import serial.tools.list_ports
+    from pydaq.utils import arduino_blocks
+
+    arduino_blocks.clear_board_cache()
+    device = SimpleNamespace(device="COM9", serial_number="UNO-PRECHECK-1", vid=0x2341, pid=0x0043, location="1-4")
+    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: [device])
+
+    class FakePort:
+        def __init__(self, **kw):
+            self.port = None
+            self.timeout = kw.get("timeout", 1.0)
+            self.dtr = self.rts = True
+            self._lines = []
+
+        def open(self):
+            pass
+
+        def close(self):
+            pass
+
+        def read(self, n):
+            return b""
+
+        def write(self, data):
+            if data == b"V\n":
+                self._lines.append(b"PYDAQ2.1,PYDAQ4.1\n")
+            elif data.startswith(b"T:"):
+                session = data[2:].strip()
+                self._lines.append(b"PYDAQ3," + session + b",UNO,6,20\n")
+
+        def readline(self):
+            return self._lines.pop(0) if self._lines else b""
+
+    calibrated = []
+
+    def fake_calibrate(port, session, *, stopped=None):
+        calibrated.append((port.port, port.pydaq_version, callable(stopped)))
+        key = arduino_blocks._board_cache_key(port)
+        arduino_blocks._BOARD_CACHE.setdefault(key, {})["tick_us"] = 1.0012
+        return 1.0012
+
+    real_calibrate = arduino_blocks.calibrate_clock
+    monkeypatch.setattr(serial, "Serial", FakePort)
+    monkeypatch.setattr(arduino_blocks, "calibrate_clock", fake_calibrate)
+
+    worker = firmware.FirmwareCheckWorker("COM9", identity_only=True)
+    worker.run()
+    assert worker.ready is True
+    assert calibrated == [("COM9", "PYDAQ4.1", True)]
+    assert real_calibrate(SimpleNamespace(port="COM9", pydaq_version="PYDAQ4.1"), 99, stopped=lambda: True) == 1.0012
+    arduino_blocks.clear_board_cache()
+    assert real_calibrate(SimpleNamespace(port="COM9", pydaq_version="PYDAQ4.1"), 99, stopped=lambda: True) is None

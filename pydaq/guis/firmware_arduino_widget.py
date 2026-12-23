@@ -286,6 +286,19 @@ class FirmwareCheckWorker(QThread):
                     return
                 if reply == b"PYDAQ2.1,PYDAQ4.1":
                     self.ready = True
+                    connection.pydaq_version = "PYDAQ4.1"
+                    connection.pydaq4 = True
+                    try:
+                        import secrets
+                        from pydaq.utils.arduino_blocks import _board_cache_key, calibrate_clock
+                        if _board_cache_key(connection) is not None and not self.isInterruptionRequested():
+                            session = secrets.randbits(32)
+                            connection.write(f"T:{session}\n".encode())
+                            parts = connection.readline().strip().split(b",")
+                            if len(parts) in (3, 5) and parts[:2] == [b"PYDAQ3", str(session).encode()]:
+                                calibrate_clock(connection, session, stopped=self.isInterruptionRequested)
+                    except Exception:
+                        pass
                 elif reply == b"PYDAQ2.1":
                     connection.write(b"H\n")
                     self.ready = connection.readline().strip() == b"PYDAQ3-S1"

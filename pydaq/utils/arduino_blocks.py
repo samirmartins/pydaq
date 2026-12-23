@@ -179,7 +179,7 @@ def clear_board_cache(port=None):
         _BOARD_CACHE.pop(key, None)
 
 
-def calibrate_clock(port, session):
+def calibrate_clock(port, session, *, stopped=None):
     from .arduino_schedule import packet, confirm
 
     if not hasattr(port, "tick_us"):
@@ -190,6 +190,8 @@ def calibrate_clock(port, session):
             return port.tick_us
         observations = []
         for i in range(40):
+            if stopped is not None and stopped():
+                return None
             command = packet("E", session, i + 1)
             # On Windows before Python 3.13, monotonic_ns uses the coarse GetTickCount64.
             sent = time.perf_counter_ns() / 1000
