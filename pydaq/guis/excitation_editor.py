@@ -3,7 +3,7 @@
 import math
 
 import numpy as np
-from PySide6 import QtWidgets as W
+from PySide6 import QtCore as C, QtWidgets as W
 
 from ..utils.excitation import prepare_excitation
 from .presentation import editor_layout, style_dialog
@@ -204,24 +204,51 @@ def install_ddc_excitation_menu(dialog, *, arduino):
     form = dialog.group_prbs.layout()
     form.insertRow(0, "Excitation", combo)
     form.insertRow(1, dialog.configure_excitation)
+
+    prbs_dialog = W.QDialog(dialog)
+    prbs_dialog.setWindowTitle("Configure PRBS")
+    prbs_layout = W.QVBoxLayout(prbs_dialog)
+    prbs_form = W.QFormLayout()
     fields = (dialog.spin_prbs_bits, dialog.spin_prbs_seed, dialog.spin_var_tb,
               dialog.spin_vmin, dialog.spin_vmax)
-    labels = [form.labelForField(field) for field in fields]
+    for field in fields:
+        row = form.takeRow(field)
+        label = row.labelItem.widget() if row.labelItem is not None else None
+        if label is not None:
+            prbs_form.addRow(label, field)
+        else:
+            prbs_form.addRow(field)
+    if hasattr(dialog, "label_prbs_pwm"):
+        form.takeRow(dialog.label_prbs_pwm)
+        prbs_form.addRow(dialog.label_prbs_pwm)
+    prbs_layout.addLayout(prbs_form)
+    prbs_buttons = W.QHBoxLayout()
+    prbs_buttons.addWidget(dialog.auto_prbs)
+    prbs_buttons.addWidget(dialog.manual_prbs)
+    prbs_layout.addLayout(prbs_buttons)
+    done = W.QPushButton("Close")
+    done.clicked.connect(prbs_dialog.accept)
+    prbs_layout.addWidget(done, alignment=C.Qt.AlignRight)
+    style_dialog(prbs_dialog)
+    prbs_dialog.setMinimumWidth(440)
+    dialog.prbs_dialog = prbs_dialog
 
     def refresh():
         prbs = combo.currentData() == "prbs"
-        dialog.group_prbs.setTitle("PRBS" if prbs else "Excitation")
+        dialog.group_prbs.setTitle("Excitation")
         index = dialog.tabs.indexOf(dialog.tab_prbs)
-        dialog.tabs.setTabText(index, "01 PRBS collection" if prbs else "01 Excitation collection")
-        for control in (*fields, *labels, dialog.auto_prbs, dialog.manual_prbs, dialog.prbs_summary):
-            if control is not None:
-                control.setVisible(prbs)
-        dialog.configure_excitation.setVisible(not prbs)
+        dialog.tabs.setTabText(index, "01 Excitation collection")
+        dialog.configure_excitation.setVisible(True)
+        if dialog.prbs_summary is not None:
+            dialog.prbs_summary.setVisible(prbs)
         if arduino:
             dialog._update_prbs_pwm()
 
     def configure():
         if dialog.thread is not None:
+            return
+        if combo.currentData() == "prbs":
+            prbs_dialog.exec()
             return
         simulated = (dialog._incoming if arduino else dialog.cfg0).get("simulate", False)
         open_excitation_editor(

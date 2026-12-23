@@ -352,7 +352,7 @@ def style_cycle(dialog, board):
     dialog.edit_path.textChanged.connect(update_recording)
     update_recording()
     show_cycle_configuration(dialog, False)
-    for page, title in ((dialog.tab_prbs, "01   PRBS collection"), (dialog.tab_control, "02   Closed-loop control")):
+    for page, title in ((dialog.tab_prbs, "01 Excitation collection"), (dialog.tab_control, "02   Closed-loop control")):
         dialog.tabs.setTabText(dialog.tabs.indexOf(page), title)
     dialog.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 8px 14px; font-weight:bold; }")
     dialog.button_start.setStyleSheet(

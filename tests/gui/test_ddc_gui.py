@@ -1536,3 +1536,34 @@ def test_simulation_uses_model_time_independent_of_host_pacing(dialog, monkeypat
     for buffer in (worker.prbs_buffer, worker.control_buffer):
         times, _ = buffer.snapshot()
         np.testing.assert_allclose(times, np.arange(len(times)) * .01)
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_ddc_prbs_uses_configure_signal_dialog_and_unified_excitation_tab(dialog, ni_dialog, qtbot, monkeypatch, board):
+    window = dialog if board == "arduino" else ni_dialog(True)
+    window.show()
+    qtbot.waitUntil(window.isVisible)
+
+    assert window.excitation_combo.currentData() == "prbs"
+    assert window.tabs.tabText(window.tabs.indexOf(window.tab_prbs)) == "01 Excitation collection"
+    assert window.group_prbs.title() == "Excitation"
+    assert window.configure_excitation.isVisible()
+    assert window.spin_prbs_bits.parentWidget() is not window.group_prbs
+    assert window.auto_prbs.parentWidget() is not window.group_prbs
+
+    opened = []
+
+    def inspect_prbs_dialog(self):
+        opened.append(self)
+        self.show()
+        qtbot.waitUntil(self.isVisible)
+        assert window.auto_prbs.height() >= window.auto_prbs.sizeHint().height()
+        assert window.manual_prbs.height() >= window.manual_prbs.sizeHint().height()
+        assert window.auto_prbs.width() >= window.auto_prbs.sizeHint().width()
+        assert window.manual_prbs.width() >= window.manual_prbs.sizeHint().width()
+        self.hide()
+        return 1
+
+    monkeypatch.setattr(window.prbs_dialog, "exec", lambda: inspect_prbs_dialog(window.prbs_dialog))
+    window.configure_excitation.click()
+    assert opened == [window.prbs_dialog]
