@@ -232,7 +232,8 @@ def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, mon
 @pytest.mark.parametrize(("traffic", "replies", "ready", "commands"), [
     (b"", [b"PYDAQ2.1,PYDAQ4.1\n"], True, [b"V\n"]),
     (b"", [b"", b"PYDAQ2.1,PYDAQ4.1\n"], True, [b"V\n", b"V\n"]),
-    (b"", [b"", b""], False, [b"V\n", b"V\n"]),
+    (b"", [b"", b"", b"PYDAQ2.1,PYDAQ4.1\r\n"], True, [b"V\n"] * 3),
+    (b"", [b"", b"", b""], False, [b"V\n"] * 3),
     (b"", [b"PYDAQ2.1\n", b"PYDAQ3-S1\n"], True, [b"V\n", b"H\n"]),
     (b"", [b"PYDAQ2.1\n", b""], False, [b"V\n", b"H\n"]),
     (b"", [b"other firmware\n"], False, [b"V\n"]),

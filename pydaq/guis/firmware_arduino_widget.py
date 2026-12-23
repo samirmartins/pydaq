@@ -272,15 +272,16 @@ class FirmwareCheckWorker(QThread):
                 if self.isInterruptionRequested() or connection.read(1):
                     return
                 set_read_timeout(connection, .25)
-                for attempt in range(2):
+                # An Uno can still be silent 2.2 s after opening the port.
+                for delay_ms in (0, 400, 1000):
+                    if delay_ms:
+                        self.msleep(delay_ms)
                     if self.isInterruptionRequested():
                         return
                     connection.write(HANDSHAKE_CMD)
                     reply = connection.readline().strip()
                     if reply:
                         break
-                    if not attempt:
-                        self.msleep(400)
                 if self.isInterruptionRequested():
                     return
                 if reply == b"PYDAQ2.1,PYDAQ4.1":
