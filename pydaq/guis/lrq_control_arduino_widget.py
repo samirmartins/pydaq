@@ -188,16 +188,19 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
             try:
                 l._open_serial()
                 firmware_ok = l._verify_timed_firmware()
-                l.ser.close() 
+                if not firmware_ok:
+                    l._close_serial()
             except Exception:
                 firmware_ok = False
-                if hasattr(l, 'ser') and l.ser.is_open:
-                    l.ser.close()
+                l._close_serial()
 
             if not firmware_ok:
                 raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
 
-            l.lqr_control_arduino()
+            try:
+                l.lqr_control_arduino()
+            finally:
+                l._close_serial()
 
             if getattr(l, "acquisition_error", None) is not None:
                 show_error(with_details("LQR control failed.", l.acquisition_error))
@@ -205,6 +208,8 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
             self.signals.returned.emit(l)
 
         except Exception as e:
+            if 'l' in locals():
+                l._close_serial()
             import warnings
             err_msg = str(e)
             if err_msg: 

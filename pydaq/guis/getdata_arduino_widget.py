@@ -78,11 +78,11 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             try:
                 g._open_serial()
                 firmware_ok = g._verify_timed_firmware()
-                g.ser.close() # CRITICAL: Release the port for the actual acquisition thread!
+                if not firmware_ok:
+                    g._close_serial()
             except Exception:
                 firmware_ok = False
-                if hasattr(g, 'ser') and g.ser.is_open:
-                    g.ser.close()
+                g._close_serial()
 
             if not firmware_ok:
                 raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
@@ -129,6 +129,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
 
             # Use locals() check in case 'g' failed to instantiate
             if 'g' in locals():
+                g._close_serial()
                 g.error_path = True
 
             return
@@ -147,6 +148,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
                     else:
                         self.b, self.a = filter_coefs
             except ValueError as e:
+                g._close_serial()
                 warnings.warn(f"[PYDAQ] Invalid filter settings: {e}")
                 show_error(
                     f"Invalid filter settings: {e}\n\nWith this sample period, cutoff frequencies must be "
@@ -159,6 +161,8 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
         except ValueError as exc:
             show_error(with_details("Acquisition failed.", exc))
             return
+        finally:
+            g._close_serial()
         if g.acquisition_error is not None:
             show_error(with_details("Acquisition failed.", g.acquisition_error))
             return

@@ -75,11 +75,11 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             try:
                 s._open_serial()
                 firmware_ok = s._verify_arduino_firmware()
-                s.ser.close() # CRITICAL: Release the port for the actual thread!
+                if not firmware_ok:
+                    s._close_serial()
             except Exception:
                 firmware_ok = False
-                if hasattr(s, 'ser') and s.ser.is_open:
-                    s.ser.close()
+                s._close_serial()
 
             if not firmware_ok:
                 raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
@@ -114,12 +114,16 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             
             # Use locals() check in case 's' failed to instantiate
             if 's' in locals():
+                s._close_serial()
                 s.error_path = True
             return # Exit function to prevent execution
 
         if not s.error_path:
             # Calling send data method
-            s.send_data_arduino()
+            try:
+                s.send_data_arduino()
+            finally:
+                s._close_serial()
             self.signals.returned.emit(s)
 
     def _prepare_data_matrix(self, path, selected_channels):

@@ -122,11 +122,11 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             try:
                 g._open_serial()
                 firmware_ok = g._verify_timed_firmware()
-                g.ser.close() # CRITICAL: Release the port for the actual acquisition thread!
+                if not firmware_ok:
+                    g._close_serial()
             except Exception:
                 firmware_ok = False
-                if hasattr(g, 'ser') and g.ser.is_open:
-                    g.ser.close()
+                g._close_serial()
 
             if not firmware_ok:
                 raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
@@ -176,6 +176,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             
             # Use locals() check in case 'g' failed to instantiate
             if 'g' in locals():
+                g._close_serial()
                 g.error_path = True
             return # Exit function to prevent execution
 
@@ -193,6 +194,8 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             except (ValueError, OSError) as exc:
                 show_error(with_details("System Identification could not start.", exc))
                 return
+            finally:
+                g._close_serial()
             if g.identification_error:
                 show_error(f"The model could not be identified: {g.identification_error}.")
             else:

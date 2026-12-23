@@ -83,11 +83,11 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             try:
                 s._open_serial()
                 firmware_ok = s._verify_timed_firmware()
-                s.ser.close() # CRITICAL: Release the port for the actual acquisition thread!
+                if not firmware_ok:
+                    s._close_serial()
             except Exception:
                 firmware_ok = False
-                if hasattr(s, 'ser') and s.ser.is_open:
-                    s.ser.close()
+                s._close_serial()
 
             if not firmware_ok:
                 raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
@@ -112,7 +112,10 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             self.time_var, self.input, self.output = [], [], []
 
             # Execute
-            s.step_response_arduino()
+            try:
+                s.step_response_arduino()
+            finally:
+                s._close_serial()
             self.signals.returned.emit(s)
 
         except Exception as e:
@@ -136,6 +139,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             
             # Use locals() check in case 's' failed to instantiate
             if 's' in locals():
+                s._close_serial()
                 s.error_path = True
             return # Exit function to prevent execution
 

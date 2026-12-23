@@ -693,3 +693,37 @@ def test_ni_acquisition_rejects_a_device_lost_during_channel_discovery(make, mon
     monkeypatch.setattr(getdata_nidaq_widget, "NIDAQ_AVAILABLE", False)
     widget.update_channels()
     assert errors and not widget.received and not nidaq.tasks and not widget.channel_actions
+
+
+@pytest.mark.parametrize("table", [GETDATA, SENDDATA, STEP], ids=["read", "write", "step"])
+def test_arduino_experiment_reuses_verified_serial_without_reopening(
+        make, table, arduino, monkeypatch, tmp_path, clock, errors):
+    opens = 0
+    real_open = arduino.open
+
+    def tracked_open():
+        nonlocal opens
+        opens += 1
+        return real_open()
+
+    monkeypatch.setattr(arduino, "open", tracked_open)
+    np.savetxt(tmp_path / "data.dat", [1., 4.])
+    widget = make(table, "arduino", ts=.05, duration=.1)
+    click(widget)
+    assert not errors and widget.received
+    assert opens == 1
+    assert not arduino.is_open
+
+
+def test_arduino_filter_error_releases_the_verified_serial_port(make, arduino, monkeypatch, errors):
+    def bad_filter(form, fs):
+        raise ValueError("Invalid cutoff frequency")
+
+    monkeypatch.setattr(getdata_arduino_widget, "design_filter", bad_filter)
+    widget = make(GETDATA, "arduino", ts=.05, duration=.1)
+    widget.filter = "FIR"
+    widget.yes_radio.setChecked(True)
+    with pytest.warns(UserWarning, match="Invalid filter settings"):
+        click(widget)
+    assert "Invalid filter settings" in errors[-1]
+    assert not arduino.is_open

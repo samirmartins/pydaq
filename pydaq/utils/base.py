@@ -155,6 +155,10 @@ class Base:
         """Opening ports for serial communication (PyDAQ firmware v2 @ 500000 baud)."""
         from pydaq.utils.arduino_protocol import BAUD_RATE_V2
 
+        existing = getattr(self, "ser", None)
+        if existing is not None and existing.isOpen() and getattr(existing, "port", None) == self.com_port:
+            return
+
         self.ser = serial.Serial()
         self.ser.dtr = True
         self.ser.baudrate = BAUD_RATE_V2
@@ -164,6 +168,11 @@ class Base:
 
         if not self.ser.isOpen():  # Open port if not openned
             self.ser.open()  # Opening port
+
+    def _close_serial(self):
+        ser = getattr(self, "ser", None)
+        if ser is not None and getattr(ser, "is_open", False):
+            ser.close()
 
     def _pace_chunks(self, start, n_samples, stop_event, *, rate=None):
         """Wait for the end of the samples already read from a board that keeps its own time.
