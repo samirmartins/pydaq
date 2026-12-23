@@ -146,7 +146,7 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
         rho = ddc.tune_ncbt_open_loop(
             u=u, y=y,
             num_M=num_M, den_M=den_M,
-            Ts=period, t=t, l=l, beta=beta, verify_excitation=combined_excitation
+            Ts=period, t=t, l=l, beta=beta,
         )
         call_text = f"NCbT_open(u, y, num_M, den_M, Ts={period}, l={l})"
 

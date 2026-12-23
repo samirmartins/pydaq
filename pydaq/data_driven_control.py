@@ -399,7 +399,6 @@ class DataDrivenControl(Base):
         t=None,
         l=20,
         beta=None,
-        *, verify_excitation=False,
     ):
         """
         Tune controller using open-loop NCbT.

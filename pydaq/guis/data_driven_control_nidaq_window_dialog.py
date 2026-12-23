@@ -144,14 +144,12 @@ class Worker(QObject):
    self.state.emit('DESIGNING')
    d = DataDrivenControl(beta=c['beta'], setpoint=c['sp'], period=c['Ts'])
    estimate_started = time.monotonic()
-   verify = c.get("excitation_waveform") is not None
-   if verify:
+   if c.get("excitation_waveform") is not None:
     from ..utils.excitation import validate_ddc_samples
 
     validate_ddc_samples(tc, prbs["u"], prbs["y"], c["cycles"], c["Ts"], c["l"], len(c["beta"]))
-   options = {"verify_excitation": True} if verify else {}
    coefficients = np.asarray(d.tune_ncbt_open_loop(
-    prbs['u'], prbs['y'], c['numM'], c['denM'], c['Ts'], tc, c['l'], c['beta'], **options,
+    prbs['u'], prbs['y'], c['numM'], c['denM'], c['Ts'], tc, c['l'], c['beta'],
    ))
    elapsed = time.monotonic() - estimate_started
    if not np.all(np.isfinite(coefficients)):

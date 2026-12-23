@@ -242,14 +242,12 @@ class ExperimentWorker(QObject):
         # The physical collection reads y(k) before applying u(k), just like feedback.
         ua,ya,ta=u,y,t
         ddc=DataDrivenControl(rho=None,beta=self.cfg['beta'],setpoint=self.current_setpoint(),period=self.cfg['Ts'])
-        verify = self.cfg.get("excitation_waveform") is not None
-        if verify:
+        if self.cfg.get("excitation_waveform") is not None:
             from ..utils.excitation import validate_ddc_samples
 
             validate_ddc_samples(ta, ua, ya, self.cfg["cycles"], self.cfg["Ts"],
                                  self.cfg["l"], len(self.cfg["beta"]))
-        options = {"verify_excitation": True} if verify else {}
-        rho=ddc.tune_ncbt_open_loop(ua,ya,self.cfg['num_M'],self.cfg['den_M'],self.cfg['Ts'],ta,self.cfg['l'],self.cfg['beta'], **options)
+        rho=ddc.tune_ncbt_open_loop(ua,ya,self.cfg['num_M'],self.cfg['den_M'],self.cfg['Ts'],ta,self.cfg['l'],self.cfg['beta'])
         rho=np.asarray(rho,dtype=float).reshape(-1)
         if rho.size!=len(self.cfg['beta']) or not np.all(np.isfinite(rho)):raise ValueError('NCbT returned an invalid rho vector.')
         controller=DataDrivenController(rho,self.cfg['beta']);controller.reset();elapsed=time.perf_counter()-tic
