@@ -370,7 +370,7 @@ class SendData(Base):
                 # Older firmware ignores pins above D13, so ask the board which pins it has
                 from pydaq.utils.arduino_protocol import negotiate_timing
                 try:
-                    negotiate_timing(self.ser, [0], pins=self.channels)
+                    negotiate_timing(self.ser, [0], pins=self.channels, output_only=True)
                 except (ValueError, RuntimeError) as e:
                     self.ser.close()
                     self.arduino_generation_error = str(e)

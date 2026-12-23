@@ -63,7 +63,7 @@ class ExperimentWorker(QObject):
         if self.cfg["simulate"]:
             return
         channels = [f"A{self.cfg['ai_index']}"]
-        self._parser = negotiate_timing(self.ser, channels, pins=[int(self.cfg["pwm_pin"])])
+        self._parser = negotiate_timing(self.ser, channels, pins=[int(self.cfg["pwm_pin"])], pwm=True)
         self.clock = self.clocks[phase] = BoardTime(self._parser, channels, self.cfg["Ts"])
         self.clock.stopped = self.stop_event.is_set
         enable(self.ser, self.clock, [self.cfg["pwm_pin"]])

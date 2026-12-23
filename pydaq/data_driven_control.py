@@ -625,6 +625,7 @@ class DataDrivenControl(Base):
             return False
 
         self._parser = self._board_time(self.channels[:1],
+            pwm=True,
             vref=self.ard_ao_max - self.ard_ao_min,
             adc_max=(2**self.arduino_ai_bits) - 1,
         )

@@ -157,10 +157,10 @@ class StepResponse(Base):
             period_us = round(self.ts * 1e6)
             ch_indices = [int(ch.replace("A", "")) for ch in channels]
             try:
-                parser = self._board_time(channels, period_us)
+                pwm = any(v not in (0, 5) for v in (self.step_min, self.step_max))
+                parser = self._board_time(channels, period_us, pwm=pwm)
                 baud = getattr(parser, "baud", BAUD_RATE_V2)
-                blocks = excited_blocks(self.ser, self.timing, self.ao_channels, self.adc_profile,
-                                         pwm=any(v not in (0, 5) for v in (self.step_min, self.step_max)))
+                blocks = excited_blocks(self.ser, self.timing, self.ao_channels, self.adc_profile, pwm=pwm)
                 minimum_ticks = min_stream_period_us(len(channels), "step", parser.board, baud=baud)
                 if not blocks and self.timing.period < minimum_ticks:
                     minimum_s = minimum_ticks * self.timing.tick_us / 1e6

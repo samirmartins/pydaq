@@ -208,7 +208,7 @@ class LQRControl(Base):
             # Wake up the Arduino and prepare timed binary poll
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
             poll_cmd = encode_poll(ch_indices)
-            parser = self._board_time(self.channels)
+            parser = self._board_time(self.channels, pwm=True)
             self.timing.stopped = stop_event.is_set
 
             num_cycles_performed = 0

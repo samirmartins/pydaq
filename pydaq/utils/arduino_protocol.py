@@ -59,6 +59,30 @@ LEGACY_DIGITAL_PINS = 14  # and drives only D2 to D13
 ADC_READ_US = 56  # one analogRead with the firmware's ADC prescaler of 64
 STREAM_MARGIN = 1.5  # spare time for the board's loop and the commands it receives
 
+BOARD_PWM_PINS = {
+    "UNO": frozenset((3, 5, 6, 9, 10, 11)),
+    "NANO": frozenset((3, 5, 6, 9, 10, 11)),
+    "MEGA2560": frozenset((*range(2, 14), 44, 45, 46)),
+    "MEGA1280": frozenset((*range(2, 14), 44, 45, 46)),
+    "LEONARDO": frozenset((3, 5, 6, 9, 10, 11, 13)),
+}
+
+BOARD_ANALOG_PINS = {
+    "UNO": {i: (14 + i,) for i in range(6)},
+    "NANO": {i: (14 + i,) for i in range(6)},
+    "MEGA2560": {i: (54 + i,) for i in range(16)},
+    "MEGA1280": {i: (54 + i,) for i in range(16)},
+    "LEONARDO": {
+        **{i: (18 + i,) for i in range(6)},
+        6: (4, 24),
+        7: (6, 25),
+        8: (8, 26),
+        9: (9, 27),
+        10: (10, 28),
+        11: (12, 29),
+    },
+}
+
 
 def _parse_analog_channel(ch: int | str) -> int:
     if isinstance(ch, str):
@@ -556,7 +580,7 @@ class LinkError(RuntimeError):
     """The board runs session firmware, but its reply was lost or mixed on the way."""
 
 
-def negotiate_timing(ser, channels, pins=(), **scale):
+def negotiate_timing(ser, channels, pins=(), *, output_only=False, pwm=False, **scale):
     """After the legacy presence check, require an echoed fresh session nonce.
 
     The current firmware also reports how many analog inputs and digital pins its board
@@ -575,7 +599,7 @@ def negotiate_timing(ser, channels, pins=(), **scale):
     parser = MeasurementParser(session, channels, **scale)
     parser.board = reply[2].decode("ascii")
     parser.analog_inputs, parser.digital_pins = (int(reply[3]), int(reply[4])) if len(reply) == 5 else (None, None)
-    _check_board(parser, [_parse_digital_pin(p) for p in pins])
+    _check_board(parser, [_parse_digital_pin(p) for p in pins], output_only=output_only, pwm=pwm)
     parser.tick_us = 1.
     if getattr(ser, "pydaq4", False):
         from .arduino_blocks import calibrate_clock
@@ -586,17 +610,37 @@ def negotiate_timing(ser, channels, pins=(), **scale):
     return parser
 
 
-def _check_board(parser, pins):
+def _check_board(parser, pins, *, output_only=False, pwm=False):
     inputs, digital = parser.analog_inputs, parser.digital_pins
     if inputs is None:
         if parser.order[-1] >= LEGACY_ANALOG_INPUTS or any(p >= LEGACY_DIGITAL_PINS for p in pins):
             raise ValueError("[PYDAQ] Upload the current firmware in Tools > Hardware Setup "
                              "to use inputs above A5 or pins above D13.")
-        return
-    if parser.order[-1] >= inputs:
-        raise ValueError(f"[PYDAQ] {parser.board} has A0 to A{inputs - 1}; "
-                         f"A{parser.order[-1]} is not available.")
-    missing = [p for p in pins if p >= digital]
-    if missing:
-        raise ValueError(f"[PYDAQ] {parser.board} has D2 to D{digital - 1}; "
-                         f"D{missing[0]} is not available.")
+    else:
+        if parser.order[-1] >= inputs:
+            raise ValueError(f"[PYDAQ] {parser.board} has A0 to A{inputs - 1}; "
+                             f"A{parser.order[-1]} is not available.")
+        missing = [p for p in pins if p >= digital]
+        if missing:
+            raise ValueError(f"[PYDAQ] {parser.board} has D2 to D{digital - 1}; "
+                             f"D{missing[0]} is not available.")
+    if not output_only and pins:
+        aliases = BOARD_ANALOG_PINS.get(parser.board, {})
+        pin_set = set(pins)
+        for ch in parser.order:
+            conflict = next((p for p in aliases.get(ch, ()) if p in pin_set), None)
+            if conflict is not None:
+                raise ValueError(
+                    f"[PYDAQ] On {parser.board}, A{ch} and D{conflict} share the same physical pin; "
+                    f"choose a different output pin or input channel."
+                )
+    if pwm and pins:
+        pwm_pins = BOARD_PWM_PINS.get(parser.board)
+        if pwm_pins is not None:
+            non_pwm = [p for p in pins if p not in pwm_pins]
+            if non_pwm:
+                supported = ", ".join(f"D{p}" for p in sorted(pwm_pins))
+                raise ValueError(
+                    f"[PYDAQ] D{non_pwm[0]} does not support PWM on {parser.board}; "
+                    f"use a PWM pin ({supported})."
+                )

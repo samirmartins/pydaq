@@ -1083,3 +1083,13 @@ def test_fixed_ni_excitation_uses_actual_clock_for_ddc_replay(model, monkeypatch
     assert info["requested_sample_period_s"] == .04
     assert info["effective_parameters"]["period"] == pytest.approx(50 * period)
     assert recording_offset(info, len(time), period) == 0
+
+
+def test_arduino_rejects_multilevel_excitation_on_digital_only_pin(model):
+    obj = model("arduino", ts=.04, session_duration=8, ao_channels=["D2"])
+    obj.excitation_kind = "chirp"
+    obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
+    with pytest.warns(UserWarning, match="D2.*PWM"):
+        obj.get_model_arduino()
+    assert obj.identification_error and "D2" in obj.identification_error and "PWM" in obj.identification_error
+    assert obj.acquired_model is None

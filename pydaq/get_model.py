@@ -395,19 +395,20 @@ class GetModel(Base):
             fs = 1.0 / self.ts
             period_us = round(self.ts * 1e6)
             idx = int(self.channels[0].replace("A", ""))
+            if live:
+                duty_arr = signal_to_send.duty
+            else:
+                duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
+            pwm = bool(np.any((duty_arr != 0) & (duty_arr != 255)))
+            if probe is not None:
+                pwm |= self.ao_max not in (0, 5)
             parser = self._board_time(self.channels[:1], period_us,
+                pwm=pwm,
                 vref=self.ard_ai_max - self.ard_ai_min,
                 adc_max=(2**self.arduino_ai_bits) - 1,
             )
 
             baud = getattr(parser, "baud", BAUD_RATE_V2)
-            if live:
-                duty_arr = signal_to_send.duty
-            else:
-                duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
-            pwm = np.any((duty_arr != 0) & (duty_arr != 255))
-            if probe is not None:
-                pwm |= self.ao_max not in (0, 5)
             blocks = excited_blocks(self.ser, self.timing, [pin_num], self.adc_profile, pwm=pwm)
             minimum_us = min_stream_period_us(1, "prbs", parser.board, baud=baud)
             if not blocks and self.timing.period < round(minimum_us / self.timing.tick_us):

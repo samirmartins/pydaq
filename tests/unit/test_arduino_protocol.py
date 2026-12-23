@@ -517,3 +517,26 @@ def test_benchmark_reports_link_or_clock_errors_without_asking_for_firmware(monk
     with pytest.raises(benchmark_boards.BenchmarkError, match=message) as raised:
         benchmark_boards.benchmark_arduino("COM9", 1, threading.Event(), lambda _: None)
     assert not isinstance(raised.value, benchmark_boards.FirmwareRequired)
+
+
+@pytest.mark.parametrize("board,channel,pin", [
+    ("UNO,6,20", "A0", "D14"), ("NANO,8,22", "A5", "D19"),
+    ("LEONARDO,12,30", "A9", "D9"), ("LEONARDO,12,30", "A9", "D27"),
+])
+def test_session_rejects_input_and_output_on_same_pad(board, channel, pin):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+
+    with pytest.raises(ValueError, match="same physical pin"):
+        negotiate_timing(_Board("PYDAQ3,{}," + board), [channel], pins=[pin])
+
+
+def test_session_checks_pwm_only_when_needed_on_known_boards():
+    from pydaq.utils.arduino_protocol import negotiate_timing
+
+    uno = _Board("PYDAQ3,{},UNO,6,20")
+    negotiate_timing(uno, [0], pins=["D2"])
+    negotiate_timing(uno, [0], pins=["D14"], output_only=True)
+    negotiate_timing(_Board("PYDAQ3,{},MEGA2560,16,70"), [0], pins=["D2"], pwm=True)
+    negotiate_timing(_Board("PYDAQ3,{},OTHER,6,20"), [0], pins=["D2"], pwm=True)
+    with pytest.raises(ValueError, match="D2.*PWM"):
+        negotiate_timing(uno, [0], pins=["D2"], pwm=True)

@@ -10,7 +10,7 @@ from ..utils import *
 
 from .prbs_config_widget import PRBSConfig_W
 from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
-from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, identification_model_arguments, show_error, update_com_ports_combo
+from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_DIGITAL_PINS, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, identification_model_arguments, show_error, update_com_ports_combo
 
 
 class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
@@ -59,6 +59,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.ai_channel_combo.clear()
         
         self.ao_channel_combo.addItems(self.available_ao_channels)
+        self.ao_channel_combo.setCurrentText(ARDUINO_DEFAULT_PWM_PIN)
         self.ao_channel_combo.setMaxVisibleItems(8)
         self.ai_channel_combo.addItems(self.available_ai_channels)
 
