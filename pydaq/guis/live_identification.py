@@ -6,7 +6,7 @@ from threading import Event
 from time import monotonic
 
 import pyqtgraph as pg
-from PySide6 import QtWidgets as W
+from PySide6 import QtCore, QtWidgets as W
 
 from ..utils.live_identification import LiveFitter, LiveHistory
 from ..utils.live_pareto import fit_pareto_preview
@@ -210,80 +210,89 @@ def run_live_identification(experiment, board, settings, parent):
     phase = int(board == "arduino")
     with LiveHistory() as history:
         window = LiveIdentificationWindow(experiment, history, settings, experiment.perc_value, parent)
-        if board == "arduino":
-            window.plot.add_pwm_axis("live")
-        setup = experiment.pareto_setup
-        cancelled = Event()
-        fit = (experiment._fit_live_record if setup is None else
-               partial(fit_pareto_preview, experiment, setup=setup, cancelled=cancelled.is_set))
-        fitter = LiveFitter(history, fit, excitation.period,
-                            warmup=warmup, block_samples=excitation.block_samples, phase=phase)
-        last_draw = -1.
-        window.show()
-
-        def update(session):
-            nonlocal last_draw
-            W.QApplication.processEvents()
-            if window.stopping:
-                session.request_stop()
-                return
-            if fitter.period != excitation.period:
-                # The board confirms its clock before publishing the first sample.
-                fitter.period = excitation.period
-                fitter.warmup = identification_reserve(experiment.start_save_time, excitation.period)
-            percent = window.percent.value()
-            fitter.configure(window.settings,
-                             window=window.samples.value() if window.scope.currentData() == "last" else None,
-                             percent=percent, cadence=window.cadence.value())
-            published = fitter.tick()
-            now = monotonic()
-            if now - last_draw >= .15:
-                window.render(published, fitter.status, revision=fitter.revision)
-                last_draw = now
-
         try:
-            experiment._run_live_acquisition(board, excitation, history, update)
-        finally:
-            cancelled.set()
-            chosen = fitter.stop()
-            window.stopping = True
-            window.close()
-        if window.displayed is not None:
-            chosen = window.displayed  # the model actually shown when the user stopped
-        warmup = identification_reserve(experiment.start_save_time, excitation.period)
-        if experiment.identification_error and chosen is not None:
-            window.keep_model = True
-        if experiment.save and history.count:
-            kept = chosen.record if window.keep_model and chosen is not None else None
-            experiment._save_live_samples(history, excitation, kept)
-        if not window.keep_model:
-            if not experiment.identification_error and history.count > warmup + 3:
-                question = "Build the complete Pareto front?" if setup is not None else "Select a model offline?"
-                answer = W.QMessageBox.question(parent, "Live acquisition stopped", question,
-                                               W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
-                if answer == W.QMessageBox.Yes:
-                    record = experiment._record_for_live_search(history, excitation, warmup, phase)
-                    if setup is not None:
-                        from .multiobjective_identification import configure_pareto
+            if board == "arduino":
+                window.plot.add_pwm_axis("live")
+            setup = experiment.pareto_setup
+            cancelled = Event()
+            fit = (experiment._fit_live_record if setup is None else
+                   partial(fit_pareto_preview, experiment, setup=setup, cancelled=cancelled.is_set))
+            fitter = LiveFitter(history, fit, excitation.period,
+                                warmup=warmup, block_samples=excitation.block_samples, phase=phase)
+            last_draw = -1.
+            window.show()
 
-                        full_setup = configure_pareto(setup, parent, allow_sweep=False)
-                        if full_setup is None:
+            def update(session):
+                nonlocal last_draw
+                W.QApplication.processEvents()
+                if window.stopping:
+                    session.request_stop()
+                    return
+                if fitter.period != excitation.period:
+                    # The board confirms its clock before publishing the first sample.
+                    fitter.period = excitation.period
+                    fitter.warmup = identification_reserve(experiment.start_save_time, excitation.period)
+                percent = window.percent.value()
+                fitter.configure(window.settings,
+                                 window=window.samples.value() if window.scope.currentData() == "last" else None,
+                                 percent=percent, cadence=window.cadence.value())
+                published = fitter.tick()
+                now = monotonic()
+                if now - last_draw >= .15:
+                    window.render(published, fitter.status, revision=fitter.revision)
+                    last_draw = now
+
+            try:
+                experiment._run_live_acquisition(board, excitation, history, update)
+            finally:
+                cancelled.set()
+                chosen = fitter.stop()
+                window.stopping = True
+                window.close()
+            if window.displayed is not None:
+                chosen = window.displayed  # the model actually shown when the user stopped
+            warmup = identification_reserve(experiment.start_save_time, excitation.period)
+            if experiment.identification_error and chosen is not None:
+                window.keep_model = True
+            if experiment.save and history.count:
+                kept = chosen.record if window.keep_model and chosen is not None else None
+                experiment._save_live_samples(history, excitation, kept)
+            if not window.keep_model:
+                if not experiment.identification_error and history.count > warmup + 3:
+                    question = "Build the complete Pareto front?" if setup is not None else "Select a model offline?"
+                    answer = W.QMessageBox.question(parent, "Live acquisition stopped", question,
+                                                   W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
+                    if answer == W.QMessageBox.Yes:
+                        record = experiment._record_for_live_search(history, excitation, warmup, phase)
+                        if setup is not None:
+                            from .multiobjective_identification import configure_pareto
+
+                            full_setup = configure_pareto(setup, parent, allow_sweep=False)
+                            if full_setup is None:
+                                return
+                            experiment._open_pareto(record, window.settings, True, parent, setup=full_setup)
+                            if experiment.pareto_result is not None:
+                                experiment.identification_record = record
                             return
-                        experiment._open_pareto(record, window.settings, True, parent, setup=full_setup)
-                        if experiment.pareto_result is not None:
-                            experiment.identification_record = record
-                        return
-                    result = experiment._open_offline_search(record, window.settings, True, parent)
-                    if result:
-                        winner = result.ranked[0].model
-                        experiment.identification_record, experiment.acquired_model = record, winner
-                        experiment.final_model, experiment.theta, experiment.n_terms = (
-                            winner.final_model, winner.theta, winner.n_terms
-                        )
-            return
-        if chosen is None:
-            experiment.identification_error = experiment.identification_error or (
-                "No valid model was ready when live identification stopped."
-            )
-            return
+                        result = experiment._open_offline_search(record, window.settings, True, parent)
+                        if result:
+                            winner = result.ranked[0].model
+                            experiment.identification_record, experiment.acquired_model = record, winner
+                            experiment.final_model, experiment.theta, experiment.n_terms = (
+                                winner.final_model, winner.theta, winner.n_terms
+                            )
+                return
+            if chosen is None:
+                experiment.identification_error = experiment.identification_error or (
+                    "No valid model was ready when live identification stopped."
+                )
+                return
+        finally:
+            window.plot.close()
+            if window.pareto_plot is not None:
+                window.pareto_plot.close()
+            window.close()
+            window.deleteLater()
+            W.QApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+            W.QApplication.processEvents()
         experiment._show_live_model(chosen, history, excitation, warmup, phase)

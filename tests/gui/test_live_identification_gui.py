@@ -136,6 +136,7 @@ def test_stop_without_a_model_and_refused_preflight(monkeypatch):
     monkeypatch.setattr(experiment, "_run_live_acquisition", acquire)
     live.run_live_identification(experiment, "arduino", {}, None)
     assert "No valid model" in experiment.identification_error
+    assert not any(isinstance(w, live.LiveIdentificationWindow) for w in W.QApplication.topLevelWidgets())
 
 
 def test_live_window_reports_period_and_dynamics_from_measured_step(qtbot):
