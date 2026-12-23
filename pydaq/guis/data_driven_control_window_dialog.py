@@ -191,7 +191,7 @@ class ExperimentWorker(QObject):
                 if polled and time.perf_counter() >= start + (k + 1) * self.cfg['Ts']:
                     raise DeadlineMissed("Arduino collection deadline missed")
                 applied = self._actuate(applied)
-            elapsed = time.perf_counter() - start if sim else self.measurement_time
+            elapsed = k * self.cfg['Ts'] if sim else self.measurement_time
             self.prbs_buffer.append_sample(elapsed,{'requested':requested,'u':applied,'y':measured})
             now_ui=time.monotonic()
             if k==0 or k==self.cfg['cycles']-1 or now_ui-last_ui>=0.02:
@@ -270,7 +270,7 @@ class ExperimentWorker(QObject):
                 self._sim_step(applied,sim);held=self._sim_output(applied,sim)
             else:
                 applied=self._actuate(applied)
-            elapsed=time.perf_counter()-start if sim else self.measurement_time
+            elapsed = k * self.cfg['Ts'] if sim else self.measurement_time
             pwm_level = _pwm_count(applied)
             self.control_buffer.append_sample(elapsed,{'r':setpoint,'y':measured,'u':applied,'raw':raw,'pwm':pwm_level})
             now_ui=time.monotonic()

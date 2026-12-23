@@ -1522,3 +1522,17 @@ def test_auto_prbs_reserves_rows_for_every_basis(dialog, monkeypatch):
     monkeypatch.setattr(_PRBSDesignDialog, "exec", inspect)
     dialog.auto_prbs.click()
     assert seen == [(36, None)]
+
+
+def test_simulation_uses_model_time_independent_of_host_pacing(dialog, monkeypatch):
+    from pydaq.utils.excitation import generate_excitation
+
+    wave = generate_excitation("ternary", 80, .01, low=0., middle=2., high=4., hold=.02, seed=10)
+    worker = ExperimentWorker(config(dialog, simulate=True, cycles=80, Ts=.01, excitation_waveform=wave,
+                                     plant_num=[0, .2], plant_den=[1, -.8], control_time=.1))
+    monkeypatch.setattr(worker, "_wait", lambda target: None)
+    worker._collect()
+    worker._control(SimpleNamespace(update=lambda error: 1.))
+    for buffer in (worker.prbs_buffer, worker.control_buffer):
+        times, _ = buffer.snapshot()
+        np.testing.assert_allclose(times, np.arange(len(times)) * .01)
