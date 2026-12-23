@@ -60,7 +60,9 @@ Use this if the automatic upload fails, for example because of USB permissions:
 
 ## Sampling Limits
 
-* PYDAQ checks the sample period against the board and transport. System Identification with PRBS accepts candidate periods from 1 ms on PYDAQ4 when it negotiates 1 Mbaud or faster or uses native USB CDC. The minimum is 3 ms at 500 kbaud. Check the timing of each PRBS run. The [Performance Benchmark](benchmarking.md) measures acquisition and control rates on your setup.
+* PYDAQ checks the sample period against the board and transport. Use the [Performance Benchmark](benchmarking.md) recommendation for the experiment and ADC profile you selected. Check timing after each run.
+* Step Response and System Identification can use synchronized blocks for periods up to 10 ms and up to 12 output pins. Older firmware and other configurations retain per-scan timing. On that path, PRBS requires at least 1 ms at 1 Mbaud or faster or with native USB CDC, and 3 ms at 500 kbaud.
+* Digital steps and binary excitation switching between 0 and 5 V can use D9. Intermediate PWM levels on Timer1 pins (D9/D10 on Uno, classic Nano and Leonardo, D11/D12 on Mega) require per-scan timing. To use blocks with PWM, move the connection to D3 and select D3 in PYDAQ.
 * A recording with missing or corrupt frames, irregular intervals or unconfirmed output changes is kept but not analyzed automatically. Use a longer period and repeat.
 * PWM outputs switch at a few hundred hertz (490 Hz or 980 Hz on an Uno). For an intermediate voltage, add a low-pass (RC) filter and use a sample period longer than the PWM period.
 
@@ -103,7 +105,7 @@ A PYDAQ3 frame has **22 + 4N bytes** for N inputs. After `AA 55`, the fields are
 
 ### Continuous input with PYDAQ4
 
-Data Acquisition and its digital filters use Timer1 compare B to trigger ADC conversions. The first conversion after enabling the ADC is discarded. The firmware restores Timer1 before PWM operations. Step Response and System Identification retain the per-scan path with commanded output events. Control uses the periodic scheduler with the calculation in Python. Signal Generation uses confirmed write times for the plot, `time_var` and `time.dat`.
+Data Acquisition and its digital filters use Timer1 compare B to trigger ADC conversions. The first conversion after enabling the ADC is discarded. Control uses the periodic scheduler with the calculation in Python. Signal Generation uses confirmed write times for the plot, `time_var` and `time.dat`.
 
 For timer blocks, `time.dat` dates the trigger relative to the first trigger. The reconstruction uses contiguous scan indices, the programmed slot and independent block clock checks. The actual analog aperture follows the trigger. Read `timing.json` for the source and channel spacing. Each connection uses timed firmware echoes to estimate the length of one board microsecond against the computer's monotonic clock. The host chooses the nearest equal-slot scan in board ticks. The tolerance is 1% of the requested period or half a microsecond, whichever is larger. Check `programmed_ticks`, `tick_us` and `programmed_us` for the actual setting. The raw origin is in board units. An independent reference is needed to measure absolute clock accuracy. Longer periods outside the timer block range use per-scan timestamps.
 
@@ -112,3 +114,9 @@ The host probes UART rates up to 2 Mbaud with U and validated E replies. Data Ac
 In Performance mode, Data Acquisition and the acquisition benchmark probe for packed samples with `HADC`. If the board replies `PYDAQ4-ADC10` and the block holds at least four scans, the host appends `0A` to the F payload. Each group of four samples uses five bytes, one low byte per sample followed by their upper two bits in order from least to most significant. This preserves all 10 ADC bits. Older firmware, shorter blocks and Maximum precision use 16-bit words. Upload the updated firmware and repeat the benchmark to measure the gain on your board.
 
 Compact feedback commands start with FE, followed by output count, session, cycle, pin and duty pairs, and CRC.
+
+### Synchronized excitation
+
+A reply of `PYDAQ4-X1` to `HX` enables synchronized output blocks. The host configures the experiment with `X`, queues variable duty values with `L` or binary values with `P`, and starts the timer with `R`. A step needs only the initial and final levels and the transition index.
+
+The firmware updates the output after sampling the last input in a scan. The next scan observes the effect of that write. The host checks the scan sequence, CRC and write confirmations across block boundaries. Write times refer to the output register update, not the physical edge of a PWM pulse.

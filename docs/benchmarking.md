@@ -12,7 +12,7 @@ The benchmark finds the shortest sample period (Ts) that your board and computer
 * **Control** (PID, LQR and Data-Driven Control): reading the inputs, computing the control law and writing the output in every cycle, without missing deadlines.
 
 !!! warning
-    The control test holds `D9` (Arduino) or the first analog output of the selected device (NI-DAQ) at 0 V. Make sure the connected circuit accepts that. NI-DAQ devices without analog outputs are tested with readings only.
+    The benchmark holds `D9` (Arduino) or the first analog output of the selected device (NI-DAQ) at 0 V. Make sure the connected circuit accepts that. NI-DAQ devices without analog outputs are tested with readings only.
 
 ## Running it
 
@@ -22,9 +22,9 @@ Open **Performance Benchmark** under **Tools** in the left rail. Choose the devi
 
 ![Performance Benchmark result with an Arduino Mega 2560](img/benchmarking.png)
 
-Each card shows **Ts ≥** the period to use and, below it, the rate. On Arduino with the current firmware this is the recommended period, which adds a safety margin to the fastest rate that passed (shown as *peak*). **Unconfirmed** means the margin could not be verified: only the peak is known.
+Use the recommended sample period or longer. **Show details** includes the fastest verified rate and the margin used for the recommendation. **Unconfirmed** means the benchmark could not verify a recommendation.
 
-The **Acquisition** card refers to the **Maximum precision** ADC profile. **Show details** compares it with **Maximum performance**, which converts faster with less resolution; select that profile in Data Acquisition if you need it.
+With the latest Arduino firmware, **Acquisition** compares **Maximum precision** and **Maximum performance** for three workloads. Data Acquisition and Digital Filters share the input-only measurement. Step Response tests digital output timing with the selected number of inputs. System Identification tests binary excitation timing with A0 alone. D9 stays at 0 V throughout. PYDAQ warns if a matching digital experiment requests a shorter period than the saved recommendation. The warning does not block the run.
 
 The histogram shows how long the computer takes to read, compute and write one control cycle, with the recommended Ts marked. **Show details** lists every period tried, and **Copy report** puts the report on the clipboard.
 
@@ -32,7 +32,7 @@ The histogram shows how long the computer takes to read, compute and write one c
 
 * The trials are short. Before relying on a period close to the recommendation, run the real experiment with its duration, filters and outputs, and leave some margin.
 * The control test runs without the real-time plot, which adds load during an experiment.
-* The acquisition result covers continuous input only. Step Response and System Identification change the output during the recording and need [longer periods](arduino_firmware.md#sampling-limits).
+* Older Arduino firmware measures continuous input only. [PWM signals](arduino_firmware.md#sampling-limits), live fitting and plotting may require longer periods than the benchmark indicates.
 * Results depend on the computer and may vary between runs.
 * On Arduino, PYDAQ stores the recommendations and reuses them only for the same board, firmware, computer, port, channels and link. Boards without a unique serial number are measured again each time.
 * With a simulated NI-DAQ device, the result only describes the driver on this computer.

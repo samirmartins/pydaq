@@ -16,6 +16,8 @@ v0.0.9
 - Compare fitted models on the same acquisition and held-out validation samples.
 - Add live identification and automatic offline model selection with a reserved test interval.
 - Add MERR and AILS Pareto analysis with imported, theoretical or measured static curves.
+- Synchronize Arduino step and identification outputs with timer-triggered ADC scans.
+- Benchmark Arduino acquisition, digital steps and binary identification separately for both ADC profiles.
 
 v0.0.8.1
 --------

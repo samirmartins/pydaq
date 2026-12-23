@@ -28,7 +28,7 @@ Select **Step Response** in the left rail, choose **Arduino** in the device fami
 
 - **Signal routing**: input channels, output pins, step time and **Estimate PID parameters** (P, PI or PID).
 - **Sampling**: sample period and session duration.
-- **ADC profile · PYDAQ4**: **Maximum precision** is the default. **Maximum performance** uses a faster ADC clock and may reduce effective resolution. The active profile is recorded in `timing.json`.
+- **ADC profile · PYDAQ4**: **Maximum precision** is the default. **Maximum performance** uses a faster ADC clock and may reduce effective resolution. The active profile is recorded in `timing.json`. Check the [benchmark](benchmarking.md) for this profile and the [PWM pin limits](arduino_firmware.md#sampling-limits).
 - **Output**: plot option and the folder for saved data.
 
 A preview below the form draws the requested 0 to 5 V step. Select **Step Response** in the footer to start; it stays disabled while the step time is not shorter than the session duration.

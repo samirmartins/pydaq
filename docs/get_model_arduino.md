@@ -30,7 +30,7 @@ See [Excitation signals](excitation_signals.md) for signal selection, parameter 
 
 - **Signal routing**: input and output channels, the **Excitation** signal, **Configure signal** and **Advanced settings**.
 - **Sampling**: sample period, session duration and **Start identification at (s)**. Earlier samples are excluded from identification but remain in the recording when saving is enabled.
-- **ADC profile · PYDAQ4**: **Maximum precision** is the default. **Maximum performance** uses a faster ADC clock and may reduce effective resolution. The active profile is recorded in `timing.json`.
+- **ADC profile · PYDAQ4**: **Maximum precision** is the default. **Maximum performance** uses a faster ADC clock and may reduce effective resolution. The active profile is recorded in `timing.json`. Check the [benchmark](benchmarking.md) for this profile and the [PWM pin limits](arduino_firmware.md#sampling-limits).
 - **Output**: plot option, save option and folder.
 
 ### Input Signal
