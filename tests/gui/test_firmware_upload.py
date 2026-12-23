@@ -251,7 +251,11 @@ def test_startup_probe_uses_version_queries_on_an_idle_port(monkeypatch, traffic
     monkeypatch.setattr(worker, "msleep", lambda delay: None)
     worker.run()
     assert worker.ready is ready
-    assert [call.args[0] for call in connection.write.call_args_list] == commands
+    written = [call.args[0] for call in connection.write.call_args_list]
+    if ready:
+        assert written[:-1] == commands and written[-1].startswith(b"T:")
+    else:
+        assert written == commands
     assert connection.dtr is False and connection.rts is False
     connection.open.assert_called_once()
     connection.close.assert_called_once()
