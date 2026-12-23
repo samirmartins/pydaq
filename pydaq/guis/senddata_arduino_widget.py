@@ -12,7 +12,7 @@ from .gui_helpers import with_details, ARDUINO_DIGITAL_PINS, GuiSignals, locate_
 
 class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
     def __init__(self, *args):
-        super(SendData_Arduino_Widget, self).__init__()
+        super(SendData_Arduino_Widget, self).__init__(*args)
         self.setupUi(self)
 
         # Connecting Signals

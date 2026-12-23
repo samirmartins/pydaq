@@ -15,7 +15,7 @@ from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PW
 
 class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
     def __init__(self, *args):
-        super(GetModel_Arduino_Widget, self).__init__()
+        super(GetModel_Arduino_Widget, self).__init__(*args)
         self.setupUi(self)
         self.signals = GuiSignals()
 

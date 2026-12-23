@@ -15,7 +15,7 @@ from .gui_helpers import with_details, GuiSignals, apply_filter_config, design_f
 
 class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def __init__(self, *args):
-        super(GetData_NIDAQ_Widget, self).__init__()
+        super(GetData_NIDAQ_Widget, self).__init__(*args)
         self.setupUi(self)
 
         # Gathering nidaq info

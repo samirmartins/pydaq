@@ -17,7 +17,7 @@ from .gui_helpers import with_details, GuiSignals, locate_directory, open_prbs_c
 
 class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
     def __init__(self, *args):
-        super(GetModel_Nidaq_Widget, self).__init__()
+        super(GetModel_Nidaq_Widget, self).__init__(*args)
         self.setupUi(self)
         self.signals = GuiSignals()
 

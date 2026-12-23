@@ -12,7 +12,7 @@ from .gui_helpers import with_details, GuiSignals, locate_directory, populate_ni
 
 class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
     def __init__(self, *args):
-        super(StepResponse_NIDAQ_Widget, self).__init__()
+        super(StepResponse_NIDAQ_Widget, self).__init__(*args)
         self.setupUi(self)
 
         # Gathering nidaq info

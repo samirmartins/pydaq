@@ -11,7 +11,7 @@ from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PI
 
 class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
     def __init__(self, *args):
-        super(StepResponse_Arduino_Widget, self).__init__()
+        super(StepResponse_Arduino_Widget, self).__init__(*args)
         self.setupUi(self)
 
         # Connecting Signals

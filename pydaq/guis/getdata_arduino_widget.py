@@ -13,7 +13,7 @@ from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, GuiSignals, apply_
 
 class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W): 
     def __init__(self, *args):
-        super(GetData_Arduino_Widget, self).__init__()
+        super(GetData_Arduino_Widget, self).__init__(*args)
         self.setupUi(self) 
 
         # Connecting Signals

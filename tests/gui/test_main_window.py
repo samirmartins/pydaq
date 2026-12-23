@@ -137,3 +137,31 @@ def test_workbench_is_the_only_shell(qtbot):
     assert not hasattr(main, "radioButton_2")
     assert not main.actions()
     assert not main.logo.icon().isNull()
+
+
+def test_main_window_owns_all_experiment_forms_without_top_level_leaks(qapp):
+    main = pydaq_global.PYDAQ_Global_GUI()
+    experiment_forms = (
+        main.get_nidaq_placeholder,
+        main.send_nidaq_placeholder,
+        main.step_nidaq_placeholder,
+        main.getm_nidaq_placeholder,
+        main.get_ino_placeholder,
+        main.send_ino_placeholder,
+        main.step_ino_placeholder,
+        main.getm_arduino_placeholder,
+    )
+    destroyed = []
+    for form in experiment_forms:
+        assert form.parent() is main
+        assert not form.isWindow()
+        form.destroyed.connect(lambda _obj=None, name=form.objectName(): destroyed.append(name))
+
+    top_levels = QtWidgets.QApplication.topLevelWidgets()
+    assert all(form not in top_levels for form in experiment_forms)
+
+    main.close()
+    main.deleteLater()
+    QtWidgets.QApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+    QtWidgets.QApplication.processEvents()
+    assert len(destroyed) == len(experiment_forms)

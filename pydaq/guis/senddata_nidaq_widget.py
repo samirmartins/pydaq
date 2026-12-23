@@ -15,7 +15,7 @@ from .gui_helpers import with_details, GuiSignals, locate_dat_file, populate_nid
 
 class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
     def __init__(self, *args):
-        super(SendData_NIDAQ_Widget, self).__init__()
+        super(SendData_NIDAQ_Widget, self).__init__(*args)
         self.setupUi(self)
 
         # Gathering nidaq info
