@@ -208,6 +208,14 @@ def install_ddc_excitation_menu(dialog, *, arduino):
     prbs_dialog = W.QDialog(dialog)
     prbs_dialog.setWindowTitle("Configure PRBS")
     prbs_layout = W.QVBoxLayout(prbs_dialog)
+    prbs_layout.addWidget(dialog.auto_prbs)
+    auto_note = W.QLabel(
+        "PYDAQ will run a brief step test when you start collection and configure Bits and Tb_var automatically.",
+        wordWrap=True,
+    )
+    auto_note.setVisible(dialog.auto_prbs.isChecked())
+    dialog.auto_prbs.toggled.connect(auto_note.setVisible)
+    prbs_layout.addWidget(auto_note)
     prbs_form = W.QFormLayout()
     fields = (dialog.spin_prbs_bits, dialog.spin_prbs_seed, dialog.spin_var_tb,
               dialog.spin_vmin, dialog.spin_vmax)
@@ -222,17 +230,11 @@ def install_ddc_excitation_menu(dialog, *, arduino):
         form.takeRow(dialog.label_prbs_pwm)
         prbs_form.addRow(dialog.label_prbs_pwm)
     prbs_layout.addLayout(prbs_form)
-    prbs_buttons = W.QHBoxLayout()
-    prbs_buttons.addWidget(dialog.auto_prbs)
-    prbs_buttons.addWidget(dialog.manual_prbs)
-    prbs_layout.addLayout(prbs_buttons)
     done = W.QPushButton("Close")
     done.clicked.connect(prbs_dialog.accept)
     prbs_layout.addWidget(done, alignment=C.Qt.AlignRight)
     style_dialog(prbs_dialog)
-    for button in (dialog.auto_prbs, dialog.manual_prbs):
-        button.setMinimumWidth(button.sizeHint().width())
-    prbs_dialog.setMinimumWidth(max(440, prbs_dialog.sizeHint().width()))
+    prbs_dialog.setMinimumWidth(420)
     dialog.prbs_dialog = prbs_dialog
 
     def refresh():

@@ -1215,15 +1215,6 @@ def test_rho_vector_wraps_in_the_arduino_control_tab(qtbot):
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot, monkeypatch, tmp_path, board):
-    from pydaq.guis.prbs_designer import _PRBSDesignDialog
-
-    def apply(editor):
-        editor.tau.setValue(0.2)
-        editor.settling.setValue(0.65)
-        assert editor.apply.isEnabled()
-        editor.apply.click()
-        return editor.result()
-
     if board == "arduino":
         window = dialog
         window.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
@@ -1231,19 +1222,21 @@ def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot,
     else:
         window = ni_dialog(True)
         get_config, run = window.cfg, finish_nidaq
-    window.spin_ts.setValue(0.01)
-    window.spin_collection_time.setValue(3)
-    monkeypatch.setattr(_PRBSDesignDialog, "exec", apply)
+    window.spin_ts.setValue(0.05)
+    window.spin_collection_time.setValue(10)
     window.spin_l.setValue(5)
     window.spin_vmin.setValue(0)
     window.spin_vmax.setValue(1)
     window.spin_umin.setValue(0)
     window.spin_umax.setValue(5)
     original = get_config()["cycles"]
-    window.auto_prbs.click()
+    window.auto_prbs.setChecked(True)
+    assert not window.spin_prbs_bits.isEnabled()
+    assert not window.spin_var_tb.isEnabled()
+
+    cfg = get_config()
     plan = window.prbs_selection.plan
-    assert plan.samples == 124
-    assert get_config()["cycles"] == plan.samples < original
+    assert cfg["cycles"] == plan.samples <= original
 
     summary = next(label for label in window.group_prbs.findChildren(QLabel)
                    if label.text().startswith("Auto PRBS"))
@@ -1253,21 +1246,21 @@ def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot,
     assert summary.isHidden()
     combo.setCurrentIndex(combo.findData("prbs"))
     assert not summary.isHidden()
-    assert get_config()["cycles"] == plan.samples
 
     result = run(window, qtbot)
     assert result["rho"] is not None
     data = result.get("data", result)
-    assert len(data["collection_time"]) == plan.samples
-    assert result["prbs_design"]["recorded_samples"] == plan.samples
+    assert len(data["collection_time"]) == window.prbs_selection.plan.samples
+    assert result["prbs_design"]["recorded_samples"] == window.prbs_selection.plan.samples
     window.save_data(tmp_path)
     assert (tmp_path / "prbs_design.json").is_file()
 
+    window.auto_prbs.setChecked(False)
+    assert window.spin_prbs_bits.isEnabled()
+    assert window.spin_var_tb.isEnabled()
+    assert window.prbs_selection is None
     window.spin_collection_time.setValue(4)
-    with pytest.raises(ValueError, match="Recalculate"):
-        get_config()
-    window.manual_prbs.click()
-    assert get_config()["cycles"] == 401
+    assert get_config()["cycles"] == 81
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -1477,51 +1470,54 @@ def test_ni_ddc_refresh_preserves_physical_channel_pair(ni_dialog):
 
 
 def test_ddc_arduino_auto_design_checks_pwm_and_restores_manual_duration(dialog, monkeypatch):
-    from pydaq.guis.prbs_designer import _PRBSDesignDialog
-
-    def apply(editor):
-        editor.tau.setValue(.2)
-        editor.settling.setValue(.65)
-        assert editor.apply.isEnabled()
-        editor.apply.click()
-        return editor.result()
-
-    monkeypatch.setattr(_PRBSDesignDialog, "exec", apply)
+    dialog.spin_ts.setValue(.05)
+    dialog.spin_collection_time.setValue(10.)
     dialog.spin_l.setValue(5)
     dialog.spin_umin.setValue(0.)
     dialog.spin_umax.setValue(5.)
     dialog.spin_vmin.setValue(0.)
     dialog.spin_vmax.setValue(1.)
     manual = config(dialog)
-    dialog.auto_prbs.click()
-    assert dialog._cfg()["cycles"] < manual["cycles"]
+    dialog.auto_prbs.setChecked(True)
+    assert dialog._cfg()["cycles"] <= manual["cycles"]
     dialog.spin_umax.setValue(.5)
-    dialog.auto_prbs.click()
     with pytest.raises(ValueError, match="control limits"):
         dialog._cfg()
-    dialog.manual_prbs.click()
-    assert dialog.prbs_selection is None and not dialog.manual_prbs.isEnabled()
+    dialog.spin_umax.setValue(5.)
+    dialog.auto_prbs.setChecked(False)
+    assert dialog.prbs_selection is None
     assert dialog._cfg()["cycles"] == manual["cycles"]
 
 
-def test_auto_prbs_reserves_rows_for_every_basis(dialog, monkeypatch):
-    from pydaq.guis.prbs_designer import _PRBSDesignDialog
+@pytest.mark.parametrize("choice", ["suggested", "keep", "cancel"])
+def test_ddc_auto_prbs_offers_timing_suggestion_when_collection_is_short(dialog, monkeypatch, choice):
+    from pydaq.guis import prbs_designer
 
     dialog.edit_beta.setPlainText(repr(BETA))
     dialog.spin_l.setValue(15)
-    dialog.spin_ts.setValue(.01)
-    dialog.spin_collection_time.setValue(.4)
-    seen = []
+    dialog.spin_ts.setValue(.05)
+    dialog.spin_collection_time.setValue(1.5)
+    dialog.spin_umin.setValue(0.)
+    dialog.spin_umax.setValue(5.)
+    dialog.spin_vmin.setValue(0.)
+    dialog.spin_vmax.setValue(1.)
+    dialog.auto_prbs.setChecked(True)
+    asked = []
+    monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: (asked.append(a), choice)[1])
 
-    def inspect(editor):
-        editor.tau.setValue(.05)
-        editor.settling.setValue(.15)
-        seen.append((editor.min_period_samples, editor.selection))
-        return False
-
-    monkeypatch.setattr(_PRBSDesignDialog, "exec", inspect)
-    dialog.auto_prbs.click()
-    assert seen == [(36, None)]
+    if choice == "cancel":
+        with pytest.raises(ValueError, match="cancelled"):
+            dialog._cfg()
+        assert len(asked) == 1
+    else:
+        cfg = dialog._cfg()
+        assert len(asked) == 1
+        if choice == "suggested":
+            assert dialog.spin_collection_time.value() > 1.5
+            assert cfg["cycles"] == dialog.prbs_selection.plan.samples
+        else:
+            assert dialog.spin_collection_time.value() == pytest.approx(1.5)
+            assert cfg["cycles"] <= 31
 
 
 def test_simulation_uses_model_time_independent_of_host_pacing(dialog, monkeypatch):
@@ -1558,9 +1554,10 @@ def test_ddc_prbs_uses_configure_signal_dialog_and_unified_excitation_tab(dialog
         self.show()
         qtbot.waitUntil(self.isVisible)
         assert window.auto_prbs.height() >= window.auto_prbs.sizeHint().height()
-        assert window.manual_prbs.height() >= window.manual_prbs.sizeHint().height()
         assert window.auto_prbs.width() >= window.auto_prbs.sizeHint().width()
-        assert window.manual_prbs.width() >= window.manual_prbs.sizeHint().width()
+        window.auto_prbs.setChecked(True)
+        assert not window.spin_prbs_bits.isEnabled()
+        assert not window.spin_var_tb.isEnabled()
         self.hide()
         return 1
 

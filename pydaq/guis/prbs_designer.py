@@ -194,88 +194,119 @@ def _ddc_context(dialog):
 
 
 def install_ddc_prbs_designer(dialog, *, arduino):
-    """Add the assisted mode to the PRBS collection tab."""
+    """Add automatic step-based PRBS design to the DDC excitation collection tab."""
     dialog.prbs_arduino = arduino
     dialog.prbs_selection = None
     dialog.prbs_context = None
-    dialog.auto_prbs = W.QPushButton("Auto-design PRBS…")
-    dialog.manual_prbs = W.QPushButton("Use manual PRBS")
-    dialog.manual_prbs.setEnabled(False)
+    dialog.auto_prbs = W.QCheckBox("Auto-design PRBS")
+    dialog.auto_prbs.setToolTip(
+        "Automatically run a brief step test when collection starts to compute Bits and Tb_var."
+    )
     dialog.prbs_summary = summary = W.QLabel(wordWrap=True)
     dialog.group_prbs.layout().addRow(summary)
 
     def refresh():
-        selection = dialog.prbs_selection
-        if selection is None:
+        enabled = dialog.auto_prbs.isChecked()
+        dialog.spin_prbs_bits.setEnabled(not enabled)
+        dialog.spin_var_tb.setEnabled(not enabled)
+        if not enabled:
+            dialog.prbs_selection = None
+            dialog.prbs_context = None
             summary.clear()
-        elif dialog.prbs_context != _ddc_context(dialog) or (
-                dialog.spin_prbs_bits.value(), dialog.spin_var_tb.value()) != (
-                selection.plan.bits, selection.plan.samples_per_bit):
-            summary.setText("Collection settings changed. Recalculate the PRBS design.")
+            return
+        selection = dialog.prbs_selection
+        if selection is None or dialog.prbs_context != _ddc_context(dialog):
+            summary.setText("Auto PRBS · step test runs automatically when collection starts.")
         else:
             plan = selection.plan
             summary.setText(f"Auto PRBS · {plan.samples} samples · {plan.duration:g} s")
 
-    def open_designer():
-        if dialog.thread is not None:
-            return
-        from ..utils.excitation import instrument_minimum
-        from .gui_helpers import show_error
-
-        try:
-            minimum = instrument_minimum(dialog.spin_l.value(), len(dialog.edit_beta.beta()))
-        except ValueError as exc:
-            show_error(str(exc))
-            return
-        editor = _PRBSDesignDialog(
-            dialog.spin_ts.value(), dialog.spin_collection_time.value(), periods=1,
-            min_period_samples=max(20, minimum),
-            previous=dialog.prbs_selection, parent=dialog,
-        )
-        host = getattr(dialog, "prbs_host", None)
-        if host is None and dialog.parentWidget():
-            host = dialog.parentWidget().window()
-        active, device, input_channel, output_channel, *rest = _ddc_context(dialog)
-        terminal = rest[0] if not dialog.prbs_arduino else ""
-        target = ("arduino" if dialog.prbs_arduino else "nidaq", device, input_channel, output_channel, terminal)
-        if not active:
-            editor.offer_session_step(host, target)
-        accepted = editor.exec()
-        if editor.step_requested and dialog.close():
-            open_workbench_step(host, target, dialog.spin_ts.value())
-        elif accepted and editor.selection:
-            plan = editor.selection.plan
-            dialog.spin_prbs_bits.setValue(plan.bits)
-            dialog.spin_var_tb.setMaximum(max(dialog.spin_var_tb.maximum(), plan.samples_per_bit))
-            dialog.spin_var_tb.setValue(plan.samples_per_bit)
-            dialog.prbs_selection = editor.selection
-            dialog.prbs_context = _ddc_context(dialog)
-            dialog.manual_prbs.setEnabled(True)
-            refresh()
-
-    def manual():
-        if dialog.thread is None:
-            dialog.prbs_selection = None
-            dialog.manual_prbs.setEnabled(False)
-            refresh()
-
     for field in (dialog.spin_ts, dialog.spin_collection_time, dialog.spin_l, dialog.spin_vmin,
-                  dialog.spin_vmax, dialog.spin_umin, dialog.spin_umax, dialog.spin_prbs_bits,
-                  dialog.spin_var_tb):
+                  dialog.spin_vmax, dialog.spin_umin, dialog.spin_umax):
         field.valueChanged.connect(refresh)
-    dialog.auto_prbs.clicked.connect(open_designer)
-    dialog.manual_prbs.clicked.connect(manual)
+    dialog.auto_prbs.toggled.connect(refresh)
+    dialog._refresh_ddc_prbs = refresh
+    refresh()
+
+
+def _measure_ddc_step(dialog, config, progress, *, low, high):
+    """Run a settled step test on the DDC simulated plant or hardware target."""
+    import numpy as np
+    from ..utils.prbs_step import SettledStep
+
+    ts = float(config["Ts"])
+    arduino = dialog.prbs_arduino
+    progress.set_stage(f"Step 1 of 3 · Applying step response ({low:g} → {high:g} V)…", 20)
+    if config.get("simulate"):
+        from scipy import signal as scipy_signal
+
+        b = np.asarray(config["plant_num"] if arduino else config["pn"], dtype=float).reshape(-1)
+        a = np.asarray(config["plant_den"] if arduino else config["pd"], dtype=float).reshape(-1)
+        b, a = np.trim_zeros(b, "b"), np.trim_zeros(a, "b")
+        if b.size == 0 or np.all(b == 0) or a.size == 0 or a[0] == 0:
+            raise ValueError("Invalid simulated plant coefficients for automatic PRBS step.")
+        a0 = a[0]
+        b, a = b / a0, a / a0
+        zi = np.zeros(max(len(a), len(b)) - 1, dtype=float)
+        probe = SettledStep(resolution=0.001, limits=(min(low, high) - 10.0, max(low, high) + 10.0))
+        max_steps = min(20000, max(300, int(round(max(20.0, dialog.spin_collection_time.value() * 4) / ts))))
+        times, inputs, outputs = [], [], []
+        plateau = step_time = None
+        cmd = low
+        for k in range(max_steps):
+            if progress.cancelled:
+                raise ValueError("Automatic PRBS design cancelled.")
+            t = k * ts
+            y_arr_step, zi = scipy_signal.lfilter(b, a, [float(cmd)], zi=zi)
+            y = float(y_arr_step[0])
+            times.append(t)
+            inputs.append(cmd)
+            outputs.append(y)
+            if step_time is None and probe.baseline_ready(outputs):
+                cmd = high
+                step_time = (k + 1) * ts
+            elif step_time is not None and (k % probe.window == 0):
+                start = probe.plateau_start(times, inputs, outputs)
+                if start is not None:
+                    plateau = start
+                    break
+        if plateau is None or step_time is None:
+            raise ValueError(f"Step did not settle within the time limit. {probe.reason}")
+        t_arr, u_arr, y_arr = np.asarray(times), np.asarray(inputs), np.asarray(outputs)
+        progress.update_step(t_arr, u_arr, y_arr)
+        return t_arr[plateau:], u_arr[plateau:], y_arr[plateau:], step_time
+
+    from ..get_model import GetModel
+
+    limit_s = max(10.0, dialog.spin_collection_time.value())
+    if arduino:
+        probe_model = GetModel(
+            device="Arduino", com=config["port"], ts=ts, session_duration=limit_s,
+            ao_min=low, ao_max=high, ai_channels=[f"A{config['ai_index']}"],
+            ao_channels=[f"D{config['pwm_pin']}"], save=False, automatic_prbs=True,
+        )
+    else:
+        probe_model = GetModel(
+            device=config["device"], ts=ts, session_duration=limit_s,
+            ao_min=low, ao_max=high, ai_channels=[config["ai"].rsplit("/", 1)[-1]],
+            ao_channels=[config["ao"].rsplit("/", 1)[-1]], terminal=config["terminal"],
+            save=False, automatic_prbs=True,
+        )
+    probe_model.show_step_progress = False
+    ok = probe_model._automatic_prbs_preflight(ts, arduino=arduino)
+    if not ok or probe_model.prbs_selection is None or probe_model.prbs_selection.estimate is None:
+        raise ValueError(probe_model.identification_error or "Automatic PRBS step failed.")
+    return probe_model.prbs_selection.estimate
 
 
 def configure_ddc_prbs(dialog, config):
-    selection = dialog.prbs_selection
-    if selection is None:
+    if not dialog.auto_prbs.isChecked():
         return config
-    plan = selection.plan
-    if _ddc_context(dialog) != dialog.prbs_context or (
-            dialog.spin_prbs_bits.value(), dialog.spin_var_tb.value()) != (
-            plan.bits, plan.samples_per_bit):
-        raise ValueError("Collection settings changed. Recalculate the PRBS design.")
+
+    from ..utils.arduino_blocks import adc_scan_floor
+    from ..utils.excitation import instrument_minimum
+    from ..utils.prbs_design import suggest_prbs_timing
+    from ..utils.timing import sample_count
 
     low, high, lower, upper = (box.value() for box in (dialog.spin_vmin, dialog.spin_vmax,
                                                       dialog.spin_umin, dialog.spin_umax))
@@ -286,9 +317,71 @@ def configure_ddc_prbs(dialog, config):
 
         if not 0 <= low < high <= 5 or _pwm_count(low) == _pwm_count(high):
             raise ValueError("The two PRBS levels produce the same Arduino PWM value.")
-    config["cycles"] = plan.samples
+
+    minimum = max(20, instrument_minimum(dialog.spin_l.value(), len(dialog.edit_beta.beta())))
+    ts = float(config["Ts"])
+    duration = float(dialog.spin_collection_time.value())
+
+    progress = AutoPRBSProgressDialog(dialog)
+    progress.show()
+    try:
+        measured = _measure_ddc_step(dialog, config, progress, low=low, high=high)
+        progress.set_stage("Step 2 of 3 · Estimating plant dynamics…", 65)
+        if isinstance(measured, tuple):
+            t_arr, u_arr, y_arr, step_time = measured
+            estimate = estimate_step(t_arr, u_arr, y_arr, transition_time=step_time)
+        else:
+            estimate = measured
+        progress.set_stage("Step 3 of 3 · Designing PRBS…", 90)
+        min_ts = adc_scan_floor("precision", 1) / 1e6 if dialog.prbs_arduino and not config["simulate"] else 1e-4
+        suggestion = suggest_prbs_timing(
+            estimate.tau, estimate.settling_time, ts, duration,
+            periods=1, min_period_samples=minimum, max_samples=1_000_000, min_sample_period=min_ts,
+        )
+    finally:
+        progress.close()
+        progress.deleteLater()
+
+    allow_partial = False
+    if not suggestion.needs_suggestion:
+        plan = suggestion.plan
+    else:
+        choice = ask_prbs_timing_suggestion(
+            estimate.tau, estimate.settling_time, ts, duration, suggestion, parent=dialog
+        )
+        if choice == "suggested":
+            plan = suggestion.suggested_plan
+            ts = suggestion.suggested_period
+            duration = suggestion.suggested_duration
+            dialog.spin_ts.setValue(ts)
+            dialog.spin_collection_time.setValue(duration)
+            config["Ts"] = ts
+            if "collection_time" in config:
+                config["collection_time"] = duration
+        elif choice == "keep":
+            plan = suggestion.fallback_plan
+            allow_partial = True
+        else:
+            raise ValueError("Automatic PRBS design cancelled.")
+
+    dialog.spin_prbs_bits.setValue(plan.bits)
+    dialog.spin_var_tb.setMaximum(max(dialog.spin_var_tb.maximum(), plan.samples_per_bit))
+    dialog.spin_var_tb.setValue(plan.samples_per_bit)
+    selection = PRBSSelection(plan, estimate.tau, estimate.settling_time, "Automatic step", estimate)
+    dialog.prbs_selection = selection
+    dialog.prbs_context = _ddc_context(dialog)
+    dialog._refresh_ddc_prbs()
+
+    if dialog.prbs_arduino:
+        config["prbs_bits"] = plan.bits
+        config["var_tb"] = plan.samples_per_bit
+    else:
+        config["bits"] = plan.bits
+        config["tb"] = plan.samples_per_bit
+    cycles = min(plan.samples, sample_count(duration, ts)) if allow_partial else plan.samples
+    config["cycles"] = cycles
     if "collection_time" in config:
-        config["collection_time"] = plan.duration
+        config["collection_time"] = cycles * ts
     config["prbs_selection"] = selection
     return config
 
