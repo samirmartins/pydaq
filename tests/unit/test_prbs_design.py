@@ -71,3 +71,39 @@ def test_manual_recording_does_not_replace_unrecognized_metadata(tmp_path, conte
     file.write_text(contents, encoding="utf-8")
     save_prbs_record(tmp_path, None)
     assert file.read_text(encoding="utf-8") == contents
+
+
+def test_suggest_prbs_timing_returns_no_suggestion_when_user_settings_fit():
+    from pydaq.utils.prbs_design import suggest_prbs_timing
+
+    result = suggest_prbs_timing(1.2, 4.8, 0.04, 20.0, periods=2)
+    assert not result.needs_suggestion
+    assert result.plan == result.suggested_plan == result.fallback_plan
+    assert result.suggested_period == pytest.approx(0.04)
+    assert result.suggested_duration == pytest.approx(20.0)
+
+
+def test_suggest_prbs_timing_recommends_longer_duration_when_session_is_too_short():
+    from pydaq.utils.prbs_design import suggest_prbs_timing
+
+    result = suggest_prbs_timing(1.2, 4.8, 0.04, 5.0, periods=2)
+    assert result.needs_suggestion
+    assert result.plan is None
+    assert result.suggested_period == pytest.approx(0.04)
+    assert result.suggested_duration > 5.0
+    assert result.suggested_plan.duration <= result.suggested_duration + 1e-9
+    assert result.fallback_plan.sample_period == pytest.approx(0.04)
+    assert "duration" in result.reason.lower()
+
+
+def test_suggest_prbs_timing_recommends_faster_sampling_when_ts_exceeds_tau_rule():
+    from pydaq.utils.prbs_design import suggest_prbs_timing
+
+    result = suggest_prbs_timing(0.3, 1.2, 0.2, 10.0, periods=2, min_sample_period=0.001)
+    assert result.needs_suggestion
+    assert result.plan is None
+    assert 0.001 <= result.suggested_period <= 0.3 / 3
+    assert result.suggested_plan.sample_period == pytest.approx(result.suggested_period)
+    assert result.fallback_plan.sample_period == pytest.approx(0.2)
+    assert "sample period" in result.reason.lower()
+

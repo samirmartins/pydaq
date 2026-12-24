@@ -87,6 +87,95 @@ def design_prbs(tau, settling_time, sample_period, max_duration, *, periods=1,
     raise ValueError(f"Allow at least {minimum * sample_period:g} s for {periods} complete PRBS period(s).")
 
 
+@dataclass(frozen=True)
+class PRBSTimingSuggestion:
+    plan: PRBSDesign | None
+    suggested_plan: PRBSDesign
+    suggested_period: float
+    suggested_duration: float
+    fallback_plan: PRBSDesign
+    reason: str
+
+    @property
+    def needs_suggestion(self):
+        return bool(self.reason)
+
+
+def _round_period(value):
+    if value <= 0 or not math.isfinite(value):
+        return value
+    magnitude = 10 ** math.floor(math.log10(value))
+    for step in (1.0, 2.0, 2.5, 5.0, 10.0):
+        candidate = step * magnitude
+        if candidate >= value * 0.999:
+            return round(candidate, 9)
+    return round(value, 9)
+
+
+def _fallback_prbs(tau, settling_time, sample_period, available_duration, *, periods, min_period_samples):
+    samples_per_bit = max(1, round(tau / (5 * sample_period)))
+    target_period = max(min_period_samples, math.ceil(settling_time / sample_period))
+    budget = max(1, int(available_duration / sample_period))
+    best = None
+    for bits in PRBS_TAPS:
+        period_samples = (2**bits - 1) * samples_per_bit
+        if period_samples <= budget:
+            best = PRBSDesign(bits, samples_per_bit, sample_period, periods)
+            if period_samples >= target_period:
+                return best
+    if best is not None:
+        return best
+    return PRBSDesign(min(PRBS_TAPS), samples_per_bit, sample_period, periods)
+
+
+def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, periods=1,
+                        reserve_time=0.0, min_period_samples=1, max_samples=1_000_000,
+                        min_sample_period=1e-4):
+    """Design a PRBS for the user's timing or suggest adjusted Ts / session duration."""
+    available = max(sample_period, session_duration - reserve_time)
+    try:
+        plan = design_prbs(
+            tau, settling_time, sample_period, available,
+            periods=periods, min_period_samples=min_period_samples, max_samples=max_samples,
+        )
+    except ValueError:
+        plan = None
+    if plan is not None:
+        return PRBSTimingSuggestion(plan, plan, sample_period, session_duration, plan, "")
+
+    suggested_period = sample_period
+    if sample_period > tau / 3:
+        target_ts = max(min_sample_period, tau / 8)
+        candidate = _round_period(target_ts)
+        suggested_period = candidate if candidate <= tau / 3 else max(min_sample_period, round(tau / 5, 6))
+
+    # Search with a generous duration budget to find the shortest valid PRBS plan.
+    generous_duration = max(available, periods * settling_time * 10, suggested_period * max_samples)
+    suggested_plan = design_prbs(
+        tau, settling_time, suggested_period, generous_duration,
+        periods=periods, min_period_samples=min_period_samples, max_samples=max_samples,
+    )
+    needed_total = suggested_plan.duration + reserve_time
+    suggested_duration = session_duration
+    if needed_total > session_duration + suggested_period * 1e-8:
+        suggested_duration = max(needed_total, math.ceil(needed_total * 10) / 10)
+
+    fallback = _fallback_prbs(
+        tau, settling_time, sample_period, available,
+        periods=periods, min_period_samples=min_period_samples,
+    )
+    reasons = []
+    if not math.isclose(suggested_period, sample_period, rel_tol=1e-6, abs_tol=1e-9):
+        reasons.append(f"sample period ({sample_period:g} s) is too long for τ = {tau:g} s")
+    if suggested_duration > session_duration + suggested_period * 1e-8:
+        reasons.append(
+            f"session duration ({session_duration:g} s) is shorter than {periods} complete PRBS period(s) "
+            f"({needed_total:g} s)"
+        )
+    reason = " and ".join(reasons).capitalize() + "." if reasons else "Adjusted timing fits the PRBS design."
+    return PRBSTimingSuggestion(None, suggested_plan, suggested_period, suggested_duration, fallback, reason)
+
+
 def identification_reserve(start_time, sample_period, *, arduino=False):
     """Reserve the discarded prefix and two Arduino input/output alignment samples."""
     return math.ceil(math.nextafter(start_time / sample_period, -math.inf)) + (2 if arduino else 0)
