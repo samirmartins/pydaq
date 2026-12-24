@@ -1757,10 +1757,13 @@ def test_arduino_multi_outputs_use_one_scrollable_menu(desk, qtbot, index, last_
 @pytest.mark.parametrize("index,last_pin", [(3, "D53"), (4, "D46"), (6, "D46")])
 def test_arduino_single_output_list_scrolls_and_accepts_keyboard_selection(desk, qtbot, index, last_pin):
     from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
 
     desk.buttons.button(index).click()
     combo = desk.form.ao_channel_combo
     assert combo.maxVisibleItems() == 8
+    qtbot.waitUntil(combo.isVisible)
+    QApplication.processEvents()
     combo.showPopup()
     try:
         view = combo.view()
