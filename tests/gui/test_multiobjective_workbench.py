@@ -427,4 +427,88 @@ def test_workbench_hides_pareto_buttons_until_needed_and_labels_model_settings(q
     assert form.run_static_sweep.isHidden()
 
 
+def test_pareto_dialog_preserves_sweep_points_when_reopened_with_measured_curve(qtbot):
+    from pydaq.guis.multiobjective_identification import ParetoConfigDialog, ParetoSetup
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    measured = StaticCurve.from_polynomial([0., .5], 1., 4., 8)
+    sweep = StaticSweepSettings(1., 4., points=8, min_hold=.6, max_hold=5., tolerance=.03,
+                                return_sweep=True, branch="descending", auto_hold=True)
+    dialog = ParetoConfigDialog(ParetoSetup(curve=measured, sweep=sweep))
+    qtbot.addWidget(dialog)
+    assert dialog.source.currentData() == "stored"
+
+    # Switching back to automatic sweep must retain the previous sweep parameters instead of resetting to 25.
+    dialog.source.setCurrentIndex(dialog.source.findData("sweep"))
+    assert dialog.points.value() == 8
+    assert dialog.low.value() == pytest.approx(1.)
+    assert dialog.high.value() == pytest.approx(4.)
+    assert dialog.tolerance.value() == pytest.approx(.03)
+    assert dialog.return_sweep.isChecked()
+    assert dialog.branch.currentData() == "descending"
+    assert dialog.settings().sweep.points == 8
+
+    # Switching to theoretical, editing points, and returning to sweep preserves the last sweep value.
+    dialog.source.setCurrentIndex(dialog.source.findData("theoretical"))
+    dialog.points.setValue(40)
+    dialog.source.setCurrentIndex(dialog.source.findData("sweep"))
+    assert dialog.points.value() == 8
+
+
+def test_pareto_dialog_validates_operating_points_without_silent_reset(qtbot):
+    from PySide6 import QtCore as C
+    from pydaq.guis.multiobjective_identification import ParetoConfigDialog
+
+    dialog = ParetoConfigDialog()
+    qtbot.addWidget(dialog)
+    dialog.show()
+    dialog.source.setCurrentIndex(dialog.source.findData("sweep"))
+    dialog.advanced_toggle.setChecked(True)
+
+    # Typing an invalid value like 2 must not silently revert to 25 on focus-out or Apply.
+    dialog.points.setFocus()
+    dialog.points.selectAll()
+    qtbot.keyClicks(dialog.points, "2")
+    dialog.apply_button.setFocus()
+    qtbot.wait(10)
+    assert dialog.points.value() == 2
+    assert dialog.points.lineEdit().text() == "2"
+
+    dialog.accept()
+    assert dialog.result() == 0
+    assert not dialog.note.isHidden()
+    assert "4" in dialog.note.text() and "61" in dialog.note.text()
+
+    # Valid boundary values propagate intact.
+    for valid in (4, 8, 61):
+        dialog.points.setValue(valid)
+        assert dialog.settings().sweep.points == valid
+
+
+def test_pareto_dialog_sweep_points_reach_static_sweep_levels(qtbot, monkeypatch):
+    from pydaq.guis import multiobjective_identification as mod
+    from pydaq.guis.multiobjective_identification import ParetoConfigDialog
+
+    dialog = ParetoConfigDialog()
+    qtbot.addWidget(dialog)
+    dialog.source.setCurrentIndex(dialog.source.findData("sweep"))
+    dialog.low.setValue(1.)
+    dialog.high.setValue(4.)
+    dialog.points.setValue(7)
+    setup = dialog.settings()
+
+    seen_levels = []
+    experiment = GetModel(device="Dev1", ts=.04, save=False)
+
+    def fake_run(board, sweep, history, update):
+        seen_levels.append(len(sweep.levels))
+        experiment.identification_error = "stop"
+
+    monkeypatch.setattr(experiment, "_run_live_acquisition", fake_run)
+    monkeypatch.setattr(experiment, "_probe_step_settling_time", lambda *a, **kw: None)
+    mod.measure_static_curve(experiment, "nidaq", setup, standalone=False)
+    assert seen_levels == [7]
+
+
+
 

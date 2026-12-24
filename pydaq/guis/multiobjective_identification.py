@@ -100,7 +100,7 @@ class ParetoConfigDialog(W.QDialog):
         self.range_row.addWidget(self.low, 1)
         self.range_row.addWidget(W.QLabel("to"))
         self.range_row.addWidget(self.high, 1)
-        self.points = W.QSpinBox(minimum=4, maximum=101, value=25)
+        self.points = W.QSpinBox(minimum=1, maximum=101, value=25)
         self.minimum_hold = W.QDoubleSpinBox(minimum=.1, maximum=120, value=.8, suffix=" s")
         self.maximum_hold = W.QDoubleSpinBox(minimum=.2, maximum=600, value=8., suffix=" s")
         self.tolerance = W.QDoubleSpinBox(minimum=.001, maximum=2, decimals=3, value=.025, suffix=" V")
@@ -171,20 +171,16 @@ class ParetoConfigDialog(W.QDialog):
             field.valueChanged.connect(self._preview)
         self.branch.setEnabled(False)
         self._auto_hold = setup.sweep.auto_hold if (setup is not None and setup.sweep is not None) else True
+        self._sweep_state = None
+        self._previous_source = None
+        if setup is not None and setup.sweep is not None:
+            self._apply_sweep_fields(setup.sweep)
+            self._sweep_state = self._capture_sweep_fields()
         if setup is not None and setup.curve is not None:
             self.source.insertItem(0, f"Reuse {setup.curve.source.lower()} points", "stored")
             self.source.setCurrentIndex(0)
         elif setup is not None and setup.sweep is not None and allow_sweep:
             self.source.setCurrentIndex(self.source.findData("sweep"))
-            sweep = setup.sweep
-            self.low.setValue(sweep.low)
-            self.high.setValue(sweep.high)
-            self.points.setValue(sweep.points)
-            self.minimum_hold.setValue(sweep.min_hold)
-            self.maximum_hold.setValue(sweep.max_hold)
-            self.tolerance.setValue(sweep.tolerance)
-            self.return_sweep.setChecked(sweep.return_sweep)
-            self.branch.setCurrentIndex(self.branch.findData(sweep.branch))
         if setup is not None:
             self.method.setCurrentIndex(self.method.findData(setup.method))
             self.gain.setChecked(setup.gain)
@@ -192,6 +188,59 @@ class ParetoConfigDialog(W.QDialog):
             self.preview_count.setValue(setup.preview_count)
         self.refresh()
         style_dialog(self)
+
+    def _apply_sweep_fields(self, sweep):
+        self.low.setValue(sweep.low)
+        self.high.setValue(sweep.high)
+        self.points.setValue(sweep.points)
+        self.minimum_hold.setValue(sweep.min_hold)
+        self.maximum_hold.setValue(sweep.max_hold)
+        self.tolerance.setValue(sweep.tolerance)
+        self.return_sweep.setChecked(sweep.return_sweep)
+        self.branch.setCurrentIndex(self.branch.findData(sweep.branch))
+
+    def _capture_sweep_fields(self):
+        return (
+            self.low.value(),
+            self.high.value(),
+            self.points.value(),
+            self.minimum_hold.value(),
+            self.maximum_hold.value(),
+            self.tolerance.value(),
+            self.return_sweep.isChecked(),
+            self.branch.currentData(),
+        )
+
+    def _restore_sweep_fields(self, state):
+        low, high, points, min_hold, max_hold, tolerance, return_sweep, branch = state
+        for widget in (self.low, self.high, self.points, self.minimum_hold, self.maximum_hold,
+                       self.tolerance, self.return_sweep, self.branch):
+            widget.blockSignals(True)
+        try:
+            self.low.setValue(low)
+            self.high.setValue(high)
+            self.points.setValue(points)
+            self.minimum_hold.setValue(min_hold)
+            self.maximum_hold.setValue(max_hold)
+            self.tolerance.setValue(tolerance)
+            self.return_sweep.setChecked(return_sweep)
+            self.branch.setCurrentIndex(self.branch.findData(branch))
+            self.branch.setEnabled(return_sweep)
+        finally:
+            for widget in (self.low, self.high, self.points, self.minimum_hold, self.maximum_hold,
+                           self.tolerance, self.return_sweep, self.branch):
+                widget.blockSignals(False)
+
+    def _validated_points(self, source):
+        max_points = 61 if source == "sweep" else 101
+        text = self.points.lineEdit().text().strip()
+        try:
+            count = int(text)
+        except ValueError as exc:
+            raise ValueError(f"Operating points must be an integer between 4 and {max_points}.") from exc
+        if not 4 <= count <= max_points:
+            raise ValueError(f"Operating points must be between 4 and {max_points}.")
+        return count
 
     def _toggle_advanced(self, checked):
         self.advanced_panel.setVisible(checked)
@@ -210,6 +259,11 @@ class ParetoConfigDialog(W.QDialog):
 
     def refresh(self):
         source = self.source.currentData()
+        if self._previous_source == "sweep" and source != "sweep":
+            self._sweep_state = self._capture_sweep_fields()
+        elif source == "sweep" and self._previous_source != "sweep" and self._sweep_state is not None:
+            self._restore_sweep_fields(self._sweep_state)
+        self._previous_source = source
         self._main_form.setRowVisible(self.file_row, source == "imported")
         self._main_form.setRowVisible(self.coefficients, source == "theoretical")
         self._main_form.setRowVisible(self.range_row, source in {"theoretical", "sweep"})
@@ -219,7 +273,6 @@ class ParetoConfigDialog(W.QDialog):
         for field in (self.tolerance, self.return_sweep, self.branch):
             self._advanced_form.setRowVisible(field, source == "sweep")
         self._advanced_form.setRowVisible(self.preview_count, self.allow_sweep)
-        self.points.setMaximum(61 if source == "sweep" else 101)
         ails = self.method.currentData() == "ails" and source != "sweep"
         if not ails:
             self.gain.setChecked(False)
@@ -230,16 +283,18 @@ class ParetoConfigDialog(W.QDialog):
         source = self.source.currentData()
         sweep = None
         if source == "theoretical":
+            points = self._validated_points(source)
             values = [float(text.strip()) for text in self.coefficients.text().split(",")]
-            curve = StaticCurve.from_polynomial(values, self.low.value(), self.high.value(), self.points.value())
+            curve = StaticCurve.from_polynomial(values, self.low.value(), self.high.value(), points)
         elif source == "stored":
             curve = self.setup.curve
             sweep = self.setup.sweep
         elif source == "sweep":
+            points = self._validated_points(source)
             if self.low.value() >= self.high.value() or self.minimum_hold.value() >= self.maximum_hold.value():
                 raise ValueError("Use increasing level limits and a maximum hold longer than the minimum.")
             branch = self.branch.currentData() if self.return_sweep.isChecked() else "ascending"
-            sweep = StaticSweepSettings(self.low.value(), self.high.value(), self.points.value(),
+            sweep = StaticSweepSettings(self.low.value(), self.high.value(), points,
                                         self.minimum_hold.value(), self.maximum_hold.value(),
                                         self.tolerance.value(), self.return_sweep.isChecked(), branch,
                                         auto_hold=self._auto_hold)
