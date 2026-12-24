@@ -45,7 +45,7 @@ class PRBSSelection:
 
 
 def design_prbs(tau, settling_time, sample_period, max_duration, *, periods=1,
-                min_period_samples=1, max_samples=1_000_000):
+                min_period_samples=1, max_samples=1_000_000, prefer_longest=False):
     """Find a complete design using Aguirre's bit duration range."""
     times = (tau, settling_time, sample_period, max_duration)
     if not all(math.isfinite(value) and value > 0 for value in times):
@@ -78,6 +78,9 @@ def design_prbs(tau, settling_time, sample_period, max_duration, *, periods=1,
 
     if candidates:
         target = tau / 5
+        if prefer_longest:
+            return min(candidates, key=lambda plan: (abs(plan.bit_duration - target), -plan.samples,
+                                                     -plan.bits))
         return min(candidates, key=lambda plan: (abs(plan.bit_duration - target), plan.samples,
                                                  plan.bits))
     if minimum == math.inf:
@@ -137,6 +140,7 @@ def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, 
         plan = design_prbs(
             tau, settling_time, sample_period, available,
             periods=periods, min_period_samples=min_period_samples, max_samples=max_samples,
+            prefer_longest=True,
         )
     except ValueError:
         plan = None
@@ -156,16 +160,24 @@ def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, 
         candidate = _round_period(target_ts)
         suggested_period = candidate if candidate <= tau / 3 else max(min_sample_period, round(tau / 5, 6))
 
-    # Search with a generous duration budget to find the shortest valid PRBS plan.
-    generous_duration = max(available, periods * settling_time * 10, suggested_period * max_samples)
-    suggested_plan = design_prbs(
-        tau, settling_time, suggested_period, generous_duration,
-        periods=periods, min_period_samples=min_period_samples, max_samples=max_samples,
+    # Prefer the longest valid PRBS order that fits within the user's session duration;
+    # if the user's duration is too short, suggest the shortest valid duration instead.
+    try:
+        suggested_plan = design_prbs(
+            tau, settling_time, suggested_period, available,
+            periods=periods, min_period_samples=min_period_samples, max_samples=max_samples,
+            prefer_longest=True,
+        )
+    except ValueError:
+        generous_duration = max(available, periods * settling_time * 10, suggested_period * max_samples)
+        suggested_plan = design_prbs(
+            tau, settling_time, suggested_period, generous_duration,
+            periods=periods, min_period_samples=min_period_samples, max_samples=max_samples,
+        )
+    needed_total = round(suggested_plan.duration + reserve_time, 6)
+    suggested_duration = (
+        needed_total if abs(needed_total - session_duration) > suggested_period * 1.5 else session_duration
     )
-    needed_total = suggested_plan.duration + reserve_time
-    suggested_duration = session_duration
-    if needed_total > session_duration + suggested_period * 1e-8:
-        suggested_duration = max(needed_total, math.ceil(needed_total * 10) / 10)
 
     fallback = _fallback_prbs(
         tau, settling_time, sample_period, available,
@@ -174,9 +186,10 @@ def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, 
     reasons = []
     if not math.isclose(suggested_period, sample_period, rel_tol=1e-6, abs_tol=1e-9):
         reasons.append(f"sample period ({sample_period:g} s) is too long for τ = {tau:g} s")
-    if suggested_duration > session_duration + suggested_period * 1e-8:
+    if abs(suggested_duration - session_duration) > suggested_period * 1.5:
+        relation = "shorter than" if session_duration < needed_total else "longer than"
         reasons.append(
-            f"session duration ({session_duration:g} s) is shorter than {periods} complete PRBS period(s) "
+            f"session duration ({session_duration:g} s) is {relation} {periods} complete PRBS period(s) "
             f"({needed_total:g} s)"
         )
     reason = " and ".join(reasons).capitalize() + "." if reasons else "Adjusted timing fits the PRBS design."

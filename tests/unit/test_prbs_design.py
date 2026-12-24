@@ -96,6 +96,21 @@ def test_suggest_prbs_timing_offers_suggestion_when_user_duration_exceeds_prbs_p
     assert "duration" in result.reason.lower()
 
 
+def test_suggest_prbs_timing_uses_larger_bits_to_fill_long_duration_and_reports_exact_duration():
+    from pydaq.utils.prbs_design import suggest_prbs_timing
+
+    # Real user plant: tau=0.04637 s, settling=0.1498 s, user Ts=1.0 s, session=100 s.
+    # 11 bits is the largest supported PRBS_TAPS order whose 2 periods (40.94 s) fit inside 100 s.
+    result = suggest_prbs_timing(0.04637, 0.1498, 1.0, 100.0, periods=2, min_sample_period=0.001)
+    assert result.needs_suggestion
+    assert result.suggested_period == pytest.approx(0.01)
+    assert result.suggested_plan.bits == 11
+    assert result.suggested_duration == pytest.approx(result.suggested_plan.duration)
+    assert result.suggested_duration <= 100.0
+    assert "duration" in result.reason.lower()
+
+
+
 def test_suggest_prbs_timing_recommends_longer_duration_when_session_is_too_short():
     from pydaq.utils.prbs_design import suggest_prbs_timing
 
