@@ -223,6 +223,7 @@ def test_identification_form(make, captured_model, errors, board):
 @pytest.mark.parametrize("board", GETMODEL)
 def test_identification_failure_is_reported(make, errors, board):
     widget = make(GETMODEL, board, duration=0.5)
+    widget.automatic_prbs = False
     with pytest.warns(UserWarning, match="could not be identified"):
         click(widget)  # too short for the default lags
     assert "not enough samples" in errors[0] and widget.received == []

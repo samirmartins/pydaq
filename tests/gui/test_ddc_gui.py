@@ -338,6 +338,8 @@ def dialog(qtbot, arduino, clock, tmp_path):
     window.spin_collection_time.setValue(6)
     window.spin_control_time.setValue(1)
     window.combo_pwm.setCurrentText("D9")
+    assert window.auto_prbs.isChecked()
+    window.auto_prbs.setChecked(False)
     yield window
     window.timer.stop()
 
@@ -689,6 +691,8 @@ def ni_dialog(ni_tab, monkeypatch, nidaq):
             ni_tab.yes_simulate_radio.click()
         ni_tab.pushButton_start.click()
         window = opened[0]
+        assert window.auto_prbs.isChecked()
+        window.auto_prbs.setChecked(False)
         windows.append(window)
         window.spin_collection_time.setValue(0.6)
         window.spin_control_time.setValue(0.1)
@@ -1108,6 +1112,7 @@ def test_ddc_simulation_defaults_track_the_reference(form_type, dialog_type, qtb
     form.yes_simulate_radio.click()
     form.pushButton_start.click()
     (dialog,) = opened
+    dialog.auto_prbs.setChecked(False)
     assert dialog.spin_ts.value() == .01
     assert dialog.spin_setpoint.value() == 2.5
     result = finish(dialog, qtbot) if dialog_type is ArduinoDialog else finish_nidaq(dialog, qtbot)

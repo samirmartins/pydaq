@@ -37,6 +37,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.prbs_low, self.prbs_high = 0.0, 5.0
         self.signal_seed = 100
         self.signal_var_tb = 1
+        self.automatic_prbs = True
         self.degree = 2
         self.out_lag = 3
         self.inp_lag = 3

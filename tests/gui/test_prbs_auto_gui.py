@@ -24,14 +24,13 @@ def test_identification_sets_up_the_step_in_the_prbs_dialog(qtbot, monkeypatch, 
 
     def apply(dialog):
         assert isinstance(dialog.auto_design, QCheckBox)
-        assert not dialog.auto_design.isChecked()
-        assert dialog.ui.prbs_bits_in.isEnabled()
-        dialog.auto_design.setChecked(True)
+        assert dialog.auto_design.isChecked()
         assert not dialog.ui.prbs_bits_in.isEnabled()
         assert not dialog.ui.prbs_tb_var_in.isEnabled()
         assert not dialog.low_in.isHidden()
         assert "step" in dialog.context.text().lower()
         dialog.auto_design.setChecked(False)
+        assert dialog.ui.prbs_bits_in.isEnabled()
         assert dialog.ui.prbs_bits_in.value() == 7
         assert dialog.ui.prbs_tb_var_in.value() == 4
         dialog.auto_design.setChecked(True)
@@ -86,6 +85,7 @@ def test_manual_prbs_preview_fits_a_compact_window(qtbot):
     qtbot.addWidget(window)
     window.workbench.buttons.button(3).click()
     form = window.workbench.form
+    form.automatic_prbs = False
     form.Ts_in.setValue(0.04)
 
     class CompactPreview(PRBSConfig_W):

@@ -2111,6 +2111,7 @@ def test_manual_prbs_voltage_range_is_offered_only_on_nidaq(desk, monkeypatch, b
 
     desk.family.setCurrentIndex(board)
     desk.buttons.button(3).click()
+    desk.form.automatic_prbs = False
     monkeypatch.setattr(PRBSConfig_W, "exec", accept)
     desk.form.open_sig_config()
     assert seen == [bool(board)]
@@ -2125,6 +2126,7 @@ def test_identification_summary_shows_the_method_and_planned_split(desk, board):
     desk.family.setCurrentIndex(board)
     desk.buttons.button(3).click()
     form = desk.form
+    form.automatic_prbs = False
     form.Ts_in.setValue(.1)
     form.sesh_dur_in.setValue(10)
     form.save_time_in.setValue(0)
@@ -2145,6 +2147,7 @@ def test_identification_waits_until_training_and_validation_fit(desk, board, qtb
     desk.family.setCurrentIndex(board)
     desk.buttons.button(3).click()
     f = desk.form
+    f.automatic_prbs = False
     with qtbot.capture_exceptions() as raised:
         f.Ts_in.setValue(0)
     assert not raised and not desk.actions.isEnabled()
@@ -2176,6 +2179,7 @@ def test_excitation_dialog_previews_the_prbs(desk, monkeypatch, board):
 
     desk.family.setCurrentIndex(board)
     desk.buttons.button(3).click()
+    desk.form.automatic_prbs = False
     desk.form.Ts_in.setValue(0.1)
     desk.form.sesh_dur_in.setValue(20)
     monkeypatch.setattr(PRBSConfig_W, "exec", look)
@@ -2191,6 +2195,7 @@ def test_offline_preflight_requires_three_usable_periods(desk, board):
     desk.family.setCurrentIndex(board)
     desk.buttons.button(3).click()
     form = desk.form
+    form.automatic_prbs = False
     form.signal_bits, form.signal_var_tb = 6, 1
     form.Ts_in.setValue(.01)
     form.save_time_in.setValue(0)

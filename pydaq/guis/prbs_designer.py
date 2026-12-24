@@ -198,7 +198,7 @@ def install_ddc_prbs_designer(dialog, *, arduino):
     dialog.prbs_arduino = arduino
     dialog.prbs_selection = None
     dialog.prbs_context = None
-    dialog.auto_prbs = W.QCheckBox("Auto-design PRBS")
+    dialog.auto_prbs = W.QCheckBox("Auto-design PRBS", checked=True)
     dialog.auto_prbs.setToolTip(
         "Automatically run a brief step test when collection starts to compute Bits and Tb_var."
     )
