@@ -69,7 +69,7 @@ def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkey
 
     report_file = tmp_path / "report.json"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(report_file), ""))
-    window.report.click()
+    window.report.trigger()
     report = json.loads(report_file.read_text(encoding="utf-8"))
     assert report["extremes"] == {"dynamic": dynamic, "static": static}
     assert len(report["models"][static]["equilibrium_stability"]) == len(setup.curve.samples)
@@ -85,15 +85,15 @@ def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkey
 
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: ("", ""))
     previous = window.status.text()
-    window.report.click()
-    window.save.click()
+    window.report.trigger()
+    window.save.trigger()
     assert window.status.text() == previous
     destination = tmp_path / "missing" / "family"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(destination), ""))
-    window.report.click()
+    window.report.trigger()
     assert "family.json" in window.status.text()
     window.status.clear()
-    window.save.click()
+    window.save.trigger()
     assert "missing" in window.status.text()
     assert not destination.parent.exists()
 
@@ -160,7 +160,7 @@ def test_pareto_retains_tested_model_when_selection_changes(qtbot, tmp_path, mon
         qtbot.waitUntil(lambda: window.result is not None, timeout=15000)
         assert window.plot.table.horizontalHeaderItem(5).text() == "Gain MAE"
         window.plot.select(0)
-        window.save.click()
+        window.save.trigger()
         window.test_button.click()
         qtbot.waitUntil(lambda: not window.timer.isActive(), timeout=15000)
         window.plot.select(1)

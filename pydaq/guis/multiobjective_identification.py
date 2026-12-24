@@ -519,10 +519,11 @@ class ParetoAnalysisWindow(W.QDialog):
         self.refine.clicked.connect(self._refine)
         self.inspect = W.QPushButton("Equation and residuals…")
         self.inspect.clicked.connect(self._inspect)
-        self.save = W.QPushButton("Save model…")
-        self.save.clicked.connect(self._save)
-        self.report = W.QPushButton("Export report…")
-        self.report.clicked.connect(self._report)
+        self.export_button = W.QPushButton("Export…")
+        export_menu = W.QMenu(self.export_button)
+        self.save = export_menu.addAction("Save model (.syspy)…", self._save)
+        self.report = export_menu.addAction("Export Pareto report (.json)…", self._report)
+        self.export_button.setMenu(export_menu)
         self.test_button = W.QPushButton("Confirm and test")
         self.test_button.setToolTip("Confirm the selected model and evaluate it on the reserved test data.")
         self.test_button.clicked.connect(self._test)
@@ -530,7 +531,7 @@ class ParetoAnalysisWindow(W.QDialog):
         self.keep.clicked.connect(self._keep)
         self.close_button = W.QPushButton("Close")
         self.close_button.clicked.connect(self.reject)
-        for action in (self.refine, self.inspect, self.save, self.report):
+        for action in (self.refine, self.inspect, self.export_button):
             actions.addWidget(action)
         actions.addStretch()
         for action in (self.test_button, self.keep, self.close_button):
@@ -562,9 +563,11 @@ class ParetoAnalysisWindow(W.QDialog):
     def _buttons(self, *_):
         busy = self.future is not None
         available = self.result is not None and not busy and self.plot.selected is not None
-        for button in (self.inspect, self.save, self.keep, self.report):
-            button.setEnabled(available)
+        for control in (self.inspect, self.export_button, self.save, self.keep, self.report):
+            control.setEnabled(available)
+        self.test_button.setVisible(not self.previously_seen)
         self.test_button.setEnabled(available and self.tested_index is None and not self.previously_seen)
+        self.refine.setVisible(self.setup.method == "merr")
         self.refine.setEnabled(available and self.setup.method == "merr" and self.tested_index is None)
         self.run.setEnabled(not busy and self.partitions is not None and self.tested_index is None)
         self.train.setEnabled(not busy and self.result is None)

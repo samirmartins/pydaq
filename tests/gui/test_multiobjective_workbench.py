@@ -239,3 +239,33 @@ def test_pareto_analysis_window_keeps_selection_across_tabs_and_readable_heights
     assert window.plot.details.height() >= 300
     np.testing.assert_allclose(window.plot.static_curve.getData()[1], window.result.points[0].static_prediction)
 
+
+def test_pareto_window_hides_inapplicable_actions_and_groups_exports(qtbot):
+    from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
+
+    rng = np.random.default_rng(4)
+    x = rng.uniform(1., 4., 120)
+    y = np.r_[0., .45 * x[:-1] + .002 * rng.normal(size=len(x) - 1)]
+    record = IdentificationRecord(x, y, np.arange(len(x)) * .04, 0, 90, len(x), (.04, "simulation"), None)
+    curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 25)
+
+    ails_exploratory = ParetoAnalysisWindow(
+        GetModel(degree=1), record, ParetoSetup(curve=curve, method="ails", count=5), previously_seen=True
+    )
+    qtbot.addWidget(ails_exploratory)
+    assert ails_exploratory.refine.isHidden()
+    assert ails_exploratory.test_button.isHidden()
+    assert ails_exploratory.export_button.menu() is not None
+    assert [a.text() for a in ails_exploratory.export_button.menu().actions()] == [
+        "Save model (.syspy)…", "Export Pareto report (.json)…",
+    ]
+    assert not ails_exploratory.export_button.isEnabled()
+
+    merr_reserved = ParetoAnalysisWindow(
+        GetModel(degree=1), record, ParetoSetup(curve=curve, method="merr", count=5), previously_seen=False
+    )
+    qtbot.addWidget(merr_reserved)
+    assert not merr_reserved.refine.isHidden()
+    assert not merr_reserved.test_button.isHidden()
+
+
