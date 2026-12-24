@@ -131,8 +131,6 @@ class ParetoConfigDialog(W.QDialog):
         adv.setContentsMargins(0, 4, 0, 0)
         adv.addRow("Validate with measurements", self.experimental_row)
         adv.addRow("Operating points", self.points)
-        adv.addRow("Minimum hold", self.minimum_hold)
-        adv.addRow("Maximum hold", self.maximum_hold)
         adv.addRow("Settling tolerance", self.tolerance)
         adv.addRow(self.return_sweep)
         adv.addRow("Curve for identification", self.branch)
@@ -171,6 +169,7 @@ class ParetoConfigDialog(W.QDialog):
         for field in (self.low, self.high, self.points):
             field.valueChanged.connect(self._preview)
         self.branch.setEnabled(False)
+        self._auto_hold = setup.sweep.auto_hold if (setup is not None and setup.sweep is not None) else True
         if setup is not None and setup.curve is not None:
             self.source.insertItem(0, f"Reuse {setup.curve.source.lower()} points", "stored")
             self.source.setCurrentIndex(0)
@@ -216,7 +215,7 @@ class ParetoConfigDialog(W.QDialog):
         theoretical = source == "theoretical" or (source == "stored" and self.setup.curve.source == "Theoretical")
         self._advanced_form.setRowVisible(self.experimental_row, theoretical)
         self._advanced_form.setRowVisible(self.points, source in {"theoretical", "sweep"})
-        for field in (self.minimum_hold, self.maximum_hold, self.tolerance, self.return_sweep, self.branch):
+        for field in (self.tolerance, self.return_sweep, self.branch):
             self._advanced_form.setRowVisible(field, source == "sweep")
         self._advanced_form.setRowVisible(self.preview_count, self.allow_sweep)
         self.points.setMaximum(61 if source == "sweep" else 101)
@@ -241,7 +240,8 @@ class ParetoConfigDialog(W.QDialog):
             branch = self.branch.currentData() if self.return_sweep.isChecked() else "ascending"
             sweep = StaticSweepSettings(self.low.value(), self.high.value(), self.points.value(),
                                         self.minimum_hold.value(), self.maximum_hold.value(),
-                                        self.tolerance.value(), self.return_sweep.isChecked(), branch)
+                                        self.tolerance.value(), self.return_sweep.isChecked(), branch,
+                                        auto_hold=self._auto_hold)
             curve = None
         else:
             if not self.file.text().strip():
@@ -265,6 +265,8 @@ class ParetoConfigDialog(W.QDialog):
         if self.excitation_range is not None and report is None:
             low, high = self.excitation_range
             static += f" · covers excitation ({low:g}–{high:g} V)"
+        if self.method.currentData() == "merr":
+            static += " · MERR interpolates static training points to match dynamic samples"
         self.coverage.setText(report or static)
         self.curve_preview.setVisible(curve is not None)
         if curve is None:
@@ -591,8 +593,13 @@ class ParetoAnalysisWindow(W.QDialog):
             self.status.setText(str(exc))
         else:
             counts = self.partitions.counts
-            self.status.setText(f"{counts[0]} training / {counts[1]} validation / {counts[2]} test samples · "
-                                f"{self.setup.count} weight combinations")
+            text = (f"{counts[0]} training / {counts[1]} validation / {counts[2]} test samples · "
+                    f"{self.setup.count} weight combinations")
+            if self.setup.method == "merr":
+                n_static = len(self.setup.curve.indices()[0])
+                if n_static < counts[0]:
+                    text += f" · {n_static} static → {counts[0]} dynamic (interpolated)"
+            self.status.setText(text)
         self.run.setEnabled(self.partitions is not None and self.future is None and self.tested_index is None)
 
     def _buttons(self, *_):
@@ -800,10 +807,29 @@ def run_workbench_static_sweep(form):
         show_error(experiment.identification_error)
 
 
+def _resolve_sweep_settings(experiment, board, sweep_settings):
+    """Auto-tune static sweep hold times from a measured step settling time when enabled."""
+    if not getattr(sweep_settings, "auto_hold", False):
+        return sweep_settings
+    selection = getattr(experiment, "prbs_selection", None)
+    settling = getattr(selection, "settling_time", None)
+    if settling is not None and np.isfinite(settling) and settling > 0:
+        return sweep_settings.with_settling_time(settling)
+    probe_fn = getattr(experiment, "_probe_step_settling_time", None)
+    if probe_fn is not None:
+        arduino = board == "arduino"
+        period = round(experiment.ts * 1e6) / 1e6 if arduino else experiment.ts
+        measured = probe_fn(period, arduino=arduino, low=sweep_settings.low, high=sweep_settings.high)
+        if measured is not None and np.isfinite(measured) and measured > 0:
+            return sweep_settings.with_settling_time(measured)
+    return sweep_settings
+
+
 def measure_static_curve(experiment, board, setup, *, standalone=False):
     arduino = board == "arduino"
     period = round(experiment.ts * 1e6) / 1e6 if arduino else experiment.ts
-    sweep = setup.sweep.plan(period, arduino=arduino)
+    sweep_settings = _resolve_sweep_settings(experiment, board, setup.sweep)
+    sweep = sweep_settings.plan(period, arduino=arduino)
     dialog = W.QDialog()
     dialog.setWindowTitle("PYDAQ — Static operating points")
     dialog.resize(700, 425)

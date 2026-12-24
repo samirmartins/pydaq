@@ -1247,3 +1247,32 @@ def test_automatic_prbs_keeps_step_probe_and_recording_in_same_subfolder_on_repe
     assert (sub / "prbs_design.json").exists()
 
 
+
+
+def test_probe_step_settling_time_measures_plant_and_restores_state(model, monkeypatch):
+    from types import SimpleNamespace
+
+    obj = model("nidaq", ao_min=0, ao_max=5, session_duration=22, save=False)
+
+    def fake_orchestrate(worker, args):
+        ts = obj.ts
+        t = np.arange(400) * ts
+        step_t = 60 * ts
+        obj.time_var = t
+        obj.inp_read = np.where(t >= step_t, 4.0, 1.0)
+        obj.out_read = np.where(t >= step_t, 1.0 + 3.0 * (1 - np.exp(-(t - step_t) / 0.05)), 1.0)
+        obj.input_time = t - 0.0005
+        obj.ni_timing = SimpleNamespace(rate_hz=1.0 / ts, paired=True, analysis_issue=lambda *a: None)
+        obj._step_plateau = 0
+        obj._applied_step_time = step_t
+
+    monkeypatch.setattr(obj, "_orchestrate_acquisition", fake_orchestrate)
+
+    def state():
+        return (obj.ao_min, obj.ao_max, obj.excitation_kind, obj.save, obj.ts,
+                getattr(obj, "prbs_selection", None), getattr(obj, "prbs_design", None))
+
+    before = state()
+    settling = obj._probe_step_settling_time(0.1, arduino=False, low=1.0, high=4.0)
+    assert settling == pytest.approx(0.05 * 3, rel=0.4)
+    assert state() == before

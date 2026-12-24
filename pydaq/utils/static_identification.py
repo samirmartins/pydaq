@@ -1,6 +1,6 @@
 """Static operating points shared by MERR, AILS and validation."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -123,6 +123,16 @@ class StaticSweepSettings:
     tolerance: float = .025
     return_sweep: bool = False
     branch: str = "ascending"
+    auto_hold: bool = False
+
+    def with_settling_time(self, settling_time):
+        """Derive automatic hold limits from a measured step settling time."""
+        ts_val = float(settling_time)
+        if not np.isfinite(ts_val) or ts_val <= 0:
+            raise ValueError("Settling time must be finite and positive.")
+        min_hold = round(max(0.2, 1.5 * ts_val), 4)
+        max_hold = round(max(4.0 * min_hold, 6.0 * ts_val), 4)
+        return replace(self, min_hold=min_hold, max_hold=max_hold, auto_hold=True)
 
     def plan(self, period, *, arduino):
         if not np.all(np.isfinite([self.low, self.high, period, self.min_hold, self.max_hold, self.tolerance])):

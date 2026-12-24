@@ -163,6 +163,43 @@ def test_pareto_config_dialog_hides_advanced_options_by_default_and_toggles_clea
     # Offline mode (allow_sweep=False) hides live preview weights.
     assert not dialog.preview_count.isVisible()
 
+    # MERR shows discreet interpolation note; sweep hides manual hold fields and sets auto_hold=True.
+    dialog_sweep = ParetoConfigDialog(allow_sweep=True)
+    qtbot.addWidget(dialog_sweep)
+    dialog_sweep.show()
+    dialog_sweep.method.setCurrentIndex(dialog_sweep.method.findData("merr"))
+    dialog_sweep.source.setCurrentIndex(dialog_sweep.source.findData("sweep"))
+    dialog_sweep.advanced_toggle.setChecked(True)
+    assert "interpolates static training points" in dialog_sweep.coverage.text()
+    assert not dialog_sweep.minimum_hold.isVisible()
+    assert not dialog_sweep.maximum_hold.isVisible()
+    assert dialog_sweep.settings().sweep.auto_hold is True
+
+
+def test_resolve_sweep_settings_auto_tunes_hold_from_prbs_or_step_probe():
+    from types import SimpleNamespace
+    from pydaq.guis.multiobjective_identification import _resolve_sweep_settings
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    base = StaticSweepSettings(0.0, 5.0, 15, auto_hold=True)
+    # 1. Reuses settling time already measured by Auto-PRBS
+    exp_with_prbs = SimpleNamespace(ts=0.01, prbs_selection=SimpleNamespace(settling_time=0.15))
+    tuned = _resolve_sweep_settings(exp_with_prbs, "arduino", base)
+    assert tuned.min_hold == pytest.approx(0.225)
+    assert tuned.max_hold == pytest.approx(0.9)
+
+    # 2. Probes step settling time when no prior PRBS selection exists
+    probed = []
+    exp_probe = SimpleNamespace(
+        ts=0.01,
+        prbs_selection=None,
+        _probe_step_settling_time=lambda period, **kw: (probed.append((period, kw)), 2.0)[1],
+    )
+    tuned2 = _resolve_sweep_settings(exp_probe, "arduino", base)
+    assert len(probed) == 1
+    assert tuned2.min_hold == pytest.approx(3.0)
+    assert tuned2.max_hold == pytest.approx(12.0)
+
 
 def test_workbench_rejects_a_curve_that_misses_the_configured_excitation_range(qtbot):
     from pydaq.guis.multiobjective_identification import ParetoSetup

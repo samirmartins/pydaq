@@ -1023,6 +1023,36 @@ class GetModel(Base):
             self._session = None
             self.acquisition_running = False
 
+    def _probe_step_settling_time(self, period, *, arduino, low, high):
+        """Measure the plant settling time with the automatic-PRBS step probe, leaving no design behind."""
+        keys = ("excitation_kind", "prbs_seed", "show_step_progress", "save", "ao_min", "ao_max", "cycles",
+                "prbs_selection", "prbs_design", "identification_error")
+        saved = {key: getattr(self, key, None) for key in keys}
+        progress = None
+        try:
+            self.excitation_kind = "prbs"
+            self.prbs_seed = 1 if self.prbs_seed is None else self.prbs_seed
+            self.show_step_progress, self.save = False, False
+            self.ao_min, self.ao_max = float(low), float(high)
+            from .guis.prbs_designer import AutoPRBSProgressDialog
+
+            progress = AutoPRBSProgressDialog(show_pwm_axis=arduino)
+            progress.setWindowTitle("PYDAQ — Auto-tuning static sweep")
+            progress.set_stage("Measuring the plant settling time for the automatic sweep…", 20)
+            progress.show()
+            if not self._automatic_prbs_preflight(period, arduino=arduino, progress_dialog=progress):
+                return None
+            selection = self.prbs_selection
+            return float(selection.settling_time) if selection is not None else None
+        except Exception:
+            return None
+        finally:
+            if progress is not None:
+                progress.close()
+                progress.deleteLater()
+            for key, value in saved.items():
+                setattr(self, key, value)
+
     def _automatic_prbs_preflight(self, nominal_period, *, arduino=False, progress_dialog=None):
         """Measure one step, release the device, then fit the dynamics and plan the PRBS."""
         from dataclasses import asdict
