@@ -1764,7 +1764,7 @@ def test_arduino_single_output_list_scrolls_and_accepts_keyboard_selection(desk,
     combo.showPopup()
     try:
         view = combo.view()
-        assert view.verticalScrollBar().maximum() > 0
+        qtbot.waitUntil(lambda: view.verticalScrollBar().maximum() > 0)
         qtbot.keyClick(view, Qt.Key_End)
         qtbot.keyClick(view, Qt.Key_Return)
         assert combo.currentText() == last_pin
