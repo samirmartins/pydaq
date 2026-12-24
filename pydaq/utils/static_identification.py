@@ -1,9 +1,14 @@
 """Static operating points shared by MERR, AILS and validation."""
 
 from dataclasses import dataclass, replace
+from math import ceil
 from pathlib import Path
 
 import numpy as np
+
+
+def _settling_window(min_hold, period):
+    return max(4, min(40, ceil(min_hold / (3 * period))))
 
 
 def static_range_issue(static_range, dynamic_range):
@@ -125,13 +130,18 @@ class StaticSweepSettings:
     branch: str = "ascending"
     auto_hold: bool = False
 
-    def with_settling_time(self, settling_time):
+    def with_settling_time(self, settling_time, period):
         """Derive automatic hold limits from a measured step settling time."""
         ts_val = float(settling_time)
         if not np.isfinite(ts_val) or ts_val <= 0:
             raise ValueError("Settling time must be finite and positive.")
+        period_val = float(period)
+        if not np.isfinite(period_val) or period_val <= 0:
+            raise ValueError("Sample period must be finite and positive.")
         min_hold = round(max(0.2, 1.5 * ts_val), 4)
-        max_hold = round(max(4.0 * min_hold, 6.0 * ts_val), 4)
+        window = _settling_window(min_hold, period_val)
+        required_max = (3 * window - 1) * period_val
+        max_hold = max(round(max(4.0 * min_hold, 6.0 * ts_val), 4), required_max)
         return replace(self, min_hold=min_hold, max_hold=max_hold, auto_hold=True)
 
     def plan(self, period, *, arduino):
@@ -163,7 +173,6 @@ class StaticSweep:
 
     def __init__(self, settings, period, arduino):
         from collections import deque
-        from math import ceil
 
         self.settings, self.period = settings, period
         self.resolution = 5 / 1023 if arduino else .001
@@ -175,7 +184,7 @@ class StaticSweep:
         self.applied = self.duty * 5 / 255 if arduino else self.levels
         if len(np.unique(self.applied[:settings.points])) != settings.points:
             raise ValueError("Choose distinct applied levels after Arduino PWM quantization.")
-        self.window = max(4, min(40, ceil(settings.min_hold / (3 * period))))
+        self.window = _settling_window(settings.min_hold, period)
         if settings.max_hold < (3 * self.window - 1) * period:
             raise ValueError("Increase the maximum hold to collect three settling windows per level.")
         self.tail = deque(maxlen=3 * self.window)

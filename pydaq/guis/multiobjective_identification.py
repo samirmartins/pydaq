@@ -811,17 +811,17 @@ def _resolve_sweep_settings(experiment, board, sweep_settings):
     """Auto-tune static sweep hold times from a measured step settling time when enabled."""
     if not getattr(sweep_settings, "auto_hold", False):
         return sweep_settings
+    arduino = board == "arduino"
+    period = round(experiment.ts * 1e6) / 1e6 if arduino else experiment.ts
     selection = getattr(experiment, "prbs_selection", None)
     settling = getattr(selection, "settling_time", None)
     if settling is not None and np.isfinite(settling) and settling > 0:
-        return sweep_settings.with_settling_time(settling)
+        return sweep_settings.with_settling_time(settling, period)
     probe_fn = getattr(experiment, "_probe_step_settling_time", None)
     if probe_fn is not None:
-        arduino = board == "arduino"
-        period = round(experiment.ts * 1e6) / 1e6 if arduino else experiment.ts
         measured = probe_fn(period, arduino=arduino, low=sweep_settings.low, high=sweep_settings.high)
         if measured is not None and np.isfinite(measured) and measured > 0:
-            return sweep_settings.with_settling_time(measured)
+            return sweep_settings.with_settling_time(measured, period)
     return sweep_settings
 
 
