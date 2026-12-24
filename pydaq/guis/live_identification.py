@@ -25,7 +25,7 @@ class LiveIdentificationWindow(W.QDialog):
         self.resize(900, 650)
         self.stopping = False
         self.keep_model = False
-        self.displayed = self._published = None
+        self.displayed = self._published = self._visible_time = None
         self.setup = getattr(experiment, "pareto_setup", None)
 
         layout = W.QVBoxLayout(self)
@@ -151,9 +151,13 @@ class LiveIdentificationWindow(W.QDialog):
                 self.pareto_plot.publish(published.fit.result, published.record, self.setup.curve)
         published = self.displayed
         count = self.history.count
-        begin = published.record.offset if published else max(0, count - 2000)
+        if self.scope.currentData() == "last":
+            begin = max(0, count - self.samples.value())
+        else:
+            begin = published.record.offset if published else max(0, count - 2000)
         stride = max(1, (count - begin + 1999) // 2000)
         time, channels = self.history.snapshot(slice(begin, count, stride))
+        self._visible_time = (float(time[0]), float(time[-1])) if len(time) else None
         if count:
             self.plot.update_curve("input", time, channels["inp"])
             self.plot.update_curve("output", time, channels["out"])
@@ -169,16 +173,26 @@ class LiveIdentificationWindow(W.QDialog):
     def _draw_model(self):
         published, count = self.displayed, self.history.count
         record, fit = published.record, published.fit
-        self.training_band.setRegion((record.time[record.start], record.time[record.split]))
-        self.validation_band.setRegion((record.time[record.split], record.time[record.end - 1]))
-        self.split_line.setValue(record.time[record.split])
-        for item in (self.training_band, self.validation_band, self.split_line):
-            item.show()
+        t_min, t_max = self._visible_time or (float(record.time[record.start]), float(record.time[record.end - 1]))
+        train_lo, train_hi = max(t_min, float(record.time[record.start])), min(t_max, float(record.time[record.split]))
+        val_lo, val_hi = max(t_min, float(record.time[record.split])), min(t_max, float(record.time[record.end - 1]))
+        split_t = float(record.time[record.split])
+        self.training_band.setVisible(train_hi > train_lo)
+        if train_hi > train_lo:
+            self.training_band.setRegion((train_lo, train_hi))
+        self.validation_band.setVisible(val_hi > val_lo)
+        if val_hi > val_lo:
+            self.validation_band.setRegion((val_lo, val_hi))
+        self.split_line.setVisible(t_min <= split_t <= t_max)
+        self.split_line.setValue(split_t)
         pending = max(0, count - record.offset - record.end)
         self.pending_band.setVisible(bool(pending))
         if pending:
             end_time, _ = self.history.snapshot(slice(count - 1, count))
-            self.pending_band.setRegion((record.time[record.end - 1], end_time[-1]))
+            pend_lo, pend_hi = max(t_min, float(record.time[record.end - 1])), float(end_time[-1])
+            self.pending_band.setVisible(pend_hi > pend_lo)
+            if pend_hi > pend_lo:
+                self.pending_band.setRegion((pend_lo, pend_hi))
         if hasattr(fit, "result"):
             first, values = fit.result.validation.start, fit.prediction.reshape(-1)
             label = (f"{self.pareto_plot._name(fit.selection)} · {fit.model.n_terms} terms · "
@@ -187,8 +201,11 @@ class LiveIdentificationWindow(W.QDialog):
             warmup = min(fit.model.max_lag, record.end - record.split)
             first, values = record.split + warmup, fit.prediction.reshape(-1)[warmup:]
             label = f"{self.experiment._fit_label(fit)} · {fit.model.n_terms} terms · RRSE {fit.rrse:.4g}"
-        stride = max(1, (record.end - first + 1999) // 2000)
-        self.plot.update_curve("prediction", record.time[first:record.end:stride], values[::stride])
+        pred_time = record.time[first:record.end]
+        mask = pred_time >= t_min
+        pred_time, pred_values = pred_time[mask], values[mask]
+        stride = max(1, (len(pred_time) + 1999) // 2000)
+        self.plot.update_curve("prediction", pred_time[::stride], pred_values[::stride])
         self.summary.setText(f"{label}\n"
                              f"{record.split - record.start} training / {record.end - first} validation "
                              f"· {pending} awaiting fit · Updated {published.completed_at:%H:%M:%S}")

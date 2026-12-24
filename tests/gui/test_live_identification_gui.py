@@ -172,3 +172,39 @@ def test_live_window_reports_period_and_dynamics_from_measured_step(qtbot):
                  if label.text().startswith("Automatic PRBS")]
         assert "τ 1.2 s" in text and "Settling 4.8 s" in text
         assert f"{plan.bits} bits" in text and f"{plan.duration:g} s per period" in text
+
+
+def test_last_x_samples_displays_only_the_last_x_samples_in_plot(qtbot):
+    from pydaq.guis.live_identification import LiveIdentificationWindow
+
+    t = np.arange(120) * .05
+    u = np.sin(t)
+    y = np.cos(t)
+    record = IdentificationRecord(u[:100], y[:100], t[:100], 0, 75, 100, (.05, "simulated"), None)
+    model = SimpleNamespace(basis_function=SimpleNamespace(label="Polynomial"), info_criteria="aic",
+                            max_lag=1, n_terms=2)
+    old_published = LiveModel(record, IdentificationFit(model, y[75:100], .15, "frols"), {}, 1, datetime.now())
+    with LiveHistory() as history:
+        history.append_chunk(t, {"inp": u, "out": y})
+        window = LiveIdentificationWindow(GetModel(), history, {}, 25)
+        qtbot.addWidget(window)
+        window.scope.setCurrentIndex(window.scope.findData("last"))
+        window.samples.setValue(30)
+
+        window.render(None, "Waiting.")
+        tx, _ = window.plot._curves["output"].getData()
+        assert len(tx) == 30
+        assert tx[0] == pytest.approx(t[90]) and tx[-1] == pytest.approx(t[119])
+
+        window.render(old_published, "Settings pending.")
+        tx, _ = window.plot._curves["output"].getData()
+        px, _ = window.plot._curves["prediction"].getData()
+        assert tx[0] == pytest.approx(t[90]) and tx[-1] == pytest.approx(t[119])
+        assert px[0] >= t[90]
+        assert window.validation_band.getRegion()[0] >= t[90]
+
+        window.scope.setCurrentIndex(window.scope.findData("all"))
+        window.render(old_published, "Model updated.")
+        tx_all, _ = window.plot._curves["output"].getData()
+        assert tx_all[0] == pytest.approx(t[0])
+
