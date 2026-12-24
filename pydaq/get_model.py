@@ -1375,7 +1375,11 @@ class GetModel(Base):
         
         self.title = f"PYDAQ - System Identification — Data Collection (Arduino)"
         if self.automatic_prbs:
-            self.title = f"Automatic PRBS — Collecting {self.prbs_design.duration:g} s (Arduino)"
+            self.title = (
+                f"Automatic PRBS — {self.prbs_design.duration:.4g} s (Arduino)"
+                if self.plot_mode == "end"
+                else f"Automatic PRBS — Collecting {self.prbs_design.duration:.4g} s (Arduino)"
+            )
         self.identification_error = None
         self._orchestrate_acquisition(self._acquisition_worker_arduino, (signal_finale, sent_data_bytes))
 
@@ -1986,7 +1990,11 @@ class GetModel(Base):
         
         self.title = f"PYDAQ - System Identification — Data Collection (NIDAQ)"
         if self.automatic_prbs:
-            self.title = f"Automatic PRBS — Collecting {self.prbs_design.duration:g} s (NI-DAQ)"
+            self.title = (
+                f"Automatic PRBS — {self.prbs_design.duration:.4g} s (NI-DAQ)"
+                if self.plot_mode == "end"
+                else f"Automatic PRBS — Collecting {self.prbs_design.duration:.4g} s (NI-DAQ)"
+            )
         self._orchestrate_acquisition(self._acquisition_worker_nidaq, (signal_finale,))
 
         self.acquired_model = None

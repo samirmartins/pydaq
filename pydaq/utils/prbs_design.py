@@ -87,7 +87,8 @@ def design_prbs(tau, settling_time, sample_period, max_duration, *, periods=1,
         raise ValueError("No supported PRBS order can cover the required period.")
     if minimum > max_samples:
         raise ValueError(f"The design needs {minimum} samples and exceeds the {max_samples} sample limit.")
-    raise ValueError(f"Allow at least {minimum * sample_period:g} s for {periods} complete PRBS period(s).")
+    period_label = "1 complete PRBS period" if periods == 1 else f"{periods} complete PRBS periods"
+    raise ValueError(f"Allow at least {minimum * sample_period:.4g} s for {period_label}.")
 
 
 @dataclass(frozen=True)
@@ -147,9 +148,10 @@ def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, 
     if plan is not None:
         needed_total = round(plan.duration + reserve_time, 6)
         if abs(needed_total - session_duration) > sample_period * 1.5:
+            period_label = "1 complete PRBS period needs" if periods == 1 else f"{periods} complete PRBS periods need"
             reason = (
-                f"{periods} complete PRBS period(s) need {needed_total:g} s "
-                f"(your current session duration is {session_duration:g} s)."
+                f"{period_label} {needed_total:.4g} s "
+                f"(your current session duration is {session_duration:.4g} s)."
             )
             return PRBSTimingSuggestion(plan, plan, sample_period, needed_total, plan, reason)
         return PRBSTimingSuggestion(plan, plan, sample_period, session_duration, plan, "")
@@ -185,14 +187,19 @@ def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, 
     )
     reasons = []
     if not math.isclose(suggested_period, sample_period, rel_tol=1e-6, abs_tol=1e-9):
-        reasons.append(f"sample period ({sample_period:g} s) is too long for τ = {tau:g} s")
+        reasons.append(f"sample period ({sample_period:.4g} s) is too long for τ = {tau:.4g} s")
     if abs(suggested_duration - session_duration) > suggested_period * 1.5:
         relation = "shorter than" if session_duration < needed_total else "longer than"
+        period_label = "1 complete PRBS period" if periods == 1 else f"{periods} complete PRBS periods"
         reasons.append(
-            f"session duration ({session_duration:g} s) is {relation} {periods} complete PRBS period(s) "
-            f"({needed_total:g} s)"
+            f"session duration ({session_duration:.4g} s) is {relation} {period_label} "
+            f"({needed_total:.4g} s)"
         )
-    reason = " and ".join(reasons).capitalize() + "." if reasons else "Adjusted timing fits the PRBS design."
+    if reasons:
+        joined = " and ".join(reasons)
+        reason = joined[0].upper() + joined[1:] + "."
+    else:
+        reason = "Adjusted timing fits the PRBS design."
     return PRBSTimingSuggestion(None, suggested_plan, suggested_period, suggested_duration, fallback, reason)
 
 

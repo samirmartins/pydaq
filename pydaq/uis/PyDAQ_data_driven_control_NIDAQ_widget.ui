@@ -464,7 +464,7 @@ QLabel::toolTip {
            </i*em>
            <item>
             *property name="text">
-            *<string>Temperature (C°)</string>
+            *<string>Temperature (°C)</string>
 *           </property>
            */item>
            <item>

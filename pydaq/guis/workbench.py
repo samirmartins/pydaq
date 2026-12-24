@@ -1546,7 +1546,7 @@ class Workbench(C.QObject):
             if simulation and hasattr(f, "Arduino_PWM_radio"):
                 mode = "PWM (0–5 V)" if f.Arduino_PWM_radio.isChecked() else "Free output"
                 lines.append("Output   " + mode)
-            lines.append("Matrices required" if f.A is None else f"States   {f.n_states}")
+            lines.append("Matrices required   Not configured" if f.A is None else f"States   {f.n_states}")
             lines.append("Reference   " + ("On" if f.yes_reference_radio.isChecked() else "Off"))
         elif self.op.key == "ddc":
             f.ddc_plant_model.setText(ddc_transfer("G(z)", f.lineEdit_numerator, f.lineEdit_denominator))
@@ -1623,9 +1623,9 @@ class Workbench(C.QObject):
                     lines.append(f"Validation   {max(0, valid - lag)} forecasts after {lag} initial samples")
             elif auto_prbs:
                 if f.offline_selection.isChecked() or f.multiobjective.isChecked():
-                    lines.append("Planned periods   1 training / 1 validation / 1 test")
+                    lines.append("Split   60% train / 20% valid / 20% test (1 PRBS period)")
                 else:
-                    lines.append("Validation   1 complete PRBS period")
+                    lines.append(f"Validation   {f.perc_value:g}% chronological split (1 PRBS period)")
             lines.append(f"Start identification at   {f.save_time_in.value():g} s")
         if not simulation:
             lines.extend(f"{key.title()}   {value}" for key, value in channels.items())

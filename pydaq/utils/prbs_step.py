@@ -61,8 +61,19 @@ class SettledStep:
         edge = edges[0]
         if self.limits is not None:
             low, high = self.limits
-            saturated = (response <= low + self.resolution / 2) | (response >= high - self.resolution / 2)
+            at_low = response <= low + self.resolution / 2
+            at_high = response >= high - self.resolution / 2
+            saturated = at_low | at_high
             if len(response) >= self.window and np.all(saturated[-self.window:]):
+                if np.all(at_low[-self.window:]):
+                    raise ValueError(
+                        f"The measured response is saturated at the lower input limit ({low:g} V). "
+                        "Check the wiring and selected pins."
+                    )
+                if np.all(at_high[-self.window:]):
+                    raise ValueError(
+                        f"The measured response is saturated at the upper input limit ({high:g} V)."
+                    )
                 raise ValueError("The measured response is saturated at an input limit.")
         if len(response) - edge < 3 * self.window:
             self.reason = "Waiting for enough samples after the step."

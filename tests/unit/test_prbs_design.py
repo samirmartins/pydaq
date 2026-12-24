@@ -135,3 +135,16 @@ def test_suggest_prbs_timing_recommends_faster_sampling_when_ts_exceeds_tau_rule
     assert result.fallback_plan.sample_period == pytest.approx(0.2)
     assert "sample period" in result.reason.lower()
 
+
+def test_suggest_prbs_timing_uses_singular_grammar_and_uppercase_prbs():
+    from pydaq.utils.prbs_design import suggest_prbs_timing
+
+    one_period = suggest_prbs_timing(0.0467, 0.1499, 0.01, 3.0, periods=1)
+    assert "1 complete PRBS period needs" in one_period.reason
+    assert "period(s)" not in one_period.reason
+
+    combined = suggest_prbs_timing(0.0467, 0.1499, 0.02, 2.0, periods=1, min_sample_period=0.001)
+    assert "PRBS" in combined.reason
+    assert "prbs" not in combined.reason
+    assert "period(s)" not in combined.reason
+

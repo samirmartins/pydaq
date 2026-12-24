@@ -219,3 +219,10 @@ def test_prbs_timing_suggestion_dialog_reports_choices_and_returns_decision(qtbo
     dialog3.cancel_button.click()
     assert dialog3.choice == "cancel"
 
+    one_sample = suggest_prbs_timing(0.0467, 0.1499, 0.0100005, 3.0, periods=1)
+    dialog4 = PRBSTimingSuggestionDialog(0.0467, 0.1499, 0.0100005, 3.0, one_sample)
+    qtbot.addWidget(dialog4)
+    prbs_text = dialog4.table.item(2, 2).text()
+    assert "1 sample (" in prbs_text and "1 samples" not in prbs_text
+    assert dialog4.width() >= 620
+

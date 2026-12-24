@@ -173,3 +173,15 @@ def test_ni_recording_requires_a_confirmed_transition_and_valid_timing():
     timing.analysis_issue = lambda *args: None
     with pytest.raises(ValueError, match="not confirmed"):
         session_step_recording(result, target)
+
+
+def test_settled_step_distinguishes_lower_and_upper_input_saturation():
+    from pydaq.utils.prbs_step import SettledStep
+
+    time = np.arange(0, 2, .05)
+    command = np.where(time >= .5, 5., 0.)
+    detector = SettledStep(window=5, resolution=5 / 1023, limits=(0., 5.))
+    with pytest.raises(ValueError, match="lower input limit.*wiring"):
+        detector.plateau_start(time, command, np.zeros_like(time))
+    with pytest.raises(ValueError, match="upper input limit"):
+        detector.plateau_start(time, command, np.full_like(time, 5.0))

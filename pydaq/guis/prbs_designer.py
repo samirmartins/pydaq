@@ -461,7 +461,7 @@ class PRBSTimingSuggestionDialog(W.QDialog):
         super().__init__(parent)
         self.choice = "cancel"
         self.setWindowTitle("PYDAQ — PRBS timing suggestion")
-        self.resize(560, 310)
+        self.resize(620, 315)
         layout = W.QVBoxLayout(self)
         self.header_label = W.QLabel(
             f"<b>Measured plant dynamics</b> · τ = {tau:.4g} s · Settling time = {settling_time:.4g} s"
@@ -475,21 +475,22 @@ class PRBSTimingSuggestionDialog(W.QDialog):
         rows = [
             (
                 "Sample period (Ts)",
-                f"{current_period:g} s",
-                f"{suggestion.suggested_period:g} s" if period_changed else f"{current_period:g} s (unchanged)",
+                f"{current_period:.4g} s",
+                f"{suggestion.suggested_period:.4g} s" if period_changed else f"{current_period:.4g} s (unchanged)",
             ),
         ]
         if show_duration:
             dur_changed = abs(suggestion.suggested_duration - current_duration) > 1e-8
             rows.append((
                 "Session duration",
-                f"{current_duration:g} s",
-                f"{suggestion.suggested_duration:g} s" if dur_changed else f"{current_duration:g} s (unchanged)",
+                f"{current_duration:.4g} s",
+                f"{suggestion.suggested_duration:.4g} s" if dur_changed else f"{current_duration:.4g} s (unchanged)",
             ))
+        sample_unit = "sample" if plan.samples_per_bit == 1 else "samples"
         rows.append((
             "PRBS (Bits / Tb_var)",
             "—",
-            f"{plan.bits} bits / {plan.samples_per_bit} samples ({plan.bit_duration:g} s/bit)",
+            f"{plan.bits} bits / {plan.samples_per_bit} {sample_unit} ({plan.bit_duration:.4g} s/bit)",
         ))
 
         self.table = W.QTableWidget(len(rows), 3)

@@ -813,7 +813,7 @@ class Ui_Arduino_PID_Control(object):
         self.no_simulate_radio.setText(QCoreApplication.translate("Arduino_PID_Control", u"No", None))
         self.label_ai_channel.setText(QCoreApplication.translate("Arduino_PID_Control", u"AI channels:", None))
         self.comboBox_setpoint.setItemText(0, QCoreApplication.translate("Arduino_PID_Control", u"Voltage (V)", None))
-        self.comboBox_setpoint.setItemText(1, QCoreApplication.translate("Arduino_PID_Control", u"Temperature (C\u00b0)", None))
+        self.comboBox_setpoint.setItemText(1, QCoreApplication.translate("Arduino_PID_Control", u"Temperature (\u00b0C)", None))
         self.comboBox_setpoint.setItemText(2, QCoreApplication.translate("Arduino_PID_Control", u"Other", None))
 
         self.label_periody.setText(QCoreApplication.translate("Arduino_PID_Control", u"Sampling period (s):", None))

@@ -919,7 +919,7 @@ class Ui_Arduino_Data_Driven_Control(object):
             1,
             QCoreApplication.translate(
                 "Arduino_Data_Driven_Control",
-                u"Temperature (C\u00b0)",
+                u"Temperature (\u00b0C)",
                 None
             )
         )

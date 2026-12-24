@@ -959,7 +959,7 @@ class Ui_NIDAQ_Data_Driven_Control(object):
             1,
             QCoreApplication.translate(
                 "NIDAQ_Data_Driven_Control",
-                u"Temperature (C\u00b0)",
+                u"Temperature (\u00b0C)",
                 None
             )
         )
