@@ -1215,6 +1215,9 @@ def test_rho_vector_wraps_in_the_arduino_control_tab(qtbot):
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot, monkeypatch, tmp_path, board):
+    from pydaq.guis import prbs_designer
+
+    monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: "suggested")
     if board == "arduino":
         window = dialog
         window.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
@@ -1470,6 +1473,9 @@ def test_ni_ddc_refresh_preserves_physical_channel_pair(ni_dialog):
 
 
 def test_ddc_arduino_auto_design_checks_pwm_and_restores_manual_duration(dialog, monkeypatch):
+    from pydaq.guis import prbs_designer
+
+    monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: "keep")
     dialog.spin_ts.setValue(.05)
     dialog.spin_collection_time.setValue(10.)
     dialog.spin_l.setValue(5)
@@ -1479,7 +1485,7 @@ def test_ddc_arduino_auto_design_checks_pwm_and_restores_manual_duration(dialog,
     dialog.spin_vmax.setValue(1.)
     manual = config(dialog)
     dialog.auto_prbs.setChecked(True)
-    assert dialog._cfg()["cycles"] <= manual["cycles"]
+    assert dialog._cfg()["cycles"] == manual["cycles"]
     dialog.spin_umax.setValue(.5)
     with pytest.raises(ValueError, match="control limits"):
         dialog._cfg()

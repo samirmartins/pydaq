@@ -308,6 +308,7 @@ class GetModel(Base):
         self.automatic_prbs = automatic_prbs
         self.show_step_progress = False
         self._prbs_allow_partial = False
+        self._prbs_progress_dialog = None
         self.offline_search = False
         self.pareto_setup = None
         self.pareto_result = None
@@ -890,7 +891,8 @@ class GetModel(Base):
         buffer = GrowableChannelBuffer(["inp", "out"], initial_capacity=capacity)
 
         is_arduino = worker_target == self._acquisition_worker_arduino
-        if self.plot_mode == "realtime":
+        progress_dialog = self._prbs_progress_dialog
+        if progress_dialog is None and self.plot_mode == "realtime":
             self._start_updatable_plot(title_str=self.title, show_pwm_axis=is_arduino)
             self._connect_plot_close(self._on_plot_close)
 
@@ -912,6 +914,11 @@ class GetModel(Base):
                 input_times = self.input_time[:len(t_arr)]
                 if self.ni_timing.rate_hz is None:
                     initial = self.ao_min
+            if progress_dialog is not None:
+                progress_dialog.update_step(aligned_time, aligned_in, aligned_out)
+                if progress_dialog.cancelled:
+                    self._on_plot_close(None)
+                return
             self._update_plot(
                 aligned_time,
                 aligned_out,
@@ -923,14 +930,20 @@ class GetModel(Base):
             )
 
         def _pump_events():
-            if self.fig is not None:
+            if progress_dialog is not None:
+                from PySide6.QtWidgets import QApplication
+                QApplication.processEvents()
+                if progress_dialog.cancelled:
+                    self._on_plot_close(None)
+            elif self.fig is not None:
                 self.fig.process_events()
 
+        live_ui = progress_dialog is not None or self.plot_mode == "realtime"
         session = AcquisitionSession(
             worker_fn=lambda buf, stop_ev: worker_target(buf, stop_ev, *worker_args),
-            plot_mode=self.plot_mode,
-            on_plot=_on_plot if self.plot_mode == "realtime" else None,
-            process_events=_pump_events if self.plot_mode == "realtime" else None,
+            plot_mode="realtime" if live_ui else self.plot_mode,
+            on_plot=_on_plot if live_ui else None,
+            process_events=_pump_events if live_ui else None,
             plot_interval_s=max(min(self.ts * 0.9, 0.1), 0.033),
         )
         self._session = session
@@ -1007,7 +1020,7 @@ class GetModel(Base):
             self._session = None
             self.acquisition_running = False
 
-    def _automatic_prbs_preflight(self, nominal_period, *, arduino=False):
+    def _automatic_prbs_preflight(self, nominal_period, *, arduino=False, progress_dialog=None):
         """Measure one step, release the device, then fit the dynamics and plan the PRBS."""
         from dataclasses import asdict
 
@@ -1021,7 +1034,18 @@ class GetModel(Base):
         diagnostic = {"status": "refused", "levels_v": [low, high], "limit_s": self.session_duration}
         recording = None
         plot_mode = self.plot_mode
-        if self.show_step_progress:
+        owned_progress = None
+        if progress_dialog is None and self.show_step_progress and self.fig is None:
+            from .guis.prbs_designer import AutoPRBSProgressDialog
+
+            owned_progress = AutoPRBSProgressDialog()
+            owned_progress.set_stage(
+                f"Step 1 of 3 · Applying step response ({low:g} → {high:g} V) and waiting for plant to settle…", 20
+            )
+            owned_progress.show()
+            progress_dialog = owned_progress
+        self._prbs_progress_dialog = progress_dialog
+        if self.show_step_progress and progress_dialog is None:
             self.plot_mode = "realtime"
         try:
             if self.excitation_kind != "prbs":
@@ -1067,7 +1091,11 @@ class GetModel(Base):
             if issue:
                 raise ValueError(issue)
             self.title = "Automatic PRBS — Designing excitation"
-            if self.plot_mode == "realtime" and self.fig is not None:
+            if progress_dialog is not None:
+                progress_dialog.set_stage("Step 2 of 3 · Estimating plant dynamics…", 65)
+                if progress_dialog.cancelled:
+                    raise ValueError("Automatic PRBS design cancelled.")
+            elif self.plot_mode == "realtime" and self.fig is not None:
                 self.fig.setWindowTitle(self.title)
                 self.fig.process_events()
                 if self.plot_closed_by_user:
@@ -1075,6 +1103,10 @@ class GetModel(Base):
             start = self._step_plateau
             estimate = estimate_step(*(values[start:] for values in recording),
                                      transition_time=self._applied_step_time)
+            if progress_dialog is not None:
+                progress_dialog.set_stage("Step 3 of 3 · Designing PRBS…", 90)
+                if progress_dialog.cancelled:
+                    raise ValueError("Automatic PRBS design cancelled.")
             reserve = identification_reserve(self.start_save_time, period, arduino=arduino)
             periods = 3 if self.offline_search or self.pareto_setup is not None else 2
             min_period = max(self.inp_lag, self.out_lag) + 2
@@ -1094,7 +1126,11 @@ class GetModel(Base):
                 if not suggestion.needs_suggestion:
                     plan = suggestion.plan
                 else:
-                    if self.plot_mode == "realtime":
+                    if owned_progress is not None:
+                        owned_progress.close()
+                        owned_progress.deleteLater()
+                        owned_progress = None
+                    elif self.plot_mode == "realtime":
                         self._close_plot_window()
                     choice = ask_prbs_timing_suggestion(
                         estimate.tau, estimate.settling_time, period, self.session_duration, suggestion
@@ -1124,6 +1160,10 @@ class GetModel(Base):
             diagnostic["reason"] = self.identification_error
         finally:
             self._step_probe = None
+            self._prbs_progress_dialog = None
+            if owned_progress is not None:
+                owned_progress.close()
+                owned_progress.deleteLater()
             if self.plot_mode == "realtime":
                 self._close_plot_window()
             self.plot_mode = plot_mode
@@ -1180,7 +1220,7 @@ class GetModel(Base):
             raise ValueError("Set an integer seed for the automatic PRBS.")
         count = plan.samples + identification_reserve(self.start_save_time, period, arduino=arduino)
         if getattr(self, "_prbs_allow_partial", False):
-            return min(count, sample_count(self.session_duration, period))
+            return sample_count(self.session_duration, period)
         if count * period > self.session_duration + period * 1e-8:
             raise ValueError("The complete PRBS periods exceed the session duration.")
         return count
@@ -1233,7 +1273,7 @@ class GetModel(Base):
 
     def _identification_endpoints(self, count, start):
         plan = self.prbs_design
-        if plan is None:
+        if plan is None or getattr(self, "_prbs_allow_partial", False):
             return floor(count - count * self.perc_value / 100), count
         end = start + plan.samples
         if end > count:

@@ -1160,15 +1160,20 @@ def test_automatic_prbs_preflight_offers_timing_suggestion_and_honors_choice(mod
     monkeypatch.setattr(obj, "_orchestrate_acquisition", fake_orchestrate)
     asked = []
     monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: (asked.append(a), choice)[1])
+    progress_shown = []
+    real_show = prbs_designer.AutoPRBSProgressDialog.show
+    monkeypatch.setattr(prbs_designer.AutoPRBSProgressDialog, "show", lambda self: (progress_shown.append(self), real_show(self))[1])
 
     if choice == "cancel":
         with pytest.warns(UserWarning, match="cancelled"):
             ok = obj._automatic_prbs_preflight(.05, arduino=False)
         assert not ok
+        assert len(progress_shown) == 1
         assert "cancelled" in obj.identification_error.lower()
     else:
         ok = obj._automatic_prbs_preflight(.05, arduino=False)
         assert ok
+        assert len(progress_shown) == 1
         assert len(asked) == 1
         assert obj.prbs_design is not None
         if choice == "suggested":

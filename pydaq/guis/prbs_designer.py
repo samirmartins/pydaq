@@ -293,7 +293,7 @@ def _measure_ddc_step(dialog, config, progress, *, low, high):
             save=False, automatic_prbs=True,
         )
     probe_model.show_step_progress = False
-    ok = probe_model._automatic_prbs_preflight(ts, arduino=arduino)
+    ok = probe_model._automatic_prbs_preflight(ts, arduino=arduino, progress_dialog=progress)
     if not ok or probe_model.prbs_selection is None or probe_model.prbs_selection.estimate is None:
         raise ValueError(probe_model.identification_error or "Automatic PRBS step failed.")
     return probe_model.prbs_selection.estimate
@@ -378,10 +378,10 @@ def configure_ddc_prbs(dialog, config):
     else:
         config["bits"] = plan.bits
         config["tb"] = plan.samples_per_bit
-    cycles = min(plan.samples, sample_count(duration, ts)) if allow_partial else plan.samples
+    cycles = sample_count(duration, ts) if allow_partial else plan.samples
     config["cycles"] = cycles
     if "collection_time" in config:
-        config["collection_time"] = cycles * ts
+        config["collection_time"] = duration if allow_partial else plan.duration
     config["prbs_selection"] = selection
     return config
 
