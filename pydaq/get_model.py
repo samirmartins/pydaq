@@ -1218,6 +1218,7 @@ class GetModel(Base):
                 self._close_plot_window()
             self.plot_mode = plot_mode
             if self.save:
+                self.path = str(recording_folder(self.path))
                 if recording is not None:
                     diagnostic["samples"] = len(recording[0])
                     for name, data in zip(("time", "input", "output"), recording):

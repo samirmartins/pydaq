@@ -320,7 +320,8 @@ class Base:
                     pw.curve(cid1).opts["name"] = lbl_y1
                 pw.update_curve(cid1, x_values[ch], y1_values[ch])
 
-                if y2_values is not None and ch in y2_values and len(y2_values[ch]) > 0:
+                if (y2_values is not None and ch in y2_values and len(y2_values[ch]) > 0
+                        and (not isinstance(y2_channel_names, list) or ch in ch_map_y2)):
                     cid2 = f"y2:{ch}"
                     if cid2 not in pw._curves:
                         pw.add_curve("main", cid2, label=lbl_y2, color="#E71D36" if idx == 0 else None,

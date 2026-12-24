@@ -652,3 +652,13 @@ def test_pwm_axis_tracks_voltage_zoom_and_only_labels_valid_codes(qtbot):
         codes = list(map(int, axis.tickStrings(volts, axis.scale, spacing)))
         assert (codes[0], codes[-1]) == endpoints
         assert volts == pytest.approx(np.array(codes) * 5 / 255)
+
+
+def test_show_window_blocking_ignores_deleted_or_closed_window(qtbot):
+    import shiboken6
+    from pydaq.guis.realtime_plot import RealtimePlotWindow, _show_window_blocking
+
+    win = RealtimePlotWindow(title="Closed before blocking")
+    shiboken6.delete(win)
+    # Must not raise RuntimeError even if WA_DeleteOnClose already deleted the C++ object.
+    _show_window_blocking(win)

@@ -642,6 +642,10 @@ def _display_in_jupyter(win: QtWidgets.QMainWindow) -> None:
 
 def _show_window_blocking(win: QtWidgets.QMainWindow) -> None:
     """Show a standalone Qt window and block only in interactive standalone scripts."""
+    import shiboken6
+
+    if not shiboken6.isValid(win) or getattr(win, "_is_closed", False):
+        return
     win.show()
     app = QtWidgets.QApplication.instance()
     if app is not None:

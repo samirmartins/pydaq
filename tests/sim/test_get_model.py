@@ -1225,3 +1225,25 @@ def test_automatic_prbs_preflight_probes_at_fast_ts_and_retries_faster_for_fast_
     assert obj.prbs_design is not None
 
 
+def test_automatic_prbs_keeps_step_probe_and_recording_in_same_subfolder_on_repeated_runs(model, nidaq, tmp_path):
+    # Pre-populate the target folder with a prior recording (like Desktop on a 2nd run).
+    (tmp_path / "time.dat").write_text("0.0\n", encoding="utf-8")
+    (tmp_path / "prbs_step.json").write_text('{"previous": true}\n', encoding="utf-8")
+
+    obj = model("nidaq", ao_min=1, ao_max=4, session_duration=12, out_lag=1, inp_lag=1,
+                automatic_prbs=True, save=True)
+    obj.path = str(tmp_path)
+    nidaq.plant = Plant(0.9, 0.08, inputs=(0,), x0=0.8)
+    run(obj, "nidaq")
+    assert obj.identification_error is None
+    # Previous root files must NOT be overwritten.
+    assert '"previous": true' in (tmp_path / "prbs_step.json").read_text(encoding="utf-8")
+    # New prbs_step.* and time.dat/prbs_design.json must live together in one pydaq-* subfolder.
+    subfolders = [p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("pydaq-")]
+    assert len(subfolders) == 1
+    sub = subfolders[0]
+    assert (sub / "prbs_step.json").exists()
+    assert (sub / "time.dat").exists()
+    assert (sub / "prbs_design.json").exists()
+
+

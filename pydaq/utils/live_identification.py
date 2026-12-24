@@ -109,7 +109,12 @@ def live_record(history, count, period, *, window, percent, warmup=0, block_samp
     if block_samples:
         start += (-start - phase) % block_samples
         if end - start < 2 * block_samples:
-            raise ValueError(f"Waiting for two complete excitation blocks (minimum {2 * block_samples} samples).")
+            needed = start + 2 * block_samples
+            usable = max(0, end - start)
+            raise ValueError(
+                f"Waiting for two complete excitation blocks "
+                f"({usable}/{2 * block_samples} usable samples; needs {needed} total)."
+            )
     if end - start < 4:
         raise ValueError("Waiting for enough samples in the selected window.")
     time, data = history.snapshot(slice(start, end))

@@ -342,3 +342,30 @@ def test_update_plot_never_places_step_edge_after_output_sample(qtbot, base):
     step_x = x_in[np.argmax(y_in > 0)]
     assert step_x == pytest.approx(1.50003)
     base._close_plot_window()
+
+
+def test_update_plot_does_not_duplicate_input_curve_for_extra_ai_channels(qtbot, base):
+    import numpy as np
+
+    base._start_updatable_plot(title_str="2ch step")
+    qtbot.addWidget(base.fig)
+    t_a0 = np.array([0.0, 0.01, 0.02])
+    t_a1 = np.array([0.005, 0.015, 0.025])
+    u = np.array([0.0, 5.0, 5.0])
+    w = np.array([0.0, 0.0151, 0.0151])
+    base._update_plot(
+        {"A0": t_a0, "A1": t_a1},
+        {"A0": np.array([0.0, 0.0, 1.0]), "A1": np.array([0.0, 0.0, 5.0])},
+        y2_values={"A0": u, "A1": u},
+        y2_times=w,
+        y1_label="Output",
+        y2_label="Input",
+        channel_names=["A0", "A1"],
+        y2_channel_names=["D9"],
+    )
+    curves = base.fig.plot_widget._curves
+    assert "y1:A0" in curves and "y1:A1" in curves
+    assert "y2:A0" in curves
+    assert "y2:A1" not in curves
+    assert curves["y2:A0"].opts["name"] == "Input - (D9)"
+    base._close_plot_window()

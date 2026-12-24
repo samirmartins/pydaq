@@ -183,3 +183,13 @@ def test_rolling_window_retains_two_complete_blocks_between_edges(phase):
             r = live_record(history, count, .01, window=126, percent=30, block_samples=63, phase=phase)
             assert r.end == 126 and r.split == 63
             assert r.offset + r.end == count - (count + phase) % 63
+
+
+def test_live_record_waiting_message_reports_true_total_samples_with_phase():
+    from pydaq.utils.live_identification import LiveHistory, live_record
+
+    with LiveHistory() as history:
+        x = np.arange(150)
+        history.append_chunk(x * .01, {"inp": x % 5, "out": x % 7})
+        with pytest.raises(ValueError, match="188"):
+            live_record(history, 150, .01, window=None, percent=30, block_samples=63, phase=1)
