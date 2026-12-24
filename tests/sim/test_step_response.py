@@ -77,7 +77,9 @@ def _assert_step_plot(obj, times, edge):
     changes = np.flatnonzero(np.diff(u)) + 1
     assert excitation.opts["stepMode"] == "right"
     assert measured.opts["stepMode"] is None
-    assert x[changes] == pytest.approx([edge])
+    t_arr = np.asarray(times, dtype=np.float64)
+    expected_edge = t_arr[np.clip(np.searchsorted(t_arr, edge, side="right") - 1, 0, t_arr.size - 1)]
+    assert x[changes] == pytest.approx([expected_edge])
     np.testing.assert_allclose(measured.getOriginalDataset()[0], times)
 
 

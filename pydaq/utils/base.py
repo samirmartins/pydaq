@@ -39,6 +39,38 @@ def get_default_desktop_path() -> str:
 
     return home
 
+def align_held_input_for_plot(times, values, input_times, *, initial=None):
+    """Align zero-order-hold input transitions to the discrete sample clock for plotting.
+
+    Hardware writes occur shortly after the ADC scan (``t_read[k] < t_write[k] < t_read[k+1]``).
+    Because the measured output is linearly interpolated from ``t_read[k]`` to ``t_read[k+1]``,
+    plotting the input edge at ``t_write[k]`` makes the output appear to change before the input.
+    Snapping each known write timestamp onto the preceding sample timestamp ``t_read[k]`` keeps
+    the discrete ZOH display causal while leaving saved ``input_time.dat`` / ``timing.json`` exact.
+    """
+    t = np.asarray(times, dtype=np.float64).ravel()
+    v = np.asarray(values, dtype=np.float64).ravel()
+    w = np.asarray(input_times, dtype=np.float64).ravel()
+    n = min(t.size, v.size, w.size)
+    if n == 0:
+        return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
+    t, v, w = t[:n], v[:n], w[:n]
+    known = np.isfinite(w)
+    x = np.where(known, w, t)
+    y = np.where(known, v, np.nan)
+    in_range = known & (x >= t[0])
+    if np.any(in_range):
+        idx = np.searchsorted(t, x[in_range], side="right") - 1
+        x[in_range] = t[np.clip(idx, 0, t.size - 1)]
+    if initial is not None and x[0] > 0:
+        x, y = np.r_[0., x], np.r_[initial, y]
+    changes = np.r_[True, y[1:] != y[:-1]]
+    x, y = x[changes], y[changes]
+    if x[-1] < t[-1]:
+        x, y = np.r_[x, t[-1]], np.r_[y, y[-1]]
+    return x, y
+
+
 _CALIBRATION_BIN_OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -256,15 +288,7 @@ class Base:
                 pw.update_curve(curve_id, times, values)
                 return
             # The command stays in force until the next change. Keep unknown commands as gaps.
-            known = np.isfinite(y2_times)
-            x = np.where(known, y2_times, times)
-            y = np.where(known, values, np.nan)
-            if y2_initial is not None and x[0] > 0:
-                x, y = np.r_[0., x], np.r_[y2_initial, y]
-            changes = np.r_[True, y[1:] != y[:-1]]
-            x, y = x[changes], y[changes]
-            if x[-1] < times[-1]:
-                x, y = np.r_[x, times[-1]], np.r_[y, y[-1]]
+            x, y = align_held_input_for_plot(times, values, y2_times, initial=y2_initial)
             pw.update_curve(curve_id, x, y, track_time=False)
 
         if isinstance(x_values, dict):

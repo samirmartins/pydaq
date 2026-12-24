@@ -915,7 +915,10 @@ class GetModel(Base):
                 if self.ni_timing.rate_hz is None:
                     initial = self.ao_min
             if progress_dialog is not None:
-                progress_dialog.update_step(aligned_time, aligned_in, aligned_out)
+                progress_dialog.update_step(
+                    aligned_time, aligned_in, aligned_out,
+                    inp_times=input_times, initial=initial,
+                )
                 if progress_dialog.cancelled:
                     self._on_plot_close(None)
                 return

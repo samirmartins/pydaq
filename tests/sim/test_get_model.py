@@ -56,15 +56,20 @@ def test_identifies_the_plant(model, load, board, mode):
 
 def _assert_excitation_plot(obj, load):
     saved_input = load("input.dat")
+    saved_time = load("time.dat")
     changes = np.flatnonzero(np.diff(saved_input)) + 1
     plot = obj.fig.plot_widget
     excitation = plot.curve("y2:single")
     x, u = excitation.getOriginalDataset()
     edges = np.flatnonzero(np.diff(u)) + 1
     assert excitation.opts["stepMode"] == "right"
-    np.testing.assert_allclose(x[edges][-len(changes):], load("input_time.dat")[changes])
+    write_edges = load("input_time.dat")[changes]
+    expected_edges = saved_time[
+        np.clip(np.searchsorted(saved_time, write_edges, side="right") - 1, 0, saved_time.size - 1)
+    ]
+    np.testing.assert_allclose(x[edges][-len(changes):], expected_edges)
     np.testing.assert_allclose(u[edges][-len(changes):], saved_input[changes])
-    np.testing.assert_allclose(plot.curve("y1:single").getOriginalDataset()[0], load("time.dat"))
+    np.testing.assert_allclose(plot.curve("y1:single").getOriginalDataset()[0], saved_time)
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

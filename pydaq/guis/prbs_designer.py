@@ -435,11 +435,16 @@ class AutoPRBSProgressDialog(W.QDialog):
             self.progress.setValue(int(max(0, min(100, percent))))
         W.QApplication.processEvents()
 
-    def update_step(self, time, inp, out):
+    def update_step(self, time, inp, out, *, inp_times=None, initial=None):
         if len(time):
             stride = max(1, len(time) // 1500)
             t = time[::stride]
-            self.plot.update_curve("inp", t, inp[::stride])
+            if inp_times is not None:
+                from ..utils.base import align_held_input_for_plot
+                x_in, y_in = align_held_input_for_plot(time, inp, inp_times, initial=initial)
+                self.plot.update_curve("inp", x_in, y_in, track_time=False)
+            else:
+                self.plot.update_curve("inp", t, inp[::stride])
             self.plot.update_curve("out", t, out[::stride])
         W.QApplication.processEvents()
 

@@ -178,6 +178,23 @@ def test_auto_prbs_progress_dialog_updates_stage_curves_and_cancellation(qtbot):
     assert dialog.cancelled
 
 
+def test_auto_prbs_progress_dialog_aligns_step_edge_to_preceding_sample(qtbot):
+    import numpy as np
+    from pydaq.guis.prbs_designer import AutoPRBSProgressDialog
+
+    dialog = AutoPRBSProgressDialog()
+    qtbot.addWidget(dialog)
+    t_read = np.array([0.00, 0.01, 0.02, 0.03])
+    u_in = np.array([0.0, 0.0, 5.0, 5.0])
+    y_out = np.array([0.0, 0.0, 1.1, 2.0])
+    t_write = np.array([0.0, 0.0, 0.01014, 0.01014])
+
+    dialog.update_step(t_read, u_in, y_out, inp_times=t_write)
+    x_in, y_in = dialog.plot.curve("inp").getData()
+    step_x = x_in[np.argmax(y_in > 0)]
+    assert step_x == pytest.approx(0.01)
+
+
 def test_prbs_timing_suggestion_dialog_reports_choices_and_returns_decision(qtbot):
     from pydaq.guis.prbs_designer import PRBSTimingSuggestionDialog
     from pydaq.utils.prbs_design import suggest_prbs_timing
