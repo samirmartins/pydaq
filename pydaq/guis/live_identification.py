@@ -197,7 +197,7 @@ class LiveIdentificationWindow(W.QDialog):
 def run_live_identification(experiment, board, settings, parent):
     """Keep the controls responsive while collecting and fitting asynchronously."""
     if experiment.pareto_setup is None and settings.get("selection_method", "frols") not in {"frols", "aols"}:
-        raise ValueError("Select FROLS or AOLS in Advanced settings before starting live identification.")
+        raise ValueError("Select FROLS or AOLS in Model settings before starting live identification.")
     # The static curve, measured or given, is shared by every live Pareto publication.
     if experiment.pareto_setup is not None and not experiment._prepare_pareto_curve(board):
         return

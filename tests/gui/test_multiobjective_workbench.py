@@ -269,3 +269,31 @@ def test_pareto_window_hides_inapplicable_actions_and_groups_exports(qtbot):
     assert not merr_reserved.test_button.isHidden()
 
 
+def test_workbench_hides_pareto_buttons_until_needed_and_labels_model_settings(qtbot):
+    from pydaq.guis.multiobjective_identification import ParetoSetup
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    window.workbench.buttons.button(3).click()
+    form = window.workbench.form
+
+    assert form.system_settings_button.text() == "Model settings"
+    assert form.configure_pareto.isHidden()
+    assert form.run_static_sweep.isHidden()
+
+    form.multiobjective.setChecked(True)
+    assert not form.configure_pareto.isHidden()
+    assert form.run_static_sweep.isHidden()
+
+    form.pareto_setup = ParetoSetup(sweep=StaticSweepSettings(0., 5., 10, .5, 4., .02, False, "ascending"))
+    window.workbench.sync()
+    assert not form.run_static_sweep.isHidden()
+
+    form.multiobjective.setChecked(False)
+    assert form.configure_pareto.isHidden()
+    assert form.run_static_sweep.isHidden()
+
+
+

@@ -254,7 +254,7 @@ def experiment(form, key):
     if key == "model":
         field(3, 0, "Excitation", form.inp_signal_combo)
         form.config_signal_button.setText("Configure signal")
-        form.system_settings_button.setText("Advanced settings")
+        form.system_settings_button.setText("Model settings")
         grid.addLayout(row(form.config_signal_button, form.system_settings_button), 5, 0, 1, 2)
         field(8, 0, "Start identification at (s)", form.save_time_in)
         form.save_time_in.setToolTip("Earlier samples are excluded from identification but kept when saving is enabled.")
@@ -270,8 +270,10 @@ def experiment(form, key):
         grid.addWidget(form.offline_selection, 10, 0, 1, 2)
         form.pareto_setup = None
         form.multiobjective = W.QCheckBox("Multiobjective identification")
-        configure = W.QPushButton("Pareto settings…", enabled=False)
+        form.configure_pareto = configure = W.QPushButton("Pareto settings…", enabled=False)
+        configure.hide()
         form.multiobjective.toggled.connect(configure.setEnabled)
+        form.multiobjective.toggled.connect(configure.setVisible)
         form.multiobjective.toggled.connect(form.offline_selection.setDisabled)
 
         def set_up_pareto():
@@ -290,6 +292,7 @@ def experiment(form, key):
 
         configure.clicked.connect(set_up_pareto)
         form.run_static_sweep = W.QPushButton("Static sweep only", enabled=False)
+        form.run_static_sweep.hide()
         grid.addLayout(row(form.multiobjective, configure, form.run_static_sweep), 11, 0, 1, 2)
     if key == "step":
         field(3, 0, "Step time (s)", form.step_on_s_in)
@@ -1496,15 +1499,18 @@ class Workbench(C.QObject):
         period = getattr(f, "Ts_in", None) or getattr(f, "doubleSpinBox_period", None)
         if period and period.value() <= 0:
             error = "Sample period must be greater than 0 s."
-        if self.op.key == "model" and not error:
+        if self.op.key == "model":
             setup = f.pareto_setup
-            f.run_static_sweep.setEnabled(bool(
-                self.family.isEnabled() and f.multiobjective.isChecked() and setup and setup.sweep
-                and (self.family.currentIndex() or self._firmware_worker is None)
-            ))
-            error = identification_split_problem(f)
-        elif self.op.key == "model":
-            f.run_static_sweep.setEnabled(False)
+            show_sweep = bool(f.multiobjective.isChecked() and setup and setup.sweep)
+            f.run_static_sweep.setVisible(show_sweep)
+            if not error:
+                f.run_static_sweep.setEnabled(bool(
+                    self.family.isEnabled() and show_sweep
+                    and (self.family.currentIndex() or self._firmware_worker is None)
+                ))
+                error = identification_split_problem(f)
+            else:
+                f.run_static_sweep.setEnabled(False)
         if not error and hasattr(f, "adc_profile"):
             from pydaq.utils.arduino_blocks import adc_scan_floor
             profile = f.adc_profile.currentData()
