@@ -300,3 +300,137 @@ def ddc_prbs_record(config, recorded, *, arduino):
     seed, low, high = (("prbs_seed", "v_min", "v_max") if arduino else ("seed", "vmin", "vmax"))
     return prbs_record(selection.plan, seed=config[seed], low=config[low], high=config[high],
                        expected=config["cycles"], acquired=recorded, selection=selection)
+
+
+class AutoPRBSProgressDialog(W.QDialog):
+    """Compact progress screen shown while PYDAQ applies the step test and designs PRBS."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from .realtime_plot import RealtimePlotWidget
+
+        self.cancelled = False
+        self.setWindowTitle("PYDAQ — Auto-designing PRBS")
+        self.resize(580, 380)
+        layout = W.QVBoxLayout(self)
+        layout.addWidget(W.QLabel("<b>Auto-designing PRBS — please wait</b>"))
+        self.stage_label = W.QLabel("Step 1 of 3 · Measuring step response…", wordWrap=True)
+        layout.addWidget(self.stage_label)
+        self.progress = W.QProgressBar()
+        self.progress.setRange(0, 0)
+        layout.addWidget(self.progress)
+        self.plot = RealtimePlotWidget(parent=self)
+        self.plot.add_panel("step", ylabel="Voltage (V)", xlabel="Time (s)")
+        self.plot.add_curve("step", "inp", label="Applied step", step_mode=True)
+        self.plot.add_curve("step", "out", label="Measured output")
+        layout.addWidget(self.plot, 1)
+        footer = W.QHBoxLayout()
+        footer.addWidget(W.QLabel("The experiment will start automatically once the PRBS design is ready."))
+        footer.addStretch()
+        self.cancel_button = W.QPushButton("Cancel")
+        self.cancel_button.clicked.connect(self.reject)
+        footer.addWidget(self.cancel_button)
+        layout.addLayout(footer)
+        style_dialog(self)
+
+    def set_stage(self, text, percent=None):
+        self.stage_label.setText(text)
+        if percent is None:
+            self.progress.setRange(0, 0)
+        else:
+            self.progress.setRange(0, 100)
+            self.progress.setValue(int(max(0, min(100, percent))))
+        W.QApplication.processEvents()
+
+    def update_step(self, time, inp, out):
+        if len(time):
+            stride = max(1, len(time) // 1500)
+            t = time[::stride]
+            self.plot.update_curve("inp", t, inp[::stride])
+            self.plot.update_curve("out", t, out[::stride])
+        W.QApplication.processEvents()
+
+    def reject(self):
+        self.cancelled = True
+        super().reject()
+
+
+class PRBSTimingSuggestionDialog(W.QDialog):
+    """Compare the user's timing settings with PYDAQ's suggestion after measuring the step."""
+
+    def __init__(self, tau, settling_time, current_period, current_duration, suggestion, *,
+                 show_duration=True, parent=None):
+        super().__init__(parent)
+        self.choice = "cancel"
+        self.setWindowTitle("PYDAQ — PRBS timing suggestion")
+        self.resize(560, 310)
+        layout = W.QVBoxLayout(self)
+        self.header_label = W.QLabel(
+            f"<b>Measured plant dynamics</b> · τ = {tau:.4g} s · Settling time = {settling_time:.4g} s"
+        )
+        layout.addWidget(self.header_label)
+        reason = W.QLabel(suggestion.reason, wordWrap=True)
+        layout.addWidget(reason)
+
+        plan = suggestion.suggested_plan
+        period_changed = abs(suggestion.suggested_period - current_period) > 1e-9
+        rows = [
+            (
+                "Sample period (Ts)",
+                f"{current_period:g} s",
+                f"{suggestion.suggested_period:g} s" if period_changed else f"{current_period:g} s (unchanged)",
+            ),
+        ]
+        if show_duration:
+            dur_changed = suggestion.suggested_duration > current_duration + 1e-8
+            rows.append((
+                "Session duration",
+                f"{current_duration:g} s",
+                f"{suggestion.suggested_duration:g} s" if dur_changed else f"{current_duration:g} s (unchanged)",
+            ))
+        rows.append((
+            "PRBS (Bits / Tb_var)",
+            "—",
+            f"{plan.bits} bits / {plan.samples_per_bit} samples ({plan.bit_duration:g} s/bit)",
+        ))
+
+        self.table = W.QTableWidget(len(rows), 3)
+        self.table.setHorizontalHeaderLabels(("Parameter", "Your setting", "Suggested by PYDAQ"))
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionMode(W.QAbstractItemView.NoSelection)
+        self.table.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
+        for row_idx, values in enumerate(rows):
+            for col_idx, value in enumerate(values):
+                self.table.setItem(row_idx, col_idx, W.QTableWidgetItem(value))
+        self.table.setMaximumHeight(130)
+        layout.addWidget(self.table)
+
+        buttons = W.QHBoxLayout()
+        self.cancel_button = W.QPushButton("Cancel")
+        self.cancel_button.clicked.connect(self.reject)
+        self.keep_button = W.QPushButton("Keep my settings")
+        self.keep_button.clicked.connect(lambda: self._choose("keep"))
+        self.accept_suggested_button = W.QPushButton("Use suggested and continue")
+        self.accept_suggested_button.setObjectName("start_button")
+        self.accept_suggested_button.clicked.connect(lambda: self._choose("suggested"))
+        buttons.addWidget(self.cancel_button)
+        buttons.addStretch()
+        buttons.addWidget(self.keep_button)
+        buttons.addWidget(self.accept_suggested_button)
+        layout.addLayout(buttons)
+        style_dialog(self)
+
+    def _choose(self, value):
+        self.choice = value
+        self.accept()
+
+
+def ask_prbs_timing_suggestion(tau, settling_time, current_period, current_duration, suggestion, *,
+                               show_duration=True, parent=None):
+    """Show the timing suggestion dialog and return 'suggested', 'keep', or 'cancel'."""
+    dialog = PRBSTimingSuggestionDialog(
+        tau, settling_time, current_period, current_duration, suggestion,
+        show_duration=show_duration, parent=parent,
+    )
+    return dialog.choice if dialog.exec() else "cancel"

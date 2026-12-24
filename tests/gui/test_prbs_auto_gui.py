@@ -156,3 +156,49 @@ def test_identification_needs_a_configured_signal_and_isolates_the_parameters():
     assert experiment.pareto_setup is form.pareto_setup
     assert experiment.excitation_kind == "aprbs"
     assert experiment.excitation_parameters == {"seed": 12}
+
+
+def test_auto_prbs_progress_dialog_updates_stage_curves_and_cancellation(qtbot):
+    import numpy as np
+    from pydaq.guis.prbs_designer import AutoPRBSProgressDialog
+
+    dialog = AutoPRBSProgressDialog()
+    qtbot.addWidget(dialog)
+    assert not dialog.cancelled
+    dialog.set_stage("Step 1 of 3 · Measuring step response…", 35)
+    assert "Measuring step" in dialog.stage_label.text()
+    assert dialog.progress.value() == 35
+
+    t = np.linspace(0, 1, 10)
+    dialog.update_step(t, np.ones(10) * 5.0, np.linspace(0, 3.0, 10))
+    x_out, y_out = dialog.plot.curve("out").getData()
+    assert len(x_out) == 10 and y_out[-1] == pytest.approx(3.0)
+
+    dialog.cancel_button.click()
+    assert dialog.cancelled
+
+
+def test_prbs_timing_suggestion_dialog_reports_choices_and_returns_decision(qtbot):
+    from pydaq.guis.prbs_designer import PRBSTimingSuggestionDialog
+    from pydaq.utils.prbs_design import suggest_prbs_timing
+
+    suggestion = suggest_prbs_timing(0.28, 1.12, 0.05, 5.0, periods=2)
+    dialog = PRBSTimingSuggestionDialog(0.28, 1.12, 0.05, 5.0, suggestion)
+    qtbot.addWidget(dialog)
+    assert dialog.table.rowCount() == 3
+    assert "0.28" in dialog.header_label.text()
+
+    dialog.accept_suggested_button.click()
+    assert dialog.choice == "suggested"
+
+    dialog2 = PRBSTimingSuggestionDialog(0.28, 1.12, 0.05, 5.0, suggestion)
+    qtbot.addWidget(dialog2)
+    dialog2.keep_button.click()
+    assert dialog2.choice == "keep"
+
+    dialog3 = PRBSTimingSuggestionDialog(0.28, 1.12, 0.05, 5.0, suggestion, show_duration=False)
+    qtbot.addWidget(dialog3)
+    assert dialog3.table.rowCount() == 2
+    dialog3.cancel_button.click()
+    assert dialog3.choice == "cancel"
+
