@@ -230,7 +230,9 @@ def install_ddc_excitation_menu(dialog, *, arduino):
     done.clicked.connect(prbs_dialog.accept)
     prbs_layout.addWidget(done, alignment=C.Qt.AlignRight)
     style_dialog(prbs_dialog)
-    prbs_dialog.setMinimumWidth(440)
+    for button in (dialog.auto_prbs, dialog.manual_prbs):
+        button.setMinimumWidth(button.sizeHint().width())
+    prbs_dialog.setMinimumWidth(max(440, prbs_dialog.sizeHint().width()))
     dialog.prbs_dialog = prbs_dialog
 
     def refresh():
