@@ -201,6 +201,33 @@ def test_resolve_sweep_settings_auto_tunes_hold_from_prbs_or_step_probe():
     assert tuned2.max_hold == pytest.approx(12.0)
 
 
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+@pytest.mark.parametrize("reuse_selection", [True, False])
+def test_resolve_sweep_settings_auto_tunes_for_the_actual_sample_period(board, reuse_selection):
+    from types import SimpleNamespace
+    from pydaq.guis.multiobjective_identification import _resolve_sweep_settings
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    base = StaticSweepSettings(0.0, 5.0, 15, auto_hold=True)
+    probed = []
+    if reuse_selection:
+        experiment = SimpleNamespace(ts=1.0, prbs_selection=SimpleNamespace(settling_time=0.05))
+    else:
+        def probe(period, **kwargs):
+            probed.append((period, kwargs))
+            return 0.05
+
+        experiment = SimpleNamespace(ts=1.0, prbs_selection=None, _probe_step_settling_time=probe)
+
+    tuned = _resolve_sweep_settings(experiment, board, base)
+    sweep = tuned.plan(1.0, arduino=board == "arduino")
+
+    assert tuned.max_hold >= 11.0
+    assert sweep.window == 4
+    if not reuse_selection:
+        assert [period for period, _ in probed] == [1.0]
+
+
 def test_workbench_rejects_a_curve_that_misses_the_configured_excitation_range(qtbot):
     from pydaq.guis.multiobjective_identification import ParetoSetup
     from pydaq.guis.workbench import identification_split_problem

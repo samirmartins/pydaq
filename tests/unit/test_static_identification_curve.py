@@ -82,6 +82,29 @@ def test_unusable_sweep_refused_before_output(changes, reason):
         StaticSweepSettings(**changes).plan(.05, arduino=True)
 
 
+@pytest.mark.parametrize("period, settling", [
+    (0.1, 0.05),
+    (0.5, 0.15),
+    (1.0, 0.05),
+])
+def test_auto_hold_covers_sample_period_and_settling_windows(period, settling):
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    tuned = StaticSweepSettings(auto_hold=True).with_settling_time(settling, period)
+    sweep = tuned.plan(period, arduino=True)
+
+    assert tuned.max_hold >= period
+    assert tuned.max_hold >= (3 * sweep.window - 1) * period
+
+
+@pytest.mark.parametrize("period", [0.0, -0.1, np.nan, np.inf])
+def test_auto_hold_requires_a_finite_positive_period(period):
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    with pytest.raises(ValueError, match="Sample period"):
+        StaticSweepSettings(auto_hold=True).with_settling_time(0.1, period)
+
+
 def test_saturation_is_not_another_equilibrium():
     from pydaq.utils.static_identification import StaticSweepSettings
 
