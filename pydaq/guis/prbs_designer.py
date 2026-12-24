@@ -475,7 +475,7 @@ class PRBSTimingSuggestionDialog(W.QDialog):
             ),
         ]
         if show_duration:
-            dur_changed = suggestion.suggested_duration > current_duration + 1e-8
+            dur_changed = abs(suggestion.suggested_duration - current_duration) > 1e-8
             rows.append((
                 "Session duration",
                 f"{current_duration:g} s",

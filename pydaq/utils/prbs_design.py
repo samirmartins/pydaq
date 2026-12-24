@@ -141,6 +141,13 @@ def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, 
     except ValueError:
         plan = None
     if plan is not None:
+        needed_total = round(plan.duration + reserve_time, 6)
+        if abs(needed_total - session_duration) > sample_period * 1.5:
+            reason = (
+                f"{periods} complete PRBS period(s) need {needed_total:g} s "
+                f"(your current session duration is {session_duration:g} s)."
+            )
+            return PRBSTimingSuggestion(plan, plan, sample_period, needed_total, plan, reason)
         return PRBSTimingSuggestion(plan, plan, sample_period, session_duration, plan, "")
 
     suggested_period = sample_period

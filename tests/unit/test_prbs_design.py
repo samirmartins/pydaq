@@ -73,14 +73,27 @@ def test_manual_recording_does_not_replace_unrecognized_metadata(tmp_path, conte
     assert file.read_text(encoding="utf-8") == contents
 
 
-def test_suggest_prbs_timing_returns_no_suggestion_when_user_settings_fit():
+def test_suggest_prbs_timing_returns_no_suggestion_when_user_settings_match_plan():
     from pydaq.utils.prbs_design import suggest_prbs_timing
 
-    result = suggest_prbs_timing(1.2, 4.8, 0.04, 20.0, periods=2)
+    # 14.88 s matches the exact 2-period PRBS duration for tau=1.2, settling=4.8, ts=0.04.
+    result = suggest_prbs_timing(1.2, 4.8, 0.04, 14.88, periods=2)
     assert not result.needs_suggestion
     assert result.plan == result.suggested_plan == result.fallback_plan
     assert result.suggested_period == pytest.approx(0.04)
-    assert result.suggested_duration == pytest.approx(20.0)
+    assert result.suggested_duration == pytest.approx(14.88)
+
+
+def test_suggest_prbs_timing_offers_suggestion_when_user_duration_exceeds_prbs_periods():
+    from pydaq.utils.prbs_design import suggest_prbs_timing
+
+    result = suggest_prbs_timing(1.2, 4.8, 0.04, 20.0, periods=2)
+    assert result.needs_suggestion
+    assert result.plan is not None
+    assert result.suggested_period == pytest.approx(0.04)
+    assert result.suggested_duration == pytest.approx(result.plan.duration)
+    assert result.suggested_duration < 20.0
+    assert "duration" in result.reason.lower()
 
 
 def test_suggest_prbs_timing_recommends_longer_duration_when_session_is_too_short():
