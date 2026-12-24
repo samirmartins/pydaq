@@ -1394,8 +1394,15 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
                                                form.lineEdit_u_data_path, form.lineEdit_y_data_path,
                                                form.lineEdit_r_data_path, form.lineEdit_t_data_path,
                                                form.pushButton_confirm, form.plainTextEdit_rho))
+    QtWidgets.QApplication.processEvents()
     desk.window.resize(800, 540)
-    qtbot.waitUntil(lambda: desk.summary.isHidden() and page.horizontalScrollBar().maximum() == 0)
+    QtWidgets.QApplication.processEvents()
+
+    def assert_compact_layout():
+        assert desk.summary.isHidden()
+        assert page.horizontalScrollBar().maximum() == 0
+
+    qtbot.waitUntil(assert_compact_layout)
     assert desk.actions.currentWidget().isVisible()
     form.no_simulate_radio.click()
     assert not plant.isVisible() and form.ai_channel_combo.isVisible() and form.ao_channel_combo.isVisible()
