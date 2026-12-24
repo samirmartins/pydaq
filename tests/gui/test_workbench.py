@@ -1643,6 +1643,25 @@ def test_signal_preview_draws_the_file_and_explains_problems(desk, tmp_path, boa
         assert image.pixelColor(round(x * ratio), round(y * ratio)).name() == "#005452"
 
 
+def test_arduino_signal_preview_applies_digital_threshold_and_warns_when_all_low(desk, tmp_path):
+    path = tmp_path / "low_signal.dat"
+    path.write_text("0.47\n0.20\n0.08\n0.01\n")
+    f = open_signal_generation(desk, 0, path)  # 0 = Arduino
+    f.Ts_in.setValue(0.1)
+    preview = desk.forms.currentWidget().findChild(QtWidgets.QLabel, "signalPreview")
+    assert "all 0 V" in preview.accessibleName()
+    image = preview.pixmap().toImage()
+    ratio = image.devicePixelRatio()
+    # Flat 0 V trace sits at y=72, not spiking to the top (y=36).
+    assert image.pixelColor(round(40 * ratio), round(72 * ratio)).name() == "#005452"
+    assert image.pixelColor(round(16 * ratio), round(36 * ratio)).name() != "#005452"
+
+    # On NI-DAQ (1), analog values are preserved without digital thresholding.
+    open_signal_generation(desk, 1, path)
+    preview_ni = desk.forms.currentWidget().findChild(QtWidgets.QLabel, "signalPreview")
+    assert "all 0 V" not in preview_ni.accessibleName()
+
+
 def test_compact_layout_keeps_hardware_setup_in_the_header(desk, qtbot):
     desk.window.resize(1000, 600)
     qtbot.waitUntil(desk.session.isHidden)

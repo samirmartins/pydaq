@@ -195,15 +195,26 @@ def _load_signal_file(path, mtime, size):
     return samples, None
 
 
-def update_signal_preview(label, samples, problem):
+def update_signal_preview(label, samples, problem, *, digital=False):
     """Preview the file samples held until the next update, or show the file error."""
     if problem:
         label.setText(problem)
         label.setAccessibleName(problem)
         return
     columns = samples.reshape(len(samples), -1)
-    low, high = float(columns.min()), float(columns.max())
-    title = f"Signal file: {len(columns)} samples, {low:.3g} to {high:.3g} V"
+    raw_low, raw_high = float(columns.min()), float(columns.max())
+    if digital:
+        columns = np.where(columns > 2.5, 5.0, 0.0)
+        low, high = 0.0, 5.0
+        if not np.any(columns > 0.0):
+            title = f"Signal file: {len(columns)} samples ({raw_low:.3g}–{raw_high:.3g} V) · all 0 V"
+        elif np.all(columns > 0.0):
+            title = f"Signal file: {len(columns)} samples ({raw_low:.3g}–{raw_high:.3g} V) · all 5 V"
+        else:
+            title = f"Signal file: {len(columns)} samples · digital 0/5 V"
+    else:
+        low, high = raw_low, raw_high
+        title = f"Signal file: {len(columns)} samples, {low:.3g} to {high:.3g} V"
     label.setAccessibleName(title)
     image = preview_canvas(label)
     painter = G.QPainter(image)
@@ -1479,7 +1490,7 @@ class Workbench(C.QObject):
         signal = None
         if self.op.key == "send":
             signal, problem = read_signal_file(f.path_line_edit.text())
-            update_signal_preview(f.signal_preview, signal, problem)
+            update_signal_preview(f.signal_preview, signal, problem, digital=not hasattr(f, "out_range_min_in"))
             if signal is not None:
                 columns = signal.shape[1] if signal.ndim == 2 else 1
                 outputs = len(f.get_selected_channels())
