@@ -716,7 +716,7 @@ def test_automatic_prbs_measures_a_step_before_identification(
     assert np.count_nonzero(np.diff(load("input.dat"))) > 10
     design = json.loads((tmp_path / "prbs_design.json").read_text())
     assert design["step"]["source"] == "Automatic step"
-    assert obj.prbs_design.periods == 2
+    assert obj.prbs_design.periods == 1
     from pydaq.guis.workbench import session_report
 
     report = "\n".join(session_report(obj))
@@ -759,13 +759,13 @@ def test_automatic_prbs_reserves_three_periods_for_offline_search(model, board, 
     def search(record, settings, previously_seen):
         assert not previously_seen and obj.acquired_model is None
         partitions = offline_partition(record, (60, 20, 20), lag=1)
-        assert len(set(partitions.counts)) == 1
-        assert partitions.counts == (obj.prbs_design.period_samples,) * 3
+        assert sum(partitions.counts) == obj.prbs_design.samples
+        assert all(count > 0 for count in partitions.counts)
 
     monkeypatch.setattr(obj, "_open_offline_search", search)
     run(obj, board)
     assert obj.identification_error is None
-    assert obj.prbs_design.periods == 3
+    assert obj.prbs_design.periods == 1
     assert obj.identification_record is not None
 
 
@@ -1145,7 +1145,7 @@ def test_automatic_prbs_preflight_offers_timing_suggestion_and_honors_choice(mod
     from pydaq.guis import prbs_designer
     from pydaq.utils.prbs_step import StepEstimate
 
-    obj = model("nidaq", ts=.05, session_duration=5.0, save=False, automatic_prbs=True)
+    obj = model("nidaq", ts=.05, session_duration=3.0, save=False, automatic_prbs=True)
     obj.show_step_progress = True
 
     def fake_orchestrate(worker, args):
@@ -1177,11 +1177,11 @@ def test_automatic_prbs_preflight_offers_timing_suggestion_and_honors_choice(mod
         assert len(asked) == 1
         assert obj.prbs_design is not None
         if choice == "suggested":
-            assert obj.session_duration > 5.0
+            assert obj.session_duration > 3.0
         else:
-            assert obj.session_duration == pytest.approx(5.0)
+            assert obj.session_duration == pytest.approx(3.0)
             count = obj._prbs_sample_count(.05, arduino=False)
-            assert (count - 1) * .05 <= 5.0 + 1e-6
+            assert (count - 1) * .05 <= 3.0 + 1e-6
 
 
 def test_automatic_prbs_preflight_probes_at_fast_ts_and_retries_faster_for_fast_plant(model, monkeypatch):

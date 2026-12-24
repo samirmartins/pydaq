@@ -1154,8 +1154,8 @@ class GetModel(Base):
                 if progress_dialog.cancelled:
                     raise ValueError("Automatic PRBS design cancelled.")
             reserve = identification_reserve(self.start_save_time, period, arduino=arduino)
-            periods = 3 if self.offline_search or self.pareto_setup is not None else 2
-            min_period = max(self.inp_lag, self.out_lag) + 2
+            periods = 1
+            min_period = max(30, 6 * (max(self.inp_lag, self.out_lag) + 1))
             self._prbs_allow_partial = False
             if self.show_step_progress:
                 from .guis.prbs_designer import ask_prbs_timing_suggestion
@@ -1195,6 +1195,7 @@ class GetModel(Base):
                 plan = design_prbs(
                     estimate.tau, estimate.settling_time, period, self.session_duration - reserve * period,
                     periods=periods, min_period_samples=min_period, max_samples=1_000_000 - reserve,
+                    prefer_longest=True,
                 )
             self.prbs_design = plan
             self.prbs_selection = PRBSSelection(plan, estimate.tau, estimate.settling_time, "Automatic step", estimate)
@@ -1249,7 +1250,9 @@ class GetModel(Base):
             from .utils.prbs_design import identification_reserve
 
             first = identification_reserve(self.start_save_time, period, arduino=arduino)
-            plan_partition(first, self.cycles, waveform.block_samples, max(self.inp_lag, self.out_lag))
+            block = (None if self.prbs_design is not None and self.prbs_design.periods == 1
+                     else waveform.block_samples)
+            plan_partition(first, self.cycles, block, max(self.inp_lag, self.out_lag))
         return waveform.values
 
     def _prbs_sample_count(self, period, *, arduino=False):
@@ -1319,7 +1322,7 @@ class GetModel(Base):
 
     def _identification_endpoints(self, count, start):
         plan = self.prbs_design
-        if plan is None or getattr(self, "_prbs_allow_partial", False):
+        if plan is None or plan.periods == 1 or getattr(self, "_prbs_allow_partial", False):
             return floor(count - count * self.perc_value / 100), count
         end = start + plan.samples
         if end > count:
@@ -1473,7 +1476,7 @@ class GetModel(Base):
         if self.excitation_waveform is None:
             split, end = self._identification_endpoints(count, time_save)
             if self.prbs_design is not None:
-                block_samples = self.prbs_design.period_samples
+                block_samples = None if self.prbs_design.periods == 1 else self.prbs_design.period_samples
             elif self.excitation_kind == "prbs":
                 block_samples = prbs_period_samples(self.prbs_bits, self.var_tb)
         else:
