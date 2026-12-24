@@ -307,6 +307,7 @@ class GetModel(Base):
         self.prbs_design = None
         self.automatic_prbs = automatic_prbs
         self.show_step_progress = False
+        self._prbs_allow_partial = False
         self.offline_search = False
         self.pareto_setup = None
         self.pareto_result = None
@@ -1075,12 +1076,44 @@ class GetModel(Base):
             estimate = estimate_step(*(values[start:] for values in recording),
                                      transition_time=self._applied_step_time)
             reserve = identification_reserve(self.start_save_time, period, arduino=arduino)
-            plan = design_prbs(
-                estimate.tau, estimate.settling_time, period, self.session_duration - reserve * period,
-                periods=3 if self.offline_search or self.pareto_setup is not None else 2,
-                min_period_samples=max(self.inp_lag, self.out_lag) + 2,
-                max_samples=1_000_000 - reserve,
-            )
+            periods = 3 if self.offline_search or self.pareto_setup is not None else 2
+            min_period = max(self.inp_lag, self.out_lag) + 2
+            self._prbs_allow_partial = False
+            if self.show_step_progress:
+                from .guis.prbs_designer import ask_prbs_timing_suggestion
+                from .utils.prbs_design import suggest_prbs_timing
+                from .utils.arduino_blocks import adc_scan_floor
+
+                min_ts = adc_scan_floor(self.adc_profile, 1) / 1e6 if arduino else 1e-4
+                suggestion = suggest_prbs_timing(
+                    estimate.tau, estimate.settling_time, period, self.session_duration,
+                    periods=periods, reserve_time=reserve * period,
+                    min_period_samples=min_period, max_samples=1_000_000 - reserve,
+                    min_sample_period=min_ts,
+                )
+                if not suggestion.needs_suggestion:
+                    plan = suggestion.plan
+                else:
+                    if self.plot_mode == "realtime":
+                        self._close_plot_window()
+                    choice = ask_prbs_timing_suggestion(
+                        estimate.tau, estimate.settling_time, period, self.session_duration, suggestion
+                    )
+                    if choice == "suggested":
+                        plan = suggestion.suggested_plan
+                        self.ts = suggestion.suggested_period
+                        self.session_duration = suggestion.suggested_duration
+                        period = suggestion.suggested_period
+                    elif choice == "keep":
+                        plan = suggestion.fallback_plan
+                        self._prbs_allow_partial = True
+                    else:
+                        raise ValueError("Automatic PRBS design cancelled.")
+            else:
+                plan = design_prbs(
+                    estimate.tau, estimate.settling_time, period, self.session_duration - reserve * period,
+                    periods=periods, min_period_samples=min_period, max_samples=1_000_000 - reserve,
+                )
             self.prbs_design = plan
             self.prbs_selection = PRBSSelection(plan, estimate.tau, estimate.settling_time, "Automatic step", estimate)
             self.prbs_bits, self.var_tb = plan.bits, plan.samples_per_bit
@@ -1146,6 +1179,8 @@ class GetModel(Base):
         if self.prbs_seed is None:
             raise ValueError("Set an integer seed for the automatic PRBS.")
         count = plan.samples + identification_reserve(self.start_save_time, period, arduino=arduino)
+        if getattr(self, "_prbs_allow_partial", False):
+            return min(count, sample_count(self.session_duration, period))
         if count * period > self.session_duration + period * 1e-8:
             raise ValueError("The complete PRBS periods exceed the session duration.")
         return count
@@ -1231,6 +1266,8 @@ class GetModel(Base):
             return
         if self.automatic_prbs and not self._automatic_prbs_preflight(period_us / 1e6, arduino=True):
             return
+        if self.automatic_prbs:
+            period_us = round(self.ts * 1e6)
         self.identification_record = None
         self.cycles = self._prbs_sample_count(period_us / 1e6, arduino=True)
         if self.prbs_design:

@@ -1137,3 +1137,44 @@ def test_arduino_rejects_multilevel_excitation_on_digital_only_pin(model):
         obj.get_model_arduino()
     assert obj.identification_error and "D2" in obj.identification_error and "PWM" in obj.identification_error
     assert obj.acquired_model is None
+
+
+@pytest.mark.parametrize("choice", ["suggested", "keep", "cancel"])
+def test_automatic_prbs_preflight_offers_timing_suggestion_and_honors_choice(model, monkeypatch, choice):
+    from types import SimpleNamespace
+    from pydaq.guis import prbs_designer
+    from pydaq.utils.prbs_step import StepEstimate
+
+    obj = model("nidaq", ts=.05, session_duration=5.0, save=False, automatic_prbs=True)
+    obj.show_step_progress = True
+
+    def fake_orchestrate(worker, args):
+        obj.time_var = np.arange(200) * .05
+        obj.inp_read = np.where(obj.time_var >= .5, 5.0, 0.0)
+        obj.out_read = np.where(obj.time_var >= .5, 3.0 * (1 - np.exp(-(obj.time_var - .5) / 1.2)), 0.0)
+        obj.input_time = obj.time_var - .001
+        obj.ni_timing = SimpleNamespace(rate_hz=20.0, paired=True, analysis_issue=lambda *a: None)
+        obj._step_plateau = 0
+        obj._applied_step_time = .5
+
+    monkeypatch.setattr(obj, "_orchestrate_acquisition", fake_orchestrate)
+    asked = []
+    monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: (asked.append(a), choice)[1])
+
+    if choice == "cancel":
+        with pytest.warns(UserWarning, match="cancelled"):
+            ok = obj._automatic_prbs_preflight(.05, arduino=False)
+        assert not ok
+        assert "cancelled" in obj.identification_error.lower()
+    else:
+        ok = obj._automatic_prbs_preflight(.05, arduino=False)
+        assert ok
+        assert len(asked) == 1
+        assert obj.prbs_design is not None
+        if choice == "suggested":
+            assert obj.session_duration > 5.0
+        else:
+            assert obj.session_duration == pytest.approx(5.0)
+            count = obj._prbs_sample_count(.05, arduino=False)
+            assert (count - 1) * .05 <= 5.0 + 1e-6
+
