@@ -17,6 +17,34 @@ from .presentation import style_dialog
 from .realtime_plot import RealtimePlotWidget
 
 
+def _live_equation_html(experiment, model):
+    """Format a fitted SysIdentPy model as a single compact HTML difference equation."""
+    if not hasattr(model, "final_model") or not hasattr(model, "theta"):
+        return ""
+    try:
+        import numpy as np
+        from sysidentpy.basis_function import Fourier
+        from sysidentpy.utils.display_results import results as format_results
+        from ..get_model import UNIVARIATE_SYMBOLS
+
+        err = getattr(model, "err", None)
+        if err is None:
+            err = np.zeros(model.n_terms)
+        rows = format_results(
+            model.final_model, model.theta, err, model.n_terms, err_precision=8, dtype="sci"
+        )
+        basis = getattr(model, "basis_function", None)
+        if isinstance(basis, Fourier):
+            _, _, blocks = experiment._fourier_results(model, rows)
+        elif getattr(basis, "label", type(basis).__name__) in UNIVARIATE_SYMBOLS:
+            _, _, blocks = experiment._univariate_results(model, rows)
+        else:
+            _, blocks = experiment._model_equation([None, *rows])
+        return " ".join(blocks)
+    except Exception:
+        return ""
+
+
 class LiveIdentificationWindow(W.QDialog):
     def __init__(self, experiment, history, settings, percent, parent=None):
         super().__init__(parent)
@@ -26,6 +54,8 @@ class LiveIdentificationWindow(W.QDialog):
         self.stopping = False
         self.keep_model = False
         self.displayed = self._published = self._visible_time = None
+        self._previous_rrse = None
+        self._rrse_trend = ""
         self.setup = getattr(experiment, "pareto_setup", None)
 
         layout = W.QVBoxLayout(self)
@@ -59,6 +89,15 @@ class LiveIdentificationWindow(W.QDialog):
                                       f"{plan.samples_per_bit} samples per bit · "
                                       f"{plan.period_samples * plan.sample_period:g} s per period"))
         layout.addWidget(self.summary)
+        self.equation_box = W.QFrame()
+        self.equation_box.setObjectName("liveEquationBox")
+        eq_layout = W.QHBoxLayout(self.equation_box)
+        eq_layout.setContentsMargins(10, 5, 10, 5)
+        eq_layout.addWidget(W.QLabel("<b>Live model</b>"))
+        self.equation_label = W.QLabel("Waiting for a model…", wordWrap=True)
+        self.equation_label.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        eq_layout.addWidget(self.equation_label, 1)
+        layout.addWidget(self.equation_box)
         layout.addWidget(self.status)
         self.plot = RealtimePlotWidget(parent=self)
         panel = self.plot.add_panel("live", ylabel="Voltage (V)", xlabel="Experiment time (s)")
@@ -105,6 +144,9 @@ class LiveIdentificationWindow(W.QDialog):
         actions.addWidget(self.keep)
         layout.addLayout(actions)
         style_dialog(self)
+        self.equation_box.setStyleSheet(
+            "#liveEquationBox { background: #EDF3F8; border: 1px solid #B6C6D4; border-radius: 4px; }"
+        )
 
     def edit(self):
         from ..get_model import ESTIMATORS
@@ -146,6 +188,16 @@ class LiveIdentificationWindow(W.QDialog):
 
     def render(self, published, status, *, revision=None):
         if published is not None and published is not self._published:
+            rrse = float(published.fit.rrse)
+            if self._previous_rrse is None:
+                self._rrse_trend = ""
+            elif rrse < self._previous_rrse - 1e-6:
+                self._rrse_trend = " (↓)"
+            elif rrse > self._previous_rrse + 1e-6:
+                self._rrse_trend = " (↑)"
+            else:
+                self._rrse_trend = " (=)"
+            self._previous_rrse = rrse
             self._published = self.displayed = published
             if self.pareto_plot is not None and hasattr(published.fit, "result"):
                 self.pareto_plot.publish(published.fit.result, published.record, self.setup.curve)
@@ -196,11 +248,15 @@ class LiveIdentificationWindow(W.QDialog):
         if hasattr(fit, "result"):
             first, values = fit.result.validation.start, fit.prediction.reshape(-1)
             label = (f"{self.pareto_plot._name(fit.selection)} · {fit.model.n_terms} terms · "
-                     f"Dynamic RRSE {fit.rrse:.4g} · Static MAE {fit.point.objectives[1]:.4g} V")
+                     f"Dynamic RRSE {fit.rrse:.4g}{self._rrse_trend} · Static MAE {fit.point.objectives[1]:.4g} V")
         else:
             warmup = min(fit.model.max_lag, record.end - record.split)
             first, values = record.split + warmup, fit.prediction.reshape(-1)[warmup:]
-            label = f"{self.experiment._fit_label(fit)} · {fit.model.n_terms} terms · RRSE {fit.rrse:.4g}"
+            label = (f"{self.experiment._fit_label(fit)} · {fit.model.n_terms} terms · "
+                     f"RRSE {fit.rrse:.4g}{self._rrse_trend}")
+        equation_html = _live_equation_html(self.experiment, fit.model)
+        if equation_html:
+            self.equation_label.setText(equation_html)
         pred_time = record.time[first:record.end]
         mask = pred_time >= t_min
         pred_time, pred_values = pred_time[mask], values[mask]

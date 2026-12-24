@@ -208,3 +208,35 @@ def test_last_x_samples_displays_only_the_last_x_samples_in_plot(qtbot):
         tx_all, _ = window.plot._curves["output"].getData()
         assert tx_all[0] == pytest.approx(t[0])
 
+
+def test_live_window_displays_model_equation_and_rrse_trend(qtbot):
+    from pydaq.guis.live_identification import LiveIdentificationWindow
+
+    t = np.arange(80) * .05
+    u = np.random.default_rng(7).uniform(0, 4, 80)
+    y = np.r_[0., .5 * u[:-1]]
+    record = IdentificationRecord(u, y, t, 0, 60, 80, (.05, "simulated"), None)
+    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, num_info_values=2, ext_lsq=False)
+    fit1 = experiment._fit_live_record(record, experiment._comparison_settings(None))
+    pub1 = LiveModel(record, IdentificationFit(fit1.model, fit1.prediction, .20, fit1.method), {}, 1, datetime.now())
+    pub2 = LiveModel(record, IdentificationFit(fit1.model, fit1.prediction, .10, fit1.method), {}, 1, datetime.now())
+    pub3 = LiveModel(record, IdentificationFit(fit1.model, fit1.prediction, .15, fit1.method), {}, 1, datetime.now())
+
+    with LiveHistory() as history:
+        history.append_chunk(t, {"inp": u, "out": y})
+        window = LiveIdentificationWindow(experiment, history, {}, 25)
+        qtbot.addWidget(window)
+        window.render(None, "Waiting.")
+        assert "Waiting" in window.equation_label.text()
+
+        window.render(pub1, "Model updated.")
+        assert "y<sub>k</sub>" in window.equation_label.text()
+        assert "(↓)" not in window.summary.text()
+
+        window.render(pub2, "Model updated.")
+        assert "(↓)" in window.summary.text()
+
+        window.render(pub3, "Model updated.")
+        assert "(↑)" in window.summary.text()
+
+
