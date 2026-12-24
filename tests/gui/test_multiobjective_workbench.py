@@ -183,3 +183,59 @@ def test_theoretical_static_curve_reports_agreement_on_optional_experimental_dat
     qtbot.addWidget(window)
     assert "0.1 V" in window.theory_check.text()
     assert "5 measured" in window.theory_check.text()
+
+
+def test_pareto_plot_splits_front_and_model_fit_into_two_tabs(qtbot):
+    from PySide6.QtWidgets import QTabWidget
+    from pydaq.guis.multiobjective_identification import ParetoPlot
+
+    full = ParetoPlot()
+    compact = ParetoPlot(compact=True)
+    qtbot.addWidget(full)
+    qtbot.addWidget(compact)
+
+    assert isinstance(full.views, QTabWidget)
+    assert full.views.count() == 2
+    assert full.views.tabText(0) == "01 Pareto front"
+    assert full.views.tabText(1) == "02 Model fit"
+    front_tab, fit_tab = full.views.widget(0), full.views.widget(1)
+    assert front_tab.isAncestorOf(full.front_plot)
+    assert front_tab.isAncestorOf(full.table)
+    assert front_tab.isAncestorOf(full.best_dynamic)
+    assert fit_tab.isAncestorOf(full.details)
+    assert fit_tab.isAncestorOf(full.diagnostics)
+    assert not front_tab.isAncestorOf(full.summary)
+    assert not fit_tab.isAncestorOf(full.summary)
+    assert compact.views is None
+
+
+def test_pareto_analysis_window_keeps_selection_across_tabs_and_readable_heights(qtbot):
+    from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
+
+    rng = np.random.default_rng(4)
+    x = rng.uniform(1., 4., 120)
+    y = np.r_[0., .45 * x[:-1] + .002 * rng.normal(size=len(x) - 1)]
+    record = IdentificationRecord(x, y, np.arange(len(x)) * .04, 0, 90, len(x), (.04, "simulation"), None)
+    curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 25)
+    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    window = ParetoAnalysisWindow(experiment, record, ParetoSetup(curve=curve, count=5), previously_seen=False)
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+    window.run.click()
+    qtbot.waitUntil(lambda: window.result is not None, timeout=15000)
+
+    window.plot.views.setCurrentIndex(0)
+    qtbot.wait(20)
+    assert window.plot.front_plot.height() >= 250
+    assert window.plot.table.height() >= 250
+
+    window.plot.table.selectRow(0)
+    selected_summary = window.plot.summary.text()
+    window.plot.views.setCurrentIndex(1)
+    qtbot.wait(20)
+    assert window.plot.selected == 0
+    assert window.plot.summary.text() == selected_summary
+    assert window.plot.details.height() >= 300
+    np.testing.assert_allclose(window.plot.static_curve.getData()[1], window.result.points[0].static_prediction)
+

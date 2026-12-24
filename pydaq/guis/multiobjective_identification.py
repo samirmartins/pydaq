@@ -276,6 +276,7 @@ class ParetoPlot(W.QWidget):
         super().__init__(parent)
         self.result = self.selected = self.record = self.curve = None
         self.compact = compact
+        self.views = self.table = None
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.projection = W.QComboBox()
@@ -284,7 +285,6 @@ class ParetoPlot(W.QWidget):
         self.projection.addItem("Static / gain", (1, 2))
         self.projection.currentIndexChanged.connect(self._draw_front)
         self.projection.hide()
-        layout.addWidget(self.projection)
         self.front_plot = RealtimePlotWidget()
         panel = self.front_plot.add_panel("front", ylabel="Static RMSE (V)", xlabel="Dynamic RRSE")
         self.scatter = pg.ScatterPlotItem(size=12)
@@ -292,40 +292,69 @@ class ParetoPlot(W.QWidget):
         self.marker = pg.ScatterPlotItem(size=20, brush=pg.mkBrush(None), pen=pg.mkPen("#B16A00", width=2))
         panel.addItem(self.marker)
         panel.addItem(self.scatter)
-        if compact:
-            self.front_plot.setMinimumHeight(220)
-        layout.addWidget(self.front_plot, 1)
         self.summary = W.QLabel(wordWrap=True)
-        layout.addWidget(self.summary)
         self.diagnostics = W.QLabel(wordWrap=True)
-        layout.addWidget(self.diagnostics)
-        self.table = None
-        if not compact:
-            shortcuts = W.QHBoxLayout()
-            self.best_dynamic = W.QPushButton("Best dynamic", enabled=False)
-            self.best_static = W.QPushButton("Best static", enabled=False)
-            self.compromise = W.QPushButton("Suggested compromise", enabled=False)
-            self.best_dynamic.clicked.connect(lambda: self.select(self.result.extremes["dynamic"]))
-            self.best_static.clicked.connect(lambda: self.select(self.result.extremes["static"]))
-            self.compromise.clicked.connect(lambda: self.select(self.result.suggestion))
-            for button in (self.best_dynamic, self.best_static, self.compromise):
-                shortcuts.addWidget(button)
-            layout.addLayout(shortcuts)
-            self.table = W.QTableWidget(0, 5)
-            self.table.setHorizontalHeaderLabels(("Model", "Weights", "Terms", "Dynamic RRSE", "Static RMSE"))
-            self.table.horizontalHeader().setSectionResizeMode(0, W.QHeaderView.Stretch)
-            self.table.setSelectionBehavior(W.QAbstractItemView.SelectRows)
-            self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
-            self.table.currentCellChanged.connect(lambda row, *_: self.select(row))
-            layout.addWidget(self.table, 1)
-            self.details = details = RealtimePlotWidget()
-            details.add_panel("dynamic", ylabel="Output (V)", xlabel="Experiment time (s)")
-            details.add_panel("static", ylabel="Output (V)", xlabel="Constant input (V)")
-            self.observed_dynamic = details.add_curve("dynamic", "observed_d", label="Measured")
-            self.dynamic_curve = details.add_curve("dynamic", "model_d", label="Free-run forecast", dashed=True)
-            self.observed_static = details.add_curve("static", "observed_s", label="Static reference")
-            self.static_curve = details.add_curve("static", "model_s", label="Model equilibria", dashed=True)
-            layout.addWidget(details, 2)
+        if compact:
+            layout.addWidget(self.projection)
+            self.front_plot.setMinimumHeight(220)
+            layout.addWidget(self.front_plot, 1)
+            layout.addWidget(self.summary)
+            layout.addWidget(self.diagnostics)
+            return
+
+        self.views = W.QTabWidget()
+        front_tab = W.QWidget()
+        front_tab_layout = W.QVBoxLayout(front_tab)
+        splitter = W.QSplitter(C.Qt.Horizontal)
+        splitter.setChildrenCollapsible(False)
+        left = W.QWidget()
+        left_layout = W.QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.addWidget(self.projection)
+        left_layout.addWidget(self.front_plot, 1)
+        shortcuts = W.QHBoxLayout()
+        self.best_dynamic = W.QPushButton("Best dynamic", enabled=False)
+        self.best_static = W.QPushButton("Best static", enabled=False)
+        self.compromise = W.QPushButton("Suggested compromise", enabled=False)
+        self.best_dynamic.clicked.connect(lambda: self.select(self.result.extremes["dynamic"]))
+        self.best_static.clicked.connect(lambda: self.select(self.result.extremes["static"]))
+        self.compromise.clicked.connect(lambda: self.select(self.result.suggestion))
+        for button in (self.best_dynamic, self.best_static, self.compromise):
+            shortcuts.addWidget(button)
+        left_layout.addLayout(shortcuts)
+        splitter.addWidget(left)
+
+        self.table = W.QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(("Model", "Weights", "Terms", "Dynamic RRSE", "Static RMSE"))
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, W.QHeaderView.Stretch)
+        for col in range(1, 5):
+            header.setSectionResizeMode(col, W.QHeaderView.ResizeToContents)
+        self.table.setSelectionBehavior(W.QAbstractItemView.SelectRows)
+        self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.table.currentCellChanged.connect(lambda row, *_: self.select(row))
+        splitter.addWidget(self.table)
+        splitter.setStretchFactor(0, 11)
+        splitter.setStretchFactor(1, 9)
+        splitter.setSizes([600, 460])
+        front_tab_layout.addWidget(splitter, 1)
+        self.views.addTab(front_tab, "01 Pareto front")
+
+        fit_tab = W.QWidget()
+        fit_tab_layout = W.QVBoxLayout(fit_tab)
+        self.details = details = RealtimePlotWidget()
+        details.add_panel("dynamic", ylabel="Output (V)", xlabel="Experiment time (s)")
+        details.add_panel("static", ylabel="Output (V)", xlabel="Constant input (V)")
+        self.observed_dynamic = details.add_curve("dynamic", "observed_d", label="Measured")
+        self.dynamic_curve = details.add_curve("dynamic", "model_d", label="Free-run forecast", dashed=True)
+        self.observed_static = details.add_curve("static", "observed_s", label="Static reference")
+        self.static_curve = details.add_curve("static", "model_s", label="Model equilibria", dashed=True)
+        fit_tab_layout.addWidget(details, 1)
+        fit_tab_layout.addWidget(self.diagnostics)
+        self.views.addTab(fit_tab, "02 Model fit")
+
+        layout.addWidget(self.views, 1)
+        layout.addWidget(self.summary)
 
     def add_experimental_curve(self, experimental):
         curve = self.details.add_curve("static", "experimental", label="Independent measured points")
@@ -344,6 +373,7 @@ class ParetoPlot(W.QWidget):
             self.table.setColumnCount(6 if gains else 5)
             if gains:
                 self.table.setHorizontalHeaderItem(5, W.QTableWidgetItem("Gain RMSE"))
+                self.table.horizontalHeader().setSectionResizeMode(5, W.QHeaderView.ResizeToContents)
             with C.QSignalBlocker(self.table):
                 self.table.setRowCount(len(result.points))
                 for row, point in enumerate(result.points):
@@ -436,7 +466,7 @@ class ParetoAnalysisWindow(W.QDialog):
     def __init__(self, experiment, record, setup, *, previously_seen, settings=None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("PYDAQ — Multiobjective identification")
-        self.resize(960, 760)
+        self.resize(1100, 700)
         self.experiment, self.record, self.setup = experiment, record, setup
         draft = experiment._comparison_settings(None) if settings is None else settings
         self.settings = pareto_settings(draft, setup.method)
@@ -500,7 +530,10 @@ class ParetoAnalysisWindow(W.QDialog):
         self.keep.clicked.connect(self._keep)
         self.close_button = W.QPushButton("Close")
         self.close_button.clicked.connect(self.reject)
-        for action in (self.refine, self.inspect, self.save, self.report, self.test_button, self.keep, self.close_button):
+        for action in (self.refine, self.inspect, self.save, self.report):
+            actions.addWidget(action)
+        actions.addStretch()
+        for action in (self.test_button, self.keep, self.close_button):
             actions.addWidget(action)
         layout.addLayout(actions)
         self.plot.selectedChanged.connect(self._buttons)
