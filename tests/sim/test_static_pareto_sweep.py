@@ -187,3 +187,66 @@ def test_closed_sweep_keeps_raw_samples_but_cannot_seed_live_identification(tmp_
     new = next(tmp_path.glob("pydaq-*/static_sweep.dat"))
     np.testing.assert_allclose(np.loadtxt(new), [[0., 1., 0.], [.04, 1., 0.]])
     assert new.with_suffix(".json").is_file()
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_measure_static_curve_aligns_input_plot_causally_without_altering_saved_data(
+        board, arduino, nidaq, clock, tmp_path, monkeypatch, qapp):
+    from itertools import count
+    from pydaq.guis import multiobjective_identification as mod
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
+    device.plant = Plant(.54, .23, inputs=(pin,))
+    obj = GetModel(device="Arduino" if board == "arduino" else "Dev1", ts=.04, save=True)
+    obj.path = str(tmp_path)
+    setup = mod.ParetoSetup(sweep=StaticSweepSettings(low=1., high=4., points=4, min_hold=.48, max_hold=1.8))
+
+    captured = {}
+    original_plot = mod.RealtimePlotWidget
+
+    def capture_plot(*args, **kwargs):
+        widget = original_plot(*args, **kwargs)
+        captured["plot"] = widget
+        return widget
+
+    ticks = count(1)
+    monkeypatch.setattr(mod, "RealtimePlotWidget", capture_plot)
+    monkeypatch.setattr(mod, "monotonic", lambda: float(next(ticks)))
+
+    original_run = obj._run_live_acquisition
+
+    def run_and_flush(target_board, sweep, history, update):
+        original_run(target_board, sweep, history, update)
+        update(obj._session)
+
+    monkeypatch.setattr(obj, "_run_live_acquisition", run_and_flush)
+
+    result = mod.measure_static_curve(obj, board, setup, standalone=False)
+    assert result is not None and result.curve is not None
+
+    saved = np.loadtxt(tmp_path / "static_sweep.dat")
+    saved_t, saved_inp, saved_out = saved[:, 0], saved[:, 1], saved[:, 2]
+    assert len(saved_t) > 20
+    # Saved timestamps remain exact read timestamps with regular period.
+    np.testing.assert_allclose(np.diff(saved_t), obj.ts, atol=1e-3)
+
+    plot = captured["plot"]
+    assert plot.curve("inp").opts["stepMode"] == "right"
+    x_inp, y_inp = plot.curve("inp").getData()
+    x_out, y_out = plot.curve("out").getData()
+
+    # Output trace is never shifted.
+    assert len(x_out) > 0
+    np.testing.assert_allclose(x_out, saved_t[:len(x_out)])
+    np.testing.assert_allclose(y_out, saved_out[:len(y_out)])
+
+    # Every plotted input step edge is drawn at the read sample preceding the write.
+    transitions = np.flatnonzero(np.diff(saved_inp[:len(x_out)]) != 0) + 1
+    assert len(transitions) >= 1
+    first_step = transitions[0]
+    new_level = saved_inp[first_step]
+    plotted_edges = np.flatnonzero(np.isclose(y_inp, new_level))
+    assert len(plotted_edges) >= 1
+    assert x_inp[plotted_edges[0]] == pytest.approx(saved_t[first_step - 1])
+

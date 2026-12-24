@@ -616,10 +616,10 @@ class GetModel(Base):
 
     def _observe_static_arduino_chunk(self, sweep, buffer, times, response):
         clock = self.timing
-        command, _ = clock.pairs(len(times))
+        command, stamps = clock.pairs(len(times))
         times, response = times[clock.first_pair:], response[clock.first_pair:]
         clock.discard_history()
-        buffer.append_chunk(times, {"inp": command, "out": response})
+        buffer.append_chunk(times, {"inp": command, "out": response}, write_times=stamps)
         for stamp, voltage, measured in zip(times, command, response):
             sweep.observe(stamp, voltage, measured)
 
@@ -650,7 +650,9 @@ class GetModel(Base):
                             abs(io.read_time - previous_read - sweep.period) > max(16e-6, .1 * sweep.period)
                         ):
                             raise ValueError("NI-DAQ static input and output clocks became irregular.")
-                        buffer.append_sample(io.read_time, {"inp": voltage, "out": response})
+                        buffer.append_sample(
+                            io.read_time, {"inp": voltage, "out": response}, write_time=previous_write
+                        )
                         sweep.observe(io.read_time, voltage, response)
                         if stop_event.is_set() or sweep.done:
                             stop_event.set()

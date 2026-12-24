@@ -60,28 +60,45 @@ class LiveHistory:
 
     version = count
 
-    def append_sample(self, timestamp, channels):
-        self.append_chunk([timestamp], {name: [value] for name, value in channels.items()})
+    def append_sample(self, timestamp, channels, *, write_time=np.nan):
+        self.append_chunk(
+            [timestamp],
+            {name: [value] for name, value in channels.items()},
+            write_times=[write_time],
+        )
 
-    def append_chunk(self, timestamps, channels):
-        chunk = np.column_stack((timestamps, channels["inp"], channels["out"])).astype(np.float64, copy=False)
+    def append_chunk(self, timestamps, channels, *, write_times=None):
+        stamps = np.asarray(timestamps, dtype=np.float64)
+        if write_times is None:
+            writes = np.full(len(stamps), np.nan, dtype=np.float64)
+        else:
+            writes = np.asarray(write_times, dtype=np.float64)
+        chunk = np.column_stack((stamps, channels["inp"], channels["out"], writes)).astype(np.float64, copy=False)
         if not len(chunk):
             return
         data = chunk.tobytes()
         with self._lock:
-            self._file.seek(self._count * 24)
+            self._file.seek(self._count * 32)
             if self._file.write(data) != len(data):
                 raise OSError("Incomplete write to the live identification sample history.")
             self._count += len(chunk)
 
-    def snapshot(self, selection=slice(None)):
+    def _read_rows(self, selection=slice(None)):
         with self._lock:
             length = self._count
-            mapped = (np.memmap(self._file, dtype=np.float64, mode="r", shape=(length, 3))
-                      if length else np.empty((0, 3)))
+            mapped = (np.memmap(self._file, dtype=np.float64, mode="r", shape=(length, 4))
+                      if length else np.empty((0, 4)))
         samples = np.array(mapped[selection], copy=True)
         samples.setflags(write=False)
+        return samples
+
+    def snapshot(self, selection=slice(None)):
+        samples = self._read_rows(selection)
         return samples[:, 0], {"inp": samples[:, 1], "out": samples[:, 2]}
+
+    def snapshot_with_write_times(self, selection=slice(None)):
+        samples = self._read_rows(selection)
+        return samples[:, 0], {"inp": samples[:, 1], "out": samples[:, 2]}, samples[:, 3]
 
     def reader(self):
         """Retain a read-only handle for a result window after acquisition stops."""

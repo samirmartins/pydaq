@@ -13,6 +13,7 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6 import QtCore as C, QtWidgets as W
 
+from ..utils.base import align_held_input_for_plot
 from ..utils.identification import IdentificationFit
 from ..utils.live_identification import LiveHistory
 from ..utils.multiobjective_identification import evaluate_family, pareto_settings, pareto_weights, score_selected_model
@@ -866,9 +867,14 @@ def measure_static_curve(experiment, board, setup, *, standalone=False):
             status.setText(f"{following}Waiting at {sweep.current:g} V · "
                            f"{len(sweep.points)} of {len(sweep.levels)} stable points.")
             stride = max(1, (history.count + 1499) // 1500)
-            time, data = history.snapshot(slice(None, None, stride))
-            for name, values in data.items():
-                plot.update_curve(name, time, values)
+            time, data, write_times = history.snapshot_with_write_times(slice(None, None, stride))
+            if len(time) and np.any(np.isfinite(write_times)):
+                # Align held input transitions to the preceding sample clock for causal plotting only.
+                inp_time, inp_values = align_held_input_for_plot(time, data["inp"], write_times)
+                plot.update_curve("inp", inp_time, inp_values)
+            else:
+                plot.update_curve("inp", time, data["inp"])
+            plot.update_curve("out", time, data["out"])
 
         try:
             experiment._run_live_acquisition(board, sweep, history, update)
