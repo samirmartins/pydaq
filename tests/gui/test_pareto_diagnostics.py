@@ -158,7 +158,7 @@ def test_pareto_retains_tested_model_when_selection_changes(qtbot, tmp_path, mon
         window.train.setValue(60)
         window.run.click()
         qtbot.waitUntil(lambda: window.result is not None, timeout=15000)
-        assert window.plot.table.horizontalHeaderItem(5).text() == "Gain RMSE"
+        assert window.plot.table.horizontalHeaderItem(5).text() == "Gain MAE"
         window.plot.select(0)
         window.save.click()
         window.test_button.click()

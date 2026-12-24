@@ -182,7 +182,7 @@ class LiveIdentificationWindow(W.QDialog):
         if hasattr(fit, "result"):
             first, values = fit.result.validation.start, fit.prediction.reshape(-1)
             label = (f"{self.pareto_plot._name(fit.selection)} · {fit.model.n_terms} terms · "
-                     f"Dynamic RRSE {fit.rrse:.4g} · Static RMSE {fit.point.objectives[1]:.4g} V")
+                     f"Dynamic RRSE {fit.rrse:.4g} · Static MAE {fit.point.objectives[1]:.4g} V")
         else:
             warmup = min(fit.model.max_lag, record.end - record.split)
             first, values = record.split + warmup, fit.prediction.reshape(-1)[warmup:]

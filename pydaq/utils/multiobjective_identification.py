@@ -129,7 +129,7 @@ class ParetoPoint:
     static_gain_prediction: np.ndarray | None
     equivalent_weights: tuple
     equilibrium_stability: tuple
-    static_training_rmse: float
+    static_training_mae: float
     training_costs: tuple
 
 
@@ -240,19 +240,19 @@ def evaluate_family(experiment, record, training, validation, curve, method, wei
             static, gain, stability = _static_branch(candidate.model, static_samples[:, 0],
                                                      anchor=static_samples[static_train[0], 1],
                                                      incl_gain=incl_gain, cancelled=cancelled)
-            objectives = score, float(np.sqrt(np.mean((static[static_validation] - comparable[:, 1])**2)))
+            objectives = score, float(np.mean(np.abs(static[static_validation] - comparable[:, 1])))
             if incl_gain:
-                objectives += (float(np.sqrt(np.mean((gain[static_validation] - comparable[:, 2])**2))),)
+                objectives += (float(np.mean(np.abs(gain[static_validation] - comparable[:, 2]))),)
             if not all(np.isfinite(objectives)):
                 raise ValueError("The validation errors are not finite.")
         except (ArithmeticError, RuntimeError, ValueError, NotImplementedError, np.linalg.LinAlgError) as exc:
             rejected.append((candidate.weights, str(exc)))
         else:
             training_error = static[static_train] - static_samples[static_train, 1]
-            rmse = float(np.linalg.norm(training_error) / np.sqrt(len(static_train)))
+            mae = float(np.mean(np.abs(training_error)))
             costs = next((member.training_costs for member in equivalents if member.training_costs), ())
             points.append(ParetoPoint(candidate, objectives, predicted, static, gain,
-                                      tuple(member.weights for member in equivalents), stability, rmse, costs))
+                                      tuple(member.weights for member in equivalents), stability, mae, costs))
     if cancelled():
         raise SearchCancelled()
     if not points:

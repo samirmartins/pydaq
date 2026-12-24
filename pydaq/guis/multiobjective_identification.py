@@ -286,7 +286,7 @@ class ParetoPlot(W.QWidget):
         self.projection.currentIndexChanged.connect(self._draw_front)
         self.projection.hide()
         self.front_plot = RealtimePlotWidget()
-        panel = self.front_plot.add_panel("front", ylabel="Static RMSE (V)", xlabel="Dynamic RRSE")
+        panel = self.front_plot.add_panel("front", ylabel="Static MAE (V)", xlabel="Dynamic RRSE (validation)")
         self.scatter = pg.ScatterPlotItem(size=12)
         self.scatter.sigClicked.connect(lambda item, spots, event: self.select(spots[0].data()) if spots else None)
         self.marker = pg.ScatterPlotItem(size=20, brush=pg.mkBrush(None), pen=pg.mkPen("#B16A00", width=2))
@@ -325,7 +325,7 @@ class ParetoPlot(W.QWidget):
         splitter.addWidget(left)
 
         self.table = W.QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(("Model", "Weights", "Terms", "Dynamic RRSE", "Static RMSE"))
+        self.table.setHorizontalHeaderLabels(("Model", "Weights", "Terms", "Dynamic RRSE (val)", "Static MAE (V)"))
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, W.QHeaderView.Stretch)
         for col in range(1, 5):
@@ -372,7 +372,7 @@ class ParetoPlot(W.QWidget):
                 button.setEnabled(True)
             self.table.setColumnCount(6 if gains else 5)
             if gains:
-                self.table.setHorizontalHeaderItem(5, W.QTableWidgetItem("Gain RMSE"))
+                self.table.setHorizontalHeaderItem(5, W.QTableWidgetItem("Gain MAE"))
                 self.table.horizontalHeader().setSectionResizeMode(5, W.QHeaderView.ResizeToContents)
             with C.QSignalBlocker(self.table):
                 self.table.setRowCount(len(result.points))
@@ -396,7 +396,7 @@ class ParetoPlot(W.QWidget):
     def _draw_front(self):
         if self.result is None:
             return
-        axes = ("Dynamic RRSE", "Static RMSE (V)", "Gain RMSE (V/V)")
+        axes = ("Dynamic RRSE (validation)", "Static MAE (V)", "Gain MAE (V/V)")
         x, y = self.projection.currentData()
         panel = self.front_plot.panel("front")
         panel.setLabel("bottom", axes[x])
@@ -443,7 +443,7 @@ class ParetoPlot(W.QWidget):
         weights = " / ".join(f"{w:.3g}" for w in point.candidate.weights)
         equivalents = len(point.equivalent_weights)
         self.summary.setText(f"{self._name(row)} · {point.candidate.model.n_terms} terms · "
-                             f"Dynamic RRSE {point.objectives[0]:.4g} · Static RMSE {point.objectives[1]:.4g} V"
+                             f"Dynamic RRSE (val) {point.objectives[0]:.4g} · Static MAE {point.objectives[1]:.4g} V"
                              + (f" · Weights {weights}" if weights else "")
                              + (f" · {equivalents} equivalent candidates" if equivalents > 1 else ""))
         stability = point.equilibrium_stability
@@ -452,7 +452,7 @@ class ParetoPlot(W.QWidget):
         if no_recursion:
             diagnosed += f" · {no_recursion} without output dynamics"
         if not self.compact:
-            diagnosed += f"\nStatic training RMSE {point.static_training_rmse:.5g} V"
+            diagnosed += f"\nStatic training MAE {point.static_training_mae:.5g} V"
             if point.training_costs:
                 costs = " · ".join(f"{label} {value:.5g}" for label, value in
                                    zip(("dynamic", "static function", "static gain"), point.training_costs))
@@ -683,7 +683,7 @@ class ParetoAnalysisWindow(W.QDialog):
             return
         rows = [dict(method=entry.candidate.method, weights=entry.equivalent_weights,
                      costs=entry.objectives, training_costs=entry.training_costs,
-                     static_training_rmse=entry.static_training_rmse,
+                     static_training_mae=entry.static_training_mae,
                      equilibrium_stability=entry.equilibrium_stability,
                      terms=entry.candidate.model.final_model.tolist(),
                      coefficients=entry.candidate.model.theta.ravel().tolist()) for entry in self.result.points]

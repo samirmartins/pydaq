@@ -254,3 +254,21 @@ def test_live_preview_predictions_match_direct_free_run_and_reject_short_windows
         start = selected.result.validation.start - model.max_lag
         prediction = model.predict(X=record.command[start:, None], y=record.response[start:start + model.max_lag, None])
         np.testing.assert_allclose(selected.prediction, prediction[model.max_lag:])
+
+
+def test_evaluate_family_scores_static_and_gain_with_mae(experiment_data):
+    from pydaq.utils.multiobjective_identification import evaluate_family, pareto_weights
+
+    experiment, record, curve = experiment_data
+    result = evaluate_family(
+        experiment, record, slice(0, 108), slice(109, 180),
+        curve, "ails", pareto_weights(6, objectives=3),
+    )
+    train_idx, valid_idx = curve.indices()
+    for point in result.points:
+        static_err = point.static_prediction[valid_idx] - curve.samples[valid_idx, 1]
+        gain_err = point.static_gain_prediction[valid_idx] - curve.samples[valid_idx, 2]
+        train_err = point.static_prediction[train_idx] - curve.samples[train_idx, 1]
+        assert point.objectives[1] == pytest.approx(float(np.mean(np.abs(static_err))))
+        assert point.objectives[2] == pytest.approx(float(np.mean(np.abs(gain_err))))
+        assert point.static_training_mae == pytest.approx(float(np.mean(np.abs(train_err))))
