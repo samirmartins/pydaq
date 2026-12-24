@@ -22,9 +22,10 @@ _ESTIMATOR_LABELS = {
 
 
 class SysIdentConfig_W(W.QDialog):
-    def __init__(self, parent=None, *, pareto=False, allow_syspy=False):
+    def __init__(self, parent=None, *, pareto=False, allow_syspy=False, allow_offline=False):
         super().__init__(parent)
         self.pareto = pareto
+        self.allow_offline = allow_offline and not pareto
         self.syspy_path = None
         self.ui = Ui_Arduino_GetModel_W()
         self.ui.setupUi(self)
@@ -41,6 +42,10 @@ class SysIdentConfig_W(W.QDialog):
         self.estimator_fields = {}
 
         self.family = self._combo({"linear": "Linear (ARX)", "nonlinear": "Nonlinear (NARX)"})
+        self.offline_selection = W.QCheckBox("Automatic model selection")
+        self.offline_selection.setToolTip("Compare models after acquisition and reserve separate data for testing.")
+        self.offline_selection.setVisible(self.allow_offline)
+        self.offline_selection.toggled.connect(self._refresh)
         self.advanced = W.QCheckBox("Advanced settings")
         self.method = self._combo(SELECTION_CHOICES)
         self.criterion = self._combo(INFORMATION_CRITERIA)
@@ -64,6 +69,7 @@ class SysIdentConfig_W(W.QDialog):
         basic.addRow("Input lag limit", self.ui.inp_lag_sysid_in)
         basic.addRow("Output lag limit", self.ui.out_lag_sysid_in)
         basic.addRow("Validation (%)", self.ui.perc_data_val_in)
+        basic.addRow("", self.offline_selection)
         self.layout().addLayout(basic)
         self.layout().addWidget(self.advanced)
 
@@ -298,9 +304,11 @@ class SysIdentConfig_W(W.QDialog):
             selection = SELECTION_METHODS[method]
             if method in ORDER_SELECTION_METHODS:
                 selection += f" · {INFORMATION_CRITERIA[self.criterion.currentData()]}"
+            note = ("Automatic model selection reserves a separate test set."
+                    if self.allow_offline and self.offline_selection.isChecked()
+                    else "The validation portion is held out of fitting.")
             self.context.setText(f"{selection}\n{BASES[self.basis.currentData()]} basis\n"
-                                 f"{self.ui.esti_sysid_in.currentText()}\n\n"
-                                 "The validation portion is held out of fitting.")
+                                 f"{self.ui.esti_sysid_in.currentText()}\n\n{note}")
             self.apply.setEnabled(True)
 
     def _method_choices(self):

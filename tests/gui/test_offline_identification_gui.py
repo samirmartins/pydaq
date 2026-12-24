@@ -243,3 +243,35 @@ def test_offline_window_compares_saved_syspy_models_and_views_winner(qtbot, reco
     monkeypatch.setattr(GetModel, "_show_identification", lambda self, rec, fit: shown.append(fit))
     window.show_winner()
     assert len(shown) == 1
+
+
+def test_automatic_model_selection_lives_in_model_settings_dialog(qtbot, monkeypatch):
+    from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+    from pydaq.guis.gui_helpers import apply_identification_prbs, open_sysident_config_dialog
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    window.workbench.buttons.button(3).click()
+    form = window.workbench.form
+    assert form.offline_selection.isHidden()
+
+    seen = []
+
+    def accept_with_offline(self):
+        seen.append(not self.offline_selection.isHidden())
+        self.offline_selection.setChecked(True)
+        return 1
+
+    monkeypatch.setattr(SysIdentConfig_W, "exec", accept_with_offline)
+    open_sysident_config_dialog(form, SysIdentConfig_W)
+    assert seen == [True]
+    assert form.offline_selection.isChecked()
+    experiment = GetModel()
+    apply_identification_prbs(form, experiment)
+    assert experiment.offline_search is True
+
+    form.identification_mode.setCurrentIndex(form.identification_mode.findData("live"))
+    open_sysident_config_dialog(form, SysIdentConfig_W)
+    assert seen == [True, False]
+

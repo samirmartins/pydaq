@@ -795,11 +795,20 @@ def identification_model_arguments(widget, *, editing=False):
 
 def open_sysident_config_dialog(widget, dialog_cls):
     """Open the SysIdentPy configuration dialog and store updated settings on widget."""
-    config = dialog_cls()
+    mode = getattr(widget, "identification_mode", None)
+    multiobjective = getattr(widget, "multiobjective", None)
+    allow_offline = bool(
+        mode is not None and mode.currentData() == "fixed"
+        and not (multiobjective and multiobjective.isChecked())
+    )
+    config = dialog_cls(allow_offline=allow_offline)
     from ..get_model import ESTIMATORS
 
     choices = {text: ESTIMATORS[key] for text, key in widget.estimators_handle_dict.items()}
     config.load(identification_model_arguments(widget, editing=True), choices)
+    offline = getattr(widget, "offline_selection", None)
+    if offline is not None and hasattr(config, "offline_selection"):
+        config.offline_selection.setChecked(offline.isChecked())
     if config.exec() == 0:
         return
 
@@ -808,6 +817,8 @@ def open_sysident_config_dialog(widget, dialog_cls):
     for key, attribute in _IDENTIFICATION_FIELDS.items():
         setattr(widget, attribute, settings.pop(key))
     widget.identification_options = settings
+    if offline is not None and hasattr(config, "offline_selection") and allow_offline:
+        offline.setChecked(config.offline_selection.isChecked())
 
 
 def _repopulate_channel_menu(parent, menu, combo, channels, update_text_cb, actions_attr):

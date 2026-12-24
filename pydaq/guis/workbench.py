@@ -262,12 +262,9 @@ def experiment(form, key):
         form.identification_mode.addItem("Fixed duration", "fixed")
         form.identification_mode.addItem("Live identification", "live")
         field(12, 0, "Mode", form.identification_mode)
-        form.offline_selection = W.QCheckBox("Automatic model selection")
+        form.offline_selection = W.QCheckBox("Automatic model selection", body)
         form.offline_selection.setToolTip("Compare models after acquisition and reserve separate data for testing.")
-        form.identification_mode.currentIndexChanged.connect(
-            lambda: form.offline_selection.setVisible(form.identification_mode.currentData() == "fixed")
-        )
-        grid.addWidget(form.offline_selection, 10, 0, 1, 2)
+        form.offline_selection.hide()
         form.pareto_setup = None
         form.multiobjective = W.QCheckBox("Multiobjective identification")
         form.configure_pareto = configure = W.QPushButton("Pareto settings…", enabled=False)

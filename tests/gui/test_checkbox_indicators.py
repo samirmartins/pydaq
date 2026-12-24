@@ -100,9 +100,8 @@ def test_workbench_checkbox_indicators_are_visible_across_screens(qtbot, arduino
         desk.buttons.button(1).click()
         _assert_checkbox_states(qtbot, desk.form.save_timestamps)
 
-        # System Identification (offline_selection, multiobjective)
+        # System Identification (multiobjective; offline_selection lives in Model settings)
         desk.buttons.button(3).click()
-        _assert_checkbox_states(qtbot, desk.form.offline_selection)
         _assert_checkbox_states(qtbot, desk.form.multiobjective)
 
         # LQR Control (plot axes checkboxes)
