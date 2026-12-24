@@ -253,7 +253,7 @@ class SendData(Base):
         self.data = arr
         return True
 
-    def _run_send(self, worker_method, realtime_title, end_title):
+    def _run_send(self, worker_method, realtime_title, end_title, *, show_pwm_axis=False):
         """Shared orchestrator for NI-DAQ and Arduino data output sessions."""
         self.time_var = {ch: [] for ch in self.channels}
         self.sent_data_history = {ch: [] for ch in self.channels}
@@ -267,7 +267,7 @@ class SendData(Base):
 
         if self.plot_mode == "realtime":
             self.title = realtime_title
-            self._start_updatable_plot(title_str=self.title)
+            self._start_updatable_plot(title_str=self.title, show_pwm_axis=show_pwm_axis)
             self._connect_plot_close(self._on_plot_close)
 
         def _on_plot(t_arr, d_map):
@@ -314,7 +314,7 @@ class SendData(Base):
         if self.plot_mode == "end" and any(self.time_var.values()):
             print("\n[PYDAQ] Generating plot at the end of acquisition...")
             self.title = end_title
-            self._start_updatable_plot(title_str=self.title)
+            self._start_updatable_plot(title_str=self.title, show_pwm_axis=show_pwm_axis)
             self._update_plot(
                 self.time_var,
                 self.sent_data_history,
@@ -478,4 +478,5 @@ class SendData(Base):
             self._send_data_worker_arduino,
             realtime_title=f"PYDAQ - Signal Generation. Arduino, Port: {self.com_port}",
             end_title="PYDAQ - Final Signal Generation (Arduino)",
+            show_pwm_axis=True,
         )

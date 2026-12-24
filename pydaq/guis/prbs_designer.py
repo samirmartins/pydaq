@@ -322,7 +322,7 @@ def configure_ddc_prbs(dialog, config):
     ts = float(config["Ts"])
     duration = float(dialog.spin_collection_time.value())
 
-    progress = AutoPRBSProgressDialog(dialog)
+    progress = AutoPRBSProgressDialog(dialog, show_pwm_axis=not config.get("simulate") and "port" in config)
     progress.show()
     try:
         measured = _measure_ddc_step(dialog, config, progress, low=low, high=high)
@@ -398,7 +398,7 @@ def ddc_prbs_record(config, recorded, *, arduino):
 class AutoPRBSProgressDialog(W.QDialog):
     """Compact progress screen shown while PYDAQ applies the step test and designs PRBS."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, show_pwm_axis=False):
         super().__init__(parent)
         from .realtime_plot import RealtimePlotWidget
 
@@ -414,6 +414,8 @@ class AutoPRBSProgressDialog(W.QDialog):
         layout.addWidget(self.progress)
         self.plot = RealtimePlotWidget(parent=self)
         self.plot.add_panel("step", ylabel="Voltage (V)", xlabel="Time (s)")
+        if show_pwm_axis:
+            self.plot.add_pwm_axis("step")
         self.plot.add_curve("step", "inp", label="Applied step", step_mode=True)
         self.plot.add_curve("step", "out", label="Measured output")
         layout.addWidget(self.plot, 1)

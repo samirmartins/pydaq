@@ -25,6 +25,8 @@ def test_arduino_output_is_digital(send, arduino, mode, tmp_path):
     np.testing.assert_allclose(obj.time_var["D9"], [0, 0.1, 0.2], atol=1e-9)
     np.testing.assert_array_equal(np.loadtxt(tmp_path / "time_generation" / "time.dat"), obj.time_var["D9"])
     assert source.read_text() == "0\n5\n2.5\n"
+    if mode != "no":
+        assert obj.ax.getAxis("right").isVisible()
 
 
 def test_arduino_broadcasts_to_all_channels(send, arduino):
@@ -86,6 +88,8 @@ def test_nidaq_writes_the_signal(send, nidaq, mode):
     np.testing.assert_allclose(nidaq.written[0], [1.0, 2.5, 4.0])
     assert nidaq.written[-1] == 0.0 and nidaq.closed == len(nidaq.tasks)
     assert obj.sent_data_history["ao0"] == [1.0, 2.5, 4.0]
+    if mode != "no":
+        assert not obj.ax.getAxis("right").isVisible()
 
 
 def test_nidaq_usb6008_fallback_software_paced(send, nidaq):

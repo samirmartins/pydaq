@@ -505,6 +505,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             print ('\n[PYDAQ] Starting PID Control Simulation ...')
         elif self.board == 'arduino':
             self.com_port = hardware_id
+            self.plot_widget.add_pwm_axis("control")
             print ('\n[PYDAQ] Starting PID Control on Arduino ...') 
         elif self.board == 'nidaq':
             self.device = hardware_id  # Receives the device name, e.g. "Dev1"

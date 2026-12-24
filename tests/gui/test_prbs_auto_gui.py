@@ -226,3 +226,26 @@ def test_prbs_timing_suggestion_dialog_reports_choices_and_returns_decision(qtbo
     assert "1 sample (" in prbs_text and "1 samples" not in prbs_text
     assert dialog4.width() >= 620
 
+
+def test_arduino_pwm_axis_enabled_on_auto_prbs_progress_and_pid_control_dialogs(qtbot):
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+    from pydaq.guis.prbs_designer import AutoPRBSProgressDialog
+
+    prog_ard = AutoPRBSProgressDialog(show_pwm_axis=True)
+    qtbot.addWidget(prog_ard)
+    assert prog_ard.plot.panel("step").getAxis("right").isVisible()
+
+    prog_ni = AutoPRBSProgressDialog(show_pwm_axis=False)
+    qtbot.addWidget(prog_ni)
+    assert not prog_ni.plot.panel("step").getAxis("right").isVisible()
+
+    pid_ard = PID_Control_Window_Dialog()
+    qtbot.addWidget(pid_ard)
+    pid_ard.check_board("arduino", "COM3", ["D9"], ["A0"], None, False)
+    assert pid_ard.plot_widget.panel("control").getAxis("right").isVisible()
+
+    pid_sim = PID_Control_Window_Dialog()
+    qtbot.addWidget(pid_sim)
+    pid_sim.check_board("arduino", "COM3", ["D9"], ["A0"], None, True)
+    assert not pid_sim.plot_widget.panel("control").getAxis("right").isVisible()
+

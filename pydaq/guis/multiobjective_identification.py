@@ -777,6 +777,8 @@ def measure_static_curve(experiment, board, setup, *, standalone=False):
     layout.addWidget(status)
     plot = RealtimePlotWidget()
     plot.add_panel("sweep", ylabel="Voltage (V)", xlabel="Time (s)")
+    if arduino:
+        plot.add_pwm_axis("sweep")
     plot.add_curve("sweep", "inp", label="Applied input", step_mode=True)
     plot.add_curve("sweep", "out", label="Measured output")
     layout.addWidget(plot, 1)

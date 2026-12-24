@@ -1041,7 +1041,7 @@ class GetModel(Base):
         if progress_dialog is None and self.show_step_progress and self.fig is None:
             from .guis.prbs_designer import AutoPRBSProgressDialog
 
-            owned_progress = AutoPRBSProgressDialog()
+            owned_progress = AutoPRBSProgressDialog(show_pwm_axis=arduino)
             owned_progress.set_stage(
                 f"Step 1 of 3 · Applying step response ({low:g} → {high:g} V) and waiting for plant to settle…", 20
             )
