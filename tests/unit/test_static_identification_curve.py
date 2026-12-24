@@ -135,6 +135,75 @@ def test_saturation_is_not_another_equilibrium():
     assert len(sweep.points) == 1
 
 
+@pytest.mark.parametrize(
+    "arduino,rail,measured",
+    [
+        (True, 5.0, 4.998),
+        (True, 0.0, 0.002),
+        (False, 10.0, 9.9995),
+        (False, -10.0, -9.9995),
+    ],
+)
+def test_saturation_error_reports_measured_output_rail_limit_and_applied_command(arduino, rail, measured):
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    sweep = StaticSweepSettings(low=1., high=4., points=4).plan(.05, arduino=arduino)
+    for k in range(24):
+        sweep.observe(.05 * k, sweep.current, 2.5)
+    assert sweep.ready
+    sweep.advance()
+    applied = float(sweep.current)
+
+    with pytest.raises(ValueError) as exc_info:
+        for k in range(24, 48):
+            sweep.observe(.05 * k, applied, measured)
+    message = str(exc_info.value)
+    assert "saturated" in message
+    assert f"{measured:g} V" in message
+    assert f"{rail:g} V" in message
+    assert f"{applied:g} V" in message
+    assert len(sweep.points) == 1
+
+
+def test_stable_point_away_from_rails_is_not_flagged_as_saturated():
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    sweep = StaticSweepSettings(low=1., high=4., points=4).plan(.05, arduino=True)
+    for k in range(24):
+        sweep.observe(.05 * k, sweep.current, 1.0)
+    assert sweep.ready
+    sweep.advance()
+    for k in range(24, 48):
+        sweep.observe(.05 * k, sweep.current, 4.8)
+    assert sweep.ready
+    assert len(sweep.points) == 2
+    assert sweep.points[-1].output_v == pytest.approx(4.8)
+
+
+def test_observe_respects_min_hold_three_windows_and_max_hold():
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    # With period=0.1 and min_hold=0.5, window=4 so 3*window=12 samples (elapsed 1.1 s).
+    sweep = StaticSweepSettings(low=1., high=4., points=4, min_hold=0.5, max_hold=2.0).plan(0.1, arduino=False)
+    assert sweep.window == 4
+    # Before 3*window samples (11 samples), even though elapsed (1.0 s) >= min_hold (0.5 s), not ready yet.
+    for k in range(11):
+        sweep.observe(0.1 * k, sweep.current, 1.5)
+    assert not sweep.ready
+    # On the 12th sample (3*window), stable plateau is accepted.
+    sweep.observe(1.1, sweep.current, 1.5)
+    assert sweep.ready
+
+    # On the next level, an unchanged output waits until max_hold before being accepted.
+    sweep.advance()
+    for k in range(20):
+        sweep.observe(0.1 * k, sweep.current, 1.5)
+    assert not sweep.ready
+    sweep.observe(2.0, sweep.current, 1.5)
+    assert sweep.ready
+    assert len(sweep.points) == 2
+
+
 def test_static_comparison_requires_measured_points_inside_the_theory_domain(tmp_path):
     from pydaq.utils.static_identification import StaticCurve, compare_theory_to_measurements
 

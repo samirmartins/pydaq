@@ -239,8 +239,13 @@ class StaticSweep:
         spread = np.std(windows)
         center = float(np.mean(windows))
         band = max(self.settings.tolerance, 2 * self.resolution)
-        if self.points and min(abs(center - bound) for bound in self.limits) <= self.resolution:
-            raise ValueError(f"The measured output is saturated at {command:g} V.")
+        if self.points:
+            limit = min(self.limits, key=lambda bound: abs(center - bound))
+            if abs(center - limit) <= self.resolution:
+                raise ValueError(
+                    f"The measured output ({center:g} V) is saturated at the {limit:g} V limit "
+                    f"while applying {command:g} V."
+                )
         stable = np.ptp(medians) <= band and np.max(abs(windows - center)) <= 2 * band
         changed = not self.points or abs(center - self.points[-1].output_v) > band
         if stable and (changed or elapsed + self.period / 10 >= self.settings.max_hold):
