@@ -88,7 +88,7 @@ def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, mon
         experiment._session = session
         window = shown[-1]
         assert window.isVisible()
-        assert window.plot.panel("live").getAxis("right").isVisible() == (board == "arduino")
+        assert window.plot.panel("input").getAxis("right").isVisible() == (board == "arduino")
         window.scope.setCurrentIndex(window.scope.findData("last"))
         window.samples.setValue(80)
         window.percent.setValue(25)
@@ -238,5 +238,22 @@ def test_live_window_displays_model_equation_and_rrse_trend(qtbot):
 
         window.render(pub3, "Model updated.")
         assert "(↑)" in window.summary.text()
+
+
+def test_live_window_splits_output_and_input_into_synced_panels(qtbot):
+    from pydaq.guis.live_identification import LiveIdentificationWindow
+
+    with LiveHistory() as history:
+        window = LiveIdentificationWindow(GetModel(), history, {}, 25)
+        qtbot.addWidget(window)
+        out_panel = window.plot.panel("live")
+        inp_panel = window.plot.panel("input")
+        assert out_panel is not inp_panel
+        assert inp_panel.getViewBox().linkedView(0) is out_panel.getViewBox()
+        assert window.plot._curves["output"] in out_panel.listDataItems()
+        assert window.plot._curves["prediction"] in out_panel.listDataItems()
+        assert window.plot._curves["input"] in inp_panel.listDataItems()
+        assert window.plot._curves["input"] not in out_panel.listDataItems()
+
 
 

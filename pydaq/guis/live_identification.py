@@ -98,22 +98,30 @@ class LiveIdentificationWindow(W.QDialog):
         self.equation_label.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         eq_layout.addWidget(self.equation_label, 1)
         layout.addWidget(self.equation_box)
-        layout.addWidget(self.status)
         self.plot = RealtimePlotWidget(parent=self)
-        panel = self.plot.add_panel("live", ylabel="Voltage (V)", xlabel="Experiment time (s)")
+        panel = self.plot.add_panel("live", ylabel="Output (V)")
+        input_panel = self.plot.add_panel("input", ylabel="Input (V)", xlabel="Experiment time (s)")
+        input_panel.setXLink(panel)
+        glw = self.plot.findChild(pg.GraphicsLayoutWidget)
+        if glw is not None:
+            glw.ci.layout.setRowStretchFactor(0, 7)
+            glw.ci.layout.setRowStretchFactor(1, 3)
         self.plot.add_curve("live", "output", label="Measured output")
-        self.plot.add_curve("live", "input", label="Applied input", step_mode=True)
         self.plot.add_curve("live", "prediction", label="Free-run prediction", dashed=True)
-        self.training_band = pg.LinearRegionItem(movable=False, brush=(56, 142, 128, 32), pen=None)
-        self.validation_band = pg.LinearRegionItem(movable=False, brush=(37, 117, 193, 55), pen=None)
-        self.pending_band = pg.LinearRegionItem(movable=False, brush=(99, 116, 135, 30), pen=None)
-        self.split_line = pg.InfiniteLine(angle=90, movable=False, pen=pg.mkPen("#24598D", width=2))
-        for item in (self.training_band, self.validation_band, self.pending_band, self.split_line):
+        self.plot.add_curve("input", "input", label="Applied input", step_mode=True)
+        self.validation_band = pg.LinearRegionItem(movable=False, brush=(37, 117, 193, 38), pen=None)
+        self.split_line = pg.InfiniteLine(
+            angle=90, movable=False, pen=pg.mkPen("#24598D", width=1.5, style=QtCore.Qt.DashLine)
+        )
+        self.input_split_line = pg.InfiniteLine(
+            angle=90, movable=False, pen=pg.mkPen("#24598D", width=1, style=QtCore.Qt.DashLine)
+        )
+        for item in (self.validation_band, self.split_line):
             item.hide()
             panel.addItem(item, ignoreBounds=True)
-        self.validation_label = pg.InfLineLabel(self.split_line, "Validation", position=.9, color="#173653")
-        key = W.QLabel("Shaded intervals   Training · Validation · Awaiting fit")
-        layout.addWidget(key)
+        self.input_split_line.hide()
+        input_panel.addItem(self.input_split_line, ignoreBounds=True)
+        self.validation_label = pg.InfLineLabel(self.split_line, "Validation", position=.92, color="#173653")
         self.pareto_plot = None
         if self.setup is None:
             layout.addWidget(self.plot, 1)
@@ -135,7 +143,7 @@ class LiveIdentificationWindow(W.QDialog):
             layout.addLayout(views, 1)
 
         actions = W.QHBoxLayout()
-        actions.addStretch()
+        actions.addWidget(self.status, 1)
         stop = W.QPushButton("Stop")
         stop.clicked.connect(lambda: self.stop(False))
         self.keep = W.QPushButton("Stop and keep model", enabled=False)
@@ -226,25 +234,17 @@ class LiveIdentificationWindow(W.QDialog):
         published, count = self.displayed, self.history.count
         record, fit = published.record, published.fit
         t_min, t_max = self._visible_time or (float(record.time[record.start]), float(record.time[record.end - 1]))
-        train_lo, train_hi = max(t_min, float(record.time[record.start])), min(t_max, float(record.time[record.split]))
         val_lo, val_hi = max(t_min, float(record.time[record.split])), min(t_max, float(record.time[record.end - 1]))
         split_t = float(record.time[record.split])
-        self.training_band.setVisible(train_hi > train_lo)
-        if train_hi > train_lo:
-            self.training_band.setRegion((train_lo, train_hi))
         self.validation_band.setVisible(val_hi > val_lo)
         if val_hi > val_lo:
             self.validation_band.setRegion((val_lo, val_hi))
-        self.split_line.setVisible(t_min <= split_t <= t_max)
+        split_visible = t_min <= split_t <= t_max
+        self.split_line.setVisible(split_visible)
         self.split_line.setValue(split_t)
+        self.input_split_line.setVisible(split_visible)
+        self.input_split_line.setValue(split_t)
         pending = max(0, count - record.offset - record.end)
-        self.pending_band.setVisible(bool(pending))
-        if pending:
-            end_time, _ = self.history.snapshot(slice(count - 1, count))
-            pend_lo, pend_hi = max(t_min, float(record.time[record.end - 1])), float(end_time[-1])
-            self.pending_band.setVisible(pend_hi > pend_lo)
-            if pend_hi > pend_lo:
-                self.pending_band.setRegion((pend_lo, pend_hi))
         if hasattr(fit, "result"):
             first, values = fit.result.validation.start, fit.prediction.reshape(-1)
             label = (f"{self.pareto_plot._name(fit.selection)} · {fit.model.n_terms} terms · "
@@ -285,7 +285,7 @@ def run_live_identification(experiment, board, settings, parent):
         window = LiveIdentificationWindow(experiment, history, settings, experiment.perc_value, parent)
         try:
             if board == "arduino":
-                window.plot.add_pwm_axis("live")
+                window.plot.add_pwm_axis("input")
             setup = experiment.pareto_setup
             cancelled = Event()
             fit = (experiment._fit_live_record if setup is None else
