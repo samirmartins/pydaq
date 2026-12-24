@@ -60,9 +60,12 @@ class ParetoConfigDialog(W.QDialog):
         super().__init__(parent)
         self.setWindowTitle("PYDAQ — Multiobjective identification settings")
         self.setup = setup
+        self.allow_sweep = allow_sweep
         self.excitation_range, self.arduino = excitation_range, arduino
-        self.resize(560, 420)
-        layout = W.QFormLayout(self)
+        self.resize(540, 260)
+        root = W.QVBoxLayout(self)
+        form = self._main_form = W.QFormLayout()
+        root.addLayout(form)
         self.method = W.QComboBox()
         self.method.addItem("AILS · estimate coefficients of one structure", "ails")
         self.method.addItem("MERR · select term structures", "merr")
@@ -92,6 +95,10 @@ class ParetoConfigDialog(W.QDialog):
         self.experimental_row.addWidget(clear)
         self.low = W.QDoubleSpinBox(minimum=-10, maximum=10, decimals=3, value=0, suffix=" V")
         self.high = W.QDoubleSpinBox(minimum=-10, maximum=10, decimals=3, value=5, suffix=" V")
+        self.range_row = W.QHBoxLayout()
+        self.range_row.addWidget(self.low, 1)
+        self.range_row.addWidget(W.QLabel("to"))
+        self.range_row.addWidget(self.high, 1)
         self.points = W.QSpinBox(minimum=4, maximum=101, value=25)
         self.minimum_hold = W.QDoubleSpinBox(minimum=.1, maximum=120, value=.8, suffix=" s")
         self.maximum_hold = W.QDoubleSpinBox(minimum=.2, maximum=600, value=8., suffix=" s")
@@ -104,37 +111,57 @@ class ParetoConfigDialog(W.QDialog):
         self.gain.setToolTip("Use static gain error as a third objective.")
         self.count = W.QSpinBox(minimum=2, maximum=64, value=10)
         self.preview_count = W.QSpinBox(minimum=2, maximum=11, value=5)
-        layout.addRow("Method", self.method)
-        layout.addRow("Static curve", self.source)
-        layout.addRow("Curve file", self.file_row)
-        layout.addRow("Coefficients (ascending)", self.coefficients)
-        layout.addRow("Validate with measurements", self.experimental_row)
-        layout.addRow("Minimum input", self.low)
-        layout.addRow("Maximum input", self.high)
-        layout.addRow("Operating points", self.points)
-        layout.addRow("Minimum hold", self.minimum_hold)
-        layout.addRow("Maximum hold", self.maximum_hold)
-        layout.addRow("Settling tolerance", self.tolerance)
-        layout.addRow(self.return_sweep)
-        layout.addRow("Curve for identification", self.branch)
-        layout.addRow(self.gain)
-        layout.addRow("Offline weights", self.count)
-        layout.addRow("Live preview weights", self.preview_count)
-        self.note = W.QLabel(wordWrap=True)
-        layout.addRow(self.note)
+
+        form.addRow("Method", self.method)
+        form.addRow("Static curve", self.source)
+        form.addRow("Curve file", self.file_row)
+        form.addRow("Coefficients (ascending)", self.coefficients)
+        form.addRow("Input range", self.range_row)
+
         self.coverage = W.QLabel(wordWrap=True)
-        layout.addRow(self.coverage)
+        root.addWidget(self.coverage)
+        self.note = W.QLabel(wordWrap=True)
+        self.note.hide()
+        root.addWidget(self.note)
+
+        self.advanced_toggle = W.QCheckBox("Advanced options")
+        root.addWidget(self.advanced_toggle)
+        self.advanced_panel = W.QWidget()
+        adv = self._advanced_form = W.QFormLayout(self.advanced_panel)
+        adv.setContentsMargins(0, 4, 0, 0)
+        adv.addRow("Validate with measurements", self.experimental_row)
+        adv.addRow("Operating points", self.points)
+        adv.addRow("Minimum hold", self.minimum_hold)
+        adv.addRow("Maximum hold", self.maximum_hold)
+        adv.addRow("Settling tolerance", self.tolerance)
+        adv.addRow(self.return_sweep)
+        adv.addRow("Curve for identification", self.branch)
+        adv.addRow(self.gain)
+        adv.addRow("Offline weights", self.count)
+        adv.addRow("Live preview weights", self.preview_count)
         self.curve_preview = W.QTableWidget(0, 5)
         self.curve_preview.setHorizontalHeaderLabels(("#", "Input (V)", "Output (V)", "Role", "Gain (V/V)"))
         self.curve_preview.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
-        self.curve_preview.setMaximumHeight(165)
+        self.curve_preview.setMaximumHeight(150)
         self.curve_preview.verticalHeader().hide()
         self.curve_preview.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
-        layout.addRow(self.curve_preview)
-        actions = W.QDialogButtonBox(W.QDialogButtonBox.Ok | W.QDialogButtonBox.Cancel)
-        actions.accepted.connect(self.accept)
-        actions.rejected.connect(self.reject)
-        layout.addRow(actions)
+        adv.addRow(self.curve_preview)
+        self.advanced_panel.setVisible(False)
+        root.addWidget(self.advanced_panel)
+
+        footer = W.QHBoxLayout()
+        footer.addStretch()
+        self.cancel_button = W.QPushButton("Cancel")
+        self.cancel_button.clicked.connect(self.reject)
+        self.apply_button = W.QPushButton("Apply")
+        self.apply_button.setObjectName("start_button")
+        self.apply_button.setDefault(True)
+        self.apply_button.clicked.connect(self.accept)
+        footer.addWidget(self.cancel_button)
+        footer.addWidget(self.apply_button)
+        root.addLayout(footer)
+
+        self.advanced_toggle.toggled.connect(self._toggle_advanced)
         self.source.currentIndexChanged.connect(self.refresh)
         self.method.currentIndexChanged.connect(self.refresh)
         self.gain.toggled.connect(lambda checked: self.count.setValue(21 if checked else 10))
@@ -166,6 +193,10 @@ class ParetoConfigDialog(W.QDialog):
         self.refresh()
         style_dialog(self)
 
+    def _toggle_advanced(self, checked):
+        self.advanced_panel.setVisible(checked)
+        self.adjustSize()
+
     def _browse(self, field):
         name, _ = W.QFileDialog.getOpenFileName(self, "Static operating points", "", "Static points (*.csv *.dat *.txt)")
         if name:
@@ -179,14 +210,15 @@ class ParetoConfigDialog(W.QDialog):
 
     def refresh(self):
         source = self.source.currentData()
-        self.layout().setRowVisible(self.file_row, source == "imported")
-        self.layout().setRowVisible(self.coefficients, source == "theoretical")
+        self._main_form.setRowVisible(self.file_row, source == "imported")
+        self._main_form.setRowVisible(self.coefficients, source == "theoretical")
+        self._main_form.setRowVisible(self.range_row, source in {"theoretical", "sweep"})
         theoretical = source == "theoretical" or (source == "stored" and self.setup.curve.source == "Theoretical")
-        self.layout().setRowVisible(self.experimental_row, theoretical)
-        for field in (self.low, self.high, self.points):
-            self.layout().setRowVisible(field, source in {"theoretical", "sweep"})
+        self._advanced_form.setRowVisible(self.experimental_row, theoretical)
+        self._advanced_form.setRowVisible(self.points, source in {"theoretical", "sweep"})
         for field in (self.minimum_hold, self.maximum_hold, self.tolerance, self.return_sweep, self.branch):
-            self.layout().setRowVisible(field, source == "sweep")
+            self._advanced_form.setRowVisible(field, source == "sweep")
+        self._advanced_form.setRowVisible(self.preview_count, self.allow_sweep)
         self.points.setMaximum(61 if source == "sweep" else 101)
         ails = self.method.currentData() == "ails" and source != "sweep"
         if not ails:
@@ -228,10 +260,11 @@ class ParetoConfigDialog(W.QDialog):
             return
         bounds = ParetoSetup(curve=curve, sweep=sweep).input_range(arduino=self.arduino)
         report = static_range_issue(bounds, self.excitation_range)
-        static = f"Static range {bounds[0]:g}–{bounds[1]:g} V"
+        n_pts = len(curve.samples) if curve is not None else sweep.points
+        static = f"{n_pts} operating points · {bounds[0]:g}–{bounds[1]:g} V"
         if self.excitation_range is not None and report is None:
             low, high = self.excitation_range
-            static += f" covers the applied excitation ({low:g}–{high:g} V)."
+            static += f" · covers excitation ({low:g}–{high:g} V)"
         self.coverage.setText(report or static)
         self.curve_preview.setVisible(curve is not None)
         if curve is None:
@@ -265,7 +298,9 @@ class ParetoConfigDialog(W.QDialog):
             self.selected_setup = self.settings()
         except ValueError as exc:
             self.note.setText(str(exc))
+            self.note.show()
         else:
+            self.note.hide()
             super().accept()
 
 

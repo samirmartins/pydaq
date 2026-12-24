@@ -148,6 +148,22 @@ def test_imported_curve_preview_preserves_path_order_and_checks_excitation_cover
     assert "does not cover" in dialog.coverage.text()
 
 
+def test_pareto_config_dialog_hides_advanced_options_by_default_and_toggles_cleanly(qtbot):
+    from pydaq.guis.multiobjective_identification import ParetoConfigDialog
+
+    dialog = ParetoConfigDialog(allow_sweep=False)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert not dialog.advanced_toggle.isChecked()
+    assert not dialog.advanced_panel.isVisible()
+    assert dialog.apply_button.text() == "Apply"
+    assert dialog.cancel_button.text() == "Cancel"
+    dialog.advanced_toggle.setChecked(True)
+    assert dialog.advanced_panel.isVisible()
+    # Offline mode (allow_sweep=False) hides live preview weights.
+    assert not dialog.preview_count.isVisible()
+
+
 def test_workbench_rejects_a_curve_that_misses_the_configured_excitation_range(qtbot):
     from pydaq.guis.multiobjective_identification import ParetoSetup
     from pydaq.guis.workbench import identification_split_problem

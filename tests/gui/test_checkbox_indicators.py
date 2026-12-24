@@ -150,6 +150,8 @@ def test_dialog_checkbox_indicators_are_visible(qtbot, monkeypatch, arduino, nid
     qtbot.addWidget(pareto)
     pareto.show()
     qtbot.waitUntil(pareto.isVisible)
+    _assert_checkbox_states(qtbot, pareto.advanced_toggle)
+    pareto.advanced_toggle.setChecked(True)
     _assert_checkbox_states(qtbot, pareto.gain)
     pareto.source.setCurrentIndex(pareto.source.findData("sweep"))
     qtbot.wait(5)
