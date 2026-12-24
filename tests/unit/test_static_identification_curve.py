@@ -105,6 +105,22 @@ def test_auto_hold_requires_a_finite_positive_period(period):
         StaticSweepSettings(auto_hold=True).with_settling_time(0.1, period)
 
 
+def test_auto_hold_plan_covers_the_sample_period_without_a_probe_measurement():
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    sweep = StaticSweepSettings(auto_hold=True).plan(1.0, arduino=False)
+
+    assert sweep.window == 4
+    assert sweep.settings.max_hold == pytest.approx(11.0)
+
+
+def test_manual_hold_still_refuses_an_incompatible_maximum_hold():
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    with pytest.raises(ValueError, match="three settling windows"):
+        StaticSweepSettings().plan(1.0, arduino=False)
+
+
 def test_saturation_is_not_another_equilibrium():
     from pydaq.utils.static_identification import StaticSweepSettings
 

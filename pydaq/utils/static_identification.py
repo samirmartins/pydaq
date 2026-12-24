@@ -145,6 +145,11 @@ class StaticSweepSettings:
         return replace(self, min_hold=min_hold, max_hold=max_hold, auto_hold=True)
 
     def plan(self, period, *, arduino):
+        if (self.auto_hold and np.isfinite(period) and period > 0
+                and np.isfinite(self.min_hold) and self.min_hold > 0):
+            required_max = (3 * _settling_window(self.min_hold, period) - 1) * period
+            if self.max_hold < required_max:
+                self = replace(self, max_hold=required_max)
         if not np.all(np.isfinite([self.low, self.high, period, self.min_hold, self.max_hold, self.tolerance])):
             raise ValueError("Static sweep levels, times and tolerance must be finite.")
         limits = (0., 5.) if arduino else (-10., 10.)

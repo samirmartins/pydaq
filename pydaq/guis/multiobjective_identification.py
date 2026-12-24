@@ -789,7 +789,8 @@ def run_workbench_static_sweep(form):
             check_ni_inputs([ai], terminal)
             name, output = ao.split("/", 1)
             device = dict(device=name, ai_channels=[ai.rsplit("/", 1)[-1]], ao_channels=[output], terminal=terminal)
-        experiment = GetModel(ts=form.Ts_in.value(), save=form.yes_save_radio.isChecked(), **device)
+        experiment = GetModel(ts=form.Ts_in.value(), session_duration=form.sesh_dur_in.value(),
+                              save=form.yes_save_radio.isChecked(), **device)
         experiment.path = form.path_line_edit.text().strip()
         if experiment.save and not experiment.path:
             raise ValueError("Select a save folder or turn off saving.")

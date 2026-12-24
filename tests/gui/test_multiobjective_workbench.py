@@ -228,6 +228,57 @@ def test_resolve_sweep_settings_auto_tunes_for_the_actual_sample_period(board, r
         assert [period for period, _ in probed] == [1.0]
 
 
+def test_resolve_sweep_settings_keeps_an_unprobed_automatic_sweep_plannable():
+    from types import SimpleNamespace
+    from pydaq.guis.multiobjective_identification import _resolve_sweep_settings
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    base = StaticSweepSettings(0.0, 5.0, 15, auto_hold=True)
+    experiment = SimpleNamespace(
+        ts=1.0,
+        prbs_selection=None,
+        _probe_step_settling_time=lambda *args, **kwargs: None,
+    )
+
+    resolved = _resolve_sweep_settings(experiment, "nidaq", base)
+    sweep = resolved.plan(1.0, arduino=False)
+
+    assert sweep.window == 4
+    assert sweep.settings.max_hold == pytest.approx(11.0)
+
+
+def test_static_sweep_only_forwards_the_configured_session_duration(monkeypatch):
+    from types import SimpleNamespace
+    from pydaq.guis import multiobjective_identification as module
+
+    captured = {}
+
+    class FakeExperiment:
+        identification_error = None
+
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+            self.save = kwargs.get("save", False)
+
+    monkeypatch.setattr("pydaq.get_model.GetModel", FakeExperiment)
+    monkeypatch.setattr(module, "measure_static_curve", lambda *args, **kwargs: None)
+    form = SimpleNamespace(
+        ai_channel_combo=SimpleNamespace(currentText=lambda: "A0"),
+        ao_channel_combo=SimpleNamespace(currentText=lambda: "D9"),
+        device_combo=SimpleNamespace(currentData=lambda: "COM1"),
+        adc_profile=SimpleNamespace(currentData=lambda: "precision"),
+        Ts_in=SimpleNamespace(value=lambda: 1.0),
+        sesh_dur_in=SimpleNamespace(value=lambda: 100.0),
+        yes_save_radio=SimpleNamespace(isChecked=lambda: False),
+        path_line_edit=SimpleNamespace(text=lambda: ""),
+        pareto_setup=object(),
+    )
+
+    module.run_workbench_static_sweep(form)
+
+    assert captured["session_duration"] == 100.0
+
+
 def test_workbench_rejects_a_curve_that_misses_the_configured_excitation_range(qtbot):
     from pydaq.guis.multiobjective_identification import ParetoSetup
     from pydaq.guis.workbench import identification_split_problem
