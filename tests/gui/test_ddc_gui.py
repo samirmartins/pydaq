@@ -1519,7 +1519,7 @@ def test_ddc_auto_prbs_offers_timing_suggestion_when_collection_is_short(dialog,
         cfg = dialog._cfg()
         assert len(asked) == 1
         if choice == "suggested":
-            assert dialog.spin_collection_time.value() > 1.5
+            assert dialog.spin_ts.value() < .05 or dialog.spin_collection_time.value() > 1.5
             assert cfg["cycles"] == dialog.prbs_selection.plan.samples
         else:
             assert dialog.spin_collection_time.value() == pytest.approx(1.5)

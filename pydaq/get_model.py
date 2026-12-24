@@ -1057,52 +1057,98 @@ class GetModel(Base):
                 arduino and int(low / 5 * 255) == int(high / 5 * 255)
             ):
                 raise ValueError("Choose distinct step levels within the device voltage range.")
-            self.cycles = min(1_000_000, floor(self.session_duration / nominal_period))
-            self._step_probe = SettledStep(resolution=self.ard_vpb if arduino else 0.001, limits=bounds)
-            if self.cycles < 6 * self._step_probe.window + 2:
-                raise ValueError("Increase the duration to collect enough samples for the step.")
-            if arduino:
-                self._orchestrate_acquisition(
-                    self._acquisition_worker_arduino,
-                    (np.full(self.cycles, low), np.full(self.cycles, int(low / 5 * 255))),
-                )
-                first = self.timing.first_pair if self.timing else 0
-                command = self.timing.pairs(len(self.time_var))[0] if len(self.time_var) > first else []
-                recording = self.time_var[first:], command, self.out_read[first:]
-                clock = self.timing
-                period = clock.period * clock.tick_us / 1e6 if clock else nominal_period
-                issue = "Arduino step timestamps or output are unconfirmed." if not clock or not clock.valid else None
+            original_ts = self.ts
+            adaptive = progress_dialog is not None
+            if adaptive:
+                from .utils.arduino_blocks import adc_scan_floor
+
+                floor_ts = adc_scan_floor(self.adc_profile, 1) / 1e6 if arduino else 1e-3
+                probe_ts = max(floor_ts, min(nominal_period, 0.01))
             else:
-                self._orchestrate_acquisition(self._step_worker_nidaq, ())
-                recording = self.time_var, self.inp_read, self.out_read
-                clock = self.ni_timing
-                reads, writes = np.asarray(self.time_var), np.asarray(self.input_time)
-                clock.paired = reads.size > 1 and reads.shape == writes.shape and bool(np.all(
-                    (reads[:-1] <= writes[1:]) & (writes[1:] < reads[1:])
-                ))
-                period = 1 / clock.rate_hz if clock.rate_hz else nominal_period
-                issue = clock.analysis_issue(self.time_var, len(self.time_var))
-            if self.plot_closed_by_user:
-                raise ValueError("Automatic PRBS step cancelled.")
-            if self.identification_error:
-                raise ValueError(self.identification_error)
-            if self._step_plateau is None:
-                raise ValueError(f"Step did not settle within the time limit. {self._step_probe.reason}")
-            if issue:
-                raise ValueError(issue)
-            self.title = "Automatic PRBS — Designing excitation"
-            if progress_dialog is not None:
-                progress_dialog.set_stage("Step 2 of 3 · Estimating plant dynamics…", 65)
-                if progress_dialog.cancelled:
-                    raise ValueError("Automatic PRBS design cancelled.")
-            elif self.plot_mode == "realtime" and self.fig is not None:
-                self.fig.setWindowTitle(self.title)
-                self.fig.process_events()
-                if self.plot_closed_by_user:
-                    raise ValueError("Automatic PRBS design cancelled.")
-            start = self._step_plateau
-            estimate = estimate_step(*(values[start:] for values in recording),
-                                     transition_time=self._applied_step_time)
+                floor_ts = nominal_period
+                probe_ts = nominal_period
+
+            estimate = None
+            period = nominal_period
+            max_attempts = 3 if adaptive else 1
+            try:
+                for attempt in range(max_attempts):
+                    self.ts = probe_ts
+                    self._applied_step_time = self._step_plateau = None
+                    self.identification_error = None
+                    self._step_probe = SettledStep(resolution=self.ard_vpb if arduino else 0.001, limits=bounds)
+                    probe_limit = max(self.session_duration, 15.0) if adaptive else self.session_duration
+                    self.cycles = min(1_000_000, floor(probe_limit / probe_ts))
+                    if self.cycles < 6 * self._step_probe.window + 2:
+                        if adaptive:
+                            self.cycles = 6 * self._step_probe.window + 2
+                        else:
+                            raise ValueError("Increase the duration to collect enough samples for the step.")
+                    if progress_dialog is not None:
+                        prefix = f"Step 1 of 3 · Applying step response ({low:g} → {high:g} V, Ts = {probe_ts:g} s)…"
+                        if attempt > 0:
+                            prefix = f"Step 1 of 3 · Retrying step response at Ts = {probe_ts:g} s…"
+                        progress_dialog.set_stage(prefix, 20 + attempt * 10)
+                    if arduino:
+                        self._orchestrate_acquisition(
+                            self._acquisition_worker_arduino,
+                            (np.full(self.cycles, low), np.full(self.cycles, int(low / 5 * 255))),
+                        )
+                        first = self.timing.first_pair if self.timing else 0
+                        command = self.timing.pairs(len(self.time_var))[0] if len(self.time_var) > first else []
+                        recording = self.time_var[first:], command, self.out_read[first:]
+                        clock = self.timing
+                        measured_period = clock.period * clock.tick_us / 1e6 if clock else probe_ts
+                        issue = "Arduino step timestamps or output are unconfirmed." if not clock or not clock.valid else None
+                    else:
+                        self._orchestrate_acquisition(self._step_worker_nidaq, ())
+                        recording = self.time_var, self.inp_read, self.out_read
+                        clock = self.ni_timing
+                        reads, writes = np.asarray(self.time_var), np.asarray(self.input_time)
+                        clock.paired = reads.size > 1 and reads.shape == writes.shape and bool(np.all(
+                            (reads[:-1] <= writes[1:]) & (writes[1:] < reads[1:])
+                        ))
+                        measured_period = 1 / clock.rate_hz if clock.rate_hz else probe_ts
+                        issue = clock.analysis_issue(self.time_var, len(self.time_var))
+                    if self.plot_closed_by_user or (progress_dialog is not None and progress_dialog.cancelled):
+                        raise ValueError("Automatic PRBS step cancelled.")
+                    if self.identification_error:
+                        raise ValueError(self.identification_error)
+                    if issue:
+                        raise ValueError(issue)
+                    if self._step_plateau is None:
+                        reason = self._step_probe.reason
+                        if adaptive and attempt + 1 < max_attempts and probe_ts < 0.2 and "noise" not in reason.lower():
+                            probe_ts = min(0.2, round(probe_ts * 5, 6))
+                            continue
+                        raise ValueError(f"Step did not settle within the time limit. {reason}")
+                    self.title = "Automatic PRBS — Designing excitation"
+                    if progress_dialog is not None:
+                        progress_dialog.set_stage("Step 2 of 3 · Estimating plant dynamics…", 65)
+                        if progress_dialog.cancelled:
+                            raise ValueError("Automatic PRBS design cancelled.")
+                    elif self.plot_mode == "realtime" and self.fig is not None:
+                        self.fig.setWindowTitle(self.title)
+                        self.fig.process_events()
+                        if self.plot_closed_by_user:
+                            raise ValueError("Automatic PRBS design cancelled.")
+                    start = self._step_plateau
+                    try:
+                        estimate = estimate_step(*(values[start:] for values in recording),
+                                                 transition_time=self._applied_step_time)
+                    except ValueError:
+                        if adaptive and attempt + 1 < max_attempts and probe_ts > floor_ts * 1.1:
+                            probe_ts = max(floor_ts, round(probe_ts / 5, 6))
+                            continue
+                        raise
+                    period = measured_period if abs(probe_ts - nominal_period) <= 1e-9 else nominal_period
+                    break
+            finally:
+                self.ts = original_ts
+
+            if progress_dialog is not None and not self.show_step_progress:
+                self.prbs_selection = PRBSSelection(None, estimate.tau, estimate.settling_time, "Automatic step", estimate)
+                return True
             if progress_dialog is not None:
                 progress_dialog.set_stage("Step 3 of 3 · Designing PRBS…", 90)
                 if progress_dialog.cancelled:

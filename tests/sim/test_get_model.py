@@ -1183,3 +1183,40 @@ def test_automatic_prbs_preflight_offers_timing_suggestion_and_honors_choice(mod
             count = obj._prbs_sample_count(.05, arduino=False)
             assert (count - 1) * .05 <= 5.0 + 1e-6
 
+
+def test_automatic_prbs_preflight_probes_at_fast_ts_and_retries_faster_for_fast_plant(model, monkeypatch):
+    from types import SimpleNamespace
+    from pydaq.guis import prbs_designer
+
+    # User configured a very coarse Ts = 1.0 s for a fast plant (tau = 0.015 s).
+    obj = model("nidaq", ts=1.0, session_duration=20.0, save=False, automatic_prbs=True)
+    obj.show_step_progress = True
+    probed_ts = []
+
+    def fake_orchestrate(worker, args):
+        ts = obj.ts
+        probed_ts.append(ts)
+        n = 120
+        t = np.arange(n) * ts
+        step_t = 30 * ts
+        obj.time_var = t
+        obj.inp_read = np.where(t >= step_t, 5.0, 0.0)
+        obj.out_read = np.where(t >= step_t, 3.0 * (1 - np.exp(-(t - step_t) / 0.015)), 0.0)
+        obj.input_time = t - min(0.0005, ts * 0.1)
+        obj.ni_timing = SimpleNamespace(rate_hz=1.0 / ts, paired=True, analysis_issue=lambda *a: None)
+        obj._step_plateau = 0
+        obj._applied_step_time = step_t
+
+    monkeypatch.setattr(obj, "_orchestrate_acquisition", fake_orchestrate)
+    asked = []
+    monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: (asked.append(a), "suggested")[1])
+
+    ok = obj._automatic_prbs_preflight(1.0, arduino=False)
+    assert ok
+    # Must have probed at fast 10 ms first (NOT 1.0 s!) and suggested a faster Ts than 1.0 s.
+    assert probed_ts[0] == pytest.approx(0.01)
+    assert len(asked) == 1
+    assert obj.ts < 0.015 / 3 + 1e-6
+    assert obj.prbs_design is not None
+
+
