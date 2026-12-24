@@ -230,8 +230,10 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         axis.setScale(255 / 5)
         axis.setPen(pg.mkPen(_STYLE["grid"]))
         axis.setTextPen(pg.mkPen(_STYLE["foreground"]))
+        axis.setStyle(tickTextOffset=8)
         axis.setLabel("PWM (0–255)", color=_STYLE["foreground"])
         panel.showAxis("right")
+        axis.setWidth(62)
 
     def _attach_secondary_axis(
         self,

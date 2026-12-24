@@ -14,8 +14,10 @@ from pydaq.get_model import GetModel
 from pydaq.guis.live_identification import LiveIdentificationWindow
 from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
 from pydaq.guis.offline_identification import OfflineIdentificationWindow
+from pydaq.guis.prbs_designer import PRBSTimingSuggestionDialog
 from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.live_identification import LiveHistory
+from pydaq.utils.prbs_design import suggest_prbs_timing
 from pydaq.utils.static_identification import StaticCurve
 
 MODULES = [
@@ -38,7 +40,10 @@ def test_window_opens(request, qtbot, monkeypatch, cls, driver):
     for module in [base, *MODULES]:
         if hasattr(module, "NIDAQ_AVAILABLE"):
             monkeypatch.setattr(module, "NIDAQ_AVAILABLE", driver != "no-nidaq")
-    if cls in (LiveIdentificationWindow, ParetoAnalysisWindow, OfflineIdentificationWindow):
+    if cls is PRBSTimingSuggestionDialog:
+        suggestion = suggest_prbs_timing(0.28, 1.12, 0.05, 5.0, periods=1)
+        window = cls(0.28, 1.12, 0.05, 5.0, suggestion)
+    elif cls in (LiveIdentificationWindow, ParetoAnalysisWindow, OfflineIdentificationWindow):
         model = GetModel(degree=1, inp_lag=1, out_lag=1)
         settings = model._comparison_settings(None)
         if cls is LiveIdentificationWindow:

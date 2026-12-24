@@ -140,3 +140,20 @@ def test_three_point_step_cannot_infer_a_delay_from_falling_post_step_samples():
     kp, ki, kd, tangent = step.get_parameters([0., 1., 2.], [0., 3., 2.], 1.5, "PID", 0., 1., "ai0")
     assert (kp, ki, kd) == (0., 0., 0.)
     np.testing.assert_allclose(tangent, [2., 2., 2.])
+
+
+def test_plot_tuning_tangent_clamps_start_to_step_time():
+    captured = {}
+
+    class DummyPlot:
+        def update_curve(self, cid, x, y, **kwargs):
+            captured[cid] = (np.asarray(x), np.asarray(y))
+
+    t = np.array([0.0, 0.49, 0.50, 0.55, 0.60])
+    tangent = np.array([-49.0, -0.5, 0.5, 5.5, 10.5])  # crosses y=0 at t=0.495 < step_time=0.50
+    response = np.array([0.0, 0.0, 0.0, 4.5, 5.0])
+    StepResponse._plot_tuning_tangent(DummyPlot(), t, tangent, response, step_time=0.50)
+    x_tan, y_tan = captured["tan"]
+    assert x_tan[0] == pytest.approx(0.50)
+    assert y_tan[0] == pytest.approx(0.5)
+    assert y_tan[1] == pytest.approx(5.0)

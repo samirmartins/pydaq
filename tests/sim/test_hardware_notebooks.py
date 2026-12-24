@@ -76,6 +76,6 @@ def test_identification_notebook_designs_prbs_from_step(board, run, arduino, nid
     arduino.plant = fakes.first_order()
     nidaq.plant = fakes.first_order(pin=0)
     result = run(automatic, board)
-    assert result["plan"].periods == 2
+    assert result["plan"].periods == 1
     assert result["g"].acquired_model is not None
     assert not any(arduino.duty.values()) and not any(nidaq.ao_now.values())

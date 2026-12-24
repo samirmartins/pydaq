@@ -390,13 +390,17 @@ class StepResponse(Base):
         super()._show_final_plot()
 
     @staticmethod
-    def _plot_tuning_tangent(plot, time, tangent, response):
+    def _plot_tuning_tangent(plot, time, tangent, response, step_time=None):
         low, high = sorted((response[0], response[-1]))
         low = max(low, tangent[0])
         high = min(high, tangent[-1])
         if low < high:
             bounds = [low, high]
-            plot.update_curve("tan", np.interp(bounds, tangent, time), bounds, track_time=False)
+            t_pts = np.interp(bounds, tangent, time)
+            if step_time is not None and t_pts[0] < step_time < t_pts[1]:
+                t_pts[0] = step_time
+                bounds[0] = float(np.interp(step_time, time, tangent))
+            plot.update_curve("tan", t_pts, bounds, track_time=False)
 
     def step_response_arduino(self):
         """
@@ -492,7 +496,7 @@ class StepResponse(Base):
                 if Kp > 0:
                     self.pid_parameters[ch] = [Kp, Ki, Kd]
                     if self.plot_mode != 'no':
-                        self._tuning_curve = (time_save[ch], tangent_plot, output_save[ch])
+                        self._tuning_curve = (time_save[ch], tangent_plot, output_save[ch], transition / 1e6)
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
 
@@ -739,7 +743,7 @@ class StepResponse(Base):
                 if Kp > 0:
                     self.pid_parameters[ch] = [Kp, Ki, Kd]
                     if self.plot_mode != 'no':
-                        self._tuning_curve = (self.time_var[ch], tangent_plot, self.output[ch])
+                        self._tuning_curve = (self.time_var[ch], tangent_plot, self.output[ch], transition)
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
             self.title = f"PYDAQ - Final Step Response (NIDAQ)"

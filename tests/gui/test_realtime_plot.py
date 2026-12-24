@@ -662,3 +662,12 @@ def test_show_window_blocking_ignores_deleted_or_closed_window(qtbot):
     shiboken6.delete(win)
     # Must not raise RuntimeError even if WA_DeleteOnClose already deleted the C++ object.
     _show_window_blocking(win)
+
+
+def test_pwm_axis_reserves_width_to_prevent_tick_label_overlap(qtbot):
+    widget = RealtimePlotWidget()
+    qtbot.addWidget(widget)
+    panel = widget.add_panel("main", ylabel="Voltage (V)")
+    widget.add_pwm_axis("main")
+    axis = panel.getAxis("right")
+    assert axis.fixedWidth is not None and axis.fixedWidth >= 60
