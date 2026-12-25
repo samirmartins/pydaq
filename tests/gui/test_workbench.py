@@ -797,10 +797,11 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
         assert str(folder) in dialog.cycle_recording.text()
         finish(result)
         assert "Saved" in dialog.cycle_summary.text()
-        np.testing.assert_array_equal(np.loadtxt(folder / "prbs.dat"), [[0, 1, 0], [1, 3, 1], [2, 1, 2]])
-        np.testing.assert_array_equal(np.loadtxt(folder / "measurement.dat"), [2.5, 2])
-        assert np.loadtxt(folder / "time.dat") == 0.01
-        assert np.loadtxt(folder / "control_action.dat") == 3
+        saved = next(p for p in folder.iterdir() if p.is_dir() and p.name.startswith("data_driven_control_"))
+        np.testing.assert_array_equal(np.loadtxt(saved / "prbs.dat"), [[0, 1, 0], [1, 3, 1], [2, 1, 2]])
+        np.testing.assert_array_equal(np.loadtxt(saved / "measurement.dat"), [2.5, 2])
+        assert np.loadtxt(saved / "time.dat") == 0.01
+        assert np.loadtxt(saved / "control_action.dat") == 3
 
 
 def test_decimal_point_in_all_routes_and_dialogs_under_portuguese_locale(qtbot):

@@ -118,7 +118,8 @@ def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, mon
     record = experiment.identification_record
     assert (record.offset, record.split, record.end) == (40, 60, 80)
     assert record.sampling[0] == .05
-    np.testing.assert_allclose(np.loadtxt(tmp_path / "output.dat"), y)
+    from pathlib import Path
+    np.testing.assert_allclose(np.loadtxt(Path(experiment.path) / "output.dat"), y)
 
 
 def test_stop_without_a_model_and_refused_preflight(monkeypatch):

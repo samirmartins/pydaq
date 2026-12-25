@@ -264,14 +264,16 @@ def test_lqr_saved_values_match_adc_and_action_clocks(firmware, tmp_path):
     obj.use_reference = True
     obj.x_ref, obj.u_eq = [5., 5.], [1., 2.]
     obj.lqr_control_arduino()
+    from pathlib import Path
+    folder = Path(obj.path)
     def load(name):
-        return np.loadtxt(tmp_path / (name + ".dat"))
+        return np.loadtxt(folder / (name + ".dat"))
     t = np.arange(21) / 100
     np.testing.assert_allclose(load("time"), t)
     np.testing.assert_allclose(load("states_time"), np.column_stack([t + .000056, t]))
     np.testing.assert_allclose(load("control_time"), t + .000112)
     import json
-    info = json.loads((tmp_path / "timing.json").read_text())
+    info = json.loads((folder / "timing.json").read_text())
     assert info["protocol"] == "PYDAQ4" and info["baud"] == 2000000
     x = np.tile([5. * 1022 / 1023, 5.], (21, 1))
     np.testing.assert_allclose(load("states"), x, atol=1e-6)
@@ -393,12 +395,14 @@ def test_continuous_export_uses_each_trigger_and_stops(firmware, tmp_path, profi
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
     obj.get_data_arduino()
+    from pathlib import Path
+    folder = Path(obj.path)
     assert not port.is_open and firmware.linkSpeed() == 500000
-    t = np.loadtxt(tmp_path / "time.dat")
+    t = np.loadtxt(folder / "time.dat")
     np.testing.assert_allclose(t[:, 1], np.arange(101) * period / 1e6)
     np.testing.assert_allclose(t[:, 0] - t[:, 1], period / 2e6)
-    assert np.allclose(np.loadtxt(tmp_path / "data.dat"), [5 * 1021 / 1023, 5])
-    info = json.loads((tmp_path / "timing.json").read_text())
+    assert np.allclose(np.loadtxt(folder / "data.dat"), [5 * 1021 / 1023, 5])
+    info = json.loads((folder / "timing.json").read_text())
     assert info["valid"] and info["protocol"] == "PYDAQ4" and info["adc_profile"] == profile
 
 
@@ -620,12 +624,14 @@ def test_multichannel_scan_reports_quantization_and_filters_every_sample(firmwar
     obj._open_serial = lambda: setattr(obj, "ser", port)
     with pytest.warns(UserWarning, match="999"):
         obj.get_data_arduino(filter_coefs=[.5, .5])
-    info = json.loads((tmp_path / "timing.json").read_text())
+    from pathlib import Path
+    folder = Path(obj.path)
+    info = json.loads((folder / "timing.json").read_text())
     assert info["requested_s"] == .001 and info["programmed_us"] == 999
-    times = np.loadtxt(tmp_path / "time.dat")
+    times = np.loadtxt(folder / "time.dat")
     assert times.shape == (101, 3)
     np.testing.assert_allclose(times[:, 0], (np.arange(101) * 999 + 666) / 1e6)
-    filtered = np.loadtxt(tmp_path / "data_filtered.dat")
+    filtered = np.loadtxt(folder / "data_filtered.dat")
     np.testing.assert_allclose(filtered[:, 2], [2.5] + [5.] * 100)
 
 
@@ -678,10 +684,12 @@ def test_clock_scale_changes_hardware_period_and_export_without_changing_trigger
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
     obj.get_data_arduino()
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    from pathlib import Path
+    folder = Path(obj.path)
+    meta = json.loads((folder / "timing.json").read_text())
     assert meta["baud"] == 500000
     assert meta["tick_us"] == port.tick_us and port.dt == 988
-    np.testing.assert_allclose(np.diff(np.loadtxt(tmp_path / "time.dat")), 988 * port.tick_us / 1e6)
+    np.testing.assert_allclose(np.diff(np.loadtxt(folder / "time.dat")), 988 * port.tick_us / 1e6)
 
 
 def test_one_millisecond_prbs_refills_the_compiled_firmware_queue(firmware, tmp_path, monkeypatch):
@@ -716,7 +724,8 @@ def test_one_millisecond_prbs_refills_the_compiled_firmware_queue(firmware, tmp_
 
     assert obj.timing.valid and obj.timing.parser.baud == 1_000_000
     assert len(obj.timing.events) > 128  # the firmware had to refill its output queue
-    stamps = np.loadtxt(tmp_path / "time.dat")
+    from pathlib import Path
+    stamps = np.loadtxt(Path(obj.path) / "time.dat")
     assert len(stamps) == 500
     np.testing.assert_allclose(np.diff(stamps), .001, atol=1e-9)
     assert firmware.pin(9) == 0 and not port.is_open
@@ -1172,7 +1181,9 @@ def test_step_matches_loopback_at_every_scan(firmware, tmp_path, low, high):
     obj.step_response_arduino()
     assert obj.arduino_step_state == "complete" and obj.timing.valid
     assert [i for i, _ in obj.timing.events] == [0, 15]
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "input.dat"), np.loadtxt(tmp_path / "output.dat"))
+    from pathlib import Path
+    folder = Path(obj.path)
+    np.testing.assert_array_equal(np.loadtxt(folder / "input.dat"), np.loadtxt(folder / "output.dat"))
     assert firmware.pin(9) == 0
 
 
@@ -1192,7 +1203,9 @@ def test_fast_prbs_refills_without_shifting_model_inputs(firmware, tmp_path):
     assert obj.timing.valid and len(obj.timing.events) > 128
     u, y = pairs[0]
     np.testing.assert_array_equal(u[:-1], y[1:])
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "input.dat"), np.loadtxt(tmp_path / "output.dat"))
+    from pathlib import Path
+    folder = Path(obj.path)
+    np.testing.assert_array_equal(np.loadtxt(folder / "input.dat"), np.loadtxt(folder / "output.dat"))
     assert firmware.pin(9) == 0 and not port.is_open
 
 
