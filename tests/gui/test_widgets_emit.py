@@ -775,13 +775,13 @@ def test_workbench_filters_arduino_pins_to_detected_board(qtbot, monkeypatch):
     desk = window.workbench
 
     # COM3 is an Arduino Uno identified immediately by USB VID/PID.
+    uno_pwm = ["D3", "D5", "D6", "D9", "D10", "D11"]
     assert [a.text() for a in window.get_ino_placeholder.channel_actions] == [f"A{i}" for i in range(6)]
-    assert [a.text() for a in window.send_ino_placeholder.channel_actions] == [f"D{i}" for i in range(2, 14)]
+    assert [a.text() for a in window.send_ino_placeholder.channel_actions] == uno_pwm
     assert [a.text() for a in window.step_ino_placeholder.ai_actions] == [f"A{i}" for i in range(6)]
     assert [a.text() for a in window.step_ino_placeholder.ao_actions] == [f"D{i}" for i in range(2, 14)]
     assert window.getm_arduino_placeholder.available_ai_channels == [f"A{i}" for i in range(6)]
     assert window.getm_arduino_placeholder.available_ao_channels == [f"D{i}" for i in range(2, 14)]
-    uno_pwm = ["D3", "D5", "D6", "D9", "D10", "D11"]
     assert window.widget_3.available_ao_channels == uno_pwm
     assert [a.text() for a in window.lqr_arduino_placeholder.ao_actions] == uno_pwm
     assert window.data_driven_arduino_placeholder.available_ao_channels == uno_pwm
@@ -793,7 +793,7 @@ def test_workbench_filters_arduino_pins_to_detected_board(qtbot, monkeypatch):
     desk._firmware_precheck_finished()
 
     assert "A15" in [a.text() for a in window.get_ino_placeholder.channel_actions]
-    assert "D53" in [a.text() for a in window.send_ino_placeholder.channel_actions]
+    assert "D46" in [a.text() for a in window.send_ino_placeholder.channel_actions]
     assert "D46" in window.widget_3.available_ao_channels
 
     # Select A10 on Mega, then switch back to Uno: A10 must disappear and fall back to A0.

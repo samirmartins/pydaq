@@ -1755,7 +1755,7 @@ ARDUINO_PWM = [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]
 
 
 @pytest.mark.parametrize("index,inputs,outputs", [
-    (0, ARDUINO_INPUTS, None), (1, None, ARDUINO_OUTPUTS), (2, ARDUINO_INPUTS, ARDUINO_OUTPUTS),
+    (0, ARDUINO_INPUTS, None), (1, None, ARDUINO_PWM), (2, ARDUINO_INPUTS, ARDUINO_OUTPUTS),
     (3, ARDUINO_INPUTS, ARDUINO_OUTPUTS), (4, ARDUINO_INPUTS, ARDUINO_PWM),
     (5, ARDUINO_INPUTS, ARDUINO_PWM), (6, ARDUINO_INPUTS, ARDUINO_PWM),
 ])
@@ -1769,7 +1769,7 @@ def test_arduino_forms_offer_the_pins_of_every_supported_board(desk, index, inpu
         assert getattr(f, "available_ao_channels", offered) == outputs
 
 
-@pytest.mark.parametrize("index,last_pin", [(1, "D53"), (2, "D53"), (5, "D46")])
+@pytest.mark.parametrize("index,last_pin", [(1, "D46"), (2, "D53"), (5, "D46")])
 def test_arduino_multi_outputs_use_one_scrollable_menu(desk, qtbot, index, last_pin):
     from PySide6.QtCore import QPoint, Qt
 
