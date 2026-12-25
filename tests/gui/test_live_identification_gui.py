@@ -256,4 +256,47 @@ def test_live_window_splits_output_and_input_into_synced_panels(qtbot):
         assert window.plot._curves["input"] not in out_panel.listDataItems()
 
 
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_live_identification_fits_from_ten_samples_regardless_of_prbs_block_length(qtbot, monkeypatch, board):
+    from pydaq.guis import live_identification as live
+    from pydaq.utils.live_identification import LiveExcitation
+
+    experiment = GetModel(save=False, start_save_time=0, degree=1, inp_lag=1, out_lag=1,
+                          num_info_values=3, ext_lsq=False)
+    # Simulate an 11-bit PRBS (block_samples=2047) with only 100 samples acquired and Last X = 100.
+    u = np.random.default_rng(7).choice([0., 5.], size=2047)
+    excitation = LiveExcitation(u, .01, 2047, arduino=board == "arduino")
+    monkeypatch.setattr(experiment, "_live_excitation", lambda target_board: excitation)
+    shown = []
+    real_show = live.LiveIdentificationWindow.show
+
+    def capture_show(self):
+        shown.append(self)
+        return real_show(self)
+
+    monkeypatch.setattr(live.LiveIdentificationWindow, "show", capture_show)
+
+    def acquire(target_board, signal, history, update):
+        session = SimpleNamespace(request_stop=lambda: None)
+        window = shown[-1]
+        assert window.samples.minimum() == 10
+        window.scope.setCurrentIndex(window.scope.findData("last"))
+        window.samples.setValue(100)
+        window.percent.setValue(30)
+
+        # Acquire 100 samples (far shorter than 2 * 2047) and verify live fit succeeds with exact 70/30 split.
+        sample_u = u[:100]
+        sample_y = np.r_[0., .5 * sample_u[:-1]] + .001 * np.sin(np.arange(100))
+        history.append_chunk(np.arange(100) * .01, {"inp": sample_u, "out": sample_y})
+        update(session)
+        qtbot.waitUntil(lambda: (update(session), window.displayed is not None)[1], timeout=5000)
+        record = window.displayed.record
+        assert (record.start, record.split, record.end) == (0, 70, 100)
+        window.stopping = True
+
+    monkeypatch.setattr(experiment, "_run_live_acquisition", acquire)
+    live.run_live_identification(experiment, board, dict(degree=1, inp_lag=1, out_lag=1, ext_lsq=False), None)
+
+
+
 

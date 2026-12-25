@@ -63,7 +63,7 @@ class LiveIdentificationWindow(W.QDialog):
         self.scope = W.QComboBox()
         self.scope.addItem("From the start", "all")
         self.scope.addItem("Last X samples", "last")
-        self.samples = W.QSpinBox(minimum=4, maximum=2_000_000_000, value=1000, keyboardTracking=False)
+        self.samples = W.QSpinBox(minimum=10, maximum=2_000_000_000, value=1000, keyboardTracking=False)
         self.percent = W.QSpinBox(minimum=1, maximum=99, value=int(percent), keyboardTracking=False, suffix="%")
         self.cadence = W.QDoubleSpinBox(minimum=.5, maximum=120, value=2, suffix=" s", keyboardTracking=False)
         for label, field in (("Fit data", self.scope), ("X", self.samples),
@@ -290,8 +290,9 @@ def run_live_identification(experiment, board, settings, parent):
             cancelled = Event()
             fit = (experiment._fit_live_record if setup is None else
                    partial(fit_pareto_preview, experiment, setup=setup, cancelled=cancelled.is_set))
+            # Fit live windows from 10 samples onward using the exact requested validation share.
             fitter = LiveFitter(history, fit, excitation.period,
-                                warmup=warmup, block_samples=excitation.block_samples, phase=phase)
+                                warmup=warmup, block_samples=None, phase=phase)
             last_draw = -1.
             window.show()
 

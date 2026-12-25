@@ -132,8 +132,8 @@ def live_record(history, count, period, *, window, percent, warmup=0, block_samp
                 f"Waiting for two complete excitation blocks "
                 f"({usable}/{2 * block_samples} usable samples; needs {needed} total)."
             )
-    if end - start < 4:
-        raise ValueError("Waiting for enough samples in the selected window.")
+    if end - start < 10:
+        raise ValueError("Waiting for enough samples in the selected window (need at least 10).")
     time, data = history.snapshot(slice(start, end))
     if (len(time) != end - start or not np.all(np.isfinite(time))
             or not np.all(np.abs(np.diff(time) - period) <= max(16e-6, .10 * period))):
@@ -174,8 +174,8 @@ class LiveFitter:
         self._stopped = False
 
     def configure(self, settings, *, window, percent, cadence):
-        if window is not None and (type(window) is not int or window < 4):
-            raise ValueError("Use at least four samples in the live window.")
+        if window is not None and (type(window) is not int or window < 10):
+            raise ValueError("Use at least ten samples in the live window.")
         if not 0 < percent < 100 or not np.isfinite(cadence) or cadence <= 0:
             raise ValueError("Set a validation share between 0 and 100 and a positive fit interval.")
         request = deepcopy(settings), window, percent

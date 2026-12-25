@@ -193,3 +193,28 @@ def test_live_record_waiting_message_reports_true_total_samples_with_phase():
         history.append_chunk(x * .01, {"inp": x % 5, "out": x % 7})
         with pytest.raises(ValueError, match="188"):
             live_record(history, 150, .01, window=None, percent=30, block_samples=63, phase=1)
+
+
+def test_live_record_starts_from_ten_samples_and_respects_exact_validation_percent():
+    from pydaq.utils.live_identification import LiveFitter, LiveHistory, live_record
+
+    with LiveHistory() as history:
+        x = np.arange(120)
+        history.append_chunk(x * .01, {"inp": x % 5, "out": x % 7})
+        with pytest.raises(ValueError, match="10"):
+            live_record(history, 9, .01, window=None, percent=30)
+
+        ten = live_record(history, 10, .01, window=None, percent=30)
+        assert (ten.start, ten.split, ten.end) == (0, 7, 10)
+
+        hundred = live_record(history, 120, .01, window=100, percent=30)
+        assert (hundred.offset, hundred.split, hundred.end) == (20, 70, 100)
+
+        fitter = LiveFitter(history, lambda *a: None, .01)
+        try:
+            with pytest.raises(ValueError, match="ten"):
+                fitter.configure({}, window=9, percent=30, cadence=1.)
+            fitter.configure({}, window=10, percent=30, cadence=1.)
+        finally:
+            fitter.stop()
+
