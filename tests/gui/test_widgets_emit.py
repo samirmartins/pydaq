@@ -494,21 +494,33 @@ def test_arduino_widgets_exclude_uart_pins_d0_and_d1(qtbot, arduino):
 
 
 def test_arduino_controllers_offer_only_pwm_outputs(qtbot, arduino):
-    """Analog control effort needs PWM; other pins would only switch on and off."""
+    """PWM-capable widgets list only board PWM pins and pre-select the first available one."""
+    from pydaq.guis.gui_helpers import apply_arduino_board_pins
+    from pydaq.guis.getmodel_arduino_widget import GetModel_Arduino_Widget
     from pydaq.guis.pid_control_arduino_widget import PID_Control_Arduino_Widget
     from pydaq.guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
     from pydaq.guis.data_driven_control_arduino_widget import Data_Driven_Control_Arduino_Widget
 
-    # PWM pins of every supported board; D3 has PWM on all of them, so it stays the default
     pwm = [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]
-    for cls in (PID_Control_Arduino_Widget, LQRControl_Arduino_Widget, Data_Driven_Control_Arduino_Widget):
+    for cls in (GetModel_Arduino_Widget, PID_Control_Arduino_Widget, LQRControl_Arduino_Widget, Data_Driven_Control_Arduino_Widget):
         w = cls()
         qtbot.addWidget(w)
         offered = [a.text() for a in getattr(w, "ao_actions", [])] or [
             w.ao_channel_combo.itemText(i) for i in range(w.ao_channel_combo.count())]
         assert w.available_ao_channels == offered == pwm
         assert w.ao_channel_combo.currentText() == "D3"
-        assert w.ao_channel_combo.currentText() == "D3"
+
+        for board, expected_first in (("UNO", "D3"), ("NANO", "D3"), ("LEONARDO", "D3"), ("MEGA2560", "D2"), ("MEGA1280", "D2")):
+            w_board = cls()
+            qtbot.addWidget(w_board)
+            apply_arduino_board_pins(w_board, board)
+            assert w_board.available_ao_channels[0] == expected_first
+            if board.startswith("MEGA"):
+                # Before board detection the safe default D3 is active; MEGA keeps D3 if already valid,
+                # while boards without D2 (UNO/NANO/LEONARDO) select their first PWM pin D3.
+                assert w_board.ao_channel_combo.currentText() in ("D2", "D3")
+            else:
+                assert w_board.ao_channel_combo.currentText() == expected_first
 
 
 def test_nidaq_identification_uses_the_prbs_voltage_range(make, captured_model, errors):
@@ -781,7 +793,7 @@ def test_workbench_filters_arduino_pins_to_detected_board(qtbot, monkeypatch):
     assert [a.text() for a in window.step_ino_placeholder.ai_actions] == [f"A{i}" for i in range(6)]
     assert [a.text() for a in window.step_ino_placeholder.ao_actions] == [f"D{i}" for i in range(2, 14)]
     assert window.getm_arduino_placeholder.available_ai_channels == [f"A{i}" for i in range(6)]
-    assert window.getm_arduino_placeholder.available_ao_channels == [f"D{i}" for i in range(2, 14)]
+    assert window.getm_arduino_placeholder.available_ao_channels == uno_pwm
     assert window.widget_3.available_ao_channels == uno_pwm
     assert [a.text() for a in window.lqr_arduino_placeholder.ao_actions] == uno_pwm
     assert window.data_driven_arduino_placeholder.available_ao_channels == uno_pwm
