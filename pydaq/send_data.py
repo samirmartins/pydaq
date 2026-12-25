@@ -395,7 +395,9 @@ class SendData(Base):
                     return
                 self.ser.write(b"0\n")
             time.sleep(0.5)
-            scheduled = supported(self.ser, self.channels)
+            arr_data = np.asarray(self.data, dtype=np.float64)
+            pwm_required = bool(np.any((arr_data > 0.0) & (arr_data < 5.0)))
+            scheduled = (not pwm_required) and supported(self.ser, self.channels)
             self.output_source = "Arduino confirmed output" if scheduled else "host write completion"
             st_worker = time.perf_counter()
             if scheduled:
@@ -418,8 +420,8 @@ class SendData(Base):
                 else:
                     current_vals = self.data[k].tolist()
 
-                digital_vals = [255 if x > 2.5 else 0 for x in current_vals]
-                msg = ",".join(f"{ch.replace('D', '')}:{digital_vals[i]}" for i, ch in enumerate(self.channels)) + "\n"
+                duty_vals = [int(round(np.clip(x / 5.0, 0.0, 1.0) * 255)) for x in current_vals]
+                msg = ",".join(f"{ch.replace('D', '')}:{duty_vals[i]}" for i, ch in enumerate(self.channels)) + "\n"
 
                 self.ser.reset_input_buffer()
                 self.ser.write(msg.encode())
@@ -427,7 +429,7 @@ class SendData(Base):
                 num_cycles_performed += 1
                 time_now = time.perf_counter() - st_worker
                 plot_vals = {
-                    ch: (5.0 if digital_vals[i] == 255 else 0.0)
+                    ch: duty_vals[i] * 5.0 / 255.0
                     for i, ch in enumerate(self.channels)
                 }
                 buffer.append_sample(time_now, plot_vals)
@@ -477,7 +479,7 @@ class SendData(Base):
                 print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
 
     def send_data_arduino(self):
-        """Send experimental data using Python + Arduino boards (digital output only)."""
+        """Send experimental data using Python + Arduino boards (digital 0/5 V or PWM 0-255)."""
         self.arduino_generation_expected = None
         self.arduino_generation_error = None
         self.arduino_generation_complete = False
@@ -488,6 +490,11 @@ class SendData(Base):
             self.channels = ["D9"]
 
         if not self._validate_and_prepare_data():
+            return
+
+        arr = np.asarray(self.data, dtype=np.float64)
+        if np.any(arr < 0.0) or np.any(arr > 5.0):
+            warnings.warn("[PYDAQ] Arduino Signal Generation values must be within [0, 5] V.")
             return
 
         self.arduino_generation_expected = self.data.shape[0]

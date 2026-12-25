@@ -14,12 +14,11 @@ def send(arduino, nidaq, clock):
 
 @pytest.mark.parametrize("mode", ["no", "realtime", "end"])
 def test_arduino_output_is_digital(send, arduino, mode, tmp_path):
-    obj = send([0, 5, 2.5], plot_mode=mode)
+    obj = send([0, 5, 0], plot_mode=mode)
     source = tmp_path / "time.dat"
-    source.write_text("0\n5\n2.5\n")
+    source.write_text("0\n5\n0\n")
     obj.path = str(source)
     obj.send_data_arduino()
-    # Documented as digital output: 5 V above 2.5 V, otherwise 0 V.
     assert arduino.sent == ["0", "V", "H", "9:0", "9:255", "9:0", "9:0"]
     assert obj.sent_data_history["D9"] == [0.0, 5.0, 0.0] and not arduino.is_open
     np.testing.assert_allclose(obj.time_var["D9"], [0, 0.1, 0.2], atol=1e-9)
@@ -31,9 +30,34 @@ def test_arduino_output_is_digital(send, arduino, mode, tmp_path):
     timing = json.loads((obj.saved_path / "timing.json").read_text(encoding="utf-8"))
     assert timing["unit"] == "s" and timing["samples"] == 3 and timing["valid"]
     np.testing.assert_array_equal(np.loadtxt(obj.saved_time_file), obj.time_var["D9"])
-    assert source.read_text() == "0\n5\n2.5\n"
+    assert source.read_text() == "0\n5\n0\n"
     if mode != "no":
         assert obj.ax.getAxis("right").isVisible()
+
+
+def test_arduino_output_supports_pwm_levels(send, arduino, monkeypatch):
+    """Intermediate voltages between 0 and 5 V are quantized to 8-bit PWM (0-255) and bypass binary G2."""
+    from pydaq.utils import arduino_schedule
+
+    called_g2 = []
+    monkeypatch.setattr(arduino_schedule, "supported", lambda *a, **k: (called_g2.append(True), True)[1])
+    obj = send([0.0, 2.5, 3.75, 5.0], channels=["D3"], plot_mode="no")
+    obj.send_data_arduino()
+    assert not called_g2
+    assert arduino.sent == ["0", "V", "3:0", "3:128", "3:191", "3:255", "3:0"]
+    np.testing.assert_allclose(
+        obj.sent_data_history["D3"],
+        [0.0, 128 * 5.0 / 255.0, 191 * 5.0 / 255.0, 5.0],
+        atol=1e-9,
+    )
+
+
+@pytest.mark.parametrize("bad_values", [[-0.5, 2.5], [1.0, 5.5]])
+def test_arduino_output_rejects_out_of_range_voltages(send, arduino, bad_values):
+    obj = send(bad_values, channels=["D3"], plot_mode="no")
+    with pytest.warns(UserWarning, match=r"\[0, 5\] V"):
+        obj.send_data_arduino()
+    assert not arduino.sent and obj.sent_data_history["D3"] == []
 
 
 def test_arduino_broadcasts_to_all_channels(send, arduino):
