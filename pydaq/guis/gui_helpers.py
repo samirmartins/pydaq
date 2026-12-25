@@ -392,7 +392,12 @@ def apply_arduino_board_pins(widget, board):
         elif hasattr(widget, "ai_channel_combo"):
             _update_arduino_combo(widget.ai_channel_combo, ai, default="A0")
     if hasattr(widget, "available_ao_channels"):
-        pwm_only = any(kind in name for kind in ("PID", "LQR", "Data_Driven", "GetModel"))
+        step_pwm = (
+            "StepResponse" in name
+            and hasattr(widget, "signal_source_combo")
+            and widget.signal_source_combo.currentData() != "step"
+        )
+        pwm_only = any(kind in name for kind in ("PID", "LQR", "Data_Driven", "GetModel")) or step_pwm
         outputs = pwm if pwm_only else digital
         widget.available_ao_channels = list(outputs)
         default_ao = (outputs[0] if board else ARDUINO_DEFAULT_PWM_PIN) if pwm_only else None

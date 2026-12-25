@@ -41,7 +41,7 @@ GUIDES = {"get": "get_data", "send": "send_data", "step": "step_response", "mode
 OPERATIONS = (
     Operation("get", "Data Acquisition", "Experiments", ("get_ino_placeholder", "get_nidaq_placeholder"), ("inputs",)),
     Operation("send", "Signal Generation", "Experiments", ("send_ino_placeholder", "send_nidaq_placeholder"), ("outputs",)),
-    Operation("step", "Step Response", "Experiments", ("step_ino_placeholder", "step_nidaq_placeholder"), IO),
+    Operation("step", "Open-Loop Experiment", "Experiments", ("step_ino_placeholder", "step_nidaq_placeholder"), IO),
     Operation("model", "System Identification", "Experiments", ("getm_arduino_placeholder", "getm_nidaq_placeholder"), IO),
     Operation("pid", "PID Control", "Control", ("widget_3", "widget_4"), IO),
     Operation("lqr", "LQR Control", "Control", ("lqr_arduino_placeholder", "lqr_nidaq_placeholder"), IO),
@@ -307,13 +307,29 @@ def experiment(form, key):
         form.run_static_sweep.hide()
         grid.addLayout(row(form.multiobjective, configure, form.run_static_sweep), 11, 0, 1, 2)
     if key == "step":
-        field(3, 0, "Step time (s)", form.step_on_s_in)
-        grid.addWidget(step_preview(form), 12, 0, 1, 2)
+        if hasattr(form, "signal_source_combo"):
+            field(3, 0, "Input signal", form.signal_source_combo)
         if hasattr(form, "step_range_min_in"):
             field(5, 0, "Initial voltage (V)", form.step_range_min_in)
             field(5, 1, "Final voltage (V)", form.step_range_max_in)
-        grid.addWidget(W.QLabel("Estimate PID parameters"), 11, 0)
+        form.step_time_label = W.QLabel("Step time (s)")
+        grid.addWidget(form.step_time_label, 10, 0)
+        grid.addWidget(form.step_on_s_in, 10, 1)
+        if hasattr(form, "stimulus_file_edit"):
+            grid.addLayout(row(form.stimulus_file_edit, form.stimulus_file_browse), 10, 0, 1, 2)
+            form.signal_summary_label.setStyleSheet(
+                "color: #334C62; padding: 4px 8px; background: #EAF1F6; border-radius: 4px;"
+            )
+            grid.addLayout(row(form.signal_summary_label, form.signal_config_button), 10, 0, 1, 2)
+        form.pid_label = W.QLabel("Estimate PID parameters")
+        grid.addWidget(form.pid_label, 11, 0)
         grid.addLayout(row(form.yes_pid_radio, form.no_pid_radio, form.PID_comboBox), 11, 1)
+        form.step_preview_label = step_preview(form)
+        grid.addWidget(form.step_preview_label, 12, 0, 1, 2)
+        form.open_loop_preview = W.QLabel(objectName="openLoopPreview")
+        form.open_loop_preview.setAlignment(C.Qt.AlignCenter)
+        form.open_loop_preview.hide()
+        grid.addWidget(form.open_loop_preview, 12, 0, 1, 2)
     if key == "send" and hasattr(form, "signal_source_combo"):
         field(1, 1, "Signal source", form.signal_source_combo)
     if key == "send" and hasattr(form, "out_range_min_in"):
@@ -1502,11 +1518,86 @@ class Workbench(C.QObject):
             if (len(f.get_selected_ai()), len(f.get_selected_ao())) != (n, m):
                 error = (f"The LQR matrices have {n} states and {m} inputs: select {n} analog "
                          f"input{'s' if n > 1 else ''} and {m} output{'s' if m > 1 else ''}.")
-        if self.op.key == "step" and not error:
-            if f.step_on_s_in.value() >= f.sesh_dur_in.value():
-                error = "Step time must be shorter than the session duration."
-            elif hasattr(f, "step_range_min_in") and f.step_range_min_in.value() == f.step_range_max_in.value():
-                error = "Initial and final voltages are equal, so there is no step."
+        if self.op.key == "step":
+            source_kind = f.signal_source_combo.currentData() if hasattr(f, "signal_source_combo") else "step"
+            is_step = source_kind == "step"
+            is_file = source_kind == "file"
+            is_arduino_step = not hasattr(f, "step_range_min_in")
+            if hasattr(f, "step_time_label"):
+                f.step_time_label.setVisible(is_step)
+                f.step_on_s_in.setVisible(is_step)
+                f.pid_label.setVisible(is_step)
+                f.yes_pid_radio.setVisible(is_step)
+                f.no_pid_radio.setVisible(is_step)
+                f.PID_comboBox.setVisible(is_step)
+                f.step_preview_label.setVisible(is_step)
+                f.open_loop_preview.setVisible(not is_step)
+                f.sesh_dur_in.setEnabled(not is_file)
+            if hasattr(f, "stimulus_file_edit"):
+                f.stimulus_file_edit.setVisible(is_file)
+                f.stimulus_file_browse.setVisible(is_file)
+                f.signal_summary_label.setVisible(not is_step and not is_file)
+                f.signal_config_button.setVisible(not is_step and not is_file)
+            if is_arduino_step and getattr(f, "_last_open_loop_pwm", None) != (not is_step):
+                from .gui_helpers import apply_arduino_board_pins
+
+                f._last_open_loop_pwm = not is_step
+                apply_arduino_board_pins(f, self._applied_arduino_board)
+            if is_step:
+                if not error:
+                    if f.step_on_s_in.value() >= f.sesh_dur_in.value():
+                        error = "Step time must be shorter than the session duration."
+                    elif hasattr(f, "step_range_min_in") and f.step_range_min_in.value() == f.step_range_max_in.value():
+                        error = "Initial and final voltages are equal, so there is no step."
+            else:
+                if is_file:
+                    stim_sig, stim_problem = read_signal_file(f.stimulus_file_edit.text())
+                    stim_label = "Stimulus file"
+                    if stim_sig is not None:
+                        if stim_sig.ndim == 2 and stim_sig.shape[1] == 1:
+                            stim_sig = stim_sig.ravel()
+                        if stim_sig.ndim != 1 or stim_sig.size < 2:
+                            stim_problem = "Stimulus file must contain a single-column waveform with at least 2 samples."
+                        elif is_arduino_step and (stim_sig.min() < 0.0 or stim_sig.max() > 5.0):
+                            stim_problem = (
+                                f"Signal values from {stim_sig.min():.3g} to {stim_sig.max():.3g} V "
+                                "are outside the Arduino 0–5 V range."
+                            )
+                        elif not is_arduino_step:
+                            low_v, high_v = sorted((f.step_range_min_in.value(), f.step_range_max_in.value()))
+                            if stim_sig.min() < low_v or stim_sig.max() > high_v:
+                                stim_problem = (
+                                    f"Signal values from {stim_sig.min():.3g} to {stim_sig.max():.3g} V "
+                                    "are outside the output range."
+                                )
+                else:
+                    from .signal_generation_sources import SIGNAL_SOURCE_LABELS, generate_source_waveform
+
+                    stim_label = SIGNAL_SOURCE_LABELS.get(source_kind, "Stimulus")
+                    if is_arduino_step:
+                        bounds = (0.0, 5.0)
+                    else:
+                        low_v, high_v = sorted((f.step_range_min_in.value(), f.step_range_max_in.value()))
+                        bounds = (low_v, high_v) if low_v < high_v else (0.0, 5.0)
+                    try:
+                        stim_sig, stim_summary = generate_source_waveform(
+                            source_kind,
+                            f.Ts_in.value(),
+                            f.sesh_dur_in.value(),
+                            bounds,
+                            params=f.signal_source_settings.get(source_kind),
+                            arduino=is_arduino_step,
+                        )
+                        stim_problem = None
+                        f.signal_summary_label.setText(stim_summary)
+                    except ValueError as exc:
+                        stim_sig, stim_problem = None, str(exc)
+                        f.signal_summary_label.setText(stim_problem)
+                update_signal_preview(
+                    f.open_loop_preview, stim_sig, stim_problem,
+                    digital=is_arduino_step, source_label=stim_label,
+                )
+                error = error or stim_problem or ""
         signal = None
         if self.op.key == "send":
             is_arduino_send = not hasattr(f, "out_range_min_in")

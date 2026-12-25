@@ -160,7 +160,7 @@ def test_all_routes_keep_their_original_controls(desk, qtbot):
     from pydaq.guis.workbench import OPERATIONS
 
     assert [op.title for op in OPERATIONS] == [
-        "Data Acquisition", "Signal Generation", "Step Response", "System Identification",
+        "Data Acquisition", "Signal Generation", "Open-Loop Experiment", "System Identification",
         "PID Control", "LQR Control", "Data-Driven Control",
     ]
     tools = [button.text() for button in desk.rail.widget().findChildren(QtWidgets.QPushButton)
