@@ -48,8 +48,6 @@ After configuring the digital filter parameters, they will be applied to the rea
 
 The filtered signal should show the intended attenuation relative to the unfiltered measurements. Confirm filter order, cutoff and sample rate before interpreting the result.
 
-**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): the FIR and IIR outputs differed from SciPy, started from zero, by at most 0.73 µV.
-
 Filtered and raw values share the ADC timestamps. The filter retains its own phase delay. If the scan is irregular, PYDAQ keeps the raw series and disables uniform filtering for that recording.
 
 ## Next steps

@@ -80,8 +80,6 @@ The following recording shows the experiment:
 
 The selected outputs follow the generated commands; confirm the actual signal with a measurement instrument and respect the device limits.
 
-**On the PYDAQ test bench** (Arduino Mega, `D3` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 44 ms): a 1 Hz PWM sine wave at 10 ms (`200` samples) had 200 of 200 output changes confirmed by the board with zero gaps.
-
 Signal Generation saves `time.dat`, `data.dat`, and `timing.json` inside a timestamped `signal_generation_YYYY-MM-DD_HH-MM-SS/` folder. Clear **Save time.dat** to skip saving. In Python, set `path` to an existing output directory or use `save=False` to disable saving.
 
 For fast generation on `D2`–`D13`, upload the latest firmware in **Hardware Setup** to enable [Timer1 scheduling](arduino_firmware.md#scheduled-output-and-feedback). Both G2 and S1 timestamp completed writes on the board. Firmware without either scheduler uses host write completion. Read `output_source`, `time_var`, and `sent_data_history` on the Python object.

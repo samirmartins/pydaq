@@ -224,8 +224,6 @@ PRBS collection
 
 Inspect the excitation data, tuned coefficients and tracking response. Confirm the controller basis, reference model, and simulation or device configuration before relying on the result.
 
-**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms), this run recorded 1,531 PRBS samples and 601 closed-loop samples. The closed loop matched the reference model with a 97.1% fit and at most 4.3% overshoot.
-
 ### Saved files
 
 - `prbs.dat` contains the acquisition time, applied excitation in volts, and measured response.

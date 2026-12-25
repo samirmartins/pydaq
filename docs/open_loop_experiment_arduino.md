@@ -87,8 +87,6 @@ The following recording shows the experiment:
 
 The applied input and measured output are plotted against time. Inspect the transient, final value, and sampling interval before estimating controller parameters.
 
-**On the PYDAQ test bench** (Arduino Mega, `D3` → 2 kΩ → `A0` with 22 µF to ground, nominal τ = 44 ms): the rising step gave DC gain = 0.997 V/V and τ = 46.1 ms.
-
 The first saved output can occur after zero. Find the confirmed step instant in `output_events_us` in `timing.json`. Automatic tuning requires a confirmed transition and regular measurements.
 
 ## Next steps

@@ -5,7 +5,7 @@ description: Real desktop recordings of every PYDAQ v0.0.9 workflow on Arduino h
 
 # Interface gallery
 
-Recorded live on an Arduino Mega 2560 connected to an RC circuit (`D3` → 2 kΩ → 22 µF → `GND`, voltage read on `A0`). Each clip walks through parameter setup and real hardware execution in PYDAQ v0.0.9.
+Each clip walks through parameter setup and real hardware execution in PYDAQ v0.0.9.
 
 ## Acquisition and filtering
 

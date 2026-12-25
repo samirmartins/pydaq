@@ -148,8 +148,6 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 
 The experiment collects input/output data and reports a candidate model and validation metrics. Inspect the predicted response and validation residuals before drawing conclusions.
 
-**On the PYDAQ test bench** (Arduino Mega, `D3` → 2 kΩ → `A0` with 22 µF to ground, nominal τ = 44 ms): the validation RRSE was 0.0107, with a static gain of 0.99 and a dominant pole equivalent to τ = 44.8 ms.
-
 The results window summarizes the free-run validation and preserves the residual plots, model equation and regressor table. Choose **Compare models…** to fit a second model to the same recording.
 
 For a linear ARX model, use **H(z)** and **H(s)** next to **ARX equation**. The transfer functions describe changes in output due to changes in input. Any constant stays in the model equation. **H(s)** is the equivalent under the inverse bilinear (Tustin) transform, using the board timer period. The tab shows the period and its source. If the period cannot be established, only **H(z)** is available.

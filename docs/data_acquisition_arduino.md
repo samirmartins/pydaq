@@ -82,7 +82,7 @@ print(f"First 10 values of time (Channel A0): \n {g.time_var['A0'][0:10]}")
 print(f"\nFirst 10 values of data (Channel A0): \n {g.data['A0'][0:10]}")
 ```
 
-If you choose to plot you can see acquired data on screen, as shown below. In this recording, from the PYDAQ test bench, `A0` reads an RC circuit (`D9` → 2 kΩ → `A0`, 22 µF to ground) while a separate script varied the PWM duty cycle on `D9` as a 10-second sine, and `A1` reads a 3.3 V supply. The sample period was 0.3 s for 30 s.
+If you choose to plot, PYDAQ displays the acquired signals on screen as shown below.
 
 ![Acquired data arduino: A0 follows a sine between 0.5 V and 4.5 V, A1 stays at 3.3 V](img/acquired_data_arduino_rc.png)
 
@@ -99,8 +99,6 @@ The following recording shows the experiment:
 ## Expected results
 
 The selected input channels contain time-stamped measurements. Check the voltage units, sampling period and recorded file when saving is enabled.
-
-**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): 3,000 of 3,000 samples at 1 ms were valid, and a 3.3 V input read 3.356 V with a 3.8 mV standard deviation.
 
 Each column of `time.dat` belongs to the same channel in `data.dat`. Check the [board clock and sample quality](arduino_firmware.md#reading-a-recording) before estimating a sample rate.
 

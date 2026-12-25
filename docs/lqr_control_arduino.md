@@ -98,8 +98,6 @@ If you choose to plot, you can see the system states and the control effort sent
 
 Inspect the state trajectories and control effort. Validate dimensions, discrete-time matrices, weighting matrices, and any actuator bounds before using hardware.
 
-**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): 601 samples were valid and the measured output matched the prediction with a 97.6 % fit.
-
 The cycle time in `time.dat` is the first ADC reading of the scan. For multiple states, `states_time.dat` follows the columns of `states.dat`. The plots group outputs by measurement cycle. [S1](arduino_firmware.md#scheduled-output-and-feedback) records completion of each group of pin writes separately in `control_time.dat`.
 
 ## Next steps
