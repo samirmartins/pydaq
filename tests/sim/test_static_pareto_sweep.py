@@ -160,6 +160,7 @@ def test_workbench_can_measure_a_static_curve_without_starting_identification(
 def test_closed_sweep_keeps_raw_samples_but_cannot_seed_live_identification(tmp_path, monkeypatch, qapp):
     import json
     from unittest.mock import Mock
+    import shiboken6
     from PySide6 import QtWidgets as W
     from pydaq.guis.live_identification import run_live_identification
     from pydaq.guis.multiobjective_identification import ParetoSetup
@@ -173,7 +174,8 @@ def test_closed_sweep_keeps_raw_samples_but_cannot_seed_live_identification(tmp_
         session = Mock()
         history.append_chunk(np.arange(2) * .04, {"inp": np.ones(2), "out": np.zeros(2)})
         dialog = next(w for w in W.QApplication.topLevelWidgets()
-                      if w.isVisible() and w.windowTitle().endswith("Static operating points"))
+                      if shiboken6.isValid(w) and w.isVisible()
+                      and w.windowTitle().endswith("Static operating points"))
         dialog.reject()
         update(session)
         session.request_stop.assert_called_once()

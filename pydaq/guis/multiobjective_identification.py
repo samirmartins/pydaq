@@ -1015,7 +1015,9 @@ def measure_static_curve(experiment, board, setup, *, standalone=False):
         try:
             experiment._run_live_acquisition(board, sweep, history, update)
         finally:
-            dialog.hide()
+            dialog.close()
+            dialog.deleteLater()
+            W.QApplication.processEvents()
         if not sweep.done:
             experiment.identification_error = experiment.identification_error or "The static sweep was cancelled."
         if experiment.save:
