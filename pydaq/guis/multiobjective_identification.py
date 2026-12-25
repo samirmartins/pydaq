@@ -630,10 +630,24 @@ class ParetoAnalysisWindow(W.QDialog):
             ylabel="Output (V)",
             xlabel="Experiment time (s)",
         )
+        self.test_plot.add_panel(
+            "static",
+            title="Static curve fit — operating points",
+            ylabel="Output (V)",
+            xlabel="Constant input (V)",
+        )
         self.test_observed = self.test_plot.add_curve("test", "observed_t", label="Measured (test)")
         self.test_forecast = self.test_plot.add_curve("test", "model_t", label="Free-run forecast (test)", dashed=True)
+        self.test_static_observed = self.test_plot.add_curve("static", "observed_ts", label="Static reference")
+        self.test_static_forecast = self.test_plot.add_curve("static", "model_ts", label="Model equilibria", dashed=True)
+        if setup.experimental_curve is not None:
+            exp_curve = self.test_plot.add_curve("static", "experimental_t", label="Independent measured points")
+            exp_curve.setData(*setup.experimental_curve.samples[:, :2].T, pen=None, symbol="o", symbolSize=6)
         self.test_plot.hide()
         test_layout.addWidget(self.test_plot, 1)
+        self.test_diagnostics = W.QLabel(wordWrap=True)
+        self.test_diagnostics.hide()
+        test_layout.addWidget(self.test_diagnostics)
         test_layout.addStretch(0)
         self.plot.views.addTab(self.test_tab, "03 Model test")
 
@@ -648,17 +662,14 @@ class ParetoAnalysisWindow(W.QDialog):
         self.save = export_menu.addAction("Save model (.syspy)…", self._save)
         self.report = export_menu.addAction("Export Pareto report (.json)…", self._report)
         self.export_button.setMenu(export_menu)
-        self.keep = W.QPushButton("Use model")
-        self.keep.clicked.connect(self._keep)
         self.close_button = W.QPushButton("Close")
-        self.close_button.clicked.connect(self.reject)
+        self.close_button.clicked.connect(self._close)
         for action in (self.refine, self.inspect, self.export_button):
             actions.addWidget(action)
         actions.addStretch()
-        for action in (self.keep, self.close_button):
-            actions.addWidget(action)
+        actions.addWidget(self.close_button)
         layout.addLayout(actions)
-        self.plot.selectedChanged.connect(self._buttons)
+        self.plot.selectedChanged.connect(self._on_selection_changed)
         self._partition_plan()
         self._buttons()
         style_dialog(self)
@@ -686,10 +697,21 @@ class ParetoAnalysisWindow(W.QDialog):
             self.status.setText(text)
         self.run.setEnabled(self.partitions is not None and self.future is None and self.tested_index is None)
 
+    def _on_selection_changed(self, *_):
+        self._sync_selected_model()
+        self._buttons()
+
+    def _sync_selected_model(self):
+        if self.result is None:
+            return
+        index = self.tested_index if self.tested_index is not None else self.plot.selected
+        if index is not None and 0 <= index < len(self.result.points):
+            self.selected_model = self.result.points[index].candidate.model
+
     def _buttons(self, *_):
         busy = self.future is not None
         available = self.result is not None and not busy and self.plot.selected is not None
-        for control in (self.inspect, self.export_button, self.save, self.keep, self.report):
+        for control in (self.inspect, self.export_button, self.save, self.report):
             control.setEnabled(available)
         self.test_button.setVisible(not self.previously_seen)
         self.test_button.setEnabled(available and self.tested_index is None and not self.previously_seen)
@@ -771,11 +793,21 @@ class ParetoAnalysisWindow(W.QDialog):
                 self.test_notice.setText(f"Independent test completed for model {self.tested_index + 1}.")
                 self.test_observed.setData(self.record.time[interval], observed)
                 self.test_forecast.setData(self.record.time[interval], pred)
+                tested_point = self.result.points[self.tested_index]
+                self.test_static_observed.setData(self.setup.curve.samples[:, 0], self.setup.curve.samples[:, 1])
+                self.test_static_forecast.setData(self.setup.curve.samples[:, 0], tested_point.static_prediction)
+                self.test_diagnostics.setText(
+                    f"Local stability · {len(tested_point.equilibrium_stability)}/{len(self.setup.curve.samples)} "
+                    f"operating points · Static MAE (val) {tested_point.objectives[1]:.4g} V"
+                )
                 self.test_plot.show()
+                self.test_diagnostics.show()
                 self.plot.views.setCurrentWidget(self.test_tab)
+                self._sync_selected_model()
             else:
                 self.result, self.partitions, self.setup = value
                 self.plot.publish(self.result, self.record, self.setup.curve)
+                self._sync_selected_model()
                 self.status.setText(f"{len(self.result.points)} distinct validated models · "
                                     f"{len(self.result.front)} Pareto models · {len(self.result.rejected)} rejected")
                 if self.result.rejected:
@@ -791,7 +823,7 @@ class ParetoAnalysisWindow(W.QDialog):
         if self.result is None or self.tested_index is not None or self.previously_seen:
             return
         self.tested_index = self.plot.selected
-        self.keep.setText("Use tested model")
+        self._sync_selected_model()
         self.experiment._offline_seen = True
         selected = self.result.points[self.tested_index]
         self.test_label.setText(f"Scoring the reserved test for model {self.tested_index + 1}…")
@@ -849,10 +881,15 @@ class ParetoAnalysisWindow(W.QDialog):
         except (OSError, TypeError, ValueError) as exc:
             self.status.setText(str(exc))
 
-    def _keep(self):
-        selected = self.tested_index if self.tested_index is not None else self.plot.selected
-        self.selected_model = self.result.points[selected].candidate.model
-        self.accept()
+    def _close(self):
+        if self.future is not None:
+            self.reject()
+            return
+        self._sync_selected_model()
+        if self.selected_model is not None:
+            self.accept()
+        else:
+            super().reject()
 
     def reject(self):
         if self.future is not None:
