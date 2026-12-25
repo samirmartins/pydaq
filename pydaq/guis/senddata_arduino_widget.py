@@ -2,12 +2,17 @@ from pydaq.utils.base import get_default_desktop_path
 import os
 import numpy as np
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPushButton, QWidget
 from ..uis.ui_PyDAQ_send_data_Arduino_widget import Ui_Arduino_SendData_W
 from .error_window_gui import Error_window
 
 from ..send_data import SendData
 from .gui_helpers import with_details, ARDUINO_PWM_PINS, GuiSignals, locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from .signal_generation_sources import (
+    generate_source_waveform,
+    install_signal_source_menu,
+    open_source_editor,
+)
 
 
 class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
@@ -33,6 +38,28 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
         self.available_channels = list(ARDUINO_PWM_PINS)
         self._setup_channel_selector()
 
+        # Built-in waveform source controls (wired into the Workbench Signal Generation form)
+        self.signal_source_combo = QComboBox(self)
+        install_signal_source_menu(self, self.signal_source_combo)
+        self.signal_duration_in = QDoubleSpinBox(self)
+        self.signal_duration_in.setDecimals(2)
+        self.signal_duration_in.setRange(0.01, 86400.0)
+        self.signal_duration_in.setValue(10.0)
+        self.signal_summary_label = QLabel(self)
+        self.signal_summary_label.setWordWrap(True)
+        self.signal_config_button = QPushButton("Configure…", self)
+        self.signal_config_button.clicked.connect(self.configure_signal_source)
+
+    def configure_signal_source(self):
+        return open_source_editor(
+            self,
+            self.Ts_in.value(),
+            self.signal_duration_in.value(),
+            (0.0, 5.0),
+            arduino=True,
+            parent=self.window(),
+        )
+
     def _update_warning_label(self):
         if self.yes_rt_plot_radio.isChecked():
             self.label_warning.show()
@@ -53,19 +80,28 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             # Restarting time and data
             s.time_var, s.data = [], []
 
-            # Checking if a path was set
-            if self.path_line_edit.text() == "":
-                raise ValueError("[PYDAQ] Missing configuration: Empty data path")
-            
-            # Reading data from defined path and rearranjing it
-            s.path = self.path_line_edit.text()
-            if hasattr(self, "save_timestamps"):
-                s.save = self.save_timestamps.isChecked()
-            
-            # Passing the selected digital pins (channels) to the backend
+            # Passing the selected PWM pins (channels) to the backend
             s.channels = self.get_selected_channels()
 
-            s.data = self._prepare_data_matrix(s.path, s.channels)
+            source_kind = self.signal_source_combo.currentData()
+            if source_kind == "file":
+                if self.path_line_edit.text() == "":
+                    raise ValueError("[PYDAQ] Missing configuration: Empty data path")
+                s.path = self.path_line_edit.text()
+                s.data = self._prepare_data_matrix(s.path, s.channels)
+            else:
+                samples, _ = generate_source_waveform(
+                    source_kind,
+                    self.Ts_in.value(),
+                    self.signal_duration_in.value(),
+                    (0.0, 5.0),
+                    params=self.signal_source_settings.get(source_kind),
+                    arduino=True,
+                )
+                s.path = get_default_desktop_path()
+                s.data = np.tile(samples.reshape(-1, 1), (1, len(s.channels))).tolist()
+            if hasattr(self, "save_timestamps"):
+                s.save = self.save_timestamps.isChecked()
 
             s.com_port = self.device_combo.currentData()
             if not s.com_port:

@@ -2,7 +2,7 @@ import os
 import warnings
 import numpy as np
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPushButton, QWidget
 from PySide6.QtGui import QAction
 from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 
@@ -11,6 +11,11 @@ from .error_window_gui import Error_window
 
 from ..send_data import SendData
 from .gui_helpers import with_details, GuiSignals, locate_dat_file, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from .signal_generation_sources import (
+    generate_source_waveform,
+    install_signal_source_menu,
+    open_source_editor,
+)
 
 
 class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
@@ -37,6 +42,18 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
         
         self._setup_channel_selector()
 
+        # Built-in waveform source controls (wired into the Workbench Signal Generation form)
+        self.signal_source_combo = QComboBox(self)
+        install_signal_source_menu(self, self.signal_source_combo)
+        self.signal_duration_in = QDoubleSpinBox(self)
+        self.signal_duration_in.setDecimals(2)
+        self.signal_duration_in.setRange(0.01, 86400.0)
+        self.signal_duration_in.setValue(10.0)
+        self.signal_summary_label = QLabel(self)
+        self.signal_summary_label.setWordWrap(True)
+        self.signal_config_button = QPushButton("Configure…", self)
+        self.signal_config_button.clicked.connect(self.configure_signal_source)
+
         # Connecting Signals
         self.path_folder_browse.released.connect(self.locate_path)
         self.start_send_data.released.connect(self.start_func_send_data)
@@ -45,6 +62,16 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
         self.label_warning.hide()
         self.plot_radio_group.buttonToggled.connect(self._update_warning_label)
         self.signals = GuiSignals()
+
+    def configure_signal_source(self):
+        return open_source_editor(
+            self,
+            self.Ts_in.value(),
+            self.signal_duration_in.value(),
+            (self.out_range_min_in.value(), self.out_range_max_in.value()),
+            arduino=False,
+            parent=self.window(),
+        )
 
     def _update_warning_label(self):
         if self.yes_rt_plot_radio.isChecked():
@@ -67,15 +94,6 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             s.ao_max = self.out_range_max_in.value()
             s.ao_min = self.out_range_min_in.value()
 
-            # Checking if a path was set
-            if self.path_line_edit.text() == "":
-                raise ValueError("[PYDAQ] Missing configuration: Empty data path.")
-            
-            # Reading data from defined path
-            s.path = self.path_line_edit.text()
-            if hasattr(self, "save_timestamps"):
-                s.save = self.save_timestamps.isChecked()
-            
             # Separating variables
             selected = self.get_selected_channels()
             if selected:
@@ -85,12 +103,30 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             else:
                 raise ValueError("[PYDAQ] Missing configuration: Please ensure device and channel are properly defined.")
 
-            s.data = self._prepare_data_matrix_nidaq(
-                s.path,
-                s.channels,
-                s.ao_min,
-                s.ao_max
-            )
+            source_kind = self.signal_source_combo.currentData()
+            if source_kind == "file":
+                if self.path_line_edit.text() == "":
+                    raise ValueError("[PYDAQ] Missing configuration: Empty data path.")
+                s.path = self.path_line_edit.text()
+                s.data = self._prepare_data_matrix_nidaq(
+                    s.path,
+                    s.channels,
+                    s.ao_min,
+                    s.ao_max,
+                )
+            else:
+                samples, _ = generate_source_waveform(
+                    source_kind,
+                    self.Ts_in.value(),
+                    self.signal_duration_in.value(),
+                    (s.ao_min, s.ao_max),
+                    params=self.signal_source_settings.get(source_kind),
+                    arduino=False,
+                )
+                s.path = get_default_desktop_path()
+                s.data = np.tile(samples.reshape(-1, 1), (1, len(s.channels)))
+            if hasattr(self, "save_timestamps"):
+                s.save = self.save_timestamps.isChecked()
 
             s.ts = self.Ts_in.value()
             if self.yes_rt_plot_radio.isChecked(): 

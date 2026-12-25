@@ -311,12 +311,19 @@ def experiment(form, key):
             field(5, 1, "Final voltage (V)", form.step_range_max_in)
         grid.addWidget(W.QLabel("Estimate PID parameters"), 11, 0)
         grid.addLayout(row(form.yes_pid_radio, form.no_pid_radio, form.PID_comboBox), 11, 1)
+    if key == "send" and hasattr(form, "signal_source_combo"):
+        field(1, 1, "Signal source", form.signal_source_combo)
     if key == "send" and hasattr(form, "out_range_min_in"):
         field(3, 0, "Minimum voltage (V)", form.out_range_min_in)
         field(3, 1, "Maximum voltage (V)", form.out_range_max_in)
     section(7, "Sampling")
     field(8, 1 if key == "model" else 0, "Sample period (s)", form.Ts_in)
-    if key != "send":
+    if key == "send" and hasattr(form, "signal_duration_in"):
+        dur_label = W.QLabel("Session duration (s)")
+        form.signal_duration_label = dur_label
+        grid.addWidget(dur_label, 8, 1)
+        grid.addWidget(form.signal_duration_in, 9, 1)
+    elif key != "send":
         field(12 if key == "model" else 8, 1, "Session duration (s)", form.sesh_dur_in)
     if key in ("get", "step", "model") and not hasattr(form, "terminal_config_combo"):
         form.adc_profile = W.QComboBox()
@@ -331,7 +338,11 @@ def experiment(form, key):
         form.yes_radio.setText("Configure…")
 
         grid.addLayout(row(off, form.yes_radio), 10, 1)
-    section(14, "Signal file" if key == "send" else "Output")
+    if key == "send":
+        form.signal_section_label = W.QLabel("Signal file", objectName="section")
+        grid.addWidget(form.signal_section_label, 14, 0, 1, 2)
+    else:
+        section(14, "Output")
     grid.addWidget(W.QLabel("Plot data"), 15, 0)
     grid.addLayout(row(form.yes_rt_plot_radio, form.yes_ate_plot_radio, form.no_plot_radio), 15, 1)
     if key == "send":
@@ -343,6 +354,11 @@ def experiment(form, key):
     form.path_folder_browse.setText("Browse")
     form.path_line_edit.setAccessibleName("Signal file" if key == "send" else "Save folder")
     grid.addLayout(row(form.path_line_edit, form.path_folder_browse), 17, 0, 1, 2)
+    if key == "send" and hasattr(form, "signal_config_button"):
+        form.signal_summary_label.setStyleSheet(
+            "color: #334C62; padding: 4px 8px; background: #EAF1F6; border-radius: 4px;"
+        )
+        grid.addLayout(row(form.signal_summary_label, form.signal_config_button), 17, 0, 1, 2)
     grid.addWidget(form.label_warning, 18, 0, 1, 2)
     if key == "send":
         form.signal_preview = W.QLabel(objectName="signalPreview")
@@ -1490,19 +1506,54 @@ class Workbench(C.QObject):
                 error = "Initial and final voltages are equal, so there is no step."
         signal = None
         if self.op.key == "send":
-            signal, problem = read_signal_file(f.path_line_edit.text())
-            update_signal_preview(f.signal_preview, signal, problem, digital=not hasattr(f, "out_range_min_in"))
+            is_arduino_send = not hasattr(f, "out_range_min_in")
+            source_kind = f.signal_source_combo.currentData() if hasattr(f, "signal_source_combo") else "file"
+            is_file = source_kind == "file"
+            if hasattr(f, "signal_duration_in"):
+                f.signal_duration_in.setVisible(not is_file)
+                f.signal_duration_label.setVisible(not is_file)
+                f.signal_summary_label.setVisible(not is_file)
+                f.signal_config_button.setVisible(not is_file)
+                f.path_line_edit.setVisible(is_file)
+                f.path_folder_browse.setVisible(is_file)
+                f.signal_section_label.setText("Signal file" if is_file else "Signal parameters")
+            if is_file:
+                signal, problem = read_signal_file(f.path_line_edit.text())
+                source_label = "Signal file"
+            else:
+                from .signal_generation_sources import SIGNAL_SOURCE_LABELS, generate_source_waveform
+
+                source_label = SIGNAL_SOURCE_LABELS.get(source_kind, "Signal")
+                bounds = (0.0, 5.0) if is_arduino_send else (f.out_range_min_in.value(), f.out_range_max_in.value())
+                try:
+                    signal, summary = generate_source_waveform(
+                        source_kind,
+                        f.Ts_in.value(),
+                        f.signal_duration_in.value(),
+                        bounds,
+                        params=f.signal_source_settings.get(source_kind),
+                        arduino=is_arduino_send,
+                    )
+                    problem = None
+                    f.signal_summary_label.setText(summary)
+                except ValueError as exc:
+                    signal, problem = None, str(exc)
+                    f.signal_summary_label.setText(problem)
+            update_signal_preview(
+                f.signal_preview, signal, problem,
+                digital=is_arduino_send, source_label=source_label,
+            )
             if signal is not None:
                 columns = signal.shape[1] if signal.ndim == 2 else 1
                 outputs = len(f.get_selected_channels())
                 if columns > 1 and outputs and columns != outputs:
                     problem = (f"The signal file has {columns} columns but {outputs} output "
                                + ("channel is selected." if outputs == 1 else "channels are selected."))
-                elif hasattr(f, "out_range_min_in") and (
+                elif not is_arduino_send and (
                         signal.min() < f.out_range_min_in.value() or signal.max() > f.out_range_max_in.value()):
                     problem = (f"Signal values from {signal.min():.3g} to {signal.max():.3g} V are outside "
                                "the output range.")
-                elif not hasattr(f, "out_range_min_in") and (signal.min() < 0.0 or signal.max() > 5.0):
+                elif is_arduino_send and (signal.min() < 0.0 or signal.max() > 5.0):
                     problem = (f"Signal values from {signal.min():.3g} to {signal.max():.3g} V are outside "
                                "the Arduino 0–5 V range.")
             error = error or problem or ""
