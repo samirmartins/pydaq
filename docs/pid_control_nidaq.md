@@ -45,7 +45,9 @@ A disturbance input can also be simulated during real-time control. It acts as a
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_nidaq_gui.png" aria-label="PID Control with NI-DAQ - illustrative walkthrough"><source src="/img/pidcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID Control with NI-DAQ - illustrative walkthrough. <a href="/img/pidcontrol_nidaq.mp4">Download video</a></figcaption></figure>
+![PID Control live P to PI transition and setpoint step](img/demos/pid_control.gif)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 ## PID Control with NI-DAQ (GUI via code)
 

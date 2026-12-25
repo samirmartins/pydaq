@@ -93,7 +93,9 @@ l.lqr_control_nidaq()
 
 If you choose to plot, you can see the system states and the control effort sent on screen, as shown below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_nidaq_gui.png" aria-label="LQR Control with NI-DAQ - illustrative walkthrough"><source src="/img/lqrcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR Control with NI-DAQ - illustrative walkthrough. <a href="/img/lqrcontrol_nidaq.mp4">Download video</a></figcaption></figure>
+![LQR Control live reference trajectory tracking](img/demos/lqr_control.gif)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 ## Expected results
 

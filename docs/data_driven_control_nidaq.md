@@ -105,7 +105,9 @@ The setpoint can be changed while the experiment is running. The graph in the up
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-Driven Control with NI-DAQ - illustrative walkthrough in simulation mode"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>NI-DAQ simulation showing PRBS collection, NCbT estimation and closed-loop tracking as the setpoint changes. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
+![Data-Driven Control NCbT live PRBS collection and closed-loop tracking](img/demos/data_driven_control.gif)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 ## Data-Driven Control with NI-DAQ (GUI via code)
 

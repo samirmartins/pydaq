@@ -129,7 +129,15 @@ If the user chooses to plot, this screen will appear:
 At the end of the session, PYDAQ shows the validation results and the model equation.
 
 
-<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System Identification with NI-DAQ - illustrative walkthrough"><source src="/img/Getmodel_NIDAQ_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System Identification with NI-DAQ - illustrative walkthrough. <a href="/img/Getmodel_NIDAQ_gif.mp4">Download video</a></figcaption></figure>
+![Offline PRBS System Identification live desktop recording](img/demos/sysid_offline_prbs.gif)
+
+![Automatic PRBS design live desktop recording](img/demos/sysid_auto_prbs.gif)
+
+![Live Identification desktop recording](img/demos/sysid_live.gif)
+
+![Multiobjective Identification Pareto front and Model test live desktop recording](img/demos/sysid_multiobjective.gif)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 ## Expected results
 

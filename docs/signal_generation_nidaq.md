@@ -70,7 +70,9 @@ If you choose to plot, the generated signal appears on screen, as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_nidaq.png" aria-label="Signal Generation with NI-DAQ - illustrative walkthrough"><source src="/img/senddata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal Generation with NI-DAQ - illustrative walkthrough. <a href="/img/senddata_nidaq.mp4">Download video</a></figcaption></figure>
+![Signal Generation live desktop recording](img/demos/signal_generation.gif)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 ## Expected results
 

@@ -87,7 +87,9 @@ Data will also be saved as depicted as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_nidaq.png" aria-label="Data Acquisition with NI-DAQ - illustrative walkthrough"><source src="/img/getdata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data Acquisition with NI-DAQ - illustrative walkthrough. <a href="/img/getdata_nidaq.mp4">Download video</a></figcaption></figure>
+![Data Acquisition live desktop recording](img/demos/data_acquisition.gif)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 ## Expected results
 

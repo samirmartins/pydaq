@@ -182,10 +182,20 @@ def test_interface_gallery_and_v009_demos():
         ('data_driven_control_arduino.md', 'img/demos/data_driven_control.gif'),
         ('arduino_firmware.md', 'img/demos/firmware_upload.gif'),
         ('performance_benchmark.md', 'img/demos/benchmark.gif'),
+        ('data_acquisition_nidaq.md', 'img/demos/data_acquisition.gif'),
+        ('digital_filters_nidaq.md', 'img/demos/digital_filters.gif'),
+        ('signal_generation_nidaq.md', 'img/demos/signal_generation.gif'),
+        ('open_loop_experiment_nidaq.md', 'img/demos/open_loop_step.gif'),
+        ('system_identification_nidaq.md', 'img/demos/sysid_multiobjective.gif'),
+        ('pid_control_nidaq.md', 'img/demos/pid_control.gif'),
+        ('lqr_control_nidaq.md', 'img/demos/lqr_control.gif'),
+        ('data_driven_control_nidaq.md', 'img/demos/data_driven_control.gif'),
     ]:
         text = (DOCS / guide).read_text(encoding='utf-8')
         assert expected_gif in text, (guide, expected_gif)
         assert '<video' not in text, guide
+        if guide.endswith('_nidaq.md'):
+            assert 'Recorded with an Arduino board' in text, guide
     assert '03 Model test' in (DOCS / 'system_identification_arduino.md').read_text(encoding='utf-8')
     assert '[0, 0.2, 0]' in (DOCS / 'data_driven_control_arduino.md').read_text(encoding='utf-8')
 
