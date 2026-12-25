@@ -57,7 +57,7 @@ Set **Mode** to **Fixed duration** and enable **Automatic model selection** befo
 
 **Automatic selection…** also appears in the results of an ordinary or live experiment. The search marks such data as exploratory. If the planned PRBS recording is too short for three complete periods, start a new fixed-duration experiment with the offline option selected. See [Model settings and comparison](identification_models.md) for the search budget, metric and tie rule.
 
-To balance dynamic prediction and static operating points, enable **Multiobjective identification** (which defaults to an automatic static sweep) and review the reference curve and method in **Pareto settings…**. See the [multiobjective workflow](identification_models.md#multiobjective-identification).
+To balance dynamic prediction and static operating points, enable **Multiobjective identification** (which defaults to an automatic static sweep) and review the reference curve and method in **Pareto settings…**. The Pareto dialog separates validation selection (**01 Pareto front (validation)** and **02 Model fit (validation)**) from on-demand independent testing (**03 Model test** → **Evaluate on test set**), selecting the active model directly from the table or scatter plot. See the [multiobjective workflow](identification_models.md#multiobjective-identification).
 
 ## Run System Identification from the command line { #run-get-model-from-the-command-line }
 ```python
@@ -153,7 +153,7 @@ Provide the input data and initial output samples when calling `model.predict()`
 
 ## Recording times
 
-`time.dat` records the response. `input_time.dat` records the corresponding scheduled excitation edge or host write completion. If buffered output is unavailable, PYDAQ writes and reads on demand. It skips fitting after incomplete or unpaired recordings or a missed software deadline. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+`time.dat` records the response. `input_time.dat` records the corresponding scheduled excitation edge or host write completion. If buffered output is unavailable, PYDAQ writes and reads on demand. It skips fitting after incomplete or unpaired recordings or a missed software deadline. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 ## Next steps
 

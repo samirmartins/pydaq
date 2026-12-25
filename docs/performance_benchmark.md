@@ -22,6 +22,8 @@ Open **Performance Benchmark** under **Tools** in the left rail. Choose the devi
 
 ![Performance Benchmark result with an Arduino board](img/benchmarking.png)
 
+![Performance Benchmark live recording on Arduino Mega 2560](img/demos/benchmark.gif)
+
 Use the recommended sample period or longer. **Show details** includes the fastest verified rate and the margin used for the recommendation. **Unconfirmed** means the benchmark could not verify a recommendation.
 
 With the latest Arduino firmware, **Acquisition** compares **Maximum precision** and **Maximum performance** for three workloads: **Data Acquisition / Filters** (input-only), **Open-Loop (Step)** (digital output timing with the selected number of inputs), and **System Identification** (binary excitation timing with A0 alone). D9 stays at 0 V throughout. PYDAQ warns if a matching digital experiment requests a shorter period than the saved recommendation. The warning does not block the run.

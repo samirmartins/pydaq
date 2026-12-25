@@ -94,7 +94,7 @@ Data will also be saved as depicted below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_arduino_rc.png" aria-label="Data Acquisition with Arduino — recorded walkthrough"><source src="/img/getdata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data Acquisition with Arduino — recorded walkthrough. <a href="/img/getdata_arduino.mp4">Download video</a></figcaption></figure>
+![Data Acquisition with Arduino — live desktop recording](img/demos/data_acquisition.gif)
 
 ## Expected results
 

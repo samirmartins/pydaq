@@ -56,18 +56,18 @@ pip install pydaq
   <ul class="experiments">
     <li id="data-acquisition">
       <strong>Data Acquisition</strong>
-      <a href="get_data_arduino/" aria-label="Data Acquisition with Arduino">Arduino</a>
-      <a href="get_data_nidaq/" aria-label="Data Acquisition with NI-DAQ">NI-DAQ</a>
+      <a href="data_acquisition_arduino/" aria-label="Data Acquisition with Arduino">Arduino</a>
+      <a href="data_acquisition_nidaq/" aria-label="Data Acquisition with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="signal-generation">
       <strong>Signal Generation</strong>
-      <a href="send_data_arduino/" aria-label="Signal Generation with Arduino">Arduino</a>
-      <a href="send_data_nidaq/" aria-label="Signal Generation with NI-DAQ">NI-DAQ</a>
+      <a href="signal_generation_arduino/" aria-label="Signal Generation with Arduino">Arduino</a>
+      <a href="signal_generation_nidaq/" aria-label="Signal Generation with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="step-response-experiments">
       <strong>Open-Loop Experiment</strong>
-      <a href="step_response_arduino/" aria-label="Open-Loop Experiment with Arduino">Arduino</a>
-      <a href="step_response_nidaq/" aria-label="Open-Loop Experiment with NI-DAQ">NI-DAQ</a>
+      <a href="open_loop_experiment_arduino/" aria-label="Open-Loop Experiment with Arduino">Arduino</a>
+      <a href="open_loop_experiment_nidaq/" aria-label="Open-Loop Experiment with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="digital-filtering">
       <strong>Digital filtering</strong>
@@ -76,8 +76,8 @@ pip install pydaq
     </li>
     <li id="system-identification">
       <strong>System Identification</strong>
-      <a href="get_model_arduino/" aria-label="System Identification with Arduino">Arduino</a>
-      <a href="get_model_nidaq/" aria-label="System Identification with NI-DAQ">NI-DAQ</a>
+      <a href="system_identification_arduino/" aria-label="System Identification with Arduino">Arduino</a>
+      <a href="system_identification_nidaq/" aria-label="System Identification with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="pid-control">
       <strong>PID Control</strong>
@@ -110,12 +110,12 @@ import pydaq
 pydaq.gui()
 ```
 
-<p><a href="getting_started/quickstart/#1-launch-pydaq">Open the interface</a></p>
+<p><a href="getting_started/quickstart/#1-launch-pydaq">Open the interface</a> · <a href="interface_gallery/">Interface gallery</a></p>
 
 </div>
 <figure id="screenshots">
-  <a href="step_response_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino Open-Loop Experiment settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
-  <figcaption><strong>Fig. 2</strong> <a href="step_response_arduino/">Interface preview · Arduino Open-Loop Experiment</a></figcaption>
+  <a href="open_loop_experiment_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino Open-Loop Experiment settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
+  <figcaption><strong>Fig. 2</strong> <a href="open_loop_experiment_arduino/">Interface preview · Arduino Open-Loop Experiment</a></figcaption>
 </figure>
 </section>
 
@@ -133,7 +133,7 @@ pydaq.gui()
     <h2>Lab resources</h2>
     <ul>
       <li id="arduino-firmware"><a href="arduino_firmware/">Arduino firmware</a></li>
-      <li id="benchmarking"><a href="benchmarking/">Performance Benchmark</a></li>
+      <li id="benchmarking"><a href="performance_benchmark/">Performance Benchmark</a></li>
       <li id="error-dictionary"><a href="error_dictionary/">Error dictionary</a></li>
     </ul>
   </div>

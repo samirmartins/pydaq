@@ -101,7 +101,7 @@ Inspect the state trajectories and control effort. Validate dimensions, discrete
 
 ## Recording times
 
-`time.dat` records the state scan. `states_time.dat` gives individual conversion times when available. `control_time.dat` records the output observation. The [feedback mode](get_data_nidaq.md#feedback-clocks) determines the time source. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+`time.dat` records the state scan. `states_time.dat` gives individual conversion times when available. `control_time.dat` records the output observation. The [feedback mode](data_acquisition_nidaq.md#feedback-clocks) determines the time source. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 ## Next steps
 

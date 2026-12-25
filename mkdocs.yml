@@ -16,20 +16,20 @@ nav:
           - Simulation: getting_started/simulation.md
       - User guide:
           - Data Acquisition:
-              - Arduino: get_data_arduino.md
-              - NI-DAQ: get_data_nidaq.md
+              - Arduino: data_acquisition_arduino.md
+              - NI-DAQ: data_acquisition_nidaq.md
           - Signal Generation:
-              - Arduino: send_data_arduino.md
-              - NI-DAQ: send_data_nidaq.md
+              - Arduino: signal_generation_arduino.md
+              - NI-DAQ: signal_generation_nidaq.md
           - Open-Loop Experiment:
-              - Arduino: step_response_arduino.md
-              - NI-DAQ: step_response_nidaq.md
+              - Arduino: open_loop_experiment_arduino.md
+              - NI-DAQ: open_loop_experiment_nidaq.md
           - Digital filtering:
               - Arduino: digital_filters_arduino.md
               - NI-DAQ: digital_filters_nidaq.md
           - System Identification:
-              - Arduino: get_model_arduino.md
-              - NI-DAQ: get_model_nidaq.md
+              - Arduino: system_identification_arduino.md
+              - NI-DAQ: system_identification_nidaq.md
               - Automatic PRBS design: automatic_prbs.md
               - Excitation signals: excitation_signals.md
               - Model settings and comparison: identification_models.md
@@ -45,10 +45,11 @@ nav:
                   - NI-DAQ: data_driven_control_nidaq.md
       - Reference:
           - Core Python API: reference/index.md
-          - Performance Benchmark: benchmarking.md
+          - Performance Benchmark: performance_benchmark.md
           - Arduino firmware: arduino_firmware.md
           - Troubleshooting: error_dictionary.md
   - Examples:
+      - Interface gallery: interface_gallery.md
       - Jupyter notebooks: jupyter_notebooks.md
   - Research:
       - Publications and citation: research/publications.md

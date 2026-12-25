@@ -78,7 +78,7 @@ The selected outputs follow the generated commands; confirm the actual signal wi
 
 ## Recording times
 
-The plot, `time_var` and `time.dat` use the generated sample count and effective output rate for buffered generation. Software-paced output uses host write completion. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+The plot, `time_var` and `time.dat` use the generated sample count and effective output rate for buffered generation. Software-paced output uses host write completion. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 The GUI saves `time.dat`, `data.dat`, and `timing.json` inside a timestamped `signal_generation_YYYY-MM-DD_HH-MM-SS/` folder. Clear **Save time.dat** to skip saving. In Python, set `path` to an existing output directory or use `save=False` to disable saving.
 

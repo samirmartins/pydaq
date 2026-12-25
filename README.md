@@ -52,7 +52,7 @@ PYDAQ supports the following experimental workflows:
 
 Arduino acquisition and control support PYDAQ3 and the bundled [PYDAQ4 firmware](https://pydaq.org/arduino_firmware/). Upload PYDAQ4 for timer-triggered continuous input and the two ADC benchmark profiles. Saved Arduino measurement times come from the board, and every experiment saves its data and `timing.json` inside a timestamped folder.
 
-Further details about benchmarking are available in the [Performance Benchmark documentation](https://pydaq.org/benchmarking/).
+Further details about benchmarking are available in the [Performance Benchmark documentation](https://pydaq.org/performance_benchmark/).
 
 ---
 

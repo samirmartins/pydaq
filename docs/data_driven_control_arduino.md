@@ -42,7 +42,7 @@ Select **Data-Driven Control** in the left rail, choose **Arduino** and select t
 
 ![Six basis functions used for the RC bench experiment](img/data_driven_control_beta_function_arduino.png)
 
-- **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
+- **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices in ascending powers of $q^{-1}$. By default, PYDAQ uses a unit-delay, unit-DC-gain model (`num_M = [0, 0.2, 0]`, `den_M = [1, -1.2, 0.4]`).
 
 - **NCbT Data Files**: To estimate the controller from an earlier experiment, load its data files. **Estimate controller** shows the resulting ρ.
 
@@ -81,7 +81,7 @@ Set the number of bits, seed, `Tb_var` in samples, collection duration and the t
 
 On Arduino hardware, the PRBS **Minimum** and **Maximum** are equivalent PWM voltages. The separate **Control limits** on this tab bound the output in both collection and closed-loop control. PYDAQ applies those limits, then rounds `255 × voltage / 5` to a PWM count. The **PWM levels** row shows the resulting counts and duty cycles. For example, 0 V and 2.5 V give counts 0 and 128 when the control limits allow both levels. On the 5 V RC bench, the pin switches between approximately 0 V and 5 V and the RC smooths the pulses.
 
-During the experiment, the graph on the right displays the applied excitation signal and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
+During the experiment, the graph on the right displays the applied excitation signal (plotted in zero-order-hold step mode) and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
 
 ![Arduino RC bench collection replayed in the current layout, showing applied PWM levels and control limits](img/data_driven_control_PRBS_arduino.png)
 
@@ -107,7 +107,7 @@ During the run, enter a new **Setpoint** and select **Apply**. The upper plot co
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS_arduino.png" aria-label="Data-Driven Control with Arduino — walkthrough with recorded bench data"><source src="/img/data_driven_control_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Replay of an Arduino RC bench run showing PRBS collection, NCbT estimation and closed-loop setpoint changes. <a href="/img/data_driven_control_arduino_gif.mp4">Download video</a></figcaption></figure>
+![Data-Driven Control NCbT with Arduino — live PRBS collection and closed-loop tracking](img/demos/data_driven_control.gif)
 
 ## Data-Driven Control with Arduino (GUI via code)
 

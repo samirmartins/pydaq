@@ -30,7 +30,7 @@ See [Excitation signals](excitation_signals.md) for signal selection, parameter 
 
 - **Signal routing**: input and board-filtered PWM output channels, the **Excitation** signal (with **Auto-design PRBS** enabled by default), **Configure signal**, and **Model settings**.
 - **Sampling**: sample period, session duration (disabled in **Live identification** mode), and **Start identification at (s)**. Earlier samples are excluded from identification but remain in the recording when saving is enabled.
-- **ADC profile · PYDAQ4**: **Maximum precision** is the default. **Maximum performance** uses a faster ADC clock and may reduce effective resolution. The active profile is recorded in `timing.json`. Check the [benchmark](benchmarking.md) for this profile and the [PWM pin limits](arduino_firmware.md#sampling-limits).
+- **ADC profile · PYDAQ4**: **Maximum precision** is the default. **Maximum performance** uses a faster ADC clock and may reduce effective resolution. The active profile is recorded in `timing.json`. Check the [benchmark](performance_benchmark.md) for this profile and the [PWM pin limits](arduino_firmware.md#sampling-limits).
 - **Output**: plot option, save option, and folder. Every session saves `time.dat`, `input.dat`, `output.dat`, `timing.json`, and the model inside a timestamped `system_identification_YYYY-MM-DD_HH-MM-SS/` folder.
 
 ### Input Signal
@@ -61,7 +61,7 @@ Set **Mode** to **Fixed duration** and enable **Automatic model selection** befo
 
 **Automatic selection…** also appears in the results of an ordinary or live experiment. The search marks such data as exploratory. If the planned PRBS recording is too short for three complete periods, start a new fixed-duration experiment with the offline option selected. See [Model settings and comparison](identification_models.md) for the search budget, metric and tie rule.
 
-To balance dynamic prediction and static operating points, enable **Multiobjective identification** (which defaults to an automatic static sweep) and review the reference curve and method in **Pareto settings…**. See the [multiobjective workflow](identification_models.md#multiobjective-identification).
+To balance dynamic prediction and static operating points, enable **Multiobjective identification** (which defaults to an automatic static sweep) and review the reference curve and method in **Pareto settings…**. The Pareto dialog separates validation selection (**01 Pareto front (validation)** and **02 Model fit (validation)**) from on-demand independent testing (**03 Model test** → **Evaluate on test set**), selecting the active model directly from the table or scatter plot. See the [multiobjective workflow](identification_models.md#multiobjective-identification).
 
 ## Run System Identification from the command line { #run-get-model-from-the-command-line }
 ```python
@@ -136,7 +136,13 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal_arduino.jpg" aria-label="System Identification with Arduino — recorded walkthrough"><source src="/img/getmodel_arduino_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System Identification with Arduino — recorded walkthrough. <a href="/img/getmodel_arduino_gif.mp4">Download video</a></figcaption></figure>
+![Offline PRBS System Identification with Arduino — live desktop recording](img/demos/sysid_offline_prbs.gif)
+
+![Automatic PRBS design with Arduino — live desktop recording](img/demos/sysid_auto_prbs.gif)
+
+![Live Identification with Arduino — live desktop recording](img/demos/sysid_live.gif)
+
+![Multiobjective Identification Pareto front and Model test with Arduino — live desktop recording](img/demos/sysid_multiobjective.gif)
 
 ## Expected results
 

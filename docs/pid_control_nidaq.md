@@ -116,7 +116,7 @@ Observe the reference, measured output, tracking error and control action. Verif
 
 ## Recording times
 
-`time.dat` records scan times or host reads in seconds, including pauses. `control_write_time.dat` (formerly `control_time.dat`) records the associated output write timing. Check the [feedback mode](get_data_nidaq.md#feedback-clocks) before interpreting latency. Check `pauses` and `host_overruns` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+`time.dat` records scan times or host reads in seconds, including pauses. `control_write_time.dat` (formerly `control_time.dat`) records the associated output write timing. Check the [feedback mode](data_acquisition_nidaq.md#feedback-clocks) before interpreting latency. Check `pauses` and `host_overruns` in `timing.json`. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 The signals are saved as `measurement.dat` (formerly `output.dat`), `tracking_error.dat` (formerly `error.dat`), `control_action.dat` (formerly `controls.dat`), and `setpoint.dat`.
 

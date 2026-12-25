@@ -74,7 +74,7 @@ If you choose to plot, the generated signal appears on screen, as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_arduino.png" aria-label="Signal Generation with Arduino — recorded walkthrough"><source src="/img/senddata_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal Generation with Arduino — recorded walkthrough. <a href="/img/senddata_arduino.mp4">Download video</a></figcaption></figure>
+![Signal Generation with Arduino — live desktop recording](img/demos/signal_generation.gif)
 
 ## Expected results
 

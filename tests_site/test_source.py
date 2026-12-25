@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'docs'
-LEGACY = '''index arduino_firmware benchmarking data_driven_control_arduino data_driven_control_nidaq digital_filters_arduino digital_filters_nidaq error_dictionary get_data_arduino get_data_nidaq get_model_arduino get_model_nidaq jupyter_notebooks lqr_control_arduino lqr_control_nidaq pid_control_arduino pid_control_nidaq send_data_arduino send_data_nidaq step_response_arduino step_response_nidaq'''.split()
+LEGACY = '''index arduino_firmware performance_benchmark data_driven_control_arduino data_driven_control_nidaq digital_filters_arduino digital_filters_nidaq error_dictionary data_acquisition_arduino data_acquisition_nidaq system_identification_arduino system_identification_nidaq jupyter_notebooks lqr_control_arduino lqr_control_nidaq pid_control_arduino pid_control_nidaq signal_generation_arduino signal_generation_nidaq open_loop_experiment_arduino open_loop_experiment_nidaq'''.split()
 
 
 def page(path):
@@ -158,6 +158,36 @@ def test_brand_assets():
     for variant, filename in [('light', 'logo.png'), ('dark', 'logo-dark.png')]:
         source = ROOT / 'logo/png' / f'symbol-{variant}.png'
         assert (DOCS / 'img' / filename).read_bytes() == source.read_bytes(), filename
+
+
+def test_interface_gallery_and_v009_demos():
+    gallery_path = DOCS / 'interface_gallery.md'
+    assert gallery_path.is_file()
+    _, gallery = page(gallery_path)
+    srcs = {img.get('src') for img in gallery.select('img')}
+    demos = sorted((DOCS / 'img/demos').glob('*.gif'))
+    assert len(demos) == 14
+    for gif in demos:
+        assert f'img/demos/{gif.name}' in srcs, gif.name
+    _, home = page(DOCS / 'index.md')
+    assert home.select_one('a[href="interface_gallery/"]')
+    for guide, expected_gif in [
+        ('data_acquisition_arduino.md', 'img/demos/data_acquisition.gif'),
+        ('digital_filters_arduino.md', 'img/demos/digital_filters.gif'),
+        ('signal_generation_arduino.md', 'img/demos/signal_generation.gif'),
+        ('open_loop_experiment_arduino.md', 'img/demos/open_loop_step.gif'),
+        ('system_identification_arduino.md', 'img/demos/sysid_multiobjective.gif'),
+        ('pid_control_arduino.md', 'img/demos/pid_control.gif'),
+        ('lqr_control_arduino.md', 'img/demos/lqr_control.gif'),
+        ('data_driven_control_arduino.md', 'img/demos/data_driven_control.gif'),
+        ('arduino_firmware.md', 'img/demos/firmware_upload.gif'),
+        ('performance_benchmark.md', 'img/demos/benchmark.gif'),
+    ]:
+        text = (DOCS / guide).read_text(encoding='utf-8')
+        assert expected_gif in text, (guide, expected_gif)
+        assert '<video' not in text, guide
+    assert '03 Model test' in (DOCS / 'system_identification_arduino.md').read_text(encoding='utf-8')
+    assert '[0, 0.2, 0]' in (DOCS / 'data_driven_control_arduino.md').read_text(encoding='utf-8')
 
 
 def image_size(path):

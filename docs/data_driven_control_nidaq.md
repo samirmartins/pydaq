@@ -42,7 +42,7 @@ Select **Data-Driven Control** in the left rail, choose **NI-DAQ** and select th
 
 ![Data-Driven Control beta function — interface preview](img/data_driven_control_beta_function.png)
 
-- **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
+- **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices in ascending powers of $q^{-1}$ (for example, `num_M = [0, 0.2, 0]`, `den_M = [1, -1.2, 0.4]` for unit delay and unit DC gain).
 
 - **NCbT Data Files**: To estimate the controller from an earlier experiment, load its `u` and `y` files, plus `r` for a closed-loop experiment and `t` for its timestamps. **Estimate controller** runs NCbT on them and shows ρ. Without files, it lists the configured structure.
 
@@ -79,7 +79,7 @@ This phase configures and monitors the open-loop data collection.
 
 Configure the PRBS duration and its two voltage levels here. The separate **Control limits** on this tab bound the output during both PRBS collection and closed-loop control.
 
-During the experiment, the graph on the right displays the applied excitation signal and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
+During the experiment, the graph on the right displays the applied excitation signal (plotted in zero-order-hold step mode) and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
 
 ![NI-DAQ simulation showing PRBS collection and control limits](img/data_driven_control_PRBS.png)
 
@@ -200,9 +200,9 @@ Opens the Data-Driven Control execution window. **Start complete cycle** collect
 Inspect the excitation data, tuned coefficients and tracking response. Confirm the controller basis, reference model, and simulation or device configuration before relying on the result.
 
 ## Recording times
-> With [hardware input timing](get_data_nidaq.md#feedback-clocks), both phases use DAQmx scan times in place of host read completion. Check `strategy` separately for each phase. The host timing convention follows below.
+> With [hardware input timing](data_acquisition_nidaq.md#feedback-clocks), both phases use DAQmx scan times in place of host read completion. Check `strategy` separately for each phase. The host timing convention follows below.
 
-Collection and control each have a separate clock in seconds. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+Collection and control each have a separate clock in seconds. Offline simulation uses the configured discrete time step. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 - `prbs.dat` contains the acquisition time, applied excitation in volts, and measured response.
 - `measurement.dat` contains the closed-loop setpoint and measured response.

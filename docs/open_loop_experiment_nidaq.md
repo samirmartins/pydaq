@@ -88,7 +88,7 @@ The input step and measured output are plotted against time. Inspect the transie
 
 ## Recording times
 
-The `step_time_s` field in `timing.json` records the transition in seconds. PYDAQ uses a shared hardware sample clock for buffered input and output. If shared timing is unavailable, both operations run on demand and PYDAQ records the completion of each read and the step write on the same host clock. The write completion time is a software observation of the transition. Inspect `paired`, `source` and `output_source` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+The `step_time_s` field in `timing.json` records the transition in seconds. PYDAQ uses a shared hardware sample clock for buffered input and output. If shared timing is unavailable, both operations run on demand and PYDAQ records the completion of each read and the step write on the same host clock. The write completion time is a software observation of the transition. Inspect `paired`, `source` and `output_source` in `timing.json`. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 ## Next steps
 

@@ -211,14 +211,14 @@ def test_navigation_copy_and_budget(browser, server):
     page.locator('.hero-actions').get_by_role('link', name='Quickstart').click()
     assert '/getting_started/quickstart/' in page.url
     assert page.locator('main h1').is_visible()
-    page.goto(server + '/step_response_arduino/')
+    page.goto(server + '/open_loop_experiment_arduino/')
     video = page.locator('main video').first
     assert video.get_attribute('preload') == 'none' and video.get_attribute('controls') is not None
     assert not page.evaluate('document.documentElement.scrollWidth > innerWidth + 1')
     context.close()
 
 
-@pytest.mark.parametrize('query, target', [('Arduino data acquisition', 'get_data_arduino'), ('NI-DAQ setup', 'getting_started/nidaq'), ('PRBS', 'get_model_'), ('digital filters', 'digital_filters_'), ('PID', 'pid_control_'), ('LQR', 'lqr_control_'), ('NCbT', 'data_driven_control_'), ('firmware upload', 'arduino_firmware')])
+@pytest.mark.parametrize('query, target', [('Arduino data acquisition', 'data_acquisition_arduino'), ('NI-DAQ setup', 'getting_started/nidaq'), ('PRBS', 'system_identification_'), ('digital filters', 'digital_filters_'), ('PID', 'pid_control_'), ('LQR', 'lqr_control_'), ('NCbT', 'data_driven_control_'), ('firmware upload', 'arduino_firmware')])
 def test_search(browser, server, query, target):
     page = browser.new_page(viewport={'width': 1440, 'height': 900})
     page.goto(server, wait_until='networkidle')
@@ -237,7 +237,7 @@ def select_scheme(page, scheme):
 
 
 @pytest.mark.parametrize('route', [
-    '/', '/getting_started/quickstart/', '/get_data_arduino/',
+    '/', '/getting_started/quickstart/', '/data_acquisition_arduino/',
     '/data_driven_control_nidaq/', '/error_dictionary/', '/reference/', '/jupyter_notebooks/',
 ])
 @pytest.mark.parametrize('scheme', ['default', 'slate'])
@@ -336,7 +336,7 @@ def test_brand_theme_switch(browser, server, width):
     page.close()
 
 
-@pytest.mark.parametrize('route', ['getting_started/quickstart', 'get_data_arduino', 'reference'])
+@pytest.mark.parametrize('route', ['getting_started/quickstart', 'data_acquisition_arduino', 'reference'])
 @pytest.mark.parametrize('width', [390, 1440])
 def test_documentation_layout(browser, server, route, width):
     page = browser.new_page(viewport={'width': width, 'height': 844})
@@ -354,7 +354,7 @@ COLORS = {
 }
 
 
-@pytest.mark.parametrize('route', ['getting_started/quickstart', 'get_data_arduino'])
+@pytest.mark.parametrize('route', ['getting_started/quickstart', 'data_acquisition_arduino'])
 @pytest.mark.parametrize('scheme', ['default', 'slate'])
 def test_documentation_palette(browser, server, scheme, route):
     page = browser.new_page(reduced_motion='reduce')

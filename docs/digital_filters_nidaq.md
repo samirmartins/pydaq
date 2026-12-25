@@ -50,7 +50,7 @@ The filtered signal should show the intended attenuation relative to the unfilte
 
 ## Recording times
 
-Filtered and raw data share timestamps. PYDAQ suppresses the filtered recording if the driver reports an acquisition error or a gap in scan positions. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+Filtered and raw data share timestamps. PYDAQ suppresses the filtered recording if the driver reports an acquisition error or a gap in scan positions. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 ## Next steps
 

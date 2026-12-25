@@ -30,14 +30,14 @@ pydaq.gui()
 
 | Experiment | What you can do | Guides |
 | --- | --- | --- |
-| Data Acquisition | Record, visualize and filter signals. | [Arduino](../get_data_arduino.md) · [NI-DAQ](../get_data_nidaq.md) |
-| Signal Generation | Send a recorded waveform to an output. | [Arduino](../send_data_arduino.md) · [NI-DAQ](../send_data_nidaq.md) |
-| Step Response | Measure transients and estimate PID gains. | [Arduino](../step_response_arduino.md) · [NI-DAQ](../step_response_nidaq.md) |
-| System Identification | Fit and validate linear and nonlinear models. | [Arduino](../get_model_arduino.md) · [NI-DAQ](../get_model_nidaq.md) |
+| Data Acquisition | Record, visualize and filter signals. | [Arduino](../data_acquisition_arduino.md) · [NI-DAQ](../data_acquisition_nidaq.md) |
+| Signal Generation | Send built-in PWM/analog waveforms or a recorded file to an output. | [Arduino](../signal_generation_arduino.md) · [NI-DAQ](../signal_generation_nidaq.md) |
+| Open-Loop Experiment | Run step, PRBS, chirp, or custom-file excitations and estimate RC/PID parameters. | [Arduino](../open_loop_experiment_arduino.md) · [NI-DAQ](../open_loop_experiment_nidaq.md) |
+| System Identification | Fit and validate linear and nonlinear models. | [Arduino](../system_identification_arduino.md) · [NI-DAQ](../system_identification_nidaq.md) |
 | PID Control | Tune a controller and track a setpoint. | [Arduino](../pid_control_arduino.md) · [NI-DAQ](../pid_control_nidaq.md) |
 | LQR Control | Design an optimal state-feedback controller. | [Arduino](../lqr_control_arduino.md) · [NI-DAQ](../lqr_control_nidaq.md) |
 | Data-Driven Control | Design a controller directly from experimental data. | [Arduino](../data_driven_control_arduino.md) · [NI-DAQ](../data_driven_control_nidaq.md) |
-| Performance Benchmark | Measure sampling rates and timing variability. | [Both devices](../benchmarking.md) |
+| Performance Benchmark | Measure sampling rates and timing variability. | [Both devices](../performance_benchmark.md) |
 
 ## 3. Run your first experiment
 
@@ -57,4 +57,4 @@ Configure your [Arduino](arduino.md) or [NI-DAQ](nidaq.md). In **Data Acquisitio
 
 ## 4. Explore further
 
-[Design a PRBS from a step response](../automatic_prbs.md), try [other excitation signals](../excitation_signals.md) or explore [live identification, model comparison and export](../identification_models.md). The [Jupyter notebooks](../jupyter_notebooks.md) include offline examples of ARX modeling and multiobjective identification.
+[Design a PRBS from a step response](../automatic_prbs.md), try [other excitation signals](../excitation_signals.md), browse the [interface gallery](../interface_gallery.md), or explore [live identification, model comparison and export](../identification_models.md). The [Jupyter notebooks](../jupyter_notebooks.md) include offline examples of ARX modeling and multiobjective identification.
