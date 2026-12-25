@@ -164,7 +164,7 @@ def test_pareto_retains_tested_model_when_selection_changes(qtbot, tmp_path, mon
         window.test_button.click()
         qtbot.waitUntil(lambda: not window.timer.isActive(), timeout=15000)
         window.plot.select(1)
-        window.keep.click()
+        window.close_button.click()
         assert window.selected_model is window.result.points[0].candidate.model
         return QDialog.result(window)
 
