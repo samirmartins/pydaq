@@ -327,8 +327,8 @@ def test_pareto_plot_splits_front_and_model_fit_into_two_tabs(qtbot):
 
     assert isinstance(full.views, QTabWidget)
     assert full.views.count() == 2
-    assert full.views.tabText(0) == "01 Pareto front"
-    assert full.views.tabText(1) == "02 Model fit"
+    assert full.views.tabText(0) == "01 Pareto front (validation)"
+    assert full.views.tabText(1) == "02 Model fit (validation)"
     front_tab, fit_tab = full.views.widget(0), full.views.widget(1)
     assert front_tab.isAncestorOf(full.front_plot)
     assert front_tab.isAncestorOf(full.table)

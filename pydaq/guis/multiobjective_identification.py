@@ -418,7 +418,7 @@ class ParetoPlot(W.QWidget):
         splitter.addWidget(left)
 
         self.table = W.QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(("Model", "Weights", "Terms", "Dynamic RRSE (val)", "Static MAE (V)"))
+        self.table.setHorizontalHeaderLabels(("Model", "Weights", "Terms", "Dynamic RRSE (val)", "Static MAE (val, V)"))
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, W.QHeaderView.Stretch)
         for col in range(1, 5):
@@ -431,20 +431,20 @@ class ParetoPlot(W.QWidget):
         splitter.setStretchFactor(1, 9)
         splitter.setSizes([600, 460])
         front_tab_layout.addWidget(splitter, 1)
-        self.views.addTab(front_tab, "01 Pareto front")
+        self.views.addTab(front_tab, "01 Pareto front (validation)")
 
         fit_tab = W.QWidget()
         fit_tab_layout = W.QVBoxLayout(fit_tab)
         self.details = details = RealtimePlotWidget()
-        details.add_panel("dynamic", ylabel="Output (V)", xlabel="Experiment time (s)")
-        details.add_panel("static", ylabel="Output (V)", xlabel="Constant input (V)")
-        self.observed_dynamic = details.add_curve("dynamic", "observed_d", label="Measured")
+        details.add_panel("dynamic", title="Dynamic fit — validation data", ylabel="Output (V)", xlabel="Experiment time (s)")
+        details.add_panel("static", title="Static curve fit — operating points", ylabel="Output (V)", xlabel="Constant input (V)")
+        self.observed_dynamic = details.add_curve("dynamic", "observed_d", label="Measured (validation)")
         self.dynamic_curve = details.add_curve("dynamic", "model_d", label="Free-run forecast", dashed=True)
         self.observed_static = details.add_curve("static", "observed_s", label="Static reference")
         self.static_curve = details.add_curve("static", "model_s", label="Model equilibria", dashed=True)
         fit_tab_layout.addWidget(details, 1)
         fit_tab_layout.addWidget(self.diagnostics)
-        self.views.addTab(fit_tab, "02 Model fit")
+        self.views.addTab(fit_tab, "02 Model fit (validation)")
 
         layout.addWidget(self.views, 1)
         layout.addWidget(self.summary)
@@ -489,7 +489,7 @@ class ParetoPlot(W.QWidget):
     def _draw_front(self):
         if self.result is None:
             return
-        axes = ("Dynamic RRSE (validation)", "Static MAE (V)", "Gain MAE (V/V)")
+        axes = ("Dynamic RRSE (validation)", "Static MAE (validation, V)", "Gain MAE (validation, V/V)")
         x, y = self.projection.currentData()
         panel = self.front_plot.panel("front")
         panel.setLabel("bottom", axes[x])
