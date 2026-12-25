@@ -498,3 +498,45 @@ def test_too_few_aligned_step_samples_cannot_produce_pid_gains(step, board):
         run(obj, board)
     assert not obj.pid_parameters
     assert "fewer than three" in obj.pid_tuning_notice
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_open_loop_experiment_runs_arbitrary_stimulus_and_saves_folder(step, arduino, nidaq, tmp_path, board):
+    from pydaq.step_response import OpenLoopExperiment, StepResponse
+
+    assert OpenLoopExperiment is StepResponse
+    t = np.arange(20) * 0.05
+    wave = 2.5 + 2.0 * np.sin(2.0 * np.pi * 0.5 * t)
+    ai = ["A0", "A1"] if board == "arduino" else ["ai0", "ai1"]
+    ao = ["D3"] if board == "arduino" else ["ao0"]
+    obj = step(board, ai_channels=ai, ao_channels=ao, ts=0.05, input_signal=wave, save=True)
+    obj.calculate_pid = True  # Must be skipped automatically for non-step stimulus
+    run(obj, board)
+
+    assert obj.saved_path is not None
+    assert obj.saved_path.parent == tmp_path
+    assert obj.saved_path.name.startswith("open_loop_experiment_")
+    assert [f.name for f in obj.saved_path.glob("*.json")] == ["timing.json"]
+    for name in ("time.dat", "input.dat", "output.dat"):
+        assert (obj.saved_path / name).is_file()
+    assert not getattr(obj, "pid_parameters", None)
+    assert len(obj.output[ai[0]]) == len(wave)
+    assert len(obj.output[ai[1]]) == len(wave)
+    saved_out = np.loadtxt(obj.saved_path / "output.dat")
+    assert saved_out.shape == (len(wave) - 1 if board == "arduino" else len(wave), 2)
+
+
+def test_open_loop_arduino_rejects_out_of_range_stimulus(step, arduino):
+    obj = step("arduino", ao_channels=["D3"], ts=0.05, input_signal=[-0.5, 2.5, 5.5], save=False)
+    with pytest.raises(ValueError, match=r"\[0, 5\] V"):
+        obj.step_response_arduino()
+
+
+def test_open_loop_nidaq_software_paced_arbitrary_stimulus(step, nidaq, tmp_path):
+    nidaq.ao_hw_timed = False
+    wave = np.array([0.0, 1.5, 3.0, 4.5, 2.0])
+    obj = step("nidaq", ao_channels=["ao0"], ts=0.05, input_signal=wave, save=False)
+    obj.step_response_nidaq()
+    assert len(obj.output["ai0"]) == len(wave)
+    np.testing.assert_allclose(obj.input["ai0"], wave)
+

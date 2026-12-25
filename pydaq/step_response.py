@@ -75,6 +75,7 @@ class StepResponse(Base):
         plot_mode="no", # Options: "realtime", "end", "no"
         save=True,
         adc_profile="precision",
+        input_signal=None,
     ):
 
         super().__init__()
@@ -87,6 +88,7 @@ class StepResponse(Base):
         self.step_min = step_min
         self.step_max = step_max
         self.save = save
+        self.input_signal = None if input_signal is None else np.asarray(input_signal, dtype=np.float64).ravel()
 
         # Terminal configuration
         self.terminal = self.term_map[terminal]
@@ -162,12 +164,26 @@ class StepResponse(Base):
             fs = 1.0 / self.ts
             period_us = round(self.ts * 1e6)
             ch_indices = [int(ch.replace("A", "")) for ch in channels]
-            try:
+            custom_stimulus = self.input_signal is not None
+            if custom_stimulus:
+                u_wave = np.asarray(self.input_signal, dtype=np.float64).ravel()[:self.cycles]
+                if np.any(u_wave < 0.0) or np.any(u_wave > 5.0):
+                    self.arduino_step_state = "rejected"
+                    raise ValueError("[PYDAQ] Arduino stimulus values must be within [0, 5] V.")
+                duty_arr = np.round(np.clip(u_wave / 5.0, 0.0, 1.0) * 255.0).astype(int)
+                pwm = bool(np.any((duty_arr != 0) & (duty_arr != 255)))
+            else:
+                after_step = np.arange(self.cycles, dtype=np.float64) * period_us >= float(self.step_time) * 1e6
+                u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
+                duty_arr = None
                 pwm = any(v not in (0, 5) for v in (self.step_min, self.step_max))
+            try:
                 parser = self._board_time(channels, period_us, pwm=pwm)
                 baud = getattr(parser, "baud", BAUD_RATE_V2)
                 blocks = excited_blocks(self.ser, self.timing, self.ao_channels, self.adc_profile, pwm=pwm)
-                minimum_ticks = min_stream_period_us(len(channels), "step", parser.board, baud=baud)
+                minimum_ticks = min_stream_period_us(
+                    len(channels), "prbs" if custom_stimulus else "step", parser.board, baud=baud
+                )
                 if not blocks and self.timing.period < minimum_ticks:
                     minimum_s = minimum_ticks * self.timing.tick_us / 1e6
                     transport = "native USB CDC" if baud is None else f"{baud} baud"
@@ -184,29 +200,46 @@ class StepResponse(Base):
             parser = self.timing.parser
             frame_len = parser.size
 
-            after_step = np.arange(self.cycles, dtype=np.float64) * period_us >= float(self.step_time) * 1e6
-            u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
-            step_idx = int(np.count_nonzero(~after_step))
+            if custom_stimulus:
+                edge_indices = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
+                changes = [(int(idx), {ch: int(duty_arr[idx]) for ch in self.ao_channels}) for idx in edge_indices]
+            else:
+                step_idx = int(np.count_nonzero(~after_step))
 
-            def _pins(volts):
-                duty = int(np.clip((float(volts) / 5.0) * 255, 0, 255))
-                return {ch: duty for ch in self.ao_channels}
+                def _pins(volts):
+                    duty = int(np.clip((float(volts) / 5.0) * 255, 0, 255))
+                    return {ch: duty for ch in self.ao_channels}
 
-            changes = [(0, _pins(u_wave[0]))]
-            if 0 < step_idx < self.cycles:
-                changes.append((step_idx, _pins(self.step_max)))
+                changes = [(0, _pins(u_wave[0]))]
+                if 0 < step_idx < self.cycles:
+                    changes.append((step_idx, _pins(self.step_max)))
             schedule = OutputSchedule(
                 (sample, {pin: values[pin] for pin in group})
                 for sample, values in changes
                 for group in output_groups
             )
 
+            def _enqueue(next_sample):
+                # Keep whole commands below the AVR RX buffer size between bursts.
+                batch = bytearray()
+                for line in schedule.next_commands(next_sample).splitlines(keepends=True):
+                    if batch and len(batch) + len(line) > 48:
+                        self.ser.write(bytes(batch))
+                        time.sleep(0.002)
+                        batch.clear()
+                    batch.extend(line)
+                if batch:
+                    self.ser.write(bytes(batch))
+
             self.ser.reset_input_buffer()
             if blocks:
-                blocks.start(self.ser, changes[0][1][self.ao_channels[0]],
-                             changes[-1][1][self.ao_channels[0]], changes[-1][0])
+                if custom_stimulus:
+                    blocks.start(self.ser, 0, 0, len(duty_arr), duties=duty_arr)
+                else:
+                    blocks.start(self.ser, changes[0][1][self.ao_channels[0]],
+                                 changes[-1][1][self.ao_channels[0]], changes[-1][0])
             else:
-                self.ser.write(schedule.next_commands(0))
+                _enqueue(0)
                 self.ser.write(command)
 
             st_worker = time.perf_counter()
@@ -251,7 +284,7 @@ class StepResponse(Base):
                 buffer.append_chunk(self.timing.excitation(frames, u_wave, dict(changes)), chunk_data)
                 num_cycles_performed = min(last + 1, self.cycles)
                 if not blocks:
-                    self.ser.write(schedule.next_commands(num_cycles_performed))
+                    _enqueue(num_cycles_performed)
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
             self._warn_stream_problems(parser)
         except serial.SerialException as e:
@@ -305,7 +338,14 @@ class StepResponse(Base):
         self.timing = None
         self.ni_timing = None
         period = round(self.ts * 1e6) / 1e6 if align_arduino else self.ts
-        self.cycles = sample_count(self.session_duration, period)
+        if self.input_signal is not None:
+            sig = np.asarray(self.input_signal, dtype=np.float64).ravel()
+            if sig.size < 2 or not np.all(np.isfinite(sig)):
+                raise ValueError("[PYDAQ] Input signal must contain at least 2 finite samples.")
+            self.input_signal = sig
+            self.cycles = int(sig.size)
+        else:
+            self.cycles = sample_count(self.session_duration, period)
 
         print("\n[PYDAQ] Running Step Response...")
         capacity = max(64, min(self.cycles + 16, 16384))
@@ -423,8 +463,15 @@ class StepResponse(Base):
             self.ao_channels = ['D9']
 
         # --- SISO SAFETY LOCK FOR PID TUNING ---
-        if self.calculate_pid and (len(self.channels) != 1 or len(self.ao_channels) != 1):
+        if self.calculate_pid and self.input_signal is None and (len(self.channels) != 1 or len(self.ao_channels) != 1):
             raise ValueError("[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO).")
+
+        if self.input_signal is not None:
+            sig = np.asarray(self.input_signal, dtype=np.float64).ravel()
+            if sig.size < 2 or not np.all(np.isfinite(sig)):
+                raise ValueError("[PYDAQ] Input signal must contain at least 2 finite samples.")
+            if np.any(sig < 0.0) or np.any(sig > 5.0):
+                raise ValueError("[PYDAQ] Arduino stimulus values must be within [0, 5] V.")
         if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
             raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
         if not np.isfinite(self.ts) or not 0 < round(self.ts * 1e6) < 2**30:
@@ -458,7 +505,8 @@ class StepResponse(Base):
         output_save = {ch: self.output[ch][self.timing.first_pair:] for ch in self.channels}
         if self.save:
             try:
-                target = experiment_folder(self.path, "step_response")
+                folder_prefix = "open_loop_experiment" if self.input_signal is not None else "step_response"
+                target = experiment_folder(self.path, folder_prefix)
                 self.path = str(target)
                 self.saved_path = target
                 self.timing.save(self.path)
@@ -472,12 +520,13 @@ class StepResponse(Base):
                 self.arduino_step_saved = True
                 print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
+        run_pid_tuning = self.calculate_pid and self.input_signal is None
         transition = next((stamp for index, stamp in self.timing.events if index > 0 or self.step_time == 0), None)
-        if self.calculate_pid and not self.timing.valid:
+        if run_pid_tuning and not self.timing.valid:
             self._report_tuning_issue("PID tuning skipped: the recording is incomplete, irregular or has timing errors.")
-        elif self.calculate_pid and transition is None:
+        elif run_pid_tuning and transition is None:
             self._report_tuning_issue("PID tuning skipped: the step transition was not confirmed.")
-        elif self.calculate_pid:
+        elif run_pid_tuning:
 
             # === NEW: dict to store pid per channel ===
             self.pid_parameters = {}
@@ -546,7 +595,15 @@ class StepResponse(Base):
             ao_channel_str = ",".join([f"{self.device}/{ch}" for ch in self.ao_channels])
             ai_channel_str = ",".join([f"{self.device}/{ch}" for ch in self.channels])
 
-            low, high = sorted((float(self.step_min), float(self.step_max)))
+            custom_stimulus = self.input_signal is not None
+            if custom_stimulus:
+                u_custom = np.asarray(self.input_signal, dtype=np.float64).ravel()[:self.cycles]
+                low = min(float(self.step_min), float(u_custom.min()))
+                high = max(float(self.step_max), float(u_custom.max()))
+                if low >= high:
+                    low, high = max(-10.0, low - 0.5), min(10.0, high + 0.5)
+            else:
+                low, high = sorted((float(self.step_min), float(self.step_max)))
             task_ao.ao_channels.add_ao_voltage_chan(ao_channel_str, min_val=low, max_val=high)
             task_ai.ai_channels.add_ai_voltage_chan(
                 ai_channel_str,
@@ -564,8 +621,11 @@ class StepResponse(Base):
             )
 
             if ao_hw:
-                after_step = np.arange(self.cycles, dtype=np.float64) / fs >= float(self.step_time)
-                u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
+                if custom_stimulus:
+                    u_wave = u_custom
+                else:
+                    after_step = np.arange(self.cycles, dtype=np.float64) / fs >= float(self.step_time)
+                    u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
                 ao_payload = u_wave if n_ao == 1 else np.tile(u_wave, (n_ao, 1))
                 fs = clock.start_pair(task_ai, task_ao, ao_payload, require_trigger=True)
                 ao_hw = fs is not None
@@ -610,9 +670,10 @@ class StepResponse(Base):
                     value = float(val)
                     task_ao.write(value if n_ao == 1 else [value] * n_ao)
 
-                _write_ao(self.step_min)
+                initial_val = float(u_custom[0]) if custom_stimulus else float(self.step_min)
+                _write_ao(initial_val)
                 st_worker = time.perf_counter()
-                sent_val, sent_time = float(self.step_min), 0.
+                sent_val, sent_time = initial_val, 0.
                 for k in range(self.cycles):
                     if stop_event.is_set() or not self.acquisition_running:
                         break
@@ -620,7 +681,13 @@ class StepResponse(Base):
                     temp = task_ai.read()
                     time_now = time.perf_counter() - st_worker
                     # The DAC holds its level between writes.
-                    if k == step_idx and self.step_max != sent_val:
+                    if custom_stimulus:
+                        desired_val = float(u_custom[k])
+                        if desired_val != sent_val:
+                            _write_ao(desired_val)
+                            sent_val = desired_val
+                            sent_time = time.perf_counter() - st_worker
+                    elif k == step_idx and self.step_max != sent_val:
                         _write_ao(self.step_max)
                         sent_val = float(self.step_max)
                         sent_time = time.perf_counter() - st_worker
@@ -642,7 +709,7 @@ class StepResponse(Base):
                     else:
                         precise_sleep_until(target, stop_event=stop_event)
                 clock.paired = num_cycles_performed > 0
-                if step_idx < num_cycles_performed and self.step_min != self.step_max:
+                if not custom_stimulus and step_idx < num_cycles_performed and self.step_min != self.step_max:
                     reads = buffer.snapshot()[0]
                     edge = self.input_time[step_idx]
                     clock.paired = bool(reads[step_idx] <= edge and
@@ -698,7 +765,7 @@ class StepResponse(Base):
             self.ao_channels = ['ao0']
 
         # --- SISO SAFETY LOCK FOR PID TUNING ---
-        if self.calculate_pid and (len(self.channels) != 1 or len(self.ao_channels) != 1):
+        if self.calculate_pid and self.input_signal is None and (len(self.channels) != 1 or len(self.ao_channels) != 1):
             raise ValueError("[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO).")
         if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
             raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
@@ -713,18 +780,19 @@ class StepResponse(Base):
                            if value == self.step_max), None)
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
-            target = experiment_folder(self.path, "step_response")
+            folder_prefix = "open_loop_experiment" if self.input_signal is not None else "step_response"
+            target = experiment_folder(self.path, folder_prefix)
             self.path = str(target)
             self.saved_path = target
             self._save_data(self.time_var, "time.dat")
-            self.ni_timing.step_time_s = transition
+            self.ni_timing.step_time_s = transition if self.input_signal is None else None
             self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)
             self._save_data(self.input, "input.dat")
             self._save_data(self.output, "output.dat")
             print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         self.pid_tuning_notice = None
-        if self.calculate_pid:
+        if self.calculate_pid and self.input_signal is None:
             self.pid_parameters = {}
 
             times = self.time_var[self.channels[0]]
@@ -901,3 +969,6 @@ class StepResponse(Base):
         max_derivative_idx = np.where(valid_indices)[0][max_derivative_local_idx]
                 
         return max_derivative_idx, derivative
+
+
+OpenLoopExperiment = StepResponse
