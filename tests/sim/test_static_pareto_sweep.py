@@ -192,7 +192,6 @@ def test_closed_sweep_keeps_raw_samples_but_cannot_seed_live_identification(tmp_
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_measure_static_curve_aligns_input_plot_causally_without_altering_saved_data(
         board, arduino, nidaq, clock, tmp_path, monkeypatch, qapp):
-    from itertools import count
     from pydaq.guis import multiobjective_identification as mod
     from pydaq.utils.static_identification import StaticSweepSettings
 
@@ -210,19 +209,26 @@ def test_measure_static_curve_aligns_input_plot_causally_without_altering_saved_
         captured["plot"] = widget
         return widget
 
-    ticks = count(1)
+    now = [0.0]
     monkeypatch.setattr(mod, "RealtimePlotWidget", capture_plot)
-    monkeypatch.setattr(mod, "monotonic", lambda: float(next(ticks)))
+    monkeypatch.setattr(mod, "monotonic", lambda: now[0])
 
     original_run = obj._run_live_acquisition
 
     def run_and_flush(target_board, sweep, history, update):
         original_run(target_board, sweep, history, update)
+        # Perform one deterministic plot update after the worker thread has stopped.
+        now[0] = 1.0
         update(obj._session)
+        plot = captured["plot"]
+        captured["step_mode"] = plot.curve("inp").opts["stepMode"]
+        captured["inp"] = tuple(np.array(arr, copy=True) for arr in plot.curve("inp").getData())
+        captured["out"] = tuple(np.array(arr, copy=True) for arr in plot.curve("out").getData())
 
     monkeypatch.setattr(obj, "_run_live_acquisition", run_and_flush)
 
     result = mod.measure_static_curve(obj, board, setup, standalone=False)
+    qapp.processEvents()
     assert result is not None and result.curve is not None
 
     saved = np.loadtxt(tmp_path / "static_sweep.dat")
@@ -231,10 +237,9 @@ def test_measure_static_curve_aligns_input_plot_causally_without_altering_saved_
     # Saved timestamps remain exact read timestamps with regular period.
     np.testing.assert_allclose(np.diff(saved_t), obj.ts, atol=1e-3)
 
-    plot = captured["plot"]
-    assert plot.curve("inp").opts["stepMode"] == "right"
-    x_inp, y_inp = plot.curve("inp").getData()
-    x_out, y_out = plot.curve("out").getData()
+    assert captured["step_mode"] == "right"
+    x_inp, y_inp = captured["inp"]
+    x_out, y_out = captured["out"]
 
     # Output trace is never shifted.
     assert len(x_out) > 0

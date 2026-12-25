@@ -227,6 +227,7 @@ def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, mon
     elif not reply.startswith(b"PYDAQ"):
         assert "bootloader" in widget.context.text()
     assert widget.upload_button.isEnabled() and widget.cancel_button.isEnabled()
+    qtbot.waitUntil(lambda: not widget._checker.isRunning(), timeout=3000)
 
 
 @pytest.mark.parametrize(("traffic", "replies", "ready", "commands"), [

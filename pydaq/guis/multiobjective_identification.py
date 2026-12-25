@@ -956,8 +956,12 @@ def measure_static_curve(experiment, board, setup, *, standalone=False):
                 if sweep.settings.return_sweep:
                     np.savetxt(path / "static_curve_descending.dat", sweep.curve("descending").samples)
     if experiment.identification_error:
+        dialog.close()
+        dialog.deleteLater()
         return None
     if not standalone:
+        dialog.close()
+        dialog.deleteLater()
         return replace(setup, curve=sweep.curve(sweep.settings.branch))
 
     layout.removeWidget(plot)
