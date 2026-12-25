@@ -1,9 +1,9 @@
 ---
-title: Quickstart — your first experiment
+title: Quickstart - your first experiment
 description: Launch PYDAQ on Windows, Linux or Python, run a PID simulation without hardware or record your first signal with Arduino or NI-DAQ.
 desktop_download: true
 ---
-# Quickstart — your first experiment
+# Quickstart - your first experiment
 
 ## 1. Launch PYDAQ
 

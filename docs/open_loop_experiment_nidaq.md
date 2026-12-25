@@ -20,7 +20,7 @@ pydaq.gui()
 
 Select **Open-Loop Experiment** in the left rail, choose **NI-DAQ** in the device family list at the top, and select the device.
 
-![Open-Loop Experiment NI-DAQ — interface preview](img/step_response_nidaq_gui.png)
+![Open-Loop Experiment NI-DAQ - interface preview](img/step_response_nidaq_gui.png)
 
 - **Signal routing**: input and output channels, terminal configuration, **Input signal** (`Step`, `Sine`, `Square`, `Chirp`, `PRBS`, `Multisine`, or `Data file`), initial and final voltage, and **Estimate PID parameters** (P, PI, or PID, available for SISO steps).
 - **Sampling**: sample period, session duration, and step time (in **Step** mode).
@@ -80,7 +80,7 @@ The plot shows the applied step and the measured response. This example uses an 
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/step_response_nidaq_gui.png" aria-label="Open-Loop Experiment with NI-DAQ — illustrative walkthrough"><source src="/img/stepresponse_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Open-Loop Experiment with NI-DAQ — illustrative walkthrough. <a href="/img/stepresponse_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/step_response_nidaq_gui.png" aria-label="Open-Loop Experiment with NI-DAQ - illustrative walkthrough"><source src="/img/stepresponse_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Open-Loop Experiment with NI-DAQ - illustrative walkthrough. <a href="/img/stepresponse_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

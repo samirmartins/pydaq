@@ -24,7 +24,7 @@ pydaq.gui()
 
 PYDAQ opens on **Data Acquisition**. Choose **Arduino** in the device family list at the top and select the serial port (use **Refresh** if it is missing).
 
-![Data Acquisition Arduino — interface preview](img/get_data_arduino.png)
+![Data Acquisition Arduino - interface preview](img/get_data_arduino.png)
 
 - **Analog inputs**: up to 6 channels to read (`A0` to `A15`; use the ones your board has).
 - **Sampling**: sample period, session duration and the optional **Digital filter**. Selecting the filter again reopens its editor with the design last applied, and the session summary names that design (type, window or family, response, order and cutoff).
@@ -94,7 +94,7 @@ Data will also be saved as depicted below:
 
 The following recording shows the experiment:
 
-![Data Acquisition with Arduino — live desktop recording](img/demos/data_acquisition.gif)
+![Data Acquisition with Arduino - live desktop recording](img/demos/data_acquisition.gif)
 
 ## Expected results
 

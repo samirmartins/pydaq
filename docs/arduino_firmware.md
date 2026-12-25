@@ -38,11 +38,11 @@ On Windows and Linux, PYDAQ uploads the firmware itself. It downloads `arduino-c
 3. Select the serial port (**Refresh** if it is missing) and the **Board model**: Uno, Mega (ATmega2560 or ATmega1280), Nano (new or old bootloader) or Leonardo.
 4. Press **Upload firmware** and wait for **Upload complete**.
 
-![Arduino firmware — interface preview](img/arduino_firmware_gui.png)
+![Arduino firmware - interface preview](img/arduino_firmware_gui.png)
 
 The first upload on a computer also downloads the Arduino core packages. Windows may ask permission to install USB drivers or to access the network; approve only the installations you started.
 
-![Hardware Setup firmware check on Arduino — live desktop recording](img/demos/firmware_upload.gif)
+![Hardware Setup firmware check on Arduino - live desktop recording](img/demos/firmware_upload.gif)
 
 ### Method 2: Manual Upload via Arduino IDE
 

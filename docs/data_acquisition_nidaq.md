@@ -20,7 +20,7 @@ pydaq.gui()
 
 PYDAQ opens on **Data Acquisition**. Choose **NI-DAQ** in the device family list at the top and select the device (use **Refresh** if it is missing).
 
-![Data Acquisition NI-DAQ — interface preview](img/get_data_nidaq.png)
+![Data Acquisition NI-DAQ - interface preview](img/get_data_nidaq.png)
 
 - **Analog inputs**: channels and terminal configuration (Differential, RSE or NRSE). The channel list offers only the inputs that the driver accepts in the selected configuration: a USB-6453 offers 16 inputs in Diff and 32 in RSE or NRSE. Changing the configuration keeps the inputs that still apply and names the removed ones in the selector tooltip.
 - **Sampling**: sample period, session duration and the optional **Digital filter**. Selecting the filter again reopens its editor with the design last applied, and the session summary names that design (type, window or family, response, order and cutoff).
@@ -87,7 +87,7 @@ Data will also be saved as depicted as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_nidaq.png" aria-label="Data Acquisition with NI-DAQ — illustrative walkthrough"><source src="/img/getdata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data Acquisition with NI-DAQ — illustrative walkthrough. <a href="/img/getdata_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/acquired_data_nidaq.png" aria-label="Data Acquisition with NI-DAQ - illustrative walkthrough"><source src="/img/getdata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Data Acquisition with NI-DAQ - illustrative walkthrough. <a href="/img/getdata_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

@@ -107,7 +107,7 @@ During the run, enter a new **Setpoint** and select **Apply**. The upper plot co
 
 ## Interface walkthrough
 
-![Data-Driven Control NCbT with Arduino — live PRBS collection and closed-loop tracking](img/demos/data_driven_control.gif)
+![Data-Driven Control NCbT with Arduino - live PRBS collection and closed-loop tracking](img/demos/data_driven_control.gif)
 
 ## Data-Driven Control with Arduino (GUI via code)
 

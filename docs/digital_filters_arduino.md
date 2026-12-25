@@ -20,11 +20,11 @@ pydaq.gui()
 
 In **Data Acquisition**, set **Digital filter** to **Configure…** to open the filter window. Closing it without applying the settings leaves the filter **Off**.
 
-![Digital filter window — interface preview](img/digital_filter_window_arduino.png)
+![Digital filter window - interface preview](img/digital_filter_window_arduino.png)
 
 ## Parameters
 
-- **Filter**: Select the type of filter to use — FIR or IIR.
+- **Filter**: Select the type of filter to use - FIR or IIR.
 
 - **Plot frequency response**: Choose whether to display the filter's frequency response after data acquisition. One window shows the spectrum of every channel before and after filtering and the theoretical response |H(f)| of the designed filter. **dB** switches all three plots between linear and decibel scales. FIR spectra are in percent of each channel's peak.
 
@@ -32,7 +32,7 @@ In **Data Acquisition**, set **Digital filter** to **Configure…** to open the 
 
 - **Order**: Specify the filter order by entering a numerical value.
 
-- **Type**: Define the filter type — choose from Lowpass, Highpass, Bandpass, or Bandstop.
+- **Type**: Define the filter type - choose from Lowpass, Highpass, Bandpass, or Bandstop.
 
 - **Cutoff**: Set the filter’s cutoff frequency (or frequencies, depending on the filter type).
 
@@ -40,7 +40,7 @@ In **Data Acquisition**, set **Digital filter** to **Configure…** to open the 
 
 After configuring the digital filter parameters, they will be applied to the real-time data acquisition, as shown in the recording below:
 
-![Digital filtering with Arduino — live desktop recording](img/demos/digital_filters.gif)
+![Digital filtering with Arduino - live desktop recording](img/demos/digital_filters.gif)
 
 
 

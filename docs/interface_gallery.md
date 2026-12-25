@@ -29,13 +29,13 @@ Built-in waveform generation (`PWM` / chirp / PRBS / sine / file) with live prev
 
 ![PYDAQ Signal Generation live recording on Arduino](img/demos/signal_generation.gif)
 
-### Open-Loop Experiment — Step
+### Open-Loop Experiment - Step
 
 Step excitation with automatic RC fit and real-time response plot. See the [Arduino guide](open_loop_experiment_arduino.md).
 
 ![PYDAQ Open-Loop Experiment step response live recording on Arduino](img/demos/open_loop_step.gif)
 
-### Open-Loop Experiment — Chirp
+### Open-Loop Experiment - Chirp
 
 Built-in chirp excitation and simultaneous response recording. See the [Arduino guide](open_loop_experiment_arduino.md).
 

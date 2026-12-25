@@ -20,7 +20,7 @@ pydaq.gui()
 
 Select **Signal Generation** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
-![Signal Generation NI-DAQ — interface preview](img/send_data_nidaq_gui.png)
+![Signal Generation NI-DAQ - interface preview](img/send_data_nidaq_gui.png)
 
 - **Signal routing**: analog output channels, **Signal source** (`Data file`, `Step`, `Sine`, `Square`, `Chirp`, `PRBS`, or `Multisine`), and the minimum and maximum voltage.
 - **Sampling**: sample period and session duration (in built-in waveform modes).
@@ -70,7 +70,7 @@ If you choose to plot, the generated signal appears on screen, as shown below:
 
 The following recording shows the experiment:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_nidaq.png" aria-label="Signal Generation with NI-DAQ — illustrative walkthrough"><source src="/img/senddata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal Generation with NI-DAQ — illustrative walkthrough. <a href="/img/senddata_nidaq.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/sending_data_nidaq.png" aria-label="Signal Generation with NI-DAQ - illustrative walkthrough"><source src="/img/senddata_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Signal Generation with NI-DAQ - illustrative walkthrough. <a href="/img/senddata_nidaq.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

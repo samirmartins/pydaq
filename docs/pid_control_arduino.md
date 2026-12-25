@@ -24,7 +24,7 @@ pydaq.gui()
 
 Select **PID Control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![PID Control Arduino — interface preview](img/pid_control_arduino_gui.png)
+![PID Control Arduino - interface preview](img/pid_control_arduino_gui.png)
 
 ## Parameters
 
@@ -49,7 +49,7 @@ A disturbance input can also be simulated during real-time control. It acts as a
 
 ## Interface walkthrough
 
-![PID Control with Arduino — live P to PI transition and setpoint step](img/demos/pid_control.gif)
+![PID Control with Arduino - live P to PI transition and setpoint step](img/demos/pid_control.gif)
 
 ## PID Control with Arduino (GUI via code)
 

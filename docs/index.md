@@ -1,5 +1,5 @@
 ---
-title: PYDAQ — Data acquisition and control with Python
+title: PYDAQ - Data acquisition and control with Python
 description: Acquire experimental signals, identify dynamic systems and design controllers with PYDAQ, an open-source Python toolkit for Arduino and NI-DAQ.
 template: home.html
 hide:

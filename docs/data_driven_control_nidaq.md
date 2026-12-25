@@ -24,7 +24,7 @@ pydaq.gui()
 
 Select **Data-Driven Control** in the left rail, choose **NI-DAQ** and select the device. **Session** contains the operating mode, setpoint, sample period, channels and terminal configuration. Expand **Controller design** to edit the reference model and controller basis. Set the destination in **Recording** and open the cycle for the selected mode.
 
-![Data-Driven Control NI-DAQ — interface preview](img/data_driven_control_nidaq_gui.png)
+![Data-Driven Control NI-DAQ - interface preview](img/data_driven_control_nidaq_gui.png)
 
 ## Parameters
 
@@ -40,7 +40,7 @@ Select **Data-Driven Control** in the left rail, choose **NI-DAQ** and select th
 
 - **β**: Define the controller structure using a matrix of discrete-time basis functions. Each β represents a basis function of the controller. In the example below, the matrix contains three β functions, corresponding to the proportional, integral, and derivative terms of a PID controller in the discrete-time domain:
 
-![Data-Driven Control beta function — interface preview](img/data_driven_control_beta_function.png)
+![Data-Driven Control beta function - interface preview](img/data_driven_control_beta_function.png)
 
 - **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices in ascending powers of $q^{-1}$ (for example, `num_M = [0, 0.2, 0]`, `den_M = [1, -1.2, 0.4]` for unit delay and unit DC gain).
 
@@ -105,7 +105,7 @@ The setpoint can be changed while the experiment is running. The graph in the up
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-Driven Control with NI-DAQ — illustrative walkthrough in simulation mode"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>NI-DAQ simulation showing PRBS collection, NCbT estimation and closed-loop tracking as the setpoint changes. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-Driven Control with NI-DAQ - illustrative walkthrough in simulation mode"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>NI-DAQ simulation showing PRBS collection, NCbT estimation and closed-loop tracking as the setpoint changes. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
 
 ## Data-Driven Control with NI-DAQ (GUI via code)
 

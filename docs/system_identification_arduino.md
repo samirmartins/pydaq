@@ -22,7 +22,7 @@ pydaq.gui()
 ```
 Select **System Identification** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![System Identification Arduino — interface preview](img/get_model_arduino.jpg)
+![System Identification Arduino - interface preview](img/get_model_arduino.jpg)
 
 ## Parameters
 
@@ -136,13 +136,13 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 
 ## Interface walkthrough
 
-![Offline PRBS System Identification with Arduino — live desktop recording](img/demos/sysid_offline_prbs.gif)
+![Offline PRBS System Identification with Arduino - live desktop recording](img/demos/sysid_offline_prbs.gif)
 
-![Automatic PRBS design with Arduino — live desktop recording](img/demos/sysid_auto_prbs.gif)
+![Automatic PRBS design with Arduino - live desktop recording](img/demos/sysid_auto_prbs.gif)
 
-![Live Identification with Arduino — live desktop recording](img/demos/sysid_live.gif)
+![Live Identification with Arduino - live desktop recording](img/demos/sysid_live.gif)
 
-![Multiobjective Identification Pareto front and Model test with Arduino — live desktop recording](img/demos/sysid_multiobjective.gif)
+![Multiobjective Identification Pareto front and Model test with Arduino - live desktop recording](img/demos/sysid_multiobjective.gif)
 
 ## Expected results
 

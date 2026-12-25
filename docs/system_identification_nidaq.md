@@ -19,7 +19,7 @@ pydaq.gui()
 ```
 Select **System Identification** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
-![System Identification NI-DAQ — interface preview](img/get_model_nidaq.jpg)
+![System Identification NI-DAQ - interface preview](img/get_model_nidaq.jpg)
 
 ## Parameters
 
@@ -129,7 +129,7 @@ If the user chooses to plot, this screen will appear:
 At the end of the session, PYDAQ shows the validation results and the model equation.
 
 
-<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System Identification with NI-DAQ — illustrative walkthrough"><source src="/img/Getmodel_NIDAQ_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System Identification with NI-DAQ — illustrative walkthrough. <a href="/img/Getmodel_NIDAQ_gif.mp4">Download video</a></figcaption></figure>
+<figure class="demo-media"><video controls preload="none" poster="/img/get_model_signal.jpg" aria-label="System Identification with NI-DAQ - illustrative walkthrough"><source src="/img/Getmodel_NIDAQ_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>System Identification with NI-DAQ - illustrative walkthrough. <a href="/img/Getmodel_NIDAQ_gif.mp4">Download video</a></figcaption></figure>
 
 ## Expected results
 

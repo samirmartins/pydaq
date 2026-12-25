@@ -24,7 +24,7 @@ pydaq.gui()
 
 Select **Signal Generation** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![Signal Generation Arduino — interface preview](img/send_data_arduino_gui.png)
+![Signal Generation Arduino - interface preview](img/send_data_arduino_gui.png)
 
 - **Signal routing**: board-filtered PWM output pins and **Signal source** (`Data file`, `Step`, `Sine`, `Square`, `Chirp`, `PRBS`, or `Multisine`).
 - **Sampling**: sample period and session duration (in built-in waveform modes).
@@ -74,7 +74,7 @@ If you choose to plot, the generated signal appears on screen, as shown below:
 
 The following recording shows the experiment:
 
-![Signal Generation with Arduino — live desktop recording](img/demos/signal_generation.gif)
+![Signal Generation with Arduino - live desktop recording](img/demos/signal_generation.gif)
 
 ## Expected results
 

@@ -24,7 +24,7 @@ pydaq.gui()
 
 Select **Open-Loop Experiment** in the left rail, choose **Arduino** in the device family list at the top, and select the serial port.
 
-![Open-Loop Experiment Arduino — interface preview](img/step_response_arduino_gui.png)
+![Open-Loop Experiment Arduino - interface preview](img/step_response_arduino_gui.png)
 
 - **Signal routing**: input channels, output pins, **Input signal** (`Step`, `Sine`, `Square`, `Chirp`, `PRBS`, `Multisine`, or `Data file`), and **ADC profile · PYDAQ4**.
 - **Sampling**: sample period, session duration, step time (in **Step** mode), and **Estimate PID parameters** (P, PI, or PID, available for SISO steps).
@@ -79,9 +79,9 @@ If you choose to plot, the applied stimulus and the measured response appear on 
 
 The following recording shows the experiment:
 
-![Open-Loop Experiment step response with Arduino — live desktop recording](img/demos/open_loop_step.gif)
+![Open-Loop Experiment step response with Arduino - live desktop recording](img/demos/open_loop_step.gif)
 
-![Open-Loop Experiment chirp excitation with Arduino — live desktop recording](img/demos/open_loop_chirp.gif)
+![Open-Loop Experiment chirp excitation with Arduino - live desktop recording](img/demos/open_loop_chirp.gif)
 
 ## Expected results
 

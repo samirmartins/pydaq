@@ -38,7 +38,7 @@ pydaq.gui()
 
 Select **LQR Control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![LQR Control Arduino — interface preview](img/lqr_control_arduino_gui.png)
+![LQR Control Arduino - interface preview](img/lqr_control_arduino_gui.png)
 
 - **Operating mode**: hardware or **Simulation**, plus the input channels and PWM output pins.
 - **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq). The editor keeps **Apply matrices** disabled while Q is not symmetric positive semidefinite, R is not positive definite, or no LQR gain exists for (A, B). While the matrices are valid, its side panel shows the gain K the session will use and the closed-loop poles of A − BK with their magnitudes, so you can check stability before applying. With the reference on, **Edit reference…** reopens its values. On hardware, select as many analog inputs as states and as many outputs as inputs of the matrices; until then the start button stays disabled.
@@ -92,7 +92,7 @@ l.lqr_control_arduino()
 
 If you choose to plot, you can see the system states and the control effort sent on screen, as shown below:
 
-![LQR Control with Arduino — live reference trajectory tracking](img/demos/lqr_control.gif)
+![LQR Control with Arduino - live reference trajectory tracking](img/demos/lqr_control.gif)
 
 ## Expected results
 
