@@ -8,7 +8,8 @@ import numpy as np
 
 
 def _settling_window(min_hold, period):
-    return max(4, min(40, ceil(min_hold / (3 * period))))
+    # Keep settling verification time-based across sample periods (at least 2 samples per window).
+    return max(2, ceil(min_hold / (3 * period)))
 
 
 def static_range_issue(static_range, dynamic_range):

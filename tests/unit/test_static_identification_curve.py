@@ -108,17 +108,35 @@ def test_auto_hold_requires_a_finite_positive_period(period):
 def test_auto_hold_plan_covers_the_sample_period_without_a_probe_measurement():
     from pydaq.utils.static_identification import StaticSweepSettings
 
-    sweep = StaticSweepSettings(auto_hold=True).plan(1.0, arduino=False)
+    sweep = StaticSweepSettings(auto_hold=True).plan(2.0, arduino=False)
 
-    assert sweep.window == 4
-    assert sweep.settings.max_hold == pytest.approx(11.0)
+    assert sweep.window == 2
+    assert sweep.settings.max_hold == pytest.approx(10.0)
 
 
 def test_manual_hold_still_refuses_an_incompatible_maximum_hold():
     from pydaq.utils.static_identification import StaticSweepSettings
 
     with pytest.raises(ValueError, match="three settling windows"):
-        StaticSweepSettings().plan(1.0, arduino=False)
+        StaticSweepSettings().plan(2.0, arduino=False)
+
+
+def test_settling_hold_duration_stays_time_based_across_sample_periods():
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    # Across a 20x change in sample period, settling time at a constant plateau stays close to min_hold.
+    settled_times = []
+    for period in (0.005, 0.01, 0.05, 0.1):
+        sweep = StaticSweepSettings(low=1., high=4., points=4, min_hold=0.8, max_hold=4.0).plan(
+            period, arduino=False
+        )
+        k = 0
+        while not sweep.ready and k < 500:
+            sweep.observe(k * period, sweep.current, 2.0)
+            k += 1
+        assert sweep.ready
+        settled_times.append(sweep.points[0].settled_at_s)
+    assert all(0.79 <= elapsed <= 0.95 for elapsed in settled_times)
 
 
 @pytest.mark.parametrize(
@@ -191,15 +209,13 @@ def test_stable_point_away_from_rails_is_not_flagged_as_saturated():
 def test_observe_respects_min_hold_three_windows_and_max_hold():
     from pydaq.utils.static_identification import StaticSweepSettings
 
-    # With period=0.1 and min_hold=0.5, window=4 so 3*window=12 samples (elapsed 1.1 s).
+    # With period=0.1 and min_hold=0.5, window=2 so 3*window=6 samples (elapsed 0.5 s).
     sweep = StaticSweepSettings(low=1., high=4., points=4, min_hold=0.5, max_hold=2.0).plan(0.1, arduino=False)
-    assert sweep.window == 4
-    # Before 3*window samples (11 samples), even though elapsed (1.0 s) >= min_hold (0.5 s), not ready yet.
-    for k in range(11):
+    assert sweep.window == 2
+    for k in range(5):
         sweep.observe(0.1 * k, sweep.current, 1.5)
     assert not sweep.ready
-    # On the 12th sample (3*window), stable plateau is accepted.
-    sweep.observe(1.1, sweep.current, 1.5)
+    sweep.observe(0.5, sweep.current, 1.5)
     assert sweep.ready
 
     # On the next level, an unchanged output waits until max_hold before being accepted.
