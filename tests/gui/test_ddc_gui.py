@@ -104,6 +104,20 @@ def test_default_reference_model_has_unit_gain(qtbot):
     assert gain == pytest.approx(1)
 
 
+def test_default_reference_model_has_one_sample_delay(qtbot):
+    widget = arduino_tab.Data_Driven_Control_Arduino_Widget()
+    qtbot.addWidget(widget)
+    np.testing.assert_allclose(widget.read_num_M_from_ui(), [0.0, 0.2])
+    np.testing.assert_allclose(widget.read_den_M_from_ui(), [1.0, -1.2, 0.4])
+
+
+@pytest.mark.parametrize("dialog_cls", [ArduinoDialog, NidaqDialog])
+def test_ddc_prbs_input_curve_uses_step_mode(qtbot, dialog_cls):
+    dlg = dialog_cls()
+    qtbot.addWidget(dlg)
+    assert dlg.plot_prbs._curves["u"].opts.get("stepMode") == "right"
+
+
 @pytest.mark.parametrize("files", [dict(u="u.dat", y="y.dat"), dict(u="u.dat", y="y.dat", t="t.dat")])
 def test_estimate_open_loop(tab, errors, experiment_data, files):
     fill_paths(tab, experiment_data, **files)

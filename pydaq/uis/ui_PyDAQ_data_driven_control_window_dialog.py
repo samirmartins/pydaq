@@ -160,7 +160,7 @@ class Ui_Dialog_Plot_Data_Driven_Window(object):
         for label,w in [('AI channels',self.combo_ai),('AO channels',self.combo_pwm)]:fa.addRow(label,w)
         col1.addWidget(self.group_arduino);self.group_limits=QGroupBox('Control limits');fl=QFormLayout(self.group_limits);self.spin_umin=ds(self.group_limits,0,5,0,6,' V');self.spin_umax=ds(self.group_limits,0,5,5,6,' V');fl.addRow('Minimum',self.spin_umin);fl.addRow('Maximum',self.spin_umax);col1.addWidget(self.group_limits);col1.addStretch()
         col2=QVBoxLayout();mid.addLayout(col2,1);self.group_ncbt=QGroupBox('NCbT open-loop parameters');fn=QFormLayout(self.group_ncbt)
-        self.spin_l=spin(self.group_ncbt,1,10000,20);self.edit_num_M=QLineEdit('[0, 0, 0, 0.0090559170]');self.edit_den_M=QLineEdit('[1, -1.8096748361, 0.8187307531]');self.edit_beta=QPlainTextEdit('[\n    ([1], [1, -1]),\n    ([0, 1], [1, -1]),\n]');self.edit_beta.setMinimumHeight(100)
+        self.spin_l=spin(self.group_ncbt,1,10000,20);self.edit_num_M=QLineEdit('[0, 0.2]');self.edit_den_M=QLineEdit('[1, -1.2, 0.4]');self.edit_beta=QPlainTextEdit('[\n    ([1], [1, -1]),\n    ([0, 1], [1, -1]),\n]');self.edit_beta.setMinimumHeight(100)
         fn.addRow('l',self.spin_l);fn.addRow('num_M',self.edit_num_M);fn.addRow('den_M',self.edit_den_M);fn.addRow('beta',self.edit_beta);col2.addWidget(self.group_ncbt)
         self.group_result=QGroupBox('Estimated controller')
         fr=QFormLayout(self.group_result)

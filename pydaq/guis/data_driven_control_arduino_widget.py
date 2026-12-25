@@ -290,7 +290,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             )
 
         if hasattr(self, "lineEdit_num_M"):
-            self.lineEdit_num_M.setText("[0, 0, 0, 0.2]")
+            self.lineEdit_num_M.setText("[0, 0.2]")
 
         if hasattr(self, "lineEdit_den_M"):
             self.lineEdit_den_M.setText("[1, -1.2, 0.4]")
