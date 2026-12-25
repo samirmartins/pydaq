@@ -487,7 +487,7 @@ class StepResponse(Base):
         self.arduino_step_save_error = None
         self._run_step_session(
             self._step_response_worker_arduino,
-            realtime_title=f"PYDAQ - Step Response (Arduino), Port: {self.com_port}.",
+            realtime_title=f"PYDAQ - Open-Loop Experiment (Arduino), Port: {self.com_port}",
             align_arduino=True,
         )
 
@@ -558,7 +558,7 @@ class StepResponse(Base):
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
 
-            self.title = f"PYDAQ - Final Step Response: Arduino, Port: {self.com_port}"
+            self.title = f"PYDAQ - Open-Loop Experiment: Arduino, Port: {self.com_port}"
             self._start_updatable_plot(title_str=self.title, show_pwm_axis=True)
             self._update_plot(
                 time_save,
@@ -772,7 +772,7 @@ class StepResponse(Base):
         
         self._run_step_session(
             self._step_response_worker_nidaq,
-            realtime_title=f"PYDAQ - Step Response (NIDAQ). {self.device}.",
+            realtime_title=f"PYDAQ - Open-Loop Experiment (NIDAQ), {self.device}",
             align_arduino=False,
         )
 
@@ -826,7 +826,7 @@ class StepResponse(Base):
                         self._tuning_curve = (self.time_var[ch], tangent_plot, self.output[ch], transition)
 
         if self.plot_mode == 'end' and any(self.time_var.values()):
-            self.title = f"PYDAQ - Final Step Response (NIDAQ)"
+            self.title = "PYDAQ - Open-Loop Experiment (NIDAQ)"
             self._start_updatable_plot(title_str=self.title)
             self._update_plot(
                 self.time_var,
