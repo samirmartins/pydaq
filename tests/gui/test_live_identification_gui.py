@@ -22,8 +22,12 @@ def test_workbench_offers_live_and_fixed_identification(qtbot):
         mode = desk.form.identification_mode
         assert isinstance(mode, W.QComboBox)
         assert mode.currentData() == "fixed"
+        assert desk.form.sesh_dur_in.isEnabled()
         mode.setCurrentIndex(mode.findData("live"))
         assert mode.currentText() == "Live identification"
+        assert not desk.form.sesh_dur_in.isEnabled()
+        mode.setCurrentIndex(mode.findData("fixed"))
+        assert desk.form.sesh_dur_in.isEnabled()
 
 
 def test_live_plot_keeps_the_last_published_partitions_when_new_data_arrive(qtbot):

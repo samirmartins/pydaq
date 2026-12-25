@@ -273,6 +273,9 @@ def experiment(form, key):
         form.identification_mode = W.QComboBox()
         form.identification_mode.addItem("Fixed duration", "fixed")
         form.identification_mode.addItem("Live identification", "live")
+        form.identification_mode.currentIndexChanged.connect(
+            lambda _=None, f=form: f.sesh_dur_in.setEnabled(f.identification_mode.currentData() != "live")
+        )
         field(12, 0, "Mode", form.identification_mode)
         form.offline_selection = W.QCheckBox("Automatic model selection", body)
         form.offline_selection.setToolTip("Compare models after acquisition and reserve separate data for testing.")
