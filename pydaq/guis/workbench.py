@@ -14,8 +14,9 @@ from PySide6 import QtGui as G
 from PySide6.QtSvg import QSvgRenderer
 from PySide6 import QtCore as C, QtWidgets as W
 
-from pydaq.send_data import signal_generation_time_file
+from pathlib import Path
 from pydaq.step_response import format_pid_gains
+from pydaq.utils.base import get_default_desktop_path
 from .presentation import DESKTOP_STYLE, numeric_format
 
 
@@ -1659,7 +1660,9 @@ class Workbench(C.QObject):
             lines.append("Signal file   " + f.path_line_edit.text())
             if signal is not None:
                 if f.save_timestamps.isChecked():
-                    lines.append(f"Save to   {signal_generation_time_file(f.path_line_edit.text().strip())}")
+                    src = Path(f.path_line_edit.text().strip() or get_default_desktop_path()).expanduser()
+                    base_dir = src if src.is_dir() else src.parent
+                    lines.append(f"Save to   {base_dir / 'signal_generation_...'}")
                 samples, columns = signal.shape[0], (signal.shape[1] if signal.ndim == 2 else 1)
                 lines.append(f"Signal   {samples} samples × {columns} column" + ("s" if columns > 1 else ""))
                 if period and period.value() > 0:

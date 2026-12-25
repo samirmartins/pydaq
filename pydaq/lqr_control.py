@@ -389,7 +389,12 @@ class LQRControl(Base):
         self.output_h = {k: d_lists[f"y:{k}"] for k in out_keys}
 
         if self.save and self.time_var:
+            from pydaq.utils.base import experiment_folder
+
             print("\n[PYDAQ] Saving data ...")
+            target = experiment_folder(self.path, "lqr_control")
+            self.path = str(target)
+            self.saved_path = target
             self._save_data(self.time_var, "time.dat")
             if self.timing:
                 self.timing.save(self.path)
@@ -655,8 +660,13 @@ class LQRControl(Base):
         history_e = np.array(history_e)
 
         if self.save:
+            from pydaq.utils.base import experiment_folder
+
             self._check_path()
             print("\n[PYDAQ] Saving data ...")
+            target = experiment_folder(self.path, "lqr_control")
+            self.path = str(target)
+            self.saved_path = target
             
             state_dict = {f"x{i+1}": history_x[:, i].tolist() for i in range(n_states)}
             error_dict = {f"e{i+1}": history_e[:, i].tolist() for i in range(n_states)} 
@@ -664,12 +674,12 @@ class LQRControl(Base):
             output_dict = {f"y{i+1}": history_y[:, i].tolist() for i in range(n_outputs)}
 
             self._save_data(time_arr, "time.dat")
-            self._save_simulation_clock()
+            self._save_simulation_clock(time_arr, expected=len(time_arr))
             self._save_data(state_dict, "states.dat")
             self._save_data(error_dict, "error.dat") 
             self._save_data(input_dict, "control.dat")
             self._save_data(output_dict, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
+            print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         # Filter active plots
         active_plots = [key for key, is_active in self.plot_prefs.items() if is_active]

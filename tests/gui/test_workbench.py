@@ -1556,9 +1556,15 @@ def test_ni_generation_reports_the_confirmed_sample_count(
     assert desk.window.fetched_object.sent_data_history == {
         "ao0": [0., 2., 4.][:generated], "ao1": [1., 3., 5.][:generated],
     }
-    times = tmp_path / "signal_generation" / "time.dat"
-    assert times.is_file() == (save and generated > 0)
-    assert str(times) in desk.notice.text() if times.is_file() else "Saved to" not in desk.notice.text()
+    times = desk.window.fetched_object.saved_time_file
+    if save and generated > 0:
+        assert times is not None and times.is_file()
+        assert times.parent.parent == tmp_path and times.parent.name.startswith("signal_generation_")
+        assert (times.parent / "timing.json").is_file()
+        assert str(times) in desk.notice.text()
+    else:
+        assert times is None
+        assert "Saved to" not in desk.notice.text()
     assert not any(nidaq.ao_now.values()) and nidaq.closed == len(nidaq.tasks)
 
 
@@ -1864,7 +1870,10 @@ def test_arduino_step_reports_duration_and_actual_outcome(
 
 
 @pytest.mark.parametrize("outcome", ["saved", "rejected", "write_error"])
-def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path, outcome):
+def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path, monkeypatch, outcome):
+    from pathlib import Path
+    from pydaq.step_response import StepResponse
+
     arduino.board = "MEGA2560,16,70"
     desk.buttons.button(2).click()
     form = desk.form
@@ -1879,7 +1888,14 @@ def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path
     if outcome == "rejected":
         (target / "time.dat").write_text("previous recording")
     elif outcome == "write_error":
-        (target / "output.dat").mkdir()
+        original_save = StepResponse._save_data
+
+        def fail_output(self, data, name, **kwargs):
+            if name == "output.dat":
+                raise OSError("cannot write output.dat")
+            return original_save(self, data, name, **kwargs)
+
+        monkeypatch.setattr(StepResponse, "_save_data", fail_output)
 
     button = desk.actions.currentWidget()
     if outcome == "rejected":
@@ -1893,8 +1909,10 @@ def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path
 
     notice = desk.notice.text()
     if outcome == "saved":
-        assert f"Saved to {target}" in notice
-        assert {item.name for item in target.iterdir()} == {"timing.json", "time.dat", "input.dat", "output.dat"}
+        saved_dir = Path(desk.window.fetched_object.path)
+        assert saved_dir.parent == target and saved_dir.name.startswith("step_response_")
+        assert f"Saved to {saved_dir}" in notice
+        assert {item.name for item in saved_dir.iterdir()} == {"timing.json", "time.dat", "input.dat", "output.dat"}
     elif outcome == "rejected":
         assert "No data saved" in notice and "Saved to" not in notice
         assert sorted(item.name for item in target.iterdir()) == ["time.dat"]

@@ -85,11 +85,15 @@ def test_pid_session(pid, errors, load, board, simulate, tmp_path):
     for name, key in (("measurement", "output"), ("control_action", "control"),
                       ("tracking_error", "error"), ("setpoint", "setpoint")):
         np.testing.assert_allclose(load(f"{name}.dat"), result.data[key])
-    assert not any((tmp_path / name).exists() for name in
+    from pathlib import Path
+    folder = Path(result.path)
+    assert folder.parent == tmp_path and folder.name.startswith("pid_control_")
+    assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+    assert not any((folder / name).exists() for name in
                    ("output.dat", "controls.dat", "error.dat", "control_time.dat", "measurement_time.dat"))
     if simulate:
         import json
-        assert json.loads((tmp_path / "timing.json").read_text())["source"] == "simulation"
+        assert json.loads((folder / "timing.json").read_text())["source"] == "simulation"
     assert widget.doubleSpinBox_setpoint.value() == 2
 
 
@@ -547,7 +551,8 @@ def test_ni_pid_keeps_pause_in_read_clock(pid, qtbot, tmp_path, load):
     times = load("time.dat")
     assert np.all(np.diff(times) > 0) and max(np.diff(times)) >= .08
     assert np.all(load("control_write_time.dat") >= times)
-    assert json.loads((tmp_path / "timing.json").read_text())["pauses"] == 1
+    folder = next(p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("pid_control_"))
+    assert json.loads((folder / "timing.json").read_text())["pauses"] == 1
 
 
 def test_arduino_pid_saves_confirmed_write_times_once(pid, tmp_path):
@@ -561,9 +566,10 @@ def test_arduino_pid_saves_confirmed_write_times_once(pid, tmp_path):
 
     widget = pid("arduino", during=set_confirmed_events)
     widget.pushButton_start.clicked.emit()
-    timing = json.loads((tmp_path / "timing.json").read_text())
+    folder = next(p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("pid_control_"))
+    timing = json.loads((folder / "timing.json").read_text())
     assert timing["output_events_us"] == [[1, 12345]]
-    assert not (tmp_path / "control_write_time.dat").exists()
+    assert not (folder / "control_write_time.dat").exists()
 
 
 @pytest.fixture

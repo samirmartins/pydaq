@@ -23,7 +23,14 @@ def test_arduino_output_is_digital(send, arduino, mode, tmp_path):
     assert arduino.sent == ["0", "V", "H", "9:0", "9:255", "9:0", "9:0"]
     assert obj.sent_data_history["D9"] == [0.0, 5.0, 0.0] and not arduino.is_open
     np.testing.assert_allclose(obj.time_var["D9"], [0, 0.1, 0.2], atol=1e-9)
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time_generation" / "time.dat"), obj.time_var["D9"])
+    import json
+
+    assert obj.saved_path is not None
+    assert obj.saved_path.parent == tmp_path and obj.saved_path.name.startswith("signal_generation_")
+    assert [f.name for f in obj.saved_path.glob("*.json")] == ["timing.json"]
+    timing = json.loads((obj.saved_path / "timing.json").read_text(encoding="utf-8"))
+    assert timing["unit"] == "s" and timing["samples"] == 3 and timing["valid"]
+    np.testing.assert_array_equal(np.loadtxt(obj.saved_time_file), obj.time_var["D9"])
     assert source.read_text() == "0\n5\n2.5\n"
     if mode != "no":
         assert obj.ax.getAxis("right").isVisible()
@@ -194,7 +201,9 @@ def test_ni_send_reports_only_generated_scans(send, monkeypatch, tmp_path):
         obj.send_data_nidaq()
     assert obj.time_var["ao0"] == [0., .08]
     assert obj.sent_data_history["ao0"] == [1, 2]
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat"), [0., .08])
+    assert obj.saved_path.parent == tmp_path and obj.saved_path.name.startswith("signal_generation_")
+    assert [f.name for f in obj.saved_path.glob("*.json")] == ["timing.json"]
+    np.testing.assert_array_equal(np.loadtxt(obj.saved_time_file), [0., .08])
 
 
 def test_arduino_mega_drives_pins_above_d13(send, arduino):

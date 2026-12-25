@@ -50,8 +50,14 @@ def test_arduino_saves_error(lqr, load):
 
 
 def test_nidaq_saves_error(lqr, tmp_path):
-    run(lqr("nidaq"), "nidaq")
-    assert all((tmp_path / f"{name}.dat").is_file() for name in FILES)
+    from pathlib import Path
+
+    obj = lqr("nidaq")
+    run(obj, "nidaq")
+    folder = Path(obj.path)
+    assert folder.parent == tmp_path and folder.name.startswith("lqr_control_")
+    assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+    assert all((folder / f"{name}.dat").is_file() for name in FILES)
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -208,26 +214,29 @@ def test_end_plot_preserves_arduino_pwm_axis(lqr, monkeypatch):
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_data_is_saved_before_the_final_plot(monkeypatch, lqr, tmp_path, board):
     """The final plot blocks, so closing the program there must not lose the experiment."""
+    from pathlib import Path
     obj = lqr(board, plot_mode="end")
     saved = []
-    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
+    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((Path(obj.path) / "output.dat").is_file()))
     run(obj, board)
     assert saved == [True]
 
 
 def test_simulation_is_saved_before_the_final_plot(monkeypatch, lqr, tmp_path):
+    from pathlib import Path
     control = lqr("arduino")
     saved = []
-    monkeypatch.setattr(control, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
+    monkeypatch.setattr(control, "_show_final_plot", lambda: saved.append((Path(control.path) / "output.dat").is_file()))
     control.simulate_lqr()
     assert saved == [True]
 
 
 def test_lqr_tracks_confirmed_outputs_separately(lqr, tmp_path):
     import json
+    from pathlib import Path
     control = lqr("arduino")
     run(control, "arduino")
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    meta = json.loads((Path(control.path) / "timing.json").read_text())
     assert meta["commands_sent"] == 51
     assert meta["commands_confirmed"] == 50  # the final write has no next poll
     assert meta["round_trip_us"]["p99"] >= 0

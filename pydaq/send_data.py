@@ -6,16 +6,18 @@ from pathlib import Path
 import numpy as np
 import serial
 import serial.tools.list_ports
-from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.base import (
+    get_default_desktop_path,
+    Base,
+    nidaqmx,
+    FIRMWARE_MISSING,
+    experiment_folder,
+    build_timing_summary,
+    save_timing_json,
+)
 from pydaq.utils.nidaq_engine import configure_ao_finite, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
 from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
-
-
-def signal_generation_time_file(path):
-    source = Path(path or get_default_desktop_path()).expanduser()
-    folder = source if source.is_dir() else source.with_name(f"{source.stem}_generation")
-    return folder / "time.dat"
 
 
 class SendData(Base):
@@ -302,14 +304,29 @@ class SendData(Base):
         times = next(iter(self.time_var.values()), ())
         if self.save and times:
             try:
-                target = signal_generation_time_file(self.path)
-                target.parent.mkdir(parents=True, exist_ok=True)
+                source = Path(self.path or get_default_desktop_path()).expanduser()
+                base_dir = source if source.is_dir() else source.parent
+                target_dir = experiment_folder(base_dir, "signal_generation")
+                target = target_dir / "time.dat"
                 np.savetxt(target, times)
+                source_label = "Arduino signal generation" if self.device == "Arduino" else "NI-DAQ signal generation"
+                expected = int(self.data.shape[0]) if self.data is not None and getattr(self.data, "size", 0) else None
+                save_timing_json(
+                    target_dir,
+                    build_timing_summary(
+                        times,
+                        self.ts,
+                        source=source_label,
+                        expected=expected,
+                        extra={"device": self.device, "channels": list(self.channels)},
+                    ),
+                )
             except OSError as exc:
                 self.time_save_error = str(exc)
                 warnings.warn(f"[PYDAQ] Could not save generation times: {exc}")
             else:
                 self.saved_time_file = target
+                self.saved_path = target_dir
 
         if self.plot_mode == "end" and any(self.time_var.values()):
             print("\n[PYDAQ] Generating plot at the end of acquisition...")

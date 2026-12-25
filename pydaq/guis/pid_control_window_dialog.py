@@ -162,7 +162,15 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         if self.pid is not None:  # what the tab returns, as LQRControl does
             self.pid.time_var, self.pid.data = time_var, data
         if getattr(self, "save", False) and self.buffer.count > 0: #save if wanted and if there is data
+            from ..utils.base import experiment_folder
+
             print("\n[PYDAQ] Saving data ...")
+            target = experiment_folder(self.path, "pid_control")
+            self.path = str(target)
+            self.saved_path = target
+            if self.pid is not None:
+                self.pid.path = str(target)
+                self.pid.saved_path = target
             self._save_data(time_var, "time.dat")
             if getattr(self.pid, "timing", None):
                 self.pid.timing.save(self.path)
@@ -170,12 +178,12 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 self._save_data(self.control_times, "control_write_time.dat")
                 self.ni_timing.save(self.path, time_var)
             elif self.simulate:
-                self._save_simulation_clock()
+                self._save_simulation_clock(time_var)
             self._save_data(data["output"], "measurement.dat")
             self._save_data(data["error"], "tracking_error.dat")
             self._save_data(data["setpoint"], "setpoint.dat")
             self._save_data(data["control"], "control_action.dat")
-            print("\n[PYDAQ] Data saved ...")
+            print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         kp = getattr(self, "kp", None)
         ki = getattr(self, "ki", None)
