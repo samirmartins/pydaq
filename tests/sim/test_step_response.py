@@ -58,11 +58,15 @@ def test_step_response(step, load, tmp_path, board, mode):
     # Arduino drops the last input and the first output to align the samples.
     assert len(load("output.dat")) == (50 if board == "arduino" else 51)
     assert len(load("input.dat")) == len(load("time.dat")) == len(load("output.dat"))
-    assert not (tmp_path / "input_time.dat").exists()
+    from pathlib import Path
+    folder = Path(obj.path)
+    assert folder.parent == tmp_path and folder.name.startswith("step_response_")
+    assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+    assert not (folder / "input_time.dat").exists()
     if mode != "no":
         import json
 
-        timing = json.loads((tmp_path / "timing.json").read_text())
+        timing = json.loads((folder / "timing.json").read_text())
         edge = timing["output_events_us"][-1][1] / 1e6 if board == "arduino" else timing["step_time_s"]
         _assert_step_plot(obj, load("time.dat"), edge)
         assert obj.ax.getAxis("right").isVisible() == (board == "arduino")
@@ -233,8 +237,9 @@ def test_step_performance_profile_keeps_multichannel_timing(step, arduino, monke
     monkeypatch.setattr(obj, "_verify_arduino_firmware", lambda: True)
     monkeypatch.setattr("pydaq.utils.arduino_blocks.negotiate_link", lambda *_: 1_000_000)
     run(obj, "arduino")
+    from pathlib import Path
     assert "S:1100,3,4" in arduino.sent and obj.timing.valid
-    assert json.loads((tmp_path / "timing.json").read_text())["adc_profile"] == "performance"
+    assert json.loads((Path(obj.path) / "timing.json").read_text())["adc_profile"] == "performance"
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -294,9 +299,10 @@ def test_ni_step_falls_back_to_software_for_both_directions(step, nidaq, clock, 
     monkeypatch.setattr(FakeTask, "read", read_with_latency)
     obj = step("nidaq", ts=1, plot_mode="end")
     run(obj, "nidaq")
+    from pathlib import Path
     assert reads == [(SampleTimingType.ON_DEMAND, (), {})] * 6
     assert nidaq.written == [0, 5, 0]
-    timing = json.loads((tmp_path / "timing.json").read_text())
+    timing = json.loads((Path(obj.path) / "timing.json").read_text())
     assert timing["source"] == "host read completion"
     assert timing["output_source"] == "host write completion"
     assert timing["paired"] and timing["regular"] and timing["valid"]
@@ -345,9 +351,10 @@ def test_default_channels():
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_data_is_saved_before_the_final_plot(monkeypatch, step, tmp_path, board):
     """The final plot blocks, so closing the program there must not lose the experiment."""
+    from pathlib import Path
     obj = step(board, plot_mode="end")
     saved = []
-    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
+    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((Path(obj.path) / "output.dat").is_file()))
     run(obj, board)
     assert saved == [True]
 
@@ -375,10 +382,12 @@ def test_step_uses_actual_shared_scan_clock(step, monkeypatch, tmp_path, nidaq):
     monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", 10.4)
     obj = step("nidaq")
     run(obj, "nidaq")
+    from pathlib import Path
     times = np.arange(51) / 10.4
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat"), times)
+    folder = Path(obj.path)
+    np.testing.assert_array_equal(np.loadtxt(folder / "time.dat"), times)
     np.testing.assert_array_equal(obj.input_time, times)
-    timing = json.loads((tmp_path / "timing.json").read_text())
+    timing = json.loads((folder / "timing.json").read_text())
     assert timing["step_time_s"] == pytest.approx(times[np.searchsorted(times, 1)])
     np.testing.assert_array_equal(obj.input["ai0"], np.where(times >= 1, 5, 0))
     assert nidaq.tasks[0].timing.source == "/Dev1/ai/SampleClock"
@@ -415,8 +424,9 @@ def test_ni_pid_tuning_with_software_step_timing(step, nidaq, tmp_path, monkeypa
     monkeypatch.setattr(plant, "latch", lambda volts: None)
     monkeypatch.setattr(FakeTask, "read", read_on_demand)
     monkeypatch.setattr(FakeTask, "write", write_with_delay)
+    from pathlib import Path
     run(obj, "nidaq")
-    timing = json.loads((tmp_path / "timing.json").read_text())
+    timing = json.loads((Path(obj.path) / "timing.json").read_text())
     assert read_modes and all(mode is SampleTimingType.ON_DEMAND for mode in read_modes)
     assert timing["source"] == "host read completion"
     assert timing["rate_hz"] is None

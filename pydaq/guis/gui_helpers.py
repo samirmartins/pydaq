@@ -504,7 +504,7 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_
         y2 = np.column_stack([np.asarray(getdata_obj.data[ch], dtype=float) for ch in ch_list])
         y = np.column_stack([np.asarray(getdata_obj.data_filtered[ch], dtype=float) for ch in ch_list])
     else:
-        base_path = widget.path_line_edit.text()
+        base_path = str(getattr(widget, "last_saved_path", None) or widget.path_line_edit.text())
         x = np.loadtxt(os.path.join(base_path, "time.dat"))
         y = np.loadtxt(os.path.join(base_path, "data_filtered.dat"))
         y2 = np.loadtxt(os.path.join(base_path, "data.dat"))

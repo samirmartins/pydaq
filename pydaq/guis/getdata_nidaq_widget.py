@@ -172,6 +172,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                 return
 
             if g.get_data_nidaq(filter_coefs=filter_coefs):
+                self.last_saved_path = getattr(g, "saved_path", None) or g.path
                 self.signals.returned.emit(g)
                 if not self.No_radio.isChecked():
                     self.frequency_response(g)

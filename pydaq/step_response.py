@@ -13,7 +13,13 @@ from pydaq.utils.arduino_protocol import (
     encode_stop,
     min_stream_period_us,
 )
-from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.base import (
+    get_default_desktop_path,
+    Base,
+    nidaqmx,
+    FIRMWARE_MISSING,
+    experiment_folder,
+)
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
@@ -452,6 +458,9 @@ class StepResponse(Base):
         output_save = {ch: self.output[ch][self.timing.first_pair:] for ch in self.channels}
         if self.save:
             try:
+                target = experiment_folder(self.path, "step_response")
+                self.path = str(target)
+                self.saved_path = target
                 self.timing.save(self.path)
                 self._save_data(time_save, "time.dat", raise_on_error=True)
                 self._save_data(input_save, "input.dat", raise_on_error=True)
@@ -461,7 +470,7 @@ class StepResponse(Base):
                 warnings.warn(f"[PYDAQ] Could not save Arduino Step Response data: {error}")
             else:
                 self.arduino_step_saved = True
-                print("\n[PYDAQ] Data saved ...")
+                print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         transition = next((stamp for index, stamp in self.timing.events if index > 0 or self.step_time == 0), None)
         if self.calculate_pid and not self.timing.valid:
@@ -704,12 +713,15 @@ class StepResponse(Base):
                            if value == self.step_max), None)
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
+            target = experiment_folder(self.path, "step_response")
+            self.path = str(target)
+            self.saved_path = target
             self._save_data(self.time_var, "time.dat")
             self.ni_timing.step_time_s = transition
             self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)
             self._save_data(self.input, "input.dat")
             self._save_data(self.output, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
+            print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         self.pid_tuning_notice = None
         if self.calculate_pid:

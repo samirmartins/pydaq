@@ -169,6 +169,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
 
         # 3. Handle the results
         if success:
+            self.last_saved_path = getattr(g, "saved_path", None) or g.path
             self.signals.returned.emit(g)
             # Only call frequency response if filtering was active and successful
             if not self.no_radio.isChecked():

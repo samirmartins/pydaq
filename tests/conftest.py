@@ -161,8 +161,17 @@ def bundled_files(monkeypatch):
 
 @pytest.fixture
 def load(tmp_path):
-    """Read a .dat file saved by PyDAQ."""
-    return lambda name: np.loadtxt(tmp_path / name)
+    """Read a .dat file saved by PyDAQ (directly or in the latest experiment subfolder)."""
+    def _read(name):
+        direct = tmp_path / name
+        if direct.is_file():
+            return np.loadtxt(direct)
+        matches = sorted(p / name for p in tmp_path.iterdir() if p.is_dir() and (p / name).is_file())
+        if matches:
+            return np.loadtxt(matches[-1])
+        return np.loadtxt(direct)
+
+    return _read
 
 
 EXCITATION_CASES = {

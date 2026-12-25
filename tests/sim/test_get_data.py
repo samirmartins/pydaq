@@ -133,19 +133,25 @@ def test_closing_the_plot_stops_acquisition(get_arduino, get_nidaq, monkeypatch,
     getattr(data, f"get_data_{board}")()
     samples = len(data.data[data.channels[0]])
     assert data.plot_closed_by_user and 0 < samples < 10001
-    assert np.loadtxt(tmp_path / "data.dat", ndmin=2).shape[0] == samples
+    from pathlib import Path
+    saved = Path(data.path)
+    assert saved.parent == tmp_path and saved.name.startswith("data_acquisition_")
+    assert [f.name for f in saved.glob("*.json")] == ["timing.json"]
+    assert np.loadtxt(saved / "data.dat", ndmin=2).shape[0] == samples
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_saves_data_before_showing_final_plot(get_arduino, get_nidaq, monkeypatch, tmp_path, board):
     """time.dat and data.dat must already be saved to disk before _show_final_plot blocks."""
+    from pathlib import Path
     data = get_arduino if board == "arduino" else get_nidaq(["ai0"])
     data.plot_mode = "end"
     saved_before_plot = []
 
     def spy_show_final():
+        folder = Path(data.path)
         saved_before_plot.append(
-            ((tmp_path / "time.dat").is_file(), (tmp_path / "data.dat").is_file())
+            ((folder / "time.dat").is_file(), (folder / "data.dat").is_file())
         )
 
     monkeypatch.setattr(data, "_show_final_plot", spy_show_final)
@@ -315,27 +321,32 @@ def test_ni_actual_rate_and_scan_positions(get_nidaq, monkeypatch, tmp_path, coe
     obj = get_nidaq(["ai1", "ai0"], save=True)
     obj.get_data_nidaq(coefficients)
     expected = np.arange(11) / 9.876543
+    from pathlib import Path
+    folder = Path(obj.path)
     np.testing.assert_allclose(obj.time_var["ai1"], expected, rtol=1e-14)
-    np.testing.assert_allclose(np.loadtxt(tmp_path / "time.dat"), np.column_stack([expected]*2), atol=1e-12, rtol=0)
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    np.testing.assert_allclose(np.loadtxt(folder / "time.dat"), np.column_stack([expected]*2), atol=1e-12, rtol=0)
+    meta = json.loads((folder / "timing.json").read_text())
     assert meta["valid"] and meta["rate_hz"] == 9.876543 and meta["requested_s"] == .1
 
 
 def test_ni_gap_retains_positions_and_invalidates_filter(get_nidaq, monkeypatch, tmp_path):
     import json
+    from pathlib import Path
     import fakes
 
     positions = iter([1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13])
     monkeypatch.setattr(fakes.FakeTask, "curr_read_pos", property(lambda task: next(positions)), raising=False)
     obj = get_nidaq(["ai0"], save=True)
     obj.get_data_nidaq([.5, .5])
+    folder = Path(obj.path)
     assert obj.time_var["ai0"][2] == pytest.approx(.4)
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    meta = json.loads((folder / "timing.json").read_text())
     assert meta["dropped"] == 2 and not meta["valid"]
-    assert not (tmp_path / "data_filtered.dat").exists()
+    assert not (folder / "data_filtered.dat").exists()
 
 
 def test_multiplexed_scan_offsets_follow_task_order(get_nidaq, monkeypatch, tmp_path):
+    from pathlib import Path
     import fakes
 
     monkeypatch.setattr(fakes.FakeDevice, "ai_simultaneous_sampling_supported", False, raising=False)
@@ -344,7 +355,7 @@ def test_multiplexed_scan_offsets_follow_task_order(get_nidaq, monkeypatch, tmp_
     plotted = []
     monkeypatch.setattr(obj, "_update_plot", lambda x, *args, **kwargs: plotted.append(x))
     obj.get_data_nidaq()
-    times = np.loadtxt(tmp_path / "time.dat")
+    times = np.loadtxt(Path(obj.path) / "time.dat")
     np.testing.assert_allclose(times[:, 1] - times[:, 0], 20e-6)
     np.testing.assert_array_equal(plotted[-1]["ai0"], times[:, 1])
 
@@ -352,6 +363,7 @@ def test_multiplexed_scan_offsets_follow_task_order(get_nidaq, monkeypatch, tmp_
 def test_software_read_jitter_preserves_times_and_blocks_filter(get_nidaq, monkeypatch, clock, tmp_path):
     import fakes
     import json
+    from pathlib import Path
 
     monkeypatch.setattr("pydaq.get_data.configure_ai_continuous", lambda *a, **kw: False)
     read = fakes.FakeTask.read
@@ -364,9 +376,10 @@ def test_software_read_jitter_preserves_times_and_blocks_filter(get_nidaq, monke
     monkeypatch.setattr(fakes.FakeTask, "read", delayed)
     obj = get_nidaq(["ai0"], save=True)
     obj.get_data_nidaq([.5, .5])
+    folder = Path(obj.path)
     assert obj.time_var["ai0"][2] == pytest.approx(.24)
-    assert not (tmp_path / "data_filtered.dat").exists()
-    assert not json.loads((tmp_path / "timing.json").read_text())["regular"]
+    assert not (folder / "data_filtered.dat").exists()
+    assert not json.loads((folder / "timing.json").read_text())["regular"]
 
 
 def test_mega_reads_inputs_above_a5(arduino, clock, tmp_path):
