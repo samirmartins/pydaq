@@ -947,7 +947,9 @@ def measure_static_curve(experiment, board, setup, *, standalone=False):
             experiment.path = str(path)
             report = dict(settings=asdict(sweep.settings), unit="V", period_s=period,
                           complete=sweep.done and not experiment.identification_error,
-                          reason=experiment.identification_error, points=[asdict(point) for point in sweep.points])
+                          reason=experiment.identification_error,
+                          saturated_points=len(sweep.saturated_points),
+                          points=[asdict(point) for point in sweep.points])
             (path / "static_sweep.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
             time, data = history.snapshot()
             np.savetxt(path / "static_sweep.dat", np.column_stack((time, data["inp"], data["out"])))
@@ -978,7 +980,9 @@ def measure_static_curve(experiment, board, setup, *, standalone=False):
     selection.setCurrentIndex(selection.findData(sweep.settings.branch))
     layout.insertWidget(1, measured, 1)
     layout.insertWidget(2, selection)
-    status.setText(f"{len(sweep.points)} settled operating points · Choose the curve to reuse.")
+    limit_note = (f" · {len(sweep.saturated_points)} at converter limit"
+                  if sweep.saturated_points else "")
+    status.setText(f"{len(sweep.points)} settled operating points{limit_note} · Choose the curve to reuse.")
     cancel.setText("Close")
     save = W.QPushButton("Save selected curve…")
 

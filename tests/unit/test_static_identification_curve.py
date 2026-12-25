@@ -121,48 +121,55 @@ def test_manual_hold_still_refuses_an_incompatible_maximum_hold():
         StaticSweepSettings().plan(1.0, arduino=False)
 
 
-def test_saturation_is_not_another_equilibrium():
-    from pydaq.utils.static_identification import StaticSweepSettings
-
-    sweep = StaticSweepSettings(points=4).plan(.05, arduino=True)
-    for k in range(24):
-        sweep.observe(.05 * k, sweep.current, 1.)
-    assert sweep.ready
-    sweep.advance()
-    with pytest.raises(ValueError, match="saturated"):
-        for k in range(24, 48):
-            sweep.observe(.05 * k, sweep.current, 5.)
-    assert len(sweep.points) == 1
-
-
 @pytest.mark.parametrize(
     "arduino,rail,measured",
     [
-        (True, 5.0, 4.998),
+        (True, 5.0, 5.0),
         (True, 0.0, 0.002),
         (False, 10.0, 9.9995),
         (False, -10.0, -9.9995),
     ],
 )
-def test_saturation_error_reports_measured_output_rail_limit_and_applied_command(arduino, rail, measured):
+def test_rail_level_equilibrium_is_recorded_and_flagged_without_aborting(arduino, rail, measured):
     from pydaq.utils.static_identification import StaticSweepSettings
 
-    sweep = StaticSweepSettings(low=1., high=4., points=4).plan(.05, arduino=arduino)
+    sweep = StaticSweepSettings(low=0., high=5., points=4, return_sweep=True).plan(.05, arduino=arduino)
     for k in range(24):
         sweep.observe(.05 * k, sweep.current, 2.5)
-    assert sweep.ready
+    assert sweep.ready and not sweep.saturated_points
     sweep.advance()
-    applied = float(sweep.current)
 
-    with pytest.raises(ValueError) as exc_info:
-        for k in range(24, 48):
-            sweep.observe(.05 * k, applied, measured)
-    message = str(exc_info.value)
-    assert "saturated" in message
-    assert f"{measured:g} V" in message
-    assert f"{rail:g} V" in message
-    assert f"{applied:g} V" in message
-    assert len(sweep.points) == 1
+    applied = float(sweep.current)
+    for k in range(24, 48):
+        sweep.observe(.05 * k, applied, measured)
+    assert sweep.ready
+    assert len(sweep.points) == 2
+    assert sweep.points[-1].output_v == pytest.approx(measured)
+    assert len(sweep.saturated_points) == 1
+    assert sweep.saturated_points[0] == sweep.points[-1]
+
+
+def test_unity_gain_ascending_and_descending_sweep_completes_through_rail_endpoints():
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    sweep = StaticSweepSettings(low=0., high=5., points=4, min_hold=.4, max_hold=2., return_sweep=True).plan(
+        .05, arduino=True
+    )
+    t = 0.0
+    while not sweep.done:
+        level = float(sweep.current)
+        for _ in range(30):
+            sweep.observe(t, level, level)
+            t += .05
+            if sweep.ready:
+                break
+        assert sweep.ready
+        if not sweep.done:
+            sweep.advance()
+    assert len(sweep.points) == 7
+    assert len(sweep.saturated_points) >= 2
+    assert sweep.curve("ascending").samples[-1, 1] == pytest.approx(5.0)
+    assert sweep.curve("descending").samples[-1, 1] == pytest.approx(0.0)
 
 
 def test_stable_point_away_from_rails_is_not_flagged_as_saturated():
@@ -178,6 +185,7 @@ def test_stable_point_away_from_rails_is_not_flagged_as_saturated():
     assert sweep.ready
     assert len(sweep.points) == 2
     assert sweep.points[-1].output_v == pytest.approx(4.8)
+    assert not sweep.saturated_points
 
 
 def test_observe_respects_min_hold_three_windows_and_max_hold():
