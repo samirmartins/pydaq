@@ -196,8 +196,8 @@ def _load_signal_file(path, mtime, size):
     return samples, None
 
 
-def update_signal_preview(label, samples, problem, *, digital=False):
-    """Preview the file samples held until the next update, or show the file error."""
+def update_signal_preview(label, samples, problem, *, digital=False, source_label="Signal file"):
+    """Preview the waveform samples held until the next update, or show the error."""
     if problem:
         label.setText(problem)
         label.setAccessibleName(problem)
@@ -205,17 +205,17 @@ def update_signal_preview(label, samples, problem, *, digital=False):
     columns = samples.reshape(len(samples), -1)
     raw_low, raw_high = float(columns.min()), float(columns.max())
     if digital:
-        columns = np.where(columns > 2.5, 5.0, 0.0)
+        is_binary = bool(np.all((columns == 0.0) | (columns == 5.0)))
         low, high = 0.0, 5.0
-        if not np.any(columns > 0.0):
-            title = f"Signal file: {len(columns)} samples ({raw_low:.3g}–{raw_high:.3g} V) · all 0 V"
-        elif np.all(columns > 0.0):
-            title = f"Signal file: {len(columns)} samples ({raw_low:.3g}–{raw_high:.3g} V) · all 5 V"
+        if is_binary:
+            title = f"{source_label}: {len(columns)} samples · digital 0/5 V"
         else:
-            title = f"Signal file: {len(columns)} samples · digital 0/5 V"
+            columns = np.round(np.clip(columns / 5.0, 0.0, 1.0) * 255.0) * (5.0 / 255.0)
+            q_low, q_high = float(columns.min()), float(columns.max())
+            title = f"{source_label}: {len(columns)} samples · {q_low:.3g}–{q_high:.3g} V · PWM (0–255)"
     else:
         low, high = raw_low, raw_high
-        title = f"Signal file: {len(columns)} samples, {low:.3g} to {high:.3g} V"
+        title = f"{source_label}: {len(columns)} samples, {low:.3g} to {high:.3g} V"
     label.setAccessibleName(title)
     image = preview_canvas(label)
     painter = G.QPainter(image)
@@ -1502,6 +1502,9 @@ class Workbench(C.QObject):
                         signal.min() < f.out_range_min_in.value() or signal.max() > f.out_range_max_in.value()):
                     problem = (f"Signal values from {signal.min():.3g} to {signal.max():.3g} V are outside "
                                "the output range.")
+                elif not hasattr(f, "out_range_min_in") and (signal.min() < 0.0 or signal.max() > 5.0):
+                    problem = (f"Signal values from {signal.min():.3g} to {signal.max():.3g} V are outside "
+                               "the Arduino 0–5 V range.")
             error = error or problem or ""
         if not error and hasattr(f, "yes_save_radio") and f.yes_save_radio.isChecked() and not f.path_line_edit.text().strip():
             error = "Select a save folder or turn off saving."

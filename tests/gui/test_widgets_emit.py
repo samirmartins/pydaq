@@ -674,12 +674,39 @@ def test_output_files_preserve_column_order_and_reject_a_single_scalar(make, tmp
     np.savetxt(filename, [[2.5, 2.501], [4.9, .1]])
     arduino = make(SENDDATA, "arduino")
     ni = make(SENDDATA, "nidaq")
-    assert arduino._prepare_data_matrix(str(filename), ["D3", "D9"]) == [[0, 5], [5, 0]]
+    np.testing.assert_allclose(
+        arduino._prepare_data_matrix(str(filename), ["D3", "D9"]),
+        [[2.5, 2.501], [4.9, 0.1]],
+    )
+    bad = tmp_path / "out_of_range.dat"
+    np.savetxt(bad, [-0.5, 2.5])
+    with pytest.raises(ValueError, match=r"\[0, 5\]"):
+        arduino._prepare_data_matrix(str(bad), ["D3"])
     filename.write_text("1.5\n")
     with pytest.raises(ValueError, match="Unsupported file format"):
         arduino._prepare_data_matrix(str(filename), ["D3"])
     with pytest.raises(ValueError, match="Unsupported file format"):
         ni._prepare_data_matrix_nidaq(str(filename), ["ao0"], 0., 5.)
+
+
+def test_send_data_arduino_filters_to_board_pwm_pins_and_selects_first(qtbot, arduino):
+    from pydaq.guis.gui_helpers import ARDUINO_PWM_PINS, apply_arduino_board_pins
+    from pydaq.guis.senddata_arduino_widget import SendData_Arduino_Widget
+
+    w_uno = SendData_Arduino_Widget()
+    qtbot.addWidget(w_uno)
+    assert w_uno.available_channels == list(ARDUINO_PWM_PINS)
+    assert w_uno.get_selected_channels() == ["D2"]
+
+    apply_arduino_board_pins(w_uno, "UNO")
+    assert w_uno.available_channels == ["D3", "D5", "D6", "D9", "D10", "D11"]
+    assert w_uno.get_selected_channels() == ["D3"]
+
+    w_mega = SendData_Arduino_Widget()
+    qtbot.addWidget(w_mega)
+    apply_arduino_board_pins(w_mega, "MEGA2560")
+    assert w_mega.available_channels[0] == "D2" and "D44" in w_mega.available_channels
+    assert w_mega.get_selected_channels() == ["D2"]
 
 
 def test_ni_acquisition_rejects_a_device_lost_during_channel_discovery(make, monkeypatch, errors, nidaq):

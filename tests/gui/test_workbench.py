@@ -1657,23 +1657,31 @@ def test_signal_preview_draws_the_file_and_explains_problems(desk, tmp_path, boa
         assert image.pixelColor(round(x * ratio), round(y * ratio)).name() == "#005452"
 
 
-def test_arduino_signal_preview_applies_digital_threshold_and_warns_when_all_low(desk, tmp_path):
-    path = tmp_path / "low_signal.dat"
-    path.write_text("0.47\n0.20\n0.08\n0.01\n")
+def test_arduino_signal_preview_reflects_pwm_and_digital_modes(desk, tmp_path):
+    path = tmp_path / "pwm_signal.dat"
+    path.write_text("0.47\n2.50\n4.20\n0.10\n")
     f = open_signal_generation(desk, 0, path)  # 0 = Arduino
     f.Ts_in.setValue(0.1)
     preview = desk.forms.currentWidget().findChild(QtWidgets.QLabel, "signalPreview")
-    assert "all 0 V" in preview.accessibleName()
-    image = preview.pixmap().toImage()
-    ratio = image.devicePixelRatio()
-    # Flat 0 V trace sits at y=72, not spiking to the top (y=36).
-    assert image.pixelColor(round(40 * ratio), round(72 * ratio)).name() == "#005452"
-    assert image.pixelColor(round(16 * ratio), round(36 * ratio)).name() != "#005452"
+    assert "PWM (0–255)" in preview.accessibleName()
+    assert desk.actions.isEnabled()
 
-    # On NI-DAQ (1), analog values are preserved without digital thresholding.
+    # Pure 0/5 V signal reports digital 0/5 V mode.
+    path.write_text("0\n5\n0\n5\n")
+    f.Ts_in.setValue(0.2)
+    assert "digital 0/5 V" in preview.accessibleName()
+
+    # Out-of-range voltage on Arduino disables Start and reports the issue.
+    path.write_text("-0.5\n2.5\n6.0\n")
+    f.Ts_in.setValue(0.3)
+    assert "0–5 V" in desk.status.text()
+    assert not desk.actions.isEnabled()
+
+    # On NI-DAQ (1), analog values are preserved without PWM tag.
+    path.write_text("0.47\n2.50\n4.20\n0.10\n")
     open_signal_generation(desk, 1, path)
     preview_ni = desk.forms.currentWidget().findChild(QtWidgets.QLabel, "signalPreview")
-    assert "all 0 V" not in preview_ni.accessibleName()
+    assert "PWM" not in preview_ni.accessibleName()
 
 
 def test_compact_layout_keeps_hardware_setup_in_the_header(desk, qtbot):

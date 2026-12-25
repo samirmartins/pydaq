@@ -7,7 +7,7 @@ from ..uis.ui_PyDAQ_send_data_Arduino_widget import Ui_Arduino_SendData_W
 from .error_window_gui import Error_window
 
 from ..send_data import SendData
-from .gui_helpers import with_details, ARDUINO_DIGITAL_PINS, GuiSignals, locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import with_details, ARDUINO_PWM_PINS, GuiSignals, locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
 
 
 class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
@@ -29,9 +29,8 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             os.path.join(get_default_desktop_path(), "data.dat")
         )
         
-        # Channel selection
-        # Assuming digital pins 2-13 for Arduino
-        self.available_channels = list(ARDUINO_DIGITAL_PINS)
+        # Channel selection: only PWM-capable pins (first available selected by default)
+        self.available_channels = list(ARDUINO_PWM_PINS)
         self._setup_channel_selector()
 
     def _update_warning_label(self):
@@ -129,36 +128,28 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
     def _prepare_data_matrix(self, path, selected_channels):
         """
         Reads file and prepares a 2D matrix:
-        - If file is 1D → replicate column to all channels
-        - If file is 2D → each column must match a channel
-        - Binarizes values using 2.5V threshold
+        - If file is 1D -> replicate column to all channels
+        - If file is 2D -> each column must match a channel
+        - Validates voltages within [0, 5] V (digital 0/5 V or PWM 0-255)
         """
 
-        raw_data = np.loadtxt(path)
+        raw_data = np.loadtxt(path, dtype=float)
         n_channels = len(selected_channels)
 
-        # ----------------------------------------
-        # Case 1: 1D file
-        # ----------------------------------------
         if raw_data.ndim == 1:
-            raw_data = np.where(raw_data > 2.5, 5, 0)
             data_matrix = np.tile(raw_data.reshape(-1, 1), (1, n_channels))
-
-        # ----------------------------------------
-        # Case 2: 2D file
-        # ----------------------------------------
         elif raw_data.ndim == 2:
             if raw_data.shape[1] != n_channels:
                 raise ValueError(
                     f"[PYDAQ] Dimension mismatch: Number of selected channels incorrect. "
                     f"File has {raw_data.shape[1]} columns, but {n_channels} channels were selected."
                 )
-
-            raw_data = np.where(raw_data > 2.5, 5, 0)
             data_matrix = raw_data
-
         else:
             raise ValueError("[PYDAQ] Missing configuration: Unsupported file format.")
+
+        if np.any(data_matrix < 0.0) or np.any(data_matrix > 5.0):
+            raise ValueError("Data out of range [0, 5] V")
 
         return data_matrix.tolist()
 

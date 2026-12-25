@@ -372,7 +372,7 @@ def apply_arduino_board_pins(widget, board):
     name = type(widget).__name__
     if hasattr(widget, "channel_actions"):
         is_input = "GetData" in name
-        channels = ai if is_input else digital
+        channels = ai if is_input else pwm
         widget.available_channels = list(channels)
         _update_arduino_menu(
             widget, widget.channel_combo, channels,
