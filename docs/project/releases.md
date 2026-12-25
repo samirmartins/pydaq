@@ -10,15 +10,15 @@ The [PyPI package page](https://pypi.org/project/pydaq/) is the official source 
 
 ### 0.0.9
 
-- **Automatic PRBS design** uses a [step response](../automatic_prbs.md) to choose the register length and samples per bit for System Identification and Data-Driven Control.
-- **Six new [excitation signals](../excitation_signals.md)** are available in both experiments. Choose APRBS, multisine, chirp, band-limited noise, ternary PRS or double pulse.
-- **[Live identification](../identification_models.md#read-metrics-from-live-and-offline-identification)** lets you follow the model fit during acquisition. Automatic offline selection reserves an independent test interval for the final model.
-- **[Model comparison](../identification_models.md#read-and-compare-results)** uses one recording and the same validation samples for both fits. [Advanced settings](../identification_models.md#configure-the-model) include AICc, BIC, AOLS, Fourier basis functions and estimator parameters.
-- **[Multiobjective identification](../identification_models.md#multiobjective-identification)** uses MERR and AILS to explore the trade-off between dynamic and static errors. Import a static curve, define it analytically or measure it on the plant.
-- **Model export and transfer functions.** Save fitted models as SysIdentPy `.syspy` files. For ARX models, inspect the incremental H(z) and its continuous-time equivalent H(s) obtained by the inverse Tustin transform.
-- **Three [offline notebooks](../jupyter_notebooks.md#offline-system-identification-examples)** cover excitation design, ARX models and multiobjective identification without hardware.
-- **Desktop startup.** A splash screen appears while the workbench opens. Launching PYDAQ again reuses the open window. SysIdentPy loads only when first needed.
-- **Python 3.14** is now supported and tested on Linux and Windows.
+- **Open-Loop Experiment (evolved from Step Response):** run classic step tests (with Ziegler-Nichols PID tuning) or apply built-in and custom waveforms (sine, square, chirp, PRBS, multisine, `.dat` files) with simultaneous acquisition and live preview (`OpenLoopExperiment` / `StepResponse`).
+- **Signal Generation with Arduino PWM & built-in waveforms:** drive `[0, 5] V` signals as 8-bit PWM (`0–255`) on board-filtered PWM pins, choose built-in waveforms or `.dat` files with live preview, and inspect right-hand PWM axes across Arduino output plots.
+- **Automatic PRBS design & six new excitations:** enabled by default in System Identification and Data-Driven Control using an adaptive [step probe](../automatic_prbs.md), single-period planning, and timing suggestion dialogs, plus APRBS, multisine, chirp, band-limited noise, ternary PRS, and double pulse ([excitation signals](../excitation_signals.md)).
+- **[Live identification](../identification_models.md#read-metrics-from-live-and-offline-identification):** starts fitting from 10 samples with exact validation splits, live model equation and RRSE trend, and synced input/output panels. Automatic offline selection reserves an independent test interval.
+- **[Model comparison](../identification_models.md#read-and-compare-results) & export:** compare fits (including saved `.syspy` models) on the same recording and validation split, configure AICc, BIC, AOLS, Fourier basis and estimator options in **Model settings**, and inspect incremental H(z) and inverse Tustin H(s) transfer functions for ARX models.
+- **[Multiobjective identification](../identification_models.md#multiobjective-identification):** MERR and AILS Pareto analysis defaulting to an automatic static sweep (with auto-tuned hold times), scatter operating-point plots, clear training/validation/test labels, automatic Pareto selection, and a dedicated **03 Model test** tab.
+- **Unified timestamped experiment folders:** every workflow saves its `.dat` files and a single `timing.json` inside a timestamped folder (preventing overwrites across repeated runs).
+- **Board-aware Arduino pins, calibration cache & benchmark:** Arduino selectors automatically filter to the detected board's pins (and PWM pins where required), clock calibration is cached per board, and Performance Benchmark reports Precision and Performance profiles for Data Acquisition, Open-Loop (Step), and System Identification.
+- **Desktop startup, notebooks & Python 3.14:** branded splash screen, single-instance window reuse, lazy SysIdentPy loading, updated hardware and offline [Jupyter notebooks](../jupyter_notebooks.md), standardized practical defaults, and full Python 3.14 support on Linux and Windows.
 
 ### 0.0.8.1
 

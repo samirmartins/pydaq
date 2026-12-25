@@ -39,8 +39,8 @@ pip install pydaq
 </p>
 </div>
 <figure>
-  <a href="img/pydaq_overview.gif"><picture><source media="(max-width: 540px)" srcset="img/pydaq_overview_poster_mobile.webp" type="image/webp"><img src="img/pydaq_overview_poster.webp" data-animated="img/pydaq_overview.gif" alt="Open the full-size preview of data acquisition, filtering, signal generation, identification and control" width="816" height="576" fetchpriority="high"></picture></a>
-  <figcaption><strong>Fig. 1</strong> Acquisition, identification and control · Interface preview</figcaption>
+  <a href="img/pydaq_overview.gif"><picture><source media="(max-width: 540px)" srcset="img/pydaq_overview_poster_mobile.webp" type="image/webp"><img src="img/pydaq_overview_poster.webp" data-animated="img/pydaq_overview.gif" alt="Open the full-size preview of data acquisition, filtering, signal generation, open-loop experiments, identification and control" width="816" height="480" fetchpriority="high"></picture></a>
+  <figcaption><strong>Fig. 1</strong> Acquisition, open-loop experiments, identification and control · Interface preview</figcaption>
 </figure>
 </section>
 
@@ -65,9 +65,9 @@ pip install pydaq
       <a href="send_data_nidaq/" aria-label="Signal Generation with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="step-response-experiments">
-      <strong>Step Response</strong>
-      <a href="step_response_arduino/" aria-label="Step Response with Arduino">Arduino</a>
-      <a href="step_response_nidaq/" aria-label="Step Response with NI-DAQ">NI-DAQ</a>
+      <strong>Open-Loop Experiment</strong>
+      <a href="step_response_arduino/" aria-label="Open-Loop Experiment with Arduino">Arduino</a>
+      <a href="step_response_nidaq/" aria-label="Open-Loop Experiment with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="digital-filtering">
       <strong>Digital filtering</strong>
@@ -114,8 +114,8 @@ pydaq.gui()
 
 </div>
 <figure id="screenshots">
-  <a href="step_response_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino Step Response settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
-  <figcaption><strong>Fig. 2</strong> <a href="step_response_arduino/">Interface preview · Arduino Step Response</a></figcaption>
+  <a href="step_response_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino Open-Loop Experiment settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
+  <figcaption><strong>Fig. 2</strong> <a href="step_response_arduino/">Interface preview · Arduino Open-Loop Experiment</a></figcaption>
 </figure>
 </section>
 

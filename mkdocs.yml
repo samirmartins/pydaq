@@ -21,7 +21,7 @@ nav:
           - Signal Generation:
               - Arduino: send_data_arduino.md
               - NI-DAQ: send_data_nidaq.md
-          - Step Response:
+          - Open-Loop Experiment:
               - Arduino: step_response_arduino.md
               - NI-DAQ: step_response_nidaq.md
           - Digital filtering:

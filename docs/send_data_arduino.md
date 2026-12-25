@@ -1,17 +1,16 @@
 ---
 title: Signal Generation with Arduino
-description: Send user-defined signals through Arduino digital outputs using the graphical
-  interface or Python acquisition workflow.
+description: Send built-in or user-defined signals through Arduino PWM outputs using
+  the graphical interface or Python workflow.
 ---
 
 # Signal Generation with Arduino Boards { #sending-data-with-arduino-boards }
 
 **Before you start:** [Configure Arduino and upload the firmware](getting_started/arduino.md). Physical acquisition or output requires a connected device.
 
-**Note:** the firmware drives `D2` to the last pin of the board. `D0` and `D1` stay reserved for the USB serial link.
+**Note:** Signal Generation automatically filters the output selector to the detected board's PWM-capable pins (for example, `D3`, `D5`, `D6`, `D9`, `D10`, `D11` on Uno; `D2`–`D13` and `D44`–`D46` on Mega). `D0` and `D1` stay reserved for the USB serial link.
 
-**Note:** since digital output ports are used, the output will be
-0 V if data <= 2.5 and 5 V otherwise.
+**Note:** Voltage values in `[0, 5] V` are mapped to 8-bit PWM (`0–255`), supporting both continuous waveforms (with an external RC filter) and fast digital `0 V` / `5 V` switching.
 
 ## Signal Generation using Graphical User Interface (GUI) { #sending-data-using-graphical-user-interface-gui }
 
@@ -27,9 +26,9 @@ Select **Signal Generation** in the left rail, choose **Arduino** in the device 
 
 ![Signal Generation Arduino — interface preview](img/send_data_arduino_gui.png)
 
-- **Signal routing**: digital output pins (`D2` to `D53`; use the ones your board has).
-- **Sampling**: sample period.
-- **Signal file**: plot option and the `.dat` file, one value per line. Values above 2.5 V set the pin to 5 V; the others set it to 0 V. The workbench reads the file as soon as it is selected: the summary shows its samples, columns, duration (samples × sample period) and range, a preview draws the waveform, and Signal Generation stays disabled while the file is missing, unreadable, or has more than one column but not one column per selected output.
+- **Signal routing**: board-filtered PWM output pins and **Signal source** (`Data file`, `Step`, `Sine`, `Square`, `Chirp`, `PRBS`, or `Multisine`).
+- **Sampling**: sample period and session duration (in built-in waveform modes).
+- **Signal parameters**: plot option, **Save time.dat**, **Configure…** (for built-in waveforms) or `.dat` file selection. A live preview draws the exact waveform (with Voltage and PWM `0–255` range) before starting, and the footer button stays disabled if the file is missing or its columns do not match the selected outputs.
 
 Select **Signal Generation** in the footer to start.
 
@@ -81,11 +80,11 @@ The following recording shows the experiment:
 
 The selected outputs follow the generated commands; confirm the actual signal with a measurement instrument and respect the device limits.
 
-**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): a square wave at 20 ms had 45 of 45 output changes confirmed by the board.
+**On the PYDAQ test bench** (Arduino Mega, `D3` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 44 ms): a 1 Hz PWM sine wave at 10 ms (`200` samples) had 200 of 200 output changes confirmed by the board with zero gaps.
 
-Signal Generation saves the output times in seconds. For fast generation on D2–D13, upload the latest firmware in **Hardware Setup** to enable [Timer1 scheduling](arduino_firmware.md#scheduled-output-and-feedback). You can request rates above 10 kHz. If the board misses a deadline or the queue runs dry, generation stops and only confirmed samples are saved. Both G2 and S1 timestamp completed writes on the board. Firmware without either scheduler uses host write completion. Read `output_source`, `time_var` and `sent_data_history` on the Python object.
+Signal Generation saves `time.dat`, `data.dat`, and `timing.json` inside a timestamped `signal_generation_YYYY-MM-DD_HH-MM-SS/` folder. Clear **Save time.dat** to skip saving. In Python, set `path` to an existing output directory or use `save=False` to disable saving.
 
-The GUI saves `time.dat` in a sibling folder named after the signal file, with the suffix `_generation`. Clear **Save time.dat** to skip it. In Python, set `path` to an existing output directory or use `save=False` to disable saving.
+For fast generation on `D2`–`D13`, upload the latest firmware in **Hardware Setup** to enable [Timer1 scheduling](arduino_firmware.md#scheduled-output-and-feedback). Both G2 and S1 timestamp completed writes on the board. Firmware without either scheduler uses host write completion. Read `output_source`, `time_var`, and `sent_data_history` on the Python object.
 
 ## Next steps
 

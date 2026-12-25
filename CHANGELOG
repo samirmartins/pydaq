@@ -4,20 +4,25 @@ PYDAQ Changelog
 v0.0.9
 ------
 
-- Add Python 3.14 to the supported versions and the Linux and Windows test matrix.
-- Show a branded startup screen while the desktop workbench opens.
-- Reuse the existing desktop window on repeated launches.
-- Load SysIdentPy when system identification first needs it.
-- Design PRBS automatically from step dynamics in System Identification and Data-Driven Control.
-- Add APRBS, multisine, chirp, band-limited noise, ternary PRS and double pulse to both experiment workflows.
-- Export fitted System Identification models as SysIdentPy `.syspy` files.
-- Show the incremental H(z) and the inverse Tustin H(s) equivalent for ARX identification results.
-- Add advanced identification settings for AICc, BIC, AOLS, Fourier and supported estimator parameters.
-- Compare fitted models on the same acquisition and held-out validation samples.
-- Add live identification and automatic offline model selection with a reserved test interval.
-- Add MERR and AILS Pareto analysis with imported, theoretical or measured static curves.
-- Synchronize Arduino step and identification outputs with timer-triggered ADC scans.
-- Benchmark Arduino acquisition, digital steps and binary identification separately for both ADC profiles.
+CONTRIBUTORS
+~~~~~~~~~~~~
+
+- @samirmartins
+
+CHANGES
+~~~~~~~
+
+- Evolved Step Response into Open-Loop Experiment (`OpenLoopExperiment` alias of `StepResponse`), supporting simultaneous acquisition with classic steps (and Ziegler-Nichols PID tuning) or built-in/custom waveforms (sine, square, chirp, PRBS, multisine, `.dat` files) with dynamic stimulus preview.
+- Upgraded Signal Generation with 8-bit PWM (0-255) output on Arduino, built-in waveform generators, live preview, and right-hand PWM axes across Arduino output plots.
+- Restricted Arduino channel selectors across the GUI to the detected board's actual pins and PWM-capable pins where PWM is required (while keeping all digital pins available for digital steps).
+- Added Automatic PRBS design (enabled by default in System Identification and Data-Driven Control) using an adaptive preliminary step probe, single-period planning, and timing suggestion dialogs, plus six new excitation signals (APRBS, multisine, chirp, band-limited noise, ternary PRS, and double pulse).
+- Added Live Identification with continuous model updates starting from 10 samples, exact validation splits, live model equation and RRSE trend indicator, synced output/input panels, and disabled session duration in live mode.
+- Added Offline Automatic Model Selection and Model Comparison with `.syspy` export/loading, incremental H(z) and inverse Tustin H(s) transfer functions for ARX models, and advanced settings (AICc, BIC, AOLS, Fourier basis, and SysIdentPy estimator options).
+- Added Multiobjective Identification (MERR and AILS Pareto analysis) defaulting to an automatic static sweep with auto-tuned hold times from step dynamics, scatter operating-point plots, clear training/validation/test labeling, automatic Pareto model selection, and a dedicated `03 Model test` tab for on-demand independent test evaluation.
+- Unified experiment saving across all workflows into timestamped feature folders (e.g. `data_acquisition_*`, `signal_generation_*`, `step_response_*`, `system_identification_*`, `pid_control_*`, `lqr_control_*`, `data_driven_control_*`) with a single `timing.json` per experiment.
+- Standardized practical default parameter values across the Python API and desktop GUI.
+- Synchronized Arduino step and identification outputs with timer-triggered ADC scans, cached board clock calibration and verified link speeds by board identity, and updated Performance Benchmark with Precision/Performance profiles and the `Open-Loop (Step)` label.
+- Added a branded startup splash screen, single-instance desktop window reuse, lazy SysIdentPy loading, Python 3.14 support on Linux and Windows, and updated hardware/simulation Jupyter notebooks.
 
 v0.0.8.1
 --------

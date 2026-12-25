@@ -28,10 +28,10 @@ Select **System Identification** in the left rail, choose **Arduino** in the dev
 
 See [Excitation signals](excitation_signals.md) for signal selection, parameter previews and recording formats.
 
-- **Signal routing**: input and output channels, the **Excitation** signal, **Configure signal** and **Advanced settings**.
-- **Sampling**: sample period, session duration and **Start identification at (s)**. Earlier samples are excluded from identification but remain in the recording when saving is enabled.
+- **Signal routing**: input and board-filtered PWM output channels, the **Excitation** signal (with **Auto-design PRBS** enabled by default), **Configure signal**, and **Model settings**.
+- **Sampling**: sample period, session duration (disabled in **Live identification** mode), and **Start identification at (s)**. Earlier samples are excluded from identification but remain in the recording when saving is enabled.
 - **ADC profile · PYDAQ4**: **Maximum precision** is the default. **Maximum performance** uses a faster ADC clock and may reduce effective resolution. The active profile is recorded in `timing.json`. Check the [benchmark](benchmarking.md) for this profile and the [PWM pin limits](arduino_firmware.md#sampling-limits).
-- **Output**: plot option, save option and folder.
+- **Output**: plot option, save option, and folder. Every session saves `time.dat`, `input.dat`, `output.dat`, `timing.json`, and the model inside a timestamped `system_identification_YYYY-MM-DD_HH-MM-SS/` folder.
 
 ### Input Signal
 #### PRBS
@@ -44,16 +44,16 @@ See [Automatic PRBS design](automatic_prbs.md) for step-based configuration.
 
 The start button stays disabled while the samples available for training or for validation would not exceed the largest lag of the model; the status line says how many each would have.
 
-### Advanced Settings
-**Advanced settings** opens the model editor. Choose linear ARX or nonlinear NARX, set the lags, and review **Validation (%)**. In the editor, expand **Advanced settings** for term selection, the basis and estimator settings. See [Model settings and comparison](identification_models.md).
+### Model Settings { #advanced-settings }
+**Model settings** opens the model editor. Choose linear ARX or nonlinear NARX, set the lags, and review **Validation (%)**. In the editor, expand **Advanced settings** for term selection, the basis, automatic offline model selection, and estimator settings. See [Model settings and comparison](identification_models.md).
 
 Select **System Identification** in the footer to collect data and estimate the model.
 
 ## Live identification
 
-Set **Mode** to **Live identification**. Start with FROLS or AOLS in **Advanced settings** and configure the excitation as usual. The signal runs continuously. **From the start** uses all usable samples, while **Last X samples** lets you change the window size during the same run. You can also change the validation share, fit interval and model settings while collecting.
+Set **Mode** to **Live identification** (which disables **Session duration**). Start with FROLS or AOLS in **Model settings** and configure the excitation as usual. The signal runs continuously and starts fitting as soon as at least 10 samples are available, using the exact requested validation share. **From the start** uses all usable samples, while **Last X samples** lets you change the window size during the same run. You can also change the validation share, fit interval, and model settings while collecting.
 
-The graph shades the training and validation portions of the last completed fit and marks their boundary. Samples that arrived since that fit appear under **Awaiting fit**. The displayed counts reflect the split actually used, including rounding to complete excitation blocks where required. Use **Stop and keep model** to end acquisition and open the selected model's equation, validation results and export controls.
+The synced output/input panels show the measured signal, free-run prediction, live equation, and RRSE trend. Samples that arrived since the last fit appear under **Awaiting fit**. Use **Stop and keep model** to end acquisition and open the selected model's equation, validation results, and export controls.
 
 ## Automatic offline model selection
 
@@ -61,7 +61,7 @@ Set **Mode** to **Fixed duration** and enable **Automatic model selection** befo
 
 **Automatic selection…** also appears in the results of an ordinary or live experiment. The search marks such data as exploratory. If the planned PRBS recording is too short for three complete periods, start a new fixed-duration experiment with the offline option selected. See [Model settings and comparison](identification_models.md) for the search budget, metric and tie rule.
 
-To balance dynamic prediction and static operating points, enable **Multiobjective identification** and choose the reference curve and method in **Pareto settings…**. See the [multiobjective workflow](identification_models.md#multiobjective-identification).
+To balance dynamic prediction and static operating points, enable **Multiobjective identification** (which defaults to an automatic static sweep) and review the reference curve and method in **Pareto settings…**. See the [multiobjective workflow](identification_models.md#multiobjective-identification).
 
 ## Run System Identification from the command line { #run-get-model-from-the-command-line }
 ```python
@@ -142,7 +142,7 @@ At the end of the session, PYDAQ shows the validation results and the model equa
 
 The experiment collects input/output data and reports a candidate model and validation metrics. Inspect the predicted response and validation residuals before drawing conclusions.
 
-**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): the validation RRSE was about 0.011, with a static gain of 0.99 and a dominant pole equivalent to τ = 44.6 ms.
+**On the PYDAQ test bench** (Arduino Mega, `D3` → 2 kΩ → `A0` with 22 µF to ground, nominal τ = 44 ms): the validation RRSE was 0.0107, with a static gain of 0.99 and a dominant pole equivalent to τ = 44.8 ms.
 
 The results window summarizes the free-run validation and preserves the residual plots, model equation and regressor table. Choose **Compare models…** to fit a second model to the same recording.
 

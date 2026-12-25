@@ -22,9 +22,9 @@ Select **Signal Generation** in the left rail, choose **NI-DAQ** in the device f
 
 ![Signal Generation NI-DAQ — interface preview](img/send_data_nidaq_gui.png)
 
-- **Signal routing**: analog output channels and the minimum and maximum voltage.
-- **Sampling**: sample period.
-- **Signal file**: plot option and the `.dat` file, one value per line, inside the output range. The workbench reads the file as soon as it is selected: the summary shows its samples, columns, duration (samples × sample period) and range, a preview draws the waveform, and Signal Generation stays disabled while the file is missing, unreadable, or has more than one column but not one column per selected output. Values outside the output range also keep it disabled.
+- **Signal routing**: analog output channels, **Signal source** (`Data file`, `Step`, `Sine`, `Square`, `Chirp`, `PRBS`, or `Multisine`), and the minimum and maximum voltage.
+- **Sampling**: sample period and session duration (in built-in waveform modes).
+- **Signal parameters**: plot option, **Save time.dat**, **Configure…** (for built-in waveforms) or `.dat` file selection. A live preview draws the waveform before starting, and Signal Generation stays disabled while the file is missing, unreadable, out of range, or mismatched with the selected output count.
 
 Select **Signal Generation** in the footer to start.
 
@@ -80,7 +80,7 @@ The selected outputs follow the generated commands; confirm the actual signal wi
 
 The plot, `time_var` and `time.dat` use the generated sample count and effective output rate for buffered generation. Software-paced output uses host write completion. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
 
-The GUI saves `time.dat` in a sibling folder named after the signal file, with the suffix `_generation`. Clear **Save time.dat** to skip it. In Python, set `path` to an existing output directory or use `save=False` to disable saving.
+The GUI saves `time.dat`, `data.dat`, and `timing.json` inside a timestamped `signal_generation_YYYY-MM-DD_HH-MM-SS/` folder. Clear **Save time.dat** to skip saving. In Python, set `path` to an existing output directory or use `save=False` to disable saving.
 
 ## Next steps
 

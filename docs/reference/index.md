@@ -10,7 +10,7 @@ This reference covers the Python API for PYDAQ 0.0.9. The desktop interface uses
 | --- | --- | --- |
 | `GetData` · `pydaq.get_data` | `get_data_arduino`, `get_data_nidaq` | `channels`, `ts` (seconds), `session_duration` (seconds), `save`, `plot_mode`; optional `filter_coefs` |
 | `SendData` · `pydaq.send_data` | `send_data_arduino`, `send_data_nidaq` | `data`, `channels`, `ts`, output limits `ao_min` and `ao_max` |
-| `StepResponse` · `pydaq.step_response` | `step_response_arduino`, `step_response_nidaq` | `ao_channels`, `ai_channels`, `step_time` (seconds), `step_min`, `step_max`, `ts` |
+| `OpenLoopExperiment` (`StepResponse`) · `pydaq.step_response` | `step_response_arduino`, `step_response_nidaq` | `ao_channels`, `ai_channels`, `step_time` (seconds), `step_min`, `step_max`, `input_signal`, `ts` |
 | `GetModel` · `pydaq.get_model` | `get_model_arduino`, `get_model_nidaq` | `degree`, `out_lag`, `inp_lag`, `prbs_bits`, `var_tb`, `ts`, `automatic_prbs`, `selection_method`, `information_criterion`, `basis`, `estimator` |
 | `PIDControl` · `pydaq.pid_control` | `update`, `simulate_system`, hardware control methods | `Kp`, `Ki`, `Kd`, `setpoint`, `period` (seconds) |
 | `LQRControl` · `pydaq.lqr_control` | `simulate_lqr`, `lqr_control_arduino`, `lqr_control_nidaq` | `ts`, `session_duration`, discrete matrices set on the instance; use NumPy arrays for A, B, Q and R |
@@ -52,7 +52,7 @@ Use `time_var` for raw measurements. Step and identification objects retain the 
 
 - [Data Acquisition](../get_data_arduino.md) · [NI-DAQ](../get_data_nidaq.md)
 - [Signal Generation](../send_data_arduino.md) · [NI-DAQ](../send_data_nidaq.md)
-- [Step Response](../step_response_arduino.md) · [NI-DAQ](../step_response_nidaq.md)
+- [Open-Loop Experiment (Step Response)](../step_response_arduino.md) · [NI-DAQ](../step_response_nidaq.md)
 - [System Identification](../get_model_arduino.md) · [NI-DAQ](../get_model_nidaq.md)
 - [PID Control](../pid_control_arduino.md) · [LQR Control](../lqr_control_arduino.md) · [Data-Driven Control](../data_driven_control_arduino.md)
 - [Performance Benchmark](../benchmarking.md) · [Firmware](../arduino_firmware.md) · [Errors](../error_dictionary.md)

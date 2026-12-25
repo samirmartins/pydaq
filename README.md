@@ -39,8 +39,8 @@ PYDAQ supports the following experimental workflows:
 | Capability | Description |
 | :--- | :--- |
 | Data Acquisition | Acquire, plot, and save single- or multi-channel data from Arduino or NI-DAQ boards |
-| Signal Generation | Send user-defined 1D or 2D multi-channel input signals (analog, digital, and PWM) |
-| Step Response | Run automatic step-response tests with Ziegler-Nichols PID gain estimation |
+| Signal Generation | Send built-in waveforms (step, sine, square, chirp, PRBS, multisine) or `.dat` files with live preview (analog, digital, and Arduino 0–255 PWM) |
+| Open-Loop Experiment | Run step-response tests (with Ziegler-Nichols PID tuning) or apply arbitrary custom waveforms while acquiring simultaneously |
 | Excitation design | Design a PRBS from a step response or choose APRBS, multisine, chirp, band-limited noise, ternary PRS or double pulse |
 | System Identification | Fit ARX and NARX models with [SysIdentPy](https://www.sysidentpy.org), compare live or offline fits, explore Pareto fronts and export models |
 | Digital filtering | Apply FIR and IIR filters directly to acquired data in real time |
@@ -50,7 +50,7 @@ PYDAQ supports the following experimental workflows:
 | Cross-platform Arduino firmware | One-click automated Arduino firmware upload on Windows and Linux (on-demand `arduino-cli`) |
 | Performance Benchmark | Estimate the maximum reliable sampling frequency supported by the local system |
 
-Arduino acquisition and control support PYDAQ3 and the bundled [PYDAQ4 firmware](https://pydaq.org/arduino_firmware/). Upload PYDAQ4 for timer-triggered continuous input and the two ADC benchmark profiles. Saved Arduino measurement times come from the board. Check `timing.json` for sampling intervals and losses.
+Arduino acquisition and control support PYDAQ3 and the bundled [PYDAQ4 firmware](https://pydaq.org/arduino_firmware/). Upload PYDAQ4 for timer-triggered continuous input and the two ADC benchmark profiles. Saved Arduino measurement times come from the board, and every experiment saves its data and `timing.json` inside a timestamped folder.
 
 Further details about benchmarking are available in the [Performance Benchmark documentation](https://pydaq.org/benchmarking/).
 
@@ -90,7 +90,7 @@ More details are available in the [documentation](https://pydaq.org) and in the 
 ## Screenshots
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/samirmartins/pydaq/99ca0aa7c4a4a7bfc4878a9d7af34110e0fd12aa/docs/img/pydaq_overview.gif" alt="PYDAQ interface preview covering data acquisition, filtering, signal generation, identification and control" class="center" width="90%">
+  <img src="https://raw.githubusercontent.com/samirmartins/pydaq/main/docs/img/pydaq_overview.gif" alt="PYDAQ interface preview covering data acquisition, filtering, signal generation, open-loop experiments, identification and control" class="center" width="90%">
 </p>
 
 ---

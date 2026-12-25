@@ -15,8 +15,8 @@ Most notebooks run on both boards: set `board` in their first code cell.
 | Experiment | Level | Notebook | Expected result |
 | --- | --- | --- | --- |
 | Data acquisition | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_data_acquisition.ipynb) | Samples of each channel, raw and filtered |
-| Signal generation | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_signal_generation.ipynb) | Waveform written to an output |
-| Step response and Ziegler-Nichols gains | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_step_response.ipynb) | Step response curve and Ziegler-Nichols gains |
+| Signal generation | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_signal_generation.ipynb) | Continuous PWM or analog waveform written to an output |
+| Open-loop experiment (step & custom waveforms) | Beginner | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_step_response.ipynb) | Step response RC fit, Ziegler-Nichols gains, and custom chirp stimulus |
 | System identification | Intermediate | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_system_identification.ipynb) | Manual or automatic PRBS, model fit and validation |
 | Live identification | Advanced | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_live_identification.ipynb) | Rolling model updates and free-run validation |
 | PID control | Intermediate | [Arduino or NI-DAQ](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_pid_control.ipynb) | Setpoint tracking with anti-windup |
