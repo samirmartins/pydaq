@@ -105,10 +105,20 @@ def test_default_reference_model_has_unit_gain(qtbot):
 
 
 def test_default_reference_model_has_one_sample_delay(qtbot):
+    from pydaq.data_driven_control import DataDrivenControl
+
     widget = arduino_tab.Data_Driven_Control_Arduino_Widget()
     qtbot.addWidget(widget)
-    np.testing.assert_allclose(widget.read_num_M_from_ui(), [0.0, 0.2])
-    np.testing.assert_allclose(widget.read_den_M_from_ui(), [1.0, -1.2, 0.4])
+    num_m = widget.read_num_M_from_ui()
+    den_m = widget.read_den_M_from_ui()
+    np.testing.assert_allclose(num_m, [0.0, 0.2, 0.0])
+    np.testing.assert_allclose(den_m, [1.0, -1.2, 0.4])
+    u = np.array(Signal(6, 101).prbs_final(cycles=120, ao_max=5), float)
+    y = lfilter([0.0, 0.679], [1.0, -0.321], u)
+    t = np.arange(len(u)) * 0.05
+    ddc = DataDrivenControl(rho=None, beta=BETA, setpoint=2.5, period=0.05)
+    rho = np.asarray(ddc.tune_ncbt_open_loop(u, y, num_m, den_m, 0.05, t, 20, BETA), float)
+    assert np.all(np.isfinite(rho)) and abs(rho[0]) > 0.1
 
 
 @pytest.mark.parametrize("dialog_cls", [ArduinoDialog, NidaqDialog])
