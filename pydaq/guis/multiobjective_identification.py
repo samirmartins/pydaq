@@ -600,13 +600,44 @@ class ParetoAnalysisWindow(W.QDialog):
         split.addWidget(self.run)
         layout.addLayout(split)
         self.status = W.QLabel(wordWrap=True)
-        self.test_label = W.QLabel(wordWrap=True)
         layout.addWidget(self.status)
         self.plot = ParetoPlot()
         if setup.experimental_curve is not None:
             self.plot.add_experimental_curve(setup.experimental_curve)
+
+        # Third tab: independent test evaluation revealed only after model confirmation
+        self.test_tab = W.QWidget()
+        test_layout = W.QVBoxLayout(self.test_tab)
+        test_bar = W.QHBoxLayout()
+        self.test_notice = W.QLabel(
+            "Independent test data was already used during live exploration."
+            if previously_seen
+            else "Independent test data is reserved until you confirm the selected model.",
+            wordWrap=True,
+        )
+        self.test_button = W.QPushButton("Evaluate on test set")
+        self.test_button.setToolTip("Confirm the selected model and evaluate it on the reserved test data.")
+        self.test_button.clicked.connect(self._test)
+        test_bar.addWidget(self.test_notice, 1)
+        test_bar.addWidget(self.test_button)
+        test_layout.addLayout(test_bar)
+        self.test_label = W.QLabel(wordWrap=True)
+        test_layout.addWidget(self.test_label)
+        self.test_plot = RealtimePlotWidget()
+        self.test_plot.add_panel(
+            "test",
+            title="Dynamic fit — independent test data",
+            ylabel="Output (V)",
+            xlabel="Experiment time (s)",
+        )
+        self.test_observed = self.test_plot.add_curve("test", "observed_t", label="Measured (test)")
+        self.test_forecast = self.test_plot.add_curve("test", "model_t", label="Free-run forecast (test)", dashed=True)
+        self.test_plot.hide()
+        test_layout.addWidget(self.test_plot, 1)
+        test_layout.addStretch(0)
+        self.plot.views.addTab(self.test_tab, "03 Model test")
+
         layout.addWidget(self.plot, 1)
-        layout.addWidget(self.test_label)
         actions = W.QHBoxLayout()
         self.refine = W.QPushButton("Refine with AILS")
         self.refine.clicked.connect(self._refine)
@@ -617,9 +648,6 @@ class ParetoAnalysisWindow(W.QDialog):
         self.save = export_menu.addAction("Save model (.syspy)…", self._save)
         self.report = export_menu.addAction("Export Pareto report (.json)…", self._report)
         self.export_button.setMenu(export_menu)
-        self.test_button = W.QPushButton("Confirm and test")
-        self.test_button.setToolTip("Confirm the selected model and evaluate it on the reserved test data.")
-        self.test_button.clicked.connect(self._test)
         self.keep = W.QPushButton("Use model")
         self.keep.clicked.connect(self._keep)
         self.close_button = W.QPushButton("Close")
@@ -627,7 +655,7 @@ class ParetoAnalysisWindow(W.QDialog):
         for action in (self.refine, self.inspect, self.export_button):
             actions.addWidget(action)
         actions.addStretch()
-        for action in (self.test_button, self.keep, self.close_button):
+        for action in (self.keep, self.close_button):
             actions.addWidget(action)
         layout.addLayout(actions)
         self.plot.selectedChanged.connect(self._buttons)
@@ -726,9 +754,25 @@ class ParetoAnalysisWindow(W.QDialog):
                 self.status.setText(str(exc))
         else:
             if self.work_type == "test":
-                self.result_test = value[0]
-                self.test_label.setText(f"Reserved test RRSE {value[0]:.5g} · Model {self.tested_index + 1} "
-                                        f"· {len(value[1])} scored samples")
+                rrse, predicted = value
+                self.result_test = rrse
+                interval = self.partitions.test_score
+                observed = np.asarray(self.record.response[interval], dtype=float)
+                pred = np.asarray(predicted, dtype=float).ravel()
+                err = observed - pred
+                rmse = float(np.sqrt(np.mean(err ** 2)))
+                mae = float(np.mean(np.abs(err)))
+                ss_tot = float(np.sum((observed - np.mean(observed)) ** 2))
+                r2 = 1.0 - float(np.sum(err ** 2)) / ss_tot if ss_tot > 0 else float("nan")
+                self.test_label.setText(
+                    f"Reserved test RRSE {rrse:.5g} · RMSE {rmse:.5g} V · MAE {mae:.5g} V · "
+                    f"R² {r2:.5g} · Model {self.tested_index + 1} · {len(pred)} scored samples"
+                )
+                self.test_notice.setText(f"Independent test completed for model {self.tested_index + 1}.")
+                self.test_observed.setData(self.record.time[interval], observed)
+                self.test_forecast.setData(self.record.time[interval], pred)
+                self.test_plot.show()
+                self.plot.views.setCurrentWidget(self.test_tab)
             else:
                 self.result, self.partitions, self.setup = value
                 self.plot.publish(self.result, self.record, self.setup.curve)

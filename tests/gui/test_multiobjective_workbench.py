@@ -65,9 +65,17 @@ def test_pareto_table_selection_updates_the_curves_and_locks_one_test(qtbot):
     assert window.plot.selected == 0
     point = window.result.points[0]
     np.testing.assert_allclose(window.plot.static_curve.getData()[1], point.static_prediction)
+    assert window.plot.views.count() == 3
+    assert window.plot.views.tabText(2) == "03 Model test"
+    assert window.test_tab.isAncestorOf(window.test_button)
+    assert window.test_plot.isHidden()
     window.test_button.click()
     qtbot.waitUntil(lambda: window.tested_index is not None and not window.timer.isActive(), timeout=15000)
     assert "Reserved test RRSE" in window.test_label.text()
+    assert "RMSE" in window.test_label.text() and "MAE" in window.test_label.text()
+    assert not window.test_plot.isHidden()
+    assert len(window.test_observed.getData()[1]) > 0
+    assert len(window.test_forecast.getData()[1]) == len(window.test_observed.getData()[1])
     window.plot.table.selectRow(1)
     assert not window.test_button.isEnabled()
     assert window.tested_index == 0
