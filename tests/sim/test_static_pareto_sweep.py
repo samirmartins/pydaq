@@ -266,3 +266,52 @@ def test_measure_static_curve_aligns_input_plot_causally_without_altering_saved_
     assert len(plotted_edges) >= 1
     assert x_inp[plotted_edges[0]] == pytest.approx(saved_t[first_step - 1])
 
+
+def test_standalone_static_curve_plots_points_only_without_connecting_lines(
+        arduino, clock, tmp_path, monkeypatch, qapp):
+    from pydaq.guis import multiobjective_identification as mod
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    arduino.plant = Plant(0.54, 0.23, inputs=(9,))
+    obj = GetModel(device="Arduino", ts=0.04, save=False)
+    obj.path = str(tmp_path)
+    setup = mod.ParetoSetup(
+        None,
+        "merr",
+        10,
+        False,
+        5,
+        StaticSweepSettings(points=4, min_hold=0.2, max_hold=2.0, return_sweep=True),
+    )
+
+    plots = []
+    original_cls = mod.RealtimePlotWidget
+
+    def capture_plot(*args, **kwargs):
+        widget = original_cls(*args, **kwargs)
+        plots.append(widget)
+        return widget
+
+    monkeypatch.setattr(mod, "RealtimePlotWidget", capture_plot)
+    result = mod.measure_static_curve(obj, "arduino", setup, standalone=True)
+    assert result is not None
+    measured_plot = plots[-1]
+    for name in ("ascending", "descending"):
+        item = measured_plot.curve(name)
+        assert item.opts["pen"] is None
+        assert item.opts["symbol"] in ("o", "s")
+
+
+def test_pareto_dialog_allows_typing_large_offline_and_live_weights(qtbot):
+    from pydaq.guis.multiobjective_identification import ParetoConfigDialog
+
+    dialog = ParetoConfigDialog(None, allow_sweep=True)
+    qtbot.addWidget(dialog)
+    assert dialog.count.maximum() >= 1000
+    assert dialog.preview_count.maximum() >= 1000
+    dialog.count.setValue(120)
+    dialog.preview_count.setValue(40)
+    assert dialog.count.value() == 120
+    assert dialog.preview_count.value() == 40
+
+

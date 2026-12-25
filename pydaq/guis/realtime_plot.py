@@ -301,7 +301,7 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         if color is None:
             # Skip the colors already in the panel, including the ones given explicitly
             used = {c.opts["pen"].color().name() for cid, c in self._curves.items()
-                    if self._curve_panel[cid] == panel_name}
+                    if self._curve_panel[cid] == panel_name and c.opts.get("pen") is not None}
             idx = self._panel_color_idx[panel_name]
             for _ in range(len(DEFAULT_PALETTE)):
                 color = DEFAULT_PALETTE[idx % len(DEFAULT_PALETTE)]

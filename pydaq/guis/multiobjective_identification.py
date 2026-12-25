@@ -110,8 +110,8 @@ class ParetoConfigDialog(W.QDialog):
         self.branch.addItem("Descending", "descending")
         self.gain = W.QCheckBox("Include static gain")
         self.gain.setToolTip("Use static gain error as a third objective.")
-        self.count = W.QSpinBox(minimum=2, maximum=64, value=10)
-        self.preview_count = W.QSpinBox(minimum=2, maximum=11, value=5)
+        self.count = W.QSpinBox(minimum=2, maximum=10000, value=10)
+        self.preview_count = W.QSpinBox(minimum=2, maximum=10000, value=5)
 
         form.addRow("Method", self.method)
         form.addRow("Static curve", self.source)
@@ -984,8 +984,18 @@ def measure_static_curve(experiment, board, setup, *, standalone=False):
     if sweep.settings.return_sweep:
         branches["descending"] = sweep.curve("descending")
     selection = W.QComboBox()
+    symbols = {"ascending": "o", "descending": "s"}
     for name, curve in branches.items():
-        measured.add_curve("static", name, label=name.capitalize()).setData(*curve.samples.T)
+        item = measured.add_curve("static", name, label=name.capitalize())
+        color = item.opts["pen"].color()
+        item.setData(
+            *curve.samples.T,
+            pen=None,
+            symbol=symbols.get(name, "o"),
+            symbolSize=8,
+            symbolPen=color,
+            symbolBrush=color,
+        )
         selection.addItem(name.capitalize(), name)
     selection.setCurrentIndex(selection.findData(sweep.settings.branch))
     layout.insertWidget(1, measured, 1)
