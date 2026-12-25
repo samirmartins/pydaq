@@ -525,7 +525,7 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     assert format_period(1 / result.profiles[0].recommended_hz) in window.acquisition_card.value.text()
     assert len(result.step_profiles) == len(result.identification_profiles) == 2
     assert all(p.recommended_hz for p in (*result.step_profiles, *result.identification_profiles))
-    for label in ("Step Response", "System Identification", "Performance"):
+    for label in ("Open-Loop (Step)", "System Identification", "Performance"):
         assert label in window.acquisition_card.value.text() and label in report_text(result)
     assert format_period(result.control.recommended_s) in window.control_card.value.text()
     assert "short trial" not in window.control_card.detail.text()
@@ -552,9 +552,9 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     # A slow oscillator and corrupted transfers are worth a warning; a link error is not the rate limit.
     from dataclasses import replace
     window._show_result(replace(result, step_profiles=(), identification_profiles=()))
-    assert "Step Response" not in window.acquisition_card.used_by.text()
+    assert "Open-Loop (Step)" not in window.acquisition_card.used_by.text()
     window._show_result(None)
-    assert "Step Response" in window.acquisition_card.used_by.text()
+    assert "Open-Loop (Step)" in window.acquisition_card.used_by.text()
     from pydaq.utils.arduino_benchmark import ClockRow
     from pydaq.utils.benchmark_boards import StreamCheck
     precision = result.profiles[0]

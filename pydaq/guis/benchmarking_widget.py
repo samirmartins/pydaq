@@ -89,7 +89,7 @@ def _control_limit(control):
 def _acquisition_rows(result):
     yield "Data Acquisition / Filters", result.profiles
     if result.step_profiles:
-        yield "Step Response", result.step_profiles
+        yield "Open-Loop (Step)", result.step_profiles
         yield "System Identification", result.identification_profiles
 
 
@@ -327,7 +327,7 @@ class _BenchmarkWindow(QWidget, Ui_Form):
 
         cards = W.QHBoxLayout()
         self.acquisition_card = _Card(
-            "ACQUISITION", "Data Acquisition, Digital Filters, Step Response, System Identification")
+            "ACQUISITION", "Data Acquisition, Digital Filters, Open-Loop (Step), System Identification")
         self.control_card = _Card("CONTROL", "PID, LQR, Data-Driven Control")
         cards.addWidget(self.acquisition_card)
         cards.addWidget(self.control_card)
