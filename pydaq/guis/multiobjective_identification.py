@@ -179,7 +179,7 @@ class ParetoConfigDialog(W.QDialog):
         if setup is not None and setup.curve is not None:
             self.source.insertItem(0, f"Reuse {setup.curve.source.lower()} points", "stored")
             self.source.setCurrentIndex(0)
-        elif setup is not None and setup.sweep is not None and allow_sweep:
+        elif allow_sweep and (setup is None or setup.sweep is not None):
             self.source.setCurrentIndex(self.source.findData("sweep"))
         if setup is not None:
             self.method.setCurrentIndex(self.method.findData(setup.method))

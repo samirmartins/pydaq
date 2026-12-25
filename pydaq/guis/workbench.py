@@ -284,6 +284,20 @@ def experiment(form, key):
         form.multiobjective = W.QCheckBox("Multiobjective identification")
         form.configure_pareto = configure = W.QPushButton("Pareto settings…", enabled=False)
         configure.hide()
+        def ensure_default_pareto(checked):
+            if checked and form.pareto_setup is None:
+                from .multiobjective_identification import ParetoSetup
+                from ..utils.static_identification import StaticSweepSettings
+
+                form.pareto_setup = ParetoSetup(
+                    curve=None, method="ails", count=10, gain=False, preview_count=5,
+                    sweep=StaticSweepSettings(),
+                )
+                form.multiobjective.setToolTip("AILS · Automatic static curve")
+                if hasattr(form, "pareto_changed"):
+                    form.pareto_changed()
+
+        form.multiobjective.toggled.connect(ensure_default_pareto)
         form.multiobjective.toggled.connect(configure.setEnabled)
         form.multiobjective.toggled.connect(configure.setVisible)
         form.multiobjective.toggled.connect(form.offline_selection.setDisabled)

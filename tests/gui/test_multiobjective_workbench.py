@@ -149,6 +149,8 @@ def test_imported_curve_preview_preserves_path_order_and_checks_excitation_cover
     np.savetxt(path, samples)
     dialog = ParetoConfigDialog(excitation_range=(0., 5.))
     qtbot.addWidget(dialog)
+    assert dialog.source.currentData() == "sweep"
+    dialog.source.setCurrentIndex(dialog.source.findData("imported"))
     dialog.file.setText(str(path))
     dialog.file.editingFinished.emit()
 
@@ -430,7 +432,8 @@ def test_workbench_hides_pareto_buttons_until_needed_and_labels_model_settings(q
 
     form.multiobjective.setChecked(True)
     assert not form.configure_pareto.isHidden()
-    assert form.run_static_sweep.isHidden()
+    assert form.pareto_setup is not None and form.pareto_setup.sweep is not None
+    assert not form.run_static_sweep.isHidden()
 
     form.pareto_setup = ParetoSetup(sweep=StaticSweepSettings(0., 5., 10, .5, 4., .02, False, "ascending"))
     window.workbench.sync()
