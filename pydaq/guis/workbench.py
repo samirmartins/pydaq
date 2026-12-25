@@ -36,7 +36,7 @@ class Operation:
 
 
 IO = ("inputs", "outputs")
-GUIDES = {"get": "get_data", "send": "send_data", "step": "step_response", "model": "get_model",
+GUIDES = {"get": "data_acquisition", "send": "signal_generation", "step": "open_loop_experiment", "model": "system_identification",
           "pid": "pid_control", "lqr": "lqr_control", "ddc": "data_driven_control"}
 OPERATIONS = (
     Operation("get", "Data Acquisition", "Experiments", ("get_ino_placeholder", "get_nidaq_placeholder"), ("inputs",)),

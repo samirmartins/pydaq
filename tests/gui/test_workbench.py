@@ -1147,8 +1147,8 @@ def test_help_opens_the_guide_of_the_current_route(desk, monkeypatch):
     from pydaq.guis.workbench import OPERATIONS
 
     guides = {
-        "get": "get_data", "send": "send_data", "step": "step_response",
-        "model": "get_model", "pid": "pid_control", "lqr": "lqr_control",
+        "get": "data_acquisition", "send": "signal_generation", "step": "open_loop_experiment",
+        "model": "system_identification", "pid": "pid_control", "lqr": "lqr_control",
         "ddc": "data_driven_control",
     }
     opened = []
