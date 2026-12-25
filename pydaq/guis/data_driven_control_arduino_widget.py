@@ -135,9 +135,16 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
             import json
             from ..utils.excitation import recording_offset, validate_ddc_samples
 
-            metadata = source.with_suffix(".json")
-            if metadata.exists():
-                info = json.loads(metadata.read_text(encoding="utf-8"))
+            info = None
+            timing_file = source.parent / "timing.json"
+            legacy_metadata = source.with_suffix(".json")
+            if timing_file.exists():
+                timing_data = json.loads(timing_file.read_text(encoding="utf-8"))
+                if isinstance(timing_data, dict) and isinstance(timing_data.get("excitation"), dict):
+                    info = timing_data["excitation"]
+            if info is None and legacy_metadata.exists():
+                info = json.loads(legacy_metadata.read_text(encoding="utf-8"))
+            if info is not None:
                 if recording_offset(info, len(u), period):
                     u, y, t = u[1:], y[:-1], t[:-1]
             else:

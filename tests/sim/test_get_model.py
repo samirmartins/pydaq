@@ -425,9 +425,11 @@ def test_custom_estimator_is_not_overwritten_when_ext_lsq_true(model):
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_data_is_saved_before_the_final_plot(monkeypatch, model, tmp_path, board):
     """The final plot blocks, so closing the program there must not lose the experiment."""
+    from pathlib import Path
+
     obj = model(board, plot_mode="end")
     saved = []
-    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((tmp_path / "output.dat").is_file()))
+    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((Path(obj.path) / "output.dat").is_file()))
     run(obj, board)
     assert saved == [True]
 
@@ -514,12 +516,14 @@ def test_ni_prbs_gap_blocks_identification(model, tmp_path, monkeypatch):
     monkeypatch.setattr(fakes.FakeTask, "curr_read_pos", property(lambda task: next(positions)))
     obj = model("nidaq")
     monkeypatch.setattr(obj, "_try_identify", lambda *args: pytest.fail("invalid identification"))
+    from pathlib import Path
     run(obj, "nidaq")
-    assert not json.loads((tmp_path / "timing.json").read_text())["valid"]
+    assert not json.loads((Path(obj.path) / "timing.json").read_text())["valid"]
     assert obj.identification_error
 
 
 def test_arduino_excitation_reports_failed_output_release_before_fitting(model, monkeypatch, arduino, tmp_path):
+    from pathlib import Path
     original = arduino.write
 
     def failed_release(message):
@@ -534,11 +538,12 @@ def test_arduino_excitation_reports_failed_output_release_before_fitting(model, 
     run(obj, "arduino")
     assert "safe Arduino output" in (obj.identification_error or "")
     assert obj.acquired_model is None and not arduino.is_open
-    assert (tmp_path / "excitation.dat").exists()
+    assert (Path(obj.path) / "excitation.dat").exists()
 
 
 def test_ni_excitation_reports_failed_output_release_before_fitting(model, monkeypatch, tmp_path):
     import json
+    from pathlib import Path
 
     original = get_model.release_ao
 
@@ -551,19 +556,24 @@ def test_ni_excitation_reports_failed_output_release_before_fitting(model, monke
     obj.excitation_kind = "chirp"
     obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
     run(obj, "nidaq")
+    folder = Path(obj.path)
     assert "safe NI-DAQ output" in (obj.identification_error or "")
     assert obj.acquired_model is None
-    assert not json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))["valid"]
-    assert (tmp_path / "excitation.dat").exists()
-    assert not json.loads((tmp_path / "excitation.json").read_text(encoding="utf-8"))["valid"]
+    assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+    timing = json.loads((folder / "timing.json").read_text(encoding="utf-8"))
+    assert not timing["valid"]
+    assert (folder / "excitation.dat").exists()
+    assert not timing["excitation"]["valid"]
 
 
 def test_ni_software_prbs_uses_on_demand_input(model, nidaq, tmp_path):
+    from pathlib import Path
     nidaq.ao_hw_timed = False
     obj = model("nidaq")
     run(obj, "nidaq")
+    folder = Path(obj.path)
     assert not any(t.timing.configured for t in nidaq.tasks if t.ai_channels.names)
-    assert np.all(np.loadtxt(tmp_path / "input_time.dat") >= np.loadtxt(tmp_path / "time.dat"))
+    assert np.all(np.loadtxt(folder / "input_time.dat") >= np.loadtxt(folder / "time.dat"))
     period, source = obj._model_sampling
     assert period == pytest.approx(np.median(np.diff(obj.time_var)))
     assert source == "estimated from host timestamps"
@@ -622,20 +632,23 @@ def test_automatic_prbs_recovers_known_plant_with_complete_periods(
         coefficients = parameters(obj)
         return obj, abs(coefficients.get(1001, 0) - pole) + abs(coefficients.get(2001, 0) - gain)
 
+    from pathlib import Path
     auto, auto_error = measure(True)
     extra = 2 if board == "arduino" else 0
     assert auto.cycles == plan.samples + extra
-    sidecar = tmp_path / "prbs_design.json"
-    assert json.loads(sidecar.read_text())["expected_samples"] == auto.cycles
+    auto_folder = Path(auto.path)
+    assert auto_folder.parent == tmp_path and auto_folder.name.startswith("system_identification_")
+    assert [f.name for f in auto_folder.glob("*.json")] == ["timing.json"]
+    assert json.loads((auto_folder / "timing.json").read_text())["prbs_design"]["expected_samples"] == auto.cycles
 
     manual, manual_error = measure(False)
     assert auto.cycles <= manual.cycles
     assert auto_error < 0.04 and auto_error <= manual_error + 0.02
-    from pathlib import Path
-    assert json.loads(sidecar.read_text())["mode"] == "automatic"
-    assert Path(manual.path).parent == tmp_path
-    assert (Path(manual.path) / "input.dat").exists()
-    assert not (Path(manual.path) / "prbs_design.json").exists()
+    assert json.loads((auto_folder / "timing.json").read_text())["prbs_design"]["mode"] == "automatic"
+    manual_folder = Path(manual.path)
+    assert manual_folder.parent == tmp_path and manual_folder != auto_folder
+    assert (manual_folder / "input.dat").exists()
+    assert "prbs_design" not in json.loads((manual_folder / "timing.json").read_text())
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -670,15 +683,18 @@ def test_excitation_identifies_the_same_plant_within_a_common_budget(model, boar
     rrse = float(capsys.readouterr().out.split("Root relative squared error: ")[-1].splitlines()[0])
     assert rrse < .10
     if kind != "prbs":
-        metadata = json.loads((tmp_path / "excitation.json").read_text())
-        time, requested, applied, response = np.loadtxt(tmp_path / "excitation.dat").T
+        from pathlib import Path
+        folder = Path(obj.path)
+        assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+        metadata = json.loads((folder / "timing.json").read_text())["excitation"]
+        time, requested, applied, response = np.loadtxt(folder / "excitation.dat").T
         assert metadata["kind"] == kind and metadata["recorded_samples"] == len(time)
         shift = metadata["command_offset_samples"]
         assert shift == int(board == "arduino")
         np.testing.assert_allclose(applied[shift:], obj.identification_record.command)
         assert len(time) <= 8 / .04
         assert np.all((.5 <= requested) & (requested <= 4.5))
-        np.testing.assert_allclose(response, np.loadtxt(tmp_path / "output.dat"))
+        np.testing.assert_allclose(response, np.loadtxt(folder / "output.dat"))
         tolerance = 5 / 255 if board == "arduino" else 1e-9
         np.testing.assert_allclose(applied, requested, atol=tolerance)
     print(f"BENCH SID {board} {kind} {rrse:.6f}")
@@ -709,17 +725,22 @@ def test_automatic_prbs_measures_a_step_before_identification(
             original_read(reader, output, timeout)
 
         monkeypatch.setattr(fakes.FakeReader, "read_one_sample", clocked_read)
+    from pathlib import Path
     run(obj, board)
     assert obj.identification_error is None
     assert obj.acquired_model is not None
-    diagnostic = json.loads((tmp_path / "prbs_step.json").read_text())
+    folder = Path(obj.path)
+    assert folder.parent == tmp_path and folder.name.startswith("system_identification_")
+    assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+    timing = json.loads((folder / "timing.json").read_text())
+    diagnostic = timing["prbs_step"]
     assert diagnostic["status"] == "accepted"
     assert diagnostic["tau"] == pytest.approx(-0.1 / np.log(0.9), rel=0.12)
     assert diagnostic["levels_v"] == [1, 4]
     assert set(load("prbs_step_input.dat")) == {1, 4}
     assert np.count_nonzero(np.diff(load("prbs_step_input.dat"))) == 1
     assert np.count_nonzero(np.diff(load("input.dat"))) > 10
-    design = json.loads((tmp_path / "prbs_design.json").read_text())
+    design = timing["prbs_design"]
     assert design["step"]["source"] == "Automatic step"
     assert obj.prbs_design.periods == 1
     from pydaq.guis.workbench import session_report
@@ -737,11 +758,14 @@ def test_automatic_prbs_refuses_no_response_and_releases_output(model, board, ar
     device = arduino if board == "arduino" else nidaq
     obj = model(board, ao_min=1, ao_max=4, session_duration=10, automatic_prbs=True)
     device.plant = constant(ch0=1)
+    from pathlib import Path
     run(obj, board)
     assert "noise" in obj.identification_error
     assert obj.acquired_model is None
-    assert not (tmp_path / "input.dat").exists()
-    assert json.loads((tmp_path / "prbs_step.json").read_text())["status"] == "refused"
+    folder = Path(obj.path)
+    assert not (folder / "input.dat").exists()
+    assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+    assert json.loads((folder / "timing.json").read_text())["prbs_step"]["status"] == "refused"
     if board == "arduino":
         assert len([message for message in arduino.sent if message.startswith("Q:")]) == 2
         assert arduino.sent[-1] == "9:0"
@@ -1088,36 +1112,38 @@ def test_fixed_ni_pair_restarts_only_before_output(model, nidaq, monkeypatch, fa
 
 def test_incomplete_excitation_export_is_not_published(model, monkeypatch, tmp_path):
     from pathlib import Path
+    from pydaq.utils import base as base_mod
 
-    original = Path.write_text
+    original = base_mod.save_timing_json
 
-    def fail_metadata(path, *args, **kwargs):
-        if path.name == "excitation.json":
+    def fail_metadata(directory, payload, *, section=None):
+        if section == "excitation":
             raise OSError("disk full")
-        return original(path, *args, **kwargs)
+        return original(directory, payload, section=section)
 
     obj = model("nidaq", ts=.04, session_duration=8)
     obj.excitation_kind = "chirp"
     obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
-    monkeypatch.setattr(Path, "write_text", fail_metadata)
-    before = set(tmp_path.iterdir())
+    monkeypatch.setattr(base_mod, "save_timing_json", fail_metadata)
     with pytest.warns(UserWarning, match="disk full"), pytest.raises(OSError, match="disk full"):
         run(obj, "nidaq")
-    assert set(tmp_path.iterdir()) == before
+    assert not list(Path(obj.path).iterdir())
 
 
 def test_requested_voltage_tracks_each_sample_even_when_pwm_does_not_change(model, tmp_path):
+    from pathlib import Path
     obj = model("arduino", ts=.04, session_duration=8)
     obj.excitation_kind = "multisine"
     obj.excitation_parameters = dict(period=2, frequencies=[.5], amplitudes=[.12], phases=[0], bias=2.5, seed=1)
     run(obj, "arduino")
-    time, requested, applied, _ = np.loadtxt(tmp_path / "excitation.dat").T
+    time, requested, applied, _ = np.loadtxt(Path(obj.path) / "excitation.dat").T
     np.testing.assert_allclose(requested, obj.excitation_waveform.values[:len(time)])
     np.testing.assert_allclose(applied, obj.excitation_waveform.applied[:len(time)])
 
 
 def test_fixed_ni_excitation_uses_actual_clock_for_ddc_replay(model, monkeypatch, tmp_path):
     import json
+    from pathlib import Path
     from pydaq.utils.excitation import recording_offset
 
     monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", property(lambda _: 24.75))
@@ -1125,8 +1151,10 @@ def test_fixed_ni_excitation_uses_actual_clock_for_ddc_replay(model, monkeypatch
     obj.excitation_kind = "multisine"
     obj.excitation_parameters = dict(period=2, frequencies=[.5], amplitudes=[.12], phases=[0], bias=2.5, seed=1)
     run(obj, "nidaq")
-    info = json.loads((tmp_path / "excitation.json").read_text())
-    time = np.loadtxt(tmp_path / "excitation.dat")[:, 0]
+    folder = Path(obj.path)
+    assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+    info = json.loads((folder / "timing.json").read_text())["excitation"]
+    time = np.loadtxt(folder / "excitation.dat")[:, 0]
     period = np.median(np.diff(time))
     assert info["sample_period_s"] == pytest.approx(period)
     assert info["requested_sample_period_s"] == .04
@@ -1236,15 +1264,17 @@ def test_automatic_prbs_keeps_step_probe_and_recording_in_same_subfolder_on_repe
     nidaq.plant = Plant(0.9, 0.08, inputs=(0,), x0=0.8)
     run(obj, "nidaq")
     assert obj.identification_error is None
+    import json
     # Previous root files must NOT be overwritten.
     assert '"previous": true' in (tmp_path / "prbs_step.json").read_text(encoding="utf-8")
-    # New prbs_step.* and time.dat/prbs_design.json must live together in one pydaq-* subfolder.
-    subfolders = [p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("pydaq-")]
+    # New prbs_step.* and time.dat/timing.json must live together in one system_identification_* subfolder.
+    subfolders = [p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("system_identification_")]
     assert len(subfolders) == 1
     sub = subfolders[0]
-    assert (sub / "prbs_step.json").exists()
     assert (sub / "time.dat").exists()
-    assert (sub / "prbs_design.json").exists()
+    assert [f.name for f in sub.glob("*.json")] == ["timing.json"]
+    timing = json.loads((sub / "timing.json").read_text(encoding="utf-8"))
+    assert "prbs_step" in timing and "prbs_design" in timing
 
 
 

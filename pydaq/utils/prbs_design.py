@@ -249,32 +249,3 @@ def prbs_record(plan, *, seed, low, high, acquired, expected, selection=None, li
                           "settling_time_s": selection.settling_time,
                           "delay_s": selection.estimate.delay if selection.estimate else None}
     return record
-
-
-def save_prbs_record(directory, record):
-    """Keep the sidecar in sync if a later manual recording reuses the folder."""
-    import json
-    from pathlib import Path
-    from tempfile import NamedTemporaryFile
-
-    path = Path(directory) / "prbs_design.json"
-    if record is None:
-        if not path.is_file():
-            return
-        try:
-            previous = json.loads(path.read_text(encoding="utf-8"))
-        except ValueError:
-            return
-        if not isinstance(previous, dict) or previous.get("schema") != "pydaq-prbs-design-v1":
-            return
-        record = {"schema": "pydaq-prbs-design-v1", "mode": "manual"}
-
-    file = NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False)
-    temporary = Path(file.name)
-    try:
-        with file:
-            json.dump(record, file, indent=2)
-            file.write("\n")
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)

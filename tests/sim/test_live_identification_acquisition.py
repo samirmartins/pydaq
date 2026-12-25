@@ -54,9 +54,13 @@ def test_live_acquisition_keeps_emitting_and_releases_after_stop(
         assert events
         if board == "nidaq":
             import json
+            from pathlib import Path
 
             experiment._save_live_samples(history, model)
-            timing = json.loads((tmp_path / "timing.json").read_text())
+            folder = Path(experiment.path)
+            assert folder.parent == tmp_path and folder.name.startswith("system_identification_")
+            assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+            timing = json.loads((folder / "timing.json").read_text())
             assert timing["source"] == ("DAQmx sample clock" if hardware_ao else "host read completion")
             assert bool(timing.get("fallback_reason")) == (not hardware_ao)
             assert timing["paired"] and timing["output_source"]
@@ -114,14 +118,17 @@ def test_live_signal_crosses_blocks_and_replays_the_same_fit(
         assert live.rrse < .12
         if kind != "prbs":
             import json
+            from pathlib import Path
 
             experiment.path = str(tmp_path)
             experiment._save_live_samples(history, signal)
-            metadata = json.loads((tmp_path / "excitation.json").read_text(encoding="utf-8"))
+            folder = Path(experiment.path)
+            assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+            metadata = json.loads((folder / "timing.json").read_text(encoding="utf-8"))["excitation"]
             assert metadata["kind"] == kind
             assert metadata["recorded_samples"] == history.count
             assert metadata["command_offset_samples"] == 0
-            saved = np.loadtxt(tmp_path / "excitation.dat")
+            saved = np.loadtxt(folder / "excitation.dat")
             assert saved.shape == (history.count, 4)
             np.testing.assert_allclose(saved[:target, 0], time)
             np.testing.assert_allclose(saved[:target, 1], signal[np.arange(target) + offset])

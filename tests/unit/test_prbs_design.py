@@ -63,16 +63,6 @@ def test_unattainable_periods_are_rejected_before_generation():
         design_prbs(1., 1e8, .04, 1e9)
 
 
-@pytest.mark.parametrize("contents", ['{"schema":"another-app"}', '{'])
-def test_manual_recording_does_not_replace_unrecognized_metadata(tmp_path, contents):
-    from pydaq.utils.prbs_design import save_prbs_record
-
-    file = tmp_path / "prbs_design.json"
-    file.write_text(contents, encoding="utf-8")
-    save_prbs_record(tmp_path, None)
-    assert file.read_text(encoding="utf-8") == contents
-
-
 def test_suggest_prbs_timing_returns_no_suggestion_when_user_settings_match_plan():
     from pydaq.utils.prbs_design import suggest_prbs_timing
 

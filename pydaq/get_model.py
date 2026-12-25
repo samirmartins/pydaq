@@ -14,7 +14,14 @@ from pydaq.utils.arduino_protocol import (
     min_stream_period_us,
     set_read_timeout,
 )
-from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.base import (
+    get_default_desktop_path,
+    Base,
+    nidaqmx,
+    FIRMWARE_MISSING,
+    experiment_folder,
+    save_timing_json,
+)
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import (
     SingleSampleIO, configure_ai_continuous, configure_ao_continuous, configure_ao_finite, read_ai_chunk, release_ao,
@@ -27,9 +34,9 @@ import sysidentpy.metrics as metrics
 
 from pydaq.utils.excitation import (
     EXCITATION_HEADER, excitation_metadata, excitation_split, generate_excitation, prepare_excitation,
-    save_excitation_record, recording_folder, staged_recording,
+    save_excitation_record, staged_recording,
 )
-from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_reserve, prbs_record, save_prbs_record
+from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_reserve, prbs_record
 from pydaq.utils.prbs_step import SettledStep, estimate_step
 from pydaq.utils.signals import prbs_period_samples
 from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
@@ -1059,8 +1066,6 @@ class GetModel(Base):
         """Measure one step, release the device, then fit the dynamics and plan the PRBS."""
         from dataclasses import asdict
 
-        if self.save:
-            self.path = str(recording_folder(self.path))
         low, high = self.ao_min, self.ao_max
         self.identification_error = None
         self.prbs_design = self.prbs_selection = None
@@ -1250,13 +1255,13 @@ class GetModel(Base):
                 self._close_plot_window()
             self.plot_mode = plot_mode
             if self.save:
-                self.path = str(recording_folder(self.path))
-                if recording is not None:
-                    diagnostic["samples"] = len(recording[0])
-                    for name, data in zip(("time", "input", "output"), recording):
-                        self._save_data(data, f"prbs_step_{name}.dat")
                 try:
-                    Path(self.path, "prbs_step.json").write_text(json.dumps(diagnostic, indent=2) + "\n", encoding="utf-8")
+                    target = self._ensure_run_folder()
+                    if recording is not None:
+                        diagnostic["samples"] = len(recording[0])
+                        for name, data in zip(("time", "input", "output"), recording):
+                            self._save_data(data, f"prbs_step_{name}.dat")
+                    save_timing_json(target, diagnostic, section="prbs_step")
                 except OSError as exc:
                     warnings.warn(f"[PYDAQ] Could not save the automatic PRBS step: {exc}")
         if self.identification_error:
@@ -1310,9 +1315,18 @@ class GetModel(Base):
             raise ValueError("The complete PRBS periods exceed the session duration.")
         return count
 
+    def _ensure_run_folder(self, prefix="system_identification"):
+        folder = getattr(self, "_run_folder", None)
+        if folder is None or not Path(folder).is_dir():
+            folder = experiment_folder(self.path, prefix)
+            self._run_folder = folder
+            self.path = str(folder)
+            self.saved_path = folder
+        return Path(folder)
+
     @contextmanager
     def _recording_destination(self):
-        target = recording_folder(self.path, include_probe=not self.automatic_prbs)
+        target = self._ensure_run_folder()
         try:
             with staged_recording(target) as staging:
                 self.path = str(staging)
@@ -1322,12 +1336,14 @@ class GetModel(Base):
 
     def _save_prbs_record(self, count, *, live=None):
         plan = self.prbs_design
+        if plan is None:
+            return
         record = prbs_record(
             plan, seed=self.prbs_seed, low=self.ao_min, high=self.ao_max, acquired=count,
             expected=self.cycles, selection=getattr(self, "prbs_selection", None), live=live,
-        ) if plan is not None else None
+        )
         try:
-            save_prbs_record(self.path, record)
+            save_timing_json(self.path, record, section="prbs_design")
         except OSError as exc:
             warnings.warn(f"[PYDAQ] Could not save the PRBS design: {exc}")
             raise
@@ -1900,7 +1916,7 @@ class GetModel(Base):
         if (clock := getattr(self, "ni_timing", None)) is not None:
             timing.update(source=clock.source, output_source=clock.output_source, paired=clock.paired,
                           fallback_reason=getattr(clock, "fallback_reason", None))
-        (path / "timing.json").write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")
+        save_timing_json(path, timing)
         self.cycles = history.count
         if self.excitation_kind == "prbs":
             warmup = identification_reserve(self.start_save_time, excitation.period)
@@ -1909,7 +1925,7 @@ class GetModel(Base):
             metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, excitation.period,
                                            excitation, history.count)
             metadata.update(mode="live", phase_samples=phase, valid=timing["valid"])
-            (path / "excitation.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+            save_timing_json(path, metadata, section="excitation")
 
     def _show_live_model(self, chosen, history, excitation, warmup, phase):
         record, fit = chosen.record, chosen.fit

@@ -938,20 +938,30 @@ def measure_static_curve(experiment, board, setup, *, standalone=False):
         if not sweep.done:
             experiment.identification_error = experiment.identification_error or "The static sweep was cancelled."
         if experiment.save:
-            from ..utils.excitation import recording_folder
+            from ..utils.base import build_timing_summary, experiment_folder, save_timing_json
 
-            path = recording_folder(experiment.path, extra_names=(
-                "static_sweep.json", "static_sweep.dat", "static_curve_ascending.dat", "static_curve_descending.dat",
-            ))
-            path.mkdir(parents=True, exist_ok=True)
-            experiment.path = str(path)
+            if standalone:
+                path = experiment_folder(experiment.path, "static_sweep")
+                experiment.path = str(path)
+                experiment.saved_path = path
+            else:
+                path = experiment._ensure_run_folder()
+            time, data = history.snapshot()
+            if getattr(experiment, "timing", None) is not None:
+                experiment.timing.save(path)
+            elif getattr(experiment, "ni_timing", None) is not None:
+                experiment.ni_timing.save(path, time)
+            else:
+                save_timing_json(
+                    path,
+                    build_timing_summary(time, period, source="static sweep"),
+                )
             report = dict(settings=asdict(sweep.settings), unit="V", period_s=period,
                           complete=sweep.done and not experiment.identification_error,
                           reason=experiment.identification_error,
                           saturated_points=len(sweep.saturated_points),
                           points=[asdict(point) for point in sweep.points])
-            (path / "static_sweep.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-            time, data = history.snapshot()
+            save_timing_json(path, report, section="static_sweep")
             np.savetxt(path / "static_sweep.dat", np.column_stack((time, data["inp"], data["out"])))
             if sweep.done and not experiment.identification_error:
                 np.savetxt(path / "static_curve_ascending.dat", sweep.curve("ascending").samples)

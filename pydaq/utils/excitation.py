@@ -293,9 +293,9 @@ def recording_offset(info, count, period):
 
 
 def save_excitation_record(directory, metadata, time, requested, applied, response):
-    """Save a complete or partial aligned excitation record."""
-    import json
+    """Save a complete or partial aligned excitation record into excitation.dat and timing.json."""
     from pathlib import Path
+    from .base import save_timing_json
 
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
@@ -303,31 +303,25 @@ def save_excitation_record(directory, metadata, time, requested, applied, respon
     if len(columns) != metadata["recorded_samples"]:
         raise ValueError("Excitation metadata does not match the number of recorded samples.")
     np.savetxt(folder / "excitation.dat", columns, header=EXCITATION_HEADER)
-    (folder / "excitation.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-
-
-def recording_folder(directory, *, include_probe=True, extra_names=()):
-    """Keep a new experiment separate when the requested folder already holds data."""
-    from pathlib import Path
-    from tempfile import mkdtemp
-
-    folder = Path(directory)
-    names = ("time.dat", "input_time.dat", "timing.json", "input.dat", "output.dat",
-             "prbs.dat", "excitation.dat", "excitation.json", "prbs_design.json",
-             "control_action.dat", "measurement.dat")
-    if any((folder / name).exists() for name in (*names, *extra_names)) or (include_probe and any(folder.glob("prbs_step*"))):
-        return Path(mkdtemp(prefix="pydaq-", dir=folder))
-    return folder
+    save_timing_json(folder, metadata, section="excitation")
 
 
 @contextmanager
 def staged_recording(folder):
-    """Prepare all tables before publishing them, with the timing record last."""
+    """Prepare all tables before publishing them, merging timing.json last."""
+    import json
     from pathlib import Path
     from tempfile import TemporaryDirectory
+    from .base import save_timing_json
 
+    folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=folder) as staging:
         yield Path(staging)
         for source in sorted(Path(staging).iterdir(), key=lambda item: item.name == "timing.json"):
-            source.replace(folder / source.name)
+            if source.name == "timing.json" and (folder / "timing.json").is_file():
+                payload = json.loads(source.read_text(encoding="utf-8"))
+                save_timing_json(folder, payload)
+                source.unlink()
+            else:
+                source.replace(folder / source.name)

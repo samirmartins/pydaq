@@ -84,9 +84,13 @@ def test_fixed_pareto_run_acquires_the_static_curve_before_the_dynamic_signal(ar
     visited = []
 
     def opened(record, settings, previously_seen, *, setup):
+        from pathlib import Path
+        folder = Path(obj.path)
+        assert folder.parent == tmp_path and folder.name.startswith("system_identification_")
+        assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
         assert setup.curve.source == "Measured" and not previously_seen
-        assert (tmp_path / "static_curve_ascending.dat").is_file()
-        assert (tmp_path / "input.dat").is_file()
+        assert (folder / "static_curve_ascending.dat").is_file()
+        assert (folder / "input.dat").is_file()
         assert len(record.time) > len(setup.curve.samples)
         visited.append(setup)
 
@@ -142,12 +146,14 @@ def test_workbench_can_measure_a_static_curve_without_starting_identification(
     form.run_static_sweep.click()
 
     assert form.pareto_setup.curve.source == "Measured"
-    assert (tmp_path / "static_curve_ascending.dat").is_file()
-    expected = np.loadtxt(tmp_path / "static_curve_descending.dat")
+    folder = next(p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("static_sweep_"))
+    assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
+    assert (folder / "static_curve_ascending.dat").is_file()
+    expected = np.loadtxt(folder / "static_curve_descending.dat")
     assert np.all(np.diff(expected[:, 0]) < 0)
     np.testing.assert_array_equal(np.loadtxt(tmp_path / "return.dat"), expected)
     np.testing.assert_array_equal(form.pareto_setup.curve.samples, expected)
-    assert not (tmp_path / "input.dat").exists()
+    assert not (folder / "input.dat").exists()
     assert arduino.sent[-1] == "9:0" if board == "arduino" else nidaq.written[-1] == 0
 
 
@@ -173,20 +179,24 @@ def test_closed_sweep_keeps_raw_samples_but_cannot_seed_live_identification(tmp_
         session.request_stop.assert_called_once()
 
     monkeypatch.setattr(model, "_run_live_acquisition", cancel)
+    from pathlib import Path
     run_live_identification(model, "nidaq", {}, None)
     assert model.pareto_setup.curve is None
-    report = json.loads((tmp_path / "static_sweep.json").read_text())
+    first = Path(model.path)
+    assert first.parent == tmp_path and first.name.startswith("system_identification_")
+    assert [f.name for f in first.glob("*.json")] == ["timing.json"]
+    report = json.loads((first / "timing.json").read_text())["static_sweep"]
     assert not report["complete"] and "cancelled" in report["reason"]
-    np.testing.assert_allclose(np.loadtxt(tmp_path / "static_sweep.dat"), [[0., 1., 0.], [.04, 1., 0.]])
-    assert not list(tmp_path.glob("static_curve*.dat"))
+    np.testing.assert_allclose(np.loadtxt(first / "static_sweep.dat"), [[0., 1., 0.], [.04, 1., 0.]])
+    assert not list(first.glob("static_curve*.dat"))
 
-    previous = tmp_path / "static_sweep.dat"
-    previous.write_text("previous sweep")
+    model._run_folder = None
+    model.path = str(tmp_path)
     run_live_identification(model, "nidaq", {}, None)
-    assert previous.read_text() == "previous sweep"
-    new = next(tmp_path.glob("pydaq-*/static_sweep.dat"))
-    np.testing.assert_allclose(np.loadtxt(new), [[0., 1., 0.], [.04, 1., 0.]])
-    assert new.with_suffix(".json").is_file()
+    second = Path(model.path)
+    assert second != first and second.parent == tmp_path and second.name.startswith("system_identification_")
+    np.testing.assert_allclose(np.loadtxt(second / "static_sweep.dat"), [[0., 1., 0.], [.04, 1., 0.]])
+    assert [f.name for f in second.glob("*.json")] == ["timing.json"]
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -231,7 +241,8 @@ def test_measure_static_curve_aligns_input_plot_causally_without_altering_saved_
     qapp.processEvents()
     assert result is not None and result.curve is not None
 
-    saved = np.loadtxt(tmp_path / "static_sweep.dat")
+    from pathlib import Path
+    saved = np.loadtxt(Path(obj.path) / "static_sweep.dat")
     saved_t, saved_inp, saved_out = saved[:, 0], saved[:, 1], saved[:, 2]
     assert len(saved_t) > 20
     # Saved timestamps remain exact read timestamps with regular period.

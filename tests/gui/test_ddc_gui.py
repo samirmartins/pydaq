@@ -390,11 +390,12 @@ def test_complete_cycle(dialog, qtbot, errors, arduino, tmp_path, simulate):
     assert not errors and result["ok"] and len(result["rho"]) == 6
     assert result["data"]["measurement"][-1] == pytest.approx(2, abs=0.1)
     assert_cycle_exports(tmp_path, result, dialog.edit_beta.toPlainText())
-    assert len(np.loadtxt(tmp_path / "time.dat")) == 101
+    folder = next(p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("data_driven_control_"))
+    assert len(np.loadtxt(folder / "time.dat")) == 101
     assert bool(arduino.sent) is not simulate
     if not simulate:
-        assert np.loadtxt(tmp_path / "prbs.dat")[1, 0] == .010008
-        assert np.loadtxt(tmp_path / "time.dat")[0] == 0
+        assert np.loadtxt(folder / "prbs.dat")[1, 0] == .010008
+        assert np.loadtxt(folder / "time.dat")[0] == 0
         assert arduino.sent[-1] == "9:0" and not arduino.is_open
         # S1 reports write events in the board clock and a copy in seconds.
         result["clocks"]["control"].events = [(1, 12345)]
@@ -409,6 +410,11 @@ def assert_cycle_exports(path, result, basis):
     import ast
     import json
 
+    if not (path / "timing.json").is_file():
+        folders = sorted(p for p in path.iterdir() if p.is_dir() and p.name.startswith("data_driven_control_"))
+        assert folders, f"Expected a data_driven_control_* folder inside {path}"
+        path = folders[-1]
+    assert [f.name for f in path.glob("*.json")] == ["timing.json"]
     clocks = result.get("clocks", {})
     timing = json.loads((path / "timing.json").read_text())
     tables = {
@@ -1013,10 +1019,10 @@ def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_
     result = finish_nidaq(window, qtbot)
     assert result["state"] == "FINISHED", result["error"]
     repeated = window.save_data(tmp_path)
-    assert repeated.parent == tmp_path
+    assert repeated.parent == tmp_path and repeated.name.startswith("data_driven_control_")
     data = result["data"]
     assert_cycle_exports(repeated, result, window.edit_beta.toPlainText())
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "prbs.dat", usecols=1), data["collection_input"])
+    np.testing.assert_array_equal(np.loadtxt(repeated / "prbs.dat", usecols=1), data["collection_input"])
     # u(k) is written right after the reading y(k) it was computed from
     np.testing.assert_allclose(data["control_action"], data["requested_control"])
     np.testing.assert_allclose(data["collection_output"], lfilter([0, .2], [1, -.8], data["collection_input"]))
@@ -1026,7 +1032,7 @@ def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_
         assert timing["strategy"] == ("B" if periodic_input else "C")
         assert len(timing["host_events"]) == len(data[phase + "_time"])
         assert all(len(event) == 5 and event[1] < event[4] for event in timing["host_events"])
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    meta = json.loads((repeated / "timing.json").read_text())
     assert meta["control"]["samples"] == len(data["control_time"])
 
 
@@ -1260,8 +1266,11 @@ def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot,
     data = result.get("data", result)
     assert len(data["collection_time"]) == window.prbs_selection.plan.samples
     assert result["prbs_design"]["recorded_samples"] == window.prbs_selection.plan.samples
-    window.save_data(tmp_path)
-    assert (tmp_path / "prbs_design.json").is_file()
+    saved = window.save_data(tmp_path)
+    assert saved.parent == tmp_path and saved.name.startswith("data_driven_control_")
+    assert [f.name for f in saved.glob("*.json")] == ["timing.json"]
+    import json
+    assert "prbs_design" in json.loads((saved / "timing.json").read_text())
 
     window.auto_prbs.setChecked(False)
     assert window.spin_prbs_bits.isEnabled()
@@ -1299,11 +1308,14 @@ def test_ddc_collects_the_confirmed_aprbs(dialog, ni_dialog, qtbot, monkeypatch,
     np.testing.assert_array_equal(result["data"]["requested_prbs"], expected)
     assert len(result["data"]["collection_time"]) == len(expected)
     assert result["excitation"]["kind"] == "aprbs"
-    window.save_data(tmp_path)
-    assert (tmp_path / "excitation.json").is_file()
-    table = np.loadtxt(tmp_path / "excitation.dat")
+    saved = window.save_data(tmp_path)
+    assert saved.parent == tmp_path and saved.name.startswith("data_driven_control_")
+    assert [f.name for f in saved.glob("*.json")] == ["timing.json"]
+    import json
+    assert json.loads((saved / "timing.json").read_text())["excitation"]["kind"] == "aprbs"
+    table = np.loadtxt(saved / "excitation.dat")
     np.testing.assert_array_equal(table[:, 1], expected)
-    assert not (tmp_path / "prbs.dat").exists()
+    assert not (saved / "prbs.dat").exists()
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

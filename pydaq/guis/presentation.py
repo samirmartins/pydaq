@@ -379,11 +379,12 @@ def feedback_mode(controller):
 
 def save_ddc_recording(path, result, basis):
     """Save aligned signals in tables and asynchronous events in the timing record."""
-    from ..utils.excitation import recording_folder, staged_recording
+    from ..utils.base import experiment_folder
+    from ..utils.excitation import staged_recording
 
     if not result:
         return
-    folder = recording_folder(path)
+    folder = experiment_folder(path, "data_driven_control")
     with staged_recording(folder) as staging:
         _write_ddc_recording(staging, result, basis)
     return folder
@@ -430,12 +431,11 @@ def _write_ddc_recording(folder, result, basis):
     timing.update(controller_basis=beta if beta is not None else ast.literal_eval(basis),
                   controller_coefficients=np.asarray(rho).tolist() if rho is not None else None,
                   diagnostics=data)
-    (folder / "timing.json").write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")
+    from ..utils.base import save_timing_json
 
-    from ..utils.prbs_design import save_prbs_record
-
-    if excitation is None:
-        save_prbs_record(folder, result.get("prbs_design"))
+    save_timing_json(folder, timing)
+    if excitation is None and result.get("prbs_design") is not None:
+        save_timing_json(folder, result["prbs_design"], section="prbs_design")
 
 
 def finish_cycle(dialog, result, collection_key, control_key):
