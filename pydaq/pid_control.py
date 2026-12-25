@@ -15,13 +15,13 @@ class PIDControl(Base):
         Kp, 
         Ki, 
         Kd, 
-        setpoint=0.0, 
+        setpoint=2.5, 
         numerator = '1', 
         denominator = 's+0.2', 
         calibration_equation_vu = None, 
         calibration_equation_uv = None, 
         unit='Voltage (V)', 
-        period=1 
+        period=0.05 
         ):
 
         super().__init__() #Inicializating the matematical control

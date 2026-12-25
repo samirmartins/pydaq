@@ -100,7 +100,7 @@ class ParetoConfigDialog(W.QDialog):
         self.range_row.addWidget(self.low, 1)
         self.range_row.addWidget(W.QLabel("to"))
         self.range_row.addWidget(self.high, 1)
-        self.points = W.QSpinBox(minimum=1, maximum=101, value=25)
+        self.points = W.QSpinBox(minimum=1, maximum=101, value=10)
         self.minimum_hold = W.QDoubleSpinBox(minimum=.1, maximum=120, value=.8, suffix=" s")
         self.maximum_hold = W.QDoubleSpinBox(minimum=.2, maximum=600, value=8., suffix=" s")
         self.tolerance = W.QDoubleSpinBox(minimum=.001, maximum=2, decimals=3, value=.025, suffix=" V")

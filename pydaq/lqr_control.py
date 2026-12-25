@@ -40,9 +40,9 @@ class LQRControl(Base):
         device="Dev1",
         ao_channel="ao0",
         ai_channel="ai0",
-        ts=0.2,
+        ts=0.05,
         session_duration=10.0,
-        step_time=3.0,
+        step_time=2.0,
         terminal="Diff",
         com="COM1",
         plot_mode="no", # Options: "realtime", "end", "no"

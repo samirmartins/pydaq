@@ -46,7 +46,7 @@ class SendData(Base):
         device="Dev1",
         channels=None,
         com="COM1",
-        ts=0.5,
+        ts=0.05,
         ao_min=0,
         ao_max=5,
         plot_mode="no",  # Options: "realtime", "end", "no"

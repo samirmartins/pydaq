@@ -123,7 +123,7 @@ def compare_theory_to_measurements(theory, measured):
 class StaticSweepSettings:
     low: float = 0.
     high: float = 5.
-    points: int = 9
+    points: int = 10
     min_hold: float = .8
     max_hold: float = 8.
     tolerance: float = .025

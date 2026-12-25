@@ -351,7 +351,7 @@ class Ui_Arduino_Data_Driven_Control(object):
         self.doubleSpinBox_setpoint.setDecimals(6)
         self.doubleSpinBox_setpoint.setMaximum(999999999999.0)
         self.doubleSpinBox_setpoint.setSingleStep(0.1)
-        self.doubleSpinBox_setpoint.setValue(5.0)
+        self.doubleSpinBox_setpoint.setValue(2.5)
 
         self.horizontalLayout_3.addWidget(self.doubleSpinBox_setpoint)
 

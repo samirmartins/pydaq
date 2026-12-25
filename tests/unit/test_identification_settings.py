@@ -93,7 +93,7 @@ def test_frols_uses_the_chosen_information_criterion(identification_record, crit
 
     params = {"apress_lambda": 2.5} if criterion == "apress" else {}
     x_train, x_valid, y_train, y_valid = identification_record.partitions()
-    direct = FROLS(ylag=[1, 2, 3], xlag=[1, 2, 3], n_info_values=6,
+    direct = FROLS(ylag=[1, 2], xlag=[1, 2], n_info_values=6,
                    info_criteria=criterion, basis_function=Polynomial(degree=1),
                    estimator=LeastSquares(), **params)
     direct.fit(X=x_train, y=y_train)
@@ -111,7 +111,7 @@ def test_frols_uses_the_chosen_information_criterion(identification_record, crit
     ("apress", {"apress_lambda": np.nan}, 24, "lambda"),
     ("apress", {"apress_lambda": 5}, 12, "APRESS.*training samples"),
     ("fpe", {}, 7, "FPE.*training samples"),
-    ("lilc", {}, 4, "LILC.*training samples"),
+    ("lilc", {}, 3, "LILC.*training samples"),
 ])
 def test_information_criteria_validate_the_usable_samples(
         identification_record, criterion, params, split, message):

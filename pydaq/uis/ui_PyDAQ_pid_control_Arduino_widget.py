@@ -454,7 +454,7 @@ class Ui_Arduino_PID_Control(object):
         self.doubleSpinBox_setpoint.setDecimals(6)
         self.doubleSpinBox_setpoint.setMaximum(999999999999.000000000000000)
         self.doubleSpinBox_setpoint.setSingleStep(0.100000000000000)
-        self.doubleSpinBox_setpoint.setValue(5.000000000000000)
+        self.doubleSpinBox_setpoint.setValue(2.500000000000000)
 
         self.horizontalLayout_3.addWidget(self.doubleSpinBox_setpoint)
 
@@ -729,7 +729,7 @@ class Ui_Arduino_PID_Control(object):
         self.doubleSpinBox_period.setDecimals(6)
         self.doubleSpinBox_period.setMaximum(999999999999.000000000000000)
         self.doubleSpinBox_period.setSingleStep(0.010000000000000)
-        self.doubleSpinBox_period.setValue(1.000000000000000)
+        self.doubleSpinBox_period.setValue(0.050000000000000)
 
         self.horizontalLayout_8.addWidget(self.doubleSpinBox_period)
 

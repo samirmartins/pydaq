@@ -285,7 +285,7 @@ class Ui_Arduino_StepResponse_W(object):
         self.Ts_in.setMaximum(999999999999.000000000000000)
         self.Ts_in.setSingleStep(0.010000000000000)
         self.Ts_in.setStepType(QAbstractSpinBox.StepType.AdaptiveDecimalStepType)
-        self.Ts_in.setValue(1.000000000000000)
+        self.Ts_in.setValue(0.050000000000000)
 
         self.gridLayout_9.addWidget(self.Ts_in, 0, 0, 1, 1)
 
@@ -398,7 +398,7 @@ class Ui_Arduino_StepResponse_W(object):
         self.sesh_dur_in.setMaximum(999999999999.000000000000000)
         self.sesh_dur_in.setSingleStep(0.010000000000000)
         self.sesh_dur_in.setStepType(QAbstractSpinBox.StepType.AdaptiveDecimalStepType)
-        self.sesh_dur_in.setValue(100.000000000000000)
+        self.sesh_dur_in.setValue(10.000000000000000)
 
         self.gridLayout_8.addWidget(self.sesh_dur_in, 0, 0, 1, 1)
 
@@ -417,7 +417,7 @@ class Ui_Arduino_StepResponse_W(object):
         self.step_on_s_in.setMaximum(999999999999.000000000000000)
         self.step_on_s_in.setSingleStep(0.010000000000000)
         self.step_on_s_in.setStepType(QAbstractSpinBox.StepType.AdaptiveDecimalStepType)
-        self.step_on_s_in.setValue(3.000000000000000)
+        self.step_on_s_in.setValue(2.000000000000000)
 
         self.gridLayout_12.addWidget(self.step_on_s_in, 0, 0, 1, 1)
 

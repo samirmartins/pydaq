@@ -142,7 +142,7 @@ class Ui_Dialog_Plot_Data_Driven_Window(object):
         self.tab_prbs=QWidget();self.tabs.addTab(self.tab_prbs,'PRBS Experiment');prbs_main=QHBoxLayout(self.tab_prbs)
         left=QVBoxLayout();prbs_main.addLayout(left,0);self.group_prbs=QGroupBox('PRBS parameters');f=QFormLayout(self.group_prbs)
         self.spin_prbs_bits=spin(self.group_prbs,2,32,6);self.spin_prbs_seed=spin(self.group_prbs,0,2147483647,101)
-        self.spin_var_tb=spin(self.group_prbs,1,100000,1);self.spin_ts=ds(self.group_prbs,0.001,10,0.01,6,' s')
+        self.spin_var_tb=spin(self.group_prbs,1,100000,1);self.spin_ts=ds(self.group_prbs,0.001,10,0.05,6,' s')
         self.spin_collection_time=ds(self.group_prbs,0.1,3600,10,2,' s')
         self.spin_vmin=ds(self.group_prbs,0,5,0,6,' V');self.spin_vmax=ds(self.group_prbs,0,5,4,6,' V')
         for label,w in [('Bits',self.spin_prbs_bits),('Seed',self.spin_prbs_seed),('Tb_var',self.spin_var_tb),('Sampling period (s)',self.spin_ts),('Session duration (s)',self.spin_collection_time),('Minimum',self.spin_vmin),('Maximum',self.spin_vmax)]:f.addRow(label,w)
@@ -158,7 +158,7 @@ class Ui_Dialog_Plot_Data_Driven_Window(object):
         serial_row=QHBoxLayout();self.combo_serial=QComboBox();self.button_refresh=QPushButton('Refresh');serial_row.addWidget(self.combo_serial,1);serial_row.addWidget(self.button_refresh)
         fa.addRow('Device',serial_row);self.combo_ai=QComboBox();self.combo_ai.addItems([f'A{i}' for i in range(16)]);self.combo_pwm=QComboBox();self.combo_pwm.addItems([f'D{i}' for i in (*range(2, 14), 44, 45, 46)]);self.combo_pwm.setCurrentText('D3')
         for label,w in [('AI channels',self.combo_ai),('AO channels',self.combo_pwm)]:fa.addRow(label,w)
-        col1.addWidget(self.group_arduino);self.group_limits=QGroupBox('Control limits');fl=QFormLayout(self.group_limits);self.spin_umin=ds(self.group_limits,0,5,0,6,' V');self.spin_umax=ds(self.group_limits,0,5,4,6,' V');fl.addRow('Minimum',self.spin_umin);fl.addRow('Maximum',self.spin_umax);col1.addWidget(self.group_limits);col1.addStretch()
+        col1.addWidget(self.group_arduino);self.group_limits=QGroupBox('Control limits');fl=QFormLayout(self.group_limits);self.spin_umin=ds(self.group_limits,0,5,0,6,' V');self.spin_umax=ds(self.group_limits,0,5,5,6,' V');fl.addRow('Minimum',self.spin_umin);fl.addRow('Maximum',self.spin_umax);col1.addWidget(self.group_limits);col1.addStretch()
         col2=QVBoxLayout();mid.addLayout(col2,1);self.group_ncbt=QGroupBox('NCbT open-loop parameters');fn=QFormLayout(self.group_ncbt)
         self.spin_l=spin(self.group_ncbt,1,10000,20);self.edit_num_M=QLineEdit('[0, 0, 0, 0.0090559170]');self.edit_den_M=QLineEdit('[1, -1.8096748361, 0.8187307531]');self.edit_beta=QPlainTextEdit('[\n    ([1], [1, -1]),\n    ([0, 1], [1, -1]),\n]');self.edit_beta.setMinimumHeight(100)
         fn.addRow('l',self.spin_l);fn.addRow('num_M',self.edit_num_M);fn.addRow('den_M',self.edit_den_M);fn.addRow('beta',self.edit_beta);col2.addWidget(self.group_ncbt)
@@ -193,7 +193,7 @@ class Ui_Dialog_Plot_Data_Driven_Window(object):
 
         # Control tab
         self.tab_control=QWidget();self.tabs.addTab(self.tab_control,'Real-Time Control');ctl=QHBoxLayout(self.tab_control);ctl_left=QVBoxLayout();ctl.addLayout(ctl_left,0)
-        self.group_control=QGroupBox('Control parameters');fc=QFormLayout(self.group_control);self.spin_setpoint=ds(self.group_control,-100000,100000,2,6,' V');self.spin_control_time=ds(self.group_control,0.1,3600,10,2,' s')
+        self.group_control=QGroupBox('Control parameters');fc=QFormLayout(self.group_control);self.spin_setpoint=ds(self.group_control,-100000,100000,2.5,6,' V');self.spin_control_time=ds(self.group_control,0.1,3600,10,2,' s')
         fc.addRow('Setpoint',self.spin_setpoint);self.button_apply_setpoint=QPushButton('APPLY');self.button_apply_setpoint.setObjectName('button_apply_setpoint');fc.addRow('',self.button_apply_setpoint);fc.addRow('Session duration (s)',self.spin_control_time);ctl_left.addWidget(self.group_control)
         self.group_control_ind=QGroupBox('Real-time indicators');fic=QFormLayout(self.group_control_ind);self.label_control_sample=QLabel('0 / 0');self.label_current_y=QLabel('0.0000 V');self.label_current_u=QLabel('0.0000 V');self.label_raw_u=QLabel('0.0000 V');self.label_saturation=QLabel('No');self.label_overruns=QLabel('0')
         for label,w in [('Output y',self.label_current_y),('Input u',self.label_current_u)]:fic.addRow(label,w)

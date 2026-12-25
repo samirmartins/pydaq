@@ -300,7 +300,7 @@ class Ui_Arduino_GetModel_W(object):
         self.inp_lag_sysid_in.setMaximumSize(QSize(16777215, 22))
         self.inp_lag_sysid_in.setBaseSize(QSize(0, 12))
         self.inp_lag_sysid_in.setMaximum(999999999)
-        self.inp_lag_sysid_in.setValue(3)
+        self.inp_lag_sysid_in.setValue(2)
 
         self.gridLayout_7.addWidget(self.inp_lag_sysid_in, 0, 0, 1, 1)
 
@@ -316,7 +316,7 @@ class Ui_Arduino_GetModel_W(object):
         self.out_lag_sysid_in.setMinimumSize(QSize(0, 22))
         self.out_lag_sysid_in.setMaximumSize(QSize(16777215, 22))
         self.out_lag_sysid_in.setMaximum(999999999)
-        self.out_lag_sysid_in.setValue(3)
+        self.out_lag_sysid_in.setValue(2)
 
         self.gridLayout_5.addWidget(self.out_lag_sysid_in, 0, 0, 1, 1)
 

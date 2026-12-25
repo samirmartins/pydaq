@@ -45,7 +45,7 @@ class GetData(Base):
         channels=None,
         terminal="Diff",
         com="COM1",
-        ts=0.5,
+        ts=0.05,
         session_duration=10.0,
         save=True,
         plot_mode="no",  # Options: "realtime", "end", "no"

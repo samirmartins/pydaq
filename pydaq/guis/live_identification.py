@@ -63,7 +63,7 @@ class LiveIdentificationWindow(W.QDialog):
         self.scope = W.QComboBox()
         self.scope.addItem("From the start", "all")
         self.scope.addItem("Last X samples", "last")
-        self.samples = W.QSpinBox(minimum=10, maximum=2_000_000_000, value=1000, keyboardTracking=False)
+        self.samples = W.QSpinBox(minimum=10, maximum=2_000_000_000, value=200, keyboardTracking=False)
         self.percent = W.QSpinBox(minimum=1, maximum=99, value=int(percent), keyboardTracking=False, suffix="%")
         self.cadence = W.QDoubleSpinBox(minimum=.5, maximum=120, value=2, suffix=" s", keyboardTracking=False)
         for label, field in (("Fit data", self.scope), ("X", self.samples),

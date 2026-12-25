@@ -276,7 +276,7 @@ def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate):
     assert dialog.spin_ts.value() == (0.01 if simulate else 0.05)
     assert tab.doubleSpinBox_setpoint.value() == dialog.spin_setpoint.value() == 2.5
     assert dialog.spin_vmax.value() == (4.0 if simulate else 5.0)
-    assert dialog.spin_umax.value() == (4.0 if simulate else 5.0)
+    assert dialog.spin_umax.value() == 5.0
     assert dialog.edit_beta.beta() == tab.beta
     assert dialog.combo_pwm.currentText() == ("D3" if simulate else "D9")
 
@@ -371,6 +371,7 @@ def test_arduino_prbs_preview_shows_quantized_levels_after_control_limits(dialog
     dialog.spin_vmin.setValue(0)
     dialog.spin_vmax.setValue(2.5)
     assert dialog.label_prbs_pwm.text() == "PWM levels · 0/255 (0%) and 128/255 (50.2%)"
+    dialog.spin_umax.setValue(4)
     dialog.spin_vmin.setValue(0.5)
     dialog.spin_vmax.setValue(4.5)
     assert dialog.label_prbs_pwm.text() == "PWM levels · 26/255 (10.2%) and 204/255 (80%)"
@@ -538,7 +539,7 @@ def test_arduino_simulator_keeps_the_delay(dialog):
     "change, message",
     [
         (lambda d: d.spin_vmin.setValue(4), "PRBS voltage"),
-        (lambda d: d.spin_umin.setValue(4), "control output"),
+        (lambda d: d.spin_umin.setValue(5), "control output"),
         (lambda d: d.spin_umin.setValue(1), "safe output"),
         (lambda d: d.combo_serial.clear(), "serial port"),
     ],
