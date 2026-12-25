@@ -127,5 +127,7 @@ class NITiming:
                                      p99=float(np.percentile(delta, 99))) if delta.size else {})
 
     def save(self, path, times, expected=None):
+        from .base import save_timing_json
+
         report = self.summary(times, expected)
-        Path(path, "timing.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        save_timing_json(path, report)

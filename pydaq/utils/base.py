@@ -39,6 +39,90 @@ def get_default_desktop_path() -> str:
 
     return home
 
+
+def experiment_folder(base_dir, prefix, *, now=None):
+    """Create a unique timestamped subfolder ``<prefix>_YYYY-MM-DD_HH-MM-SS`` inside ``base_dir``."""
+    from datetime import datetime
+    from pathlib import Path
+
+    root = Path(base_dir or get_default_desktop_path()).expanduser()
+    root.mkdir(parents=True, exist_ok=True)
+    stamp = (now or datetime.now()).strftime("%Y-%m-%d_%H-%M-%S")
+    base_name = f"{prefix}_{stamp}"
+    suffix = 1
+    while True:
+        name = base_name if suffix == 1 else f"{base_name}_{suffix:02d}"
+        candidate = root / name
+        try:
+            candidate.mkdir(exist_ok=False)
+            return candidate
+        except FileExistsError:
+            suffix += 1
+
+
+def build_timing_summary(times, requested_s=None, *, source, expected=None, extra=None):
+    """Build a GetData-compatible timing.json dictionary from recorded timestamps."""
+    arr = np.asarray(times, dtype=np.float64).ravel() if times is not None else np.empty(0, dtype=np.float64)
+    delta = np.diff(arr) if arr.size >= 2 else np.empty(0, dtype=np.float64)
+    if requested_s is not None and delta.size:
+        regular = bool(
+            np.all(delta > 0) and np.all(np.abs(delta - requested_s) <= max(16e-6, 0.1 * requested_s))
+        )
+    else:
+        regular = bool(delta.size == 0 or np.all(delta > 0))
+    complete = expected is None or arr.size == expected
+    valid = bool(complete and arr.size > 0 and (delta.size == 0 or np.all(delta > 0)))
+    summary = {
+        "unit": "s",
+        "source": source,
+        "requested_s": float(requested_s) if requested_s is not None else None,
+        "samples": int(arr.size),
+        "complete": bool(complete),
+        "regular": regular,
+        "valid": valid,
+        "intervals_s": (
+            {"min": float(delta.min()), "max": float(delta.max()), "p99": float(np.percentile(delta, 99))}
+            if delta.size
+            else {}
+        ),
+    }
+    if extra:
+        summary.update(extra)
+    return summary
+
+
+def save_timing_json(directory, payload, *, section=None):
+    """Atomically write or merge metadata into the single ``timing.json`` file of an experiment."""
+    import json
+    from pathlib import Path
+    from tempfile import NamedTemporaryFile
+
+    target = Path(directory) / "timing.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    merged = {}
+    if target.is_file():
+        try:
+            existing = json.loads(target.read_text(encoding="utf-8"))
+            if isinstance(existing, dict):
+                merged = existing
+        except (OSError, ValueError):
+            merged = {}
+    if section is None:
+        merged.update(payload)
+    else:
+        merged[section] = payload
+
+    handle = NamedTemporaryFile(mode="w", dir=target.parent, encoding="utf-8", delete=False)
+    temporary = Path(handle.name)
+    try:
+        with handle:
+            json.dump(merged, handle, indent=2)
+            handle.write("\n")
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return target
+
 def align_held_input_for_plot(times, values, input_times, *, initial=None):
     """Align zero-order-hold input transitions to the discrete sample clock for plotting.
 
@@ -490,9 +574,12 @@ class Base:
         negotiate_timing(self.ser, [0])
         return True
 
-    def _save_simulation_clock(self):
-        from pathlib import Path
-        (Path(self.path) / "timing.json").write_text('{"source": "simulation", "unit": "s"}\n')
+    def _save_simulation_clock(self, times=None, expected=None):
+        requested = getattr(self, "ts", getattr(self, "period", None))
+        save_timing_json(
+            self.path,
+            build_timing_summary(times, requested, source="simulation", expected=expected),
+        )
 
     def _verify_arduino_firmware(self):
         """Verify that the PyDAQ v2 firmware (PYDAQ2.1 @ 500000 baud) is running on the board.

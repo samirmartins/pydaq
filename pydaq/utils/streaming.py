@@ -400,14 +400,7 @@ class BoardTime:
         return record
 
     def save(self, path, phase=None):
-        import json
-        from pathlib import Path
+        from .base import save_timing_json
 
         record = self.summary()
-        target = Path(path) / "timing.json"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if phase:
-            phases = json.loads(target.read_text()) if phase == "control" and target.exists() else {}
-            phases[phase] = record
-            record = phases
-        target.write_text(json.dumps(record, indent=2) + "\n")
+        save_timing_json(path, record, section=phase)

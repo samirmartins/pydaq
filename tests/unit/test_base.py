@@ -369,3 +369,42 @@ def test_update_plot_does_not_duplicate_input_curve_for_extra_ai_channels(qtbot,
     assert "y2:A1" not in curves
     assert curves["y2:A0"].opts["name"] == "Input - (D9)"
     base._close_plot_window()
+
+
+def test_experiment_folder_creates_unique_timestamped_subfolders(tmp_path):
+    from datetime import datetime
+    from pydaq.utils.base import experiment_folder
+
+    stamp = datetime(2026, 12, 25, 11, 15, 0)
+    first = experiment_folder(tmp_path, "data_acquisition", now=stamp)
+    second = experiment_folder(tmp_path, "data_acquisition", now=stamp)
+    third = experiment_folder(tmp_path, "data_acquisition", now=stamp)
+
+    assert first == tmp_path / "data_acquisition_2026-12-25_11-15-00"
+    assert second == tmp_path / "data_acquisition_2026-12-25_11-15-00_02"
+    assert third == tmp_path / "data_acquisition_2026-12-25_11-15-00_03"
+    assert all(p.is_dir() for p in (first, second, third))
+
+
+def test_save_timing_json_merges_sections_into_single_json_file(tmp_path):
+    import json
+    from pydaq.utils.base import build_timing_summary, save_timing_json
+
+    summary = build_timing_summary([0.0, 0.05, 0.10, 0.15], 0.05, source="simulation", expected=4)
+    assert summary["unit"] == "s"
+    assert summary["source"] == "simulation"
+    assert summary["samples"] == 4
+    assert summary["regular"] is True and summary["complete"] is True and summary["valid"] is True
+    assert summary["intervals_s"]["min"] == pytest.approx(0.05)
+
+    save_timing_json(tmp_path, summary)
+    save_timing_json(tmp_path, {"bits": 5}, section="prbs_design")
+    save_timing_json(tmp_path, {"points": []}, section="static_sweep")
+
+    json_files = list(tmp_path.glob("*.json"))
+    assert [f.name for f in json_files] == ["timing.json"]
+    saved = json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))
+    assert saved["source"] == "simulation"
+    assert saved["prbs_design"] == {"bits": 5}
+    assert saved["static_sweep"] == {"points": []}
+
