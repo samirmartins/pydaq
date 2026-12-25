@@ -153,58 +153,66 @@ def step_event(path, sample):
 
 @pytest.mark.parametrize("kind", ["step", "model"])
 def test_output_and_confirmed_input_clocks(kind, arduino, clock, tmp_path, monkeypatch):
+    from pathlib import Path
     follow_input(arduino, monkeypatch)
     obj, run, _ = experiment(kind, "arduino")
     obj.path, obj.save = str(tmp_path), True
     arduino.jitter = {1: 8}
     run()
-    assert np.loadtxt(tmp_path / "time.dat")[0] == .100008
+    folder = Path(obj.path)
+    assert np.loadtxt(folder / "time.dat")[0] == .100008
     if kind == "step":
-        assert step_event(tmp_path, 0) == .0001
+        assert step_event(folder, 0) == .0001
     else:
-        assert np.loadtxt(tmp_path / "input_time.dat")[0] == .0001
+        assert np.loadtxt(folder / "input_time.dat")[0] == .0001
 
 
 def test_step_keeps_actuation_across_lost_transition(arduino, clock, tmp_path, monkeypatch):
+    from pathlib import Path
     follow_input(arduino, monkeypatch)
     obj, run, _ = experiment("step", "arduino")
     obj.path, obj.save = str(tmp_path), True
     arduino.lost = range(20, 30)
     with pytest.warns(UserWarning, match="dropped"):
         run()
-    assert np.loadtxt(tmp_path / "time.dat")[19] == 3
-    assert step_event(tmp_path, 25) == 2.5001
-    assert np.loadtxt(tmp_path / "input.dat")[19] == 5
-    assert np.loadtxt(tmp_path / "output.dat")[19] == 5
+    folder = Path(obj.path)
+    assert np.loadtxt(folder / "time.dat")[19] == 3
+    assert step_event(folder, 25) == 2.5001
+    assert np.loadtxt(folder / "input.dat")[19] == 5
+    assert np.loadtxt(folder / "output.dat")[19] == 5
 
 
 def test_step_exports_applied_duty_instead_of_unreachable_command(arduino, clock, tmp_path, monkeypatch):
+    from pathlib import Path
     follow_input(arduino, monkeypatch)
     obj, run, _ = experiment("step", "arduino")
     obj.path, obj.save, obj.step_min, obj.step_max = str(tmp_path), True, -1, 8
     run()
-    np.testing.assert_array_equal(np.unique(np.loadtxt(tmp_path / "input.dat")), [0, 5])
+    np.testing.assert_array_equal(np.unique(np.loadtxt(Path(obj.path) / "input.dat")), [0, 5])
 
 
 @pytest.mark.parametrize("kind", ["step", "model"])
 def test_first_received_frame_already_has_a_confirmed_input(kind, arduino, clock, tmp_path, monkeypatch):
+    from pathlib import Path
     follow_input(arduino, monkeypatch)
     arduino.lost = [0]
     obj, run, _ = experiment(kind, "arduino")
     obj.path, obj.save = str(tmp_path), True
     with pytest.warns(UserWarning, match="dropped"):
         run()
-    assert len(np.loadtxt(tmp_path / "output.dat")) == 50
-    assert np.loadtxt(tmp_path / "time.dat")[0] == 0
+    folder = Path(obj.path)
+    assert len(np.loadtxt(folder / "output.dat")) == 50
+    assert np.loadtxt(folder / "time.dat")[0] == 0
     if kind == "step":
-        assert step_event(tmp_path, 0) == pytest.approx(-.0999)
+        assert step_event(folder, 0) == pytest.approx(-.0999)
     else:
-        assert np.loadtxt(tmp_path / "input_time.dat")[0] == pytest.approx(-.0999)
+        assert np.loadtxt(folder / "input_time.dat")[0] == pytest.approx(-.0999)
 
 
 @pytest.mark.parametrize("kind", ["get", "step", "model"])
 def test_disconnect_preserves_partial_record_without_automatic_analysis(arduino, clock, tmp_path, monkeypatch, kind):
     import json
+    from pathlib import Path
     import serial
     obj, run, _ = experiment(kind, "arduino")
     obj.path, obj.save = str(tmp_path), True
@@ -220,9 +228,10 @@ def test_disconnect_preserves_partial_record_without_automatic_analysis(arduino,
     monkeypatch.setattr(GetModel, "_try_identify", lambda *args: called.append(True))
     with pytest.warns(UserWarning, match="Disconnected"):
         run()
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    folder = Path(obj.path)
+    meta = json.loads((folder / "timing.json").read_text())
     assert not meta["complete"] and not meta["valid"] and not called
-    assert 0 < np.loadtxt(tmp_path / "time.dat").size < obj.cycles
+    assert 0 < np.loadtxt(folder / "time.dat").size < obj.cycles
 
 
 @pytest.mark.parametrize("kind", ["get", "step", "model"])

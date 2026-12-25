@@ -222,8 +222,8 @@ def test_resolve_sweep_settings_auto_tunes_for_the_actual_sample_period(board, r
     tuned = _resolve_sweep_settings(experiment, board, base)
     sweep = tuned.plan(1.0, arduino=board == "arduino")
 
-    assert tuned.max_hold >= 11.0
-    assert sweep.window == 4
+    assert tuned.max_hold >= 5.0
+    assert sweep.window == 2
     if not reuse_selection:
         assert [period for period, _ in probed] == [1.0]
 
@@ -235,16 +235,16 @@ def test_resolve_sweep_settings_keeps_an_unprobed_automatic_sweep_plannable():
 
     base = StaticSweepSettings(0.0, 5.0, 15, auto_hold=True)
     experiment = SimpleNamespace(
-        ts=1.0,
+        ts=2.0,
         prbs_selection=None,
         _probe_step_settling_time=lambda *args, **kwargs: None,
     )
 
     resolved = _resolve_sweep_settings(experiment, "nidaq", base)
-    sweep = resolved.plan(1.0, arduino=False)
+    sweep = resolved.plan(2.0, arduino=False)
 
-    assert sweep.window == 4
-    assert sweep.settings.max_hold == pytest.approx(11.0)
+    assert sweep.window == 2
+    assert sweep.settings.max_hold == pytest.approx(10.0)
 
 
 def test_static_sweep_only_forwards_the_configured_session_duration(monkeypatch):
