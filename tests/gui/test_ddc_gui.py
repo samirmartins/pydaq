@@ -347,9 +347,12 @@ def dialog(qtbot, arduino, clock, tmp_path):
 def finish(window, qtbot):
     with qtbot.capture_exceptions():  # showing rho fails (B30), the cycle goes on
         window.button_start.click()
+        thread = window.thread
         keep = window.worker
         # QThread.isFinished() can precede the GUI slot that restores the controls.
         qtbot.waitUntil(lambda: window.last_result is not None and window.thread is None, timeout=20000)
+        if thread is not None:
+            wait_thread(qtbot, thread)
     return window.last_result
 
 
@@ -626,7 +629,10 @@ def test_worker_and_thread_cleared_only_after_thread_finished(dialog, qtbot):
 
     dialog._finished = spy_finished
     dialog.button_start.click()
+    thread = dialog.thread
     qtbot.waitUntil(lambda: dialog.last_result is not None and dialog.thread is None, timeout=20000)
+    if thread is not None:
+        wait_thread(qtbot, thread)
     assert seen_in_finished["worker"] is not None
     assert seen_in_finished["thread"] is not None
     assert dialog.worker is None and dialog.thread is None
@@ -717,7 +723,10 @@ def wait_nidaq(window, qtbot):
 def finish_nidaq(window, qtbot):
     with qtbot.capture_exceptions():  # the live readouts fail (B31), the cycle goes on
         window.button_start.click()
+        thread = window.thread
         qtbot.waitUntil(lambda: window.result is not None and window.thread is None, timeout=20000)
+        if thread is not None:
+            wait_thread(qtbot, thread)
     window.draw()
     return window.result
 
@@ -754,18 +763,24 @@ def test_nidaq_live_readouts(ni_dialog, qtbot, errors):
     window.edit_rho.setPlainText = lambda text: (threads.append(threading.current_thread()), show_rho(text))
     with qtbot.capture_exceptions() as raised:
         window.button_start.click()
+        thread = window.thread
         qtbot.waitUntil(lambda: window.result is not None and window.thread is None, timeout=20000)
+        if thread is not None:
+            wait_thread(qtbot, thread)
     assert not raised and window.label_current_y.text().endswith(" V")
     assert threads == [threading.main_thread()] and window.edit_rho.toPlainText()  # B77
 
     window.spin_collection_time.setValue(3600)
     window.button_start.click()
+    thread = window.thread
     assert window.result is None and not window.edit_rho.toPlainText()
     assert window.label_samples_used.text() == "0"
     assert window.label_design_status.text() == "Not estimated"
     qtbot.waitUntil(lambda: window.prbs_buffer.count > 0)
     window.button_stop.click()  # a requested stop is not an error (B77)
     wait_nidaq(window, qtbot)
+    if thread is not None:
+        wait_thread(qtbot, thread)
     assert not errors and window.label_state.text() == "STOPPED"
     assert "Stopped" in window.label_status.text()
     assert window.result["rho"] is None and window.result["state"] == "STOPPED"
@@ -940,9 +955,12 @@ def test_arduino_plots_the_samples_that_are_saved(dialog, qtbot):
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
     with qtbot.capture_exceptions():
         dialog.button_start.click()
+        thread = dialog.thread
         assert dialog.prbs_buffer is dialog.worker.prbs_buffer
         assert dialog.control_buffer is dialog.worker.control_buffer
         qtbot.waitUntil(lambda: dialog.last_result is not None and dialog.thread is None, timeout=20000)
+        if thread is not None:
+            wait_thread(qtbot, thread)
     data, (t, control) = dialog.last_result["data"], dialog.control_buffer.snapshot()
     assert len(t) > 5 and data["control_time"] == t.tolist() and data["pwm_level"] == control["pwm"].tolist()
 

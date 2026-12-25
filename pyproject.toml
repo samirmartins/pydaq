@@ -79,6 +79,7 @@ filterwarnings = [
 ]
 qt_api = "pyside6"
 timeout = 30
+faulthandler_timeout = 60
 
 [tool.coverage.run]
 source = ["pydaq"]
