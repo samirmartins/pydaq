@@ -1,13 +1,15 @@
 import warnings
+import numpy as np
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton, QWidget
 from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 
 from ..uis.ui_PyDAQ_step_response_NIDAQ_widget import Ui_NIDAQ_StepResponse_W
 from .error_window_gui import Error_window
 
 from ..step_response import StepResponse
-from .gui_helpers import with_details, GuiSignals, locate_directory, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
+from .gui_helpers import with_details, GuiSignals, locate_dat_file, locate_directory, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
+from .signal_generation_sources import SIGNAL_SOURCE_LABELS, generate_source_waveform, open_source_editor
 
 
 class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
@@ -51,6 +53,22 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
         self._setup_ao_selector()
         self._setup_ai_selector()
 
+        # Open-Loop Experiment stimulus selector (Step default + file + built-in waveforms)
+        self.signal_source_combo = QComboBox(self)
+        self.signal_source_combo.setAccessibleName("Input signal")
+        self.signal_source_combo.addItem("Step", "step")
+        for key, label in SIGNAL_SOURCE_LABELS.items():
+            self.signal_source_combo.addItem(label, key)
+        self.signal_source_settings = {}
+        self.stimulus_file_edit = QLineEdit(self)
+        self.stimulus_file_edit.setPlaceholderText("Select stimulus file (.dat)")
+        self.stimulus_file_browse = QPushButton("Browse", self)
+        self.stimulus_file_browse.clicked.connect(lambda: locate_dat_file(self, self.stimulus_file_edit))
+        self.signal_summary_label = QLabel(self)
+        self.signal_summary_label.setWordWrap(True)
+        self.signal_config_button = QPushButton("Configure…", self)
+        self.signal_config_button.clicked.connect(self.configure_signal_source)
+
         # Connecting Signals
         self.path_folder_browse.released.connect(self.locate_path)
         self.start_step_response.released.connect(self.start_func_step_response)
@@ -61,6 +79,19 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
         self.plot_radio_group.buttonToggled.connect(self._update_warning_label)
         self.reload_devices.released.connect(self.reload_devices_handler)
         self.signals = GuiSignals()
+
+    def configure_signal_source(self):
+        low, high = sorted((self.step_range_min_in.value(), self.step_range_max_in.value()))
+        if low >= high:
+            low, high = 0.0, 5.0
+        return open_source_editor(
+            self,
+            self.Ts_in.value(),
+            self.sesh_dur_in.value(),
+            (low, high),
+            arduino=False,
+            parent=self.window(),
+        )
 
     def _update_warning_label(self):
         if self.yes_rt_plot_radio.isChecked():
@@ -87,7 +118,8 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
                 raise ValueError("[PYDAQ] Missing configuration: Empty save path.")
             s.path = self.path_line_edit.text()
 
-            s.calculate_pid = True if self.pid_radio_group.checkedId() == -2 else False
+            source_kind = self.signal_source_combo.currentData()
+            s.calculate_pid = (source_kind == "step") and (self.pid_radio_group.checkedId() == -2)
 
             # 2. Config Validation: Channels & Dimensions
             selected_ao = self.get_selected_ao()
@@ -99,7 +131,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
                         "[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI channel and 1 AO channel (SISO)."
                     )
             
-            # 3. Config Validation: COM Port
+            # 3. Config Validation: Device & Channels
             if selected_ao and selected_ai:
                 s.device = selected_ao[0].split("/")[0]
                 s.channels = [ch.split("/")[1] for ch in selected_ai]
@@ -114,6 +146,33 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
             s.ts = self.Ts_in.value()
             s.session_duration = self.sesh_dur_in.value()
             s.step_time = self.step_on_s_in.value()
+
+            if source_kind == "file":
+                stim_path = self.stimulus_file_edit.text().strip()
+                if not stim_path:
+                    raise ValueError("[PYDAQ] Missing configuration: Select a stimulus file.")
+                raw = np.loadtxt(stim_path, dtype=float)
+                if raw.ndim == 2 and raw.shape[1] == 1:
+                    raw = raw.ravel()
+                if raw.ndim != 1 or raw.size < 2:
+                    raise ValueError("[PYDAQ] Stimulus file must contain a 1D waveform with at least 2 samples.")
+                low, high = sorted((s.step_min, s.step_max))
+                if raw.min() < low or raw.max() > high:
+                    raise ValueError(f"Data out of range [{low:g}, {high:g}] V")
+                s.input_signal = raw
+            elif source_kind != "step":
+                low, high = sorted((s.step_min, s.step_max))
+                if low >= high:
+                    low, high = 0.0, 5.0
+                samples, _ = generate_source_waveform(
+                    source_kind,
+                    s.ts,
+                    s.session_duration,
+                    (low, high),
+                    params=self.signal_source_settings.get(source_kind),
+                    arduino=False,
+                )
+                s.input_signal = samples
 
             if self.yes_rt_plot_radio.isChecked(): 
                 s.plot_mode = 'realtime'

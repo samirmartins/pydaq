@@ -1,12 +1,14 @@
+import numpy as np
 from pydaq.utils.base import get_default_desktop_path
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton, QWidget
 
 from ..uis.ui_PyDAQ_step_response_Arduino_widget import Ui_Arduino_StepResponse_W
 from .error_window_gui import Error_window
 
 from ..step_response import StepResponse
-from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, GuiSignals, locate_directory, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, GuiSignals, locate_dat_file, locate_directory, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from .signal_generation_sources import SIGNAL_SOURCE_LABELS, generate_source_waveform, open_source_editor
 
 
 class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
@@ -37,6 +39,32 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
         self._setup_ai_selector()
         self._setup_ao_selector()
 
+        # Open-Loop Experiment stimulus selector (Step default + file + built-in waveforms)
+        self.signal_source_combo = QComboBox(self)
+        self.signal_source_combo.setAccessibleName("Input signal")
+        self.signal_source_combo.addItem("Step", "step")
+        for key, label in SIGNAL_SOURCE_LABELS.items():
+            self.signal_source_combo.addItem(label, key)
+        self.signal_source_settings = {}
+        self.stimulus_file_edit = QLineEdit(self)
+        self.stimulus_file_edit.setPlaceholderText("Select stimulus file (.dat)")
+        self.stimulus_file_browse = QPushButton("Browse", self)
+        self.stimulus_file_browse.clicked.connect(lambda: locate_dat_file(self, self.stimulus_file_edit))
+        self.signal_summary_label = QLabel(self)
+        self.signal_summary_label.setWordWrap(True)
+        self.signal_config_button = QPushButton("Configure…", self)
+        self.signal_config_button.clicked.connect(self.configure_signal_source)
+
+    def configure_signal_source(self):
+        return open_source_editor(
+            self,
+            self.Ts_in.value(),
+            self.sesh_dur_in.value(),
+            (0.0, 5.0),
+            arduino=True,
+            parent=self.window(),
+        )
+
     def _update_warning_label(self):
         if self.yes_rt_plot_radio.isChecked():
             self.label_warning.show()
@@ -66,13 +94,37 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             s.channels = self.get_selected_ai()
             s.ao_channels = self.get_selected_ao()
 
-            s.calculate_pid = True if self.pid_radio_group.checkedId() == -2 else False
+            source_kind = self.signal_source_combo.currentData()
+            s.calculate_pid = (source_kind == "step") and (self.pid_radio_group.checkedId() == -2)
 
             if s.calculate_pid:
                 if len(s.channels) != 1 or len(s.ao_channels) != 1:
                     raise ValueError(
                         "[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI channel and 1 AO channel (SISO)."
                     )
+
+            if source_kind == "file":
+                stim_path = self.stimulus_file_edit.text().strip()
+                if not stim_path:
+                    raise ValueError("[PYDAQ] Missing configuration: Select a stimulus file.")
+                raw = np.loadtxt(stim_path, dtype=float)
+                if raw.ndim == 2 and raw.shape[1] == 1:
+                    raw = raw.ravel()
+                if raw.ndim != 1 or raw.size < 2:
+                    raise ValueError("[PYDAQ] Stimulus file must contain a 1D waveform with at least 2 samples.")
+                if np.any(raw < 0.0) or np.any(raw > 5.0):
+                    raise ValueError("[PYDAQ] Arduino stimulus values must be within [0, 5] V.")
+                s.input_signal = raw
+            elif source_kind != "step":
+                samples, _ = generate_source_waveform(
+                    source_kind,
+                    self.Ts_in.value(),
+                    self.sesh_dur_in.value(),
+                    (0.0, 5.0),
+                    params=self.signal_source_settings.get(source_kind),
+                    arduino=True,
+                )
+                s.input_signal = samples
 
             # 3. Config Validation: COM Port
             s.com_port = self.device_combo.currentData()
