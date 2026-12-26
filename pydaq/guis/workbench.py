@@ -15,7 +15,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6 import QtCore as C, QtWidgets as W
 
 from pathlib import Path
-from pydaq.step_response import format_pid_gains
+from pydaq.open_loop_experiment import format_pid_gains
 from pydaq.utils.base import get_default_desktop_path
 from .presentation import DESKTOP_STYLE, numeric_format
 

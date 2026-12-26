@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.signal import lfilter
 
-from pydaq.get_model import GetModel, display_formated_results, plot_combined_results_with_metrics
+from pydaq.system_identification import SystemIdentification, display_formated_results, plot_combined_results_with_metrics
 from pydaq.utils.signals import Signal
 
 
@@ -13,11 +13,11 @@ def test_identify_and_export_the_fitted_model(quadratic, tmp_path, monkeypatch):
     from sysidentpy.utils.save_load import load_model
 
     results = {}
-    monkeypatch.setattr("pydaq.get_model.plot_combined_results_with_metrics",
+    monkeypatch.setattr("pydaq.system_identification.plot_combined_results_with_metrics",
                         lambda **kwargs: results.update(kwargs))
     u = np.random.default_rng(4).uniform(-1, 1, 200)
     y = lfilter([0, 1], [1, -0.5], 0.3 * u + quadratic * u**2)
-    model = GetModel(ts=0.1, degree=2 if quadratic else 1, out_lag=2, inp_lag=2,
+    model = SystemIdentification(ts=0.1, degree=2 if quadratic else 1, out_lag=2, inp_lag=2,
                      num_info_values=4, start_save_time=0)
     model._identify(list(u), list(y))
     theta = dict(zip(map(tuple, model.final_model), model.theta.ravel()))
@@ -38,7 +38,7 @@ def test_identify_and_export_the_fitted_model(quadratic, tmp_path, monkeypatch):
 
 
 def test_model_export_keeps_previous_file_if_serialization_fails(tmp_path, monkeypatch):
-    from pydaq.get_model import _save_fitted_model
+    from pydaq.system_identification import _save_fitted_model
 
     path = tmp_path / "model.syspy"
     path.write_bytes(b"existing model")
@@ -49,7 +49,7 @@ def test_model_export_keeps_previous_file_if_serialization_fails(tmp_path, monke
             partial.write(b"incomplete model")
         raise OSError("disk full")
 
-    monkeypatch.setattr("pydaq.get_model.save_model", fail)
+    monkeypatch.setattr("pydaq.system_identification.save_model", fail)
     with pytest.raises(OSError, match="disk full"):
         _save_fitted_model(object(), path)
     assert path.read_bytes() == b"existing model"
@@ -58,7 +58,7 @@ def test_model_export_keeps_previous_file_if_serialization_fails(tmp_path, monke
 
 def test_identify_handles_zero_residual_cross_correlation(monkeypatch):
     """Exact noiseless fits with identically zero residuals must not crash with ZeroDivisionError."""
-    from pydaq import get_model as gm_mod
+    from pydaq import system_identification as gm_mod
 
     u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
     y = lfilter([0, 0.3], [1, -0.5], u)
@@ -67,7 +67,7 @@ def test_identify_handles_zero_residual_cross_correlation(monkeypatch):
         "compute_cross_correlation",
         lambda *a, **k: (_ for _ in ()).throw(ZeroDivisionError("float division by zero")),
     )
-    model = GetModel(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+    model = SystemIdentification(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
     model._identify(list(u), list(y))
     assert model.final_model is not None
 
@@ -87,7 +87,7 @@ def test_results_plot_rejects_empty_arrays(empty, message):
 
 
 def shown_texts(regressors, params, degree=1):
-    model = GetModel()
+    model = SystemIdentification()
     model.acquired_model = SimpleNamespace(
         basis_function=SimpleNamespace(degree=degree),
         final_model=np.array([code for code, _ in regressors]),
@@ -123,7 +123,7 @@ def test_nonlinear_model_shows_only_the_equation():
 
 
 def test_incomplete_recording_is_flagged():
-    model = GetModel()
+    model = SystemIdentification()
     model.cycles = 10
     assert "5 of 10 samples" in model._recording_warning(5)
     # Arduino pairs inputs from the second frame, so nine samples are a complete session
@@ -133,7 +133,7 @@ def test_incomplete_recording_is_flagged():
 def test_transfer_function_draws_its_fraction_bars():
     from PySide6 import QtGui, QtWidgets
 
-    model = GetModel()
+    model = SystemIdentification()
     model.acquired_model = SimpleNamespace(
         basis_function=SimpleNamespace(degree=1),
         final_model=np.array([[1001], [2001]]),
@@ -170,7 +170,7 @@ def test_diverging_model_is_flagged(monkeypatch):
     u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
     y = lfilter([0, 0.3], [1, -0.5], u)
     monkeypatch.setattr(FROLS, "predict", lambda self, X, y: np.full((len(y), 1), np.inf))
-    model = GetModel(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+    model = SystemIdentification(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
     model._identify(list(u), list(y))
     assert "diverges" in model.results_window.warning.text()
     assert not model.results_window.warning.isHidden()

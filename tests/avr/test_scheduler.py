@@ -388,13 +388,13 @@ class ContinuousPort(Port):
 def test_continuous_export_uses_each_trigger_and_stops(firmware, tmp_path, profile, period):
     import json
     import numpy as np
-    from pydaq.get_data import GetData
+    from pydaq.data_acquisition import DataAcquisition
     port = ContinuousPort(firmware)
-    obj = GetData(device="Arduino", channels=["A2", "A0"], ts=period / 1e6,
+    obj = DataAcquisition(device="Arduino", channels=["A2", "A0"], ts=period / 1e6,
                   session_duration=100 * period / 1e6, adc_profile=profile)
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
-    obj.get_data_arduino()
+    obj.data_acquisition_arduino()
     from pathlib import Path
     folder = Path(obj.path)
     assert not port.is_open and firmware.linkSpeed() == 500000
@@ -616,14 +616,14 @@ def test_adc_mux_selects_the_requested_board_inputs(variant):
 def test_multichannel_scan_reports_quantization_and_filters_every_sample(firmware, tmp_path):
     import json
     import numpy as np
-    from pydaq.get_data import GetData
+    from pydaq.data_acquisition import DataAcquisition
 
     port = ContinuousPort(firmware)
-    obj = GetData(device="Arduino", channels=["A2", "A1", "A0"], ts=.001, session_duration=.1)
+    obj = DataAcquisition(device="Arduino", channels=["A2", "A1", "A0"], ts=.001, session_duration=.1)
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
     with pytest.warns(UserWarning, match="999"):
-        obj.get_data_arduino(filter_coefs=[.5, .5])
+        obj.data_acquisition_arduino(filter_coefs=[.5, .5])
     from pathlib import Path
     folder = Path(obj.path)
     info = json.loads((folder / "timing.json").read_text())
@@ -676,14 +676,14 @@ def test_good_echo_with_corrupt_stream_falls_back_before_calibration(firmware, m
 def test_clock_scale_changes_hardware_period_and_export_without_changing_trigger_order(firmware, tmp_path):
     import json
     import numpy as np
-    from pydaq.get_data import GetData
+    from pydaq.data_acquisition import DataAcquisition
 
     port = ContinuousPort(firmware)
     port.tick_us = 1.0124
-    obj = GetData(device="Arduino", channels=["A0"], ts=.001, session_duration=.1)
+    obj = DataAcquisition(device="Arduino", channels=["A0"], ts=.001, session_duration=.1)
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
-    obj.get_data_arduino()
+    obj.data_acquisition_arduino()
     from pathlib import Path
     folder = Path(obj.path)
     meta = json.loads((folder / "timing.json").read_text())
@@ -694,7 +694,7 @@ def test_clock_scale_changes_hardware_period_and_export_without_changing_trigger
 
 def test_one_millisecond_prbs_refills_the_compiled_firmware_queue(firmware, tmp_path, monkeypatch):
     import numpy as np
-    from pydaq.get_model import GetModel
+    from pydaq.system_identification import SystemIdentification
 
     class PrbsPort(ContinuousPort):
         period = None
@@ -713,14 +713,14 @@ def test_one_millisecond_prbs_refills_the_compiled_firmware_queue(firmware, tmp_
             return super().read(n)
 
     port = PrbsPort(firmware)
-    obj = GetModel(device="Arduino", ai_channels=["A0"], ao_channels=["D9"], ts=.001,
+    obj = SystemIdentification(device="Arduino", ai_channels=["A0"], ao_channels=["D9"], ts=.001,
                    session_duration=.5, var_tb=1, plot_mode="no")
     obj.path = str(tmp_path)
     monkeypatch.setattr(obj, "_open_serial", lambda: setattr(obj, "ser", port))
     monkeypatch.setattr(obj, "_pace_chunks", lambda *args: None)
     monkeypatch.setattr(obj, "_try_identify", lambda *args: None)
 
-    obj.get_model_arduino()
+    obj.system_identification_arduino()
 
     assert obj.timing.valid and obj.timing.parser.baud == 1_000_000
     assert len(obj.timing.events) > 128  # the firmware had to refill its output queue
@@ -1170,15 +1170,15 @@ class ExcitationPort(ContinuousPort):
 @pytest.mark.parametrize("low,high", [(0, 5), (5, 0)])
 def test_step_matches_loopback_at_every_scan(firmware, tmp_path, low, high):
     import numpy as np
-    from pydaq.step_response import StepResponse
+    from pydaq.open_loop_experiment import OpenLoopExperiment
 
     port = ExcitationPort(firmware)
-    obj = StepResponse(device="Arduino", ai_channels=["A0", "A1"], ao_channels=["D9"],
+    obj = OpenLoopExperiment(device="Arduino", ai_channels=["A0", "A1"], ao_channels=["D9"],
                        ts=.0002, step_time=.003, session_duration=.012, adc_profile="performance",
                        step_min=low, step_max=high)
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
-    obj.step_response_arduino()
+    obj.open_loop_experiment_arduino()
     assert obj.arduino_step_state == "complete" and obj.timing.valid
     assert [i for i, _ in obj.timing.events] == [0, 15]
     from pathlib import Path
@@ -1189,17 +1189,17 @@ def test_step_matches_loopback_at_every_scan(firmware, tmp_path, low, high):
 
 def test_fast_prbs_refills_without_shifting_model_inputs(firmware, tmp_path):
     import numpy as np
-    from pydaq.get_model import GetModel
+    from pydaq.system_identification import SystemIdentification
 
     port = ExcitationPort(firmware)
-    obj = GetModel(device="Arduino", ai_channels=["A0"], ao_channels=["D9"], ts=.0002,
+    obj = SystemIdentification(device="Arduino", ai_channels=["A0"], ao_channels=["D9"], ts=.0002,
                    session_duration=.15, var_tb=1, plot_mode="no")
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
     obj._pace_chunks = lambda *args: None
     pairs = []
     obj._try_identify = lambda u, y: pairs.append((u, y))
-    obj.get_model_arduino()
+    obj.system_identification_arduino()
     assert obj.timing.valid and len(obj.timing.events) > 128
     u, y = pairs[0]
     np.testing.assert_array_equal(u[:-1], y[1:])
@@ -1268,12 +1268,12 @@ def test_binary_queue_survives_a_host_pause_longer_than_128_scans(firmware):
 
 def test_live_duty_cycle_wraps_across_multiple_refills(firmware):
     import numpy as np
-    from pydaq.get_model import GetModel
+    from pydaq.system_identification import SystemIdentification
     from pydaq.utils.live_identification import LiveHistory
 
     port = ExcitationPort(firmware)
     port.output = 3
-    obj = GetModel(device="Arduino", ai_channels=["A0"], ao_channels=["D3"], ts=.0005,
+    obj = SystemIdentification(device="Arduino", ai_channels=["A0"], ao_channels=["D3"], ts=.0005,
                    session_duration=.15, var_tb=1, prbs_bits=4, ao_min=1., ao_max=4., save=False)
     obj._open_serial = lambda: setattr(obj, "ser", port)
     signal = obj._live_excitation("arduino")
@@ -1290,13 +1290,13 @@ def test_live_duty_cycle_wraps_across_multiple_refills(firmware):
 
 
 def test_static_plateau_advances_only_after_confirmed_event(firmware):
-    from pydaq.get_model import GetModel
+    from pydaq.system_identification import SystemIdentification
     from pydaq.utils.live_identification import LiveHistory
     from pydaq.utils.static_identification import StaticSweepSettings
 
     port = ExcitationPort(firmware)
     port.output = 3
-    obj = GetModel(device="Arduino", ai_channels=["A0"], ao_channels=["D3"], ts=.0005, save=False)
+    obj = SystemIdentification(device="Arduino", ai_channels=["A0"], ao_channels=["D3"], ts=.0005, save=False)
     obj._open_serial = lambda: setattr(obj, "ser", port)
     sweep = StaticSweepSettings(low=1., high=4., points=5, min_hold=.02, max_hold=.5).plan(obj.ts, arduino=True)
     with LiveHistory() as history:

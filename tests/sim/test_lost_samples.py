@@ -7,23 +7,23 @@ import numpy as np
 import pytest
 
 import fakes
-from pydaq.get_data import GetData
-from pydaq.get_model import GetModel
-from pydaq.step_response import StepResponse
+from pydaq.data_acquisition import DataAcquisition
+from pydaq.system_identification import SystemIdentification
+from pydaq.open_loop_experiment import OpenLoopExperiment
 
 
 def experiment(kind, board, ts=0.1, duration=5.0):
     ai, ao = (["A0"], ["D9"]) if board == "arduino" else (["ai0"], ["ao0"])
     common = dict(ts=ts, session_duration=duration, plot_mode="no", save=False)
     if kind == "get":
-        obj = GetData(channels=ai, **common)
-        run, times = getattr(obj, f"get_data_{board}"), lambda: obj.time_var[ai[0]]
+        obj = DataAcquisition(channels=ai, **common)
+        run, times = getattr(obj, f"data_acquisition_{board}"), lambda: obj.time_var[ai[0]]
     elif kind == "step":
-        obj = StepResponse(ai_channels=ai, ao_channels=ao, step_time=duration / 2, **common)
-        run, times = getattr(obj, f"step_response_{board}"), lambda: obj.time_var[ai[0]]
+        obj = OpenLoopExperiment(ai_channels=ai, ao_channels=ao, step_time=duration / 2, **common)
+        run, times = getattr(obj, f"open_loop_experiment_{board}"), lambda: obj.time_var[ai[0]]
     else:
-        obj = GetModel(ai_channels=ai, ao_channels=ao, start_save_time=0, degree=1, out_lag=1, inp_lag=1, **common)
-        run, times = getattr(obj, f"get_model_{board}"), lambda: obj.time_var
+        obj = SystemIdentification(ai_channels=ai, ao_channels=ao, start_save_time=0, degree=1, out_lag=1, inp_lag=1, **common)
+        run, times = getattr(obj, f"system_identification_{board}"), lambda: obj.time_var
     obj.com_port = "COM1"
     return obj, run, times
 
@@ -75,7 +75,7 @@ def recorded(kind, obj):
 def follow_input(arduino, monkeypatch):
     """The plant repeats its input one sample later, and the identification is skipped."""
     arduino.plant = fakes.first_order(a=0)
-    monkeypatch.setattr(GetModel, "_try_identify", lambda *args: None)
+    monkeypatch.setattr(SystemIdentification, "_try_identify", lambda *args: None)
 
 
 @pytest.mark.parametrize("ts", [0.001, 0.005, 0.1])
@@ -225,7 +225,7 @@ def test_disconnect_preserves_partial_record_without_automatic_analysis(arduino,
 
     monkeypatch.setattr(arduino, "read", disconnect)
     called = []
-    monkeypatch.setattr(GetModel, "_try_identify", lambda *args: called.append(True))
+    monkeypatch.setattr(SystemIdentification, "_try_identify", lambda *args: called.append(True))
     with pytest.warns(UserWarning, match="Disconnected"):
         run()
     folder = Path(obj.path)

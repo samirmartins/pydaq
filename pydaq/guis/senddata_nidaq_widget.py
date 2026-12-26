@@ -9,7 +9,7 @@ from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq
 from ..uis.ui_PyDAQ_send_data_NIDAQ_widget import Ui_NIDAQ_SendData_W
 from .error_window_gui import Error_window
 
-from ..send_data import SendData
+from ..signal_generation import SignalGeneration
 from .gui_helpers import with_details, GuiSignals, locate_dat_file, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
 from .signal_generation_sources import (
     generate_source_waveform,
@@ -88,8 +88,8 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             return
 
         try:
-            # Instantiating the SendData class
-            s = SendData()
+            # Instantiating the SignalGeneration class
+            s = SignalGeneration()
 
             s.ao_max = self.out_range_max_in.value()
             s.ao_min = self.out_range_min_in.value()
@@ -158,7 +158,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
 
         if not s.error_path:
             # Calling send data method
-            s.send_data_nidaq()
+            s.signal_generation_nidaq()
             if s.ni_generation_expected is not None:
                 self.signals.returned.emit(s)
 

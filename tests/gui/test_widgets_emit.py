@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from fakes import Plant, constant, first_order
-from pydaq import get_model
+from pydaq import system_identification
 from pydaq.guis import (
     getdata_arduino_widget,
     getdata_nidaq_widget,
@@ -92,12 +92,12 @@ def test_get_data(make, arduino, nidaq, load, errors, board, plot):
 
 
 def test_arduino_acquisition_reports_worker_period_rejection(make, errors, monkeypatch):
-    from pydaq.get_data import GetData
+    from pydaq.data_acquisition import DataAcquisition
 
     def reject(*args, **kwargs):
         raise ValueError("The requested sample period does not fit the ADC slots")
 
-    monkeypatch.setattr(GetData, "_acquisition_worker_arduino", reject)
+    monkeypatch.setattr(DataAcquisition, "_acquisition_worker_arduino", reject)
     widget = make(GETDATA, "arduino", ts=.001)
     widget.yes_rt_plot_radio.setChecked(True)
     with pytest.warns(UserWarning, match="does not fit the ADC slots"):
@@ -201,8 +201,8 @@ def test_step_response_tuning_needs_siso(make, arduino, nidaq, errors, board):
 def captured_model(monkeypatch):
     """Replace the experiment by a recorder: the loop itself is tested in tests/sim."""
     seen = []
-    for name in ("get_model_arduino", "get_model_nidaq"):
-        monkeypatch.setattr(get_model.GetModel, name, lambda self: seen.append(self))
+    for name in ("system_identification_arduino", "system_identification_nidaq"):
+        monkeypatch.setattr(system_identification.SystemIdentification, name, lambda self: seen.append(self))
     return seen
 
 
@@ -235,7 +235,7 @@ def test_arduino_identification_shows_a_rejected_period(make, errors, qtbot, mon
     def reject(model):
         raise ValueError("[PYDAQ] ts is too short. Use at least 3 ms.")
 
-    monkeypatch.setattr(get_model.GetModel, "get_model_arduino", reject)
+    monkeypatch.setattr(system_identification.SystemIdentification, "system_identification_arduino", reject)
     widget = make(GETMODEL, "arduino", ts=0.001)
     with qtbot.capture_exceptions() as raised:
         click(widget)
@@ -445,7 +445,7 @@ def test_arduino_widgets_use_port_device(
     """Arduino widgets must open the device of the selected item, not port.name (B43)."""
     np.savetxt(tmp_path / "data.dat", [0, 5, 0])
     if table is GETMODEL:
-        monkeypatch.setattr(get_model.GetModel, "get_model_arduino", lambda self: None)
+        monkeypatch.setattr(system_identification.SystemIdentification, "system_identification_arduino", lambda self: None)
     widget = make(table, "arduino")
     widget.device_combo.setCurrentIndex(1)
     equal_boards.insert(0, equal_boards[0])  # another board plugged in after the scan
@@ -620,7 +620,7 @@ def test_static_sweep_rejects_incomplete_configurations_without_changing_setup(
     monkeypatch.setattr(pareto, "measure_static_curve", fail)
     pareto.run_workbench_static_sweep(ni)
     assert "Static clock failed" in errors[-1]
-    monkeypatch.setattr(get_model.GetModel, "_check_nidaq_availability", lambda self: False)
+    monkeypatch.setattr(system_identification.SystemIdentification, "_check_nidaq_availability", lambda self: False)
     pareto.run_workbench_static_sweep(ni)
     assert len(errors) == 4 and ni.pareto_setup is setup
     assert nothing_ran(arduino, nidaq)
@@ -659,7 +659,7 @@ def test_interrupted_firmware_handshake_releases_the_arduino_port(make, table, a
 
 
 def test_arduino_filter_uses_the_calibrated_scan_rate_and_reports_acquisition_failure(make, monkeypatch, errors):
-    from pydaq.get_data import GetData
+    from pydaq.data_acquisition import DataAcquisition
 
     def verify(session):
         session.ser.pydaq4 = True
@@ -670,8 +670,8 @@ def test_arduino_filter_uses_the_calibrated_scan_rate_and_reports_acquisition_fa
         raise ValueError("ADC session interrupted")
 
     rates = []
-    monkeypatch.setattr(GetData, "_verify_timed_firmware", verify)
-    monkeypatch.setattr(GetData, "get_data_arduino", reject)
+    monkeypatch.setattr(DataAcquisition, "_verify_timed_firmware", verify)
+    monkeypatch.setattr(DataAcquisition, "data_acquisition_arduino", reject)
     monkeypatch.setattr(getdata_arduino_widget, "design_filter", lambda form, fs: rates.append(fs) or [1.])
     widget = make(GETDATA, "arduino", ts=.001)
     widget.filter = "FIR"

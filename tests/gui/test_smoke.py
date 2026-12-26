@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QWidget
 import pydaq.guis
 from pydaq.pydaq_global import PYDAQ_Global_GUI
 from pydaq.utils import base
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 from pydaq.guis.live_identification import LiveIdentificationWindow
 from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
 from pydaq.guis.offline_identification import OfflineIdentificationWindow
@@ -44,7 +44,7 @@ def test_window_opens(request, qtbot, monkeypatch, cls, driver):
         suggestion = suggest_prbs_timing(0.28, 1.12, 0.05, 5.0, periods=1)
         window = cls(0.28, 1.12, 0.05, 5.0, suggestion)
     elif cls in (LiveIdentificationWindow, ParetoAnalysisWindow, OfflineIdentificationWindow):
-        model = GetModel(degree=1, inp_lag=1, out_lag=1)
+        model = SystemIdentification(degree=1, inp_lag=1, out_lag=1)
         settings = model._comparison_settings(None)
         if cls is LiveIdentificationWindow:
             history = LiveHistory()

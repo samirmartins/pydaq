@@ -81,7 +81,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
 
     @cached_property
     def estimators_handle_dict(self):
-        from ..get_model import ESTIMATORS
+        from ..system_identification import ESTIMATORS
 
         return {name: name for name in ESTIMATORS}
 
@@ -110,11 +110,11 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             return
         
         try:
-            # Instantiating the GetModel class
-            from ..get_model import GetModel
+            # Instantiating the SystemIdentification class
+            from ..system_identification import SystemIdentification
             from .gui_helpers import apply_identification_prbs
 
-            g = GetModel(**identification_model_arguments(self))
+            g = SystemIdentification(**identification_model_arguments(self))
             apply_identification_prbs(self, g)
             g._validate_identification_options()
 
@@ -187,7 +187,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
 
                     run_live_identification(g, "nidaq", identification_model_arguments(self), self.window())
                 else:
-                    g.get_model_nidaq()
+                    g.system_identification_nidaq()
             except (ValueError, OSError) as exc:
                 show_error(with_details("System Identification could not start.", exc))
                 return

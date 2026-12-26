@@ -191,8 +191,8 @@ def test_upload_falls_back_to_package_dir_when_files_resolves_namespace(cli, mon
 def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino, clock):
     """arduino_code.ino must call Serial.setTimeout and Python warm-ups must send b'0\\n' (B41)."""
     from fakes import Plant
-    from pydaq.step_response import StepResponse
-    from pydaq.get_model import GetModel
+    from pydaq.open_loop_experiment import OpenLoopExperiment
+    from pydaq.system_identification import SystemIdentification
     from pydaq.guis.data_driven_control_window_dialog import ExperimentWorker
     from pydaq.lqr_control import LQRControl
 
@@ -209,16 +209,16 @@ def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino
         return orig_write(data)
 
     arduino.write = spy_write
-    sr = StepResponse(com="COM1", ts=0.1, session_duration=0.1, save=False, plot_mode="no")
-    sr.step_response_arduino()
+    sr = OpenLoopExperiment(com="COM1", ts=0.1, session_duration=0.1, save=False, plot_mode="no")
+    sr.open_loop_experiment_arduino()
     assert b"0\n" in raw_writes and b"0" not in raw_writes
 
     raw_writes.clear()
-    gm = GetModel(
+    gm = SystemIdentification(
         com="COM1", ts=0.1, session_duration=2.0, start_save_time=0,
         save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1,
     )
-    gm.get_model_arduino()
+    gm.system_identification_arduino()
     assert b"0\n" in raw_writes and b"0" not in raw_writes
 
     raw_writes.clear()
@@ -235,8 +235,8 @@ def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino
 def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
     """Firmware must skip D0/D1, validate pin in [2..last pin of the board], constrain PWM [0..255], and Python must clamp duty (B40, B42)."""
     from fakes import Plant
-    from pydaq.step_response import StepResponse
-    from pydaq.get_model import GetModel
+    from pydaq.open_loop_experiment import OpenLoopExperiment
+    from pydaq.system_identification import SystemIdentification
 
     sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
     assert "for (int i = 2; i <= 13; i++)" in sketch or "for(int i = 2; i <= 13; i++)" in sketch
@@ -245,20 +245,20 @@ def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
 
     arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=1)
     arduino.sent.clear()
-    sr = StepResponse(
+    sr = OpenLoopExperiment(
         com="COM1", ts=0.1, session_duration=0.2, step_time=0.1,
         step_min=-2.0, step_max=8.0, save=False, plot_mode="no",
     )
-    sr.step_response_arduino()
+    sr.open_loop_experiment_arduino()
     duties = [int(m.split(":")[-1]) for m in arduino.sent if m.startswith("Q:")]
     assert duties and all(0 <= d <= 255 for d in duties) and 0 in duties and 255 in duties
 
     arduino.sent.clear()
-    gm = GetModel(
+    gm = SystemIdentification(
         com="COM1", ts=0.1, session_duration=2.0, start_save_time=0,
         ao_min=-2.0, ao_max=8.0, save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1,
     )
-    gm.get_model_arduino()
+    gm.system_identification_arduino()
     duties_gm = [int(m.split(":")[-1]) for m in arduino.sent if m.startswith("Q:")]
     assert duties_gm and all(0 <= d <= 255 for d in duties_gm) and 0 in duties_gm and 255 in duties_gm
 

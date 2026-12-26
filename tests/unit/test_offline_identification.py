@@ -105,10 +105,10 @@ def test_offline_cancellation_prevents_access_to_test(recording):
 
 
 def test_offline_search_fits_actual_sysidentpy_without_scored_output_in_predict(recording):
-    from pydaq.get_model import GetModel
+    from pydaq.system_identification import SystemIdentification
     from pydaq.utils.offline_identification import offline_partition, search_offline
 
-    model = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False)
+    model = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=False)
     partition = offline_partition(recording, (60, 20, 20), lag=2)
     result = search_offline(recording, partition, [{"degree": 1, "inp_lag": 1, "out_lag": 1}],
                             model._fit_offline_candidate)

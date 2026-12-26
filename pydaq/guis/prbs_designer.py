@@ -276,17 +276,17 @@ def _measure_ddc_step(dialog, config, progress, *, low, high):
         progress.update_step(t_arr, u_arr, y_arr)
         return t_arr[plateau:], u_arr[plateau:], y_arr[plateau:], step_time
 
-    from ..get_model import GetModel
+    from ..system_identification import SystemIdentification
 
     limit_s = max(10.0, dialog.spin_collection_time.value())
     if arduino:
-        probe_model = GetModel(
+        probe_model = SystemIdentification(
             device="Arduino", com=config["port"], ts=ts, session_duration=limit_s,
             ao_min=low, ao_max=high, ai_channels=[f"A{config['ai_index']}"],
             ao_channels=[f"D{config['pwm_pin']}"], save=False, automatic_prbs=True,
         )
     else:
-        probe_model = GetModel(
+        probe_model = SystemIdentification(
             device=config["device"], ts=ts, session_duration=limit_s,
             ao_min=low, ao_max=high, ai_channels=[config["ai"].rsplit("/", 1)[-1]],
             ao_channels=[config["ao"].rsplit("/", 1)[-1]], terminal=config["terminal"],

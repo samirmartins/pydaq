@@ -9,7 +9,7 @@ from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq
 from ..uis.ui_PyDAQ_get_data_NIDAQ_widget import Ui_NIDAQ_GetData_W
 from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 
-from ..get_data import GetData
+from ..data_acquisition import DataAcquisition
 
 from .gui_helpers import with_details, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
@@ -103,8 +103,8 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             return
 
         try:
-            # Instantiating the GetData class
-            g = GetData()
+            # Instantiating the DataAcquisition class
+            g = DataAcquisition()
 
             # Separating variables
             selected = self.get_selected_channels() 
@@ -171,7 +171,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
                 )
                 return
 
-            if g.get_data_nidaq(filter_coefs=filter_coefs):
+            if g.data_acquisition_nidaq(filter_coefs=filter_coefs):
                 self.last_saved_path = getattr(g, "saved_path", None) or g.path
                 self.signals.returned.emit(g)
                 if not self.No_radio.isChecked():

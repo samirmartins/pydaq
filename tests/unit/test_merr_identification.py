@@ -5,7 +5,7 @@ from sysidentpy.model_structure_selection import MERR
 from sysidentpy.parameter_estimation import LeastSquares
 from sysidentpy.utils.save_load import load_model
 
-from pydaq.get_model import GetModel, _save_fitted_model
+from pydaq.system_identification import SystemIdentification, _save_fitted_model
 from pydaq.utils.identification import IdentificationRecord
 
 
@@ -19,7 +19,7 @@ def test_merr_matches_sysidentpy_on_dynamic_training_and_measured_static_curve(t
     static = np.linspace(.3, 1., 90)
     static_curve = tmp_path / "curve.dat"
     np.savetxt(static_curve, np.column_stack((static, .4 / .75 * static)))
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False,
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False,
                           selection_method="merr", method_options={"static_weight": .35},
                           merr_static_curve=str(static_curve))
     fit = experiment._fit_record(record)
@@ -42,5 +42,5 @@ def test_merr_matches_sysidentpy_on_dynamic_training_and_measured_static_curve(t
 @pytest.mark.parametrize("basis, message", [("polynomial", "static curve"), ("fourier", "Polynomial")])
 def test_merr_refuses_missing_data_or_an_incompatible_basis(nidaq, basis, message):
     with pytest.raises(ValueError, match=message):
-        GetModel(selection_method="merr", basis=basis).get_model_nidaq()
+        SystemIdentification(selection_method="merr", basis=basis).system_identification_nidaq()
     assert not nidaq.tasks

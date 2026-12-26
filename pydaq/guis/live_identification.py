@@ -25,7 +25,7 @@ def _live_equation_html(experiment, model):
         import numpy as np
         from sysidentpy.basis_function import Fourier
         from sysidentpy.utils.display_results import results as format_results
-        from ..get_model import UNIVARIATE_SYMBOLS
+        from ..system_identification import UNIVARIATE_SYMBOLS
 
         err = getattr(model, "err", None)
         if err is None:
@@ -157,7 +157,7 @@ class LiveIdentificationWindow(W.QDialog):
         )
 
     def edit(self):
-        from ..get_model import ESTIMATORS
+        from ..system_identification import ESTIMATORS
 
         dialog = SysIdentConfig_W(self, pareto=self.setup is not None)
         draft = {**self.settings, "perc_value": self.percent.value()}

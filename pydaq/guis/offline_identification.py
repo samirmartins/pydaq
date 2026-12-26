@@ -87,7 +87,7 @@ def _label(settings):
 class OfflineIdentificationWindow(W.QDialog):
     def __init__(self, experiment, recording, settings, *, previously_seen, parent=None):
         super().__init__(parent)
-        from ..get_model import ESTIMATORS
+        from ..system_identification import ESTIMATORS
 
         self.experiment, self.recording, self.settings = experiment, recording, settings
         self.previously_seen = previously_seen
@@ -395,7 +395,7 @@ class OfflineIdentificationWindow(W.QDialog):
         model._show_identification(record, fit)
 
     def save_model(self):
-        from ..get_model import _save_fitted_model
+        from ..system_identification import _save_fitted_model
 
         name, _ = W.QFileDialog.getSaveFileName(self, "Save selected model", "", "SysIdentPy model (*.syspy)")
         if name:

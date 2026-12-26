@@ -807,7 +807,7 @@ def open_sysident_config_dialog(widget, dialog_cls):
         and not (multiobjective and multiobjective.isChecked())
     )
     config = dialog_cls(allow_offline=allow_offline)
-    from ..get_model import ESTIMATORS
+    from ..system_identification import ESTIMATORS
 
     choices = {text: ESTIMATORS[key] for text, key in widget.estimators_handle_dict.items()}
     config.load(identification_model_arguments(widget, editing=True), choices)

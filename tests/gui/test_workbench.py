@@ -1881,7 +1881,7 @@ def test_arduino_step_reports_duration_and_actual_outcome(
 @pytest.mark.parametrize("outcome", ["saved", "rejected", "write_error"])
 def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path, monkeypatch, outcome):
     from pathlib import Path
-    from pydaq.step_response import StepResponse
+    from pydaq.open_loop_experiment import OpenLoopExperiment
 
     arduino.board = "MEGA2560,16,70"
     desk.buttons.button(2).click()
@@ -1897,14 +1897,14 @@ def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path
     if outcome == "rejected":
         (target / "time.dat").write_text("previous recording")
     elif outcome == "write_error":
-        original_save = StepResponse._save_data
+        original_save = OpenLoopExperiment._save_data
 
         def fail_output(self, data, name, **kwargs):
             if name == "output.dat":
                 raise OSError("cannot write output.dat")
             return original_save(self, data, name, **kwargs)
 
-        monkeypatch.setattr(StepResponse, "_save_data", fail_output)
+        monkeypatch.setattr(OpenLoopExperiment, "_save_data", fail_output)
 
     button = desk.actions.currentWidget()
     if outcome == "rejected":

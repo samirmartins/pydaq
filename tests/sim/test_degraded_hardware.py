@@ -8,11 +8,11 @@ import pytest
 
 import fakes
 from fakes import Plant
-from pydaq.get_data import GetData
-from pydaq.get_model import GetModel
+from pydaq.data_acquisition import DataAcquisition
+from pydaq.system_identification import SystemIdentification
 from pydaq.lqr_control import LQRControl
-from pydaq.send_data import SendData
-from pydaq.step_response import StepResponse
+from pydaq.signal_generation import SignalGeneration
+from pydaq.open_loop_experiment import OpenLoopExperiment
 
 KINDS = ["get", "send", "step", "lqr"]
 BOARDS = ["arduino", "nidaq"]
@@ -33,14 +33,14 @@ def experiment(tmp_path, arduino, nidaq, clock):
         timing = dict(ts=0.1, session_duration=0.4, plot_mode=plot_mode)
         if kind == "get":
             device = "Arduino" if board == "arduino" else "Dev1"
-            obj = GetData(device=device, channels=[ai], **timing)
-            run, count = f"get_data_{board}", lambda: len(obj.data[ai])
+            obj = DataAcquisition(device=device, channels=[ai], **timing)
+            run, count = f"data_acquisition_{board}", lambda: len(obj.data[ai])
         elif kind == "send":
-            obj = SendData(data=[5, 4, 5, 4, 5], channels=[ao], ts=0.1, plot_mode=plot_mode)
-            run, count = f"send_data_{board}", lambda: len(obj.sent_data_history[ao])
+            obj = SignalGeneration(data=[5, 4, 5, 4, 5], channels=[ao], ts=0.1, plot_mode=plot_mode)
+            run, count = f"signal_generation_{board}", lambda: len(obj.sent_data_history[ao])
         elif kind == "step":
-            obj = StepResponse(ai_channels=[ai], ao_channels=[ao], step_time=0, step_min=3, **timing)
-            run, count = f"step_response_{board}", lambda: len(obj.output[ai])
+            obj = OpenLoopExperiment(ai_channels=[ai], ao_channels=[ao], step_time=0, step_min=3, **timing)
+            run, count = f"open_loop_experiment_{board}", lambda: len(obj.output[ai])
         else:
             obj = LQRControl(**timing)
             obj.channels, obj.ao_channels = [ai], [ao]
@@ -184,13 +184,13 @@ def test_nidaq_task_creation_failure_does_not_hang_or_leak(experiment, monkeypat
 
 def test_nidaq_shutdown_writes_clamped_safe_value(tmp_path, nidaq, clock):
     """NI-DAQ shutdown must write a value inside [min_val, max_val], not hardcoded 0 (B46)."""
-    sender = SendData(data=[2.0, 3.0], channels=["ao0"], ao_min=1.0, ao_max=5.0, ts=0.1, plot_mode="no")
+    sender = SignalGeneration(data=[2.0, 3.0], channels=["ao0"], ao_min=1.0, ao_max=5.0, ts=0.1, plot_mode="no")
     sender.path = str(tmp_path)
-    sender.send_data_nidaq()
+    sender.signal_generation_nidaq()
     assert nidaq.written[-1] == pytest.approx(1.0)
 
     nidaq.written.clear()
-    step = StepResponse(
+    step = OpenLoopExperiment(
         ai_channels=["ai0"],
         ao_channels=["ao0"],
         step_min=1.0,
@@ -201,23 +201,23 @@ def test_nidaq_shutdown_writes_clamped_safe_value(tmp_path, nidaq, clock):
         plot_mode="no",
     )
     step.path = str(tmp_path)
-    step.step_response_nidaq()
+    step.open_loop_experiment_nidaq()
     assert nidaq.written[-1] == pytest.approx(1.0)
 
     for ao_min, safe in ((-5.0, 0.0), (1.0, 1.0)):
-        model = GetModel(ao_min=ao_min, ao_max=5.0, ts=0.1, session_duration=0, save=False, plot_mode="no")
-        model.get_model_nidaq()
+        model = SystemIdentification(ao_min=ao_min, ao_max=5.0, ts=0.1, session_duration=0, save=False, plot_mode="no")
+        model.system_identification_nidaq()
         assert nidaq.written[-1] == pytest.approx(safe)
 
 
 def output_experiment(kind, **limits):
     common = dict(ts=0.1, plot_mode="no")
     if kind == "send":
-        return SendData(data=[[2.0, 3.0]] * 3, channels=["ao0", "ao1"], **common).send_data_nidaq
+        return SignalGeneration(data=[[2.0, 3.0]] * 3, channels=["ao0", "ao1"], **common).signal_generation_nidaq
     if kind == "step":
-        return StepResponse(ao_channels=["ao0", "ao1"], step_time=0.1, session_duration=0.4, save=False, **common).step_response_nidaq
-    model = GetModel(ao_min=-1, session_duration=3, start_save_time=0, save=False, degree=1, out_lag=1, inp_lag=1, **common)
-    return model.get_model_nidaq
+        return OpenLoopExperiment(ao_channels=["ao0", "ao1"], step_time=0.1, session_duration=0.4, save=False, **common).open_loop_experiment_nidaq
+    model = SystemIdentification(ao_min=-1, session_duration=3, start_save_time=0, save=False, degree=1, out_lag=1, inp_lag=1, **common)
+    return model.system_identification_nidaq
 
 
 @pytest.mark.parametrize("hw_timed", [True, False])
@@ -258,12 +258,12 @@ def test_fake_arduino_follows_the_firmware_commands(arduino):
 
 def test_unexpected_worker_error_is_reported(arduino, clock):
     """A channel the board does not have must not fail in silence."""
-    from pydaq.get_data import GetData
+    from pydaq.data_acquisition import DataAcquisition
 
-    data = GetData(ts=0.1, session_duration=1, plot_mode="no", save=False)
+    data = DataAcquisition(ts=0.1, session_duration=1, plot_mode="no", save=False)
     data.channels = ["A9"]
     with pytest.warns(UserWarning, match="UNO has A0 to A5; A9 is not available"):
-        assert data.get_data_arduino() is False
+        assert data.data_acquisition_arduino() is False
 
 
 @pytest.mark.parametrize("kind", ["step", "model"])

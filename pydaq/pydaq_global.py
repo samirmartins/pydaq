@@ -81,10 +81,10 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
         self.workbench = Workbench(self)
 
     def fetch_object(self, fetched_obj):
-        from .step_response import StepResponse
+        from .open_loop_experiment import OpenLoopExperiment
 
         self.fetched_object = fetched_obj
-        if isinstance(fetched_obj, StepResponse):
+        if isinstance(fetched_obj, OpenLoopExperiment):
             self.prbs_step = fetched_obj
 
     def open_pydaq_website(self):

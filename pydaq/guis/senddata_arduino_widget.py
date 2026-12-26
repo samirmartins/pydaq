@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPushButton, QW
 from ..uis.ui_PyDAQ_send_data_Arduino_widget import Ui_Arduino_SendData_W
 from .error_window_gui import Error_window
 
-from ..send_data import SendData
+from ..signal_generation import SignalGeneration
 from .gui_helpers import with_details, ARDUINO_PWM_PINS, GuiSignals, locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
 from .signal_generation_sources import (
     generate_source_waveform,
@@ -74,8 +74,8 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
 
     def start_func_send_data(self):  # Start sending data
         try:
-            # Instantiating the SendData class
-            s = SendData()
+            # Instantiating the SignalGeneration class
+            s = SignalGeneration()
 
             # Restarting time and data
             s.time_var, s.data = [], []
@@ -156,7 +156,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
         if not s.error_path:
             # Calling send data method
             try:
-                s.send_data_arduino()
+                s.signal_generation_arduino()
             finally:
                 s._close_serial()
             self.signals.returned.emit(s)

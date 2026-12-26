@@ -3,8 +3,8 @@ import pytest
 
 import fakes
 from fakes import Plant, constant
-from pydaq import get_model
-from pydaq.get_model import GetModel
+from pydaq import system_identification
+from pydaq.system_identification import SystemIdentification
 from pydaq.utils.signals import Signal
 
 A, B = 0.5, 0.3
@@ -24,7 +24,7 @@ def model(tmp_path, arduino, nidaq, clock):
             ts=0.1, session_duration=20, degree=1, out_lag=2, inp_lag=2,
             num_info_values=4, start_save_time=0, ext_lsq=False,
         )
-        obj = GetModel(**{**names, **options, **kwargs})
+        obj = SystemIdentification(**{**names, **options, **kwargs})
         obj.path = str(tmp_path)
         return obj
 
@@ -32,7 +32,7 @@ def model(tmp_path, arduino, nidaq, clock):
 
 
 def run(obj, board):
-    getattr(obj, f"get_model_{board}")()
+    getattr(obj, f"system_identification_{board}")()
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -108,7 +108,7 @@ def test_default_frols_matches_the_reference_fit_on_recorded_data(
         obj.excitation_parameters = dict(low=0.5, high=4.5, base=2.5, min_hold=0.1, max_hold=0.4, seed=19)
 
     plotted = {}
-    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
+    monkeypatch.setattr(system_identification, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
     run(obj, board)
     assert obj.identification_error is None
 
@@ -169,13 +169,13 @@ def test_estimator_choice(model, ext_lsq, estimator, used):
 
 def test_validation_split(model, monkeypatch):
     seen = {}
-    real = get_model.FROLS.fit
+    real = system_identification.FROLS.fit
 
     def fit(self, *, X, y):
         seen["train"] = len(X)
         return real(self, X=X, y=y)
 
-    monkeypatch.setattr(get_model.FROLS, "fit", fit)
+    monkeypatch.setattr(system_identification.FROLS, "fit", fit)
     obj = model("nidaq", perc_value=50, start_save_time=2)
     run(obj, "nidaq")
     assert seen["train"] == 100 - 20  # half of 201 samples, minus 2 s of warm-up
@@ -298,13 +298,13 @@ def test_compare_models_accepts_a_saved_syspy_model(model, qtbot, tmp_path, monk
 
 def test_output_and_input_lags(model, monkeypatch):
     seen = {}
-    real = get_model.FROLS
+    real = system_identification.FROLS
 
     def frols(**kwargs):
         seen.update(kwargs)
         return real(**kwargs)
 
-    monkeypatch.setattr(get_model, "FROLS", frols)
+    monkeypatch.setattr(system_identification, "FROLS", frols)
     run(model("nidaq", out_lag=1, inp_lag=3), "nidaq")
     assert seen["ylag"] == [1] and seen["xlag"] == [1, 2, 3]
 
@@ -352,7 +352,7 @@ def test_failed_acquisition_does_not_raise(model, arduino, nidaq, monkeypatch, l
         reads = iter([1.0] * 5)  # the board answers five times and is unplugged
         monkeypatch.setattr(fakes.FakeTask, "read", lambda self, *a, **k: next(reads))
     if failure == "estimator":
-        monkeypatch.setattr(get_model.FROLS, "fit", lambda *a, **k: 1 / 0)
+        monkeypatch.setattr(system_identification.FROLS, "fit", lambda *a, **k: 1 / 0)
     with pytest.warns(UserWarning):
         run(obj, board)
     reason = {"unplugged": "sample record is incomplete", "estimator": "division by zero",
@@ -376,8 +376,8 @@ def test_nidaq_without_driver(model, no_nidaq, errors, nidaq):
 
 
 def test_default_channels():
-    assert GetModel(device="Arduino").channels == ["A0"]
-    assert GetModel().ao_channels == ["ao0"]
+    assert SystemIdentification(device="Arduino").channels == ["A0"]
+    assert SystemIdentification().ao_channels == ["ao0"]
 
 
 def test_prbs_uses_ao_min(model, nidaq):
@@ -483,7 +483,7 @@ def test_arduino_identification_preserves_the_worker_error(model, monkeypatch):
 @pytest.mark.parametrize("period", [.00001, .0001])
 def test_reject_prbs_below_adc_floor_before_opening_port(model, arduino, period):
     with pytest.raises(ValueError, match="too short"):
-        model("arduino", ts=period).get_model_arduino()
+        model("arduino", ts=period).system_identification_arduino()
     assert not arduino.sent
 
 
@@ -560,13 +560,13 @@ def test_ni_excitation_reports_failed_output_release_before_fitting(model, monke
     import json
     from pathlib import Path
 
-    original = get_model.release_ao
+    original = system_identification.release_ao
 
     def failed_release(*args):
         original(*args)
         return False
 
-    monkeypatch.setattr(get_model, "release_ao", failed_release)
+    monkeypatch.setattr(system_identification, "release_ao", failed_release)
     obj = model("nidaq", ts=.04, session_duration=8)
     obj.excitation_kind = "chirp"
     obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
@@ -915,24 +915,24 @@ def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, clock
     obj = model("nidaq", ts=.04, prbs_bits=3)
     signal = obj._live_excitation("nidaq")
     if failure == "clock":
-        monkeypatch.setattr(get_model, "configure_ai_continuous", lambda *a, **k: False)
+        monkeypatch.setattr(system_identification, "configure_ai_continuous", lambda *a, **k: False)
     elif failure == "changed_rate":
         from pydaq.utils.prbs_design import design_prbs
 
         obj.automatic_prbs = True
         obj.prbs_design = design_prbs(1., 4., .05, 20.)
     elif failure == "trigger":
-        monkeypatch.setattr(get_model.NITiming, "start_pair", lambda *a, **k: None)
+        monkeypatch.setattr(system_identification.NITiming, "start_pair", lambda *a, **k: None)
     elif failure == "deadline":
         monkeypatch.setattr(obj, "_pace_chunks", lambda *a, **k: setattr(obj.ni_timing, "host_overruns", 1))
     elif failure == "release":
-        release = get_model.release_ao
+        release = system_identification.release_ao
 
         def unconfirmed(*args):
             release(*args)
             return False
 
-        monkeypatch.setattr(get_model, "release_ao", unconfirmed)
+        monkeypatch.setattr(system_identification, "release_ao", unconfirmed)
     else:
         nidaq.ao_hw_timed = False
         if failure == "software":
@@ -946,7 +946,7 @@ def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, clock
 
             monkeypatch.setattr(fakes.FakeTask, "write", delayed_write)
         else:
-            monkeypatch.setattr(get_model, "precise_sleep_until", lambda *a, **k: None)
+            monkeypatch.setattr(system_identification, "precise_sleep_until", lambda *a, **k: None)
 
     with LiveHistory() as history:
         def update(session):
@@ -969,13 +969,13 @@ def test_arduino_rejects_invalid_timer_and_quantized_design_before_writing(model
 
     obj = model("arduino", ts=np.inf, save=False)
     with pytest.raises(ValueError, match="timer range"):
-        obj.get_model_arduino()
+        obj.system_identification_arduino()
     obj.ts = .1
     plan = obj.prbs_design = design_prbs(1., 4., .1, 20.)
     obj.prbs_bits, obj.var_tb, obj.prbs_seed = plan.bits, plan.samples_per_bit, 1
     obj.ao_min, obj.ao_max = 1., 1.001
     with pytest.raises(ValueError, match="distinct Arduino PWM"):
-        obj.get_model_arduino()
+        obj.system_identification_arduino()
     assert not arduino.sent
 
 
@@ -1027,14 +1027,14 @@ def test_ni_preliminary_measurements_report_deadlines_and_unconfirmed_release(
         return [.5]
 
     io = SimpleNamespace(hardware=False, read_time=0., write_time=.001, read=read, write=lambda v: None)
-    monkeypatch.setattr(get_model, "SingleSampleIO", lambda *a, **kw: io)
-    release = get_model.release_ao
+    monkeypatch.setattr(system_identification, "SingleSampleIO", lambda *a, **kw: io)
+    release = system_identification.release_ao
 
     def finish(*args):
         assert release(*args)
         return fault != "release"
 
-    monkeypatch.setattr(get_model, "release_ao", finish)
+    monkeypatch.setattr(system_identification, "release_ao", finish)
 
     def run_phase():
         if phase == "static":
@@ -1061,8 +1061,8 @@ def test_static_fallback_rejects_unreliable_ni_timing(model, monkeypatch, nidaq,
     obj = model("nidaq", ts=period)
     sweep = StaticSweepSettings(points=5).plan(period, arduino=False)
     io = SimpleNamespace(hardware=False, read_time=0., write_time=.001, read=lambda: [.5], write=lambda v: None)
-    monkeypatch.setattr(get_model, "SingleSampleIO", lambda *a, **kw: io)
-    monkeypatch.setattr(get_model, "precise_sleep_until", lambda *a, **kw: None)
+    monkeypatch.setattr(system_identification, "SingleSampleIO", lambda *a, **kw: io)
+    monkeypatch.setattr(system_identification, "precise_sleep_until", lambda *a, **kw: None)
     buf = GrowableChannelBuffer(["inp", "out"])
     with pytest.raises(ValueError, match=error):
         obj._static_worker_nidaq(buf, threading.Event(), sweep)
@@ -1082,7 +1082,7 @@ def test_cancelling_after_the_step_stops_before_prbs_generation(model, monkeypat
         obj.input_time = [0., .01, .11]
         obj.out_read = [0., .1, .4]
         obj.inp_read = [1., 1., 4.]
-        obj.ni_timing = get_model.NITiming(obj.device, .1, obj.channels)
+        obj.ni_timing = system_identification.NITiming(obj.device, .1, obj.channels)
         obj._step_plateau = 0
 
     monkeypatch.setattr(obj, "_orchestrate_acquisition", recorded_step)
@@ -1111,7 +1111,7 @@ def test_fixed_ni_pair_restarts_only_before_output(model, nidaq, monkeypatch, fa
         raise DaqError("Cannot arm", -89120 if failure == "trigger" else -88705)
 
     if failure == "clock":
-        monkeypatch.setattr(get_model, "configure_ai_continuous", lambda *a, **k: False)
+        monkeypatch.setattr(system_identification, "configure_ai_continuous", lambda *a, **k: False)
     else:
         monkeypatch.setattr(fakes._FakeStartTrigger, "cfg_dig_edge_start_trig", reject)
     obj = model("nidaq", save=False)
@@ -1182,7 +1182,7 @@ def test_arduino_rejects_multilevel_excitation_on_digital_only_pin(model):
     obj.excitation_kind = "chirp"
     obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
     with pytest.warns(UserWarning, match="D2.*PWM"):
-        obj.get_model_arduino()
+        obj.system_identification_arduino()
     assert obj.identification_error and "D2" in obj.identification_error and "PWM" in obj.identification_error
     assert obj.acquired_model is None
 

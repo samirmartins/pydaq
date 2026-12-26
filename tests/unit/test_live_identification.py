@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 
 
 @pytest.mark.parametrize("kind, parameters", [
@@ -14,7 +14,7 @@ from pydaq.get_model import GetModel
     ("double_pulse", dict(base=1, first_level=3, second_level=2, lead=.2, first=.5, gap=.3, second=.5, tail=.2)),
 ])
 def test_live_excitation_has_reproducible_period_and_pwm_edges(kind, parameters):
-    model = GetModel(ts=.05, session_duration=6, prbs_bits=3)
+    model = SystemIdentification(ts=.05, session_duration=6, prbs_bits=3)
     model.excitation_kind, model.excitation_parameters = kind, parameters
     signal = model._live_excitation("arduino")
     other = model._live_excitation("arduino")
@@ -30,7 +30,7 @@ def test_live_excitation_has_reproducible_period_and_pwm_edges(kind, parameters)
 
 
 def test_fallback_prbs_order_defines_both_live_and_offline_periods():
-    experiment = GetModel(ts=.04, prbs_bits=8, var_tb=2, prbs_seed=101, start_save_time=0)
+    experiment = SystemIdentification(ts=.04, prbs_bits=8, var_tb=2, prbs_seed=101, start_save_time=0)
     with pytest.warns(UserWarning, match="using 9"):
         signal = experiment._live_excitation("nidaq")
     assert len(signal.values) == signal.block_samples == 1022

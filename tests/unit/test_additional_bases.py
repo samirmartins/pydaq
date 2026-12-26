@@ -8,8 +8,8 @@ from sysidentpy.model_structure_selection import FROLS
 from sysidentpy.parameter_estimation import LeastSquares
 from sysidentpy.utils.save_load import load_model
 
-from pydaq import get_model
-from pydaq.get_model import GetModel, _save_fitted_model
+from pydaq import system_identification
+from pydaq.system_identification import SystemIdentification, _save_fitted_model
 from pydaq.utils.identification import IdentificationRecord, regressor_count
 
 
@@ -31,7 +31,7 @@ def experiment_record():
 def test_named_polynomial_bases_match_sysidentpy(experiment_record, name, symbol, evaluate, tmp_path, monkeypatch):
     record = experiment_record
     options = {"include_bias": True, "ensemble": False}
-    experiment = GetModel(degree=2, out_lag=1, inp_lag=1, num_info_values=5,
+    experiment = SystemIdentification(degree=2, out_lag=1, inp_lag=1, num_info_values=5,
                           basis=name.lower(), basis_options=options, ext_lsq=False)
     fit = experiment._fit_record(record)
     reference = FROLS(ylag=[1], xlag=[1], n_info_values=5, estimator=LeastSquares(),
@@ -40,7 +40,7 @@ def test_named_polynomial_bases_match_sysidentpy(experiment_record, name, symbol
     reference.fit(X=x_train, y=y_train)
     np.testing.assert_allclose(fit.prediction, reference.predict(X=x_valid, y=y_valid))
     shown = {}
-    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **parameters: shown.update(parameters))
+    monkeypatch.setattr(system_identification, "plot_combined_results_with_metrics", lambda **parameters: shown.update(parameters))
     experiment._show_identification(record, fit)
     columns = []
     for label, _, _ in shown["model_panel"]["err_rows"][1:]:
@@ -61,7 +61,7 @@ def test_named_polynomial_bases_match_sysidentpy(experiment_record, name, symbol
 
 def test_bilinear_terms_have_the_same_columns_as_sysidentpy(experiment_record, tmp_path):
     record = experiment_record
-    experiment = GetModel(degree=2, out_lag=2, inp_lag=2, num_info_values=5, basis="bilinear", ext_lsq=False)
+    experiment = SystemIdentification(degree=2, out_lag=2, inp_lag=2, num_info_values=5, basis="bilinear", ext_lsq=False)
     fit = experiment._fit_record(record)
     reference = FROLS(ylag=[1, 2], xlag=2, n_info_values=5, estimator=LeastSquares(),
                       basis_function=basis_function.Bilinear(degree=2))
@@ -79,7 +79,7 @@ def test_bernstein_scaling_is_frozen_on_the_training_columns(experiment_record, 
     from sysidentpy.utils.information_matrix import build_lagged_matrix
 
     record = experiment_record
-    experiment = GetModel(degree=2, out_lag=1, inp_lag=1, num_info_values=5, basis="bernstein", ext_lsq=False)
+    experiment = SystemIdentification(degree=2, out_lag=1, inp_lag=1, num_info_values=5, basis="bernstein", ext_lsq=False)
     first = experiment._fit_record(record)
     changed = record.command.copy()
     changed[record.split:] *= 100
@@ -98,7 +98,7 @@ def test_bernstein_scaling_is_frozen_on_the_training_columns(experiment_record, 
     np.testing.assert_allclose(load_model(file_name=str(destination)).predict(X=x_valid, y=y_valid), first.prediction)
 
     shown = {}
-    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **kw: shown.update(kw))
+    monkeypatch.setattr(system_identification, "plot_combined_results_with_metrics", lambda **kw: shown.update(kw))
     experiment._show_identification(record, first)
     labels = [row[0] for row in shown["model_panel"]["err_rows"][1:] if "Bernstein" in row[0]]
     assert labels
@@ -110,7 +110,7 @@ def test_bernstein_scaling_is_frozen_on_the_training_columns(experiment_record, 
 
 @pytest.mark.parametrize("basis", ["fourier", "bernstein"])
 def test_equations_refuse_to_label_out_of_range_regressors(experiment_record, basis):
-    experiment = GetModel(degree=2, out_lag=1, inp_lag=1, num_info_values=4, basis=basis, ext_lsq=False)
+    experiment = SystemIdentification(degree=2, out_lag=1, inp_lag=1, num_info_values=4, basis=basis, ext_lsq=False)
     model = experiment._fit_record(experiment_record).model
     render = experiment._fourier_results if basis == "fourier" else experiment._univariate_results
     model.pivv[0] = len(model.regressor_code)

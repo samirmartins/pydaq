@@ -4,7 +4,7 @@ from sysidentpy.basis_function import Polynomial
 from sysidentpy.model_structure_selection import O2S, OIF, OOS, OSF
 from sysidentpy.parameter_estimation import LeastSquares
 
-from pydaq.get_model import GetModel, _save_fitted_model
+from pydaq.system_identification import SystemIdentification, _save_fitted_model
 from pydaq.utils.identification import IdentificationRecord
 
 
@@ -30,7 +30,7 @@ def test_floating_search_matches_sysidentpy_and_roundtrips(record, selector, par
     reference = selector(xlag=[1, 2], ylag=[1, 2], n_info_values=4,
                          estimator=LeastSquares(), basis_function=Polynomial(degree=1), **parameters)
     reference.fit(X=x_train, y=y_train)
-    experiment = GetModel(degree=1, out_lag=2, inp_lag=2, num_info_values=4, ext_lsq=False,
+    experiment = SystemIdentification(degree=1, out_lag=2, inp_lag=2, num_info_values=4, ext_lsq=False,
                           selection_method=method, method_options=parameters)
     fit = experiment._fit_record(record)
     np.testing.assert_array_equal(fit.model.final_model, reference.final_model)
@@ -46,5 +46,5 @@ def test_floating_search_matches_sysidentpy_and_roundtrips(record, selector, par
 ])
 def test_floating_search_refuses_invalid_parameters_before_opening_a_device(nidaq, method, parameters):
     with pytest.raises(ValueError, match="max_search_depth"):
-        GetModel(selection_method=method, method_options=parameters).get_model_nidaq()
+        SystemIdentification(selection_method=method, method_options=parameters).system_identification_nidaq()
     assert not nidaq.tasks

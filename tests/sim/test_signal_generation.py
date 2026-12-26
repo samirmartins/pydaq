@@ -3,13 +3,13 @@ import json
 import numpy as np
 import pytest
 
-from pydaq.send_data import SendData
+from pydaq.signal_generation import SignalGeneration
 
 
 @pytest.fixture
 def send(arduino, nidaq, clock):
     def make(data, channels=("D9",), **kwargs):
-        return SendData(data=data, channels=list(channels), ts=0.1, **kwargs)
+        return SignalGeneration(data=data, channels=list(channels), ts=0.1, **kwargs)
 
     return make
 
@@ -20,7 +20,7 @@ def test_arduino_output_is_digital(send, arduino, mode, tmp_path):
     source = tmp_path / "time.dat"
     source.write_text("0\n5\n0\n")
     obj.path = str(source)
-    obj.send_data_arduino()
+    obj.signal_generation_arduino()
     assert arduino.sent == ["0", "V", "H", "9:0", "9:255", "9:0", "9:0"]
     assert obj.sent_data_history["D9"] == [0.0, 5.0, 0.0] and not arduino.is_open
     np.testing.assert_allclose(obj.time_var["D9"], [0, 0.1, 0.2], atol=1e-9)
@@ -46,7 +46,7 @@ def test_confirmed_arduino_generation_reports_board_timing(send, monkeypatch):
     monkeypatch.setattr(arduino_schedule, "supported", lambda *_: True)
     monkeypatch.setattr(arduino_schedule, "generate", generate)
     obj = send([5], com="/dev/ttyACM0")
-    obj.send_data_arduino()
+    obj.signal_generation_arduino()
     timing = json.loads((obj.saved_path / "timing.json").read_text(encoding="utf-8"))
     assert timing["board"] == "Arduino" and timing["device"] == "/dev/ttyACM0"
     assert timing["source"] == "Arduino confirmed output"
@@ -55,7 +55,7 @@ def test_confirmed_arduino_generation_reports_board_timing(send, monkeypatch):
 def test_uno_refuses_pwm_on_d2_before_sending_any_channel(send, arduino):
     obj = send([[0, 0], [5, 2.5]], channels=["D9", "D2"])
     with pytest.warns(UserWarning, match="D2 does not support PWM on UNO"):
-        obj.send_data_arduino()
+        obj.signal_generation_arduino()
     assert not any(cmd.startswith(("2:", "9:")) for cmd in arduino.sent)
     assert not obj.arduino_generation_complete and not arduino.is_open
 
@@ -69,7 +69,7 @@ def test_uno_refuses_pwm_on_d2_before_sending_any_channel(send, arduino):
 def test_generation_checks_pwm_per_board_and_channel(send, arduino, board, channels, data, command):
     arduino.board = board
     obj = send(data, channels=channels)
-    obj.send_data_arduino()
+    obj.signal_generation_arduino()
     assert obj.arduino_generation_complete and command in arduino.sent
 
 
@@ -80,7 +80,7 @@ def test_arduino_output_supports_pwm_levels(send, arduino, monkeypatch):
     called_g2 = []
     monkeypatch.setattr(arduino_schedule, "supported", lambda *a, **k: (called_g2.append(True), True)[1])
     obj = send([0.0, 2.5, 3.75, 5.0], channels=["D3"], plot_mode="no")
-    obj.send_data_arduino()
+    obj.signal_generation_arduino()
     assert not called_g2
     assert arduino.sent[:2] == ["0", "V"]
     assert arduino.sent[2].startswith("T:")
@@ -96,22 +96,22 @@ def test_arduino_output_supports_pwm_levels(send, arduino, monkeypatch):
 def test_arduino_output_rejects_out_of_range_voltages(send, arduino, bad_values):
     obj = send(bad_values, channels=["D3"], plot_mode="no")
     with pytest.warns(UserWarning, match=r"\[0, 5\] V"):
-        obj.send_data_arduino()
+        obj.signal_generation_arduino()
     assert not arduino.sent and obj.sent_data_history["D3"] == []
 
 
 def test_arduino_broadcasts_to_all_channels(send, arduino):
-    send([5, 0], channels=["D8", "D9"]).send_data_arduino()
+    send([5, 0], channels=["D8", "D9"]).signal_generation_arduino()
     assert arduino.sent[3:] == ["8:255,9:255", "8:0,9:0", "8:0,9:0"]
 
 
 def test_arduino_matrix_per_channel(send, arduino):
-    send([[5, 0]], channels=["D8", "D9"]).send_data_arduino()
+    send([[5, 0]], channels=["D8", "D9"]).signal_generation_arduino()
     assert arduino.sent[3] == "8:255,9:0"
 
 
 def test_arduino_single_column_matrix(send, arduino):
-    send([[5], [0]]).send_data_arduino()
+    send([[5], [0]]).signal_generation_arduino()
     assert arduino.sent[3:5] == ["9:255", "9:0"]
 
 
@@ -119,7 +119,7 @@ def test_arduino_single_column_matrix(send, arduino):
 def test_column_mismatch(send, arduino, nidaq, errors, board):
     with pytest.warns(UserWarning, match="Missing configuration"):
         obj = send(np.zeros((2, 3)), channels=["D8", "D9"])
-    getattr(obj, f"send_data_{board}")()
+    getattr(obj, f"signal_generation_{board}")()
     assert errors and not arduino.sent and not nidaq.written
 
 
@@ -129,32 +129,32 @@ def test_missing_data(send, board):
     assert obj.data.size == 0
     obj.data = None
     with pytest.warns(UserWarning, match="define data"):
-        getattr(obj, f"send_data_{board}")()
+        getattr(obj, f"signal_generation_{board}")()
 
 
 @pytest.mark.parametrize("channel", ["ao0", 0])
 def test_single_channel_argument(channel):
-    assert SendData(channels=channel).channels == [channel]
-    assert SendData().channels == ["ao0"]
+    assert SignalGeneration(channels=channel).channels == [channel]
+    assert SignalGeneration().channels == ["ao0"]
 
 
 def test_wrong_firmware(send, arduino):
     arduino.frame = b"hello\n"
     with pytest.warns(UserWarning, match="Firmware not detected.*Tools > Hardware Setup"):
-        send([5]).send_data_arduino()
+        send([5]).signal_generation_arduino()
     assert arduino.sent[0] == "0" and "V" in arduino.sent
 
 
 def test_busy_port(send, arduino):
     arduino.fail_open = True
     with pytest.warns(UserWarning, match="Failed to open serial port"):
-        send([5]).send_data_arduino()
+        send([5]).signal_generation_arduino()
 
 
 @pytest.mark.parametrize("mode", ["no", "realtime", "end"])
 def test_nidaq_writes_the_signal(send, nidaq, mode):
     obj = send([1, 2.5, 4], channels=["ao0"], plot_mode=mode)
-    obj.send_data_nidaq()
+    obj.signal_generation_nidaq()
     assert nidaq.tasks[0].timing.configured is True
     timing = json.loads((obj.saved_path / "timing.json").read_text(encoding="utf-8"))
     assert timing["board"] == "NI-DAQ" and timing["device"] == obj.device
@@ -167,11 +167,11 @@ def test_nidaq_writes_the_signal(send, nidaq, mode):
 
 
 def test_nidaq_usb6008_fallback_software_paced(send, nidaq):
-    """When AO hardware timing is unsupported (e.g. NI USB-6008), SendData falls back cleanly."""
+    """When AO hardware timing is unsupported (e.g. NI USB-6008), SignalGeneration falls back cleanly."""
     nidaq.ao_hw_timed = False
     obj = send([1, 2.5, 4], channels=["ao0"], plot_mode="no")
     with pytest.warns(UserWarning, match="USB-6008|software-paced"):
-        obj.send_data_nidaq()
+        obj.signal_generation_nidaq()
     assert nidaq.tasks[0].timing.configured is False
     timing = json.loads((obj.saved_path / "timing.json").read_text(encoding="utf-8"))
     assert timing["board"] == "NI-DAQ" and timing["device"] == obj.device
@@ -189,7 +189,7 @@ def test_nidaq_usb6008_fallback_software_paced(send, nidaq):
 )
 def test_nidaq_matrix(send, nidaq, data, channels, expected_first):
     obj = send(data, channels=channels, ao_max=4)
-    obj.send_data_nidaq()
+    obj.signal_generation_nidaq()
     payload = nidaq.written[0]
     assert payload.dtype == np.float64 and payload.flags.c_contiguous
     np.testing.assert_array_equal(payload, expected_first)
@@ -200,7 +200,7 @@ def test_nidaq_matrix(send, nidaq, data, channels, expected_first):
 
 
 def test_nidaq_without_driver(send, no_nidaq, errors, nidaq):
-    send([1], channels=["ao0"]).send_data_nidaq()
+    send([1], channels=["ao0"]).signal_generation_nidaq()
     assert errors and not nidaq.tasks
 
 
@@ -208,17 +208,17 @@ def test_nidaq_without_driver(send, no_nidaq, errors, nidaq):
 def test_closing_the_plot_stops_output(send, monkeypatch, board, channel, wait_for_close):
     obj = send(np.ones(10000), channels=[channel], plot_mode="realtime")
     monkeypatch.setattr(obj, "_update_plot", lambda *a, **k: obj._on_plot_close(None))
-    getattr(obj, f"send_data_{board}")()
+    getattr(obj, f"signal_generation_{board}")()
     assert obj.plot_closed_by_user and 0 < len(obj.sent_data_history[channel]) < 10000
 
 
 @pytest.mark.parametrize("board, channels", [("arduino", ["D8", "D9"]), ("nidaq", ["ao0", "ao1"])])
 @pytest.mark.parametrize("payload", [np.array([5.0, 0.0]), np.array([[5.0], [0.0]])], ids=["1d", "col"])
 def test_multichannel_broadcasts_1d_and_column_data_assigned_after_init(send, arduino, nidaq, board, channels, payload):
-    """Multi-channel SendData must broadcast (N,) and (N, 1) arrays assigned after __init__ (B49)."""
+    """Multi-channel SignalGeneration must broadcast (N,) and (N, 1) arrays assigned after __init__ (B49)."""
     obj = send(None, channels=channels)
     obj.data = payload
-    getattr(obj, f"send_data_{board}")()
+    getattr(obj, f"signal_generation_{board}")()
     for ch in channels:
         assert len(obj.sent_data_history[ch]) == 2
 
@@ -226,20 +226,20 @@ def test_multichannel_broadcasts_1d_and_column_data_assigned_after_init(send, ar
 @pytest.mark.parametrize("board, channel", [("arduino", "D9"), ("nidaq", "ao0")])
 @pytest.mark.parametrize("bad_data", [None, [], np.array([]), np.array(3.0)], ids=["none", "empty_list", "empty_arr", "scalar_0d"])
 def test_empty_and_0d_data_rejected(send, board, channel, bad_data):
-    """SendData must reject None, empty, and 0D data with a warning instead of crashing (B50)."""
+    """SignalGeneration must reject None, empty, and 0D data with a warning instead of crashing (B50)."""
     obj = send(None, channels=[channel])
     obj.data = bad_data
     with pytest.warns(UserWarning):
-        getattr(obj, f"send_data_{board}")()
+        getattr(obj, f"signal_generation_{board}")()
     assert obj.sent_data_history[channel] == []
 
 
 def test_arduino_serial_error_clears_sending_running(send, arduino):
-    """SerialException in Arduino SendData worker must clear sending_running (B50)."""
+    """SerialException in Arduino SignalGeneration worker must clear sending_running (B50)."""
     arduino.fail_open = True
     obj = send([5.0, 0.0], channels=["D9"])
     with pytest.warns(UserWarning, match="Hardware error"):
-        obj.send_data_arduino()
+        obj.signal_generation_arduino()
     assert obj.sending_running is False
 
 
@@ -256,7 +256,7 @@ def test_nidaq_plays_the_whole_signal_before_stopping(send, nidaq, monkeypatch, 
     monkeypatch.setattr(fakes.FakeTask, "start", start)
     monkeypatch.setattr(fakes.FakeTask, "stop", lambda task: moments.setdefault("stop", clock.now))
     obj = send([1, 2, 3, 4], channels=["ao0"], plot_mode="no")
-    obj.send_data_nidaq()
+    obj.signal_generation_nidaq()
     assert moments["stop"] - moments["start"] >= 0.4 - 1e-9
 
 
@@ -268,7 +268,7 @@ def test_ni_send_reports_only_generated_scans(send, monkeypatch, tmp_path):
     obj = send([1, 2, 3, 4], channels=["ao0"])
     obj.path = str(tmp_path)
     with pytest.warns(UserWarning, match="generation"):
-        obj.send_data_nidaq()
+        obj.signal_generation_nidaq()
     assert obj.time_var["ao0"] == [0., .08]
     assert obj.sent_data_history["ao0"] == [1, 2]
     assert obj.saved_path.parent == tmp_path and obj.saved_path.name.startswith("signal_generation_")
@@ -278,7 +278,7 @@ def test_ni_send_reports_only_generated_scans(send, monkeypatch, tmp_path):
 
 def test_arduino_mega_drives_pins_above_d13(send, arduino):
     arduino.board = "MEGA2560,16,70"
-    send([5, 0], channels=["D44"]).send_data_arduino()
+    send([5, 0], channels=["D44"]).signal_generation_arduino()
     assert arduino.sent[-3:] == ["44:255", "44:0", "44:0"]
 
 
@@ -286,7 +286,7 @@ def test_arduino_mega_drives_pins_above_d13(send, arduino):
 def test_arduino_pin_the_board_lacks_is_refused(send, arduino, board, message):
     arduino.board = board
     with pytest.warns(UserWarning, match=message):
-        send([5, 0], channels=["D44"]).send_data_arduino()
+        send([5, 0], channels=["D44"]).signal_generation_arduino()
     assert not any(c.startswith("44:") for c in arduino.sent)
 
 
@@ -300,5 +300,5 @@ def test_sent_signal_is_drawn_as_held_steps(send, arduino, mode, monkeypatch):
     monkeypatch.setattr(realtime_plot.RealtimePlotWindow, "__init__",
                         lambda self, *a, **k: (original(self, *a, **k), windows.append(self))[0])
     obj = send([0, 5, 0], plot_mode=mode)
-    obj.send_data_arduino()
+    obj.signal_generation_arduino()
     assert windows[-1].plot_widget.curve("y1:D9").opts["stepMode"] == "right"

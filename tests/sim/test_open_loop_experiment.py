@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from fakes import Plant, first_order
-from pydaq.step_response import StepResponse
+from pydaq.open_loop_experiment import OpenLoopExperiment
 
 
 @pytest.fixture
@@ -13,7 +13,7 @@ def step(tmp_path, arduino, nidaq, clock):
         arduino.plant = nidaq.plant = plant
         names = (["A0"], ["D9"]) if board == "arduino" else (["ai0"], ["ao0"])
         options = dict(ai_channels=names[0], ao_channels=names[1], ts=0.1, session_duration=5, step_time=1)
-        obj = StepResponse(**{**options, **kwargs})
+        obj = OpenLoopExperiment(**{**options, **kwargs})
         obj.path = str(tmp_path)
         return obj
 
@@ -21,7 +21,7 @@ def step(tmp_path, arduino, nidaq, clock):
 
 
 def run(obj, board):
-    getattr(obj, f"step_response_{board}")()
+    getattr(obj, f"open_loop_experiment_{board}")()
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -182,7 +182,7 @@ def test_arduino_step_schedules_all_mega_outputs_at_the_same_sample(step, arduin
     arduino.board = "MEGA2560,16,70"
     obj = step("arduino", ao_channels=[f"D{pin}" for pin in pins], save=False)
 
-    obj.step_response_arduino()
+    obj.open_loop_experiment_arduino()
 
     changes = {0: {}, 10: {}}
     for command in arduino.sent:
@@ -214,12 +214,12 @@ def test_arduino_step_admission_uses_link_and_programmed_period(
 
     if minimum:
         with pytest.warns(UserWarning, match=f"use ts >= {minimum}"):
-            obj.step_response_arduino()
+            obj.open_loop_experiment_arduino()
         assert obj.arduino_step_state == "rejected"
         assert f"{baud} baud" in obj.arduino_step_error
         assert not any(command.startswith("S:") for command in arduino.sent)
     else:
-        obj.step_response_arduino()
+        obj.open_loop_experiment_arduino()
         assert obj.arduino_step_state == "complete" and obj.timing.valid
         assert len(obj.time_var["A0"]) == 10001
         assert obj.time_var["A0"][-1] == pytest.approx(10.0)
@@ -292,7 +292,7 @@ def test_ni_step_falls_back_to_software_for_both_directions(step, nidaq, clock, 
     if unsupported == "ao-clock":
         nidaq.ao_hw_timed = False
     elif unsupported == "ai-clock":
-        monkeypatch.setattr("pydaq.step_response.configure_ai_continuous", lambda *a, **k: False)
+        monkeypatch.setattr("pydaq.open_loop_experiment.configure_ai_continuous", lambda *a, **k: False)
     else:
         monkeypatch.setattr(_FakeStartTrigger, "cfg_dig_edge_start_trig", reject_trigger)
     monkeypatch.setattr(FakeTask, "write", write_with_latency)
@@ -344,7 +344,7 @@ def test_closing_the_plot_stops_the_experiment(step, monkeypatch, board, wait_fo
 
 
 def test_default_channels():
-    board, nidaq = StepResponse(device="Arduino"), StepResponse()
+    board, nidaq = OpenLoopExperiment(device="Arduino"), OpenLoopExperiment()
     assert (board.channels, board.ao_channels) == (["A0"], ["D9"])
     assert (nidaq.channels, nidaq.ao_channels) == (["ai0"], ["ao0"])
 
@@ -485,7 +485,7 @@ def test_tuning_plot_shows_only_the_tangent_between_response_endpoints(step, mon
 def test_invalid_arduino_timer_cannot_open_the_port(step, arduino):
     obj = step("arduino", ts=1e-8)
     with pytest.raises(ValueError, match="timer range"):
-        obj.step_response_arduino()
+        obj.open_loop_experiment_arduino()
     assert not arduino.is_open and not arduino.sent
 
 
@@ -505,9 +505,6 @@ def test_too_few_aligned_step_samples_cannot_produce_pid_gains(step, board):
 def test_open_loop_experiment_runs_arbitrary_stimulus_and_saves_folder(step, arduino, nidaq, tmp_path, board):
     import json
 
-    from pydaq.step_response import OpenLoopExperiment, StepResponse
-
-    assert OpenLoopExperiment is StepResponse
     t = np.arange(20) * 0.05
     wave = 2.5 + 2.0 * np.sin(2.0 * np.pi * 0.5 * t)
     ai = ["A0", "A1"] if board == "arduino" else ["ai0", "ai1"]
@@ -548,7 +545,7 @@ def test_open_loop_records_and_plots_sent_pwm(step, arduino, mode):
 def test_open_loop_arduino_rejects_out_of_range_stimulus(step, arduino):
     obj = step("arduino", ao_channels=["D3"], ts=0.05, input_signal=[-0.5, 2.5, 5.5], save=False)
     with pytest.raises(ValueError, match=r"\[0, 5\] V"):
-        obj.step_response_arduino()
+        obj.open_loop_experiment_arduino()
 
 
 def test_open_loop_nidaq_software_paced_arbitrary_stimulus(step, nidaq, clock, monkeypatch):
@@ -565,7 +562,7 @@ def test_open_loop_nidaq_software_paced_arbitrary_stimulus(step, nidaq, clock, m
     nidaq.ao_hw_timed = False
     wave = np.array([0.0, 2.0, 2.0, 4.0, 1.0])
     obj = step("nidaq", ao_channels=["ao0"], ts=0.1, input_signal=wave, save=True)
-    obj.step_response_nidaq()
+    obj.open_loop_experiment_nidaq()
     assert len(obj.output["ai0"]) == len(wave)
     np.testing.assert_allclose(obj.input["ai0"], wave)
     np.testing.assert_allclose(np.loadtxt(obj.saved_path / "time.dat"), np.arange(5) * 0.1)

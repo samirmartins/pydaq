@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton, QWidget
 from ..uis.ui_PyDAQ_step_response_Arduino_widget import Ui_Arduino_StepResponse_W
 from .error_window_gui import Error_window
 
-from ..step_response import StepResponse
+from ..open_loop_experiment import OpenLoopExperiment
 from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, GuiSignals, locate_dat_file, locate_directory, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
 from .signal_generation_sources import SIGNAL_SOURCE_LABELS, generate_source_waveform, open_source_editor
 
@@ -82,8 +82,8 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
         try:
             self.get_sintony_type()
             
-            # Instantiating the StepResponse class
-            s = StepResponse()
+            # Instantiating the OpenLoopExperiment class
+            s = OpenLoopExperiment()
 
             # 1. Config Validation: Path
             if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
@@ -165,7 +165,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
 
             # Execute
             try:
-                s.step_response_arduino()
+                s.open_loop_experiment_arduino()
             finally:
                 s._close_serial()
             self.signals.returned.emit(s)

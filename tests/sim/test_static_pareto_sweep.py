@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from fakes import Plant
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -12,7 +12,7 @@ def test_static_sweep_measures_both_branches_and_releases_output(board, arduino,
 
     device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
     device.plant = Plant(.54, .23, inputs=(pin,))
-    obj = GetModel(device="Arduino" if board == "arduino" else "Dev1", ts=.04, save=False)
+    obj = SystemIdentification(device="Arduino" if board == "arduino" else "Dev1", ts=.04, save=False)
     obj.path = str(tmp_path)
     setup = StaticSweepSettings(low=1., high=4., points=5, min_hold=.48, max_hold=1.8, return_sweep=True)
     sweep = setup.plan(obj.ts, arduino=board == "arduino")
@@ -41,7 +41,7 @@ def test_cancelled_static_sweep_does_not_publish_incomplete_curve(board, arduino
 
     device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
     device.plant = Plant(.54, .23, inputs=(pin,))
-    obj = GetModel(device="Arduino" if board == "arduino" else "Dev1", ts=.04, save=False)
+    obj = SystemIdentification(device="Arduino" if board == "arduino" else "Dev1", ts=.04, save=False)
     sweep = StaticSweepSettings(points=5).plan(obj.ts, arduino=board == "arduino")
     observe = sweep.observe
 
@@ -77,7 +77,7 @@ def test_fixed_pareto_run_acquires_the_static_curve_before_the_dynamic_signal(ar
     from pydaq.utils.static_identification import StaticSweepSettings
 
     arduino.plant = Plant(.54, .23, inputs=(9,))
-    obj = GetModel(device="Arduino", ts=.04, prbs_bits=3, session_duration=5, start_save_time=0,
+    obj = SystemIdentification(device="Arduino", ts=.04, prbs_bits=3, session_duration=5, start_save_time=0,
                    inp_lag=1, out_lag=1, degree=1, ext_lsq=False, save=True)
     obj.path = str(tmp_path)
     obj.pareto_setup = ParetoSetup(sweep=StaticSweepSettings(1., 4., points=5, min_hold=.48, max_hold=1.8))
@@ -95,7 +95,7 @@ def test_fixed_pareto_run_acquires_the_static_curve_before_the_dynamic_signal(ar
         visited.append(setup)
 
     monkeypatch.setattr(obj, "_open_pareto", opened)
-    obj.get_model_arduino()
+    obj.system_identification_arduino()
     assert obj.identification_error is None and visited
     assert not arduino.is_open
 
@@ -111,7 +111,7 @@ def test_workbench_can_measure_a_static_curve_without_starting_identification(
     def unexpected(*args, **kwargs):
         pytest.fail("Standalone sweep started dynamic acquisition")
 
-    monkeypatch.setattr(GetModel, f"get_model_{board}", unexpected)
+    monkeypatch.setattr(SystemIdentification, f"system_identification_{board}", unexpected)
     window = PYDAQ_Global_GUI()
     qtbot.addWidget(window)
     desk = window.workbench
@@ -166,7 +166,7 @@ def test_closed_sweep_keeps_raw_samples_but_cannot_seed_live_identification(tmp_
     from pydaq.guis.multiobjective_identification import ParetoSetup
     from pydaq.utils.static_identification import StaticSweepSettings
 
-    model = GetModel(device="Dev1", ts=.04, save=True)
+    model = SystemIdentification(device="Dev1", ts=.04, save=True)
     model.path = str(tmp_path)
     model.pareto_setup = ParetoSetup(sweep=StaticSweepSettings(points=5))
 
@@ -207,7 +207,7 @@ def test_measure_static_curve_aligns_input_plot_causally_without_altering_saved_
 
     device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
     device.plant = Plant(.54, .23, inputs=(pin,))
-    obj = GetModel(device="Arduino" if board == "arduino" else "Dev1", ts=.04, save=True)
+    obj = SystemIdentification(device="Arduino" if board == "arduino" else "Dev1", ts=.04, save=True)
     obj.path = str(tmp_path)
     setup = mod.ParetoSetup(sweep=StaticSweepSettings(low=1., high=4., points=4, min_hold=.48, max_hold=1.8))
 
@@ -273,7 +273,7 @@ def test_standalone_static_curve_plots_points_only_without_connecting_lines(
     from pydaq.utils.static_identification import StaticSweepSettings
 
     arduino.plant = Plant(0.54, 0.23, inputs=(9,))
-    obj = GetModel(device="Arduino", ts=0.04, save=False)
+    obj = SystemIdentification(device="Arduino", ts=0.04, save=False)
     obj.path = str(tmp_path)
     setup = mod.ParetoSetup(
         None,

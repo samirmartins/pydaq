@@ -6,8 +6,8 @@ from sysidentpy.model_structure_selection import FROLS
 from sysidentpy.parameter_estimation import LeastSquares
 from sysidentpy.utils.save_load import load_model
 
-from pydaq import get_model
-from pydaq.get_model import GetModel
+from pydaq import system_identification
+from pydaq.system_identification import SystemIdentification
 from pydaq.utils.identification import IdentificationRecord, regressor_count
 
 
@@ -20,7 +20,7 @@ def test_legendre_terms_reconstruct_the_regression_and_export(ensemble, tmp_path
     record = IdentificationRecord(command, response, np.arange(len(command)) * .04,
                                   0, 200, len(command), (.04, "simulation"), None)
     options = {"ensemble": ensemble, "include_bias": True}
-    experiment = GetModel(degree=2, out_lag=1, inp_lag=1, basis="legendre", basis_options=options, ext_lsq=False)
+    experiment = SystemIdentification(degree=2, out_lag=1, inp_lag=1, basis="legendre", basis_options=options, ext_lsq=False)
     fit = experiment._fit_record(record)
     direct = FROLS(xlag=[1], ylag=[1], n_info_values=6, estimator=LeastSquares(),
                    basis_function=Legendre(degree=2, **options))
@@ -31,7 +31,7 @@ def test_legendre_terms_reconstruct_the_regression_and_export(ensemble, tmp_path
     assert regressor_count(1, 1, 2, basis="legendre", basis_options=options) == 5 + 2 * ensemble
 
     plotted = {}
-    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
+    monkeypatch.setattr(system_identification, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
     experiment._show_identification(record, fit)
     panel = plotted["model_panel"]
     assert not experiment._model_transfers()

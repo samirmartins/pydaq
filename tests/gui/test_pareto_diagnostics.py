@@ -3,7 +3,7 @@ import json
 import numpy as np
 from PySide6.QtWidgets import QDialog, QFileDialog
 
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
 from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.static_identification import StaticCurve
@@ -18,7 +18,7 @@ def test_inspect_ails_identifies_the_selected_merr_structure(qtbot, monkeypatch)
         y[k] = .25 * y[k - 1] + .4 * u[k - 1] + .002 * np.sin(k)
     record = IdentificationRecord(u, y, np.arange(len(u)) * .04, 0, 108, 180, (.04, "simulation"), None)
     curve = StaticCurve.from_polynomial([0., .51, .013], .7, 3.8, 16)
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, num_info_values=3, information_criterion="bic")
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, num_info_values=3, information_criterion="bic")
     window = ParetoAnalysisWindow(experiment, record, ParetoSetup(curve, count=5), previously_seen=False)
     qtbot.addWidget(window)
     family, _ = fit_family(experiment, record, window.partitions.training, curve, "merr", pareto_weights(5))
@@ -29,11 +29,11 @@ def test_inspect_ails_identifies_the_selected_merr_structure(qtbot, monkeypatch)
     window.plot.select(row)
     labels = []
     with monkeypatch.context() as patch:
-        patch.setattr(GetModel, "_show_identification", lambda self, record, fit: labels.append(self._fit_label(fit)))
+        patch.setattr(SystemIdentification, "_show_identification", lambda self, record, fit: labels.append(self._fit_label(fit)))
         window.inspect.click()
     assert labels == ["AILS · Polynomial · MERR · BIC structure"]
     panels = []
-    monkeypatch.setattr("pydaq.get_model.plot_combined_results_with_metrics",
+    monkeypatch.setattr("pydaq.system_identification.plot_combined_results_with_metrics",
                         lambda **kwargs: panels.append(kwargs["model_panel"]))
     window.inspect.click()
     assert panels[0]["err_rows"][0][-1] == "ERR (MERR structure)"
@@ -43,7 +43,7 @@ def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkey
     u = np.random.default_rng(14).uniform(1, 4, 120)
     y = np.r_[0., .4 * u[:-1] + .003 * np.sin(np.arange(len(u) - 1))]
     record = IdentificationRecord(u, y, np.arange(len(u)) * .04, 0, 90, len(u), (.04, "simulation"), None)
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=True, num_info_values=3,
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=True, num_info_values=3,
                           estimator="RidgeRegression", information_criterion="bic", basis="fourier")
     measured = StaticCurve([[1., .5], [2., 1.1], [3., 1.7], [4., 2.3]], "Imported", "bench.dat")
     setup = ParetoSetup(StaticCurve.from_polynomial([0., .6], 1., 4., 12), count=5, experimental_curve=measured)
@@ -139,7 +139,7 @@ def test_pareto_retains_tested_model_when_selection_changes(qtbot, tmp_path, mon
     u = np.random.default_rng(14).uniform(1, 4, 120)
     y = np.r_[0., .4 * u[:-1] + .003 * np.sin(np.arange(len(u) - 1))]
     record = IdentificationRecord(u, y, np.arange(len(u)) * .04, 0, 90, len(u), (.04, "simulation"), None)
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, num_info_values=3)
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, num_info_values=3)
     curve = StaticCurve.from_polynomial([0., .6], 1., 4., 12)
     experiment.pareto_setup = ParetoSetup(curve, count=6, gain=True)
     experiment._offline_source = lambda: record
@@ -181,7 +181,7 @@ def test_cancelled_refinement_keeps_the_previous_front(qtbot, monkeypatch):
 
     record = IdentificationRecord(np.arange(100), np.arange(100), np.arange(100), 0, 60, 100, (1., ""), None)
     setup = ParetoSetup(StaticCurve.from_polynomial([0., 1.], 0., 100., 12), method="merr")
-    window = ParetoAnalysisWindow(GetModel(), record, setup, previously_seen=False)
+    window = ParetoAnalysisWindow(SystemIdentification(), record, setup, previously_seen=False)
     qtbot.addWidget(window)
     point = SimpleNamespace(candidate=SimpleNamespace(model=object()))
     previous = window.result = SimpleNamespace(points=[point])

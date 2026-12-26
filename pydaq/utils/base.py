@@ -61,7 +61,7 @@ def experiment_folder(base_dir, prefix, *, now=None):
 
 
 def build_timing_summary(times, requested_s=None, *, source, expected=None, extra=None):
-    """Build a GetData-compatible timing.json dictionary from recorded timestamps."""
+    """Build a DataAcquisition-compatible timing.json dictionary from recorded timestamps."""
     arr = np.asarray(times, dtype=np.float64).ravel() if times is not None else np.empty(0, dtype=np.float64)
     delta = np.diff(arr) if arr.size >= 2 else np.empty(0, dtype=np.float64)
     if requested_s is not None and delta.size:

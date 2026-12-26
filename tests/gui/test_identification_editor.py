@@ -31,11 +31,11 @@ def test_identification_editor_title_in_each_workbench(qtbot, monkeypatch, board
 
 
 def test_editor_loads_o2s_as_a_single_oos_choice(qtbot):
-    from pydaq.get_model import ESTIMATORS, GetModel
+    from pydaq.system_identification import ESTIMATORS, SystemIdentification
 
     editor = SysIdentConfig_W()
     qtbot.addWidget(editor)
-    model = GetModel(selection_method="o2s", method_options={"max_search_depth": 5}, ext_lsq=False)
+    model = SystemIdentification(selection_method="o2s", method_options={"max_search_depth": 5}, ext_lsq=False)
     editor.load(model._comparison_settings(None), ESTIMATORS)
     assert editor.method.findData("o2s") == -1
     assert editor.method.currentText() == "OOS (O2S)"
@@ -45,11 +45,11 @@ def test_editor_loads_o2s_as_a_single_oos_choice(qtbot):
 
 def test_editor_changes_method_without_applying_inactive_values(qtbot, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QFileDialog
-    from pydaq.get_model import ESTIMATORS, GetModel
+    from pydaq.system_identification import ESTIMATORS, SystemIdentification
 
     editor = SysIdentConfig_W()
     qtbot.addWidget(editor)
-    model = GetModel(degree=1, ext_lsq=False, selection_method="uofr",
+    model = SystemIdentification(degree=1, ext_lsq=False, selection_method="uofr",
                      method_options={"modulating_function": "gaussian", "gaussian_sigma": .8})
     editor.load(model._comparison_settings(None), ESTIMATORS)
     assert editor.settings()["method_options"]["gaussian_sigma"] == .8

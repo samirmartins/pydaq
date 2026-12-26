@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from fakes import Plant
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 
 
 def test_live_identification_uses_the_actual_ni_clock(nidaq, clock, monkeypatch):
@@ -11,7 +11,7 @@ def test_live_identification_uses_the_actual_ni_clock(nidaq, clock, monkeypatch)
 
     monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", property(lambda _: 24.75))
     nidaq.plant = Plant(.55, .24, inputs=(0,))
-    experiment = GetModel(ts=.04, prbs_bits=3, save=False)
+    experiment = SystemIdentification(ts=.04, prbs_bits=3, save=False)
     signal = experiment._live_excitation("nidaq")
 
     def update(session):
@@ -38,7 +38,7 @@ def test_live_acquisition_keeps_emitting_and_releases_after_stop(
         nidaq.plant = Plant(0.55, 0.24, inputs=(0,))
         nidaq.ao_hw_timed = hardware_ao
         channels = dict(ai_channels=["ai0"], ao_channels=["ao0"])
-    experiment = GetModel(**channels, ts=.04, prbs_bits=3, prbs_seed=5, session_duration=.48, save=False)
+    experiment = SystemIdentification(**channels, ts=.04, prbs_bits=3, prbs_seed=5, session_duration=.48, save=False)
     experiment.path = str(tmp_path)
     model = experiment._live_excitation(board)
     events = []
@@ -84,7 +84,7 @@ def test_live_signal_crosses_blocks_and_replays_the_same_fit(
     kind, parameters = excitation_case
     device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
     device.plant = Plant(.55, .24, inputs=(pin,))
-    experiment = GetModel(
+    experiment = SystemIdentification(
         device="Arduino" if board == "arduino" else "Dev1",
         ts=.04, prbs_bits=3, prbs_seed=5, session_duration=3.2, save=False,
         degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False,
@@ -141,7 +141,7 @@ def test_live_recording_isolates_previous_timing_and_reports_errors(tmp_path):
     from pathlib import Path
     from pydaq.utils.live_identification import LiveHistory
 
-    experiment = GetModel(ts=.04, prbs_bits=3, save=True)
+    experiment = SystemIdentification(ts=.04, prbs_bits=3, save=True)
     experiment.path = str(tmp_path)
     previous = tmp_path / "timing.json"
     previous.write_text('{"samples": 500}')
@@ -163,7 +163,7 @@ def test_keeping_window_defers_full_record_until_search(monkeypatch):
     from types import SimpleNamespace
     from pydaq.utils.live_identification import LiveHistory, live_record
 
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
     signal = experiment._live_excitation("nidaq")
     u = np.random.default_rng(9).uniform(0, 4, 1000)
     snapshots, callbacks = [], []
@@ -183,7 +183,7 @@ def test_keeping_window_defers_full_record_until_search(monkeypatch):
         chosen = SimpleNamespace(record=record, fit=experiment._fit_record(record),
                                  settings=experiment._comparison_settings(None))
         monkeypatch.setattr(LiveHistory, "snapshot", snapshot)
-        monkeypatch.setattr("pydaq.get_model.plot_combined_results_with_metrics", display)
+        monkeypatch.setattr("pydaq.system_identification.plot_combined_results_with_metrics", display)
         experiment._show_live_model(chosen, history, signal, 0, 0)
         assert not snapshots
     np.testing.assert_allclose(callbacks[0]().command, u)

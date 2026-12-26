@@ -24,9 +24,9 @@ def device():
 @pytest.mark.parametrize("kind", ["raw", "fir", "iir", "step", "model"])
 def test_scan_clock(device, tmp_path, kind):
     import nidaqmx
-    from pydaq.get_data import GetData
-    from pydaq.get_model import GetModel
-    from pydaq.step_response import StepResponse
+    from pydaq.data_acquisition import DataAcquisition
+    from pydaq.system_identification import SystemIdentification
+    from pydaq.open_loop_experiment import OpenLoopExperiment
 
     channels = ["ai0"] if kind == "model" else ["ai1", "ai0"]
     with nidaqmx.Task() as reference:
@@ -37,15 +37,15 @@ def test_scan_clock(device, tmp_path, kind):
         interval = 1 / reference.timing.ai_conv_rate if len(channels) > 1 else 0
     options = dict(device=device, ts=1/1234, session_duration=.2, save=True)
     if kind == "step":
-        obj = StepResponse(**options, ai_channels=channels, step_time=.08)
-        run = obj.step_response_nidaq
+        obj = OpenLoopExperiment(**options, ai_channels=channels, step_time=.08)
+        run = obj.open_loop_experiment_nidaq
     elif kind == "model":
-        obj = GetModel(**options, start_save_time=0)
-        run = obj.get_model_nidaq
+        obj = SystemIdentification(**options, start_save_time=0)
+        run = obj.system_identification_nidaq
     else:
-        obj = GetData(**options, channels=channels)
+        obj = DataAcquisition(**options, channels=channels)
         filters = {"raw": None, "fir": [.5, .5], "iir": ([.5], [1., -.5])}
-        run = lambda: obj.get_data_nidaq(filters[kind])
+        run = lambda: obj.data_acquisition_nidaq(filters[kind])
     obj.path = str(tmp_path)
     run()
     times = np.loadtxt(tmp_path / "time.dat", ndmin=2)
@@ -64,14 +64,14 @@ def test_scan_clock(device, tmp_path, kind):
 
 def test_output_clock(device):
     import nidaqmx
-    from pydaq.send_data import SendData
+    from pydaq.signal_generation import SignalGeneration
 
     with nidaqmx.Task() as reference:
         reference.ao_channels.add_ao_voltage_chan(device + "/ao0")
         reference.timing.cfg_samp_clk_timing(1234, samps_per_chan=247)
         rate = reference.timing.samp_clk_rate
-    obj = SendData(data=np.ones(247), device=device, ts=1/1234)
-    obj.send_data_nidaq()
+    obj = SignalGeneration(data=np.ones(247), device=device, ts=1/1234)
+    obj.signal_generation_nidaq()
     np.testing.assert_array_equal(obj.time_var["ao0"], np.arange(247) / rate)
 
 
@@ -148,7 +148,7 @@ def test_simulated_benchmark_is_labeled(device):
 
 def test_many_blocks_at_non_integer_rate(device, tmp_path):
     import nidaqmx
-    from pydaq.get_data import GetData
+    from pydaq.data_acquisition import DataAcquisition
 
     with nidaqmx.Task() as reference:
         reference.ai_channels.add_ai_voltage_chan(device + "/ai0:1")
@@ -156,9 +156,9 @@ def test_many_blocks_at_non_integer_rate(device, tmp_path):
         reference.start()
         rate = reference.timing.samp_clk_rate
         offset = 1 / reference.timing.ai_conv_rate
-    obj = GetData(device=device, channels=["ai0", "ai1"], ts=1/12345, session_duration=10)
+    obj = DataAcquisition(device=device, channels=["ai0", "ai1"], ts=1/12345, session_duration=10)
     obj.path = str(tmp_path)
-    assert obj.get_data_nidaq()
+    assert obj.data_acquisition_nidaq()
     times = np.loadtxt(tmp_path / "time.dat")
     expected = np.arange(123451) / rate
     np.testing.assert_array_equal(times[:, 0], expected)

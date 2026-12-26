@@ -7,7 +7,7 @@ from sysidentpy.model_structure_selection import FROLS, MERR
 from sysidentpy.multiobjective_parameter_estimation import AILS
 from sysidentpy.parameter_estimation import LeastSquares
 
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.static_identification import StaticCurve
 
@@ -22,7 +22,7 @@ def experiment_data():
     record = IdentificationRecord(command, response, np.arange(len(command)) * .04,
                                  0, 108, 180, (.04, "simulation"), None)
     curve = StaticCurve.from_polynomial([0., .51, .013], .7, 3.8, 16)
-    model = GetModel(degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False)
+    model = SystemIdentification(degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False)
     return model, record, curve
 
 
@@ -133,7 +133,7 @@ def test_model_curve_follows_its_selected_stable_branch():
 
 @pytest.mark.parametrize("method", ["merr", "ails"])
 def test_changing_the_dynamic_test_changes_only_the_selected_test_score(experiment_data, method, tmp_path):
-    from pydaq.get_model import _save_fitted_model
+    from pydaq.system_identification import _save_fitted_model
     from pydaq.utils.multiobjective_identification import evaluate_family, pareto_weights, score_selected_model
     from pydaq.utils.offline_identification import offline_partition
     from sysidentpy.utils.save_load import load_model
@@ -221,14 +221,14 @@ def test_merr_keeps_valid_candidates_when_a_weight_fails(experiment_data, monkey
     from pydaq.utils.multiobjective_identification import fit_family, pareto_weights
 
     experiment, record, curve = experiment_data
-    original = GetModel._estimate_model
+    original = SystemIdentification._estimate_model
 
     def fit(self, *args):
         if self.selection_method == "merr" and self.method_options["static_weight"] == .5:
             raise np.linalg.LinAlgError("singular")
         return original(self, *args)
 
-    monkeypatch.setattr(GetModel, "_estimate_model", fit)
+    monkeypatch.setattr(SystemIdentification, "_estimate_model", fit)
     family, rejected = fit_family(experiment, record, slice(0, 108), curve, "merr", pareto_weights(3))
     assert rejected == [((.5, .5), "singular")]
     assert [entry.method for entry in family] == ["reference", "merr", "merr"]

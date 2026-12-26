@@ -26,12 +26,12 @@ def test_design_sidecar_records_the_applied_seed_and_partial_acquisition(tmp_pat
 
 
 def test_live_prbs_separates_the_plan_from_complete_recorded_blocks(tmp_path):
-    from pydaq.get_model import GetModel
+    from pydaq.system_identification import SystemIdentification
     from pydaq.utils.live_identification import LiveHistory
     import numpy as np
 
     for count in (10, 190, 201):
-        g = GetModel(ts=.01, start_save_time=0, save=True, prbs_seed=1)
+        g = SystemIdentification(ts=.01, start_save_time=0, save=True, prbs_seed=1)
         g.path = str(tmp_path / str(count))
         g.prbs_design = design_prbs(.05, .15, .01, 4., periods=2, min_period_samples=63)
         g.prbs_bits, g.var_tb = g.prbs_design.bits, g.prbs_design.samples_per_bit

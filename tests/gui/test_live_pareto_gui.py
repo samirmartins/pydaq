@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PySide6 import QtWidgets as W
 
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 from pydaq.guis.multiobjective_identification import ParetoSetup
 from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.live_identification import LiveHistory, LiveModel
@@ -15,7 +15,7 @@ from pydaq.utils.static_identification import StaticCurve
 def test_editing_live_merr_preserves_the_order_criterion_and_uses_the_pareto_curve(qtbot, monkeypatch):
     from pydaq.guis.live_identification import LiveIdentificationWindow, SysIdentConfig_W
 
-    experiment = GetModel(degree=1, information_criterion="bic")
+    experiment = SystemIdentification(degree=1, information_criterion="bic")
     curve = StaticCurve.from_polynomial([0., .5], 0., 5., 8)
     experiment.pareto_setup = ParetoSetup(curve, method="merr")
 
@@ -42,7 +42,7 @@ def test_editing_live_merr_preserves_the_order_criterion_and_uses_the_pareto_cur
 def test_changing_live_pareto_degree_keeps_the_estimator_locked(qtbot, monkeypatch):
     from pydaq.guis.live_identification import LiveIdentificationWindow, SysIdentConfig_W
 
-    experiment = GetModel(degree=1)
+    experiment = SystemIdentification(degree=1)
     experiment.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0., .5], 0., 5., 8))
 
     def edit(dialog):
@@ -64,7 +64,7 @@ def test_live_pareto_displays_five_weight_attempts_on_the_published_window(qtbot
     from pydaq.utils.live_pareto import fit_pareto_preview
 
     settings = dict(degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False, estimator="LeastSquares")
-    experiment = GetModel(**settings)
+    experiment = SystemIdentification(**settings)
     curve = StaticCurve.from_polynomial([.1, .51], .7, 4., 16)
     experiment.pareto_setup = ParetoSetup(curve, method=method)
     rng = np.random.default_rng(11)
@@ -94,7 +94,7 @@ def test_live_pareto_displays_five_weight_attempts_on_the_published_window(qtbot
 
         saved = tmp_path / "live.syspy"
         results = {}
-        monkeypatch.setattr("pydaq.get_model.plot_combined_results_with_metrics",
+        monkeypatch.setattr("pydaq.system_identification.plot_combined_results_with_metrics",
                             lambda **kwargs: results.update(kwargs))
         experiment._show_live_model(window.displayed, history, SimpleNamespace(period=.04, block_samples=None), 0, 0)
         results["model_panel"]["save_model"](saved)
@@ -122,7 +122,7 @@ def test_live_search_only_after_acquisition_closes(monkeypatch, choice):
 
     curve = StaticCurve.from_polynomial([0., .5], 0., 5., 12)
     setup = ParetoSetup(curve=curve)
-    experiment = GetModel(save=False, start_save_time=0)
+    experiment = SystemIdentification(save=False, start_save_time=0)
     if choice in {"cancel", "pareto"}:
         experiment.pareto_setup = setup
     experiment.automatic_prbs = False

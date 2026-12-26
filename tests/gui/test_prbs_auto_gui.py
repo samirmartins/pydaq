@@ -1,6 +1,6 @@
 import pytest
 
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 from pydaq.guis.prbs_config_widget import PRBSConfig_W
 from pydaq.guis.prbs_designer import _PRBSDesignDialog
 from pydaq.pydaq_global import PYDAQ_Global_GUI
@@ -43,7 +43,7 @@ def test_identification_sets_up_the_step_in_the_prbs_dialog(qtbot, monkeypatch, 
     monkeypatch.setattr(PRBSConfig_W, "exec", apply)
     form.open_sig_config()
     assert form.automatic_prbs and (form.prbs_low, form.prbs_high) == (1, 4)
-    experiment = GetModel()
+    experiment = SystemIdentification()
     apply_identification_prbs(form, experiment)
     assert experiment.automatic_prbs and experiment.prbs_design is None
 
@@ -60,7 +60,7 @@ def test_identification_sets_up_the_step_in_the_prbs_dialog(qtbot, monkeypatch, 
 
 
 def test_identification_uses_two_complete_periods_after_alignment():
-    model = GetModel()
+    model = SystemIdentification()
     model.prbs_design = design_prbs(1.2, 4.8, 0.04, 20, periods=2)
     model.prbs_bits, model.var_tb = 5, 6
     model.session_duration = 20
@@ -144,7 +144,7 @@ def test_identification_needs_a_configured_signal_and_isolates_the_parameters():
     form = SimpleNamespace(multiobjective=SimpleNamespace(isChecked=lambda: True), pareto_setup=None,
                            excitation_combo=SimpleNamespace(currentData=lambda: "aprbs"),
                            excitation_settings={})
-    experiment = GetModel()
+    experiment = SystemIdentification()
     with pytest.raises(ValueError, match="static curve"):
         apply_identification_prbs(form, experiment)
     form.pareto_setup = object()

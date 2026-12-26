@@ -129,7 +129,7 @@ def test_window_emits_closed_signal_on_close(qtbot):
 
 
 def test_window_dynamic_multichannel_and_filtered_update(qtbot):
-    win = RealtimePlotWindow(title="GetData Realtime")
+    win = RealtimePlotWindow(title="DataAcquisition Realtime")
     qtbot.addWidget(win)
     win.configure_standard(ylabel="Voltage (V)", xlabel="Time (s)")
 

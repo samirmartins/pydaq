@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 from pydaq.utils.identification import IdentificationRecord
 
 
@@ -22,7 +22,7 @@ def test_workbench_can_plan_offline_search_before_collecting(qtbot):
     desk.buttons.button(3).click()
     form = desk.form
     form.offline_selection.setChecked(True)
-    experiment = GetModel()
+    experiment = SystemIdentification()
     apply_identification_prbs(form, experiment)
     assert experiment.offline_search
 
@@ -30,7 +30,7 @@ def test_workbench_can_plan_offline_search_before_collecting(qtbot):
 def test_offline_dialog_runs_one_search_and_flags_reopening(qtbot, recording):
     from pydaq.guis.offline_identification import OfflineIdentificationWindow
 
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False)
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=False)
     window = OfflineIdentificationWindow(experiment, recording, {}, previously_seen=False)
     qtbot.addWidget(window)
     window.show()
@@ -48,7 +48,7 @@ def test_offline_dialog_runs_one_search_and_flags_reopening(qtbot, recording):
 def test_unreadable_merr_curve_only_rejects_merr_candidates(qtbot, recording, tmp_path):
     from pydaq.guis.offline_identification import OfflineIdentificationWindow
 
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, selection_method="merr",
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, selection_method="merr",
                           merr_static_curve=str(tmp_path / "missing.csv"))
     window = OfflineIdentificationWindow(experiment, recording, experiment._comparison_settings(None),
                                          previously_seen=False)
@@ -66,7 +66,7 @@ def test_offline_dialog_rejects_two_prbs_periods_without_fitting(qtbot, recordin
     from dataclasses import replace
     from pydaq.guis.offline_identification import OfflineIdentificationWindow
 
-    window = OfflineIdentificationWindow(GetModel(), replace(recording, block_samples=60), {}, previously_seen=False)
+    window = OfflineIdentificationWindow(SystemIdentification(), replace(recording, block_samples=60), {}, previously_seen=False)
     qtbot.addWidget(window)
     assert not window.start.isEnabled()
     assert "2 complete excitation blocks" in window.preview.text()
@@ -79,9 +79,9 @@ def test_inspect_save_and_export_use_same_winner_and_reserved_interval(recording
     from sysidentpy.utils.save_load import load_model
     from pydaq.guis.offline_identification import OfflineIdentificationWindow
 
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False)
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=False)
     inspected = []
-    monkeypatch.setattr(GetModel, "_show_identification", lambda self, rec, fit: inspected.append((rec, fit)))
+    monkeypatch.setattr(SystemIdentification, "_show_identification", lambda self, rec, fit: inspected.append((rec, fit)))
     target = tmp_path / "winner"
     monkeypatch.setattr(W.QFileDialog, "getSaveFileName", lambda *args: (str(target), ""))
 
@@ -112,7 +112,7 @@ def test_offline_cancel_and_failure_allow_another_search(recording, qtbot):
     from concurrent.futures import Future
     from pydaq.guis.offline_identification import OfflineIdentificationWindow
 
-    window = OfflineIdentificationWindow(GetModel(), recording, {}, previously_seen=False)
+    window = OfflineIdentificationWindow(SystemIdentification(), recording, {}, previously_seen=False)
     qtbot.addWidget(window)
     window.input_max.setValue(1)
     window.input_min.setValue(2)
@@ -141,7 +141,7 @@ def test_prbs_report_indices_are_json_integers(start, qtbot, tmp_path, monkeypat
     from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
     from pydaq.utils.static_identification import StaticCurve
 
-    g = GetModel(ts=.01, start_save_time=start, degree=1, out_lag=1, inp_lag=1,
+    g = SystemIdentification(ts=.01, start_save_time=start, degree=1, out_lag=1, inp_lag=1,
                  ext_lsq=False, num_info_values=3)
     u = np.random.default_rng(71).uniform(0, 4, 630)
     y = np.zeros_like(u)
@@ -173,7 +173,7 @@ def test_one_candidate_budget_respects_aols_only(qtbot, recording):
     from PySide6.QtCore import Qt
     from pydaq.guis.offline_identification import OfflineIdentificationWindow
 
-    window = OfflineIdentificationWindow(GetModel(), recording, {}, previously_seen=False)
+    window = OfflineIdentificationWindow(SystemIdentification(), recording, {}, previously_seen=False)
     qtbot.addWidget(window)
     for i in range(window.methods.count()):
         item = window.methods.item(i)
@@ -188,7 +188,7 @@ def test_short_budget_spans_methods_orders_and_lags(qtbot, recording):
     from PySide6.QtCore import Qt
     from pydaq.guis.offline_identification import OfflineIdentificationWindow
 
-    window = OfflineIdentificationWindow(GetModel(), recording, {}, previously_seen=False)
+    window = OfflineIdentificationWindow(SystemIdentification(), recording, {}, previously_seen=False)
     qtbot.addWidget(window)
     for control, choices in [(window.methods, {"frols", "aols"}), (window.criteria, {"aic", "bic"})]:
         for i in range(control.count()):
@@ -217,7 +217,7 @@ def test_offline_window_compares_saved_syspy_models_and_views_winner(qtbot, reco
     path = tmp_path / "reference.syspy"
     save_model(model=saved, file_name=str(path))
 
-    experiment = GetModel(ts=.05, degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    experiment = SystemIdentification(ts=.05, degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
     window = OfflineIdentificationWindow(experiment, recording, experiment._comparison_settings(None),
                                          previously_seen=False)
     qtbot.addWidget(window)
@@ -240,7 +240,7 @@ def test_offline_window_compares_saved_syspy_models_and_views_winner(qtbot, reco
     assert any("reference.syspy" in text for text in labels)
 
     shown = []
-    monkeypatch.setattr(GetModel, "_show_identification", lambda self, rec, fit: shown.append(fit))
+    monkeypatch.setattr(SystemIdentification, "_show_identification", lambda self, rec, fit: shown.append(fit))
     window.show_winner()
     assert len(shown) == 1
 
@@ -267,7 +267,7 @@ def test_automatic_model_selection_lives_in_model_settings_dialog(qtbot, monkeyp
     open_sysident_config_dialog(form, SysIdentConfig_W)
     assert seen == [True]
     assert form.offline_selection.isChecked()
-    experiment = GetModel()
+    experiment = SystemIdentification()
     apply_identification_prbs(form, experiment)
     assert experiment.offline_search is True
 

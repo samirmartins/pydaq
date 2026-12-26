@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QWidget
 from ..uis.ui_PyDAQ_get_data_Arduino_widget import Ui_Arduino_GetData_W
 from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 from .error_window_gui import Error_window
-from ..get_data import GetData
+from ..data_acquisition import DataAcquisition
 
 
 from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
@@ -61,8 +61,8 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
     def start_func_get_data(self):  # Start getting data
 
         try:
-            # Instantiating the GetData class
-            g = GetData()
+            # Instantiating the DataAcquisition class
+            g = DataAcquisition()
 
             # Checking if a path was set
             if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
@@ -157,7 +157,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
                 return
 
         try:
-            success = g.get_data_arduino(filter_coefs=filter_coefs)
+            success = g.data_acquisition_arduino(filter_coefs=filter_coefs)
         except ValueError as exc:
             show_error(with_details("Acquisition failed.", exc))
             return

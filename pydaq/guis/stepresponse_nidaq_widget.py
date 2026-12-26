@@ -7,7 +7,7 @@ from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq
 from ..uis.ui_PyDAQ_step_response_NIDAQ_widget import Ui_NIDAQ_StepResponse_W
 from .error_window_gui import Error_window
 
-from ..step_response import StepResponse
+from ..open_loop_experiment import OpenLoopExperiment
 from .gui_helpers import with_details, GuiSignals, locate_dat_file, locate_directory, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 from .signal_generation_sources import SIGNAL_SOURCE_LABELS, generate_source_waveform, open_source_editor
 
@@ -110,8 +110,8 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
         try:
             self.get_sintony_type()
 
-            # Instantiating the StepResponse class
-            s = StepResponse()
+            # Instantiating the OpenLoopExperiment class
+            s = OpenLoopExperiment()
 
             # 1. Config Validation: Path
             if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
@@ -188,7 +188,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
             self.time_var, self.input, self.output = [], [], []
 
             # Execute
-            s.step_response_nidaq()
+            s.open_loop_experiment_nidaq()
             self.signals.returned.emit(s)
 
         except Exception as e:

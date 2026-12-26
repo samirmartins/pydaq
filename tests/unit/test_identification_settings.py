@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from sysidentpy.parameter_estimation import LeastSquares
 
-from pydaq.get_model import ESTIMATORS, GetModel
+from pydaq.system_identification import ESTIMATORS, SystemIdentification
 from pydaq.utils.identification import IdentificationRecord
 
 
@@ -18,14 +18,14 @@ def identification_record():
 
 
 def test_impossible_polynomial_matrix_is_rejected_before_calling_sysidentpy(identification_record, monkeypatch):
-    from pydaq import get_model
+    from pydaq import system_identification
 
     def unexpected_fit(*args, **kwargs):
         pytest.fail("Attempted to allocate the infeasible design matrix")
 
-    monkeypatch.setattr(get_model, "FROLS", unexpected_fit)
-    monkeypatch.setattr(get_model, "physical_memory_bytes", lambda: 4 * 1024**3)
-    model = GetModel(degree=8, inp_lag=50, out_lag=50, ext_lsq=False)
+    monkeypatch.setattr(system_identification, "FROLS", unexpected_fit)
+    monkeypatch.setattr(system_identification, "physical_memory_bytes", lambda: 4 * 1024**3)
+    model = SystemIdentification(degree=8, inp_lag=50, out_lag=50, ext_lsq=False)
     with pytest.raises(ValueError, match="memory"):
         model._fit_record(identification_record)
 
@@ -40,7 +40,7 @@ def test_named_estimator_uses_the_requested_parameters(identification_record, mo
         return unbiased_estimator(estimator, *args, **kwargs)
 
     monkeypatch.setattr(ridge, "unbiased_estimator", extended)
-    experiment = GetModel(estimator="RidgeRegression", estimator_options={"alpha": .03, "uiter": 3})
+    experiment = SystemIdentification(estimator="RidgeRegression", estimator_options={"alpha": .03, "uiter": 3})
     for _ in range(2):
         fit = experiment._fit_record(identification_record)
         assert fit.model.estimator.alpha == .03
@@ -51,7 +51,7 @@ def test_named_estimator_uses_the_requested_parameters(identification_record, mo
 
 @pytest.mark.parametrize("params", [{"missing": 1}, {"alpha": -1}, {"alpha": np.inf}, {"uiter": 1.5}])
 def test_named_estimator_reports_invalid_options(identification_record, params):
-    experiment = GetModel(estimator="RidgeRegression", estimator_options=params)
+    experiment = SystemIdentification(estimator="RidgeRegression", estimator_options=params)
     with pytest.raises(ValueError, match="RidgeRegression"):
         experiment._fit_record(identification_record)
 
@@ -62,10 +62,10 @@ def test_unsupported_els_cannot_silently_change_an_estimator(identification_reco
             super().__init__()
 
     monkeypatch.setitem(ESTIMATORS, "FixedLeastSquares", FixedLeastSquares)
-    ordinary = GetModel(estimator="FixedLeastSquares", ext_lsq=False)._fit_record(identification_record)
+    ordinary = SystemIdentification(estimator="FixedLeastSquares", ext_lsq=False)._fit_record(identification_record)
     assert type(ordinary.model.estimator) is FixedLeastSquares
 
-    requested = GetModel(estimator="FixedLeastSquares", ext_lsq=True)
+    requested = SystemIdentification(estimator="FixedLeastSquares", ext_lsq=True)
     with pytest.raises(ValueError, match="FixedLeastSquares.*extended least squares"):
         requested._fit_record(identification_record)
 
@@ -79,9 +79,9 @@ def test_listed_estimator_fits_with_its_defaults(identification_record, name, un
         except TypeError as error:
             assert "atol" in str(error)
             with pytest.raises(ValueError, match="NonNegativeLeastSquares.*SciPy.*atol"):
-                GetModel(estimator=name, ext_lsq=unbiased)._fit_record(identification_record)
+                SystemIdentification(estimator=name, ext_lsq=unbiased)._fit_record(identification_record)
             return
-    fit = GetModel(degree=1, estimator=name, ext_lsq=unbiased)._fit_record(identification_record)
+    fit = SystemIdentification(degree=1, estimator=name, ext_lsq=unbiased)._fit_record(identification_record)
     assert type(fit.model.estimator) is ESTIMATORS[name]
     assert np.isfinite(fit.rrse)
 
@@ -97,7 +97,7 @@ def test_frols_uses_the_chosen_information_criterion(identification_record, crit
                    info_criteria=criterion, basis_function=Polynomial(degree=1),
                    estimator=LeastSquares(), **params)
     direct.fit(X=x_train, y=y_train)
-    fit = GetModel(degree=1, ext_lsq=False, information_criterion=criterion, **params)._fit_record(
+    fit = SystemIdentification(degree=1, ext_lsq=False, information_criterion=criterion, **params)._fit_record(
         identification_record
     )
     assert fit.model.info_criteria == criterion
@@ -118,7 +118,7 @@ def test_information_criteria_validate_the_usable_samples(
     from dataclasses import replace
 
     with pytest.raises(ValueError, match=message):
-        GetModel(ext_lsq=False, information_criterion=criterion, **params)._fit_record(
+        SystemIdentification(ext_lsq=False, information_criterion=criterion, **params)._fit_record(
             replace(identification_record, split=split)
         )
 
@@ -128,12 +128,12 @@ def test_aicc_explains_when_the_candidate_models_exhaust_the_samples(identificat
 
     short = replace(identification_record, split=8)
     with pytest.raises(ValueError, match="AICc.*training samples.*term limit"):
-        GetModel(ext_lsq=False, information_criterion="aicc")._fit_record(short)
+        SystemIdentification(ext_lsq=False, information_criterion="aicc")._fit_record(short)
 
 
 def test_unknown_information_criterion_is_rejected_before_acquisition(nidaq):
     with pytest.raises(ValueError, match="information criterion"):
-        GetModel(information_criterion="unknown").get_model_nidaq()
+        SystemIdentification(information_criterion="unknown").system_identification_nidaq()
     assert not nidaq.tasks
 
 
@@ -142,16 +142,16 @@ def test_aols_fits_and_exports_without_claiming_an_err_value(
         identification_record, group_size, monkeypatch, tmp_path):
     from sysidentpy.model_structure_selection import AOLS
     from sysidentpy.utils.save_load import load_model
-    from pydaq import get_model
+    from pydaq import system_identification
 
-    experiment = GetModel(degree=1, out_lag=1, inp_lag=1, ext_lsq=False, selection_method="aols",
+    experiment = SystemIdentification(degree=1, out_lag=1, inp_lag=1, ext_lsq=False, selection_method="aols",
                           aols_terms=2, aols_group_size=group_size, aols_threshold=1e-7)
     fit = experiment._fit_record(identification_record)
     assert isinstance(fit.model, AOLS)
     assert (fit.model.k, fit.model.L, fit.model.threshold) == (2, group_size, 1e-7)
     assert fit.model.n_terms == 2 and fit.rrse < .05
     plotted = {}
-    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
+    monkeypatch.setattr(system_identification, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
     experiment._show_identification(identification_record, fit)
     panel = plotted["model_panel"]
     assert [row[2] for row in panel["err_rows"][1:]] == ["Unavailable"] * 2
@@ -171,7 +171,7 @@ def test_aols_fits_and_exports_without_claiming_an_err_value(
 def test_aols_invalid_configuration_never_opens_the_device(nidaq, options, message):
     settings = {"ext_lsq": False, **options}
     with pytest.raises(ValueError, match=message):
-        GetModel(selection_method="aols", **settings).get_model_nidaq()
+        SystemIdentification(selection_method="aols", **settings).system_identification_nidaq()
     assert not nidaq.tasks
 
 
@@ -180,7 +180,7 @@ def test_aols_invalid_configuration_never_opens_the_device(nidaq, options, messa
 def test_fourier_displays_the_actual_selected_harmonics(method, ensemble, tmp_path, monkeypatch):
     from sysidentpy.basis_function import Fourier
     from sysidentpy.utils.save_load import load_model
-    from pydaq import get_model
+    from pydaq import system_identification
 
     rng = np.random.default_rng(19)
     command = rng.uniform(-1.55, 1.55, 480)
@@ -193,7 +193,7 @@ def test_fourier_displays_the_actual_selected_harmonics(method, ensemble, tmp_pa
                        - .15 * np.cos(2 * angular * command[k - 1]) + .001 * np.sin(3.4 * k))
     record = IdentificationRecord(command, response, np.arange(command.size) * .04,
                                   0, 350, command.size, (.04, "simulation"), None)
-    experiment = GetModel(degree=1, out_lag=1, inp_lag=1, ext_lsq=False, num_info_values=3,
+    experiment = SystemIdentification(degree=1, out_lag=1, inp_lag=1, ext_lsq=False, num_info_values=3,
                           selection_method=method, basis="fourier", fourier_harmonics=2,
                           fourier_period=period, fourier_ensemble=ensemble)
     fit = experiment._fit_record(record)
@@ -201,7 +201,7 @@ def test_fourier_displays_the_actual_selected_harmonics(method, ensemble, tmp_pa
     assert fit.rrse < .02
 
     plotted = {}
-    monkeypatch.setattr(get_model, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
+    monkeypatch.setattr(system_identification, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
     experiment._show_identification(record, fit)
     panel = plotted["model_panel"]
     assert not panel["transfers"]
@@ -224,7 +224,7 @@ def test_fourier_displays_the_actual_selected_harmonics(method, ensemble, tmp_pa
 ])
 def test_fourier_validates_its_parameters_before_collection(nidaq, options, message):
     with pytest.raises(ValueError, match=message):
-        GetModel(basis="fourier", **options).get_model_nidaq()
+        SystemIdentification(basis="fourier", **options).system_identification_nidaq()
     assert not nidaq.tasks
 
 
@@ -244,7 +244,7 @@ def test_fourier_validates_its_parameters_before_collection(nidaq, options, mess
     ({}, 1, "insufficient samples"),
 ])
 def test_incompatible_models_are_rejected_before_fitting(settings, size, reason):
-    obj = GetModel(inp_lag=1, out_lag=1, degree=1, ext_lsq=False, num_info_values=2, **settings)
+    obj = SystemIdentification(inp_lag=1, out_lag=1, degree=1, ext_lsq=False, num_info_values=2, **settings)
     x = np.arange(size)[:, None]
     with pytest.raises(ValueError, match=reason):
         obj._estimate_model(x, x)
@@ -258,7 +258,7 @@ def test_unsupported_estimator_parameters_do_not_reach_solver():
     for value in (0, 1.01):
         with pytest.raises(ValueError, match="lam must"):
             estimator_keywords(ESTIMATORS["RecursiveLeastSquares"], {"lam": value}, False)
-    custom = GetModel(estimator=LeastSquares(), estimator_options={"uiter": 1})
+    custom = SystemIdentification(estimator=LeastSquares(), estimator_options={"uiter": 1})
     with pytest.raises(ValueError, match="custom estimator"):
         custom._estimator_config()
 
@@ -302,14 +302,14 @@ def test_bernstein_ensemble_keeps_lag_columns_in_physical_units():
 def test_merr_rejects_invalid_static_columns_before_collecting(tmp_path, contents):
     source = tmp_path / "static.csv"
     np.savetxt(source, contents, delimiter=",")
-    experiment = GetModel(selection_method="merr", merr_static_curve=str(source), ext_lsq=False)
+    experiment = SystemIdentification(selection_method="merr", merr_static_curve=str(source), ext_lsq=False)
     with pytest.raises(ValueError, match="two finite, varying columns"):
         experiment._validate_identification_options()
 
 
 def test_live_identification_cannot_run_an_offline_only_method(identification_record):
     with pytest.raises(ValueError, match="FROLS or AOLS"):
-        GetModel()._fit_live_record(identification_record, {"selection_method": "merr"})
+        SystemIdentification()._fit_live_record(identification_record, {"selection_method": "merr"})
 
 
 @pytest.mark.parametrize("lag", [1, 3])
@@ -317,7 +317,7 @@ def test_validation_scores_only_forecast_samples(identification_record, lag):
     from dataclasses import replace
 
     record = replace(identification_record, end=249)
-    experiment = GetModel(degree=1, inp_lag=lag, out_lag=lag, ext_lsq=False)
+    experiment = SystemIdentification(degree=1, inp_lag=lag, out_lag=lag, ext_lsq=False)
     fit = experiment._fit_record(record)
     measured = record.response[240 + lag:249]
     error = measured - fit.prediction[lag:].ravel()

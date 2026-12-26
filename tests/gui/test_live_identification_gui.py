@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PySide6 import QtWidgets as W
 
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 from pydaq.utils.identification import IdentificationFit, IdentificationRecord
 from pydaq.utils.live_identification import LiveHistory, LiveModel
 
@@ -42,7 +42,7 @@ def test_live_plot_keeps_the_last_published_partitions_when_new_data_arrive(qtbo
                           1, datetime.now())
     with LiveHistory() as history:
         history.append_chunk(t[:24], {"inp": command[:24], "out": response[:24]})
-        window = LiveIdentificationWindow(GetModel(), history, {}, 30)
+        window = LiveIdentificationWindow(SystemIdentification(), history, {}, 30)
         qtbot.addWidget(window)
         window.render(published, "Model updated.")
         assert window.validation_band.getRegion() == (t[16], t[23])
@@ -67,14 +67,14 @@ def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, mon
     from pydaq.guis import live_identification as live
     from pydaq.utils.live_identification import LiveExcitation
 
-    experiment = GetModel(save=True, start_save_time=0, degree=1, inp_lag=1, out_lag=1,
+    experiment = SystemIdentification(save=True, start_save_time=0, degree=1, inp_lag=1, out_lag=1,
                           num_info_values=3, ext_lsq=False)
     experiment.path = str(tmp_path)
     u = np.random.default_rng(6).uniform(0, 4, 120)
     y = np.r_[0., .5 * u[:-1]] + .002 * np.sin(np.arange(120))
     excitation = LiveExcitation(u, .04, None)
     monkeypatch.setattr(experiment, "_live_excitation", lambda board: excitation)
-    monkeypatch.setattr("pydaq.get_model.plot_combined_results_with_metrics", lambda **kw: None)
+    monkeypatch.setattr("pydaq.system_identification.plot_combined_results_with_metrics", lambda **kw: None)
     stopped = []
     session = SimpleNamespace(request_stop=lambda: stopped.append(True))
     selected = []
@@ -129,7 +129,7 @@ def test_live_update_uses_confirmed_clock_last_window_and_visible_fit(qtbot, mon
 def test_stop_without_a_model_and_refused_preflight(monkeypatch):
     from pydaq.guis import live_identification as live
 
-    experiment = GetModel(save=False, ts=.04, start_save_time=0)
+    experiment = SystemIdentification(save=False, ts=.04, start_save_time=0)
     with pytest.raises(ValueError, match="FROLS or AOLS"):
         live.run_live_identification(experiment, "arduino", {"selection_method": "merr"}, None)
     attempts = []
@@ -167,7 +167,7 @@ def test_live_window_reports_period_and_dynamics_from_measured_step(qtbot):
     from pydaq.guis.live_identification import LiveIdentificationWindow
     from pydaq.utils.prbs_design import PRBSSelection, design_prbs
 
-    experiment = GetModel(ts=.04)
+    experiment = SystemIdentification(ts=.04)
     plan = experiment.prbs_design = design_prbs(1.2, 4.8, .04, 20.)
     experiment.prbs_selection = PRBSSelection(plan, 1.2, 4.8, "Automatic step")
     with LiveHistory() as history:
@@ -191,7 +191,7 @@ def test_last_x_samples_displays_only_the_last_x_samples_in_plot(qtbot):
     old_published = LiveModel(record, IdentificationFit(model, y[75:100], .15, "frols"), {}, 1, datetime.now())
     with LiveHistory() as history:
         history.append_chunk(t, {"inp": u, "out": y})
-        window = LiveIdentificationWindow(GetModel(), history, {}, 25)
+        window = LiveIdentificationWindow(SystemIdentification(), history, {}, 25)
         qtbot.addWidget(window)
         window.scope.setCurrentIndex(window.scope.findData("last"))
         window.samples.setValue(30)
@@ -221,7 +221,7 @@ def test_live_window_displays_model_equation_and_rrse_trend(qtbot):
     u = np.random.default_rng(7).uniform(0, 4, 80)
     y = np.r_[0., .5 * u[:-1]]
     record = IdentificationRecord(u, y, t, 0, 60, 80, (.05, "simulated"), None)
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, num_info_values=2, ext_lsq=False)
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, num_info_values=2, ext_lsq=False)
     fit1 = experiment._fit_live_record(record, experiment._comparison_settings(None))
     pub1 = LiveModel(record, IdentificationFit(fit1.model, fit1.prediction, .20, fit1.method), {}, 1, datetime.now())
     pub2 = LiveModel(record, IdentificationFit(fit1.model, fit1.prediction, .10, fit1.method), {}, 1, datetime.now())
@@ -249,7 +249,7 @@ def test_live_window_splits_output_and_input_into_synced_panels(qtbot):
     from pydaq.guis.live_identification import LiveIdentificationWindow
 
     with LiveHistory() as history:
-        window = LiveIdentificationWindow(GetModel(), history, {}, 25)
+        window = LiveIdentificationWindow(SystemIdentification(), history, {}, 25)
         qtbot.addWidget(window)
         out_panel = window.plot.panel("live")
         inp_panel = window.plot.panel("input")
@@ -266,7 +266,7 @@ def test_live_identification_fits_from_ten_samples_regardless_of_prbs_block_leng
     from pydaq.guis import live_identification as live
     from pydaq.utils.live_identification import LiveExcitation
 
-    experiment = GetModel(save=False, start_save_time=0, degree=1, inp_lag=1, out_lag=1,
+    experiment = SystemIdentification(save=False, start_save_time=0, degree=1, inp_lag=1, out_lag=1,
                           num_info_values=3, ext_lsq=False)
     # Simulate an 11-bit PRBS (block_samples=2047) with only 100 samples acquired and Last X = 100.
     u = np.random.default_rng(7).choice([0., 5.], size=2047)

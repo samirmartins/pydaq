@@ -82,7 +82,7 @@ def test_open_loop_experiment_switches_modes_pins_and_runs(qtbot, arduino, nidaq
 
 
 def test_open_loop_experiment_plot_titles_use_open_loop_label(arduino, nidaq, clock, monkeypatch):
-    from pydaq.step_response import OpenLoopExperiment
+    from pydaq.open_loop_experiment import OpenLoopExperiment
     import pydaq.guis.realtime_plot as rp_mod
 
     captured_titles = []
@@ -93,7 +93,7 @@ def test_open_loop_experiment_plot_titles_use_open_loop_label(arduino, nidaq, cl
         ts=0.1, session_duration=0.4, step_time=0.1, plot_mode="end", save=False,
     )
     sr_ard.calculate_pid = False
-    sr_ard.step_response_arduino()
+    sr_ard.open_loop_experiment_arduino()
     assert "Open-Loop Experiment" in sr_ard.title
     assert "Step Response" not in sr_ard.title
 
@@ -102,7 +102,7 @@ def test_open_loop_experiment_plot_titles_use_open_loop_label(arduino, nidaq, cl
         ts=0.1, session_duration=0.4, step_time=0.1, plot_mode="end", save=False,
     )
     sr_ni.calculate_pid = False
-    sr_ni.step_response_nidaq()
+    sr_ni.open_loop_experiment_nidaq()
     assert "Open-Loop Experiment" in sr_ni.title
     assert "Step Response" not in sr_ni.title
     assert all("Open-Loop Experiment" in t for t in captured_titles)

@@ -4,7 +4,7 @@ from sysidentpy.basis_function import Polynomial
 from sysidentpy.model_structure_selection import ER, RMSS, UOFR, MetaMSS
 from sysidentpy.parameter_estimation import LeastSquares
 
-from pydaq.get_model import GetModel, _save_fitted_model
+from pydaq.system_identification import SystemIdentification, _save_fitted_model
 from pydaq.utils.identification import IdentificationRecord
 
 
@@ -24,7 +24,7 @@ def test_advanced_method_fits_predicts_and_exports(selector, options, tmp_path):
         response[index] = 0.25 * response[index - 1] + 0.4 * command[index - 1] + rng.normal(0, 0.002)
     record = IdentificationRecord(command, response, np.arange(len(command)) * .04,
                                   0, 65, len(command), (.04, "simulation"), None)
-    experiment = GetModel(degree=1, out_lag=1, inp_lag=1, num_info_values=3, ext_lsq=False,
+    experiment = SystemIdentification(degree=1, out_lag=1, inp_lag=1, num_info_values=3, ext_lsq=False,
                           selection_method=selector.__name__.lower(), method_options=options)
     fit = experiment._fit_record(record)
     shared = dict(ylag=[1], xlag=[1], basis_function=Polynomial(degree=1), estimator=LeastSquares())
@@ -50,5 +50,5 @@ def test_advanced_method_fits_predicts_and_exports(selector, options, tmp_path):
 ])
 def test_advanced_methods_refuse_invalid_combinations_before_acquisition(nidaq, options, message):
     with pytest.raises(ValueError, match=message):
-        GetModel(**{"ext_lsq": False, **options}).get_model_nidaq()
+        SystemIdentification(**{"ext_lsq": False, **options}).system_identification_nidaq()
     assert not nidaq.tasks

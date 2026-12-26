@@ -4,7 +4,7 @@ from scipy.signal import butter, cheby1, cheby2, ellip, firwin, lfilter
 
 import fakes
 from fakes import constant
-from pydaq.get_data import GetData
+from pydaq.data_acquisition import DataAcquisition
 from pydaq.guis import digital_filters_nidaq_widget
 from pydaq.guis.getdata_arduino_widget import GetData_Arduino_Widget
 from pydaq.guis.getdata_nidaq_widget import GetData_NIDAQ_Widget
@@ -300,7 +300,7 @@ def test_frequency_response_works_when_save_is_no(tab, qtbot, monkeypatch, error
         raise OSError("device unplugged")
 
     firmware = iter([True, False])  # detected by the tab, lost when the acquisition starts
-    monkeypatch.setattr(GetData, "_verify_arduino_firmware", lambda self: next(firmware))
+    monkeypatch.setattr(DataAcquisition, "_verify_arduino_firmware", lambda self: next(firmware))
     monkeypatch.setattr(fakes.FakeTask, "read", fail)
     widget.received.clear()
     with qtbot.capture_exceptions() as raised, pytest.warns(UserWarning):

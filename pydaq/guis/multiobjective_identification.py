@@ -845,7 +845,7 @@ class ParetoAnalysisWindow(W.QDialog):
         self.experiment._configured_model(settings)._show_identification(record, estimate)
 
     def _save(self):
-        from ..get_model import _save_fitted_model
+        from ..system_identification import _save_fitted_model
 
         filename, _ = W.QFileDialog.getSaveFileName(self, "Save selected model", "", "SysIdentPy model (*.syspy)")
         if filename:
@@ -907,7 +907,7 @@ def configure_pareto(setup=None, parent=None, *, allow_sweep=True, excitation_ra
 
 
 def run_workbench_static_sweep(form):
-    from ..get_model import GetModel
+    from ..system_identification import SystemIdentification
     from .gui_helpers import check_ni_inputs, show_error
 
     arduino = not hasattr(form, "terminal_config_combo")
@@ -926,7 +926,7 @@ def run_workbench_static_sweep(form):
             check_ni_inputs([ai], terminal)
             name, output = ao.split("/", 1)
             device = dict(device=name, ai_channels=[ai.rsplit("/", 1)[-1]], ao_channels=[output], terminal=terminal)
-        experiment = GetModel(ts=form.Ts_in.value(), session_duration=form.sesh_dur_in.value(),
+        experiment = SystemIdentification(ts=form.Ts_in.value(), session_duration=form.sesh_dur_in.value(),
                               save=form.yes_save_radio.isChecked(), **device)
         experiment.path = form.path_line_edit.text().strip()
         if experiment.save and not experiment.path:

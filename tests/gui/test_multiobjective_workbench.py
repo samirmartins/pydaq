@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.static_identification import StaticCurve
 
@@ -21,12 +21,12 @@ def test_incompatible_sysidentpy_stops_pareto_before_acquisition(qtbot, monkeypa
     form.multiobjective.setChecked(True)
     issue = identification_split_problem(form)
     assert issue and "0.9.1" in issue and "sysidentpy==0.9.2" in issue
-    model = GetModel()
+    model = SystemIdentification()
     model.pareto_setup = form.pareto_setup
     with pytest.raises(ValueError, match="sysidentpy==0.9.2"):
         model._validate_identification_options()
     with pytest.raises(ValueError, match="sysidentpy==0.9.2"):
-        GetModel(selection_method="merr")._validate_identification_options()
+        SystemIdentification(selection_method="merr")._validate_identification_options()
 
 
 def test_pareto_configuration_builds_a_theoretical_curve(qtbot):
@@ -52,7 +52,7 @@ def test_pareto_table_selection_updates_the_curves_and_locks_one_test(qtbot):
     y = np.r_[0., .45*x[:-1] + .002*rng.normal(size=len(x)-1)]
     record = IdentificationRecord(x, y, np.arange(len(x))*.04, 0, 90, len(x), (.04, "simulation"), None)
     curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 25)
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
     experiment.ni_timing = SimpleNamespace(simulated=True)
     window = ParetoAnalysisWindow(experiment, record, ParetoSetup(curve=curve, count=5), previously_seen=False)
     qtbot.addWidget(window)
@@ -101,7 +101,7 @@ def test_workbench_passes_the_configured_family_to_identification(qtbot):
         curve = StaticCurve.from_polynomial([0., .5], 0., 5., 12)
         form.pareto_setup = ParetoSetup(curve=curve)
         form.multiobjective.setChecked(True)
-        experiment = GetModel()
+        experiment = SystemIdentification()
         apply_identification_prbs(form, experiment)
         assert experiment.pareto_setup.curve is curve
         assert not experiment.offline_search
@@ -120,7 +120,7 @@ def test_pareto_settings_override_single_model_options_only_for_acquisition(qtbo
     form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0., .5], 0., 5., 12))
     form.multiobjective.setChecked(True)
     settings = identification_model_arguments(form)
-    GetModel(**settings)._validate_identification_options()
+    SystemIdentification(**settings)._validate_identification_options()
     assert settings["selection_method"] == "frols"
     form.multiobjective.setChecked(False)
     assert identification_model_arguments(form)["merr_static_curve"] == "missing.dat"
@@ -276,7 +276,7 @@ def test_static_sweep_only_forwards_the_configured_session_duration(monkeypatch)
             captured.update(kwargs)
             self.save = kwargs.get("save", False)
 
-    monkeypatch.setattr("pydaq.get_model.GetModel", FakeExperiment)
+    monkeypatch.setattr("pydaq.system_identification.SystemIdentification", FakeExperiment)
     monkeypatch.setattr(module, "measure_static_curve", lambda *args, **kwargs: None)
     form = SimpleNamespace(
         ai_channel_combo=SimpleNamespace(currentText=lambda: "A0"),
@@ -326,7 +326,7 @@ def test_theoretical_static_curve_reports_agreement_on_optional_experimental_dat
     u = np.random.default_rng(4).uniform(1., 4., 120)
     y = np.r_[0., .45 * u[:-1]]
     record = IdentificationRecord(u, y, np.arange(len(u))*.04, 0, 90, len(u), (.04, "simulation"), None)
-    window = ParetoAnalysisWindow(GetModel(degree=1), record, setup, previously_seen=False)
+    window = ParetoAnalysisWindow(SystemIdentification(degree=1), record, setup, previously_seen=False)
     qtbot.addWidget(window)
     assert "0.1 V" in window.theory_check.text()
     assert "5 measured" in window.theory_check.text()
@@ -364,7 +364,7 @@ def test_pareto_analysis_window_keeps_selection_across_tabs_and_readable_heights
     y = np.r_[0., .45 * x[:-1] + .002 * rng.normal(size=len(x) - 1)]
     record = IdentificationRecord(x, y, np.arange(len(x)) * .04, 0, 90, len(x), (.04, "simulation"), None)
     curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 25)
-    experiment = GetModel(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
     window = ParetoAnalysisWindow(experiment, record, ParetoSetup(curve=curve, count=5), previously_seen=False)
     qtbot.addWidget(window)
     window.show()
@@ -397,7 +397,7 @@ def test_pareto_window_hides_inapplicable_actions_and_groups_exports(qtbot):
     curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 25)
 
     ails_exploratory = ParetoAnalysisWindow(
-        GetModel(degree=1), record, ParetoSetup(curve=curve, method="ails", count=5), previously_seen=True
+        SystemIdentification(degree=1), record, ParetoSetup(curve=curve, method="ails", count=5), previously_seen=True
     )
     qtbot.addWidget(ails_exploratory)
     assert ails_exploratory.refine.isHidden()
@@ -409,7 +409,7 @@ def test_pareto_window_hides_inapplicable_actions_and_groups_exports(qtbot):
     assert not ails_exploratory.export_button.isEnabled()
 
     merr_reserved = ParetoAnalysisWindow(
-        GetModel(degree=1), record, ParetoSetup(curve=curve, method="merr", count=5), previously_seen=False
+        SystemIdentification(degree=1), record, ParetoSetup(curve=curve, method="merr", count=5), previously_seen=False
     )
     qtbot.addWidget(merr_reserved)
     assert not merr_reserved.refine.isHidden()
@@ -515,7 +515,7 @@ def test_pareto_dialog_sweep_points_reach_static_sweep_levels(qtbot, monkeypatch
     setup = dialog.settings()
 
     seen_levels = []
-    experiment = GetModel(device="Dev1", ts=.04, save=False)
+    experiment = SystemIdentification(device="Dev1", ts=.04, save=False)
 
     def fake_run(board, sweep, history, update):
         seen_levels.append(len(sweep.levels))

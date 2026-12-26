@@ -5,27 +5,27 @@ import pytest
 
 def test_core_api_default_values():
     from pydaq.data_driven_control import DataDrivenControl
-    from pydaq.get_data import GetData
-    from pydaq.get_model import GetModel
+    from pydaq.data_acquisition import DataAcquisition
+    from pydaq.system_identification import SystemIdentification
     from pydaq.lqr_control import LQRControl
     from pydaq.pid_control import PIDControl
-    from pydaq.send_data import SendData
-    from pydaq.step_response import StepResponse
+    from pydaq.signal_generation import SignalGeneration
+    from pydaq.open_loop_experiment import OpenLoopExperiment
     from pydaq.utils.static_identification import StaticSweepSettings
 
-    gd = GetData()
+    gd = DataAcquisition()
     assert gd.ts == pytest.approx(0.05)
     assert gd.session_duration == pytest.approx(10.0)
 
-    sd = SendData()
+    sd = SignalGeneration()
     assert sd.ts == pytest.approx(0.05)
 
-    sr = StepResponse()
+    sr = OpenLoopExperiment()
     assert sr.ts == pytest.approx(0.05)
     assert sr.session_duration == pytest.approx(10.0)
     assert sr.step_time == pytest.approx(2.0)
 
-    gm = GetModel()
+    gm = SystemIdentification()
     assert gm.ts == pytest.approx(0.05)
     assert gm.session_duration == pytest.approx(15.0)
     assert gm.start_save_time == pytest.approx(0.0)
@@ -54,7 +54,7 @@ def test_gui_default_values(qtbot):
     from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
     from pydaq.guis.live_identification import LiveIdentificationWindow
     from pydaq.guis.multiobjective_identification import ParetoConfigDialog
-    from pydaq.get_model import GetModel
+    from pydaq.system_identification import SystemIdentification
     from pydaq.pydaq_global import PYDAQ_Global_GUI
     from pydaq.utils.live_identification import LiveHistory
 
@@ -110,7 +110,7 @@ def test_gui_default_values(qtbot):
     assert pareto.points.value() == 10
 
     with LiveHistory() as history:
-        live = LiveIdentificationWindow(GetModel(), history, {}, 30)
+        live = LiveIdentificationWindow(SystemIdentification(), history, {}, 30)
         qtbot.addWidget(live)
         assert live.samples.value() == 200
 
