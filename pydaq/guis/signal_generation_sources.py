@@ -1,11 +1,11 @@
 """Signal source selector, waveform generators, and parameter editor for Signal Generation."""
 
-import math
 import numpy as np
 from PySide6 import QtWidgets as W
 
 from ..utils.excitation import prepare_excitation
 from ..utils.signals import Signal
+from ..utils.timing import sample_count
 from .excitation_editor import EXCITATION_LABELS, _ExcitationEditor, _defaults as _excitation_defaults
 from .presentation import editor_layout, style_dialog
 from .realtime_plot import RealtimePlotWidget
@@ -98,7 +98,8 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
     if params:
         cfg.update(params)
 
-    n_samples = max(2, int(math.floor(duration / sample_period)))
+    # Generation holds each sample for one period and excludes the endpoint.
+    n_samples = max(2, sample_count(duration, sample_period) - 1)
     label = SIGNAL_SOURCE_LABELS[kind]
 
     if kind in _EXCITATION_KINDS:

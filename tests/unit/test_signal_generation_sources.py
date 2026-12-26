@@ -20,6 +20,13 @@ def test_builtin_waveforms_generate_valid_samples_within_bounds(kind, arduino):
     assert sgs.SIGNAL_SOURCE_LABELS[kind] in summary
 
 
+@pytest.mark.parametrize("kind", ["prbs", "sine", "square"])
+@pytest.mark.parametrize("duration, expected", [(0.3, 3), (0.29, 2)])
+def test_generated_signal_counts_complete_periods(kind, duration, expected):
+    samples, _ = sgs.generate_source_waveform(kind, 0.1, duration, (0.0, 5.0))
+    assert len(samples) == expected
+
+
 def test_sine_and_square_respect_parameters_and_validate_bounds():
     sine, summary = sgs.generate_source_waveform(
         "sine", 0.01, 2.0, (0.0, 5.0),
