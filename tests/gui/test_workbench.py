@@ -1798,18 +1798,23 @@ def test_arduino_multi_outputs_use_one_scrollable_menu(desk, qtbot, index, last_
 @pytest.mark.parametrize("index,last_pin", [(3, "D46"), (4, "D46"), (6, "D46")])
 def test_arduino_single_output_list_scrolls_and_accepts_keyboard_selection(desk, qtbot, index, last_pin):
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QApplication
 
     desk.buttons.button(index).click()
     combo = desk.form.ao_channel_combo
     assert combo.maxVisibleItems() == 8
     qtbot.waitUntil(combo.isVisible)
-    QApplication.processEvents()
+    qtbot.waitUntil(lambda: combo.count() > combo.maxVisibleItems())
     combo.showPopup()
     try:
         view = combo.view()
-        qtbot.waitUntil(lambda: view.verticalScrollBar().maximum() > 0)
+        qtbot.waitUntil(view.isVisible)
+        view.doItemsLayout()
+        bar = view.verticalScrollBar()
+        qtbot.keyClick(view, Qt.Key_Home)
+        qtbot.waitUntil(lambda: view.currentIndex().row() == 0 and bar.value() == bar.minimum())
         qtbot.keyClick(view, Qt.Key_End)
+        qtbot.waitUntil(lambda: bar.value() > bar.minimum() and view.currentIndex().data() == last_pin)
+        assert view.viewport().rect().intersects(view.visualRect(view.currentIndex()))
         qtbot.keyClick(view, Qt.Key_Return)
         assert combo.currentText() == last_pin
         assert last_pin in desk.summary.text()
