@@ -1,0 +1,46 @@
+---
+title: "Signal generation (Hardware notebook)"
+description: "PYDAQ hardware Jupyter notebook: Signal generation. Includes runnable Python code cells and output plots."
+---
+
+# Signal generation
+
+[View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_signal_generation.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
+
+`SendData` writes a waveform to one or more analog or PWM outputs and plots the signal confirmed by the board.
+In Arduino mode, `SendData` drives any board-supported PWM pin (such as `D3` or `D9` on Uno/Mega) with analog levels in `[0, 5] V` (mapped to 8-bit PWM `0–255`), as well as fast digital `0 V` / `5 V` switching. Connect `D9` (or another PWM pin) through a 2 kΩ resistor to `A0` and a 22 µF capacitor from `A0` to Arduino GND to smooth the PWM output. In NI-DAQ mode, `SendData` drives an analog output channel directly.
+
+Every session saves `time.dat`, `data.dat`, and `timing.json` inside a timestamped `signal_generation_YYYY-MM-DD_HH-MM-SS/` folder.
+
+Set `board` to `"arduino"` or `"nidaq"`. Arduino needs the PYDAQ firmware (**Tools → Hardware Setup** in `pydaq.gui()`) and its serial port (`COM3`, `/dev/ttyACM0`, `/dev/ttyUSB0`). NI-DAQ needs the NI-DAQmx driver and the device name shown in NI MAX (`Dev1`).
+
+Set `PYDAQ_ARDUINO_PORT` or edit the port in the first code cell to match your Arduino.
+
+Guides: [Arduino](https://pydaq.org/signal_generation_arduino/) · [NI-DAQ](https://pydaq.org/signal_generation_nidaq/)
+
+```python
+from os import getenv
+
+import numpy as np
+from pydaq.send_data import SendData
+
+board = "arduino"  # or "nidaq"
+port = getenv("PYDAQ_ARDUINO_PORT", "COM3")
+
+if board == "arduino":
+    ts = 0.01
+    t = np.arange(0, 4.0, ts)
+    # Continuous [0, 5] V sine wave driven as 0-255 PWM on a PWM-capable pin
+    wave = 2.5 + 2.5 * np.sin(2 * np.pi * 0.5 * t)
+    s = SendData(data=wave, com=port, channels=["D9"], ts=ts, plot_mode="end")
+    s.send_data_arduino()
+else:
+    ts = 0.2
+    t = np.arange(0, 10.0, ts)
+    wave = 2.5 + 2.5 * np.sin(2 * np.pi * 0.2 * t)
+    s = SendData(data=wave, device="Dev1", channels=["ao0"], ts=ts, plot_mode="end")
+    s.send_data_nidaq()
+```
+
+To drive several outputs, pass one column per channel, for example `data=np.column_stack([wave, 5 - wave])` with `channels=["D9", "D10"]`.
+Built-in waveform generators (`step`, `sine`, `square`, `chirp`, `prbs`, `multisine`) are also available in `pydaq.utils.excitation` and in the desktop **Signal Generation** interface.

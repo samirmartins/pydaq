@@ -123,6 +123,9 @@ def test_notebook_gallery_matches_repository():
     links = {a.get('href') for a in gallery.select('a[href]')}
     for path in (ROOT / 'examples').rglob('*.ipynb'):
         assert 'https://github.com/samirmartins/pydaq/blob/main/' + path.relative_to(ROOT).as_posix() in links
+        rendered = DOCS / 'notebooks' / f'{path.stem}.md'
+        assert rendered.is_file(), rendered
+        assert f'notebooks/{path.stem}.md' in links, path.stem
 
 
 def test_source_fragment_links():
