@@ -31,7 +31,7 @@ See [Excitation signals](excitation_signals.md) for signal selection, parameter 
 - **Signal routing**: input and board-filtered PWM output channels, the **Excitation** signal (with **Auto-design PRBS** enabled by default), **Configure signal**, and **Model settings**.
 - **Sampling**: sample period, session duration (disabled in **Live identification** mode), and **Start identification at (s)**. Earlier samples are excluded from identification but remain in the recording when saving is enabled.
 - **ADC profile · PYDAQ4**: **Maximum precision** is the default. **Maximum performance** uses a faster ADC clock and may reduce effective resolution. The active profile is recorded in `timing.json`. Check the [benchmark](performance_benchmark.md) for this profile and the [PWM pin limits](arduino_firmware.md#sampling-limits).
-- **Output**: plot option, save option, and folder. Every session saves `time.dat`, `input.dat`, `output.dat`, `timing.json`, and the model inside a timestamped `system_identification_YYYY-MM-DD_HH-MM-SS/` folder.
+- **Output**: plot option, save option, and folder. Recordings go into a timestamped `system_identification_YYYY-MM-DD_HH-MM-SS/` folder. Select **Save model…** to export the fitted model separately.
 
 ### Input Signal
 #### PRBS
@@ -168,6 +168,7 @@ The fit uses confirmed command and output pairs. The start threshold applies to 
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#system-identification)
 - [Try ARX selection and Pareto analysis offline](jupyter_notebooks.md#offline-system-identification-examples)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)

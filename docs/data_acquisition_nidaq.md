@@ -128,6 +128,7 @@ The simulator exercises configuration and file alignment. Physical latency, osci
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#data-acquisition)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

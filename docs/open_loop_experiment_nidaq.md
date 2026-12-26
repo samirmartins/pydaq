@@ -24,7 +24,7 @@ Select **Open-Loop Experiment** in the left rail, choose **NI-DAQ** in the devic
 
 - **Signal routing**: input and output channels, terminal configuration, **Input signal** (`Step`, `Sine`, `Square`, `Chirp`, `PRBS`, `Multisine`, or `Data file`), initial and final voltage, and **Estimate PID parameters** (P, PI, or PID, available for SISO steps).
 - **Sampling**: sample period, session duration, and step time (in **Step** mode).
-- **Output**: plot option and the destination folder. Each run saves `time.dat`, `input.dat`, `output.dat`, and `timing.json` inside a timestamped `step_response_YYYY-MM-DD_HH-MM-SS/` folder.
+- **Output**: plot option and the destination folder. Recorded steps use a timestamped `step_response_…` folder. Other waveforms use `open_loop_experiment_…`.
 
 A live preview below the form draws the requested step or custom waveform. Select **Open-Loop Experiment** in the footer to start.
 
@@ -96,6 +96,7 @@ The `step_time_s` field in `timing.json` records the transition in seconds. PYDA
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#open-loop-experiment)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

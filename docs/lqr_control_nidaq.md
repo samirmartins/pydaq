@@ -107,6 +107,7 @@ Inspect the state trajectories and control effort. Validate dimensions, discrete
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#lqr-control)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

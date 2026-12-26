@@ -52,6 +52,7 @@ Filtered and raw values share the ADC timestamps. The filter retains its own pha
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#digital-filters)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

@@ -104,6 +104,7 @@ Each column of `time.dat` belongs to the same channel in `data.dat`. Check the [
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#data-acquisition)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

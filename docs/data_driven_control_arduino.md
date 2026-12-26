@@ -236,6 +236,7 @@ To estimate from a saved PRBS run, select `prbs.dat` for **u** and leave **y** b
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#data-driven-control)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

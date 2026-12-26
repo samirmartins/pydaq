@@ -36,6 +36,7 @@ pip install pydaq
 <p class="home-links">
   <a id="simulation" href="getting_started/simulation/">Try a simulation</a>
   <a href="reference/">Python API</a>
+  <a href="experiment_output_files/">Output files</a>
 </p>
 </div>
 <figure>

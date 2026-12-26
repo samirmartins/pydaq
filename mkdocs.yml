@@ -43,6 +43,7 @@ nav:
               - Data-Driven Control (NCbT):
                   - Arduino: data_driven_control_arduino.md
                   - NI-DAQ: data_driven_control_nidaq.md
+      - Experiment output files: experiment_output_files.md
       - Reference:
           - Core Python API: reference/index.md
           - Performance Benchmark: performance_benchmark.md

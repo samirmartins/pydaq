@@ -38,6 +38,8 @@ Expand **Advanced settings** to see the choices for term selection and coefficie
 
 ## Read and compare results
 
+See [model exports](experiment_output_files.md#model-exports) for the available file formats.
+
 **Validation** shows the measured output and the free-run prediction for the held-out data. The summary reports the selected method, sample counts and root relative squared error (RRSE). Inspect the residual autocorrelation and input–residual cross-correlation, the equation, coefficients and individual ERR values where available. Linear polynomial ARX results also show the applicable discrete and inverse Tustin transfer functions.
 
 To try a different configuration, choose **Compare models…** in the results window. For example, fit with FROLS and AIC, then change the candidate criterion to BIC. The comparison uses the same applied input and measured output from the original experiment, with the same training and validation boundaries. Both free runs start forecasting at the same instant, after the largest lag of the two models. The comparison reports the error on that common interval. The original result remains available, and **Save candidate model…** saves the second fitted model in SysIdentPy format.

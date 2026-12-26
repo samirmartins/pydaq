@@ -20,7 +20,7 @@ The design fits a first-order response with dead time and checks for settling wi
 
 A fixed-duration run collects two complete periods after its warmup and alignment reserves. Select **Automatic model selection** or **Multiobjective identification** before starting to reserve three periods for training, validation and testing. **Live identification** repeats the initial design until stopped. A later offline search needs three complete periods. Data already inspected live cannot serve as an independent test.
 
-When saving is enabled, `prbs_step.json` and `prbs_step_*.dat` store the step diagnosis and trace. `prbs_design.json` stores the design, applied clock and recorded sample count. For Live runs, `expected_samples` is null. `prefix_samples`, `complete_periods` and `trailing_samples` separate the initial reserve, usable periods and unfinished tail. When a model is kept, `model_interval` gives its start and exclusive end in samples.
+When saving is enabled, the [preliminary step files](experiment_output_files.md#automatic-prbs-design) store the trace. In `timing.json`, `prbs_step` contains the diagnosis and `prbs_design` contains the design, applied clock and recorded sample count. For Live runs, `expected_samples` is null. `prefix_samples`, `complete_periods` and `trailing_samples` separate the initial reserve, usable periods and unfinished tail. When a model is kept, `model_interval` gives its start and exclusive end in samples.
 
 ## Data-Driven Control (NCbT)
 

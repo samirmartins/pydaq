@@ -29,7 +29,7 @@ Select **Open-Loop Experiment** in the left rail, choose **Arduino** in the devi
 - **Signal routing**: input channels, output pins, **Input signal** (`Step`, `Sine`, `Square`, `Chirp`, `PRBS`, `Multisine`, or `Data file`), and **ADC profile · PYDAQ4**.
 - **Sampling**: sample period, session duration, step time (in **Step** mode), and **Estimate PID parameters** (P, PI, or PID, available for SISO steps).
 - **ADC profile · PYDAQ4**: **Maximum precision** is the default. **Maximum performance** uses a faster ADC clock and may reduce effective resolution. The active profile is recorded in `timing.json`. Check the [benchmark](performance_benchmark.md) for this profile and the [PWM pin limits](arduino_firmware.md#sampling-limits).
-- **Output**: plot option and the destination folder. Each run saves `time.dat`, `input.dat`, `output.dat`, and `timing.json` inside a timestamped `step_response_YYYY-MM-DD_HH-MM-SS/` folder.
+- **Output**: plot option and the destination folder. Recorded steps use a timestamped `step_response_…` folder. Other waveforms use `open_loop_experiment_…`.
 
 A live preview below the form draws the requested step or custom waveform (with both Voltage and PWM 0–255 scales). Select **Open-Loop Experiment** in the footer to start.
 
@@ -91,6 +91,7 @@ The first saved output can occur after zero. Find the confirmed step instant in 
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#open-loop-experiment)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

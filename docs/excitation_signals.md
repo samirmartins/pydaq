@@ -25,7 +25,7 @@ Compare a PRBS and a chirp at the same sample period and voltage limits in the [
 
 ## Recordings
 
-With saving enabled, the six additional signals produce `excitation.dat` with time in seconds, requested voltage, applied voltage and measured response, plus `excitation.json` with the signal, parameters, effective timing and sample counts. In DDC, select `excitation.dat` for **u** and leave **y** blank to load the open-loop recording. Keep the JSON beside the data. It identifies the command alignment (`command_offset_samples`) and the recorded sample count. Incomplete recordings cannot be used for control. When identification files already exist, PYDAQ saves the new recording in a separate `pydaq-` subfolder. Original PRBS recordings, including `prbs.dat` and earlier separate vector files, remain supported.
+With saving enabled, the six additional signals produce `excitation.dat` with time in seconds, requested voltage, applied voltage and measured response, plus the `excitation` section of [timing.json](experiment_output_files.md#timing-json) with the signal, parameters, effective timing and sample counts. In DDC, select `excitation.dat` for **u** and leave **y** blank to load the open-loop recording. Keep the JSON beside the data. It identifies the command alignment (`command_offset_samples`) and the recorded sample count. Incomplete recordings cannot be used for control. Original PRBS recordings, including `prbs.dat` and earlier separate vector files, remain supported.
 
 ## Simulation comparison
 

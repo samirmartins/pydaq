@@ -124,6 +124,7 @@ The signals are saved as `measurement.dat` (formerly `output.dat`), `tracking_er
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#pid-control)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

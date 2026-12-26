@@ -88,6 +88,7 @@ The GUI saves `time.dat` and `timing.json` inside a timestamped `signal_generati
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#signal-generation)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)
