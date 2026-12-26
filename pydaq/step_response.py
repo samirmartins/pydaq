@@ -280,7 +280,8 @@ class StepResponse(Base):
                 chunk_data = {"__input__": u_wave[samples]}
                 for ch, idx in zip(channels, ch_indices):
                     chunk_data[ch] = np.array([f[1][idx] for f in frames], dtype=np.float64)
-                buffer.append_chunk(self.timing.excitation(frames, u_wave, dict(changes)), chunk_data)
+                times = self.timing.excitation(frames, u_wave, dict(changes), duties=duty_arr)
+                buffer.append_chunk(times, chunk_data)
                 num_cycles_performed = min(last + 1, self.cycles)
                 if not blocks:
                     _enqueue(num_cycles_performed)

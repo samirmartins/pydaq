@@ -526,6 +526,21 @@ def test_open_loop_experiment_runs_arbitrary_stimulus_and_saves_folder(step, ard
     assert saved_out.shape == (len(wave) - 1 if board == "arduino" else len(wave), 2)
 
 
+@pytest.mark.parametrize("mode", ["realtime", "end"])
+def test_open_loop_records_and_plots_sent_pwm(step, arduino, mode):
+    wave = [2.5, 1.5, 2.5, 1.5, 2.5]
+    obj = step("arduino", ts=0.05, input_signal=wave, save=True, plot_mode=mode)
+    run(obj, "arduino")
+
+    commands = [cmd for cmd in arduino.sent if cmd.startswith("Q:")]
+    assert commands == [f"Q:{i},9:{duty}" for i, duty in enumerate([128, 76, 128, 76, 128])]
+    # The last command has no subsequent ADC scan to pair with it.
+    expected = np.array([128, 76, 128, 76]) * 5 / 255
+    np.testing.assert_allclose(np.loadtxt(obj.saved_path / "input.dat"), expected, atol=5e-7)
+    _, plotted = obj.fig.plot_widget.curve("y2:A0").getOriginalDataset()
+    np.testing.assert_allclose(plotted[:len(expected)], expected)
+
+
 def test_open_loop_arduino_rejects_out_of_range_stimulus(step, arduino):
     obj = step("arduino", ao_channels=["D3"], ts=0.05, input_signal=[-0.5, 2.5, 5.5], save=False)
     with pytest.raises(ValueError, match=r"\[0, 5\] V"):
