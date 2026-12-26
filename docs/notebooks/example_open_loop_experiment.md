@@ -10,7 +10,7 @@ description: "PYDAQ hardware Jupyter notebook: Open-loop experiment (step respon
 `OpenLoopExperiment` (an alias of `StepResponse`) runs simultaneous signal generation and data acquisition.
 In step mode, it holds the output at `step_min`, switches it to `step_max` at `step_time`, and records the response. You can also pass any custom waveform via `input_signal=...` (such as a chirp, sine, PRBS, or `.dat` array) to run a general open-loop experiment on Arduino or NI-DAQ.
 
-Connect `D3` (or another PWM pin such as `D3`) through a 2 kΩ resistor to `A0` and connect a 22 µF capacitor from `A0` to Arduino GND.
+Connect `D3` through a 2 kΩ resistor to `A0` and connect a 22 µF capacitor from `A0` to Arduino GND. To use another PWM pin, such as `D9`, update `ao_channels` accordingly.
 The nominal time constant is $RC = 44$ ms. The Arduino acquires every 2 ms so the transient is visible. The first cell fits a first-order response using the step time confirmed by the Arduino, and the second cell demonstrates a custom chirp waveform.
 
 Each run saves `time.dat`, `input.dat`, `output.dat`, and `timing.json` inside a timestamped `step_response_YYYY-MM-DD_HH-MM-SS/` folder.
