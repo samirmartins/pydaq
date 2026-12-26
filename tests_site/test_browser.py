@@ -212,11 +212,20 @@ def test_navigation_copy_and_budget(browser, server):
     page.locator('.hero-actions').get_by_role('link', name='Quickstart').click()
     assert '/getting_started/quickstart/' in page.url
     assert page.locator('main h1').is_visible()
-    page.goto(server + '/open_loop_experiment_arduino/')
-    video = page.locator('main video').first
-    assert video.get_attribute('preload') == 'none' and video.get_attribute('controls') is not None
-    assert not page.evaluate('document.documentElement.scrollWidth > innerWidth + 1')
     context.close()
+
+
+def test_open_loop_arduino_recordings(browser, server):
+    page = browser.new_page(viewport={'width': 1440, 'height': 900})
+    page.goto(server + '/open_loop_experiment_arduino/')
+    for name in ('open_loop_step.gif', 'open_loop_chirp.gif'):
+        image = page.locator(f'main img[src$="{name}"]')
+        image.scroll_into_view_if_needed()
+        expect(image).to_be_visible()
+        image.evaluate('(img) => img.decode()')
+        assert image.evaluate('(img) => img.naturalWidth > 0')
+    assert not page.evaluate('document.documentElement.scrollWidth > innerWidth + 1')
+    page.close()
 
 
 @pytest.mark.parametrize('query, target', [('Arduino data acquisition', 'data_acquisition_arduino'), ('NI-DAQ setup', 'getting_started/nidaq'), ('PRBS', 'system_identification_'), ('digital filters', 'digital_filters_'), ('PID', 'pid_control_'), ('LQR', 'lqr_control_'), ('NCbT', 'data_driven_control_'), ('firmware upload', 'arduino_firmware')])
