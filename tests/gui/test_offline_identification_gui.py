@@ -246,7 +246,7 @@ def test_offline_window_compares_saved_syspy_models_and_views_winner(qtbot, reco
 
 
 def test_automatic_model_selection_lives_in_model_settings_dialog(qtbot, monkeypatch):
-    from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
     from pydaq.guis.gui_helpers import apply_identification_prbs, open_sysident_config_dialog
     from pydaq.pydaq_global import PYDAQ_Global_GUI
 

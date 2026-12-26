@@ -6,13 +6,13 @@ import fakes
 from fakes import constant
 from pydaq.data_acquisition import DataAcquisition
 from pydaq.guis import digital_filters_nidaq_widget
-from pydaq.guis.getdata_arduino_widget import GetData_Arduino_Widget
-from pydaq.guis.getdata_nidaq_widget import GetData_NIDAQ_Widget
+from pydaq.guis.data_acquisition_arduino_widget import DataAcquisition_Arduino_Widget
+from pydaq.guis.data_acquisition_nidaq_widget import DataAcquisition_NIDAQ_Widget
 
 TS = 0.1
 FS = 1 / TS
 NYQUIST = FS / 2
-TABS = {"arduino": GetData_Arduino_Widget, "nidaq": GetData_NIDAQ_Widget}
+TABS = {"arduino": DataAcquisition_Arduino_Widget, "nidaq": DataAcquisition_NIDAQ_Widget}
 FILTER_WINDOWS = [
     digital_filters_nidaq_widget.Digital_Filters_NIDAQ_Widget,
 ]
@@ -48,7 +48,7 @@ def tab(qtbot, arduino, nidaq, clock, tmp_path):
 
 
 def start(widget):
-    widget.start_get_data.released.emit()
+    widget.start_data_acquisition.released.emit()
 
 
 def expected_taps(kind, window="hamming"):
@@ -339,7 +339,7 @@ def test_frequency_response_is_one_window_for_all_channels(qtbot, monkeypatch, k
     result = SimpleNamespace(channels=["A0", "A1"], time_var={"A0": t.tolist(), "A1": t.tolist()},
                              data={"A0": np.sin(2 * np.pi * 5 * t), "A1": np.zeros_like(t)},
                              data_filtered={"A0": np.sin(2 * np.pi * 5 * t), "A1": np.zeros_like(t)})
-    win = gui_helpers.plot_frequency_response(widget, getdata_obj=result)
+    win = gui_helpers.plot_frequency_response(widget, data_acquisition_obj=result)
     qtbot.addWidget(win)
     assert win.plot_widget.panel("phase").getAxis("bottom").autoSIPrefixScale == 1
     curves = win.plot_widget._curves
@@ -370,7 +370,7 @@ def test_frequency_analysis_stops_on_invalid_clock(source, errors):
         result.timing = SimpleNamespace(valid=False)
     else:
         result.ni_timing = SimpleNamespace(error=None, dropped=1)
-    assert plot_frequency_response(widget, getdata_obj=result) is None
+    assert plot_frequency_response(widget, data_acquisition_obj=result) is None
     assert "Irregular sampling" in errors[-1]
 
 

@@ -97,7 +97,7 @@ class _PRBSDesignDialog(W.QDialog):
         if not getattr(host, "workbench", None) or not all(target[1:4]):
             return
         buttons = W.QHBoxLayout()
-        self.open_step = W.QPushButton("Open Step Response…")
+        self.open_step = W.QPushButton("Set up a step…")
         buttons.addWidget(self.open_step)
         self.open_step.clicked.connect(self.request_step)
         use_last = W.QPushButton("Use last Step Response")
@@ -144,7 +144,7 @@ class _PRBSDesignDialog(W.QDialog):
 
 
 def open_workbench_step(host, target, period):
-    """Prepare the existing Step Response form so the operator can review and start it."""
+    """Prepare the Open-Loop Experiment form so the operator can review and start it."""
     board, device, ai, ao, terminal = target
 
     def navigate():

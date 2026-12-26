@@ -3,7 +3,7 @@ from pydaq.utils.base import get_default_desktop_path
 
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton, QWidget
 
-from ..uis.ui_PyDAQ_step_response_Arduino_widget import Ui_Arduino_StepResponse_W
+from ..uis.ui_PyDAQ_open_loop_experiment_Arduino_widget import Ui_Arduino_OpenLoopExperiment_W
 from .error_window_gui import Error_window
 
 from ..open_loop_experiment import OpenLoopExperiment
@@ -11,15 +11,15 @@ from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PI
 from .signal_generation_sources import SIGNAL_SOURCE_LABELS, generate_source_waveform, open_source_editor
 
 
-class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
+class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W):
     def __init__(self, *args):
-        super(StepResponse_Arduino_Widget, self).__init__(*args)
+        super(OpenLoopExperiment_Arduino_Widget, self).__init__(*args)
         self.setupUi(self)
 
         # Connecting Signals
         self.reload_devices.released.connect(self.update_com_ports)
         self.path_folder_browse.released.connect(self.locate_path)
-        self.start_step_response.released.connect(self.start_func_step_response)
+        self.start_open_loop_experiment.released.connect(self.start_func_open_loop_experiment)
         self.label_warning.hide()
         self.pidshow()
         self.pid_radio_group.buttonClicked.connect(self.pidshow)
@@ -70,18 +70,18 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             self.label_warning.show()
         else:
             self.label_warning.hide()
-            
+
     def update_com_ports(self):
         update_com_ports_combo(self.device_combo)
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
 
-    def start_func_step_response(self):
+    def start_func_open_loop_experiment(self):
 
         try:
             self.get_sintony_type()
-            
+
             # Instantiating the OpenLoopExperiment class
             s = OpenLoopExperiment()
 
@@ -89,7 +89,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
                 raise ValueError("[PYDAQ] Missing configuration: Empty save path.")
             s.path = self.path_line_edit.text()
-            
+
             # 2. Config Validation: Channels & Dimensions
             s.channels = self.get_selected_ai()
             s.ao_channels = self.get_selected_ao()
@@ -130,7 +130,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             s.com_port = self.device_combo.currentData()
             if not s.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
-            
+
             # 4. GUI-Level Firmware Verification (Fail Fast)
             try:
                 s._open_serial()
@@ -143,14 +143,14 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
 
             if not firmware_ok:
                 raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
-            
+
             # 5. Remaining Parameters
             s.ts = self.Ts_in.value()
             if hasattr(self, "adc_profile"):
                 s.adc_profile = self.adc_profile.currentData()
             s.session_duration = self.sesh_dur_in.value()
             s.step_time = self.step_on_s_in.value()
-            if self.yes_rt_plot_radio.isChecked(): 
+            if self.yes_rt_plot_radio.isChecked():
                 s.plot_mode = 'realtime'
             elif self.yes_ate_plot_radio.isChecked():
                 s.plot_mode = 'end'
@@ -174,7 +174,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
             # Standardized GUI Error Window
             import warnings
             err_msg = str(e)
-            if err_msg: 
+            if err_msg:
                 warnings.warn(err_msg)
 
             error_w = Error_window()
@@ -186,9 +186,9 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
                 error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware.")
             else:
                 error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
-            
+
             error_w.exec()
-            
+
             # Use locals() check in case 's' failed to instantiate
             if 's' in locals():
                 s._close_serial()
@@ -226,7 +226,7 @@ class StepResponse_Arduino_Widget(QWidget, Ui_Arduino_StepResponse_W):
     def get_selected_ai(self):
         selected = [a.text() for a in self.ai_actions if a.isChecked()]
         return selected if selected else [self.available_ai_channels[0]]
-    
+
     def _setup_ao_selector(self):
         setup_channel_selector(
             self, self.ao_channel_combo, self.available_ao_channels,

@@ -6,16 +6,16 @@ from PySide6.QtGui import QAction
 from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 
 
-from ..uis.ui_PyDAQ_get_data_NIDAQ_widget import Ui_NIDAQ_GetData_W
+from ..uis.ui_PyDAQ_data_acquisition_NIDAQ_widget import Ui_NIDAQ_DataAcquisition_W
 from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 
 from ..data_acquisition import DataAcquisition
 
 from .gui_helpers import with_details, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
-class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
+class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
     def __init__(self, *args):
-        super(GetData_NIDAQ_Widget, self).__init__(*args)
+        super(DataAcquisition_NIDAQ_Widget, self).__init__(*args)
         self.setupUi(self)
 
         # Gathering nidaq info
@@ -46,7 +46,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
 
         # Connecting Signals
         self.path_folder_browse.released.connect(self.locate_path)
-        self.start_get_data.released.connect(self.start_func_get_data)
+        self.start_data_acquisition.released.connect(self.start_func_data_acquisition)
         self.device_combo.currentIndexChanged.connect(self.update_channels)
         self.reload_devices.released.connect(self.reload_devices_handler)
         self.yes_radio.clicked.connect(self.openFilterWindow)
@@ -60,14 +60,14 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             self.label_warning.show()
         else:
             self.label_warning.hide()
-    
+
     def _setup_channel_selector(self):
         setup_channel_selector(
             self, self.channel_combo, self.available_channels,
             self._show_channel_menu, self._update_channel_text,
             'channel_menu', 'channel_actions',
         )
-                
+
     def _show_channel_menu(self):
         show_channel_menu(self.channel_menu, self.channel_combo)
 
@@ -80,22 +80,22 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def get_selected_channels(self):
         selected = [a.text() for a in self.channel_actions if a.isChecked()]
         return selected if selected else (self.available_channels[:1] if self.available_channels else [])
-            
+
     def openFilterWindow(self):
         self.filterWindow = Digital_Filters_NIDAQ_Widget()
         if getattr(self, "filter_settings", None):
             self.filterWindow.load(self.filter_settings)
         self.filterWindow.dataEntered.connect(self.update_values)
         self.filterWindow.show()
-            
+
     def update_values(self, data):
         apply_filter_config(self, data)
-     
+
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
 
-    def start_func_get_data(self):  # Start getting data
-        
+    def start_func_data_acquisition(self):  # Start getting data
+
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not is_nidaq_available():
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
@@ -107,7 +107,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
             g = DataAcquisition()
 
             # Separating variables
-            selected = self.get_selected_channels() 
+            selected = self.get_selected_channels()
 
             # Checking if a path was set
             if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
@@ -183,12 +183,12 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
         populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
-        
+
         try:
             dev_name = self.device_names[
                 self.device_type.index(self.device_combo.currentText())
             ]
-            
+
             if NIDAQ_AVAILABLE:
                 new_ai_channels = nidaqmx.system.device.Device(dev_name).ai_physical_chans.channel_names
             else:
@@ -219,7 +219,7 @@ class GetData_NIDAQ_Widget(QWidget, Ui_NIDAQ_GetData_W):
     def reload_devices_handler(self):
         reload_nidaq_devices(self)
 
-    def frequency_response(self, getdata_obj=None):
-        plot_frequency_response(self, use_selected_channels_for_iir=True, getdata_obj=getdata_obj)
-    
+    def frequency_response(self, data_acquisition_obj=None):
+        plot_frequency_response(self, use_selected_channels_for_iir=True, data_acquisition_obj=data_acquisition_obj)
+
     

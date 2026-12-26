@@ -51,7 +51,7 @@ def test_core_api_default_values():
 def test_gui_default_values(qtbot):
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
     from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
-    from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
     from pydaq.guis.live_identification import LiveIdentificationWindow
     from pydaq.guis.multiobjective_identification import ParetoConfigDialog
     from pydaq.system_identification import SystemIdentification

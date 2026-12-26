@@ -112,7 +112,7 @@ class PIDControl(Base):
         )
         self.ser.reset_input_buffer()
 
-        self.title = f"PYDAQ - Step Response (Arduino), Port: {self.com_port}" # Start updatable plot
+        self.title = f"PYDAQ - PID Control (Arduino), Port: {self.com_port}" # Start updatable plot
         return True
 
 # Updating the Datas to plot

@@ -2,7 +2,7 @@ from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QIcon
 from PySide6 import QtWidgets as W
 
-from ..uis.ui_PyDAQ_get_model_sysconfig_Arduino_widget import Ui_Arduino_GetModel_W
+from ..uis.ui_PyDAQ_system_identification_settings_widget import Ui_SystemIdentificationSettings_W
 from ..utils.identification import (
     BASES, INFORMATION_CRITERIA, METHOD_PARAMETERS, METHOD_PARAMETER_LABELS, NO_EXTENDED_LEAST_SQUARES,
     ORDER_SELECTION_METHODS, SELECTION_CHOICES, SELECTION_METHODS, UNIVARIATE_BASES,
@@ -27,7 +27,7 @@ class SysIdentConfig_W(W.QDialog):
         self.pareto = pareto
         self.allow_offline = allow_offline and not pareto
         self.syspy_path = None
-        self.ui = Ui_Arduino_GetModel_W()
+        self.ui = Ui_SystemIdentificationSettings_W()
         self.ui.setupUi(self)
         self.ui.perc_data_val_in.setRange(1, 99)
         # SysIdentPy encodes the signal number in the thousands digit.

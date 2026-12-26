@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
- <class>Arduino_SendData_W</class>
- <widget class="QWidget" name="Arduino_SendData_W">
+ <class>Arduino_SignalGeneration_W</class>
+ <widget class="QWidget" name="Arduino_SignalGeneration_W">
   <property name="geometry">
    <rect>
     <x>0</x>
@@ -24,7 +24,7 @@ QComboBox QAbstractItemView::item:focus{
 
 QDoubleSpinBox{
 	background-color: rgb(77, 77, 77);
-	
+
 	border-top: 1.5px solid rgb(46, 46, 46);
 	border-left: 1.5px solid rgb(46, 46, 46);
 
@@ -72,7 +72,7 @@ QDoubleSpinBox::down-button:hover{
 	background-color: rgb(0, 50, 0);
 }
 
-QWidget#Arduino_SendData_W{
+QWidget#Arduino_SignalGeneration_W{
 	background-color: rgb(64, 64, 64);
 }
 
@@ -82,7 +82,7 @@ QWidget{
 
 QComboBox{
 	background-color: rgb(77, 77, 77);
-	
+
 	border-top: 1.5px solid rgb(46, 46, 46);
 	border-left: 1.5px solid rgb(46, 46, 46);
 
@@ -120,7 +120,7 @@ QPushButton{
 	border-bottom: 1.5px solid rgb(0, 0, 0);
 	border-right: 1.5px solid rgb(0, 0, 0);
 
-	
+
 	font: 12pt &quot;Helvetica&quot;;
 	text-align:center;
 }
@@ -178,7 +178,7 @@ QPushButton#reload_devices{
 	border-bottom: 1.5px solid rgb(0, 0, 0);
 	border-right: 1.5px solid rgb(0, 0, 0);
 
-	
+
 	font: 12pt &quot;Helvetica&quot;;
 	text-align:center;
 }
@@ -491,7 +491,7 @@ QPushButton#reload_devices:pressed{
     </widget>
    </item>
    <item row="2" column="0" alignment="Qt::AlignmentFlag::AlignHCenter">
-    <widget class="QPushButton" name="start_send_data">
+    <widget class="QPushButton" name="start_signal_generation">
      <property name="minimumSize">
       <size>
        <width>100</width>

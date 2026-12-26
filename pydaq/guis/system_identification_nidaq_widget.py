@@ -6,18 +6,18 @@ import warnings
 from PySide6.QtWidgets import QWidget
 from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 
-from ..uis.ui_PyDAQ_get_model_NIDAQ_widget import Ui_Arduino_GetModel_W
+from ..uis.ui_PyDAQ_system_identification_NIDAQ_widget import Ui_NIDAQ_SystemIdentification_W
 from .error_window_gui import Error_window
 from ..utils import *
 
 from .prbs_config_widget import PRBSConfig_W
-from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+from .system_identification_settings_widget import SysIdentConfig_W
 from .gui_helpers import with_details, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, identification_model_arguments, populate_nidaq_info, reload_nidaq_devices, show_error, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
 
-class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
+class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W):
     def __init__(self, *args):
-        super(GetModel_Nidaq_Widget, self).__init__(*args)
+        super(SystemIdentification_NIDAQ_Widget, self).__init__(*args)
         self.setupUi(self)
         self.signals = GuiSignals()
 
@@ -38,7 +38,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
 
         # Setting initial widget values
         self.device_combo.addItems(self.device_type)
-        
+
         # Populate combo boxes with discovered channels
         self.ao_channel_combo.addItems(self.available_ao_channels)
         self.ai_channel_combo.addItems(self.available_ai_channels)
@@ -46,7 +46,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.path_line_edit.setText(
             get_default_desktop_path()
         )
-        
+
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
         offer_ni_inputs(self)
         self.terminal_config_combo.currentTextChanged.connect(
@@ -71,7 +71,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
 
         # Connecting signals
         self.path_folder_browse.released.connect(self.locate_path)
-        self.start_get_model.released.connect(self.start_func_get_model)
+        self.start_system_identification.released.connect(self.start_func_system_identification)
         self.device_combo.currentIndexChanged.connect(self.update_channels)
         self.reload_devices.released.connect(self.reload_devices_handler)
         self.config_signal_button.released.connect(self.open_sig_config)
@@ -90,7 +90,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             self.label_warning.show()
         else:
             self.label_warning.hide()
-            
+
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
 
@@ -100,7 +100,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
     def open_sysident_config(self):
         open_sysident_config_dialog(self, SysIdentConfig_W)
 
-    def start_func_get_model(self):  # Start getting model
+    def start_func_system_identification(self):  # Start getting model
 
         if not is_nidaq_available():
             error_w = Error_window()
@@ -108,7 +108,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             error_w.ui.confirm.setText("NI-DAQmx drivers not found! Cannot start hardware acquisition.")
             error_w.exec()
             return
-        
+
         try:
             # Instantiating the SystemIdentification class
             from ..system_identification import SystemIdentification
@@ -129,7 +129,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
 
             if not ao_ch or not ai_ch:
                 raise ValueError("[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined.")
-            
+
             # Formatting channels for the core module (Expected as lists of 1 element for legacy support)
             g.device = ao_ch.split("/")[0]
             g.channels = [ai_ch.split("/")[1]]
@@ -162,7 +162,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         except Exception as e:
             # Standardized GUI Error Window
             err_msg = str(e)
-            if err_msg: 
+            if err_msg:
                 warnings.warn(err_msg)
             error_w = Error_window()
 
@@ -172,7 +172,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
             else:
                 error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
             error_w.exec()
-            
+
             # Use locals() check in case 'g' failed to instantiate
             if 'g' in locals():
                 g.error_path = True
@@ -220,7 +220,7 @@ class GetModel_Nidaq_Widget(QWidget, Ui_Arduino_GetModel_W):
         # Updating combo boxes for single channel selection
         self.ao_channel_combo.clear()
         self.ai_channel_combo.clear()
-        
+
         self.ao_channel_combo.addItems(self.available_ao_channels)
         self.ai_channel_combo.addItems(self.available_ai_channels)
 

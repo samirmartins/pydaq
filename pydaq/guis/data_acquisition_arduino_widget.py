@@ -3,7 +3,7 @@ import warnings
 
 from PySide6.QtWidgets import QWidget
 
-from ..uis.ui_PyDAQ_get_data_Arduino_widget import Ui_Arduino_GetData_W
+from ..uis.ui_PyDAQ_data_acquisition_Arduino_widget import Ui_Arduino_DataAcquisition_W
 from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
 from .error_window_gui import Error_window
 from ..data_acquisition import DataAcquisition
@@ -11,17 +11,17 @@ from ..data_acquisition import DataAcquisition
 
 from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
 
-class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W): 
+class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
     uses_input_channels = True
 
     def __init__(self, *args):
-        super(GetData_Arduino_Widget, self).__init__(*args)
-        self.setupUi(self) 
+        super(DataAcquisition_Arduino_Widget, self).__init__(*args)
+        self.setupUi(self)
 
         # Connecting Signals
         self.reload_devices.released.connect(self.update_com_ports)
         self.path_folder_browse.released.connect(self.locate_path)
-        self.start_get_data.released.connect(self.start_func_get_data)
+        self.start_data_acquisition.released.connect(self.start_func_data_acquisition)
         self.signals = GuiSignals()
         self.label_warning.hide()
         self.plot_radio_group.buttonToggled.connect(self._update_warning_label)
@@ -43,7 +43,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             self.label_warning.show()
         else:
             self.label_warning.hide()
-            
+
     def openFilterWindow(self):
         self.filterWindow = Digital_Filters_NIDAQ_Widget()
         if getattr(self, "filter_settings", None):
@@ -60,7 +60,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
 
-    def start_func_get_data(self):  # Start getting data
+    def start_func_data_acquisition(self):  # Start getting data
 
         try:
             # Instantiating the DataAcquisition class
@@ -118,7 +118,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
         except Exception as e :
             # Standardized GUI Error Window
             err_msg = str(e)
-            if err_msg: 
+            if err_msg:
                 warnings.warn(err_msg)
 
             error_w = Error_window()
@@ -180,10 +180,10 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
             # This will print if the firmware check failed or the user cancelled
             show_error("Acquisition failed or interrupted: no data was collected.")
 
-    def frequency_response(self, getdata_obj=None):
-        plot_frequency_response(self, use_selected_channels_for_iir=True, getdata_obj=getdata_obj)
-    
-    
+    def frequency_response(self, data_acquisition_obj=None):
+        plot_frequency_response(self, use_selected_channels_for_iir=True, data_acquisition_obj=data_acquisition_obj)
+
+
     def _setup_channel_selector(self):
         setup_channel_selector(
             self, self.channel_combo, self.available_channels,
@@ -193,7 +193,7 @@ class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W):
 
     def _show_channel_menu(self):
         show_channel_menu(self.channel_menu, self.channel_combo)
-    
+
     def _update_channel_text(self):
         update_channel_selector_text(
             self.channel_combo, self.channel_actions, self.get_selected_channels()

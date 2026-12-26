@@ -48,7 +48,7 @@ def test_prbs_design_baseline_from_a_confirmed_step(step, board):
 
 @pytest.mark.parametrize("mode", ["no", "realtime", "end"])
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_step_response(step, load, tmp_path, board, mode):
+def test_open_loop_experiment(step, load, tmp_path, board, mode):
     obj = step(board, plot_mode=mode)
     run(obj, board)
     ai, ao = obj.channels[0], obj.ao_channels[0]

@@ -1,1 +1,1 @@
-from .ui_PyDAQ_get_data_Arduino_widget import Ui_Arduino_GetData_W
+from .ui_PyDAQ_data_acquisition_Arduino_widget import Ui_Arduino_DataAcquisition_W

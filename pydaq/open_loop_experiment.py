@@ -347,7 +347,7 @@ class OpenLoopExperiment(Base):
         else:
             self.cycles = sample_count(self.session_duration, period)
 
-        print("\n[PYDAQ] Running Step Response...")
+        print("\n[PYDAQ] Running Open-Loop Experiment...")
         capacity = max(64, min(self.cycles + 16, 16384))
         buffer = GrowableChannelBuffer(["__input__", *self.channels], initial_capacity=capacity)
 
@@ -475,11 +475,11 @@ class OpenLoopExperiment(Base):
         if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
             raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
         if not np.isfinite(self.ts) or not 0 < round(self.ts * 1e6) < 2**30:
-            raise ValueError("[PYDAQ] Arduino Step Response sample period is outside the timer range.")
+            raise ValueError("[PYDAQ] Arduino Open-Loop Experiment sample period is outside the timer range.")
         # Check the transport only after negotiating the firmware protocol.
         fastest_ticks = adc_scan_floor(self.adc_profile, len(self.channels))
         if round(round(self.ts * 1e6) / .95) < fastest_ticks:
-            raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino Step Response.")
+            raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino Open-Loop Experiment.")
 
         self.arduino_step_state = "failed"
         self.arduino_step_error = None
@@ -513,7 +513,7 @@ class OpenLoopExperiment(Base):
                 self._save_data(output_save, "output.dat", raise_on_error=True)
             except OSError as error:
                 self.arduino_step_save_error = str(error)
-                warnings.warn(f"[PYDAQ] Could not save Arduino Step Response data: {error}")
+                warnings.warn(f"[PYDAQ] Could not save Arduino Open-Loop Experiment data: {error}")
             else:
                 self.arduino_step_saved = True
                 print(f"\n[PYDAQ] Data saved to {self.path} ...")

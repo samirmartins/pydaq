@@ -12,7 +12,7 @@ from ..utils.live_identification import LiveFitter, LiveHistory
 from ..utils.live_pareto import fit_pareto_preview
 from ..utils.multiobjective_identification import pareto_settings
 from ..utils.prbs_design import identification_reserve
-from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+from .system_identification_settings_widget import SysIdentConfig_W
 from .presentation import style_dialog
 from .realtime_plot import RealtimePlotWidget
 

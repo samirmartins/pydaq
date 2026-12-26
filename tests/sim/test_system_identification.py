@@ -209,7 +209,7 @@ def test_refits_the_aligned_record_without_another_acquisition(model, board, loa
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_compare_models_reuses_the_record_and_the_same_prediction_start(
         model, board, arduino, nidaq, qtbot, monkeypatch, errors):
-    from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
     from pydaq.guis.realtime_plot import get_open_plot_windows
 
     experiment = model(board, out_lag=1, inp_lag=1)
@@ -257,7 +257,7 @@ def test_compare_models_accepts_a_saved_syspy_model(model, qtbot, tmp_path, monk
     from sysidentpy.basis_function import Polynomial
     from sysidentpy.model_structure_selection import FROLS
     from sysidentpy.utils.save_load import save_model
-    from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
     from pydaq.guis.realtime_plot import get_open_plot_windows
 
     experiment = model("nidaq", out_lag=1, inp_lag=1)

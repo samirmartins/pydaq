@@ -1,6 +1,6 @@
 import pytest
 
-from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
 
 
 def test_editor_excludes_invalid_model_dimensions_and_shares(qtbot):

@@ -4,20 +4,20 @@ from PySide6 import QtCore, QtWidgets
 from PySide6.QtGui import QIcon
 from .uis import resources_1_rc  # noqa: F401
 from .guis.workbench import Workbench
-from .guis.getdata_arduino_widget import GetData_Arduino_Widget
-from .guis.getdata_nidaq_widget import GetData_NIDAQ_Widget
-from .guis.getmodel_arduino_widget import GetModel_Arduino_Widget
-from .guis.getmodel_nidaq_widget import GetModel_Nidaq_Widget
+from .guis.data_acquisition_arduino_widget import DataAcquisition_Arduino_Widget
+from .guis.data_acquisition_nidaq_widget import DataAcquisition_NIDAQ_Widget
+from .guis.system_identification_arduino_widget import SystemIdentification_Arduino_Widget
+from .guis.system_identification_nidaq_widget import SystemIdentification_NIDAQ_Widget
 from .guis.lqr_control_nidaq_widget import LQRControl_NIDAQ_Widget
 from .guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
 from .guis.pid_control_arduino_widget import PID_Control_Arduino_Widget
 from .guis.pid_control_nidaq_widget import PID_Control_NIDAQ_Widget
 from .guis.data_driven_control_arduino_widget import Data_Driven_Control_Arduino_Widget
 from .guis.data_driven_control_nidaq_widget import Data_Driven_Control_NIDAQ_Widget
-from .guis.senddata_arduino_widget import SendData_Arduino_Widget
-from .guis.senddata_nidaq_widget import SendData_NIDAQ_Widget
-from .guis.stepresponse_arduino_widget import StepResponse_Arduino_Widget
-from .guis.stepresponse_nidaq_widget import StepResponse_NIDAQ_Widget
+from .guis.signal_generation_arduino_widget import SignalGeneration_Arduino_Widget
+from .guis.signal_generation_nidaq_widget import SignalGeneration_NIDAQ_Widget
+from .guis.open_loop_experiment_arduino_widget import OpenLoopExperiment_Arduino_Widget
+from .guis.open_loop_experiment_nidaq_widget import OpenLoopExperiment_NIDAQ_Widget
 from pydaq.guis.benchmarking_widget import BenchmarkingWidget 
 from pydaq.guis.firmware_arduino_widget import FirmwareUploadWidget 
 from pydaq.guis.benchmarking_widget import BenchmarkingNIWidget
@@ -35,17 +35,17 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
 
         # Preserve public form names without constructing the obsolete tab tree.
         forms = {
-            "get_nidaq_placeholder": GetData_NIDAQ_Widget,
-            "send_nidaq_placeholder": SendData_NIDAQ_Widget,
-            "step_nidaq_placeholder": StepResponse_NIDAQ_Widget,
-            "getm_nidaq_placeholder": GetModel_Nidaq_Widget,
+            "get_nidaq_placeholder": DataAcquisition_NIDAQ_Widget,
+            "send_nidaq_placeholder": SignalGeneration_NIDAQ_Widget,
+            "step_nidaq_placeholder": OpenLoopExperiment_NIDAQ_Widget,
+            "getm_nidaq_placeholder": SystemIdentification_NIDAQ_Widget,
             "widget_4": PID_Control_NIDAQ_Widget,
             "data_driven_nidaq_placeholder": Data_Driven_Control_NIDAQ_Widget,
             "lqr_nidaq_placeholder": LQRControl_NIDAQ_Widget,
-            "get_ino_placeholder": GetData_Arduino_Widget,
-            "send_ino_placeholder": SendData_Arduino_Widget,
-            "step_ino_placeholder": StepResponse_Arduino_Widget,
-            "getm_arduino_placeholder": GetModel_Arduino_Widget,
+            "get_ino_placeholder": DataAcquisition_Arduino_Widget,
+            "send_ino_placeholder": SignalGeneration_Arduino_Widget,
+            "step_ino_placeholder": OpenLoopExperiment_Arduino_Widget,
+            "getm_arduino_placeholder": SystemIdentification_Arduino_Widget,
             "widget_3": PID_Control_Arduino_Widget,
             "data_driven_arduino_placeholder": Data_Driven_Control_Arduino_Widget,
             "lqr_arduino_placeholder": LQRControl_Arduino_Widget,

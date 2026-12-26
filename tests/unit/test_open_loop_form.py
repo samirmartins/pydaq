@@ -44,7 +44,7 @@ def test_open_loop_experiment_switches_modes_pins_and_runs(qtbot, arduino, nidaq
     form.no_save_radio.setChecked(True)
     emitted = []
     form.signals.returned.connect(emitted.append)
-    form.start_func_step_response()
+    form.start_func_open_loop_experiment()
     assert len(emitted) == 1
     assert emitted[0].input_signal is not None
     assert len(emitted[0].output["A0"]) == 5
@@ -75,7 +75,7 @@ def test_open_loop_experiment_switches_modes_pins_and_runs(qtbot, arduino, nidaq
     form_ni.no_save_radio.setChecked(True)
     emitted_ni = []
     form_ni.signals.returned.connect(emitted_ni.append)
-    form_ni.start_func_step_response()
+    form_ni.start_func_open_loop_experiment()
     assert len(emitted_ni) == 1
     assert emitted_ni[0].input_signal is not None
     assert len(emitted_ni[0].output["ai0"]) >= 5

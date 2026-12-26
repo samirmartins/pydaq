@@ -3,7 +3,7 @@ from PySide6 import QtCore as C, QtWidgets as W
 
 from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
-from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
 from pydaq.guis.gui_helpers import open_prbs_config_dialog
 from pydaq.guis.multiobjective_identification import ParetoConfigDialog
 from pydaq.guis.prbs_config_widget import PRBSConfig_W
@@ -190,7 +190,7 @@ def test_buttons_define_pressed_visual_feedback(qtbot):
     from PySide6.QtWidgets import QPushButton
     from pydaq.guis import presentation, workbench
     from pydaq.guis.error_window_gui import Error_window
-    from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
     from pydaq.guis.realtime_plot import show_identification_comparison
 

@@ -160,7 +160,7 @@ def test_workbench_signal_generation_switches_between_file_and_builtin_sources(q
     form.signal_duration_in.setValue(0.5)
     emitted = []
     form.signals.returned.connect(emitted.append)
-    form.start_func_send_data()
+    form.start_func_signal_generation()
     assert len(emitted) == 1
     sent_obj = emitted[0]
     assert sent_obj.data.shape[0] == 5
@@ -176,6 +176,6 @@ def test_workbench_signal_generation_switches_between_file_and_builtin_sources(q
     form_ni.signal_duration_in.setValue(1.0)
     emitted_ni = []
     form_ni.signals.returned.connect(emitted_ni.append)
-    form_ni.start_func_send_data()
+    form_ni.start_func_signal_generation()
     assert len(emitted_ni) == 1
     assert emitted_ni[0].data.shape[0] >= 5

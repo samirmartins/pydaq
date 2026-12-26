@@ -48,7 +48,7 @@ class FirmwareRequired(BenchmarkError):
 
 @dataclass(frozen=True)
 class StreamCheck:
-    """A hardware-timed stream, like Data Acquisition, Filters, Step Response and System Identification."""
+    """A hardware-timed stream, like Data Acquisition, Filters, Open-Loop Experiment (step) and System Identification."""
 
     rate_hz: float
     expected: int

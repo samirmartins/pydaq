@@ -1963,7 +1963,7 @@ class SystemIdentification(Base):
         from pathlib import Path
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication, QMessageBox
-        from .guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+        from .guis.system_identification_settings_widget import SysIdentConfig_W
         from .guis.realtime_plot import show_identification_comparison
         from .utils.offline_identification import load_syspy_model
 

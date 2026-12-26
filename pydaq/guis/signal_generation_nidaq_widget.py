@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPushButton, QW
 from PySide6.QtGui import QAction
 from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 
-from ..uis.ui_PyDAQ_send_data_NIDAQ_widget import Ui_NIDAQ_SendData_W
+from ..uis.ui_PyDAQ_signal_generation_NIDAQ_widget import Ui_NIDAQ_SignalGeneration_W
 from .error_window_gui import Error_window
 
 from ..signal_generation import SignalGeneration
@@ -18,9 +18,9 @@ from .signal_generation_sources import (
 )
 
 
-class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
+class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
     def __init__(self, *args):
-        super(SendData_NIDAQ_Widget, self).__init__(*args)
+        super(SignalGeneration_NIDAQ_Widget, self).__init__(*args)
         self.setupUi(self)
 
         # Gathering nidaq info
@@ -33,13 +33,13 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
         except Exception:
             self.available_channels = []
 
-        # Setting the starting values 
+        # Setting the starting values
         self.device_combo.addItems(self.device_type)
-        
+
         self.path_line_edit.setText(
             os.path.join(get_default_desktop_path(), "data.dat")
         )
-        
+
         self._setup_channel_selector()
 
         # Built-in waveform source controls (wired into the Workbench Signal Generation form)
@@ -56,7 +56,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
 
         # Connecting Signals
         self.path_folder_browse.released.connect(self.locate_path)
-        self.start_send_data.released.connect(self.start_func_send_data)
+        self.start_signal_generation.released.connect(self.start_func_signal_generation)
         self.device_combo.currentIndexChanged.connect(self.update_channels)
         self.reload_devices.released.connect(self.reload_devices_handler)
         self.label_warning.hide()
@@ -78,8 +78,8 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             self.label_warning.show()
         else:
             self.label_warning.hide()
-            
-    def start_func_send_data(self):  # Start sending data
+
+    def start_func_signal_generation(self):  # Start sending data
 
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not is_nidaq_available():
@@ -129,9 +129,9 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
                 s.save = self.save_timestamps.isChecked()
 
             s.ts = self.Ts_in.value()
-            if self.yes_rt_plot_radio.isChecked(): 
+            if self.yes_rt_plot_radio.isChecked():
                 s.plot_mode = 'realtime'
-            elif self.yes_ate_plot_radio.isChecked(): 
+            elif self.yes_ate_plot_radio.isChecked():
                 s.plot_mode = 'end'
             else: # self.No_radio.isChecked()
                 s.plot_mode = 'no'
@@ -139,7 +139,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
 
         except Exception as e:
             err_msg = str(e)
-            if err_msg: 
+            if err_msg:
                 warnings.warn(err_msg)
 
             error_w = Error_window()
@@ -176,7 +176,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             dev_name = self.device_names[
                 self.device_type.index(self.device_combo.currentText())
             ]
-            
+
             if NIDAQ_AVAILABLE:
                 new_ao_channels = nidaqmx.system.device.Device(dev_name).ao_physical_chans.channel_names
             else:
@@ -205,7 +205,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
             self.channel_actions[0].setChecked(True)
         else:
             self.channel_combo.lineEdit().clear()
-        
+
         self._update_channel_text()
 
     def reload_devices_handler(self):
@@ -214,7 +214,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
     def _prepare_data_matrix_nidaq(self, path, selected_channels, ao_min, ao_max):
         """
         Reads file and prepares a matrix for NIDAQ AO output.
-        
+
         - 1D file → replicate to all selected channels
         - 2D file → columns must match number of selected channels
         - Validates range against ao_min and ao_max
@@ -262,7 +262,7 @@ class SendData_NIDAQ_Widget(QWidget, Ui_NIDAQ_SendData_W):
 
     def _show_channel_menu(self):
         show_channel_menu(self.channel_menu, self.channel_combo)
-    
+
     def _update_channel_text(self):
         update_channel_selector_text(
             self.channel_combo, self.channel_actions, self.get_selected_channels()

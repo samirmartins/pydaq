@@ -486,24 +486,24 @@ def add_filter_phase_panel(plot, frequency_panel):
     curve.setData([], [], connect="finite", antialias=True)
 
 
-def plot_frequency_response(widget, use_selected_channels_for_iir=True, getdata_obj=None):
+def plot_frequency_response(widget, use_selected_channels_for_iir=True, data_acquisition_obj=None):
     """Plot original and filtered frequency spectra for each acquired channel."""
     if widget.fr != True:
         return
 
     is_fir = widget.filter == "FIR"
-    if getdata_obj is not None and isinstance(getattr(getdata_obj, "time_var", None), dict) and any(getdata_obj.time_var.values()):
-        ch_list = list(getdata_obj.channels)
-        ni_clock = getattr(getdata_obj, "ni_timing", None)
-        if ni_clock and (ni_clock.error or ni_clock.dropped or not ni_clock.regular(getdata_obj.time_var[ch_list[0]])):
+    if data_acquisition_obj is not None and isinstance(getattr(data_acquisition_obj, "time_var", None), dict) and any(data_acquisition_obj.time_var.values()):
+        ch_list = list(data_acquisition_obj.channels)
+        ni_clock = getattr(data_acquisition_obj, "ni_timing", None)
+        if ni_clock and (ni_clock.error or ni_clock.dropped or not ni_clock.regular(data_acquisition_obj.time_var[ch_list[0]])):
             show_error("Irregular sampling. Repeat acquisition before frequency analysis.")
             return
-        if getattr(getdata_obj, "timing", None) and not getdata_obj.timing.valid:
+        if getattr(data_acquisition_obj, "timing", None) and not data_acquisition_obj.timing.valid:
             show_error("Irregular sampling. Repeat acquisition before frequency analysis.")
             return
-        x = np.column_stack([np.asarray(getdata_obj.time_var[ch], dtype=float) for ch in ch_list])
-        y2 = np.column_stack([np.asarray(getdata_obj.data[ch], dtype=float) for ch in ch_list])
-        y = np.column_stack([np.asarray(getdata_obj.data_filtered[ch], dtype=float) for ch in ch_list])
+        x = np.column_stack([np.asarray(data_acquisition_obj.time_var[ch], dtype=float) for ch in ch_list])
+        y2 = np.column_stack([np.asarray(data_acquisition_obj.data[ch], dtype=float) for ch in ch_list])
+        y = np.column_stack([np.asarray(data_acquisition_obj.data_filtered[ch], dtype=float) for ch in ch_list])
     else:
         base_path = str(getattr(widget, "last_saved_path", None) or widget.path_line_edit.text())
         x = np.loadtxt(os.path.join(base_path, "time.dat"))

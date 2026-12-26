@@ -4,7 +4,7 @@ import numpy as np
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton, QWidget
 from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 
-from ..uis.ui_PyDAQ_step_response_NIDAQ_widget import Ui_NIDAQ_StepResponse_W
+from ..uis.ui_PyDAQ_open_loop_experiment_NIDAQ_widget import Ui_NIDAQ_OpenLoopExperiment_W
 from .error_window_gui import Error_window
 
 from ..open_loop_experiment import OpenLoopExperiment
@@ -12,9 +12,9 @@ from .gui_helpers import with_details, GuiSignals, locate_dat_file, locate_direc
 from .signal_generation_sources import SIGNAL_SOURCE_LABELS, generate_source_waveform, open_source_editor
 
 
-class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
+class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
     def __init__(self, *args):
-        super(StepResponse_NIDAQ_Widget, self).__init__(*args)
+        super(OpenLoopExperiment_NIDAQ_Widget, self).__init__(*args)
         self.setupUi(self)
 
         # Gathering nidaq info
@@ -71,7 +71,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
 
         # Connecting Signals
         self.path_folder_browse.released.connect(self.locate_path)
-        self.start_step_response.released.connect(self.start_func_step_response)
+        self.start_open_loop_experiment.released.connect(self.start_func_open_loop_experiment)
         self.device_combo.currentIndexChanged.connect(self.update_channels)
         self.label_warning.hide()
         self.pidshow()
@@ -98,15 +98,15 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
             self.label_warning.show()
         else:
             self.label_warning.hide()
-            
-    def start_func_step_response(self):
+
+    def start_func_open_loop_experiment(self):
 
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not is_nidaq_available():
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
             show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return
-        
+
         try:
             self.get_sintony_type()
 
@@ -130,7 +130,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
                     raise ValueError(
                         "[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI channel and 1 AO channel (SISO)."
                     )
-            
+
             # 3. Config Validation: Device & Channels
             if selected_ao and selected_ai:
                 s.device = selected_ao[0].split("/")[0]
@@ -174,16 +174,16 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
                 )
                 s.input_signal = samples
 
-            if self.yes_rt_plot_radio.isChecked(): 
+            if self.yes_rt_plot_radio.isChecked():
                 s.plot_mode = 'realtime'
-            elif self.yes_ate_plot_radio.isChecked(): 
+            elif self.yes_ate_plot_radio.isChecked():
                 s.plot_mode = 'end'
             else: # self.No_radio.isChecked()
                 s.plot_mode = 'no'
 
             s.save = True if self.save_radio_group.checkedId() == -2 else False
             s.sintony_type =  self.sintony_type
-            
+
             # Restarting variables
             self.time_var, self.input, self.output = [], [], []
 
@@ -194,7 +194,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
         except Exception as e:
             # Standardized GUI Error Window
             err_msg = str(e)
-            if err_msg: 
+            if err_msg:
                 warnings.warn(err_msg)
 
             error_w = Error_window()
@@ -204,9 +204,9 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
                 error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
             else:
                 error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
-            
+
             error_w.exec()
-            
+
             # Use locals() check in case 's' failed to instantiate
             if 's' in locals():
                 s.error_path = True
@@ -258,7 +258,7 @@ class StepResponse_NIDAQ_Widget(QWidget, Ui_NIDAQ_StepResponse_W):
     def get_selected_ao(self):
         selected = [a.text() for a in self.ao_actions if a.isChecked()]
         return selected if selected else (self.available_ao_channels[:1] if self.available_ao_channels else [])
-    
+
     def _setup_ai_selector(self):
         setup_channel_selector(
             self, self.ai_channel_combo, self.available_ai_channels,

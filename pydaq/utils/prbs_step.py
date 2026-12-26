@@ -205,7 +205,7 @@ def session_step_recording(result, target):
             or (board == "arduino" and (result.ni_timing or result.com_port != device))
             or (board == "nidaq" and (not result.ni_timing or result.device != device
                                       or result.terminal != result.term_map.get(terminal)))):
-        raise ValueError("Run Step Response with the same device and input/output channels.")
+        raise ValueError("Run a step in Open-Loop Experiment with the same device and input/output channels.")
 
     times = result.time_var[channel]
     measured = result.output[channel]

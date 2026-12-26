@@ -99,7 +99,7 @@ def test_ni_acquisition_rechecks_capabilities_before_creating_tasks(desk, nidaq,
 
     desk.family.setCurrentIndex(1)
     nidaq.ai_term_cfgs["Dev1/ai0"] = [Terminal.RSE]
-    desk.form.start_func_get_data()
+    desk.form.start_func_data_acquisition()
     assert not nidaq.tasks and any("Dev1/ai0" in error and "Diff" in error for error in errors)
 
 
@@ -152,7 +152,7 @@ def test_revisit_preserves_form_and_summary(desk, qtbot):
     assert desk.form is form and form.Ts_in.value() == 0.02
     desk.window.resize(800, 540)
     qtbot.waitUntil(desk.summary.isHidden)
-    assert form.start_get_data.isVisible()
+    assert form.start_data_acquisition.isVisible()
     assert form.device_combo.isVisible()
 
 
@@ -213,7 +213,7 @@ def test_workbench_acquisition_once(arduino, nidaq, clock, desk, board, tmp_path
     form.path_line_edit.setText(str(tmp_path))
     results = []
     form.signals.returned.connect(lambda data: results.append((data, desk.family.isEnabled())))
-    form.start_get_data.click()
+    form.start_data_acquisition.click()
     assert not errors
     assert results == [(desk.window.fetched_object, False)]
     if not board:
@@ -223,7 +223,7 @@ def test_workbench_acquisition_once(arduino, nidaq, clock, desk, board, tmp_path
     assert desk.family.isEnabled()
     assert load("data.dat").shape == (11, 2)
     form.no_save_radio.click()
-    form.start_get_data.click()
+    form.start_data_acquisition.click()
     assert len(results) == 2 and "memory" in desk.status.text()
 
 
@@ -696,7 +696,7 @@ def test_short_spectrum_explains_recovery_in_the_gui(desk, errors):
     f.filter = "FIR"
     result = SimpleNamespace(channels=["A0"], time_var={"A0": [0.0]}, data={"A0": [1]},
                              data_filtered={"A0": [1]})
-    helpers.plot_frequency_response(f, getdata_obj=result)
+    helpers.plot_frequency_response(f, data_acquisition_obj=result)
     assert errors and "two samples" in errors[-1]
 
 
@@ -1911,7 +1911,7 @@ def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path
         with pytest.warns(UserWarning, match="too short"):
             button.click()
     elif outcome == "write_error":
-        with pytest.warns(UserWarning, match="Could not save Arduino Step Response"):
+        with pytest.warns(UserWarning, match="Could not save Arduino Open-Loop Experiment"):
             button.click()
     else:
         button.click()

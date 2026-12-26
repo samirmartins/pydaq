@@ -3,7 +3,7 @@ import os
 import numpy as np
 
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPushButton, QWidget
-from ..uis.ui_PyDAQ_send_data_Arduino_widget import Ui_Arduino_SendData_W
+from ..uis.ui_PyDAQ_signal_generation_Arduino_widget import Ui_Arduino_SignalGeneration_W
 from .error_window_gui import Error_window
 
 from ..signal_generation import SignalGeneration
@@ -15,17 +15,17 @@ from .signal_generation_sources import (
 )
 
 
-class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
+class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
     uses_input_channels = False
 
     def __init__(self, *args):
-        super(SendData_Arduino_Widget, self).__init__(*args)
+        super(SignalGeneration_Arduino_Widget, self).__init__(*args)
         self.setupUi(self)
 
         # Connecting Signals
         self.reload_devices.released.connect(self.update_com_ports)
         self.path_folder_browse.released.connect(self.locate_path)
-        self.start_send_data.released.connect(self.start_func_send_data)
+        self.start_signal_generation.released.connect(self.start_func_signal_generation)
         self.label_warning.hide()
         self.plot_radio_group.buttonToggled.connect(self._update_warning_label)
         self.signals = GuiSignals()
@@ -35,7 +35,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
         self.path_line_edit.setText(
             os.path.join(get_default_desktop_path(), "data.dat")
         )
-        
+
         # Channel selection: only PWM-capable pins (first available selected by default)
         self.available_channels = list(ARDUINO_PWM_PINS)
         self._setup_channel_selector()
@@ -67,14 +67,14 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             self.label_warning.show()
         else:
             self.label_warning.hide()
-            
+
     def update_com_ports(self):
         update_com_ports_combo(self.device_combo)
 
     def locate_path(self):
         locate_dat_file(self, self.path_line_edit)
 
-    def start_func_send_data(self):  # Start sending data
+    def start_func_signal_generation(self):  # Start sending data
         try:
             # Instantiating the SignalGeneration class
             s = SignalGeneration()
@@ -108,7 +108,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             s.com_port = self.device_combo.currentData()
             if not s.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
-            
+
             try:
                 s._open_serial()
                 firmware_ok = s._verify_arduino_firmware()
@@ -124,7 +124,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             s.ts = self.Ts_in.value()
             if self.yes_rt_plot_radio.isChecked():
                 s.plot_mode = 'realtime'
-            elif self.yes_ate_plot_radio.isChecked(): 
+            elif self.yes_ate_plot_radio.isChecked():
                 s.plot_mode = 'end'
             else: # self.No_radio.isChecked()
                 s.plot_mode = 'no'
@@ -134,7 +134,7 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             # Standardized GUI Error Window
             import warnings
             err_msg = str(e)
-            if err_msg: 
+            if err_msg:
                 warnings.warn(err_msg)
 
             error_w = Error_window()
@@ -146,9 +146,9 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
                 error_w.ui.confirm.setText("Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware.")
             else:
                 error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channel, and data path are properly defined.", e))
-            
+
             error_w.exec()
-            
+
             # Use locals() check in case 's' failed to instantiate
             if 's' in locals():
                 s._close_serial()
@@ -198,10 +198,10 @@ class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
             self._show_channel_menu, self._update_channel_text,
             'channel_menu', 'channel_actions', scrollable=True,
         )
-    
+
     def _show_channel_menu(self):
         show_channel_menu(self.channel_menu, self.channel_combo)
-    
+
     def _update_channel_text(self):
         update_channel_selector_text(
             self.channel_combo, self.channel_actions, self.get_selected_channels()

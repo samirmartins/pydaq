@@ -4,18 +4,18 @@ from pydaq.utils.base import get_default_desktop_path
 
 from PySide6.QtWidgets import QWidget
 
-from ..uis.ui_PyDAQ_get_model_Arduino_widget import Ui_Arduino_GetModel_W
+from ..uis.ui_PyDAQ_system_identification_Arduino_widget import Ui_Arduino_SystemIdentification_W
 from .error_window_gui import Error_window
 from ..utils import *
 
 from .prbs_config_widget import PRBSConfig_W
-from .getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+from .system_identification_settings_widget import SysIdentConfig_W
 from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, identification_model_arguments, show_error, update_com_ports_combo
 
 
-class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
+class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentification_W):
     def __init__(self, *args):
-        super(GetModel_Arduino_Widget, self).__init__(*args)
+        super(SystemIdentification_Arduino_Widget, self).__init__(*args)
         self.setupUi(self)
         self.signals = GuiSignals()
 
@@ -24,7 +24,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         self.system_settings_button.released.connect(self.open_sysident_config)
         self.reload_devices.released.connect(self.update_com_ports)
         self.path_folder_browse.released.connect(self.locate_path)
-        self.start_get_model.released.connect(self.start_func_get_model)
+        self.start_system_identification.released.connect(self.start_func_system_identification)
         self.label_warning.hide()
         self.plot_radio_group.buttonToggled.connect(self._update_warning_label)
 
@@ -58,7 +58,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
         # Updating combo boxes for single channel selection
         self.ao_channel_combo.clear()
         self.ai_channel_combo.clear()
-        
+
         self.ao_channel_combo.addItems(self.available_ao_channels)
         self.ao_channel_combo.setCurrentText(ARDUINO_DEFAULT_PWM_PIN)
         self.ao_channel_combo.setMaxVisibleItems(8)
@@ -75,7 +75,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             self.label_warning.show()
         else:
             self.label_warning.hide()
-            
+
     def update_com_ports(self):
         update_com_ports_combo(self.device_combo)
 
@@ -88,7 +88,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
     def open_sysident_config(self):
         open_sysident_config_dialog(self, SysIdentConfig_W)
 
-    def start_func_get_model(self):  # Start getting model
+    def start_func_system_identification(self):  # Start getting model
         try:
             # Instantiating the SystemIdentification class
             from ..system_identification import SystemIdentification
@@ -101,7 +101,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             # 1. Config Validation: Path
             if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
                 raise ValueError("[PYDAQ] Missing configuration: Empty save path.")
-            
+
             # 2. Single Channel Acquisition logic
             ao_ch = self.ao_channel_combo.currentText()
             ai_ch = self.ai_channel_combo.currentText()
@@ -110,7 +110,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
 
             g.channels = [ai_ch]
             g.ao_channels = [ao_ch]
-            
+
             if not ao_ch or not ai_ch:
                 raise ValueError("[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined.")
 
@@ -118,7 +118,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             g.com_port = self.device_combo.currentData()
             if not g.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
-            
+
             # 4. GUI-Level Firmware Verification (Fail Fast)
             try:
                 g._open_serial()
@@ -131,7 +131,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
 
             if not firmware_ok:
                 raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
-            
+
             # 5. Remaining Parameters
             g.ts = self.Ts_in.value()
             if hasattr(self, "adc_profile"):
@@ -161,7 +161,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             # Standardized GUI Error Window
             import warnings
             err_msg = str(e)
-            if err_msg: 
+            if err_msg:
                 warnings.warn(err_msg)
 
             error_w = Error_window()
@@ -174,7 +174,7 @@ class GetModel_Arduino_Widget(QWidget, Ui_Arduino_GetModel_W):
             else:
                 error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
             error_w.exec()
-            
+
             # Use locals() check in case 'g' failed to instantiate
             if 'g' in locals():
                 g._close_serial()
