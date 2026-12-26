@@ -7,9 +7,9 @@ description: "PYDAQ hardware Jupyter notebook: System identification. Includes r
 
 [View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_system_identification.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
-Connect `D3` (or another PWM pin such as `D3`) through a 2 kΩ resistor to `A0` and connect a 22 µF capacitor from `A0` to Arduino GND.
+Connect `D3` through a 2 kΩ resistor to `A0` and connect a 22 µF capacitor from `A0` to Arduino GND. To use another PWM pin, such as `D9`, update `ao_channels` accordingly.
 In Arduino mode the input switches between 0 V and 5 V with a PRBS. Each bit lasts 20 ms. The Arduino samples every 5 ms and SysIdentPy fits a linear, first-order model of the RC. Using a linear basis avoids redundant polynomial terms for the two-level excitation.
-The model, its terms, and a validation plot are shown when the session ends, and all files (`time.dat`, `input.dat`, `output.dat`, `timing.json`, and the saved model) are stored in a timestamped `system_identification_YYYY-MM-DD_HH-MM-SS/` folder.
+The model, its terms, and a validation plot are shown when the session ends. PYDAQ saves `time.dat`, `input_time.dat`, `input.dat`, `output.dat`, and `timing.json` in a timestamped `system_identification_YYYY-MM-DD_HH-MM-SS/` folder. Select **Save model…** to export the model in SysIdentPy's `.syspy` format.
 
 Set `board` to `"arduino"` or `"nidaq"`. Arduino needs the PYDAQ firmware (**Tools → Hardware Setup** in `pydaq.gui()`) and its serial port (`COM3`, `/dev/ttyACM0`, `/dev/ttyUSB0`). NI-DAQ needs the NI-DAQmx driver and the device name shown in NI MAX (`Dev1`).
 
