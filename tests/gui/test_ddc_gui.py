@@ -754,15 +754,23 @@ def wait_nidaq(window, qtbot):
     qtbot.waitUntil(lambda: window.result is not None and window.thread is None, timeout=20000)
 
 
-def finish_nidaq(window, qtbot, finished=None):
-    with qtbot.capture_exceptions():  # the live readouts fail (B31), the cycle goes on
+def finish_nidaq(window, qtbot):
+    """Wait for a complete cycle before dispatching queued GUI updates."""
+    finished = threading.Event()
+    original_init = Worker.__init__
+
+    def init(worker, config):
+        original_init(worker, config)
+        worker.finished.connect(lambda _: finished.set(), Qt.DirectConnection)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Worker, "__init__", init)
         window.button_start.click()
-        thread = window.thread
-        if finished is not None:
-            assert finished.wait(10), "NI-DAQ worker did not finish"
-        qtbot.waitUntil(lambda: window.result is not None and window.thread is None, timeout=20000)
-        if thread is not None:
-            wait_thread(qtbot, thread)
+    thread = window.thread
+    assert finished.wait(10), "NI-DAQ worker did not finish"
+    wait_nidaq(window, qtbot)
+    if thread is not None:
+        wait_thread(qtbot, thread)
     window.draw()
     return window.result
 
@@ -785,17 +793,9 @@ def test_nidaq_simulated_cycle(ni_dialog, qtbot, errors, nidaq):
     assert not nidaq.tasks
 
 
-def test_nidaq_hardware_cycle(ni_dialog, qtbot, errors, nidaq, clock, monkeypatch):
-    finished = threading.Event()
-    original_init = Worker.__init__
-
-    def init(worker, config):
-        original_init(worker, config)
-        worker.finished.connect(lambda _: finished.set(), Qt.DirectConnection)
-
-    monkeypatch.setattr(Worker, "__init__", init)
+def test_nidaq_hardware_cycle(ni_dialog, qtbot, errors, nidaq, clock):
     window = ni_dialog(False)
-    result = finish_nidaq(window, qtbot, finished)
+    result = finish_nidaq(window, qtbot)
     assert not errors and result["rho"] is not None and nidaq.written[-1] == 0
     assert_nidaq_estimation(window, result)
 
