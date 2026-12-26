@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pytest
 
@@ -14,7 +16,7 @@ def send(arduino, nidaq, clock):
 
 @pytest.mark.parametrize("mode", ["no", "realtime", "end"])
 def test_arduino_output_is_digital(send, arduino, mode, tmp_path):
-    obj = send([0, 5, 0], plot_mode=mode)
+    obj = send([0, 5, 0], plot_mode=mode, com="COM7")
     source = tmp_path / "time.dat"
     source.write_text("0\n5\n0\n")
     obj.path = str(source)
@@ -22,17 +24,32 @@ def test_arduino_output_is_digital(send, arduino, mode, tmp_path):
     assert arduino.sent == ["0", "V", "H", "9:0", "9:255", "9:0", "9:0"]
     assert obj.sent_data_history["D9"] == [0.0, 5.0, 0.0] and not arduino.is_open
     np.testing.assert_allclose(obj.time_var["D9"], [0, 0.1, 0.2], atol=1e-9)
-    import json
-
     assert obj.saved_path is not None
     assert obj.saved_path.parent == tmp_path and obj.saved_path.name.startswith("signal_generation_")
     assert [f.name for f in obj.saved_path.glob("*.json")] == ["timing.json"]
     timing = json.loads((obj.saved_path / "timing.json").read_text(encoding="utf-8"))
+    assert (timing["board"], timing["device"], timing["source"]) == ("Arduino", "COM7", "host write completion")
     assert timing["unit"] == "s" and timing["samples"] == 3 and timing["valid"]
     np.testing.assert_array_equal(np.loadtxt(obj.saved_time_file), obj.time_var["D9"])
     assert source.read_text() == "0\n5\n0\n"
     if mode != "no":
         assert obj.ax.getAxis("right").isVisible()
+
+
+def test_confirmed_arduino_generation_reports_board_timing(send, monkeypatch):
+    from pydaq.utils import arduino_schedule
+
+    def generate(port, channels, data, period, buffer, stopped):
+        buffer.append_sample(0.0, {"D9": 5.0})
+        return True
+
+    monkeypatch.setattr(arduino_schedule, "supported", lambda *_: True)
+    monkeypatch.setattr(arduino_schedule, "generate", generate)
+    obj = send([5], com="/dev/ttyACM0")
+    obj.send_data_arduino()
+    timing = json.loads((obj.saved_path / "timing.json").read_text(encoding="utf-8"))
+    assert timing["board"] == "Arduino" and timing["device"] == "/dev/ttyACM0"
+    assert timing["source"] == "Arduino confirmed output"
 
 
 def test_uno_refuses_pwm_on_d2_before_sending_any_channel(send, arduino):
@@ -139,6 +156,9 @@ def test_nidaq_writes_the_signal(send, nidaq, mode):
     obj = send([1, 2.5, 4], channels=["ao0"], plot_mode=mode)
     obj.send_data_nidaq()
     assert nidaq.tasks[0].timing.configured is True
+    timing = json.loads((obj.saved_path / "timing.json").read_text(encoding="utf-8"))
+    assert timing["board"] == "NI-DAQ" and timing["device"] == obj.device
+    assert timing["source"] == "DAQmx generated samples [simulated]"
     np.testing.assert_allclose(nidaq.written[0], [1.0, 2.5, 4.0])
     assert nidaq.written[-1] == 0.0 and nidaq.closed == len(nidaq.tasks)
     assert obj.sent_data_history["ao0"] == [1.0, 2.5, 4.0]
@@ -153,6 +173,9 @@ def test_nidaq_usb6008_fallback_software_paced(send, nidaq):
     with pytest.warns(UserWarning, match="USB-6008|software-paced"):
         obj.send_data_nidaq()
     assert nidaq.tasks[0].timing.configured is False
+    timing = json.loads((obj.saved_path / "timing.json").read_text(encoding="utf-8"))
+    assert timing["board"] == "NI-DAQ" and timing["device"] == obj.device
+    assert timing["source"] == "host write completion [simulated]"
     assert nidaq.written == [1, 2.5, 4, 0] and nidaq.closed == len(nidaq.tasks)
     assert obj.sent_data_history["ao0"] == [1.0, 2.5, 4.0]
 

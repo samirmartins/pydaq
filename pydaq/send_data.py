@@ -255,7 +255,7 @@ class SendData(Base):
         self.data = arr
         return True
 
-    def _run_send(self, worker_method, realtime_title, end_title, *, show_pwm_axis=False):
+    def _run_send(self, worker_method, realtime_title, end_title, *, board, show_pwm_axis=False):
         """Shared orchestrator for NI-DAQ and Arduino data output sessions."""
         self.time_var = {ch: [] for ch in self.channels}
         self.sent_data_history = {ch: [] for ch in self.channels}
@@ -309,16 +309,16 @@ class SendData(Base):
                 target_dir = experiment_folder(base_dir, "signal_generation")
                 target = target_dir / "time.dat"
                 np.savetxt(target, times)
-                source_label = "Arduino signal generation" if self.device == "Arduino" else "NI-DAQ signal generation"
+                device = self.com_port if board == "Arduino" else self.device
                 expected = int(self.data.shape[0]) if self.data is not None and getattr(self.data, "size", 0) else None
                 save_timing_json(
                     target_dir,
                     build_timing_summary(
                         times,
                         self.ts,
-                        source=source_label,
+                        source=self.output_source,
                         expected=expected,
-                        extra={"device": self.device, "channels": list(self.channels)},
+                        extra={"board": board, "device": device, "channels": list(self.channels)},
                     ),
                 )
             except OSError as exc:
@@ -363,6 +363,7 @@ class SendData(Base):
         self.ni_generation_expected = self.data.shape[0]
         self._run_send(
             self._send_data_worker_nidaq,
+            board="NI-DAQ",
             realtime_title=f"PYDAQ - Signal Generation. {self.device}, Channels: {self.channels}",
             end_title="PYDAQ - Final Signal Generation (NIDAQ)",
         )
@@ -500,6 +501,7 @@ class SendData(Base):
         self.arduino_generation_expected = self.data.shape[0]
         self._run_send(
             self._send_data_worker_arduino,
+            board="Arduino",
             realtime_title=f"PYDAQ - Signal Generation. Arduino, Port: {self.com_port}",
             end_title="PYDAQ - Final Signal Generation (Arduino)",
             show_pwm_axis=True,
