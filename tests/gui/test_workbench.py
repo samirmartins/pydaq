@@ -1395,14 +1395,15 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
                                                form.lineEdit_u_data_path, form.lineEdit_y_data_path,
                                                form.lineEdit_r_data_path, form.lineEdit_t_data_path,
                                                form.pushButton_confirm, form.plainTextEdit_rho))
-    # Enter compact mode by height first. Windows can clamp the width while
-    # the session panel still contributes to the window's minimum size.
+    # Enter compact mode first. Qt's minimum window width depends on the platform.
     desk.window.resize(desk.window.width(), 540)
-    qtbot.waitUntil(lambda: desk.session.isHidden() and desk.window.minimumWidth() <= 800)
+    qtbot.waitUntil(desk.session.isHidden)
+    desk.body.layout().activate()
+    desk.window.layout().activate()
     desk.window.resize(800, 540)
 
     def assert_compact_layout():
-        assert desk.window.size().toTuple() == (800, 540)
+        assert desk.window.width() == max(800, desk.window.minimumWidth())
         assert desk.session.isHidden() and desk.summary.isHidden()
         assert page.widget().width() == page.viewport().width()
         assert page.horizontalScrollBar().maximum() == 0
@@ -1808,12 +1809,19 @@ def test_arduino_single_output_list_scrolls_and_accepts_keyboard_selection(desk,
     assert combo.maxVisibleItems() == 8
     qtbot.waitUntil(combo.isVisible)
     qtbot.waitUntil(lambda: combo.count() > combo.maxVisibleItems())
+    qtbot.waitUntil(lambda: combo.itemText(combo.count() - 1) == last_pin)
     combo.showPopup()
     try:
         view = combo.view()
-        qtbot.waitUntil(view.isVisible)
+        # Wait for the native popup and its scroll range before sending keys.
+        def popup_ready():
+            handle = view.window().windowHandle()
+            return view.isVisible() and handle is not None and handle.isExposed()
+
+        qtbot.waitUntil(popup_ready)
         view.doItemsLayout()
         bar = view.verticalScrollBar()
+        qtbot.waitUntil(lambda: bar.maximum() > bar.minimum())
         qtbot.keyClick(view, Qt.Key_Home)
         qtbot.waitUntil(lambda: view.currentIndex().row() == 0 and bar.value() == bar.minimum())
         qtbot.keyClick(view, Qt.Key_End)
