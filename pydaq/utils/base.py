@@ -253,6 +253,14 @@ class Base:
         self.line = None
         self.line2 = None
 
+    def _new_run_folder(self, prefix):
+        """Keep repeated runs side by side unless the caller changed the destination."""
+        previous = getattr(self, "saved_path", None)
+        base = previous.parent if previous is not None and self.path == str(previous) else self.path
+        self.saved_path = experiment_folder(base, prefix)
+        self.path = str(self.saved_path)
+        return self.saved_path
+
     def _check_path(self):
         """Method to check if path was or not defined by the user"""
 

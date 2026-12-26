@@ -19,7 +19,6 @@ from pydaq.utils.base import (
     Base,
     nidaqmx,
     FIRMWARE_MISSING,
-    experiment_folder,
     save_timing_json,
 )
 from pydaq.utils.nidaq_timing import NITiming
@@ -1318,10 +1317,7 @@ class GetModel(Base):
     def _ensure_run_folder(self, prefix="system_identification"):
         folder = getattr(self, "_run_folder", None)
         if folder is None or not Path(folder).is_dir():
-            folder = experiment_folder(self.path, prefix)
-            self._run_folder = folder
-            self.path = str(folder)
-            self.saved_path = folder
+            self._run_folder = folder = self._new_run_folder(prefix)
         return Path(folder)
 
     @contextmanager
@@ -1402,6 +1398,7 @@ class GetModel(Base):
             raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS: "
                              f"use ts >= {shortest * 1e-6:g} s.")
 
+        self._run_folder = None
         self._check_path()
         if not self._prepare_pareto_curve("arduino"):
             return
@@ -2026,6 +2023,7 @@ class GetModel(Base):
         if self._default_ao_channels and self.ao_channels == ['D9']:
             self.ao_channels = ['ao0']
 
+        self._run_folder = None
         self._check_path()
         if not self._prepare_pareto_curve("nidaq"):
             return

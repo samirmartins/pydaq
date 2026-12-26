@@ -192,8 +192,6 @@ def test_closed_sweep_keeps_raw_samples_but_cannot_seed_live_identification(tmp_
     np.testing.assert_allclose(np.loadtxt(first / "static_sweep.dat"), [[0., 1., 0.], [.04, 1., 0.]])
     assert not list(first.glob("static_curve*.dat"))
 
-    model._run_folder = None
-    model.path = str(tmp_path)
     run_live_identification(model, "nidaq", {}, None)
     second = Path(model.path)
     assert second != first and second.parent == tmp_path and second.name.startswith("system_identification_")

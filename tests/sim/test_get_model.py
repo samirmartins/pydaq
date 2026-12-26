@@ -35,6 +35,21 @@ def run(obj, board):
     getattr(obj, f"get_model_{board}")()
 
 
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_repeated_identification_preserves_previous_run(model, board, tmp_path):
+    obj = model(board, save=True)
+    run(obj, board)
+    first = obj.saved_path
+    original = {p.name: p.read_bytes() for p in first.iterdir() if p.is_file()}
+    obj.session_duration = 10
+    run(obj, board)
+    second = obj.saved_path
+    assert first != second and first.parent == second.parent == tmp_path
+    assert (second / "time.dat").read_bytes() != original["time.dat"]
+    for name, data in original.items():
+        assert (first / name).read_bytes() == data
+
+
 def parameters(obj):
     return dict(zip((int(c[0]) for c in obj.final_model), obj.theta.ravel()))
 
