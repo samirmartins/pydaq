@@ -822,3 +822,19 @@ def test_workbench_filters_arduino_pins_to_detected_board(qtbot, monkeypatch):
     desk._firmware_precheck_finished()
     assert window.getm_arduino_placeholder.available_ai_channels == [f"A{i}" for i in range(12)]
     assert window.widget_3.available_ao_channels == ["D3", "D5", "D6", "D9", "D10", "D11", "D13"]
+
+
+@pytest.mark.parametrize("table,attribute,expected", [
+    (GETDATA, "available_channels", [f"A{i}" for i in range(6)]),
+    (GETMODEL, "available_ao_channels", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+])
+def test_pin_selection_is_independent_of_widget_name(qtbot, arduino, table, attribute, expected):
+    from pydaq.guis.gui_helpers import apply_arduino_board_pins
+
+    class CustomForm(table["arduino"]):
+        pass
+
+    form = CustomForm()
+    qtbot.addWidget(form)
+    apply_arduino_board_pins(form, "UNO")
+    assert getattr(form, attribute) == expected

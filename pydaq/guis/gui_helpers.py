@@ -369,9 +369,8 @@ def apply_arduino_board_pins(widget, board):
     from pydaq.utils.arduino_boards import board_pins
 
     ai, digital, pwm = board_pins(board)
-    name = type(widget).__name__
     if hasattr(widget, "channel_actions"):
-        is_input = "GetData" in name
+        is_input = widget.uses_input_channels
         channels = ai if is_input else pwm
         widget.available_channels = list(channels)
         _update_arduino_menu(
@@ -392,12 +391,9 @@ def apply_arduino_board_pins(widget, board):
         elif hasattr(widget, "ai_channel_combo"):
             _update_arduino_combo(widget.ai_channel_combo, ai, default="A0")
     if hasattr(widget, "available_ao_channels"):
-        step_pwm = (
-            "StepResponse" in name
-            and hasattr(widget, "signal_source_combo")
-            and widget.signal_source_combo.currentData() != "step"
-        )
-        pwm_only = any(kind in name for kind in ("PID", "LQR", "Data_Driven", "GetModel")) or step_pwm
+        # Only a digital step can use pins without PWM support.
+        source = getattr(widget, "signal_source_combo", None)
+        pwm_only = source is None or source.currentData() != "step"
         outputs = pwm if pwm_only else digital
         widget.available_ao_channels = list(outputs)
         default_ao = (outputs[0] if board else ARDUINO_DEFAULT_PWM_PIN) if pwm_only else None

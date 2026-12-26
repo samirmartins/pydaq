@@ -16,6 +16,8 @@ from .signal_generation_sources import (
 
 
 class SendData_Arduino_Widget(QWidget, Ui_Arduino_SendData_W):
+    uses_input_channels = False
+
     def __init__(self, *args):
         super(SendData_Arduino_Widget, self).__init__(*args)
         self.setupUi(self)

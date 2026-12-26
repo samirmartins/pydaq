@@ -12,6 +12,8 @@ from ..data_acquisition import DataAcquisition
 from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
 
 class GetData_Arduino_Widget(QWidget, Ui_Arduino_GetData_W): 
+    uses_input_channels = True
+
     def __init__(self, *args):
         super(GetData_Arduino_Widget, self).__init__(*args)
         self.setupUi(self) 
