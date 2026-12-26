@@ -475,9 +475,10 @@ class DataAcquisition(Base):
                 self._save_data(self.data_filtered, "data_filtered.dat")
             if len(self.coeffs) > 0:
                 if isinstance(self.coeffs, tuple) and len(self.coeffs) == 2:
-                    b, a = self.coeffs
+                    b, a = (np.asarray(v).ravel().tolist() for v in self.coeffs)
+                    b.extend([0.] * (len(a) - len(b)))
                     self._save_data(
-                        {"b_coeffs": np.array(b).tolist(), "a_coeffs": np.array(a).tolist()},
+                        {"b_coeffs": b, "a_coeffs": a},
                         "filter_coeffs.dat",
                     )
                 else:

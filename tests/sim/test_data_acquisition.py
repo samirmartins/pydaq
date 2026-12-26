@@ -90,10 +90,10 @@ def test_busy_port(get_arduino, arduino):
     assert not get_arduino.acquisition_running and get_arduino.data["A0"] == []
 
 
-FILTERS = [[0.25, 0.25, 0.25, 0.25], butter(2, 0.3)]
+FILTERS = [[0.25, 0.25, 0.25, 0.25], butter(2, 0.3), ([0.2], [1., -0.8]), ([0.2, 0.3], [1.])]
 
 
-@pytest.mark.parametrize("coeffs", FILTERS, ids=["fir", "iir"])
+@pytest.mark.parametrize("coeffs", FILTERS, ids=["fir", "iir", "longer-denominator", "longer-numerator"])
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_filtered_data(get_arduino, get_nidaq, load, tmp_path, board, coeffs):
     data = get_arduino if board == "arduino" else get_nidaq(["ai0", "ai1"])
@@ -104,7 +104,11 @@ def test_filtered_data(get_arduino, get_nidaq, load, tmp_path, board, coeffs):
         np.testing.assert_allclose(data.data_filtered[ch], lfilter(b, a, data.data[ch]))
     assert load("data_filtered.dat").shape == (11, 2)
     saved = load("filter_coeffs.dat")
-    np.testing.assert_allclose(saved if saved.ndim == 1 else saved[:, 0], b, atol=1e-6)
+    if isinstance(coeffs, tuple):
+        from itertools import zip_longest
+        np.testing.assert_allclose(saved, list(zip_longest(b, a, fillvalue=0)), atol=1e-6)
+    else:
+        np.testing.assert_allclose(saved, b, atol=1e-6)
 
 
 @pytest.mark.parametrize("mode", ["no", "realtime", "end"])
