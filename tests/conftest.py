@@ -1,3 +1,4 @@
+import gc
 import os
 import shutil
 import subprocess
@@ -27,12 +28,28 @@ def pytest_configure(config):
         fakes.install_nidaqmx()
 
 
+@pytest.fixture(scope="module", autouse=True)
+def collect_qt_cycles_on_main_thread(request):
+    """Keep cyclic collection of Qt objects out of experiment worker threads."""
+    if request.path.parent.name not in {"gui", "sim"} or not gc.isenabled():
+        yield
+        return
+    gc.disable()
+    try:
+        yield
+    finally:
+        gc.enable()
+        gc.collect()
+
+
 @pytest.fixture(autouse=True)
 def sandbox(request, monkeypatch, tmp_path):
     """Isolate every test from the real machine: home folder, ports, processes and browser."""
     if request.node.get_closest_marker("hardware"):
         yield
         return
+    from PySide6.QtCore import QCoreApplication, QEvent
+
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
@@ -48,8 +65,6 @@ def sandbox(request, monkeypatch, tmp_path):
     monkeypatch.setattr(webbrowser, "open", blocked)
     fakes.board.reset()
     yield
-    from PySide6.QtCore import QCoreApplication, QEvent
-
     plt.close("all")
     try:
         from pydaq.guis.realtime_plot import close_all_plot_windows
@@ -58,6 +73,8 @@ def sandbox(request, monkeypatch, tmp_path):
         pass
     # Flush deleteLater() on the GUI thread before another experiment starts.
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    if not gc.isenabled():
+        gc.collect(0)
 
 
 @pytest.fixture(autouse=True)
