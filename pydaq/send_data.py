@@ -383,11 +383,13 @@ class SendData(Base):
                 self.arduino_generation_error = FIRMWARE_MISSING
                 warnings.warn(FIRMWARE_MISSING)
                 return
-            if any(int(ch.upper().lstrip("D")) > 13 for ch in self.channels):
-                # Older firmware ignores pins above D13, so ask the board which pins it has
+            values = np.asarray(self.data, dtype=np.float64).reshape(cycles, n_channels)
+            intermediate = np.any((values > 0.0) & (values < 5.0), axis=0)
+            pwm_channels = [ch for ch, needed in zip(self.channels, intermediate) if needed]
+            if pwm_channels or any(int(ch.upper().lstrip("D")) > 13 for ch in self.channels):
                 from pydaq.utils.arduino_protocol import negotiate_timing
                 try:
-                    negotiate_timing(self.ser, [0], pins=self.channels, output_only=True)
+                    negotiate_timing(self.ser, [0], pins=self.channels, output_only=True, pwm_pins=pwm_channels)
                 except (ValueError, RuntimeError) as e:
                     self.ser.close()
                     self.arduino_generation_error = str(e)
@@ -395,9 +397,7 @@ class SendData(Base):
                     return
                 self.ser.write(b"0\n")
             time.sleep(0.5)
-            arr_data = np.asarray(self.data, dtype=np.float64)
-            pwm_required = bool(np.any((arr_data > 0.0) & (arr_data < 5.0)))
-            scheduled = (not pwm_required) and supported(self.ser, self.channels)
+            scheduled = not pwm_channels and supported(self.ser, self.channels)
             self.output_source = "Arduino confirmed output" if scheduled else "host write completion"
             st_worker = time.perf_counter()
             if scheduled:

@@ -580,7 +580,7 @@ class LinkError(RuntimeError):
     """The board runs session firmware, but its reply was lost or mixed on the way."""
 
 
-def negotiate_timing(ser, channels, pins=(), *, output_only=False, pwm=False, **scale):
+def negotiate_timing(ser, channels, pins=(), *, output_only=False, pwm=False, pwm_pins=(), **scale):
     """After the legacy presence check, require an echoed fresh session nonce.
 
     The current firmware also reports how many analog inputs and digital pins its board
@@ -599,8 +599,13 @@ def negotiate_timing(ser, channels, pins=(), *, output_only=False, pwm=False, **
     parser = MeasurementParser(session, channels, **scale)
     parser.board = reply[2].decode("ascii")
     parser.analog_inputs, parser.digital_pins = (int(reply[3]), int(reply[4])) if len(reply) == 5 else (None, None)
-    _check_board(parser, [_parse_digital_pin(p) for p in pins], output_only=output_only, pwm=pwm)
+    digital = [_parse_digital_pin(p) for p in pins]
+    required = digital if pwm else [_parse_digital_pin(p) for p in pwm_pins]
+    _check_board(parser, digital, output_only=output_only, pwm_required=required)
     parser.tick_us = 1.
+    if output_only:
+        # Direct writes only need the board's pin capabilities, not its sample clock.
+        return parser
     if getattr(ser, "pydaq4", False):
         from .arduino_blocks import calibrate_clock
         parser.tick_us = calibrate_clock(ser, session)
@@ -610,7 +615,7 @@ def negotiate_timing(ser, channels, pins=(), *, output_only=False, pwm=False, **
     return parser
 
 
-def _check_board(parser, pins, *, output_only=False, pwm=False):
+def _check_board(parser, pins, *, output_only=False, pwm_required=()):
     inputs, digital = parser.analog_inputs, parser.digital_pins
     if inputs is None:
         if parser.order[-1] >= LEGACY_ANALOG_INPUTS or any(p >= LEGACY_DIGITAL_PINS for p in pins):
@@ -634,10 +639,10 @@ def _check_board(parser, pins, *, output_only=False, pwm=False):
                     f"[PYDAQ] On {parser.board}, A{ch} and D{conflict} share the same physical pin; "
                     f"choose a different output pin or input channel."
                 )
-    if pwm and pins:
+    if pwm_required:
         pwm_pins = BOARD_PWM_PINS.get(parser.board)
         if pwm_pins is not None:
-            non_pwm = [p for p in pins if p not in pwm_pins]
+            non_pwm = [p for p in pwm_required if p not in pwm_pins]
             if non_pwm:
                 supported = ", ".join(f"D{p}" for p in sorted(pwm_pins))
                 raise ValueError(

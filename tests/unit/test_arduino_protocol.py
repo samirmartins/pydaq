@@ -530,6 +530,16 @@ def test_session_rejects_input_and_output_on_same_pad(board, channel, pin):
         negotiate_timing(_Board("PYDAQ3,{}," + board), [channel], pins=[pin])
 
 
+def test_output_pin_check_does_not_require_clock_calibration(monkeypatch):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+
+    uno = _Board("PYDAQ3,{},UNO,6,20")
+    uno.pydaq4 = True
+    monkeypatch.setattr("pydaq.utils.arduino_blocks.calibrate_clock",
+                        lambda *_: pytest.fail("Host-paced PWM does not use the board clock"))
+    negotiate_timing(uno, [0], pins=["D2", "D9"], output_only=True, pwm_pins=["D9"])
+
+
 def test_session_checks_pwm_only_when_needed_on_known_boards():
     from pydaq.utils.arduino_protocol import negotiate_timing
 

@@ -35,6 +35,27 @@ def test_arduino_output_is_digital(send, arduino, mode, tmp_path):
         assert obj.ax.getAxis("right").isVisible()
 
 
+def test_uno_refuses_pwm_on_d2_before_sending_any_channel(send, arduino):
+    obj = send([[0, 0], [5, 2.5]], channels=["D9", "D2"])
+    with pytest.warns(UserWarning, match="D2 does not support PWM on UNO"):
+        obj.send_data_arduino()
+    assert not any(cmd.startswith(("2:", "9:")) for cmd in arduino.sent)
+    assert not obj.arduino_generation_complete and not arduino.is_open
+
+
+@pytest.mark.parametrize("board, channels, data, command", [
+    ("UNO,6,20", ["D2"], [0, 5], "2:255"),
+    ("UNO,6,20", ["D9"], [0, 2.5], "9:128"),
+    ("UNO,6,20", ["D2", "D9"], [[0, 0], [5, 2.5]], "2:255,9:128"),
+    ("MEGA2560,16,70", ["D2"], [0, 2.5], "2:128"),
+])
+def test_generation_checks_pwm_per_board_and_channel(send, arduino, board, channels, data, command):
+    arduino.board = board
+    obj = send(data, channels=channels)
+    obj.send_data_arduino()
+    assert obj.arduino_generation_complete and command in arduino.sent
+
+
 def test_arduino_output_supports_pwm_levels(send, arduino, monkeypatch):
     """Intermediate voltages between 0 and 5 V are quantized to 8-bit PWM (0-255) and bypass binary G2."""
     from pydaq.utils import arduino_schedule
@@ -44,7 +65,9 @@ def test_arduino_output_supports_pwm_levels(send, arduino, monkeypatch):
     obj = send([0.0, 2.5, 3.75, 5.0], channels=["D3"], plot_mode="no")
     obj.send_data_arduino()
     assert not called_g2
-    assert arduino.sent == ["0", "V", "3:0", "3:128", "3:191", "3:255", "3:0"]
+    assert arduino.sent[:2] == ["0", "V"]
+    assert arduino.sent[2].startswith("T:")
+    assert arduino.sent[3:] == ["0", "3:0", "3:128", "3:191", "3:255", "3:0"]
     np.testing.assert_allclose(
         obj.sent_data_history["D3"],
         [0.0, 128 * 5.0 / 255.0, 191 * 5.0 / 255.0, 5.0],
