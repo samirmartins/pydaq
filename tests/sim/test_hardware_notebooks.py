@@ -47,7 +47,7 @@ def run(monkeypatch, tmp_path, clock):
 
 @pytest.mark.parametrize("path", ARDUINO, ids=lambda p: p.stem)
 def test_arduino_notebooks_leave_the_outputs_at_zero(path, run, arduino):
-    arduino.plant = fakes.first_order()
+    arduino.plant = fakes.first_order(pin=3)
     run(path)
     assert arduino.reads > 0
     assert not any(arduino.duty.values())
@@ -73,7 +73,7 @@ def test_identification_notebook_designs_prbs_from_step(board, run, arduino, nid
     automatic = tmp_path / source.name
     automatic.write_text(source.read_text(encoding="utf-8").replace(
         "automatic_prbs = False", "automatic_prbs = True"), encoding="utf-8")
-    arduino.plant = fakes.first_order()
+    arduino.plant = fakes.first_order(pin=3)
     nidaq.plant = fakes.first_order(pin=0)
     result = run(automatic, board)
     assert result["plan"].periods == 1

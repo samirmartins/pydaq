@@ -54,6 +54,11 @@ print(f"{plan.bits} bits, {plan.samples_per_bit} samples/bit, {plan.samples} sam
 assert plan.samples >= minimum
 ```
 
+```text
+Ts = 0.01 s, tau = 0.044 s, settling = 0.132 s
+6 bits, 1 samples/bit, 63 samples in 0.63 s
+```
+
 ## 3. Run the controller
 
 The saved example uses the original gains and sample period. The design above does not change them or drive the output. To tune from a saved System Identification recording instead, set `ts` in the first cell to the recording period and rerun it before pointing `data_dir` to the timestamped `system_identification_YYYY-MM-DD_HH-MM-SS/` folder. Use only data from the selected board. Check the reference model and gains before closing the loop.
@@ -66,12 +71,12 @@ if data_dir is not None:
     y_exp = np.loadtxt(f"{data_dir}/output.dat")
     if board == "arduino":  # on Arduino the output file is one sample ahead
         u_exp, y_exp = u_exp[1:], y_exp[:-1]
-    num_M, den_M = create_default_reference_model(Ts=ts, omega_bar=3.0, delay=2)  # desired closed loop
+    num_M, den_M = [0.0, 0.2, 0.0], [1.0, -1.2, 0.4]  # unit-delay, unit-DC-gain reference model
     print("rho =", ddc.tune_ncbt_open_loop(u=u_exp, y=y_exp, num_M=num_M, den_M=den_M, Ts=ts, l=instrument_length, beta=beta))
 
 if board == "arduino":
     ddc.com_port = getenv("PYDAQ_ARDUINO_PORT", "COM3")
-    ddc.channels, ddc.ao_channels = ["A0"], ["D9"]  # input and PWM output
+    ddc.channels, ddc.ao_channels = ["A0"], ["D3"]  # input and PWM output
     if not ddc.data_driven_control_arduino():
         raise RuntimeError("Arduino not ready: check the port and the PYDAQ firmware.")
 else:

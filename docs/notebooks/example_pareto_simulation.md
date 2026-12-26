@@ -56,6 +56,12 @@ for ax, method in zip(axes, ["merr", "ails"]):
 plt.show()
 ```
 
+![Output figure 1 from Pareto Simulation](../img/notebooks/example_pareto_simulation_01.png)
+
+```text
+AILS (np.float64(0.0), np.float64(1.0)) No stable equilibrium continues the selected branch at 0.7 V. inconclusive · A multiplier lies in the unit-circle tolerance band.
+```
+
 ## 3. Confirm one model
 
 The lower left of each plot is preferable. Use the suggested compromise from AILS for this exercise. Once the test score is visible, changing the model would turn the test into another validation step.
@@ -76,4 +82,11 @@ plt.xlabel("Time (s)")
 plt.ylabel("Output (V)")
 plt.legend()
 plt.show()
+```
+
+![Output figure 2 from Pareto Simulation](../img/notebooks/example_pareto_simulation_02.png)
+
+```text
+Validation RRSE and static RMSE (V) (0.004818895218993912, 0.025828300102764913)
+Test RRSE 0.004439594792985678
 ```

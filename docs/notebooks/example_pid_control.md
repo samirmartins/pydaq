@@ -10,7 +10,7 @@ description: "PYDAQ hardware Jupyter notebook: PID control. Includes runnable Py
 Holds the input at `setpoint` with a discrete PID, then sets the output back to 0 V.
 The notebook runs the loop itself: each call to `update_plot_...()` reads the input, computes the control action and writes it.
 
-In Arduino mode, connect D9 through a 2 kΩ resistor to A0 and connect a 22 µF capacitor from A0 to Arduino GND.
+In Arduino mode, connect D3 through a 2 kΩ resistor to A0 and connect a 22 µF capacitor from A0 to Arduino GND.
 The example uses PI control to bring the capacitor voltage to 2.5 V. The design assumes
 a first-order RC with unity DC gain and chooses a target closed-loop time constant equal
 to the nominal open-loop value of 44 ms. With this choice, $K_p = 1$ and $K_i = 1/(RC)$.
@@ -35,7 +35,7 @@ if board == "arduino":
     rc = 2_000 * 22e-6
     pid = PIDControl(Kp=1.0, Ki=1.0 / rc, Kd=0.0, setpoint=2.5, period=ts)
     pid.com_port = getenv("PYDAQ_ARDUINO_PORT", "COM3")
-    pid.channels, pid.ao_channels = ["A0"], ["D9"]
+    pid.channels, pid.ao_channels = ["A0"], ["D3"]
     if not pid.pid_control_arduino():
         raise RuntimeError("Arduino not ready: check the port and the PYDAQ firmware.")
 else:

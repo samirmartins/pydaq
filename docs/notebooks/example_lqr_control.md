@@ -10,7 +10,7 @@ description: "PYDAQ hardware Jupyter notebook: LQR control. Includes runnable Py
 Regulates the plant with the gain `K` that minimizes the cost set by `Q` and `R` for the discrete model
 $x_{k+1} = A x_k + B u_k$. Here the state is the voltage read at the input.
 
-Connect D9 through a 2 kΩ resistor to A0 and connect a 22 µF capacitor from A0 to Arduino GND.
+Connect D3 through a 2 kΩ resistor to A0 and connect a 22 µF capacitor from A0 to Arduino GND.
 For Arduino, the state is the capacitor voltage. With unity DC gain and a zero-order hold on the average PWM voltage, $A = e^{-T_s/(RC)}$, $B = 1 - A$ and the 2.5 V reference has a 2.5 V equilibrium input.
 
 Set `board` to `"arduino"` or `"nidaq"`. Arduino needs the PYDAQ firmware (**Tools → Hardware Setup** in `pydaq.gui()`) and its serial port (`COM3`, `/dev/ttyACM0`). NI-DAQ needs the NI-DAQmx driver and the device name shown in NI MAX (`Dev1`).
@@ -32,7 +32,7 @@ if board == "arduino":
     ts = 0.01
     rc = 2_000 * 22e-6
     a = np.exp(-ts / rc)
-    lqr = LQRControl(com=port, ai_channel="A0", ao_channel="D9", ts=ts,
+    lqr = LQRControl(com=port, ai_channel="A0", ao_channel="D3", ts=ts,
                      session_duration=2.0, plot_mode="end")
     lqr.A, lqr.B = np.array([[a]]), np.array([[1.0 - a]])
     lqr.Q = np.array([[1.0]])
@@ -65,7 +65,7 @@ print(f"A = {lqr.A.item():.4f}, B = {lqr.B.item():.4f}, K = {lqr.K.item():.4f}")
 
 [PYDAQ] Running LQR Control ...
 
-[PYDAQ] Thread finished. Total time: 2.01774s | Cycles: 201 | Avg: 0.01004s
+[PYDAQ] Thread finished. Total time: 2.01752s | Cycles: 201 | Avg: 0.01004s
 
 [PYDAQ] Saving data ...
 

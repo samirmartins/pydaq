@@ -54,6 +54,15 @@ for name, options in cases.items():
     print(f"{name:20} {len(fit.model.theta):6} {fit.rrse:9.4f}")
 ```
 
+```text
+Configuration         Terms      RRSE
+FROLS / AIC               2    0.6113
+FROLS / BIC               2    0.6113
+AOLS                      4    0.6016
+FROLS / Ridge             2    0.6113
+FROLS / Fourier           5    0.0371
+```
+
 ## 3. Inspect the free runs
 
 Compare the baseline with the lowest validation error. The Fourier basis includes the true sine term. Try replacing the sine with a quadratic and rerun the comparison. Use a separate test record before reporting generalization performance.
@@ -69,3 +78,5 @@ ax.set(xlabel="Time (s)", ylabel="Output", title="Validation after initializatio
 ax.legend(ncol=3)
 plt.show()
 ```
+
+![Output figure 1 from Advanced Identification Simulation](../img/notebooks/example_advanced_identification_simulation_01.png)

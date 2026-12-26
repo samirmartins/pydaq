@@ -37,11 +37,11 @@ else:
 
 [PYDAQ] Running Data Acquisition...
 
-[PYDAQ] Thread finished. Total time: 10.50154s | Cycles processed: 21 | Avg per cycle: 0.50007s
+[PYDAQ] Thread finished. Total time: 10.50131s | Cycles processed: 21 | Avg per cycle: 0.50006s
 
 [PYDAQ] Saving data ...
 
-[PYDAQ] Data saved to <data directory> ...
+[PYDAQ] Data saved to ~/Área de trabalho/data_acquisition_2026-12-25_21-29-09 ...
 
 [PYDAQ] Generating plot at the end of acquisition...
 ```
@@ -55,7 +55,7 @@ for ch in g.channels:
 
 ```text
 A0 21 samples, first ones: [0.0, 0.0, 0.0]
-A1 21 samples, first ones: [3.3528836754643208, 3.347996089931574, 3.3577712609970676]
+A1 21 samples, first ones: [0.0, 0.0, 0.0]
 ```
 
 ## Filter while acquiring
@@ -69,11 +69,13 @@ from scipy import signal
 b, a = signal.butter(N=3, Wn=0.2, fs=1 / ts)  # 0.2 Hz low-pass
 
 if board == "arduino":
-    g.get_data_arduino(filter_coefs=(b, a))
+    g_filt = GetData(com=port, channels=["A0", "A1"], ts=ts, session_duration=10.0, plot_mode="end")
+    g_filt.get_data_arduino(filter_coefs=(b, a))
 else:
-    g.get_data_nidaq(filter_coefs=(b, a))
+    g_filt = GetData(device="Dev1", channels=["ai0", "ai1"], terminal="Diff", ts=ts, session_duration=10.0, plot_mode="end")
+    g_filt.get_data_nidaq(filter_coefs=(b, a))
 
-print("filtered:", g.data_filtered[g.channels[0]][:3])
+print("filtered:", g_filt.data_filtered[g_filt.channels[0]][:3])
 ```
 
 ![Output figure 2 from Data Acquisition](../img/notebooks/example_data_acquisition_02.png)
@@ -82,11 +84,11 @@ print("filtered:", g.data_filtered[g.channels[0]][:3])
 
 [PYDAQ] Running Data Acquisition...
 
-[PYDAQ] Thread finished. Total time: 10.50119s | Cycles processed: 21 | Avg per cycle: 0.50006s
+[PYDAQ] Thread finished. Total time: 10.50120s | Cycles processed: 21 | Avg per cycle: 0.50006s
 
 [PYDAQ] Saving data ...
 
-[PYDAQ] Data saved to <data directory> ...
+[PYDAQ] Data saved to ~/Área de trabalho/data_acquisition_2026-12-25_21-29-22 ...
 
 [PYDAQ] Generating plot at the end of acquisition...
 filtered: [0.0, 0.0, 0.0]

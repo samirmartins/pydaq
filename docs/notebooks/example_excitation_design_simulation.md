@@ -27,6 +27,11 @@ print(f"{plan.period_samples} samples per period, {plan.duration:.3f} s total")
 assert tau / 10 <= plan.bit_duration <= tau / 3
 ```
 
+```text
+5 bits, 4 samples per bit
+124 samples per period, 0.744 s total
+```
+
 ## 2. Use the same voltage limits and sample clock
 
 The chirp sweeps from 1 to 50 Hz in each block. Both signals stay between 1 and 4 V. These are ideal commands before any board-specific quantization.
@@ -57,5 +62,7 @@ for (trace, spectrum), name, signal in zip(axes, ["PRBS", "Chirp"], [prbs, chirp
     spectrum.legend()
 plt.show()
 ```
+
+![Output figure 1 from Excitation Design Simulation](../img/notebooks/example_excitation_design_simulation_01.png)
 
 Try doubling the sample period. Check which bit durations remain possible on the new grid. On hardware, use the measured step response to account for the actual circuit.

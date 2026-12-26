@@ -11,7 +11,7 @@ Follow a first-order model continuously as new samples arrive. This example uses
 
 ## 1. Check the connections
 
-For Arduino, connect `D9` (or another PWM pin such as `D3`) through 2 kΩ to `A0` and a 22 µF capacitor from `A0` to GND. Upload the PYDAQ firmware and check the serial port. For NI-DAQ, use `ao0` and `ai0` with the correct differential return and device name. Verify that the circuit accepts 0–5 V. Close other applications using the device.
+For Arduino, connect `D3` (or another PWM pin such as `D3`) through 2 kΩ to `A0` and a 22 µF capacitor from `A0` to GND. Upload the PYDAQ firmware and check the serial port. For NI-DAQ, use `ao0` and `ai0` with the correct differential return and device name. Verify that the circuit accepts 0–5 V. Close other applications using the device.
 
 The first cell only prepares the experiment. The next one drives the output for about five seconds.
 
@@ -24,7 +24,7 @@ from pydaq.utils.live_identification import LiveHistory, live_record
 
 board = "arduino"  # or "nidaq"
 channels = {
-    "arduino": dict(com=getenv("PYDAQ_ARDUINO_PORT", "COM3"), ai_channels=["A0"], ao_channels=["D9"]),
+    "arduino": dict(com=getenv("PYDAQ_ARDUINO_PORT", "COM3"), ai_channels=["A0"], ao_channels=["D3"]),
     "nidaq": dict(device="Dev1", terminal="Diff", ai_channels=["ai0"], ao_channels=["ao0"]),
 }
 g = GetModel(**channels[board], ts=0.01, prbs_bits=6, prbs_seed=17, var_tb=1,
@@ -34,6 +34,10 @@ signal = g._live_excitation(board)
 block = signal.block_samples
 phase = int(board == "arduino")
 print(f"One period: {block} samples. Window: {3*block} samples.")
+```
+
+```text
+One period: 63 samples. Window: 189 samples.
 ```
 
 ## 2. Start the experiment
@@ -80,6 +84,19 @@ def collect():
 scores, (record, fit) = collect()
 ```
 
+```text
+  0.31 s   validation RRSE 0.0230
+  0.94 s   validation RRSE 0.0105
+  1.57 s   validation RRSE 0.0131
+  2.20 s   validation RRSE 0.0136
+  2.83 s   validation RRSE 0.0137
+  3.46 s   validation RRSE 0.0122
+  4.09 s   validation RRSE 0.0132
+  4.72 s   validation RRSE 0.0133
+
+[PYDAQ] Thread finished. Total time: 5.07451s | Cycles processed: 507 | Avg per cycle: 0.01001s
+```
+
 ## 3. Inspect the last free run
 
 The first validation sample initializes the model. The plot compares only forecasts. Successive windows overlap, so these scores describe the live experiment rather than an independent test.
@@ -96,3 +113,5 @@ bottom.set(xlabel="Experiment time (s)", ylabel="Output (V)")
 bottom.legend()
 plt.show()
 ```
+
+![Output figure 1 from Live Identification](../img/notebooks/example_live_identification_01.png)

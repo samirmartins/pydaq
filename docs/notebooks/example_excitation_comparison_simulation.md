@@ -57,6 +57,8 @@ axes[-1, 1].set_xlabel("Frequency (Hz)")
 plt.show()
 ```
 
+![Output figure 1 from Excitation Comparison Simulation](../img/notebooks/example_excitation_comparison_simulation_01.png)
+
 ## 3. Test every estimate on the same independent input
 
 Fit $y[k] = a y[k-1] + b u[k-1]$ by least squares. The true coefficients are 0.8 and 0.2. Noise affects the measurements only. Compare free runs on a new input from the same initial state. This is one experiment per signal, so the ranking can change with the noise seed.
@@ -81,4 +83,15 @@ for name, u in waves.items():
     rrse = np.linalg.norm(target-prediction) / np.linalg.norm(target-target.mean())
     assert rank == 2 and np.isfinite(rrse)
     print(f"{name:20} {a:8.4f} {b:8.4f} {rrse:12.5f}")
+```
+
+```text
+Excitation                  a        b    Test RRSE
+prbs                   0.7999   0.2000      0.00092
+aprbs                  0.7986   0.2013      0.00637
+multisine              0.7994   0.2004      0.00385
+chirp                  0.7997   0.2003      0.00249
+band_limited_noise     0.7982   0.2016      0.00810
+ternary                0.7991   0.2009      0.00435
+double_pulse           0.8011   0.1989      0.00539
 ```

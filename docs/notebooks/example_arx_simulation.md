@@ -53,6 +53,12 @@ print("Test RRSE", result.test_rrse)
 assert len(result.ranked) == 2 and result.test_rrse < 0.05
 ```
 
+```text
+{'lag': 1} validation RRSE 0.01053
+{'lag': 2} validation RRSE 0.01074
+Test RRSE 0.011427547045828185
+```
+
 ## 3. Inspect the transfer functions
 
 Read each array in ascending powers of $q=z^{-1}$ or $s$. Expect $H(z) \approx 0.2q/(1-0.8q)$. The inverse Tustin equivalent uses the sample period in seconds. Both representations should have the same DC gain.
@@ -65,6 +71,11 @@ bs, denom = inverse_bilinear(b, a, ts)
 print("B(q), A(q)", b, a)
 print("B(s), A(s)", bs, denom)
 np.testing.assert_allclose(b.sum() / a.sum(), bs[0] / denom[0])
+```
+
+```text
+B(q), A(q) [0.         0.19999049] [ 1.        -0.8002062]
+B(s), A(s) [22.21862068 -0.1110931 ] [22.19676877  1.        ]
 ```
 
 ## 4. Reload the model and replay the test interval
@@ -93,3 +104,5 @@ plt.ylabel("Output (V)")
 plt.legend()
 plt.show()
 ```
+
+![Output figure 1 from Arx Simulation](../img/notebooks/example_arx_simulation_01.png)

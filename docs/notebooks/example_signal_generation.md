@@ -8,7 +8,7 @@ description: "PYDAQ hardware Jupyter notebook: Signal generation. Includes runna
 [View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_signal_generation.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
 `SendData` writes a waveform to one or more analog or PWM outputs and plots the signal confirmed by the board.
-In Arduino mode, `SendData` drives any board-supported PWM pin (such as `D3` or `D9` on Uno/Mega) with analog levels in `[0, 5] V` (mapped to 8-bit PWM `0–255`), as well as fast digital `0 V` / `5 V` switching. Connect `D9` (or another PWM pin) through a 2 kΩ resistor to `A0` and a 22 µF capacitor from `A0` to Arduino GND to smooth the PWM output. In NI-DAQ mode, `SendData` drives an analog output channel directly.
+In Arduino mode, `SendData` drives any board-supported PWM pin (such as `D3` or `D3` on Uno/Mega) with analog levels in `[0, 5] V` (mapped to 8-bit PWM `0–255`), as well as fast digital `0 V` / `5 V` switching. Connect `D3` (or another PWM pin) through a 2 kΩ resistor to `A0` and a 22 µF capacitor from `A0` to Arduino GND to smooth the PWM output. In NI-DAQ mode, `SendData` drives an analog output channel directly.
 
 Every session saves `time.dat`, `data.dat`, and `timing.json` inside a timestamped `signal_generation_YYYY-MM-DD_HH-MM-SS/` folder.
 
@@ -32,7 +32,7 @@ if board == "arduino":
     t = np.arange(0, 4.0, ts)
     # Continuous [0, 5] V sine wave driven as 0-255 PWM on a PWM-capable pin
     wave = 2.5 + 2.5 * np.sin(2 * np.pi * 0.5 * t)
-    s = SendData(data=wave, com=port, channels=["D9"], ts=ts, plot_mode="end")
+    s = SendData(data=wave, com=port, channels=["D3"], ts=ts, plot_mode="end")
     s.send_data_arduino()
 else:
     ts = 0.2
@@ -42,5 +42,16 @@ else:
     s.send_data_nidaq()
 ```
 
-To drive several outputs, pass one column per channel, for example `data=np.column_stack([wave, 5 - wave])` with `channels=["D9", "D10"]`.
+![Output figure 1 from Signal Generation](../img/notebooks/example_signal_generation_01.png)
+
+```text
+
+[PYDAQ] Running Signal Generation...
+
+[PYDAQ] Thread finished. Total time: 4.00128s | Cycles processed: 400 | Avg per cycle: 0.01000s
+
+[PYDAQ] Generating plot at the end of acquisition...
+```
+
+To drive several outputs, pass one column per channel, for example `data=np.column_stack([wave, 5 - wave])` with `channels=["D3", "D10"]`.
 Built-in waveform generators (`step`, `sine`, `square`, `chirp`, `prbs`, `multisine`) are also available in `pydaq.utils.excitation` and in the desktop **Signal Generation** interface.

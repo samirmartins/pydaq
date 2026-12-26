@@ -10,7 +10,7 @@ description: "PYDAQ hardware Jupyter notebook: Open-loop experiment (step respon
 `OpenLoopExperiment` (an alias of `StepResponse`) runs simultaneous signal generation and data acquisition.
 In step mode, it holds the output at `step_min`, switches it to `step_max` at `step_time`, and records the response. You can also pass any custom waveform via `input_signal=...` (such as a chirp, sine, PRBS, or `.dat` array) to run a general open-loop experiment on Arduino or NI-DAQ.
 
-Connect `D9` (or another PWM pin such as `D3`) through a 2 kΩ resistor to `A0` and connect a 22 µF capacitor from `A0` to Arduino GND.
+Connect `D3` (or another PWM pin such as `D3`) through a 2 kΩ resistor to `A0` and connect a 22 µF capacitor from `A0` to Arduino GND.
 The nominal time constant is $RC = 44$ ms. The Arduino acquires every 2 ms so the transient is visible. The first cell fits a first-order response using the step time confirmed by the Arduino, and the second cell demonstrates a custom chirp waveform.
 
 Each run saves `time.dat`, `input.dat`, `output.dat`, and `timing.json` inside a timestamped `step_response_YYYY-MM-DD_HH-MM-SS/` folder.
@@ -34,7 +34,7 @@ step = dict(step_min=0.0, step_max=5.0, plot_mode="end")
 
 if board == "arduino":
     rc = 2_000 * 22e-6
-    s = OpenLoopExperiment(com=port, ai_channels=["A0"], ao_channels=["D9"],
+    s = OpenLoopExperiment(com=port, ai_channels=["A0"], ao_channels=["D3"],
                            ts=0.002, session_duration=0.6, step_time=0.1, **step)
     s.calculate_pid = False
     s.step_response_arduino()
@@ -61,6 +61,18 @@ else:
     s.step_response_nidaq()
 ```
 
+![Output figure 1 from Step Response](../img/notebooks/example_step_response_01.png)
+
+```text
+
+[PYDAQ] Running Step Response...
+
+[PYDAQ] Thread finished. Total time: 0.61567s | Cycles processed: 301 | Avg per cycle: 0.00205s
+
+[PYDAQ] Data saved to ~/Área de trabalho/step_response_2026-12-25_21-29-32 ...
+DC gain = 0.997 V/V, time constant = 45.9 ms (nominal 44 ms)
+```
+
 The RC has very little dead time relative to its time constant. Ziegler–Nichols reaction-curve tuning is unsuitable on this bench. `example_pid_control.ipynb` uses a model-based PI design. In NI-DAQ mode, the original tuning example keeps the gains in `s.pid_parameters` when it can estimate them.
 
 ## Custom waveform stimulus
@@ -77,7 +89,7 @@ if board == "arduino":
     chirp = generate_excitation("chirp", n_samples, ts_wave, start=0.5, end=10.0,
                                 sweep="linear", duration=duration_wave,
                                 amplitude=2.0, bias=2.5).values
-    exp = OpenLoopExperiment(com=port, ai_channels=["A0"], ao_channels=["D9"],
+    exp = OpenLoopExperiment(com=port, ai_channels=["A0"], ao_channels=["D3"],
                              ts=ts_wave, session_duration=duration_wave,
                              input_signal=chirp, plot_mode="end")
     exp.step_response_arduino()
@@ -92,4 +104,15 @@ else:
                              terminal="Diff", ts=ts_wave, session_duration=duration_wave,
                              input_signal=chirp, plot_mode="end")
     exp.step_response_nidaq()
+```
+
+![Output figure 2 from Step Response](../img/notebooks/example_step_response_02.png)
+
+```text
+
+[PYDAQ] Running Step Response...
+
+[PYDAQ] Thread finished. Total time: 1.00470s | Cycles processed: 200 | Avg per cycle: 0.00502s
+
+[PYDAQ] Data saved to ~/Área de trabalho/open_loop_experiment_2026-12-25_21-29-35 ...
 ```

@@ -7,7 +7,7 @@ description: "PYDAQ hardware Jupyter notebook: System identification. Includes r
 
 [View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_system_identification.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
-Connect `D9` (or another PWM pin such as `D3`) through a 2 kΩ resistor to `A0` and connect a 22 µF capacitor from `A0` to Arduino GND.
+Connect `D3` (or another PWM pin such as `D3`) through a 2 kΩ resistor to `A0` and connect a 22 µF capacitor from `A0` to Arduino GND.
 In Arduino mode the input switches between 0 V and 5 V with a PRBS. Each bit lasts 20 ms. The Arduino samples every 5 ms and SysIdentPy fits a linear, first-order model of the RC. Using a linear basis avoids redundant polynomial terms for the two-level excitation.
 The model, its terms, and a validation plot are shown when the session ends, and all files (`time.dat`, `input.dat`, `output.dat`, `timing.json`, and the saved model) are stored in a timestamped `system_identification_YYYY-MM-DD_HH-MM-SS/` folder.
 
@@ -31,7 +31,7 @@ automatic_prbs = False
 port = getenv("PYDAQ_ARDUINO_PORT", "COM3")
 
 channels = {
-    "arduino": dict(com=port, ai_channels=["A0"], ao_channels=["D9"]),
+    "arduino": dict(com=port, ai_channels=["A0"], ao_channels=["D3"]),
     "nidaq": dict(device="Dev1", ai_channels=["ai0"], ao_channels=["ao0"], terminal="Diff"),
 }
 if automatic_prbs or board == "arduino":
@@ -74,18 +74,18 @@ if automatic_prbs:
 
 [PYDAQ] Starting System Identification...
 
-[PYDAQ] Thread finished. Total time: 12.00693s | Cycles processed: 2401 | Avg per cycle: 0.00500s
+[PYDAQ] Thread finished. Total time: 12.01551s | Cycles processed: 2401 | Avg per cycle: 0.00500s
 
 [PYDAQ] Data saved ...
 
 [PYDAQ] Identifying model...
 
-[PYDAQ] Root relative squared error: 0.01448121469607776
+[PYDAQ] Root relative squared error: 0.012787577502378291
  Regressors           Parameters               ERR
-     y(k-1)           8.9336E-01    9.92048400E-01
-          1           5.0320E-03    8.44002664E-01
-    x1(k-1)           1.0453E-01    4.57092241E-02
-Identified time constant = 44.3 ms (nominal 44 ms)
+     y(k-1)           8.9344E-01    9.92028154E-01
+          1           4.4295E-03    8.43602548E-01
+    x1(k-1)           1.0467E-01    4.57780439E-02
+Identified time constant = 44.4 ms (nominal 44 ms)
 ```
 
 The parameters of the model stay in `g.theta`, one per term.

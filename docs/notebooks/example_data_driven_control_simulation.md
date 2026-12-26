@@ -24,14 +24,14 @@ t = np.arange(n) * ts
 u = np.asarray(Signal(prbs_bits=7, prbs_seed=42, prbs_var_tb=2).prbs_final(cycles=n, ao_max=1.0, ao_min=-1.0), dtype=float)
 y = signal.lfilter([0.0, 0.25], [1.0, -0.75], u) + 0.01 * np.random.default_rng(123).standard_normal(n)
 
-num_M, den_M = create_default_reference_model(Ts=ts, omega_bar=5.0, delay=2)  # desired closed loop
+num_M, den_M = [0.0, 0.2, 0.0], [1.0, -1.2, 0.4]  # unit-delay, unit-DC-gain reference model
 beta = create_default_ncbt_basis(order=4)                                      # integrator and FIR terms
 ddc = DataDrivenControl(period=ts)
 print("rho =", np.round(ddc.tune_ncbt_open_loop(u=u, y=y, num_M=num_M, den_M=den_M, Ts=ts, t=t, l=15, beta=beta), 4))
 ```
 
 ```text
-rho = [ 0.0136  0.1453  0.0591 -0.1016]
+rho = [ 0.8145 -0.3185 -0.0446 -0.1056]
 ```
 
 Close the loop with the tuned controller and compare it with $M(q)$:
