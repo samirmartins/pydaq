@@ -7,10 +7,10 @@ description: "PYDAQ hardware Jupyter notebook: Signal generation. Includes runna
 
 [View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_signal_generation.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
-`SendData` writes a waveform to one or more analog or PWM outputs and plots the signal confirmed by the board.
-In Arduino mode, `SendData` drives any board-supported PWM pin (such as `D3` or `D3` on Uno/Mega) with analog levels in `[0, 5] V` (mapped to 8-bit PWM `0–255`), as well as fast digital `0 V` / `5 V` switching. Connect `D3` (or another PWM pin) through a 2 kΩ resistor to `A0` and a 22 µF capacitor from `A0` to Arduino GND to smooth the PWM output. In NI-DAQ mode, `SendData` drives an analog output channel directly.
+`SendData` writes a waveform to one or more analog or PWM outputs and plots the output commands sent to the board.
+In Arduino mode, `SendData` drives any board-supported PWM pin (such as `D3` or `D9` on Uno/Mega) with analog levels in `[0, 5] V` (mapped to 8-bit PWM `0–255`), as well as fast digital `0 V` / `5 V` switching. Connect `D3` (or another PWM pin) through a 2 kΩ resistor to `A0` and a 22 µF capacitor from `A0` to Arduino GND to smooth the PWM output. In NI-DAQ mode, `SendData` drives an analog output channel directly.
 
-Every session saves `time.dat`, `data.dat`, and `timing.json` inside a timestamped `signal_generation_YYYY-MM-DD_HH-MM-SS/` folder.
+When saving is enabled, PYDAQ saves `time.dat` and `timing.json` inside a timestamped `signal_generation_YYYY-MM-DD_HH-MM-SS/` folder.
 
 Set `board` to `"arduino"` or `"nidaq"`. Arduino needs the PYDAQ firmware (**Tools → Hardware Setup** in `pydaq.gui()`) and its serial port (`COM3`, `/dev/ttyACM0`, `/dev/ttyUSB0`). NI-DAQ needs the NI-DAQmx driver and the device name shown in NI MAX (`Dev1`).
 
