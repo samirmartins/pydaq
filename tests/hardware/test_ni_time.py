@@ -48,18 +48,18 @@ def test_scan_clock(device, tmp_path, kind):
         run = lambda: obj.data_acquisition_nidaq(filters[kind])
     obj.path = str(tmp_path)
     run()
-    times = np.loadtxt(tmp_path / "time.dat", ndmin=2)
+    times = np.loadtxt(obj.saved_path / "time.dat", ndmin=2)
     expected = np.arange(247) / rate
     np.testing.assert_array_equal(times, np.column_stack([expected + i * interval for i in range(len(channels))]))
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    meta = json.loads((obj.saved_path / "timing.json").read_text())
     assert meta["simulated"] and meta["valid"] and meta["dropped"] == 0
     if kind == "step":
-        assert not (tmp_path / "input_time.dat").exists()
+        assert not (obj.saved_path / "input_time.dat").exists()
         assert meta["step_time_s"] == expected[np.searchsorted(expected, .08)]
     elif kind == "model":
-        np.testing.assert_array_equal(np.loadtxt(tmp_path / "input_time.dat"), expected)
+        np.testing.assert_array_equal(np.loadtxt(obj.saved_path / "input_time.dat"), expected)
     if kind in ("fir", "iir"):
-        assert np.loadtxt(tmp_path / "data_filtered.dat").shape == times.shape
+        assert np.loadtxt(obj.saved_path / "data_filtered.dat").shape == times.shape
 
 
 def test_output_clock(device):
@@ -103,11 +103,12 @@ def test_feedback_before_command(device, kind, qtbot, tmp_path):
         obj.use_reference = False
         obj.path = str(tmp_path)
         obj.lqr_control_nidaq()
-    times = np.loadtxt(tmp_path / "time.dat")
-    writes = np.loadtxt(tmp_path / ("control_write_time.dat" if kind == "pid" else "control_time.dat"))
+    folder = dialog.saved_path if kind == "pid" else obj.saved_path
+    times = np.loadtxt(folder / "time.dat")
+    writes = np.loadtxt(folder / ("control_write_time.dat" if kind == "pid" else "control_time.dat"))
     assert len(times) >= 20 and np.all(np.diff(times) > 0)
     assert np.all(writes >= times) and np.all(writes[:-1] <= times[1:])
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    meta = json.loads((folder / "timing.json").read_text())
     assert meta["simulated"] and meta["valid"]
     assert meta["strategy"] == "B" and meta["rate_hz"] == 100
     if kind == "pid":
@@ -159,8 +160,8 @@ def test_many_blocks_at_non_integer_rate(device, tmp_path):
     obj = DataAcquisition(device=device, channels=["ai0", "ai1"], ts=1/12345, session_duration=10)
     obj.path = str(tmp_path)
     assert obj.data_acquisition_nidaq()
-    times = np.loadtxt(tmp_path / "time.dat")
+    times = np.loadtxt(obj.saved_path / "time.dat")
     expected = np.arange(123451) / rate
     np.testing.assert_array_equal(times[:, 0], expected)
     np.testing.assert_array_equal(times[:, 1], expected + offset)
-    assert times.shape == np.loadtxt(tmp_path / "data.dat").shape
+    assert times.shape == np.loadtxt(obj.saved_path / "data.dat").shape

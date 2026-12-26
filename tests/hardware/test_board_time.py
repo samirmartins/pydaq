@@ -159,9 +159,9 @@ def test_every_saved_tick(port, tmp_path, monkeypatch, kind):
     obj.path = str(tmp_path)
     run()
     (tmp_path / "wire.bin").write_bytes(wire)
-    scale = tick_us(tmp_path) / 1e6
+    scale = tick_us(obj.saved_path) / 1e6
     if kind in ("raw", "fir", "iir"):
-        saved = np.loadtxt(tmp_path / "time.dat", ndmin=2)
+        saved = np.loadtxt(obj.saved_path / "time.dat", ndmin=2)
         decoded = decode_blocks(wire, channels)
         from pydaq.utils.timing import sample_count
         # The calibrated scan period decides whether the 1 s endpoint is reached.
@@ -169,28 +169,28 @@ def test_every_saved_tick(port, tmp_path, monkeypatch, kind):
         assert len(saved) == sample_count(1, period) <= len(decoded)
         np.testing.assert_allclose(saved, decoded[:len(saved)] * scale, rtol=0, atol=1e-12)
         if kind != "raw":
-            assert np.loadtxt(tmp_path / "data_filtered.dat").shape == saved.shape
+            assert np.loadtxt(obj.saved_path / "data_filtered.dat").shape == saved.shape
         return
     decoded = decode(wire, channels)
     assert len(decoded) == 101
     if kind == "step":
-        assert not (tmp_path / "input_time.dat").exists()
+        assert not (obj.saved_path / "input_time.dat").exists()
         events = list(dict.fromkeys(stamp for _, stamp in decoded if stamp is not None))
-        metadata = json.loads((tmp_path / "timing.json").read_text())
+        metadata = json.loads((obj.saved_path / "timing.json").read_text())
         np.testing.assert_allclose([stamp for _, stamp in metadata["output_events_us"]],
                                    np.asarray(events) * scale * 1e6, rtol=0, atol=1e-9)
         decoded = decoded[1:]
     elif kind == "model":
         decoded = decoded[1:]
-        np.testing.assert_allclose(np.loadtxt(tmp_path / "input_time.dat"),
+        np.testing.assert_allclose(np.loadtxt(obj.saved_path / "input_time.dat"),
                                    np.array([d[1] for d in decoded]) * scale, rtol=0, atol=1e-12)
     expected = np.array([d[0] for d in decoded]) * scale
     if kind == "lqr":
-        np.testing.assert_allclose(np.loadtxt(tmp_path / "states_time.dat"), expected, rtol=0, atol=1e-12)
-        np.testing.assert_allclose(np.loadtxt(tmp_path / "control_time.dat"),
+        np.testing.assert_allclose(np.loadtxt(obj.saved_path / "states_time.dat"), expected, rtol=0, atol=1e-12)
+        np.testing.assert_allclose(np.loadtxt(obj.saved_path / "control_time.dat"),
                                    [d[1] * scale for d in decoded], rtol=0, atol=1e-12)
         expected = expected.min(axis=1, keepdims=True)
-    np.testing.assert_allclose(np.loadtxt(tmp_path / "time.dat", ndmin=2), expected, rtol=0, atol=1e-12)
+    np.testing.assert_allclose(np.loadtxt(obj.saved_path / "time.dat", ndmin=2), expected, rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize("observe", [False, True])
@@ -223,11 +223,11 @@ def test_pid_real_pauses(port, tmp_path, qtbot, monkeypatch, observe):
         qtbot.wait(50)
     finally:
         dialog.go_back()
-    times = np.loadtxt(tmp_path / "time.dat")
+    times = np.loadtxt(dialog.saved_path / "time.dat")
     assert np.all(np.diff(times) > 0) and sum(np.diff(times) >= .035) >= 20
     if observe:
         (tmp_path / "wire.bin").write_bytes(wire)
-        scale = tick_us(tmp_path) / 1e6
+        scale = tick_us(dialog.saved_path) / 1e6
         np.testing.assert_allclose(times, [d[0][0] * scale for d in decode(wire, [0])], rtol=0, atol=1e-12)
 
 
@@ -267,11 +267,11 @@ def test_data_driven_phase_clocks(port, tmp_path, qtbot, monkeypatch):
     window = Data_Driven_Control_Window_Dialog()
     qtbot.addWidget(window)
     window.last_result = dict(ok=True, clocks=worker.clocks, data=worker.data())
-    window.save_data(tmp_path)
+    folder = window.save_data(tmp_path)
     measurement_files = {"collection": "prbs.dat", "control": "time.dat"}
     for phase, frames in expected.items():
-        scale = tick_us(tmp_path, phase) / 1e6
-        np.testing.assert_allclose(np.loadtxt(tmp_path / measurement_files[phase], usecols=0),
+        scale = tick_us(folder, phase) / 1e6
+        np.testing.assert_allclose(np.loadtxt(folder / measurement_files[phase], usecols=0),
                                    [d[0][0] * scale for d in frames], rtol=0, atol=1e-12)
     reads = np.asarray(worker.data()["collection_time"])
     indices, writes_us = np.asarray(worker.clocks["collection"].events).T
@@ -329,7 +329,10 @@ def test_separate_step_loopback(rising, tmp_path):
     obj.path = str(tmp_path)
     obj.open_loop_experiment_arduino()
     assert obj.timing.valid
-    u, y, t, stamp = (np.loadtxt(tmp_path / f"{name}.dat") for name in ("input", "output", "time", "input_time"))
+    u, y, t = (np.loadtxt(obj.saved_path / f"{name}.dat") for name in ("input", "output", "time"))
+    metadata = json.loads((obj.saved_path / "timing.json").read_text())
+    indices, events = np.asarray(metadata["output_events_us"]).T
+    stamp = np.repeat(events / 1e6, np.diff(indices.astype(int), append=len(t)))
     np.testing.assert_allclose(u, y, atol=.1)
     assert np.all(t > stamp)
     change = np.flatnonzero(np.diff(y > 2.5)) + 1
@@ -373,7 +376,7 @@ def test_scheduled_digital_output(port, monkeypatch, tmp_path):
         ticks.append((tick - first) % 2**32)
     assert np.all(np.diff(ticks) > 0)
     times = np.array(ticks[:-1]) * obj.ser.tick_us / 1e6
-    np.testing.assert_allclose(np.loadtxt(tmp_path / "time.dat"), times, rtol=0, atol=1e-12)
+    np.testing.assert_allclose(np.loadtxt(obj.saved_time_file), times, rtol=0, atol=1e-12)
     for i, pin in enumerate(obj.channels):
         np.testing.assert_allclose(obj.time_var[pin], times, rtol=0, atol=1e-12)
         np.testing.assert_array_equal(obj.sent_data_history[pin], data[:, i])

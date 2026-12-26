@@ -134,5 +134,5 @@ def test_nidaq_sends_the_whole_signal(tmp_path):
     sender.path = str(tmp_path)
     sender.signal_generation_nidaq()
     assert len(sender.sent_data_history["ao0"]) == 200
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat"), sender.time_var["ao0"])
+    np.testing.assert_array_equal(np.loadtxt(sender.saved_time_file), sender.time_var["ao0"])
 
