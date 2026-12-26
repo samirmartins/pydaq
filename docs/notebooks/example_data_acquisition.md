@@ -7,7 +7,7 @@ description: "PYDAQ hardware Jupyter notebook: Data acquisition. Includes runnab
 
 [View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_data_acquisition.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
-Reads analog inputs every `ts` seconds, plots them when the session ends, and saves `time.dat`, one `.dat` file per channel, and `timing.json` inside a timestamped `data_acquisition_YYYY-MM-DD_HH-MM-SS/` folder on your Desktop by default.
+Reads analog inputs every `ts` seconds, plots them when the session ends, and saves `time.dat`, `data.dat` (one column per channel), and `timing.json` inside a timestamped `data_acquisition_YYYY-MM-DD_HH-MM-SS/` folder on your Desktop by default.
 
 Set `board` to `"arduino"` or `"nidaq"`. Arduino needs the PYDAQ firmware (**Tools → Hardware Setup** in `pydaq.gui()`) and its serial port (`COM3`, `/dev/ttyACM0`, `/dev/ttyUSB0`). NI-DAQ needs the NI-DAQmx driver and the device name shown in NI MAX (`Dev1`).
 
