@@ -7,13 +7,13 @@ description: "PYDAQ hardware Jupyter notebook: Open-loop experiment (step respon
 
 [View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_open_loop_experiment.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
-`OpenLoopExperiment` (an alias of `StepResponse`) runs simultaneous signal generation and data acquisition.
+`OpenLoopExperiment` runs simultaneous signal generation and data acquisition.
 In step mode, it holds the output at `step_min`, switches it to `step_max` at `step_time`, and records the response. You can also pass any custom waveform via `input_signal=...` (such as a chirp, sine, PRBS, or `.dat` array) to run a general open-loop experiment on Arduino or NI-DAQ.
 
 Connect `D3` through a 2 kΩ resistor to `A0` and connect a 22 µF capacitor from `A0` to Arduino GND. To use another PWM pin, such as `D9`, update `ao_channels` accordingly.
 The nominal time constant is $RC = 44$ ms. The Arduino acquires every 2 ms so the transient is visible. The first cell fits a first-order response using the step time confirmed by the Arduino, and the second cell demonstrates a custom chirp waveform.
 
-Each run saves `time.dat`, `input.dat`, `output.dat`, and `timing.json` inside a timestamped `step_response_YYYY-MM-DD_HH-MM-SS/` folder.
+Each run saves `time.dat`, `input.dat`, `output.dat`, and `timing.json` in a timestamped folder (`step_response_…` for a step or `open_loop_experiment_…` for other waveforms).
 
 Set `board` to `"arduino"` or `"nidaq"`. Arduino needs the PYDAQ firmware (**Tools → Hardware Setup** in `pydaq.gui()`) and its serial port (`COM3`, `/dev/ttyACM0`, `/dev/ttyUSB0`). NI-DAQ needs the NI-DAQmx driver and the device name shown in NI MAX (`Dev1`).
 
@@ -26,7 +26,7 @@ from os import getenv
 
 import numpy as np
 from scipy.optimize import curve_fit
-from pydaq.step_response import OpenLoopExperiment
+from pydaq.open_loop_experiment import OpenLoopExperiment
 
 board = "arduino"  # or "nidaq"
 port = getenv("PYDAQ_ARDUINO_PORT", "COM3")
@@ -37,7 +37,7 @@ if board == "arduino":
     s = OpenLoopExperiment(com=port, ai_channels=["A0"], ao_channels=["D3"],
                            ts=0.002, session_duration=0.6, step_time=0.1, **step)
     s.calculate_pid = False
-    s.step_response_arduino()
+    s.open_loop_experiment_arduino()
 
     if not s.timing or not s.timing.valid or len(s.timing.events) < 2:
         raise RuntimeError("The Arduino did not record a complete and confirmed step.")
@@ -58,7 +58,7 @@ else:
                            ts=0.2, session_duration=15.0, step_time=3.0, **step)
     s.calculate_pid = True
     s.sintony_type = "PID"
-    s.step_response_nidaq()
+    s.open_loop_experiment_nidaq()
 ```
 
 ![Output figure 1 from Open Loop Experiment](../img/notebooks/example_open_loop_experiment_01.png)
@@ -92,7 +92,7 @@ if board == "arduino":
     exp = OpenLoopExperiment(com=port, ai_channels=["A0"], ao_channels=["D3"],
                              ts=ts_wave, session_duration=duration_wave,
                              input_signal=chirp, plot_mode="end")
-    exp.step_response_arduino()
+    exp.open_loop_experiment_arduino()
 else:
     ts_wave = 0.05
     duration_wave = 4.0
@@ -103,7 +103,7 @@ else:
     exp = OpenLoopExperiment(device="Dev1", ai_channels=["ai0"], ao_channels=["ao0"],
                              terminal="Diff", ts=ts_wave, session_duration=duration_wave,
                              input_signal=chirp, plot_mode="end")
-    exp.step_response_nidaq()
+    exp.open_loop_experiment_nidaq()
 ```
 
 ![Output figure 2 from Open Loop Experiment](../img/notebooks/example_open_loop_experiment_02.png)

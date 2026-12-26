@@ -14,7 +14,7 @@ Balance dynamic free-run accuracy against steady-state operating points using PY
 ```python
 import numpy as np
 import matplotlib.pyplot as plt
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.static_identification import StaticCurve
 from pydaq.utils.offline_identification import offline_partition
@@ -29,7 +29,7 @@ t = np.arange(len(u)) * 0.04
 record = IdentificationRecord(u, y, t, 0, 108, len(t), (0.04, "simulation"), None)
 parts = offline_partition(record, (60, 20, 20), lag=1)
 curve = StaticCurve.from_polynomial([0.0, 0.51, 0.013], 0.7, 3.8, 16)
-experiment = GetModel(degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False)
+experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False)
 weights = pareto_weights(10)
 ```
 

@@ -16,7 +16,7 @@ The output retains 65% of its previous value. The sine depends on the preceding 
 ```python
 import matplotlib.pyplot as plt
 import numpy as np
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 from pydaq.utils.identification import IdentificationRecord
 
 rng = np.random.default_rng(27)
@@ -46,7 +46,7 @@ cases = {
 fits = {}
 print(f"{'Configuration':20} {'Terms':>6} {'RRSE':>9}")
 for name, options in cases.items():
-    experiment = GetModel(degree=2, inp_lag=2, out_lag=2, ext_lsq=False,
+    experiment = SystemIdentification(degree=2, inp_lag=2, out_lag=2, ext_lsq=False,
                           num_info_values=6, save=False, **options)
     fit = experiment._fit_record(record)
     fits[name] = fit

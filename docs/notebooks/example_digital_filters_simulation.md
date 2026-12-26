@@ -10,7 +10,7 @@ description: "PYDAQ offline simulation Jupyter notebook: FIR and IIR filters. In
 Designs two low-pass filters with SciPy and applies them sample by sample, as PYDAQ does while it acquires.
 Runs offline, without hardware.
 
-- **FIR**: always stable, needs more coefficients. Pass `b` to `GetData(...).get_data_arduino(filter_coefs=b)`.
+- **FIR**: always stable, needs more coefficients. Pass `b` to `DataAcquisition(...).data_acquisition_arduino(filter_coefs=b)`.
 - **IIR** (Butterworth): sharper with fewer coefficients. Pass `(b, a)`.
 
 ```python

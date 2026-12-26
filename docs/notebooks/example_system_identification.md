@@ -24,7 +24,7 @@ Set `automatic_prbs = True` below (the default in the desktop GUI) to replace th
 from os import getenv
 
 import numpy as np
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 
 board = "arduino"  # or "nidaq"
 automatic_prbs = False
@@ -43,12 +43,12 @@ else:
     settings = dict(ts=0.5, session_duration=100.0, prbs_bits=6, var_tb=1,
                     degree=2, out_lag=2, inp_lag=2)
 
-g = GetModel(**channels[board], **settings, automatic_prbs=automatic_prbs,
+g = SystemIdentification(**channels[board], **settings, automatic_prbs=automatic_prbs,
              plot_mode="end", prbs_seed=42)
 if board == "arduino":
-    g.get_model_arduino()
+    g.system_identification_arduino()
 else:
-    g.get_model_nidaq()
+    g.system_identification_nidaq()
 if g.identification_error:
     raise RuntimeError(g.identification_error)
 

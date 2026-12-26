@@ -7,8 +7,8 @@ description: "PYDAQ hardware Jupyter notebook: Signal generation. Includes runna
 
 [View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_signal_generation.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
-`SendData` writes a waveform to one or more analog or PWM outputs and plots the output commands sent to the board.
-In Arduino mode, `SendData` drives any board-supported PWM pin (such as `D3` or `D9` on Uno/Mega) with analog levels in `[0, 5] V` (mapped to 8-bit PWM `0–255`), as well as fast digital `0 V` / `5 V` switching. Connect `D3` (or another PWM pin) through a 2 kΩ resistor to `A0` and a 22 µF capacitor from `A0` to Arduino GND to smooth the PWM output. In NI-DAQ mode, `SendData` drives an analog output channel directly.
+`SignalGeneration` writes a waveform to one or more analog or PWM outputs and plots the output commands sent to the board.
+In Arduino mode, `SignalGeneration` drives any board-supported PWM pin (such as `D3` or `D9` on Uno/Mega) with analog levels in `[0, 5] V` (mapped to 8-bit PWM `0–255`), as well as fast digital `0 V` / `5 V` switching. Connect `D3` (or another PWM pin) through a 2 kΩ resistor to `A0` and a 22 µF capacitor from `A0` to Arduino GND to smooth the PWM output. In NI-DAQ mode, `SignalGeneration` drives an analog output channel directly.
 
 When saving is enabled, PYDAQ saves `time.dat` and `timing.json` inside a timestamped `signal_generation_YYYY-MM-DD_HH-MM-SS/` folder.
 
@@ -22,7 +22,7 @@ Guides: [Arduino](https://pydaq.org/signal_generation_arduino/) · [NI-DAQ](http
 from os import getenv
 
 import numpy as np
-from pydaq.send_data import SendData
+from pydaq.signal_generation import SignalGeneration
 
 board = "arduino"  # or "nidaq"
 port = getenv("PYDAQ_ARDUINO_PORT", "COM3")
@@ -32,14 +32,14 @@ if board == "arduino":
     t = np.arange(0, 4.0, ts)
     # Continuous [0, 5] V sine wave driven as 0-255 PWM on a PWM-capable pin
     wave = 2.5 + 2.5 * np.sin(2 * np.pi * 0.5 * t)
-    s = SendData(data=wave, com=port, channels=["D3"], ts=ts, plot_mode="end")
-    s.send_data_arduino()
+    s = SignalGeneration(data=wave, com=port, channels=["D3"], ts=ts, plot_mode="end")
+    s.signal_generation_arduino()
 else:
     ts = 0.2
     t = np.arange(0, 10.0, ts)
     wave = 2.5 + 2.5 * np.sin(2 * np.pi * 0.2 * t)
-    s = SendData(data=wave, device="Dev1", channels=["ao0"], ts=ts, plot_mode="end")
-    s.send_data_nidaq()
+    s = SignalGeneration(data=wave, device="Dev1", channels=["ao0"], ts=ts, plot_mode="end")
+    s.signal_generation_nidaq()
 ```
 
 ![Output figure 1 from Signal Generation](../img/notebooks/example_signal_generation_01.png)

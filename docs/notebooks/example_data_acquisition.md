@@ -17,18 +17,18 @@ Guides: [Arduino](https://pydaq.org/data_acquisition_arduino/) · [NI-DAQ](https
 
 ```python
 from os import getenv
-from pydaq.get_data import GetData
+from pydaq.data_acquisition import DataAcquisition
 
 board = "arduino"  # or "nidaq"
 port = getenv("PYDAQ_ARDUINO_PORT", "COM3")
 ts = 0.5           # sample period [s]
 
 if board == "arduino":
-    g = GetData(com=port, channels=["A0", "A1"], ts=ts, session_duration=10.0, plot_mode="end")
-    g.get_data_arduino()
+    g = DataAcquisition(com=port, channels=["A0", "A1"], ts=ts, session_duration=10.0, plot_mode="end")
+    g.data_acquisition_arduino()
 else:
-    g = GetData(device="Dev1", channels=["ai0", "ai1"], terminal="Diff", ts=ts, session_duration=10.0, plot_mode="end")
-    g.get_data_nidaq()
+    g = DataAcquisition(device="Dev1", channels=["ai0", "ai1"], terminal="Diff", ts=ts, session_duration=10.0, plot_mode="end")
+    g.data_acquisition_nidaq()
 ```
 
 ![Output figure 1 from Data Acquisition](../img/notebooks/example_data_acquisition_01.png)
@@ -69,11 +69,11 @@ from scipy import signal
 b, a = signal.butter(N=3, Wn=0.2, fs=1 / ts)  # 0.2 Hz low-pass
 
 if board == "arduino":
-    g_filt = GetData(com=port, channels=["A0", "A1"], ts=ts, session_duration=10.0, plot_mode="end")
-    g_filt.get_data_arduino(filter_coefs=(b, a))
+    g_filt = DataAcquisition(com=port, channels=["A0", "A1"], ts=ts, session_duration=10.0, plot_mode="end")
+    g_filt.data_acquisition_arduino(filter_coefs=(b, a))
 else:
-    g_filt = GetData(device="Dev1", channels=["ai0", "ai1"], terminal="Diff", ts=ts, session_duration=10.0, plot_mode="end")
-    g_filt.get_data_nidaq(filter_coefs=(b, a))
+    g_filt = DataAcquisition(device="Dev1", channels=["ai0", "ai1"], terminal="Diff", ts=ts, session_duration=10.0, plot_mode="end")
+    g_filt.data_acquisition_nidaq(filter_coefs=(b, a))
 
 print("filtered:", g_filt.data_filtered[g_filt.channels[0]][:3])
 ```
