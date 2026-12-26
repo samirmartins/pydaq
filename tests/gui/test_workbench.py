@@ -1395,12 +1395,16 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
                                                form.lineEdit_u_data_path, form.lineEdit_y_data_path,
                                                form.lineEdit_r_data_path, form.lineEdit_t_data_path,
                                                form.pushButton_confirm, form.plainTextEdit_rho))
-    QtWidgets.QApplication.processEvents()
+    # Let the expanded editors settle before switching to the compact layout.
+    qtbot.waitUntil(lambda: page.verticalScrollBar().maximum() > 0)
     desk.window.resize(800, 540)
-    QtWidgets.QApplication.processEvents()
 
     def assert_compact_layout():
-        assert desk.summary.isHidden()
+        assert desk.window.size().toTuple() == (800, 540)
+        assert desk.session.isHidden() and desk.summary.isHidden()
+        desk.body.layout().activate()
+        page.widget().layout().activate()
+        assert page.widget().width() == page.viewport().width()
         assert page.horizontalScrollBar().maximum() == 0
 
     qtbot.waitUntil(assert_compact_layout)
