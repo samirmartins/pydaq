@@ -24,7 +24,7 @@ pydaq.gui()
 
 PYDAQ opens on **Data Acquisition**. Choose **Arduino** in the device family list at the top and select the serial port (use **Refresh** if it is missing).
 
-![Data Acquisition Arduino - interface preview](img/get_data_arduino.png)
+![Data Acquisition Arduino - interface preview](img/data_acquisition_arduino.png)
 
 - **Analog inputs**: up to 6 channels to read (`A0` to `A15`; use the ones your board has).
 - **Sampling**: sample period, session duration and the optional **Digital filter**. Selecting the filter again reopens its editor with the design last applied, and the session summary names that design (type, window or family, response, order and cutoff).
@@ -34,13 +34,13 @@ The panel on the right summarizes the session. **Start acquisition** in the foot
 
 ## Data Acquisition using command line
 
-Use GetData (method `get_data_arduino`) to acquire signal using an Arduino board.
+Use `DataAcquisition` (method `data_acquisition_arduino`) to acquire signals using an Arduino board.
 
 First, import the library and define the parameters:
 
 ```python
 # Importing PYDAQ
-from pydaq.get_data import GetData
+from pydaq.data_acquisition import DataAcquisition
 
 # Defining parameters
 sample_period_in_seconds = 1
@@ -54,21 +54,23 @@ will_plot = "no" # Can be realtime, end or no
 Then, instantiate a class with defined parameters and get the data
 
 ```python
-# Class GetData
-g = GetData(com=com_port_arduino,
-            ts=sample_period_in_seconds,
-            channels=channels_used,
-            session_duration=session_duration_in_seconds,
-            save=save_data,
-            plot_mode=will_plot)
+# Class DataAcquisition
+g = DataAcquisition(
+    com=com_port_arduino,
+    ts=sample_period_in_seconds,
+    channels=channels_used,
+    session_duration=session_duration_in_seconds,
+    save=save_data,
+    plot_mode=will_plot
+)
 
 # Optional ADC configuration (default values)
 g.arduino_ai_bits = 10
 g.ard_ai_max = 5
 g.ard_ai_min = 0
 
-# Method get_data_arduino
-g.get_data_arduino()
+# Method data_acquisition_arduino
+g.data_acquisition_arduino()
 ```
 
 **Note:** Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.

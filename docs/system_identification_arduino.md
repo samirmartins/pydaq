@@ -22,7 +22,7 @@ pydaq.gui()
 ```
 Select **System Identification** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![System Identification Arduino - interface preview](img/get_model_arduino.jpg)
+![System Identification Arduino - interface preview](img/system_identification_arduino.jpg)
 
 ## Parameters
 
@@ -66,7 +66,7 @@ To balance dynamic prediction and static operating points, enable **Multiobjecti
 ## Run System Identification from the command line { #run-get-model-from-the-command-line }
 ```python
 # Importing PYDAQ
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 
 # Defining parameters
 com_port_arduino = 'COM7'
@@ -93,8 +93,8 @@ prbs_bits = 6
 prbs_seed = 100
 var_tb = 1
 
-# Class GetModel
-g = GetModel(
+# Class SystemIdentification
+g = SystemIdentification(
     com= com_port_arduino,
     ai_channels=ai_channels,
     ao_channels=ao_channels,
@@ -120,15 +120,15 @@ g.arduino_ai_bits = 10
 g.ard_ai_max = 5
 g.ard_ai_min = 0
 
-# Method get_model_arduino
-g.get_model_arduino()
+# Method system_identification_arduino
+g.system_identification_arduino()
 
 ```
 **Note:** Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
 
 If the user chooses to plot, this screen will appear:
 
-![System Identification signal](img/get_model_signal_arduino.jpg)
+![System Identification signal](img/system_identification_signal_arduino.jpg)
 
 At the end of the session, PYDAQ shows the validation results and the model equation.
 

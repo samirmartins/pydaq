@@ -20,7 +20,7 @@ pydaq.gui()
 
 Select **Open-Loop Experiment** in the left rail, choose **NI-DAQ** in the device family list at the top, and select the device.
 
-![Open-Loop Experiment NI-DAQ - interface preview](img/step_response_nidaq_gui.png)
+![Open-Loop Experiment NI-DAQ - interface preview](img/open_loop_experiment_nidaq_gui.png)
 
 - **Signal routing**: input and output channels, terminal configuration, **Input signal** (`Step`, `Sine`, `Square`, `Chirp`, `PRBS`, `Multisine`, or `Data file`), initial and final voltage, and **Estimate PID parameters** (P, PI, or PID, available for SISO steps).
 - **Sampling**: sample period, session duration, and step time (in **Step** mode).
@@ -32,13 +32,13 @@ A live preview below the form draws the requested step or custom waveform. Selec
 
 ## Open-Loop Experiment using command line { #step-response-using-command-line }
 
-Use `OpenLoopExperiment` (alias of `StepResponse`, method `step_response_nidaq`) to run a step response or custom-waveform open-loop experiment on an NI-DAQ board.
+Use `OpenLoopExperiment` (method `open_loop_experiment_nidaq`) to run a step response or custom-waveform open-loop experiment on an NI-DAQ board.
 
 First, import the library and define the parameters:
 
 ```python
 # Importing PYDAQ
-from pydaq.step_response import OpenLoopExperiment
+from pydaq.open_loop_experiment import OpenLoopExperiment
 
 # Defining parameters
 device_name = "Dev1"
@@ -56,7 +56,7 @@ will_plot = "realtime"  # Can be realtime, end or no
 Then instantiate the class and run the experiment (pass `input_signal=...` to drive a custom waveform instead of a step):
 
 ```python
-# Class OpenLoopExperiment (alias of StepResponse)
+# Class OpenLoopExperiment
 s = OpenLoopExperiment(
     device=device_name,
     ao_channels=ao_channel_used,
@@ -70,13 +70,13 @@ s = OpenLoopExperiment(
     plot_mode=will_plot,
 )
 
-# Method step_response_nidaq
-s.step_response_nidaq()
+# Method open_loop_experiment_nidaq
+s.open_loop_experiment_nidaq()
 ```
 
 The plot shows the applied step and the measured response. This example uses an RC circuit measured with an Arduino.
 
-![A 0 to 5 V step and the measured RC circuit response](img/step_response_nidaq.png)
+![A 0 to 5 V step and the measured RC circuit response](img/open_loop_experiment_nidaq.png)
 
 The following recording shows the experiment:
 

@@ -132,7 +132,7 @@ def test_experiment_links():
             assert link is not None, (fragment, board)
             assert link.get_text(strip=True) == board
             assert link['aria-label'] == f'{row.strong.get_text(strip=True)} with {board}'
-    assert home.select_one('#screenshots a[href="open_loop_experiment_arduino/"] img[src="img/step_response_arduino_gui.png"]')
+    assert home.select_one('#screenshots a[href="open_loop_experiment_arduino/"] img[src="img/open_loop_experiment_arduino_gui.png"]')
 
 
 def test_site_favicon():

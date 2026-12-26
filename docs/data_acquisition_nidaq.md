@@ -20,7 +20,7 @@ pydaq.gui()
 
 PYDAQ opens on **Data Acquisition**. Choose **NI-DAQ** in the device family list at the top and select the device (use **Refresh** if it is missing).
 
-![Data Acquisition NI-DAQ - interface preview](img/get_data_nidaq.png)
+![Data Acquisition NI-DAQ - interface preview](img/data_acquisition_nidaq.png)
 
 - **Analog inputs**: channels and terminal configuration (Differential, RSE or NRSE). The channel list offers only the inputs that the driver accepts in the selected configuration: a USB-6453 offers 16 inputs in Diff and 32 in RSE or NRSE. Changing the configuration keeps the inputs that still apply and names the removed ones in the selector tooltip.
 - **Sampling**: sample period, session duration and the optional **Digital filter**. Selecting the filter again reopens its editor with the design last applied, and the session summary names that design (type, window or family, response, order and cutoff).
@@ -30,13 +30,13 @@ The panel on the right summarizes the session. **Start acquisition** in the foot
 
 ## Data Acquisition using command line
 
-Use GetData (method `get_data_nidaq`) to acquire signal using an NI-DAQ board.
+Use `DataAcquisition` (method `data_acquisition_nidaq`) to acquire signals using an NI-DAQ board.
 
 Firstly, import the library and define the parameters:
 
 ```python
 # Importing PYDAQ
-from pydaq.get_data import GetData
+from pydaq.data_acquisition import DataAcquisition
 
 # Defining parameters
 device_name = "Dev1"
@@ -51,17 +51,19 @@ will_plot = "no" # Can be realtime, end or no
 Then, instantiate a class with the defined parameters and get the data
 
 ```python
-# Class GetData
-g = GetData(device=device_name,
-            channels=channels_used,
-            terminal=terminal_configuration,
-            ts=sample_period_in_seconds,
-            session_duration=session_duration_in_seconds,
-            save=save_data,
-            plot_mode=will_plot)
+# Class DataAcquisition
+g = DataAcquisition(
+    device=device_name,
+    channels=channels_used,
+    terminal=terminal_configuration,
+    ts=sample_period_in_seconds,
+    session_duration=session_duration_in_seconds,
+    save=save_data,
+    plot_mode=will_plot
+)
 
-# Method get_data_nidaq
-g.get_data_nidaq()
+# Method data_acquisition_nidaq
+g.data_acquisition_nidaq()
 ```
 
 **Note:** Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.

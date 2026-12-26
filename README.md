@@ -74,7 +74,7 @@ import pydaq
 pydaq.gui()
 ```
 
-Alternatively, use the Python API to run experiments without the GUI.
+Alternatively, use the [Python API](https://pydaq.org/reference/) to run experiments without the GUI. See the [0.0.9 migration guide](https://pydaq.org/reference/#migrating-to-009) for renamed classes and methods.
 
 **Hardware notes:**
 

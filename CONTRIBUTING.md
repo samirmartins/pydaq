@@ -62,11 +62,11 @@ Below is a summary of the key files and their roles within the `pydaq/` folder:
 
 | File                     | Description |
 |------                    |--------------|
-| `pydaq/get_data.py`      | Implements the data acquisition logic and filters. |
-| `pydaq/send_data.py`     | Implements the data sending logic. |
-| `pydaq/step_response.py` | Implements the step response logic. |
+| `pydaq/data_acquisition.py`      | Implements the data acquisition logic and filters. |
+| `pydaq/signal_generation.py`     | Implements signal generation. |
+| `pydaq/open_loop_experiment.py` | Implements simultaneous excitation and acquisition for steps and custom waveforms. |
 | `pydaq/pid_control.py` and `pid_control_window_dialog.py` | Implement the PID control logic. |
-| `pydaq/get_model.py`     | Implements the system model identification logic (`SysIdentPy`). |
+| `pydaq/system_identification.py`     | Implements the system model identification logic (`SysIdentPy`). |
 | `pydaq/lqr_control.py`   | Implements the LQR control and trajectory tracking logic. |
 | `pydaq/data_driven_control.py` | Implements Data-Driven Control (NCbT via `pyncbt`) and `DiscreteFilter`. |
 
@@ -88,27 +88,26 @@ but you can also use the **Qt Designer** that comes with `PySide6` (recommended)
    ```bash
    pip install pyside6
    ```
-2. Open the desired `.ui` file (for example, `PYDAQ_Base.ui`) in Qt Designer or Qt Design Studio.
+2. Open the desired `.ui` file (for example, `PyDAQ_data_acquisition_Arduino_widget.ui`) in Qt Designer or Qt Design Studio.
 3. To export the layout directly to Python, use **"Save As Python File"** inside the Designer.
    Alternatively, you can convert it manually via:
    ```bash
-   pyuic6 NameOfFile.ui -o ui_NameOfFile.py
+   pyside6-uic NameOfFile.ui -o ui_NameOfFile.py
    ```
 
 ### Example Files
 
 | File | Description |
 |------|--------------|
-| `pydaq/uis/PYDAQ_Base.ui` | Layout for the main PyDAQ window. |
-| `pydaq/uis/PYDAQ_get_data_Arduino_Widget.ui` | Layout for the Arduino data acquisition widget. |
+| `pydaq/guis/workbench.py` | Main window layout and experiment navigation. |
+| `pydaq/uis/PyDAQ_data_acquisition_Arduino_widget.ui` | Layout for the Arduino data acquisition widget. |
 
 ---
 
 ## Integrating New Widgets
 
-- When **adding a new widget** to `PYDAQ_Base.ui`, use the **Promote Widget** feature inside Qt Designer to properly integrate your custom widget into the PyDAQ application.
-- If you’re **modifying an existing promoted widget**, simply re-export the `.ui` file as a `.py` module.
-- Keep the naming pattern `ui_<OriginalFileName>.py` to ensure the application can import your updated interface automatically.
+- Keep the generated module in `pydaq/uis/` using the name `ui_<OriginalFileName>.py`. Keep behavior in the corresponding widget in `pydaq/guis/`.
+- For a new experiment, register the board widgets in `pydaq/pydaq_global.py` and the route in `pydaq/guis/workbench.py`.
 
 ---
 

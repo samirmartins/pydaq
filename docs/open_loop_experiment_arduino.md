@@ -24,7 +24,7 @@ pydaq.gui()
 
 Select **Open-Loop Experiment** in the left rail, choose **Arduino** in the device family list at the top, and select the serial port.
 
-![Open-Loop Experiment Arduino - interface preview](img/step_response_arduino_gui.png)
+![Open-Loop Experiment Arduino - interface preview](img/open_loop_experiment_arduino_gui.png)
 
 - **Signal routing**: input channels, output pins, **Input signal** (`Step`, `Sine`, `Square`, `Chirp`, `PRBS`, `Multisine`, or `Data file`), and **ADC profile · PYDAQ4**.
 - **Sampling**: sample period, session duration, step time (in **Step** mode), and **Estimate PID parameters** (P, PI, or PID, available for SISO steps).
@@ -37,13 +37,13 @@ A live preview below the form draws the requested step or custom waveform (with 
 
 ## Open-Loop Experiment using command line { #step-response-using-command-line }
 
-Use `OpenLoopExperiment` (alias of `StepResponse`, method `step_response_arduino`) to run a step response or custom-waveform open-loop experiment on an Arduino board.
+Use `OpenLoopExperiment` (method `open_loop_experiment_arduino`) to run a step response or custom-waveform open-loop experiment on an Arduino board.
 
 First, import the library and define the parameters:
 
 ```python
 # Importing PYDAQ
-from pydaq.step_response import OpenLoopExperiment
+from pydaq.open_loop_experiment import OpenLoopExperiment
 
 # Defining parameters
 sample_period_in_seconds = 0.05
@@ -58,7 +58,7 @@ will_plot = "end"  # Can be realtime, end or no
 Then instantiate the class and run the experiment (pass `input_signal=...` to drive a custom waveform instead of a step):
 
 ```python
-# Class OpenLoopExperiment (alias of StepResponse)
+# Class OpenLoopExperiment
 s = OpenLoopExperiment(
     com=com_port_arduino,
     ts=sample_period_in_seconds,
@@ -69,13 +69,13 @@ s = OpenLoopExperiment(
     plot_mode=will_plot,
 )
 
-# Method step_response_arduino
-s.step_response_arduino()
+# Method open_loop_experiment_arduino
+s.open_loop_experiment_arduino()
 ```
 
 If you choose to plot, the applied stimulus and the measured response appear on screen, as shown below:
 
-![Open-Loop Experiment Arduino step response](img/step_response_arduino.png)
+![Open-Loop Experiment Arduino step response](img/open_loop_experiment_arduino.png)
 
 The following recording shows the experiment:
 

@@ -68,14 +68,16 @@ In **Live identification**, **Live preview weights** defaults to five weights fo
 
 ## Python configuration
 
-The existing `GetModel` options still apply. Use the keyword-only options to select a method, criterion, basis or estimator settings:
+The existing `SystemIdentification` options still apply. Use the keyword-only options to select a method, criterion, basis or estimator settings:
 
 ```python
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 
-model = GetModel(degree=1, information_criterion="bic",
-                 estimator="RidgeRegression", estimator_options={"alpha": 0.01},
-                 ext_lsq=False)
+model = SystemIdentification(
+    degree=1, information_criterion="bic",
+    estimator="RidgeRegression", estimator_options={"alpha": 0.01},
+    ext_lsq=False
+)
 ```
 
 For AOLS use `selection_method="aols"` and `ext_lsq=False`. Configure its stopping and selection settings with `aols_terms`, `aols_group_size` and `aols_threshold`. Select the Fourier basis with `basis="fourier"` and set `fourier_harmonics`, `fourier_period` and `fourier_ensemble`.

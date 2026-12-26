@@ -115,7 +115,7 @@ pydaq.gui()
 
 </div>
 <figure id="screenshots">
-  <a href="open_loop_experiment_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino Open-Loop Experiment settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
+  <a href="open_loop_experiment_arduino/"><img src="img/open_loop_experiment_arduino_gui.png" alt="Arduino Open-Loop Experiment settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
   <figcaption><strong>Fig. 2</strong> <a href="open_loop_experiment_arduino/">Interface preview · Arduino Open-Loop Experiment</a></figcaption>
 </figure>
 </section>

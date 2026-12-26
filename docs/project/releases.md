@@ -10,7 +10,8 @@ The [PyPI package page](https://pypi.org/project/pydaq/) is the official source 
 
 ### 0.0.9
 
-- **Open-Loop Experiment (evolved from Step Response):** run classic step tests (with Ziegler-Nichols PID tuning) or apply built-in and custom waveforms (sine, square, chirp, PRBS, multisine, `.dat` files) with simultaneous acquisition and live preview (`OpenLoopExperiment` / `StepResponse`).
+- **Python API:** [Experiment names now match the desktop interface](../reference/index.md#migrating-to-009). The previous names remain available with a deprecation warning.
+- **Open-Loop Experiment (evolved from Step Response):** run classic step tests (with Ziegler-Nichols PID tuning) or apply built-in and custom waveforms (sine, square, chirp, PRBS, multisine, `.dat` files) with simultaneous acquisition and live preview.
 - **Signal Generation with Arduino PWM & built-in waveforms:** drive `[0, 5] V` signals as 8-bit PWM (`0–255`) on board-filtered PWM pins, choose built-in waveforms or `.dat` files with live preview, and inspect right-hand PWM axes across Arduino output plots.
 - **Automatic PRBS design & six new excitations:** enabled by default in System Identification and Data-Driven Control using an adaptive [step probe](../automatic_prbs.md), single-period planning, and timing suggestion dialogs, plus APRBS, multisine, chirp, band-limited noise, ternary PRS, and double pulse ([excitation signals](../excitation_signals.md)).
 - **[Live identification](../identification_models.md#read-metrics-from-live-and-offline-identification):** starts fitting from 10 samples with exact validation splits, live model equation and RRSE trend, and synced input/output panels. Automatic offline selection reserves an independent test interval.

@@ -24,7 +24,7 @@ pydaq.gui()
 
 Select **Signal Generation** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![Signal Generation Arduino - interface preview](img/send_data_arduino_gui.png)
+![Signal Generation Arduino - interface preview](img/signal_generation_arduino_gui.png)
 
 - **Signal routing**: board-filtered PWM output pins and **Signal source** (`Data file`, `Step`, `Sine`, `Square`, `Chirp`, `PRBS`, or `Multisine`).
 - **Sampling**: sample period and session duration (in built-in waveform modes).
@@ -34,14 +34,14 @@ Select **Signal Generation** in the footer to start.
 
 ## Signal Generation using command line { #sending-data-using-command-line }
 
-Use SendData (method `send_data_arduino`) to
+Use `SignalGeneration` (method `signal_generation_arduino`) to
 send a signal using an Arduino board.
 
 First, import the library and define the parameters:
 
 ```python
 # Importing PYDAQ
-from pydaq.send_data import SendData
+from pydaq.signal_generation import SignalGeneration
 
 # Defining parameters
 sample_period_in_seconds = 1
@@ -56,15 +56,17 @@ will_plot = "realtime" # Can be realtime, end or no
 Then, instantiate a class with defined parameters and send the data
 
 ```python
-# Class SendData
-s = SendData(data=data,
-             com=com_port_arduino,
-             channels=channels,
-             ts=sample_period_in_seconds,
-             plot_mode=will_plot)
+# Class SignalGeneration
+s = SignalGeneration(
+    data=data,
+    com=com_port_arduino,
+    channels=channels,
+    ts=sample_period_in_seconds,
+    plot_mode=will_plot
+)
 
-# Method send_data_arduino()
-s.send_data_arduino()
+# Method signal_generation_arduino()
+s.signal_generation_arduino()
 
 ```
 

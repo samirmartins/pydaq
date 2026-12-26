@@ -19,7 +19,7 @@ pydaq.gui()
 ```
 Select **System Identification** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
-![System Identification NI-DAQ - interface preview](img/get_model_nidaq.jpg)
+![System Identification NI-DAQ - interface preview](img/system_identification_nidaq.jpg)
 
 ## Parameters
 
@@ -62,7 +62,7 @@ To balance dynamic prediction and static operating points, enable **Multiobjecti
 ## Run System Identification from the command line { #run-get-model-from-the-command-line }
 ```python
 # Importing PYDAQ
-from pydaq.get_model import GetModel
+from pydaq.system_identification import SystemIdentification
 
 # Defining parameters
 device_name = "Dev1"
@@ -92,8 +92,8 @@ prbs_bits = 6
 prbs_seed = 100
 var_tb = 1
 
-# Class GetModel
-g = GetModel(
+# Class SystemIdentification
+g = SystemIdentification(
     device=device_name,
     ai_channels=ai_channels,
     ao_channels=ao_channels,
@@ -117,14 +117,14 @@ g = GetModel(
     var_tb=var_tb,
 )
 
-# Method get_model_nidaq
-g.get_model_nidaq()
+# Method system_identification_nidaq
+g.system_identification_nidaq()
 ```
 **Note:** Data is saved to the Desktop by default. To change the output directory, set `g.path = "path/to/directory"`.
 
 If the user chooses to plot, this screen will appear:
 
-![System Identification signal](img/get_model_signal.jpg)
+![System Identification signal](img/system_identification_signal.jpg)
 
 At the end of the session, PYDAQ shows the validation results and the model equation.
 
