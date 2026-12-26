@@ -66,7 +66,9 @@ s.send_data_nidaq()
 
 If you choose to plot, the generated signal appears on screen, as shown below:
 
-![Signal Generation nidaq](img/sending_data_nidaq.png)
+![Generated signal plot](img/sending_data_arduino.png)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 The following recording shows the experiment:
 

@@ -77,7 +77,9 @@ print(f"\nFirst 10 values of data (Channel Ai0): \n {g.data['ai0'][0:10]}")
 
 If you choose to plot, you can see acquired data on screen, as shown below:
 
-![Acquired data nidaq](img/acquired_data_nidaq.png)
+![Acquired data plot](img/acquired_data_arduino_rc.png)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 The toolbar above every plot resets the view, shows a crosshair with the coordinates under the cursor and saves the plot as PNG. During a real-time plot, **Full**, **Last 10 s** and **Last 30 s** choose how much of the session stays in view, and the status bar shows the samples received, the measured sample period and the gaps between them.
 
