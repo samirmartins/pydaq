@@ -27,6 +27,16 @@ def test_generated_signal_counts_complete_periods(kind, duration, expected):
     assert len(samples) == expected
 
 
+@pytest.mark.parametrize("frequency, duty", [(50, 50), (50, 25), (70, 30)])
+def test_square_edges_follow_sample_indices(frequency, duty):
+    samples, _ = sgs.generate_source_waveform(
+        "square", 0.001, 10.0, (0.0, 5.0), {"frequency": frequency, "duty": duty},
+    )
+    # Integer arithmetic gives the exact phase in thousandths of a cycle at 1 kHz.
+    phase = (np.arange(10_000) * frequency) % 1000
+    np.testing.assert_array_equal(samples, np.where(phase < duty * 10, 5.0, 0.0))
+
+
 def test_sine_and_square_respect_parameters_and_validate_bounds():
     sine, summary = sgs.generate_source_waveform(
         "sine", 0.01, 2.0, (0.0, 5.0),

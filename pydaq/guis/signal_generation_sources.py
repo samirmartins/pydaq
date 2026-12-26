@@ -158,13 +158,14 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
             raise ValueError("Duty cycle must be between 0% and 100%.")
         if sig_low < low or sig_high > high or sig_low > sig_high:
             raise ValueError(f"Square / PWM levels must be within [{low:g}, {high:g}] V.")
-        t = np.arange(n_samples, dtype=np.float64) * sample_period
         if duty <= 0.0:
             samples = np.full(n_samples, sig_low, dtype=np.float64)
         elif duty >= 100.0:
             samples = np.full(n_samples, sig_high, dtype=np.float64)
         else:
-            phase = (t * freq) % 1.0
+            cycles = np.arange(n_samples, dtype=np.float64) * (freq * sample_period)
+            # Allow for rounding in both products at the rising and falling edges.
+            phase = (cycles + 2 * np.spacing(cycles)) % 1.0
             samples = np.where(phase < duty / 100.0, sig_high, sig_low)
         if arduino:
             samples = _quantize_arduino_pwm(samples)
