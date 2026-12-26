@@ -156,6 +156,7 @@ class SingleSampleIO:
 
     def begin(self, clock, *, shared_clock=True):
         from nidaqmx.system import Device
+        previous = self.clock
         if self.started:
             self.ai.stop()
         self.started = False
@@ -186,7 +187,7 @@ class SingleSampleIO:
                     and point in (clock.capabilities["ao_samp_modes"] or [])):
                 self._probe_shared_clock()
             if not self.hardware and "CONTINUOUS" in modes:
-                self._configure()
+                self._configure(previous)
             if not self.hardware:
                 clock.fallback = getattr(clock, "fallback", "No continuous input clock")
             print(f"[PYDAQ] {clock.device} {'[simulated]' if clock.simulated else ''} "
@@ -262,25 +263,37 @@ class SingleSampleIO:
                 raise RuntimeError(self.clock.error)
             time.sleep(min(.0001, self.period / 50))
 
-    def _configure(self):
+    def _probe_continuous(self, rate):
+        # Some drivers reject restarting a previously clocked task on demand (-88700).
+        with nidaqmx.Task() as probe:
+            for channel in self.ai.ai_channels:
+                probe.ai_channels.add_ai_voltage_chan(
+                    channel.name, terminal_config=channel.ai_term_cfg,
+                    min_val=channel.ai_min, max_val=channel.ai_max,
+                )
+            if not configure_ai_continuous(probe, rate):
+                return False
+            reader = stream_readers.AnalogMultiChannelReader(probe.in_stream)
+            probe.start()
+            if probe.timing.samp_clk_rate > 10:
+                for _ in range(3):
+                    reader.read_one_sample(self._inputs, timeout=.25)
+                    if probe.in_stream.avail_samp_per_chan:
+                        raise ValueError("Driver delivers groups of scans")
+            return True
+
+    def _configure(self, previous):
         from nidaqmx.constants import SampleTimingType
         clock = self.clock
         try:
-            if not configure_ai_continuous(self.ai, 1 / clock.requested_s):
+            rate = 1 / clock.requested_s
+            # DDC restarts the same AI task after collection with a fresh timing record.
+            reuse = previous and previous.strategy == "B" and previous.requested_s == clock.requested_s
+            if not reuse and (not self._probe_continuous(rate) or not configure_ai_continuous(self.ai, rate)):
                 clock.fallback = "Continuous AI configuration rejected"
                 return
-            self.ai.start()
-            try:
-                self.period = 1 / clock.start_clock(self.ai)
-                clock.buffer_samples = getattr(self.ai.in_stream, "input_buf_size", None)
-                # Test the actual delivery granularity before applying any feedback.
-                if self.period < .1:
-                    for _ in range(3):
-                        self._reader.read_one_sample(self._inputs, timeout=.25)
-                        if self.ai.in_stream.avail_samp_per_chan:
-                            raise ValueError("Driver delivers groups of scans")
-            finally:
-                self.ai.stop()
+            self.period = 1 / clock.start_clock(self.ai)
+            clock.buffer_samples = getattr(self.ai.in_stream, "input_buf_size", None)
             clock.strategy = "B"
             clock.output_source = "host write completion relative to scan receipt (estimated)"
             self.hardware = True

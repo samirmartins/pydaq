@@ -272,6 +272,11 @@ class _Channels:
 
     add_ai_voltage_chan = add_ao_voltage_chan = add
 
+    def __iter__(self):
+        for name in self.names:
+            yield SimpleNamespace(name=name, ai_term_cfg=self.config.get("terminal_config"),
+                                  ai_min=self.config.get("min_val", -10.), ai_max=self.config.get("max_val", 10.))
+
 
 def _index(name):
     return int(name.rsplit("/", 1)[-1][2:])
@@ -313,6 +318,8 @@ class _FakeStartTrigger:
 
 
 class FakeTask:
+    avail_samp_per_chan = 0
+
     @property
     def curr_read_pos(self):
         return self._read_pos

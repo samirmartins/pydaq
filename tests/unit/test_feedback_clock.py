@@ -10,7 +10,7 @@ def loop(monkeypatch, *, buffered=0):
     ai.ai_channels.add_ai_voltage_chan("Dev1/ai0")
     ao.ao_channels.add_ao_voltage_chan("Dev1/ao0")
     monkeypatch.setattr(FakeDevice, "ai_samp_modes", [AcquisitionType.CONTINUOUS], raising=False)
-    ai.avail_samp_per_chan = buffered
+    monkeypatch.setattr(FakeTask, "avail_samp_per_chan", buffered, raising=False)
     ai.stop = lambda: setattr(ai, "_read_pos", 0)
     def read():
         ai._read_pos += 1
@@ -115,7 +115,17 @@ def test_driver_must_accept_combined_tasks(monkeypatch, supported):
 @pytest.mark.parametrize("buffered", [0, 2])
 def test_feedback_falls_back_to_host_clock_before_driving_the_plant(monkeypatch, buffered):
     from pydaq.utils import nidaq_engine
+    from nidaqmx.errors import DaqError
 
+    start = FakeTask.start
+
+    def reject_reused_task(task):
+        if getattr(task, "ran_continuous", False):
+            raise DaqError("Cannot restart continuous AI on demand", -88700)
+        task.ran_continuous = task.timing.configured
+        start(task)
+
+    monkeypatch.setattr(FakeTask, "start", reject_reused_task)
     monkeypatch.setattr(FakeDevice, "ci_physical_chans", ["ctr0", "ctr1"], raising=False)
     if not buffered:
         monkeypatch.setattr(nidaq_engine, "configure_ai_continuous", lambda *a: False)
@@ -125,6 +135,22 @@ def test_feedback_falls_back_to_host_clock_before_driving_the_plant(monkeypatch,
     assert clock.rate_hz is None and clock.source == "host read completion"
     assert ("groups of scans" if buffered else "configuration rejected") in clock.fallback
     assert not board.written
+    assert io.read()[0] == 1.
+    if buffered:
+        assert board.closed == 1 and not ai.timing.configured
+
+
+def test_ddc_reuses_verified_clock_between_collection_and_control(monkeypatch):
+    ai, io, clock = loop(monkeypatch)
+    io.read()
+    io.pause()
+    probes = board.closed
+    control = NITiming("Dev1", clock.requested_s, ["ai0"])
+    io.begin(control, shared_clock=False)
+    io.read()
+    assert board.closed == probes
+    assert control.strategy == "B" and control.position == 1
+    assert control.rate_hz == clock.rate_hz
 
 
 def test_gap_between_feedback_reads_stops_before_another_output(monkeypatch):
