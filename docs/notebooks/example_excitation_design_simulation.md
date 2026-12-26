@@ -1,68 +1,88 @@
 ---
-title: "Design an excitation for an RC circuit (Simulation notebook)"
-description: "PYDAQ offline simulation Jupyter notebook: Design an excitation for an RC circuit. Includes runnable Python code cells and output plots."
+title: "Excitation design and comparison (Simulation notebook)"
+description: "PYDAQ offline simulation Jupyter notebook: Excitation design and comparison. Includes runnable Python code cells and output plots."
 ---
 
-# Design an excitation for an RC circuit
+# Excitation design and comparison
 
 [View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_excitation_design_simulation.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
-Use the nominal time constant of a 2 kΩ, 22 µF circuit to design a PRBS. Then compare its waveform and spectrum with a linear chirp. This example uses the signal generators in PYDAQ 0.0.9 and runs without a board.
+Design a PRBS from a plant time constant and compare four PYDAQ excitations (`prbs`, `chirp`, `multisine`, `aprbs`) on the same first-order plant. Runs offline without hardware.
 
-## 1. Design the PRBS periods
-
-For a first-order response, the time to settle within 5% is $-\tau\ln(0.05)$. By default, `design_prbs()` designs one complete period (`periods=1`) for fast hardware experiments. Here we explicitly pass `periods=3` to reserve one period each for training, validation, and test when comparing waveforms offline.
+## 1. Design a PRBS from the time constant
 
 ```python
 import numpy as np
 import matplotlib.pyplot as plt
 from pydaq.utils.prbs_design import design_prbs
-from pydaq.utils.excitation import generate_excitation
+from pydaq.utils.excitation import prepare_excitation
 
-tau = 2000 * 22e-6
-ts = 0.002
-plan = design_prbs(tau, -tau * np.log(0.05), ts, max_duration=3.0, periods=3)
-print(f"{plan.bits} bits, {plan.samples_per_bit} samples per bit")
-print(f"{plan.period_samples} samples per period, {plan.duration:.3f} s total")
-assert tau / 10 <= plan.bit_duration <= tau / 3
+tau = 2000 * 22e-6          # 44 ms RC time constant
+ts = 0.01                   # 10 ms sample period
+settling = -tau * np.log(0.05)
+plan = design_prbs(tau, settling, ts, max_duration=3.0, periods=3)
+print(f"PRBS: {plan.bits} bits, {plan.samples_per_bit} samples/bit, {plan.period_samples} samples/period ({plan.duration:.2f} s)")
 ```
 
 ```text
-5 bits, 4 samples per bit
-124 samples per period, 0.744 s total
+PRBS: 4 bits, 1 samples/bit, 15 samples/period (0.45 s)
 ```
 
-## 2. Use the same voltage limits and sample clock
+## 2. Generate and compare waveforms
 
-The chirp sweeps from 1 to 50 Hz in each block. Both signals stay between 1 and 4 V. These are ideal commands before any board-specific quantization.
-
-```python
-prbs = generate_excitation("prbs", plan.samples, ts, bits=plan.bits, seed=1,
-                           samples_per_bit=plan.samples_per_bit, low=1, high=4)
-chirp = generate_excitation("chirp", plan.samples, ts, start=1, end=50,
-                            sweep="linear", duration=plan.period_samples * ts,
-                            amplitude=1.5, bias=2.5)
-assert len(prbs.values) == len(chirp.values) == plan.samples
-```
-
-## 3. Compare one period
-
-Remove the mean before taking the FFT. Locate the RC cutoff on each spectrum and inspect how much excitation falls on either side.
+Each excitation uses the same voltage bounds (`0.5` to `4.5 V`) and duration. Compare their spectra against the plant cutoff frequency and check the resulting 1st-order ARX test error.
 
 ```python
-n = plan.period_samples
-fig, axes = plt.subplots(2, 2, figsize=(10, 5), constrained_layout=True)
-for (trace, spectrum), name, signal in zip(axes, ["PRBS", "Chirp"], [prbs, chirp]):
-    u = signal.values[:n]
-    trace.step(np.arange(n) * ts, u, where="post")
-    trace.set(xlabel="Time (s)", ylabel=f"{name} (V)")
-    spectrum.plot(np.fft.rfftfreq(n, ts), abs(np.fft.rfft(u - u.mean())) / n)
-    spectrum.axvline(1 / (2 * np.pi * tau), color="tab:red", label="RC cutoff")
-    spectrum.set(xlabel="Frequency (Hz)", ylabel="FFT magnitude / N (V)", xlim=(0, 80))
-    spectrum.legend()
+from scipy.signal import lfilter, periodogram
+from sysidentpy.basis_function import Polynomial
+from sysidentpy.model_structure_selection import FROLS
+from sysidentpy.parameter_estimation import LeastSquares
+
+duration = 4.0
+specs = {
+    "prbs": dict(bits=plan.bits, seed=42, samples_per_bit=plan.samples_per_bit, low=0.5, high=4.5),
+    "chirp": dict(start=0.5, end=20.0, sweep="linear", duration=2.0, amplitude=2.0, bias=2.5),
+    "multisine": dict(period=2.0, frequencies=[1.0, 2.5, 5.0, 10.0], amplitudes=[0.6, 0.5, 0.4, 0.3], phases=None, bias=2.5, seed=19),
+    "aprbs": dict(low=0.5, high=4.5, base=2.5, min_hold=0.02, max_hold=0.12, seed=19),
+}
+
+a_true = np.exp(-ts / tau)
+b_true = 1.0 - a_true
+rng = np.random.default_rng(7)
+cutoff = 1.0 / (2 * np.pi * tau)
+
+fig, axes = plt.subplots(len(specs), 2, figsize=(10, 7), sharex="col", constrained_layout=True)
+print(f"{"Excitation":12s} {"a_hat":>8s} {"b_hat":>8s} {"Test RRSE":>10s}")
+for (name, opts), (ax_t, ax_f) in zip(specs.items(), axes):
+    u = prepare_excitation(name, ts, duration, opts, (0.5, 4.5)).applied
+    y = lfilter([0.0, b_true], [1.0, -a_true], u) + rng.normal(0, 0.01, len(u))
+    split = int(0.7 * len(u))
+    model = FROLS(xlag=1, ylag=1, n_info_values=2, basis_function=Polynomial(degree=1), estimator=LeastSquares())
+    model.fit(X=u[:split, None], y=y[:split, None])
+    yhat = model.predict(X=u[split:, None], y=y[split:, None]).ravel()
+    rrse = np.linalg.norm(y[split:] - yhat) / np.linalg.norm(y[split:] - y[split:].mean())
+    params = dict(zip(model.final_model[:, 0], model.theta.ravel()))
+    print(f"{name:12s} {params.get(1001, 0):8.4f} {params.get(2001, 0):8.4f} {rrse:10.5f}")
+
+    t_plot = np.arange(min(len(u), 200)) * ts
+    ax_t.step(t_plot, u[:len(t_plot)], where="post")
+    ax_t.set_ylabel(f"{name}\n(V)")
+    f, psd = periodogram(u - u.mean(), fs=1 / ts)
+    ax_f.semilogy(f, psd + 1e-12)
+    ax_f.axvline(cutoff, color="tab:red", linestyle="--")
+    ax_f.set_xlim(0, 30)
+
+axes[-1, 0].set_xlabel("Time (s)")
+axes[-1, 1].set_xlabel("Frequency (Hz) - dashed: RC cutoff")
 plt.show()
 ```
 
 ![Output figure 1 from Excitation Design Simulation](../img/notebooks/example_excitation_design_simulation_01.png)
 
-Try doubling the sample period. Check which bit durations remain possible on the new grid. On hardware, use the measured step response to account for the actual circuit.
+```text
+Excitation      a_hat    b_hat  Test RRSE
+prbs           0.7963   0.2036    0.01898
+chirp          0.7965   0.2034    0.02637
+multisine      0.7968   0.2032    0.01713
+aprbs          0.7963   0.2038    0.01088
+```

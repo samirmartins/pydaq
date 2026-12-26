@@ -1,17 +1,15 @@
 ---
-title: "Balance dynamic and static accuracy (Simulation notebook)"
-description: "PYDAQ offline simulation Jupyter notebook: Balance dynamic and static accuracy. Includes runnable Python code cells and output plots."
+title: "Multiobjective identification (AILS and MERR) (Simulation notebook)"
+description: "PYDAQ offline simulation Jupyter notebook: Multiobjective identification (AILS and MERR). Includes runnable Python code cells and output plots."
 ---
 
-# Balance dynamic and static accuracy
+# Multiobjective identification (AILS and MERR)
 
 [View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_pareto_simulation.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
-Compare MERR and AILS on the same simulated experiment with PYDAQ 0.0.9 and SysIdentPy 0.9.2. Choose a model before inspecting the reserved test interval.
+Balance dynamic free-run accuracy against steady-state operating points using PYDAQ multiobjective identification. The workflow is shown in two independent sections: **AILS** (parameter tuning on a fixed structure) and **MERR** (term structure selection).
 
-## 1. Define two sources of information
-
-The simulated dynamics imply a static slope of $0.4/(1-0.25)$. Use a slightly curved theoretical reference to create a trade-off for a linear model. The 16 static points cover the full input range.
+## Setup: dynamic record and static operating-point curve
 
 ```python
 import numpy as np
@@ -20,73 +18,84 @@ from pydaq.get_model import GetModel
 from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.static_identification import StaticCurve
 from pydaq.utils.offline_identification import offline_partition
+from pydaq.utils.multiobjective_identification import evaluate_family, pareto_weights, score_selected_model
 
 u = np.random.default_rng(23).uniform(0.7, 3.8, 180)
 y = np.zeros_like(u)
 for k in range(1, len(y)):
-    y[k] = 0.25 * y[k-1] + 0.4 * u[k-1] + 0.002 * np.sin(k)
+    y[k] = 0.25 * y[k - 1] + 0.40 * u[k - 1] + 0.002 * np.sin(k)
+
 t = np.arange(len(u)) * 0.04
 record = IdentificationRecord(u, y, t, 0, 108, len(t), (0.04, "simulation"), None)
 parts = offline_partition(record, (60, 20, 20), lag=1)
-curve = StaticCurve.from_polynomial([0, 0.51, 0.013], 0.7, 3.8, 16)
+curve = StaticCurve.from_polynomial([0.0, 0.51, 0.013], 0.7, 3.8, 16)
 experiment = GetModel(degree=1, inp_lag=1, out_lag=1, num_info_values=3, ext_lsq=False)
+weights = pareto_weights(10)
 ```
 
-## 2. Build the two fronts
+## 1. AILS - coefficient tuning for a fixed structure
 
-MERR selects terms using dynamic and static information. PYDAQ pairs interpolated static training values with the dynamic training rows. AILS adjusts coefficients for a fixed structure. Both methods reserve static points for validation. Several weights can produce the same model.
+AILS keeps the regressor structure fixed and trades off dynamic SSE against static operating-point error across weight combinations. Pick the suggested compromise on validation, then evaluate once on the reserved test set.
 
 ```python
-from pydaq.utils.multiobjective_identification import evaluate_family, pareto_weights
+ails = evaluate_family(experiment, record, parts.training, parts.validation_score, curve, "ails", weights)
+ails_best = ails.points[ails.suggestion]
+ails_test_rrse, ails_pred = score_selected_model(record, parts.test_score, ails_best)
+print(f"AILS validation: RRSE={ails_best.objectives[0]:.5f}, Static RMSE={ails_best.objectives[1]:.5f} V | Test RRSE={ails_test_rrse:.5f}")
 
-families = {}
-fig, axes = plt.subplots(1, 2, figsize=(10, 4), constrained_layout=True)
-for ax, method in zip(axes, ["merr", "ails"]):
-    family = evaluate_family(experiment, record, parts.training, parts.validation_score,
-                             curve, method, pareto_weights(10))
-    families[method] = family
-    for weights, reason in family.rejected:
-        print(method.upper(), weights, reason)
-    errors = np.array([point.objectives for point in family.points])
-    front = errors[list(family.front)]
-    ax.scatter(*errors.T, label="Candidates")
-    ax.scatter(*front.T, facecolors="none", edgecolors="tab:red", s=95, label="Front")
-    ax.set(title=method.upper(), xlabel="Dynamic RRSE", ylabel="Static RMSE (V)")
-    ax.legend()
+errors = np.array([pt.objectives for pt in ails.points])
+front = errors[list(ails.front)]
+test = parts.test_score
+
+fig, (ax_p, ax_t) = plt.subplots(1, 2, figsize=(10, 3.8), constrained_layout=True)
+ax_p.scatter(*errors.T, label="Candidates")
+ax_p.scatter(*front.T, facecolors="none", edgecolors="tab:red", s=95, label="Pareto front")
+ax_p.scatter(*ails_best.objectives, color="tab:green", s=70, label="Selected")
+ax_p.set(title="AILS Pareto front (validation)", xlabel="Dynamic RRSE", ylabel="Static RMSE (V)")
+ax_p.legend()
+
+ax_t.plot(t[test], y[test], label="Measured (test)")
+ax_t.plot(t[test], ails_pred, "--", label="AILS free-run")
+ax_t.set(title=f"AILS test fit (RRSE={ails_test_rrse:.4f})", xlabel="Time (s)", ylabel="Output (V)")
+ax_t.legend()
 plt.show()
 ```
 
 ![Output figure 1 from Pareto Simulation](../img/notebooks/example_pareto_simulation_01.png)
 
 ```text
-AILS (np.float64(0.0), np.float64(1.0)) No stable equilibrium continues the selected branch at 0.7 V. inconclusive · A multiplier lies in the unit-circle tolerance band.
+AILS validation: RRSE=0.00482, Static RMSE=0.02583 V | Test RRSE=0.00444
 ```
 
-## 3. Confirm one model
+## 2. MERR - multiobjective term structure selection
 
-The lower left of each plot is preferable. Use the suggested compromise from AILS for this exercise. Once the test score is visible, changing the model would turn the test into another validation step.
+MERR uses both dynamic and static information during term selection itself. Build the MERR Pareto front on validation and score the selected compromise on the reserved test set.
 
 ```python
-from pydaq.utils.multiobjective_identification import score_selected_model
+merr = evaluate_family(experiment, record, parts.training, parts.validation_score, curve, "merr", weights)
+merr_best = merr.points[merr.suggestion]
+merr_test_rrse, merr_pred = score_selected_model(record, parts.test_score, merr_best)
+print(f"MERR validation: RRSE={merr_best.objectives[0]:.5f}, Static RMSE={merr_best.objectives[1]:.5f} V | Test RRSE={merr_test_rrse:.5f}")
 
-family = families["ails"]
-selected = family.points[family.suggestion]
-print("Validation RRSE and static RMSE (V)", selected.objectives)
-score, prediction = score_selected_model(record, parts.test_score, selected)
-print("Test RRSE", score)
-assert np.isfinite(score)
-test = parts.test_score
-plt.plot(t[test], y[test], label="Simulated output")
-plt.plot(t[test], prediction, "--", label="Free run")
-plt.xlabel("Time (s)")
-plt.ylabel("Output (V)")
-plt.legend()
+errors = np.array([pt.objectives for pt in merr.points])
+front = errors[list(merr.front)]
+
+fig, (ax_p, ax_t) = plt.subplots(1, 2, figsize=(10, 3.8), constrained_layout=True)
+ax_p.scatter(*errors.T, label="Candidates")
+ax_p.scatter(*front.T, facecolors="none", edgecolors="tab:red", s=95, label="Pareto front")
+ax_p.scatter(*merr_best.objectives, color="tab:green", s=70, label="Selected")
+ax_p.set(title="MERR Pareto front (validation)", xlabel="Dynamic RRSE", ylabel="Static RMSE (V)")
+ax_p.legend()
+
+ax_t.plot(t[test], y[test], label="Measured (test)")
+ax_t.plot(t[test], merr_pred, "--", label="MERR free-run")
+ax_t.set(title=f"MERR test fit (RRSE={merr_test_rrse:.4f})", xlabel="Time (s)", ylabel="Output (V)")
+ax_t.legend()
 plt.show()
 ```
 
 ![Output figure 2 from Pareto Simulation](../img/notebooks/example_pareto_simulation_02.png)
 
 ```text
-Validation RRSE and static RMSE (V) (0.004818895218993912, 0.025828300102764913)
-Test RRSE 0.004439594792985678
+MERR validation: RRSE=0.00449, Static RMSE=0.02591 V | Test RRSE=0.00426
 ```
