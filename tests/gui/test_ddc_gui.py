@@ -288,7 +288,7 @@ def test_structure_and_file_buttons(tab, monkeypatch):
 
 
 @pytest.mark.parametrize("simulate", [True, False])
-def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate):
+def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate, qtbot):
     opened = []
     monkeypatch.setattr(ArduinoDialog, "exec", lambda self: opened.append(self))
     if simulate:
@@ -296,6 +296,7 @@ def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate):
     tab.ao_channel_combo.setCurrentText("D9")
     tab.pushButton_start.clicked.emit()
     dialog = opened[0]
+    qtbot.addWidget(dialog)
     assert dialog._incoming["simulate"] is simulate
     assert dialog.spin_ts.value() == (0.01 if simulate else 0.05)
     assert tab.doubleSpinBox_setpoint.value() == dialog.spin_setpoint.value() == 2.5
@@ -349,12 +350,25 @@ def wait_thread(qtbot, thread):
     qtbot.waitUntil(lambda: not shiboken6.isValid(thread) or thread.isFinished(), timeout=20000)
 
 
+def track_cycle(qtbot, window):
+    def stop_cycle(dialog):
+        dialog.timer.stop()
+        if dialog.thread is not None:
+            if isinstance(dialog, ArduinoDialog):
+                dialog.stop_cycle()
+            else:
+                dialog.stop()
+            qtbot.waitUntil(lambda: dialog.thread is None, timeout=20000)
+
+    qtbot.addWidget(window, before_close_func=stop_cycle)
+
+
 @pytest.fixture
 def dialog(qtbot, arduino, clock, tmp_path):
     arduino._stream_period_us = 10000
     arduino.plant = Plant(0.8, 0.2, inputs=(9,))  # u(k), sent with scan k, drives y(k+1) as on a Mega
     window = ArduinoDialog()
-    qtbot.addWidget(window)
+    track_cycle(qtbot, window)
     window.set_parameters(
         None, BETA, "[0, 0.2]", "[1, -0.8]", 2, "Voltage (V)", "", "", 0.01, str(tmp_path), False,
         num_M=NUM_M, den_M=DEN_M,
@@ -364,8 +378,7 @@ def dialog(qtbot, arduino, clock, tmp_path):
     window.combo_pwm.setCurrentText("D9")
     assert window.auto_prbs.isChecked()
     window.auto_prbs.setChecked(False)
-    yield window
-    window.timer.stop()
+    return window
 
 
 def finish(window, qtbot):
@@ -716,9 +729,8 @@ def test_nidaq_start_without_device(ni_tab, errors, request, driver, message):
 
 
 @pytest.fixture
-def ni_dialog(ni_tab, monkeypatch, nidaq):
+def ni_dialog(ni_tab, monkeypatch, nidaq, qtbot):
     """Open the dialog from the tab, then configure a short real-time experiment."""
-    windows = []
 
     def make(simulate):
         nidaq.plant = Plant(0.8, 0.2, inputs=(0,), delay=2)
@@ -728,16 +740,14 @@ def ni_dialog(ni_tab, monkeypatch, nidaq):
             ni_tab.yes_simulate_radio.click()
         ni_tab.pushButton_start.click()
         window = opened[0]
+        track_cycle(qtbot, window)
         assert window.auto_prbs.isChecked()
         window.auto_prbs.setChecked(False)
-        windows.append(window)
         window.spin_collection_time.setValue(0.6)
         window.spin_control_time.setValue(0.1)
         return window
 
-    yield make
-    for window in windows:
-        window.timer.stop()  # otherwise every window keeps redrawing during later tests
+    return make
 
 
 def wait_nidaq(window, qtbot):
@@ -1113,9 +1123,14 @@ def test_output_pin_the_board_lacks_stops_before_driving_it(dialog, arduino):
 
 
 @pytest.mark.parametrize("finished", [True, False])
-def test_arduino_tab_returns_the_result_of_the_session(tab, monkeypatch, finished):
+def test_arduino_tab_returns_the_result_of_the_session(tab, monkeypatch, finished, qtbot):
     result = {"ok": True, "rho": [0.5, 0.1], "data": {"reference": [1.0]}}
-    monkeypatch.setattr(ArduinoDialog, "exec", lambda self: setattr(self, "last_result", result if finished else None))
+
+    def return_result(dialog):
+        qtbot.addWidget(dialog)
+        dialog.last_result = result if finished else None
+
+    monkeypatch.setattr(ArduinoDialog, "exec", return_result)
     received = []
     tab.signals.returned.connect(received.append)
     tab.yes_simulate_radio.click()
@@ -1124,9 +1139,14 @@ def test_arduino_tab_returns_the_result_of_the_session(tab, monkeypatch, finishe
 
 
 @pytest.mark.parametrize("finished", [True, False])
-def test_nidaq_tab_returns_the_result_of_the_session(ni_tab, monkeypatch, finished):
+def test_nidaq_tab_returns_the_result_of_the_session(ni_tab, monkeypatch, finished, qtbot):
     result = {"rho": [0.5], "data": {"reference": [1.0]}}
-    monkeypatch.setattr(NidaqDialog, "exec", lambda self: setattr(self, "result", result if finished else None))
+
+    def return_result(dialog):
+        qtbot.addWidget(dialog)
+        dialog.result = result if finished else None
+
+    monkeypatch.setattr(NidaqDialog, "exec", return_result)
     received = []
     ni_tab.signals.returned.connect(received.append)
     ni_tab.yes_simulate_radio.click()
@@ -1171,6 +1191,7 @@ def test_ddc_simulation_defaults_track_the_reference(form_type, dialog_type, qtb
     form.yes_simulate_radio.click()
     form.pushButton_start.click()
     (dialog,) = opened
+    track_cycle(qtbot, dialog)
     dialog.auto_prbs.setChecked(False)
     assert dialog.spin_ts.value() == .01
     assert dialog.spin_setpoint.value() == 2.5

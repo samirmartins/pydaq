@@ -48,12 +48,16 @@ def sandbox(request, monkeypatch, tmp_path):
     monkeypatch.setattr(webbrowser, "open", blocked)
     fakes.board.reset()
     yield
+    from PySide6.QtCore import QCoreApplication, QEvent
+
     plt.close("all")
     try:
         from pydaq.guis.realtime_plot import close_all_plot_windows
         close_all_plot_windows()
     except Exception:
         pass
+    # Flush deleteLater() on the GUI thread before another experiment starts.
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture(autouse=True)

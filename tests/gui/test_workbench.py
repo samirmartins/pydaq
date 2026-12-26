@@ -2124,14 +2124,18 @@ def test_no_notice_when_the_session_returns_nothing(desk):
     ("FAILED", "Session failed", QtWidgets.QMessageBox.Critical),
     ("FINISHED", "Session complete", QtWidgets.QMessageBox.Information),
 ])
-def test_ni_ncbt_reports_outcome_and_partial_samples(desk, monkeypatch, state, heading, icon):
+def test_ni_ncbt_reports_outcome_and_partial_samples(desk, monkeypatch, state, heading, icon, qtbot):
     from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
     error = "Input read failed" if state == "FAILED" else None
     result = {"state": state, "error": error,
               "data": {"collection_time": [0, 1], "control_time": [0]}}
-    monkeypatch.setattr(Data_Driven_Control_NIDAQ_Window_Dialog, "exec",
-                        lambda dialog: setattr(dialog, "result", result))
+
+    def return_result(dialog):
+        qtbot.addWidget(dialog)
+        dialog.result = result
+
+    monkeypatch.setattr(Data_Driven_Control_NIDAQ_Window_Dialog, "exec", return_result)
     desk.family.setCurrentIndex(1)
     desk.buttons.button(6).click()
     desk.form.yes_simulate_radio.setChecked(True)
