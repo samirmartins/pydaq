@@ -307,9 +307,18 @@ def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate, qtbot)
 
 
 @pytest.mark.parametrize("fixture,dialog_type", [("tab", ArduinoDialog), ("ni_tab", NidaqDialog)])
-def test_ddc_period_is_validated_before_opening_cycle(request, fixture, dialog_type, errors, monkeypatch):
+def test_ddc_period_is_validated_before_opening_cycle(request, fixture, dialog_type, errors, monkeypatch, qtbot):
     widget = request.getfixturevalue(fixture)
     opened = []
+
+    # Invalid periods can leave a dialog that never reaches exec().
+    def create_dialog(parent):
+        dialog = dialog_type(parent)
+        qtbot.addWidget(dialog)
+        return dialog
+
+    module = arduino_tab if dialog_type is ArduinoDialog else nidaq_tab
+    monkeypatch.setattr(module, dialog_type.__name__, create_dialog)
     monkeypatch.setattr(dialog_type, "exec", lambda self: opened.append(self))
     widget.doubleSpinBox_period.setValue(.0005)
     widget.pushButton_start.click()
