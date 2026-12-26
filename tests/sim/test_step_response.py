@@ -540,3 +540,12 @@ def test_open_loop_nidaq_software_paced_arbitrary_stimulus(step, nidaq, tmp_path
     assert len(obj.output["ai0"]) == len(wave)
     np.testing.assert_allclose(obj.input["ai0"], wave)
 
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_repeated_runs_use_sibling_folders(step, board, tmp_path):
+    obj = step(board)
+    run(obj, board)
+    first = obj.saved_path
+    run(obj, board)
+    assert first != obj.saved_path and first.parent == obj.saved_path.parent == tmp_path
+    assert all((folder / "time.dat").is_file() for folder in (first, obj.saved_path))

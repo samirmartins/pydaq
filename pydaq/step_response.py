@@ -18,7 +18,6 @@ from pydaq.utils.base import (
     Base,
     nidaqmx,
     FIRMWARE_MISSING,
-    experiment_folder,
 )
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
@@ -506,9 +505,7 @@ class StepResponse(Base):
         if self.save:
             try:
                 folder_prefix = "open_loop_experiment" if self.input_signal is not None else "step_response"
-                target = experiment_folder(self.path, folder_prefix)
-                self.path = str(target)
-                self.saved_path = target
+                self._new_run_folder(folder_prefix)
                 self.timing.save(self.path)
                 self._save_data(time_save, "time.dat", raise_on_error=True)
                 self._save_data(input_save, "input.dat", raise_on_error=True)
@@ -781,9 +778,7 @@ class StepResponse(Base):
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
             folder_prefix = "open_loop_experiment" if self.input_signal is not None else "step_response"
-            target = experiment_folder(self.path, folder_prefix)
-            self.path = str(target)
-            self.saved_path = target
+            self._new_run_folder(folder_prefix)
             self._save_data(self.time_var, "time.dat")
             self.ni_timing.step_time_s = transition if self.input_signal is None else None
             self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)

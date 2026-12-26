@@ -445,3 +445,13 @@ def test_pydaq4_multichannel_uses_perscan_when_supported_to_avoid_half_period_sk
                      session_duration=0.003, plot_mode="no", save=False)
     single.get_data_arduino()
     assert len(block_calls) == 1 and block_calls[0][0] == ["A0"]
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_repeated_runs_use_sibling_folders(get_arduino, get_nidaq, board, tmp_path):
+    obj = get_arduino if board == "arduino" else get_nidaq(["ai0"])
+    getattr(obj, f"get_data_{board}")()
+    first = obj.saved_path
+    getattr(obj, f"get_data_{board}")()
+    assert first != obj.saved_path and first.parent == obj.saved_path.parent == tmp_path
+    assert all((folder / "time.dat").is_file() for folder in (first, obj.saved_path))

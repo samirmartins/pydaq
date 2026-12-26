@@ -389,12 +389,8 @@ class LQRControl(Base):
         self.output_h = {k: d_lists[f"y:{k}"] for k in out_keys}
 
         if self.save and self.time_var:
-            from pydaq.utils.base import experiment_folder
-
             print("\n[PYDAQ] Saving data ...")
-            target = experiment_folder(self.path, "lqr_control")
-            self.path = str(target)
-            self.saved_path = target
+            self._new_run_folder("lqr_control")
             self._save_data(self.time_var, "time.dat")
             if self.timing:
                 self.timing.save(self.path)
@@ -660,13 +656,9 @@ class LQRControl(Base):
         history_e = np.array(history_e)
 
         if self.save:
-            from pydaq.utils.base import experiment_folder
-
             self._check_path()
             print("\n[PYDAQ] Saving data ...")
-            target = experiment_folder(self.path, "lqr_control")
-            self.path = str(target)
-            self.saved_path = target
+            self._new_run_folder("lqr_control")
             
             state_dict = {f"x{i+1}": history_x[:, i].tolist() for i in range(n_states)}
             error_dict = {f"e{i+1}": history_e[:, i].tolist() for i in range(n_states)} 

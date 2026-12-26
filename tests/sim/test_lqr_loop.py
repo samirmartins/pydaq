@@ -228,7 +228,10 @@ def test_simulation_is_saved_before_the_final_plot(monkeypatch, lqr, tmp_path):
     saved = []
     monkeypatch.setattr(control, "_show_final_plot", lambda: saved.append((Path(control.path) / "output.dat").is_file()))
     control.simulate_lqr()
-    assert saved == [True]
+    first = control.saved_path
+    control.simulate_lqr()
+    assert saved == [True, True]
+    assert first != control.saved_path and first.parent == control.saved_path.parent == tmp_path
 
 
 def test_lqr_tracks_confirmed_outputs_separately(lqr, tmp_path):
@@ -263,3 +266,13 @@ def test_dimension_check_prints_nothing(capsys):
     control.A, control.B = [[0.9]], [[0.1]]
     assert control._check_lqr_dimensions()
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_repeated_runs_use_sibling_folders(lqr, board, tmp_path):
+    obj = lqr(board)
+    run(obj, board)
+    first = obj.saved_path
+    run(obj, board)
+    assert first != obj.saved_path and first.parent == obj.saved_path.parent == tmp_path
+    assert all((folder / "time.dat").is_file() for folder in (first, obj.saved_path))

@@ -11,7 +11,6 @@ from pydaq.utils.base import (
     Base,
     nidaqmx,
     FIRMWARE_MISSING,
-    experiment_folder,
 )
 from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, read_ai_chunk
@@ -465,9 +464,7 @@ class GetData(Base):
 
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
-            target = experiment_folder(self.path, "data_acquisition")
-            self.path = str(target)
-            self.saved_path = target
+            self._new_run_folder("data_acquisition")
             self._save_data(self.time_var, "time.dat")
             if self.timing:
                 self.timing.save(self.path)
