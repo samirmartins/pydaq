@@ -24,6 +24,8 @@ CHANGES
 - Standardized practical default parameter values across the Python API and desktop GUI.
 - Synchronized Arduino step and identification outputs with timer-triggered ADC scans, cached board clock calibration and verified link speeds by board identity, and updated Performance Benchmark with Precision/Performance profiles and the `Open-Loop (Step)` label.
 - Added a branded startup splash screen, single-instance desktop window reuse, lazy SysIdentPy loading, Python 3.14 support on Linux and Windows, and updated hardware/simulation Jupyter notebooks.
+- Fixed incorrect save confirmations when experiment data could not be written to disk.
+- Fixed incomplete IIR filter coefficient exports when the denominator was longer than the numerator.
 
 v0.0.8.1
 --------
