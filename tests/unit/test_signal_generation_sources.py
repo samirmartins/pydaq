@@ -73,6 +73,40 @@ def test_sine_and_square_respect_parameters_and_validate_bounds():
         )
 
 
+@pytest.mark.parametrize("kind", ["sine", "square"])
+def test_nyquist_warning_does_not_block_or_change_the_signal(qtbot, kind):
+    editor = sgs._SimpleWaveformEditor(kind, 0.01, 1.0, (0.0, 5.0))
+    qtbot.addWidget(editor)
+    for frequency in (50, 90, 40):
+        editor.fields["frequency"].setValue(frequency)
+        assert ("Nyquist (50 Hz)" in editor.context.text()) == (frequency >= 50)
+        assert editor.apply.isEnabled()
+        cycles = np.arange(100) * frequency
+        if kind == "square":
+            expected = np.where(cycles % 100 < 50, 5.0, 0.0)
+        else:
+            expected = 2.5 + 2.0 * np.sin(2 * np.pi * cycles / 100)
+        np.testing.assert_allclose(editor.samples, expected, atol=1e-12)
+
+
+@pytest.mark.parametrize("route", [1, 2], ids=["signal-generation", "open-loop"])
+def test_nyquist_warning_follows_sample_period(qtbot, arduino, nidaq, clock, route):
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    desk = window.workbench
+    desk.buttons.button(route).click()
+    form = desk.form
+    form.signal_source_settings["sine"] = {"frequency": 90}
+    form.signal_source_combo.setCurrentIndex(form.signal_source_combo.findData("sine"))
+    form.Ts_in.setValue(0.01)
+    assert "Nyquist (50 Hz)" in form.signal_summary_label.text()
+    assert desk.actions.isEnabled()
+    form.Ts_in.setValue(0.005)
+    assert "Nyquist" not in form.signal_summary_label.text()
+
+
 def test_simple_waveform_editor_updates_parameters_on_accept(qtbot, monkeypatch):
     class DummyOwner:
         def __init__(self):

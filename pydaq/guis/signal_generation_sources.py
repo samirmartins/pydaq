@@ -2,6 +2,7 @@
 
 import numpy as np
 from PySide6 import QtWidgets as W
+from PySide6.QtCore import Qt
 
 from ..utils.excitation import prepare_excitation
 from ..utils.signals import Signal
@@ -176,6 +177,12 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
     if arduino:
         mode_tag = "digital 0/5 V" if np.all((samples == 0.0) | (samples == 5.0)) else "PWM (0–255)"
         summary = f"{summary} · {mode_tag}"
+    if kind in ("sine", "square") and freq >= 0.5 / sample_period:
+        summary += (
+            '<br><span style="color:#85390F; background-color:#FFF2E9">'
+            f'Warning: Frequency at or above Nyquist ({0.5 / sample_period:g} Hz). '
+            'Aliasing may occur.</span>'
+        )
     return samples, summary
 
 
@@ -211,6 +218,7 @@ class _SimpleWaveformEditor(W.QDialog):
         side = W.QWidget()
         plot_layout = W.QVBoxLayout(side)
         self.layout().removeWidget(self.context)
+        self.context.setTextFormat(Qt.AutoText)
         self.context.setFixedWidth(320)
         plot_layout.addWidget(self.context, 1)
         self.preview = RealtimePlotWidget(parent=side)
@@ -267,7 +275,7 @@ class _SimpleWaveformEditor(W.QDialog):
             positions = np.linspace(0, len(samples) - 1, min(len(samples), 2200), dtype=int)
             curve.setData(positions * self.sample_period, samples[positions])
             self.context.setText(
-                f"{summary}\n"
+                f"{summary}<br>"
                 f"Output: {float(samples.min()):.4g} to {float(samples.max()):.4g} V"
             )
         self.apply.setEnabled(self.samples is not None)
