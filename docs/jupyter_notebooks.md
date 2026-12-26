@@ -30,7 +30,7 @@ Run these examples with PYDAQ 0.0.9 and SysIdentPy 0.9.2. Each notebook generate
 
 | Simulation notebook | Level | Topics covered |
 | --- | --- | --- |
-| [Excitation design and comparison](notebooks/example_excitation_design_simulation.md) · [GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_excitation_design_simulation.ipynb) | Intermediate | Design a PRBS from $\tau$, then compare PRBS, chirp, multisine, and APRBS spectra and model errors. |
+| [Excitation design and comparison](notebooks/example_excitation_design_simulation.md) · [GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_excitation_design_simulation.ipynb) | Intermediate | Design a PRBS from $\tau$ and compare PRBS, chirp, multisine, and APRBS waveforms and spectra. |
 | [NARX model selection](notebooks/example_arx_simulation.md) · [GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_arx_simulation.ipynb) | Intermediate | Compare linear ARX (`degree=1`) and nonlinear NARX (`degree=2`) lags, then reload a saved `.syspy` model. |
 | [Advanced identification](notebooks/example_advanced_identification_simulation.md) · [GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_advanced_identification_simulation.ipynb) | Advanced | Compare FROLS, AOLS, AIC, BIC, ridge regression and Fourier features on the same record. |
 | [Multiobjective identification](notebooks/example_pareto_simulation.md) · [GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_pareto_simulation.ipynb) | Advanced | Dedicated AILS and MERR sections: build Pareto fronts and score each winner on reserved test data. |

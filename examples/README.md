@@ -10,7 +10,7 @@ Install PYDAQ 0.0.9 and Matplotlib in your Jupyter environment. The test suite r
 | --- | --- | --- |
 | [example_prbs_and_signals_simulation.ipynb](simulation/example_prbs_and_signals_simulation.ipynb) | Beginner / Intermediate | PRBS generation (`Signal`), `var_tb`, and FFT spectrum analysis |
 | [example_digital_filters_simulation.ipynb](simulation/example_digital_filters_simulation.ipynb) | Beginner / Intermediate | FIR (`firwin`) vs. IIR (`butter`) design, `DiscreteFilter`, and magnitude response |
-| [example_excitation_design_simulation.ipynb](simulation/example_excitation_design_simulation.ipynb) | Intermediate | Design a PRBS from $\tau$ and compare PRBS, chirp, multisine, and APRBS spectra and model errors. |
+| [example_excitation_design_simulation.ipynb](simulation/example_excitation_design_simulation.ipynb) | Intermediate | Design a PRBS from $\tau$ and compare PRBS, chirp, multisine, and APRBS waveforms and spectra. |
 | [example_arx_simulation.ipynb](simulation/example_arx_simulation.ipynb) | Intermediate | Generalize NARX (`degree=2`) and linear ARX (`degree=1`), select lags, and reload a saved `.syspy` model. |
 | [example_advanced_identification_simulation.ipynb](simulation/example_advanced_identification_simulation.ipynb) | Advanced | Compare FROLS, AOLS, AIC, BIC, ridge regression and Fourier features on the same record. |
 | [example_pareto_simulation.ipynb](simulation/example_pareto_simulation.ipynb) | Advanced | Dedicated AILS and MERR sections with Pareto fronts and reserved test scoring. |
