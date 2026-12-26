@@ -7,6 +7,8 @@ _deprecated("pydaq.step_response.StepResponse", "pydaq.open_loop_experiment.Open
 StepResponse = _impl.OpenLoopExperiment
 OpenLoopExperiment = _impl.OpenLoopExperiment
 
+__all__ = ["StepResponse", *(name for name in vars(_impl) if not name.startswith("_"))]
+
 
 def __getattr__(name):
     return getattr(_impl, name)

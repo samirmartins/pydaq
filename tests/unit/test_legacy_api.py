@@ -22,11 +22,14 @@ def test_experiment_aliases(old, legacy, new, current, monkeypatch):
     assert notices[0].filename == __file__
     experiment = getattr(module, current)
     assert getattr(alias, legacy) is experiment
+    exports = {}
+    exec(f"from pydaq.{old} import *", exports)
+    assert exports[legacy] is experiment
     if old == "step_response":
         assert alias.OpenLoopExperiment is experiment
-        assert alias.format_pid_gains is module.format_pid_gains
+        assert exports["format_pid_gains"] is alias.format_pid_gains is module.format_pid_gains
     if old == "get_model":
-        assert alias.ESTIMATORS is module.ESTIMATORS
+        assert exports["ESTIMATORS"] is alias.ESTIMATORS is module.ESTIMATORS
 
     obj = experiment.__new__(experiment)
     for board in ("arduino", "nidaq"):
