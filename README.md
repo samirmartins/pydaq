@@ -83,7 +83,7 @@ Alternatively, use the Python API to run experiments without the GUI.
 
 The Python package requires **Python 3.10 or newer**. See the [Quickstart](https://pydaq.org/getting_started/quickstart/) for additional details.
 
-More details are available in the [documentation](https://pydaq.org) and in the [15 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 8 offline simulation notebooks that require no hardware).
+More details are available in the [documentation](https://pydaq.org) and in the [16 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 9 offline simulation notebooks that require no hardware).
 
 ---
 

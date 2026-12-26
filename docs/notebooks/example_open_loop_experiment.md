@@ -5,7 +5,7 @@ description: "PYDAQ hardware Jupyter notebook: Open-loop experiment (step respon
 
 # Open-loop experiment (step response and custom waveforms)
 
-[View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_step_response.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
+[View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/hardware/example_open_loop_experiment.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
 `OpenLoopExperiment` (an alias of `StepResponse`) runs simultaneous signal generation and data acquisition.
 In step mode, it holds the output at `step_min`, switches it to `step_max` at `step_time`, and records the response. You can also pass any custom waveform via `input_signal=...` (such as a chirp, sine, PRBS, or `.dat` array) to run a general open-loop experiment on Arduino or NI-DAQ.
@@ -61,7 +61,7 @@ else:
     s.step_response_nidaq()
 ```
 
-![Output figure 1 from Step Response](../img/notebooks/example_step_response_01.png)
+![Output figure 1 from Open Loop Experiment](../img/notebooks/example_open_loop_experiment_01.png)
 
 ```text
 
@@ -106,7 +106,7 @@ else:
     exp.step_response_nidaq()
 ```
 
-![Output figure 2 from Step Response](../img/notebooks/example_step_response_02.png)
+![Output figure 2 from Open Loop Experiment](../img/notebooks/example_open_loop_experiment_02.png)
 
 ```text
 

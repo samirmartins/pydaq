@@ -5,7 +5,7 @@ description: "PYDAQ offline simulation Jupyter notebook: PRBS excitation. Includ
 
 # PRBS excitation
 
-[View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_prbs_and_signals_simulation.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
+[View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_prbs_simulation.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
 A PRBS switches between two levels in a pseudo-random but repeatable pattern, which excites a plant over a wide
 band of frequencies for system identification. Runs offline, without hardware.
@@ -33,6 +33,6 @@ plt.tight_layout()
 plt.show()
 ```
 
-![Output figure 1 from Prbs And Signals Simulation](../img/notebooks/example_prbs_and_signals_simulation_01.png)
+![Output figure 1 from Prbs Simulation](../img/notebooks/example_prbs_simulation_01.png)
 
 Use the same `prbs_bits`, `prbs_seed` and `var_tb` in `examples/hardware/example_system_identification.ipynb`.

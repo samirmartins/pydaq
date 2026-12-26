@@ -40,7 +40,7 @@ if board == "arduino":
         raise RuntimeError("Arduino not ready: check the port and the PYDAQ firmware.")
 else:
     ts, duration = 0.2, 20.0
-    pid = PIDControl(Kp=1.5, Ki=0.6, Kd=0.05, setpoint=2.5, period=ts)  # gains from example_step_response.ipynb
+    pid = PIDControl(Kp=1.5, Ki=0.6, Kd=0.05, setpoint=2.5, period=ts)  # gains from example_open_loop_experiment.ipynb
     pid.device, pid.terminal = "Dev1", "Diff"
     pid.channels, pid.ao_channels = ["ai0"], ["ao0"]
     if not pid.pid_control_nidaq():

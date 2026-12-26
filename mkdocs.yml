@@ -54,17 +54,17 @@ nav:
       - Hardware notebooks:
           - Data Acquisition: notebooks/example_data_acquisition.md
           - Signal Generation: notebooks/example_signal_generation.md
-          - Open-Loop Experiment: notebooks/example_step_response.md
+          - Open-Loop Experiment: notebooks/example_open_loop_experiment.md
           - System Identification: notebooks/example_system_identification.md
           - PID Control: notebooks/example_pid_control.md
           - LQR Control: notebooks/example_lqr_control.md
           - Data-Driven Control: notebooks/example_data_driven_control.md
       - Simulation notebooks:
           - Excitation Design and Comparison: notebooks/example_excitation_design_simulation.md
-          - NARX Model Selection: notebooks/example_arx_simulation.md
+          - NARX Model Selection: notebooks/example_narx_simulation.md
           - Advanced Identification: notebooks/example_advanced_identification_simulation.md
           - Multiobjective Identification: notebooks/example_pareto_simulation.md
-          - PRBS Excitation: notebooks/example_prbs_and_signals_simulation.md
+          - PRBS Excitation: notebooks/example_prbs_simulation.md
           - Digital Filters: notebooks/example_digital_filters_simulation.md
           - PID Control Simulation: notebooks/example_pid_control_simulation.md
           - LQR Control Simulation: notebooks/example_lqr_control_simulation.md

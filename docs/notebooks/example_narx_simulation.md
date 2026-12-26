@@ -5,7 +5,7 @@ description: "PYDAQ offline simulation Jupyter notebook: NARX model selection. I
 
 # NARX model selection
 
-[View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_arx_simulation.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
+[View or download `.ipynb` on GitHub](https://github.com/samirmartins/pydaq/blob/main/examples/simulation/example_narx_simulation.ipynb) · [All Jupyter notebooks](../jupyter_notebooks.md)
 
 Select a polynomial NARX model using PYDAQ offline partitioning and SysIdentPy. Linear ARX is simply the special case `degree=1`; increasing `degree` captures nonlinear dynamics.
 
@@ -89,4 +89,4 @@ plt.tight_layout()
 plt.show()
 ```
 
-![Output figure 1 from Arx Simulation](../img/notebooks/example_arx_simulation_01.png)
+![Output figure 1 from Narx Simulation](../img/notebooks/example_narx_simulation_01.png)
