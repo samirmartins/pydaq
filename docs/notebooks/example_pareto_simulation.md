@@ -41,7 +41,7 @@ AILS keeps the regressor structure fixed and trades off dynamic SSE against stat
 ails = evaluate_family(experiment, record, parts.training, parts.validation_score, curve, "ails", weights)
 ails_best = ails.points[ails.suggestion]
 ails_test_rrse, ails_pred = score_selected_model(record, parts.test_score, ails_best)
-print(f"AILS validation: RRSE={ails_best.objectives[0]:.5f}, Static RMSE={ails_best.objectives[1]:.5f} V | Test RRSE={ails_test_rrse:.5f}")
+print(f"AILS validation: RRSE={ails_best.objectives[0]:.5f}, Static MAE={ails_best.objectives[1]:.5f} V | Test RRSE={ails_test_rrse:.5f}")
 
 errors = np.array([pt.objectives for pt in ails.points])
 front = errors[list(ails.front)]
@@ -51,7 +51,7 @@ fig, (ax_p, ax_t) = plt.subplots(1, 2, figsize=(10, 3.8), constrained_layout=Tru
 ax_p.scatter(*errors.T, label="Candidates")
 ax_p.scatter(*front.T, facecolors="none", edgecolors="tab:red", s=95, label="Pareto front")
 ax_p.scatter(*ails_best.objectives, color="tab:green", s=70, label="Selected")
-ax_p.set(title="AILS Pareto front (validation)", xlabel="Dynamic RRSE", ylabel="Static RMSE (V)")
+ax_p.set(title="AILS Pareto front (validation)", xlabel="Dynamic RRSE", ylabel="Static MAE (V)")
 ax_p.legend()
 
 ax_t.plot(t[test], y[test], label="Measured (test)")
@@ -64,7 +64,7 @@ plt.show()
 ![Output figure 1 from Pareto Simulation](../img/notebooks/example_pareto_simulation_01.png)
 
 ```text
-AILS validation: RRSE=0.00482, Static RMSE=0.02583 V | Test RRSE=0.00444
+AILS validation: RRSE=0.00482, Static MAE=0.02583 V | Test RRSE=0.00444
 ```
 
 ## 2. MERR - multiobjective term structure selection
@@ -75,7 +75,7 @@ MERR uses both dynamic and static information during term selection itself. Buil
 merr = evaluate_family(experiment, record, parts.training, parts.validation_score, curve, "merr", weights)
 merr_best = merr.points[merr.suggestion]
 merr_test_rrse, merr_pred = score_selected_model(record, parts.test_score, merr_best)
-print(f"MERR validation: RRSE={merr_best.objectives[0]:.5f}, Static RMSE={merr_best.objectives[1]:.5f} V | Test RRSE={merr_test_rrse:.5f}")
+print(f"MERR validation: RRSE={merr_best.objectives[0]:.5f}, Static MAE={merr_best.objectives[1]:.5f} V | Test RRSE={merr_test_rrse:.5f}")
 
 errors = np.array([pt.objectives for pt in merr.points])
 front = errors[list(merr.front)]
@@ -84,7 +84,7 @@ fig, (ax_p, ax_t) = plt.subplots(1, 2, figsize=(10, 3.8), constrained_layout=Tru
 ax_p.scatter(*errors.T, label="Candidates")
 ax_p.scatter(*front.T, facecolors="none", edgecolors="tab:red", s=95, label="Pareto front")
 ax_p.scatter(*merr_best.objectives, color="tab:green", s=70, label="Selected")
-ax_p.set(title="MERR Pareto front (validation)", xlabel="Dynamic RRSE", ylabel="Static RMSE (V)")
+ax_p.set(title="MERR Pareto front (validation)", xlabel="Dynamic RRSE", ylabel="Static MAE (V)")
 ax_p.legend()
 
 ax_t.plot(t[test], y[test], label="Measured (test)")
@@ -97,5 +97,5 @@ plt.show()
 ![Output figure 2 from Pareto Simulation](../img/notebooks/example_pareto_simulation_02.png)
 
 ```text
-MERR validation: RRSE=0.00449, Static RMSE=0.02591 V | Test RRSE=0.00426
+MERR validation: RRSE=0.00449, Static MAE=0.02591 V | Test RRSE=0.00426
 ```
