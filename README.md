@@ -39,10 +39,10 @@ PYDAQ supports the following experimental workflows:
 | Capability | Description |
 | :--- | :--- |
 | Data Acquisition | Acquire, plot, and save single- or multi-channel data from Arduino or NI-DAQ boards |
-| Signal Generation | Send user-defined 1D or 2D multi-channel input signals (analog, digital, and PWM) |
-| Step Response | Run automatic step-response tests with Ziegler-Nichols PID gain estimation |
-| PRBS-based experiments | Generate excitation signals for system identification workflows |
-| System Identification | Estimate linear and nonlinear NARX/ARX models from experimental data using [SysIdentPy](https://www.sysidentpy.org) |
+| Signal Generation | Send built-in waveforms (step, sine, square, chirp, PRBS, multisine) or `.dat` files with live preview (analog, digital, and Arduino 0–255 PWM) |
+| Open-Loop Experiment | Run step-response tests (with Ziegler-Nichols PID tuning) or apply arbitrary custom waveforms while acquiring simultaneously |
+| Excitation design | Design a PRBS from a step response or choose APRBS, multisine, chirp, band-limited noise, ternary PRS or double pulse |
+| System Identification | Fit ARX and NARX models with [SysIdentPy](https://www.sysidentpy.org), compare live or offline fits, explore Pareto fronts and export models |
 | Digital filtering | Apply FIR and IIR filters directly to acquired data in real time |
 | PID Control | Run real-time or simulated P, PI, PD, and PID control with anti-windup and sensor calibration |
 | LQR Control | Simulate or implement Linear Quadratic Regulator control with reference and trajectory tracking |
@@ -50,55 +50,47 @@ PYDAQ supports the following experimental workflows:
 | Cross-platform Arduino firmware | One-click automated Arduino firmware upload on Windows and Linux (on-demand `arduino-cli`) |
 | Performance Benchmark | Estimate the maximum reliable sampling frequency supported by the local system |
 
-Arduino acquisition and control support PYDAQ3 and the bundled [PYDAQ4 firmware](https://pydaq.org/arduino_firmware/). Upload PYDAQ4 for timer-triggered continuous input and the two ADC benchmark profiles. Saved Arduino measurement times come from the board. Check `timing.json` for sampling intervals and losses.
+Arduino acquisition and control support PYDAQ3 and the bundled [PYDAQ4 firmware](https://pydaq.org/arduino_firmware/). Upload PYDAQ4 for timer-triggered continuous input and the two ADC benchmark profiles. Saved Arduino measurement times come from the board, and every experiment saves its data and `timing.json` inside a timestamped folder.
 
-Further details about benchmarking are available in the [Performance Benchmark documentation](https://pydaq.org/benchmarking/).
+Further details about benchmarking are available in the [Performance Benchmark documentation](https://pydaq.org/performance_benchmark/).
 
 ---
 
-## Installation
+## Using PYDAQ
 
-Install PYDAQ with `pip`:
+PYDAQ can be used through its graphical interface (GUI) or programmatically from the command line, Python scripts, and Jupyter notebooks.
 
-```console
+- **Standalone application:** Download the Windows `.exe` or Linux `.AppImage` from [GitHub Releases](https://github.com/samirmartins/pydaq/releases/latest). No Python installation is required.
+- **Python package:** Install PYDAQ with `pip`:
+
+```bash
 pip install pydaq
 ```
 
-Main dependencies include `numpy`, `scipy`, `pyqtgraph`, `pyserial`, `nidaqmx`, `PySide6-Essentials`, `sysidentpy`, and `pyncbt`. Matplotlib is included in the optional test dependencies.
-
-**Hardware notes:**
-
-- Arduino workflows do not require NI-DAQmx drivers and support automated firmware upload on both Windows and Linux (`arduino-cli` is downloaded on demand).
-- NI-DAQ workflows require the [NI-DAQmx drivers](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html#494676).
-
-PYDAQ requires **Python 3.10 or newer** (`>=3.10`, tested on Python 3.10 and 3.13 on Linux and Windows). See the [installation guide](https://pydaq.org/getting_started/installation/) for compatibility and hardware requirements.
-
----
-
-## Graphical user interface
-
-After installation, run this command in your terminal:
-
-```console
-pydaq
-```
-
-Or open the same interface from Python:
+Launch the GUI by running `pydaq` in a terminal or directly from Python:
 
 ```python
 import pydaq
-
 pydaq.gui()
 ```
 
-More details are available in the [documentation](https://pydaq.org) and in the [12 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 5 offline simulation notebooks that require no hardware).
+Alternatively, use the [Python API](https://pydaq.org/reference/) to run experiments without the GUI. See the [0.0.9 migration guide](https://pydaq.org/reference/#migrating-to-009) for renamed classes and methods.
+
+**Hardware notes:**
+
+- Arduino supports automated firmware upload on Windows and Linux (`arduino-cli` is downloaded on demand).
+- NI-DAQ requires the [NI-DAQmx drivers](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html#494676).
+
+The Python package requires **Python 3.10 or newer**. See the [Quickstart](https://pydaq.org/getting_started/quickstart/) for additional details.
+
+More details are available in the [documentation](https://pydaq.org) and in the [16 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 9 offline simulation notebooks that require no hardware).
 
 ---
 
 ## Screenshots
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/samirmartins/pydaq/99ca0aa7c4a4a7bfc4878a9d7af34110e0fd12aa/docs/img/pydaq_overview.gif" alt="PYDAQ interface preview covering data acquisition, filtering, signal generation, identification and control" class="center" width="90%">
+  <img src="https://raw.githubusercontent.com/samirmartins/pydaq/main/docs/img/pydaq_overview.gif" alt="PYDAQ interface preview covering data acquisition, filtering, signal generation, open-loop experiments, identification and control" class="center" width="90%">
 </p>
 
 ---

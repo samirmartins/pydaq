@@ -1,5 +1,5 @@
 ---
-title: PYDAQ — Data acquisition and control with Python
+title: PYDAQ - Data acquisition and control with Python
 description: Acquire experimental signals, identify dynamic systems and design controllers with PYDAQ, an open-source Python toolkit for Arduino and NI-DAQ.
 template: home.html
 hide:
@@ -26,21 +26,22 @@ pip install pydaq
 
 </div>
 <div class="hero-actions">
-  <a class="pydaq-button primary" id="desktop-download" href="getting_started/installation/#install-in-a-virtual-environment">Install with pip</a>
+  <a class="pydaq-button primary" id="desktop-download" href="https://pypi.org/project/pydaq/">Install with pip</a>
   <a class="pydaq-button secondary" href="getting_started/quickstart/">Quickstart</a>
 </div>
 <p class="home-links download-options">
   <span id="desktop-download-format" hidden></span>
-  <a href="getting_started/installation/">All download options</a>
+  <a href="https://github.com/samirmartins/pydaq/releases/latest">All download options</a>
 </p>
 <p class="home-links">
   <a id="simulation" href="getting_started/simulation/">Try a simulation</a>
   <a href="reference/">Python API</a>
+  <a href="experiment_output_files/">Output files</a>
 </p>
 </div>
 <figure>
-  <a href="img/pydaq_overview.gif"><picture><source media="(max-width: 540px)" srcset="img/pydaq_overview_poster_mobile.webp" type="image/webp"><img src="img/pydaq_overview_poster.webp" data-animated="img/pydaq_overview.gif" alt="Open the full-size preview of data acquisition, filtering, signal generation, identification and control" width="816" height="576" fetchpriority="high"></picture></a>
-  <figcaption><strong>Fig. 1</strong> Acquisition, identification and control · Interface preview</figcaption>
+  <a href="img/pydaq_overview.gif"><picture><source media="(max-width: 540px)" srcset="img/pydaq_overview_poster_mobile.webp" type="image/webp"><img src="img/pydaq_overview_poster.webp" data-animated="img/pydaq_overview.gif" alt="Open the full-size preview of data acquisition, filtering, signal generation, open-loop experiments, identification and control" width="680" height="400" fetchpriority="high"></picture></a>
+  <figcaption><strong>Fig. 1</strong> Acquisition, open-loop experiments, identification and control · Interface preview</figcaption>
 </figure>
 </section>
 
@@ -56,18 +57,18 @@ pip install pydaq
   <ul class="experiments">
     <li id="data-acquisition">
       <strong>Data Acquisition</strong>
-      <a href="get_data_arduino/" aria-label="Data Acquisition with Arduino">Arduino</a>
-      <a href="get_data_nidaq/" aria-label="Data Acquisition with NI-DAQ">NI-DAQ</a>
+      <a href="data_acquisition_arduino/" aria-label="Data Acquisition with Arduino">Arduino</a>
+      <a href="data_acquisition_nidaq/" aria-label="Data Acquisition with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="signal-generation">
       <strong>Signal Generation</strong>
-      <a href="send_data_arduino/" aria-label="Signal Generation with Arduino">Arduino</a>
-      <a href="send_data_nidaq/" aria-label="Signal Generation with NI-DAQ">NI-DAQ</a>
+      <a href="signal_generation_arduino/" aria-label="Signal Generation with Arduino">Arduino</a>
+      <a href="signal_generation_nidaq/" aria-label="Signal Generation with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="step-response-experiments">
-      <strong>Step Response</strong>
-      <a href="step_response_arduino/" aria-label="Step Response with Arduino">Arduino</a>
-      <a href="step_response_nidaq/" aria-label="Step Response with NI-DAQ">NI-DAQ</a>
+      <strong>Open-Loop Experiment</strong>
+      <a href="open_loop_experiment_arduino/" aria-label="Open-Loop Experiment with Arduino">Arduino</a>
+      <a href="open_loop_experiment_nidaq/" aria-label="Open-Loop Experiment with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="digital-filtering">
       <strong>Digital filtering</strong>
@@ -76,8 +77,8 @@ pip install pydaq
     </li>
     <li id="system-identification">
       <strong>System Identification</strong>
-      <a href="get_model_arduino/" aria-label="System Identification with Arduino">Arduino</a>
-      <a href="get_model_nidaq/" aria-label="System Identification with NI-DAQ">NI-DAQ</a>
+      <a href="system_identification_arduino/" aria-label="System Identification with Arduino">Arduino</a>
+      <a href="system_identification_nidaq/" aria-label="System Identification with NI-DAQ">NI-DAQ</a>
     </li>
     <li id="pid-control">
       <strong>PID Control</strong>
@@ -110,12 +111,12 @@ import pydaq
 pydaq.gui()
 ```
 
-<p><a href="getting_started/installation/#open-the-interface">Open the interface</a></p>
+<p><a href="getting_started/quickstart/#1-launch-pydaq">Open the interface</a> · <a href="interface_gallery/">Interface gallery</a></p>
 
 </div>
 <figure id="screenshots">
-  <a href="step_response_arduino/"><img src="img/step_response_arduino_gui.png" alt="Arduino Step Response settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
-  <figcaption><strong>Fig. 2</strong> <a href="step_response_arduino/">Interface preview · Arduino Step Response</a></figcaption>
+  <a href="open_loop_experiment_arduino/"><img src="img/open_loop_experiment_arduino_gui.png" alt="Arduino Open-Loop Experiment settings in the PYDAQ interface preview" width="1360" height="800" loading="lazy"></a>
+  <figcaption><strong>Fig. 2</strong> <a href="open_loop_experiment_arduino/">Interface preview · Arduino Open-Loop Experiment</a></figcaption>
 </figure>
 </section>
 
@@ -123,6 +124,7 @@ pydaq.gui()
   <div>
     <h2 id="jupyter-notebook-examples">Jupyter notebook examples</h2>
     <ul>
+      <li><a href="jupyter_notebooks/#offline-system-identification-examples">Offline system identification</a></li>
       <li id="teaching"><a href="jupyter_notebooks/#offline-control-and-filtering-examples">Offline control and filtering</a></li>
       <li id="laboratory"><a href="jupyter_notebooks/#hardware-experiments-arduino-ni-daq">Arduino and NI-DAQ experiments</a></li>
       <li><a href="jupyter_notebooks/">All notebooks</a></li>
@@ -132,7 +134,7 @@ pydaq.gui()
     <h2>Lab resources</h2>
     <ul>
       <li id="arduino-firmware"><a href="arduino_firmware/">Arduino firmware</a></li>
-      <li id="benchmarking"><a href="benchmarking/">Performance Benchmark</a></li>
+      <li id="benchmarking"><a href="performance_benchmark/">Performance Benchmark</a></li>
       <li id="error-dictionary"><a href="error_dictionary/">Error dictionary</a></li>
     </ul>
   </div>

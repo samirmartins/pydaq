@@ -24,7 +24,7 @@ pydaq.gui()
 
 Select **Data-Driven Control** in the left rail, choose **NI-DAQ** and select the device. **Session** contains the operating mode, setpoint, sample period, channels and terminal configuration. Expand **Controller design** to edit the reference model and controller basis. Set the destination in **Recording** and open the cycle for the selected mode.
 
-![Data-Driven Control NI-DAQ — interface preview](img/data_driven_control_nidaq_gui.png)
+![Data-Driven Control NI-DAQ - interface preview](img/data_driven_control_nidaq_gui.png)
 
 ## Parameters
 
@@ -40,9 +40,9 @@ Select **Data-Driven Control** in the left rail, choose **NI-DAQ** and select th
 
 - **β**: Define the controller structure using a matrix of discrete-time basis functions. Each β represents a basis function of the controller. In the example below, the matrix contains three β functions, corresponding to the proportional, integral, and derivative terms of a PID controller in the discrete-time domain:
 
-![Data-Driven Control beta function — interface preview](img/data_driven_control_beta_function.png)
+![Data-Driven Control beta function - interface preview](img/data_driven_control_beta_function.png)
 
-- **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices.
+- **Reference Model**: Define the desired discrete-time closed-loop behavior of the system using numerator and denominator coefficient matrices in ascending powers of $q^{-1}$ (for example, `num_M = [0, 0.2, 0]`, `den_M = [1, -1.2, 0.4]` for unit delay and unit DC gain).
 
 - **NCbT Data Files**: To estimate the controller from an earlier experiment, load its `u` and `y` files, plus `r` for a closed-loop experiment and `t` for its timestamps. **Estimate controller** runs NCbT on them and shows ρ. Without files, it lists the configured structure.
 
@@ -65,7 +65,7 @@ This mode is useful for testing the control strategy before applying it to a phy
 
 The cycle window shows the selected device, channels, terminal configuration, sample period and recording destination or **Save data off**. To change them, return to the main window.
 
-**Start complete cycle** collects PRBS data, estimates the controller and starts closed-loop control. The two tabs are **01 PRBS collection** and **02 Closed-loop control**.
+**Start complete cycle** collects the selected open-loop excitation, estimates the controller and starts closed-loop control after successful estimation. The collection tab is followed by **02 Closed-loop control**. See [Excitation signals](excitation_signals.md) for signal selection, parameter previews and recording formats.
 
 **Stop** ends the cycle and **Close** returns to the main window. A stopped cycle keeps its partial data, and the main window reports **Session cancelled** with the samples of each phase.
 
@@ -73,11 +73,13 @@ The cycle window shows the selected device, channels, terminal configuration, sa
 
 ### PRBS collection
 
+See [Automatic PRBS design](automatic_prbs.md) for step-based configuration.
+
 This phase configures and monitors the open-loop data collection.
 
 Configure the PRBS duration and its two voltage levels here. The separate **Control limits** on this tab bound the output during both PRBS collection and closed-loop control.
 
-During the experiment, the graph on the right displays the applied excitation signal and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
+During the experiment, the graph on the right displays the applied excitation signal (plotted in zero-order-hold step mode) and the measured plant response. The collection progress and timing information are also updated while the experiment is running.
 
 ![NI-DAQ simulation showing PRBS collection and control limits](img/data_driven_control_PRBS.png)
 
@@ -103,7 +105,9 @@ The setpoint can be changed while the experiment is running. The graph in the up
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/data_driven_control_PRBS.png" aria-label="Data-Driven Control with NI-DAQ — illustrative walkthrough in simulation mode"><source src="/img/data_driven_control_nidaq_gif.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>NI-DAQ simulation showing PRBS collection, NCbT estimation and closed-loop tracking as the setpoint changes. <a href="/img/data_driven_control_nidaq_gif.mp4">Download video</a></figcaption></figure>
+![Data-Driven Control NCbT live PRBS collection and closed-loop tracking](img/demos/data_driven_control.gif)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 ## Data-Driven Control with NI-DAQ (GUI via code)
 
@@ -198,9 +202,9 @@ Opens the Data-Driven Control execution window. **Start complete cycle** collect
 Inspect the excitation data, tuned coefficients and tracking response. Confirm the controller basis, reference model, and simulation or device configuration before relying on the result.
 
 ## Recording times
-> With [hardware input timing](get_data_nidaq.md#feedback-clocks), both phases use DAQmx scan times in place of host read completion. Check `strategy` separately for each phase. The host timing convention follows below.
+> With [hardware input timing](data_acquisition_nidaq.md#feedback-clocks), both phases use DAQmx scan times in place of host read completion. Check `strategy` separately for each phase. The host timing convention follows below.
 
-Collection and control each have a separate clock in seconds. Offline simulation uses the configured discrete time step. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+Collection and control each have a separate clock in seconds. Offline simulation uses the configured discrete time step. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 - `prbs.dat` contains the acquisition time, applied excitation in volts, and measured response.
 - `measurement.dat` contains the closed-loop setpoint and measured response.
@@ -212,6 +216,7 @@ To estimate from a saved PRBS run, select `prbs.dat` for **u** and leave **y** b
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#data-driven-control)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

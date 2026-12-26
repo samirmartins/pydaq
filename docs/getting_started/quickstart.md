@@ -1,12 +1,24 @@
 ---
-title: Quickstart — your first experiment
-description: Launch the PYDAQ interface, choose Arduino, NI-DAQ or simulation, and follow a short path to an observable result.
+title: Quickstart - your first experiment
+description: Launch PYDAQ on Windows, Linux or Python, run a PID simulation without hardware or record your first signal with Arduino or NI-DAQ.
+desktop_download: true
 ---
-# Quickstart — your first experiment
+# Quickstart - your first experiment
 
-## 1. Install and launch
+## 1. Launch PYDAQ
 
-Follow [Installation and compatibility](installation.md), then run `pydaq` in your terminal. From Python, use the following instead:
+Use the standalone desktop app without installing Python, or install the Python package.
+
+[Install with pip](https://pypi.org/project/pydaq/){ #desktop-download .pydaq-button .primary } <span id="desktop-download-format" hidden></span>
+{ .download-options .quickstart-download }
+
+| Platform | Getting started |
+| --- | --- |
+| Windows (x86-64) | [Download](https://github.com/samirmartins/pydaq/releases/latest) and run the `.exe`. |
+| Linux (x86-64) | [Download](https://github.com/samirmartins/pydaq/releases/latest) the `.AppImage`, make it executable and run it. |
+| Python 3.10-3.14 | Run `pip install pydaq`, then type `pydaq` in your terminal. |
+
+With the [Python package installed](https://pypi.org/project/pydaq/), you can also open the interface from Python.
 
 ```python
 import pydaq
@@ -14,24 +26,35 @@ import pydaq
 pydaq.gui()
 ```
 
-The window opens on **Data Acquisition**. Pick the device family and device at the top and an experiment or controller in the left rail. Controllers also run in **Simulation** without a board.
-
 ## 2. Choose your experiment
 
-| If you have… | Start here | Expected result |
+| Experiment | What you can do | Guides |
 | --- | --- | --- |
-| An Arduino | [Configure Arduino](arduino.md) → [Data Acquisition](../get_data_arduino.md) | Voltage samples plotted against time |
-| An NI-DAQ device | [Configure NI-DAQ](nidaq.md) → [Data Acquisition](../get_data_nidaq.md) | Samples from selected analog input channels |
-| No board | [Simulation](simulation.md) | Feedback controller response on a mathematical plant |
+| Data Acquisition | Record, visualize and filter signals. | [Arduino](../data_acquisition_arduino.md) · [NI-DAQ](../data_acquisition_nidaq.md) |
+| Signal Generation | Send built-in PWM/analog waveforms or a recorded file to an output. | [Arduino](../signal_generation_arduino.md) · [NI-DAQ](../signal_generation_nidaq.md) |
+| Open-Loop Experiment | Run step, PRBS, chirp, or custom-file excitations and estimate RC/PID parameters. | [Arduino](../open_loop_experiment_arduino.md) · [NI-DAQ](../open_loop_experiment_nidaq.md) |
+| System Identification | Fit and validate linear and nonlinear models. | [Arduino](../system_identification_arduino.md) · [NI-DAQ](../system_identification_nidaq.md) |
+| PID Control | Tune a controller and track a setpoint. | [Arduino](../pid_control_arduino.md) · [NI-DAQ](../pid_control_nidaq.md) |
+| LQR Control | Design an optimal state-feedback controller. | [Arduino](../lqr_control_arduino.md) · [NI-DAQ](../lqr_control_nidaq.md) |
+| Data-Driven Control | Design a controller directly from experimental data. | [Arduino](../data_driven_control_arduino.md) · [NI-DAQ](../data_driven_control_nidaq.md) |
+| Performance Benchmark | Measure sampling rates and timing variability. | [Both devices](../performance_benchmark.md) |
 
-## 3. Record and inspect data
+## 3. Run your first experiment
 
-For acquisition, select the input channels, sample period and duration. Choose real-time or end-of-session plotting, and an output directory if saving data. Use a safe input voltage within your specific device's limits. Check the channel units and time axis before using the recorded data for identification.
+### Without hardware
 
-When a session ends, a notice shows where the data was saved, whether the board kept time (dropped frames, late outputs, host overruns or an incomplete session are listed; otherwise **Valid**) and, after a step response, the Ziegler–Nichols gains of each channel. `timing.json` in the saved folder holds the details.
+1. Select **PID Control** → **Simulation**. Keep the default plant and proportional controller (Kp = 1).
+2. Set the sample period to **0.05 s** and click **Start simulation**.
+3. After about four seconds, change **Setpoint** from **5 V** to **3 V** and click **Apply changes**.
 
-![Recorded Arduino voltage measurements](../img/acquired_data_arduino.png)
+Watch the output settle near **2.5 V**. The remaining **0.5 V** is the steady-state error for this plant and proportional gain.
 
-## 4. Continue the workflow
+![PID simulation showing the output, tracking error and control action after a setpoint change from 5 V to 3 V](../img/quickstart_pid_simulation.png)
 
-Explore the [notebook gallery](../jupyter_notebooks.md), [System Identification](../get_model_arduino.md), [PID Control](../pid_control_arduino.md) or [Performance Benchmark](../benchmarking.md). See the [error dictionary](../error_dictionary.md) if the interface reports a configuration or communication problem.
+### With hardware
+
+Configure your [Arduino](arduino.md) or [NI-DAQ](nidaq.md). In **Data Acquisition**, select the input channel, sample period and duration. Keep the signal within the device's voltage limits and click **Start acquisition**. Check the voltage trace and timing summary before using the data.
+
+## 4. Explore further
+
+[Design a PRBS from a step response](../automatic_prbs.md), try [other excitation signals](../excitation_signals.md), browse the [interface gallery](../interface_gallery.md), or explore [live identification, model comparison and export](../identification_models.md). The [Jupyter notebooks](../jupyter_notebooks.md) include offline examples of ARX modeling and multiobjective identification.

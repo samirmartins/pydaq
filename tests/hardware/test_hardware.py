@@ -11,11 +11,11 @@ import numpy as np
 import pytest
 from nidaqmx.constants import TerminalConfiguration
 
-from pydaq.get_data import GetData
+from pydaq.data_acquisition import DataAcquisition
 from pydaq.guis.realtime_plot import close_all_plot_windows
 from pydaq.pid_control import PIDControl
-from pydaq.send_data import SendData
-from pydaq.step_response import StepResponse
+from pydaq.signal_generation import SignalGeneration
+from pydaq.open_loop_experiment import OpenLoopExperiment
 from pydaq.utils.base import Base
 
 pytestmark = pytest.mark.hardware
@@ -24,7 +24,7 @@ COM = os.environ.get("PYDAQ_COM", "COM1")
 DEVICE = os.environ.get("PYDAQ_DEVICE", "Dev1")
 
 
-@pytest.mark.parametrize("cls", [SendData, GetData, StepResponse])
+@pytest.mark.parametrize("cls", [SignalGeneration, DataAcquisition, OpenLoopExperiment])
 def test_constructor_and_plot(cls, tmp_path):
     obj = cls()
     assert obj.device == "Dev1" and obj.com_port == "COM1"
@@ -40,7 +40,7 @@ def test_terminal_map():
     assert Base().term_map["Diff"] == TerminalConfiguration.DIFF
 
 
-@pytest.mark.parametrize("cls", [SendData, GetData, StepResponse])
+@pytest.mark.parametrize("cls", [SignalGeneration, DataAcquisition, OpenLoopExperiment])
 def test_nidaq_info(cls):
     obj = cls()
     obj._nidaq_info()
@@ -54,15 +54,15 @@ def _no_warnings(run):
 
 
 def _acquire(board, ts, duration, **options):
-    data = GetData(ts=ts, session_duration=duration, plot_mode="no", save=False, **options)
-    _no_warnings(getattr(data, f"get_data_{board}"))
+    data = DataAcquisition(ts=ts, session_duration=duration, plot_mode="no", save=False, **options)
+    _no_warnings(getattr(data, f"data_acquisition_{board}"))
     return data.data[data.channels[0]], data.time_var[data.channels[0]]
 
 
 def _step_to_5v(board, tmp_path, **channels):
-    step = StepResponse(step_time=0, step_max=5, ts=0.1, session_duration=2, **channels)
+    step = OpenLoopExperiment(step_time=0, step_max=5, ts=0.1, session_duration=2, **channels)
     step.path = str(tmp_path)
-    getattr(step, f"step_response_{board}")()
+    getattr(step, f"open_loop_experiment_{board}")()
     return step.output[step.channels[0]][-1]
 
 
@@ -85,22 +85,22 @@ def test_arduino_streams_at_1_khz_without_losses():
 
 
 def test_arduino_falling_step(tmp_path):
-    step = StepResponse(
+    step = OpenLoopExperiment(
         com=COM, ao_channels=["D9"], ai_channels=["A0"], step_min=5, step_max=0, step_time=1, ts=0.02,
         session_duration=2, plot_mode="no", save=False,
     )
-    step.step_response_arduino()
+    step.open_loop_experiment_arduino()
     assert step.output["A0"][40] == pytest.approx(5, abs=0.25)
     assert step.output["A0"][-1] == pytest.approx(0, abs=0.25)
 
 
 def test_arduino_step_lands_on_its_sample():
     """Even through a slow USB adapter. The RC filter may delay the first visible change by a few samples."""
-    step = StepResponse(
+    step = OpenLoopExperiment(
         com=COM, ao_channels=["D9"], ai_channels=["A0"], step_time=0.5, ts=0.001, session_duration=1,
         plot_mode="no", save=False,
     )
-    _no_warnings(step.step_response_arduino)
+    _no_warnings(step.open_loop_experiment_arduino)
     first = int(np.argmax(np.array(step.output["A0"]) > 0.05))
     assert 501 <= first <= 510
 
@@ -130,9 +130,9 @@ def test_nidaq_output_returns_to_zero(tmp_path):
 
 
 def test_nidaq_sends_the_whole_signal(tmp_path):
-    sender = SendData(data=np.full(200, 3.0), device=DEVICE, channels=["ao0"], ts=0.005, plot_mode="no")
+    sender = SignalGeneration(data=np.full(200, 3.0), device=DEVICE, channels=["ao0"], ts=0.005, plot_mode="no")
     sender.path = str(tmp_path)
-    sender.send_data_nidaq()
+    sender.signal_generation_nidaq()
     assert len(sender.sent_data_history["ao0"]) == 200
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "time.dat"), sender.time_var["ao0"])
+    np.testing.assert_array_equal(np.loadtxt(sender.saved_time_file), sender.time_var["ao0"])
 

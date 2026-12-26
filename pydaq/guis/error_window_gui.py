@@ -22,7 +22,11 @@ class Error_window(QDialog):
         self.details.setAccessibleName("Error details")
         self.details.setStyleSheet("background:#D0DFE9; border:none; padding:12px;")
         self.dismiss = QPushButton("Close")
-        self.dismiss.setStyleSheet("background:#007574;color:white;padding:8px;")
+        self.dismiss.setStyleSheet(
+            "QPushButton { background:#007574; color:white; padding:8px; }"
+            "QPushButton:hover { background:#008B8A; }"
+            "QPushButton:pressed { background:#004B4A; padding:9px 7px 7px 9px; }"
+        )
         self.dismiss.clicked.connect(self.close_dialog)
         self.layout().addWidget(heading, 1, 0)
         self.layout().addWidget(self.details, 2, 0)

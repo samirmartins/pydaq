@@ -22,6 +22,7 @@ QMenu::item:selected { color: white; background: #005E5D; }
 QHeaderView::section, QTabBar::tab { background: #CCDCE6; color: #102942; padding: 5px; }
 QPushButton { background: #F5F8FA; border: 1px solid #526C83; border-radius: 4px; }
 QPushButton:hover { background: #CBE4EA; border-color: #005E5D; }
+QPushButton:pressed { background: #9FC9D3; border-color: #003D40; padding-top: 2px; padding-left: 2px; }
 QWidget:disabled { color: #43576B; background: #D1DDE5; }
 QRadioButton::indicator {
     width: 12px; height: 12px; border-radius: 8px; border: 2px solid #546D82; background: white;
@@ -29,6 +30,23 @@ QRadioButton::indicator {
 QRadioButton::indicator:checked { background: #005E5D; border-color: #003D40; }
 QRadioButton::indicator:disabled { border-color: #718496; background: #D1DDE5; }
 QRadioButton::indicator:disabled:checked { background: #546D82; }
+QCheckBox::indicator, QMenu::indicator, QAbstractItemView::indicator {
+    width: 12px; height: 12px; border: 2px solid #546D82; border-radius: 3px; background: white;
+}
+QCheckBox::indicator:checked, QMenu::indicator:checked, QAbstractItemView::indicator:checked {
+    border-color: #003D40; background: #007574;
+}
+QCheckBox::indicator:indeterminate, QAbstractItemView::indicator:indeterminate {
+    border-color: #16325F; background: #85C8C0;
+}
+QCheckBox::indicator:disabled, QMenu::indicator:disabled, QAbstractItemView::indicator:disabled {
+    border-color: #718496; background: #D1DDE5;
+}
+QCheckBox::indicator:disabled:checked, QMenu::indicator:disabled:checked,
+QAbstractItemView::indicator:disabled:checked { background: #546D82; }
+QCheckBox::indicator:disabled:indeterminate, QAbstractItemView::indicator:disabled:indeterminate {
+    background: #8C9CAD;
+}
 """
 
 
@@ -170,6 +188,8 @@ def editor_layout(dialog, title, actions, context, width=990, height=650):
     actions[-1].setStyleSheet("""
         QPushButton { font-weight: bold; padding: 6px 14px; }
         QPushButton:enabled { background: #005E5D; color: white; }
+        QPushButton:enabled:hover { background: #007574; }
+        QPushButton:enabled:pressed { background: #003D40; padding: 7px 13px 5px 15px; }
     """)
     layout.addWidget(footer, 2, 0, 1, 2)
     dialog.resize(width, height)
@@ -332,11 +352,19 @@ def style_cycle(dialog, board):
     dialog.edit_path.textChanged.connect(update_recording)
     update_recording()
     show_cycle_configuration(dialog, False)
-    for page, title in ((dialog.tab_prbs, "01   PRBS collection"), (dialog.tab_control, "02   Closed-loop control")):
+    for page, title in ((dialog.tab_prbs, "01 Excitation collection"), (dialog.tab_control, "02   Closed-loop control")):
         dialog.tabs.setTabText(dialog.tabs.indexOf(page), title)
     dialog.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 8px 14px; font-weight:bold; }")
-    dialog.button_start.setStyleSheet("QPushButton:enabled { background: #005E5D; color: white; padding: 7px; }")
-    dialog.button_stop.setStyleSheet("QPushButton:enabled { background: #983720; color: white; }")
+    dialog.button_start.setStyleSheet(
+        "QPushButton:enabled { background: #005E5D; color: white; padding: 7px; }"
+        "QPushButton:enabled:hover { background: #007574; }"
+        "QPushButton:enabled:pressed { background: #003D40; padding: 8px 6px 6px 8px; }"
+    )
+    dialog.button_stop.setStyleSheet(
+        "QPushButton:enabled { background: #983720; color: white; }"
+        "QPushButton:enabled:hover { background: #B04328; }"
+        "QPushButton:enabled:pressed { background: #6E2514; padding-top: 2px; padding-left: 2px; }"
+    )
 
 
 def feedback_mode(controller):
@@ -351,17 +379,28 @@ def feedback_mode(controller):
 
 def save_ddc_recording(path, result, basis):
     """Save aligned signals in tables and asynchronous events in the timing record."""
-    import ast
-    import json
-    from pathlib import Path
+    from ..utils.base import experiment_folder
+    from ..utils.excitation import staged_recording
 
-    import numpy as np
-
-    folder = Path(path)
-    folder.mkdir(parents=True, exist_ok=True)
     if not result:
         return
+    folder = experiment_folder(path, "data_driven_control")
+    with staged_recording(folder) as staging:
+        _write_ddc_recording(staging, result, basis)
+    return folder
+
+
+def _write_ddc_recording(folder, result, basis):
+    import ast
+    import json
+    import numpy as np
     data = result.get("data", {}).copy()
+    excitation = result.get("excitation")
+    if excitation is not None:
+        from ..utils.excitation import save_excitation_record
+
+        save_excitation_record(folder, excitation, data.pop("collection_time"), data.pop("requested_prbs"),
+                               data.pop("collection_input"), data.pop("collection_output"))
     time = data.pop("control_time", [])
     clocks = result.get("clocks", {})
     timing = result.get("timing", {}).copy()
@@ -392,7 +431,11 @@ def save_ddc_recording(path, result, basis):
     timing.update(controller_basis=beta if beta is not None else ast.literal_eval(basis),
                   controller_coefficients=np.asarray(rho).tolist() if rho is not None else None,
                   diagnostics=data)
-    (folder / "timing.json").write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")
+    from ..utils.base import save_timing_json
+
+    save_timing_json(folder, timing)
+    if excitation is None and result.get("prbs_design") is not None:
+        save_timing_json(folder, result["prbs_design"], section="prbs_design")
 
 
 def finish_cycle(dialog, result, collection_key, control_key):
@@ -406,12 +449,12 @@ def finish_cycle(dialog, result, collection_key, control_key):
     path = dialog.edit_path.text().strip()
     if dialog.check_save.isChecked() and path:
         try:
-            dialog.save_data(path)
+            target = dialog.save_data(path)
         except (OSError, ValueError) as exc:
             destination = "Save incomplete"
             QMessageBox.critical(dialog, "Save data", str(exc))
         else:
-            destination = "Saved"
+            destination = f"Saved to {target}" if target and str(target) != path else "Saved"
     dialog.cycle_summary.setText(f"Collection {count} samples   /   Control {controlled} samples   /   {destination}")
     if dialog.label_state.text() in ("ERROR", "FAILED"):
         return  # Keep the diagnostic already shown by the worker.

@@ -10,27 +10,29 @@ nav:
   - Home: index.md
   - Documentation:
       - Getting started:
-          - Installation: getting_started/installation.md
           - Quickstart: getting_started/quickstart.md
           - Arduino setup: getting_started/arduino.md
           - NI-DAQ setup: getting_started/nidaq.md
           - Simulation: getting_started/simulation.md
       - User guide:
           - Data Acquisition:
-              - Arduino: get_data_arduino.md
-              - NI-DAQ: get_data_nidaq.md
+              - Arduino: data_acquisition_arduino.md
+              - NI-DAQ: data_acquisition_nidaq.md
           - Signal Generation:
-              - Arduino: send_data_arduino.md
-              - NI-DAQ: send_data_nidaq.md
-          - Step Response:
-              - Arduino: step_response_arduino.md
-              - NI-DAQ: step_response_nidaq.md
+              - Arduino: signal_generation_arduino.md
+              - NI-DAQ: signal_generation_nidaq.md
+          - Open-Loop Experiment:
+              - Arduino: open_loop_experiment_arduino.md
+              - NI-DAQ: open_loop_experiment_nidaq.md
           - Digital filtering:
               - Arduino: digital_filters_arduino.md
               - NI-DAQ: digital_filters_nidaq.md
           - System Identification:
-              - Arduino: get_model_arduino.md
-              - NI-DAQ: get_model_nidaq.md
+              - Arduino: system_identification_arduino.md
+              - NI-DAQ: system_identification_nidaq.md
+              - Automatic PRBS design: automatic_prbs.md
+              - Excitation signals: excitation_signals.md
+              - Model settings and comparison: identification_models.md
           - Control:
               - PID Control:
                   - Arduino: pid_control_arduino.md
@@ -41,13 +43,33 @@ nav:
               - Data-Driven Control (NCbT):
                   - Arduino: data_driven_control_arduino.md
                   - NI-DAQ: data_driven_control_nidaq.md
+      - Experiment output files: experiment_output_files.md
       - Reference:
           - Core Python API: reference/index.md
-          - Performance Benchmark: benchmarking.md
+          - Performance Benchmark: performance_benchmark.md
           - Arduino firmware: arduino_firmware.md
           - Troubleshooting: error_dictionary.md
   - Examples:
+      - Interface gallery: interface_gallery.md
       - Jupyter notebooks: jupyter_notebooks.md
+      - Hardware notebooks:
+          - Data Acquisition: notebooks/example_data_acquisition.md
+          - Signal Generation: notebooks/example_signal_generation.md
+          - Open-Loop Experiment: notebooks/example_open_loop_experiment.md
+          - System Identification: notebooks/example_system_identification.md
+          - PID Control: notebooks/example_pid_control.md
+          - LQR Control: notebooks/example_lqr_control.md
+          - Data-Driven Control: notebooks/example_data_driven_control.md
+      - Simulation notebooks:
+          - Excitation Design and Comparison: notebooks/example_excitation_design_simulation.md
+          - NARX Model Selection: notebooks/example_narx_simulation.md
+          - Advanced Identification: notebooks/example_advanced_identification_simulation.md
+          - Multiobjective Identification: notebooks/example_pareto_simulation.md
+          - PRBS Excitation: notebooks/example_prbs_simulation.md
+          - Digital Filters: notebooks/example_digital_filters_simulation.md
+          - PID Control Simulation: notebooks/example_pid_control_simulation.md
+          - LQR Control Simulation: notebooks/example_lqr_control_simulation.md
+          - Data-Driven Control Simulation: notebooks/example_data_driven_control_simulation.md
   - Research:
       - Publications and citation: research/publications.md
   - Project:

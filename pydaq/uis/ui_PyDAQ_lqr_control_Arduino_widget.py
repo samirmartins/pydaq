@@ -529,7 +529,7 @@ class Ui_Arduino_LQR_Control(object):
         self.sesh_dur_in.setMaximum(999999999999.000000000000000)
         self.sesh_dur_in.setSingleStep(0.010000000000000)
         self.sesh_dur_in.setStepType(QAbstractSpinBox.StepType.AdaptiveDecimalStepType)
-        self.sesh_dur_in.setValue(100.000000000000000)
+        self.sesh_dur_in.setValue(10.000000000000000)
 
         self.gridLayout_8.addWidget(self.sesh_dur_in, 0, 0, 1, 1)
 
@@ -663,7 +663,7 @@ class Ui_Arduino_LQR_Control(object):
         self.Ts_in.setMaximum(999999999999.000000000000000)
         self.Ts_in.setSingleStep(0.010000000000000)
         self.Ts_in.setStepType(QAbstractSpinBox.StepType.AdaptiveDecimalStepType)
-        self.Ts_in.setValue(1.000000000000000)
+        self.Ts_in.setValue(0.050000000000000)
 
         self.gridLayout_9.addWidget(self.Ts_in, 0, 0, 1, 1)
 
@@ -882,7 +882,7 @@ class Ui_Arduino_LQR_Control(object):
         self.path_folder_browse.setText(QCoreApplication.translate("Arduino_LQR_Control", u" BROWSE ", None))
         self.insert_matrices.setText(QCoreApplication.translate("Arduino_LQR_Control", u"INSERT MATRICES", None))
         self.label.setText(QCoreApplication.translate("Arduino_LQR_Control", u"Reference State?", None))
-        self.label_14.setText(QCoreApplication.translate("Arduino_LQR_Control", u"A, B and LQR matriz:", None))
+        self.label_14.setText(QCoreApplication.translate("Arduino_LQR_Control", u"System and LQR matrices", None))
         self.label_12.setText(QCoreApplication.translate("Arduino_LQR_Control", u"Path:", None))
         self.label_axes.setText(QCoreApplication.translate("Arduino_LQR_Control", u"Plot axes:", None))
     # retranslateUi

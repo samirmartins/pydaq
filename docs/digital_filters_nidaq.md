@@ -20,11 +20,11 @@ pydaq.gui()
 
 In **Data Acquisition**, set **Digital filter** to **Configure…** to open the filter window. Closing it without applying the settings leaves the filter **Off**.
 
-![Digital filter window — interface preview](img/digital_filter_window.png)
+![Digital filter window - interface preview](img/digital_filter_window.png)
 
 ## Parameters
 
-- **Filter**: Select the type of filter to use — FIR or IIR.
+- **Filter**: Select the type of filter to use - FIR or IIR.
 
 - **Plot frequency response**: Choose whether to display the filter's frequency response after data acquisition. One window shows the spectrum of every channel before and after filtering and the theoretical response |H(f)| of the designed filter. **dB** switches all three plots between linear and decibel scales. FIR spectra are in percent of each channel's peak.
 
@@ -32,7 +32,7 @@ In **Data Acquisition**, set **Digital filter** to **Configure…** to open the 
 
 - **Order**: Specify the filter order by entering a numerical value.
 
-- **Type**: Define the filter type — choose from Lowpass, Highpass, Bandpass, or Bandstop.
+- **Type**: Define the filter type - choose from Lowpass, Highpass, Bandpass, or Bandstop.
 
 - **Cutoff**: Set the filter’s cutoff frequency (or frequencies, depending on the filter type).
 
@@ -40,7 +40,9 @@ In **Data Acquisition**, set **Digital filter** to **Configure…** to open the 
 
 After configuring the digital filter parameters, they will be applied to the real-time data acquisition, as shown in the recording below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/digital_filter_window.png" aria-label="Digital filtering with NI-DAQ — illustrative walkthrough"><source src="/img/filters_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Digital filtering with NI-DAQ — illustrative walkthrough. <a href="/img/filters_nidaq.mp4">Download video</a></figcaption></figure>
+![Digital filtering live desktop recording](img/demos/digital_filters.gif)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 
 
@@ -50,10 +52,11 @@ The filtered signal should show the intended attenuation relative to the unfilte
 
 ## Recording times
 
-Filtered and raw data share timestamps. PYDAQ suppresses the filtered recording if the driver reports an acquisition error or a gap in scan positions. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+Filtered and raw data share timestamps. PYDAQ suppresses the filtered recording if the driver reports an acquisition error or a gap in scan positions. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#digital-filters)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

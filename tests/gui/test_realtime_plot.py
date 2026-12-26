@@ -129,7 +129,7 @@ def test_window_emits_closed_signal_on_close(qtbot):
 
 
 def test_window_dynamic_multichannel_and_filtered_update(qtbot):
-    win = RealtimePlotWindow(title="GetData Realtime")
+    win = RealtimePlotWindow(title="DataAcquisition Realtime")
     qtbot.addWidget(win)
     win.configure_standard(ylabel="Voltage (V)", xlabel="Time (s)")
 
@@ -427,7 +427,11 @@ def test_crosshair_reads_the_point_under_the_cursor(qtbot):
     qtbot.waitExposed(win)
     QtWidgets.QApplication.processEvents()
     panel = win.plot_widget.panel("main")
+    win._move_crosshair(panel.sceneBoundingRect().center())
+    assert not win.readout.text()
     actions["Crosshair"].trigger()
+    win._move_crosshair(QtCore.QPointF(-10., -10.))
+    assert not win.readout.text()
     win.plot_widget.scene().sigMouseMoved.emit(panel.vb.mapViewToScene(QtCore.QPointF(5, 2.5)))
     assert "x 5" in win.readout.text() and "y 2.5" in win.readout.text()
     actions["Crosshair"].trigger()
@@ -446,26 +450,113 @@ def test_live_status_counts_samples_period_and_gaps(qtbot):
     assert win.stats.text() == "Samples 20000  ·  Period 0.02 ms  ·  Display 1/2"
 
 
-def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch, tmp_path):
+def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch, tmp_path, errors):
     from pydaq.guis import realtime_plot as plots
 
     monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
     values = np.arange(8)
+    exports = []
+
+    def save_model(path):
+        exports.append(Path(path))
+        if Path(path).stem == "blocked":
+            raise OSError("destination unavailable")
+
+    long_fraction = "<table><tr><td>" + "0.12345678s⁸+" * 40 + "</td></tr></table>"
+    transfers = {
+        "H(z)": {"latex": r"$H(z)=\frac{0.3}{z-0.5}$", "html": "<b>H(z)</b>",
+                 "note": "Incremental transfer function"},
+        "H(s)": {"latex": r"$H(s)=\frac{4-0.2s}{s+6.666666667}$", "html": long_fraction,
+                 "note": "Bilinear equivalent (Tustin) · Tₛ = 0.1 s (Arduino board timer)"},
+    }
     panel = dict(html_blocks=["<i>y</i>"], equation_texts=["Mathematical Model", "$y_k = 0.5 y_{k-1}$"],
                  err_rows=[["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0.9"]],
-                 warning="Recording incomplete: 5 of 10 samples.")
+                 warning="Recording incomplete: 5 of 10 samples.", save_model=save_model, transfers=transfers)
     win = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0.1"], model_panel=panel)
     qtbot.addWidget(win)
     assert win.err_table.rowCount() == 1 and win.err_table.item(0, 2).text() == "0.9"
     assert "5 of 10" in win.warning.text()
+    tabs = win.findChild(QtWidgets.QTabWidget)
+    assert tabs is not None
+    assert [tabs.tabText(i) for i in range(tabs.count())] == ["ARX equation", "H(z)", "H(s)"]
+    assert tabs.currentIndex() == 0
+    win.resize(960, 590)
+    win.show()
+    tabs.setCurrentIndex(2)
+    QtWidgets.QApplication.processEvents()
+    assert win.width() == 960
+    assert win.err_table.isVisible() and win.metrics_table.isVisible()
+    assert tabs.currentWidget().horizontalScrollBar().maximum() > 0
+    assert any("Tₛ = 0.1 s" in label.text() for label in tabs.currentWidget().findChildren(QtWidgets.QLabel))
     buttons = {b.text(): b for b in win.findChildren(QtWidgets.QPushButton)}
     buttons["Copy LaTeX"].click()
-    assert QtWidgets.QApplication.clipboard().text() == "y_k = 0.5 y_{k-1}"
+    copied = QtWidgets.QApplication.clipboard().text().splitlines()
+    assert copied == ["y_k = 0.5 y_{k-1}", *(section["latex"].strip("$") for section in transfers.values())]
     target = tmp_path / "report.md"
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
     buttons["Export report…"].click()
-    report = target.read_text()
+    report = target.read_text(encoding="utf-8")
     assert all(text in report for text in ("$y_k = 0.5 y_{k-1}$", "| y(k-1) | 0.5 | 0.9 |", "| RRSE | 0.1 |", "5 of 10"))
+    for domain, section in transfers.items():
+        assert f"### {domain}\n\n{section['latex']}\n\n{section['note']}" in report
+
+    choices = iter([None, "blocked", "fitted model"])
+
+    def choose_model_path(dialog):
+        assert dialog.acceptMode() == QtWidgets.QFileDialog.AcceptMode.AcceptSave
+        assert not dialog.testOption(QtWidgets.QFileDialog.Option.DontConfirmOverwrite)
+        assert dialog.defaultSuffix() == "syspy"
+        assert Path(dialog.selectedFiles()[0]).name == "model.syspy"
+        choice = next(choices)
+        if choice is None:
+            return QtWidgets.QDialog.DialogCode.Rejected
+        dialog.selectFile(str(tmp_path / choice))
+        return QtWidgets.QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(QtWidgets.QFileDialog, "exec", choose_model_path)
+    save = buttons["Save model…"]
+    save.click()
+    assert not exports and not errors
+    save.click()
+    assert "destination unavailable" in errors[-1]
+    assert save.isEnabled()
+    save.click()
+    assert exports == [tmp_path / "blocked.syspy", tmp_path / "fitted model.syspy"]
+
+
+def test_results_without_an_arx_model_have_no_transfer_tabs(qtbot, monkeypatch):
+    from pydaq.guis import realtime_plot as plots
+
+    monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
+    values = np.arange(8)
+    panel = dict(html_blocks=["<i>Nonlinear model</i>"], equation_texts=["Mathematical Model", "$y_k = x_{k-1}^2$"],
+                 err_rows=[["Regressors", "Parameters", "ERR"], ["x(k-1)^2", "1", "1"]],
+                 transfers={})
+    win = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0"], model_panel=panel)
+    qtbot.addWidget(win)
+    assert win.findChild(QtWidgets.QTabWidget) is None
+    assert any("Nonlinear model" in label.text() for label in win.findChildren(QtWidgets.QLabel))
+
+
+def test_model_results_prioritize_held_out_validation(qtbot, monkeypatch, tmp_path):
+    from pydaq.guis import realtime_plot as plots
+
+    monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
+    values = np.arange(8)
+    panel = dict(html_blocks=["Model equation"], equation_texts=["Model", "$y_k = x_{k-1}$"],
+                 err_rows=[["Regressors", "Parameters", "ERR"], ["x(k-1)", "1", "1"]],
+                 validation=dict(model="FROLS · AIC · Polynomial", training=24, validation=8, rrse=.025))
+    window = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0.025"],
+                                            model_panel=panel)
+    qtbot.addWidget(window)
+    assert all(text in window.validation_summary.text() for text in ("FROLS · AIC", "24", "8", "0.025"))
+    assert [item.name() for item in window.validation_plot.listDataItems()] == ["Measured", "Predicted"]
+    assert window.validation_summary.parent().layout().indexOf(window.validation_summary) < 2
+    target = tmp_path / "summary.md"
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
+    next(button for button in window.findChildren(QtWidgets.QPushButton)
+         if button.text() == "Export report…").click()
+    assert "FROLS · AIC · Polynomial" in target.read_text(encoding="utf-8")
 
 
 def test_automatic_colors_skip_the_ones_already_in_the_panel(qtbot):
@@ -495,3 +586,88 @@ def test_secondary_axis_draws_no_grid_over_the_primary_one(qtbot):
     qtbot.addWidget(widget)
     widget.add_panel("u", ylabel="Control (V)", secondary_ylabel="PWM", secondary_scale=51.)
     assert widget.panel("u").getAxis("right").grid is False
+
+
+def test_pid_label_replaces_the_placeholder_then_reuses_the_equation(qtbot):
+    from pydaq.guis.realtime_plot import show_pid_equation_label
+
+    parent = QtWidgets.QWidget()
+    qtbot.addWidget(parent)
+    layout = QtWidgets.QVBoxLayout(parent)
+    placeholder = QtWidgets.QWidget()
+    layout.addWidget(placeholder)
+    assert show_pid_equation_label(layout, None, None, None) is None
+    assert layout.itemAt(0).widget() is placeholder
+    label = show_pid_equation_label(layout, None, 2., None)
+    assert placeholder.parent() is None
+    assert "2.00" in label.text() and "&int;" in label.text()
+    assert show_pid_equation_label(layout, 1., None, .5) is label
+    assert layout.count() == 1 and "&int;" not in label.text() and "0.50" in label.text()
+
+
+def test_channel_update_truncates_samples_without_timestamps_and_skips_empty_filters(qtbot):
+    win = RealtimePlotWindow()
+    qtbot.addWidget(win)
+    win.update_channel_series([0., .01], {"A0": [1., 2., 3.]}, {"A0": []})
+    x, y = win.plot_widget.curve("y1:A0").getOriginalDataset()
+    np.testing.assert_array_equal(x, [0., .01])
+    np.testing.assert_array_equal(y, [1., 2.])
+    assert "y2:A0" not in win.plot_widget._curves
+
+
+def test_standalone_window_waits_for_close_only_outside_workbench(qtbot, monkeypatch, qapp):
+    from pydaq.guis import realtime_plot
+
+    monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
+    monkeypatch.setattr(realtime_plot, "_is_jupyter_notebook", lambda: False)
+    monkeypatch.setattr(qapp, "_pydaq_window", object(), raising=False)
+    win = _TrackedMainWindow()
+    qtbot.addWidget(win)
+    events = []
+
+    def close_loop(loop):
+        win.close()
+        events.append("closed")
+
+    monkeypatch.setattr(QtCore.QEventLoop, "exec", close_loop)
+    win.show_blocking()
+    assert win.isVisible() and not events
+    qapp._pydaq_window = None
+    with qtbot.waitSignal(win.closed):
+        win.show_blocking()
+    assert events == ["closed"] and not win.isVisible()
+
+
+def test_pwm_axis_tracks_voltage_zoom_and_only_labels_valid_codes(qtbot):
+    widget = RealtimePlotWidget()
+    qtbot.addWidget(widget)
+    panel = widget.add_panel("input", ylabel="Voltage (V)")
+    widget.add_pwm_axis("input")
+    axis = panel.getAxis("right")
+    assert axis.linkedView() is panel.vb
+    for low, high, endpoints in [(-0.5, 5.5, (0, 255)), (2.48, 2.52, (127, 128))]:
+        panel.setYRange(low, high, padding=0)
+        assert axis.range == pytest.approx([low, high])
+        spacing, volts = axis.tickValues(*axis.range, 300)[0]
+        codes = list(map(int, axis.tickStrings(volts, axis.scale, spacing)))
+        assert (codes[0], codes[-1]) == endpoints
+        assert volts == pytest.approx(np.array(codes) * 5 / 255)
+
+
+def test_show_window_blocking_ignores_deleted_or_closed_window(qtbot):
+    import shiboken6
+    from pydaq.guis.realtime_plot import RealtimePlotWindow, _show_window_blocking
+
+    win = RealtimePlotWindow(title="Closed before blocking")
+    shiboken6.delete(win)
+    # Must not raise RuntimeError even if WA_DeleteOnClose already deleted the C++ object.
+    _show_window_blocking(win)
+
+
+def test_pwm_axis_reserves_width_to_prevent_tick_label_overlap(qtbot):
+    widget = RealtimePlotWidget()
+    qtbot.addWidget(widget)
+    panel = widget.add_panel("main", ylabel="Voltage (V)")
+    widget.add_pwm_axis("main")
+    axis = panel.getAxis("right")
+    assert axis.fixedWidth is not None and axis.fixedWidth >= 60

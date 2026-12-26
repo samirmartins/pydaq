@@ -461,7 +461,7 @@ QScrollArea{
      <property name="text">
       <string>Upload the PyDAQ firmware to your Arduino board. 
 
-This configures the Arduino perfectly for continuous analog reading (up to 6 of the inputs of the board, A0-A15 on the Mega) and dynamic digital/PWM writing (D2 to the last pin of the board), making it fully compatible with Data Acquisition, Signal Generation, Step Response, System Identification, PID Control, and LQR Control functions, without needing to use the Arduino IDE.
+This configures the Arduino perfectly for continuous analog reading (up to 6 of the inputs of the board, A0-A15 on the Mega) and dynamic digital/PWM writing (D2 to the last pin of the board), making it fully compatible with Data Acquisition, Signal Generation, Open-Loop Experiment, System Identification, PID Control, and LQR Control functions, without needing to use the Arduino IDE.
 
 ⚠️ Note: If this is your first time, it may take a few minutes to download components.</string>
      </property>

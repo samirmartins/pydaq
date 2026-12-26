@@ -1,3 +1,4 @@
+import gc
 import os
 import shutil
 import subprocess
@@ -27,14 +28,31 @@ def pytest_configure(config):
         fakes.install_nidaqmx()
 
 
+@pytest.fixture(scope="module", autouse=True)
+def collect_qt_cycles_on_main_thread(request):
+    """Keep cyclic collection of Qt objects out of experiment worker threads."""
+    if request.path.parent.name not in {"gui", "sim"} or not gc.isenabled():
+        yield
+        return
+    gc.disable()
+    try:
+        yield
+    finally:
+        gc.enable()
+        gc.collect()
+
+
 @pytest.fixture(autouse=True)
 def sandbox(request, monkeypatch, tmp_path):
     """Isolate every test from the real machine: home folder, ports, processes and browser."""
     if request.node.get_closest_marker("hardware"):
         yield
         return
+    from PySide6.QtCore import QCoreApplication, QEvent
+
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     (tmp_path / "Desktop").mkdir()
 
     def blocked(*args, **kwargs):
@@ -53,6 +71,10 @@ def sandbox(request, monkeypatch, tmp_path):
         close_all_plot_windows()
     except Exception:
         pass
+    # Flush deleteLater() on the GUI thread before another experiment starts.
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    if not gc.isenabled():
+        gc.collect(0)
 
 
 @pytest.fixture(autouse=True)
@@ -127,10 +149,10 @@ def clock(monkeypatch):
 @pytest.fixture
 def wait_for_close(monkeypatch, clock):
     """Hold the worker between samples until the plot is closed, so it cannot end the session first."""
-    monkeypatch.setattr("pydaq.utils.streaming.StopEvent.sleep", lambda self, seconds: self.wait(10))
-    for module in ("get_model", "lqr_control", "send_data"):
+    monkeypatch.setattr("pydaq.utils.streaming.StopEvent.sleep", lambda self, seconds: self.wait(0.5))
+    for module in ("system_identification", "lqr_control", "signal_generation"):
         monkeypatch.setattr(
-            f"pydaq.{module}.precise_sleep_until", lambda target, stop_event: not stop_event.wait(10)
+            f"pydaq.{module}.precise_sleep_until", lambda target, stop_event: not stop_event.wait(0.5)
         )
 
 
@@ -160,5 +182,32 @@ def bundled_files(monkeypatch):
 
 @pytest.fixture
 def load(tmp_path):
-    """Read a .dat file saved by PyDAQ."""
-    return lambda name: np.loadtxt(tmp_path / name)
+    """Read a .dat file saved by PyDAQ (directly or in the latest experiment subfolder)."""
+    def _read(name):
+        direct = tmp_path / name
+        if direct.is_file():
+            return np.loadtxt(direct)
+        matches = sorted(p / name for p in tmp_path.iterdir() if p.is_dir() and (p / name).is_file())
+        if matches:
+            return np.loadtxt(matches[-1])
+        return np.loadtxt(direct)
+
+    return _read
+
+
+EXCITATION_CASES = {
+    "prbs": dict(bits=5, seed=101, samples_per_bit=2, low=.5, high=4.5),
+    "aprbs": dict(low=.5, high=4.5, base=2.5, min_hold=.08, max_hold=.28, seed=19),
+    "multisine": dict(period=1.6, frequencies=[1.25, 2.5, 3.75, 5],
+                      amplitudes=[.65, .55, .45, .35], phases=None, bias=2.5, seed=19),
+    "chirp": dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5),
+    "band_limited_noise": dict(low_frequency=1, high_frequency=8, rms=.45, bias=2.5, seed=19),
+    "ternary": dict(low=.5, middle=2.5, high=4.5, hold=.12, seed=19),
+    "double_pulse": dict(base=2.5, first_level=4.5, second_level=.5,
+                         lead=.16, first=.24, gap=.2, second=.24, tail=.36),
+}
+
+
+@pytest.fixture(params=EXCITATION_CASES)
+def excitation_case(request):
+    return request.param, EXCITATION_CASES[request.param].copy()

@@ -272,22 +272,39 @@ class FirmwareCheckWorker(QThread):
                 if self.isInterruptionRequested() or connection.read(1):
                     return
                 set_read_timeout(connection, .25)
-                for attempt in range(2):
+                # An Uno can still be silent 2.2 s after opening the port.
+                for delay_ms in (0, 400, 1000):
+                    if delay_ms:
+                        self.msleep(delay_ms)
                     if self.isInterruptionRequested():
                         return
                     connection.write(HANDSHAKE_CMD)
                     reply = connection.readline().strip()
                     if reply:
                         break
-                    if not attempt:
-                        self.msleep(400)
                 if self.isInterruptionRequested():
                     return
                 if reply == b"PYDAQ2.1,PYDAQ4.1":
                     self.ready = True
+                    connection.pydaq_version = "PYDAQ4.1"
+                    connection.pydaq4 = True
                 elif reply == b"PYDAQ2.1":
                     connection.write(b"H\n")
                     self.ready = connection.readline().strip() == b"PYDAQ3-S1"
+                    connection.pydaq4 = False
+                if self.ready and not self.isInterruptionRequested():
+                    try:
+                        import secrets
+                        from pydaq.utils.arduino_blocks import _board_cache_key, calibrate_clock
+                        session = secrets.randbits(32)
+                        connection.write(f"T:{session}\n".encode())
+                        parts = connection.readline().strip().split(b",")
+                        if len(parts) in (3, 5) and parts[:2] == [b"PYDAQ3", str(session).encode()]:
+                            self.board = parts[2].decode("ascii")
+                            if getattr(connection, "pydaq4", False) and _board_cache_key(connection) is not None:
+                                calibrate_clock(connection, session, stopped=self.isInterruptionRequested)
+                    except Exception:
+                        pass
         except OSError:
             return
 

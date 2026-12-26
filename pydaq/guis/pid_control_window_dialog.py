@@ -135,7 +135,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.pause_hint.setText("Paused. Start resumes the loop." if self.paused else
                                 "Stop pauses the loop. Close ends the session.")
         self.pushButton_startstop.setStyleSheet(
-            "" if self.paused else "QPushButton:enabled { background:#983720; color:white; }"
+            "" if self.paused else (
+                "QPushButton:enabled { background:#983720; color:white; }"
+                "QPushButton:enabled:hover { background:#B04328; }"
+                "QPushButton:enabled:pressed { background:#6E2514; padding-top:2px; padding-left:2px; }"
+            )
         )
 
     def _join_threads(self):
@@ -158,7 +162,15 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         if self.pid is not None:  # what the tab returns, as LQRControl does
             self.pid.time_var, self.pid.data = time_var, data
         if getattr(self, "save", False) and self.buffer.count > 0: #save if wanted and if there is data
+            from ..utils.base import experiment_folder
+
             print("\n[PYDAQ] Saving data ...")
+            target = experiment_folder(self.path, "pid_control")
+            self.path = str(target)
+            self.saved_path = target
+            if self.pid is not None:
+                self.pid.path = str(target)
+                self.pid.saved_path = target
             self._save_data(time_var, "time.dat")
             if getattr(self.pid, "timing", None):
                 self.pid.timing.save(self.path)
@@ -166,12 +178,12 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 self._save_data(self.control_times, "control_write_time.dat")
                 self.ni_timing.save(self.path, time_var)
             elif self.simulate:
-                self._save_simulation_clock()
+                self._save_simulation_clock(time_var)
             self._save_data(data["output"], "measurement.dat")
             self._save_data(data["error"], "tracking_error.dat")
             self._save_data(data["setpoint"], "setpoint.dat")
             self._save_data(data["control"], "control_action.dat")
-            print("\n[PYDAQ] Data saved ...")
+            print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         kp = getattr(self, "kp", None)
         ki = getattr(self, "ki", None)
@@ -501,9 +513,10 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             print ('\n[PYDAQ] Starting PID Control Simulation ...')
         elif self.board == 'arduino':
             self.com_port = hardware_id
+            self.plot_widget.add_pwm_axis("control")
             print ('\n[PYDAQ] Starting PID Control on Arduino ...') 
         elif self.board == 'nidaq':
-            self.device = hardware_id # Recebe o nome do dispositivo, ex: "Dev1"
+            self.device = hardware_id  # Receives the device name, e.g. "Dev1"
             self.terminal = terminal
             print ('\n[PYDAQ] Starting PID Control on NIDAQ ...')
 

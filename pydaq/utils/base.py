@@ -39,6 +39,122 @@ def get_default_desktop_path() -> str:
 
     return home
 
+
+def experiment_folder(base_dir, prefix, *, now=None):
+    """Create a unique timestamped subfolder ``<prefix>_YYYY-MM-DD_HH-MM-SS`` inside ``base_dir``."""
+    from datetime import datetime
+    from pathlib import Path
+
+    root = Path(base_dir or get_default_desktop_path()).expanduser()
+    root.mkdir(parents=True, exist_ok=True)
+    stamp = (now or datetime.now()).strftime("%Y-%m-%d_%H-%M-%S")
+    base_name = f"{prefix}_{stamp}"
+    suffix = 1
+    while True:
+        name = base_name if suffix == 1 else f"{base_name}_{suffix:02d}"
+        candidate = root / name
+        try:
+            candidate.mkdir(exist_ok=False)
+            return candidate
+        except FileExistsError:
+            suffix += 1
+
+
+def build_timing_summary(times, requested_s=None, *, source, expected=None, extra=None):
+    """Build a DataAcquisition-compatible timing.json dictionary from recorded timestamps."""
+    arr = np.asarray(times, dtype=np.float64).ravel() if times is not None else np.empty(0, dtype=np.float64)
+    delta = np.diff(arr) if arr.size >= 2 else np.empty(0, dtype=np.float64)
+    if requested_s is not None and delta.size:
+        regular = bool(
+            np.all(delta > 0) and np.all(np.abs(delta - requested_s) <= max(16e-6, 0.1 * requested_s))
+        )
+    else:
+        regular = bool(delta.size == 0 or np.all(delta > 0))
+    complete = expected is None or arr.size == expected
+    valid = bool(complete and arr.size > 0 and (delta.size == 0 or np.all(delta > 0)))
+    summary = {
+        "unit": "s",
+        "source": source,
+        "requested_s": float(requested_s) if requested_s is not None else None,
+        "samples": int(arr.size),
+        "complete": bool(complete),
+        "regular": regular,
+        "valid": valid,
+        "intervals_s": (
+            {"min": float(delta.min()), "max": float(delta.max()), "p99": float(np.percentile(delta, 99))}
+            if delta.size
+            else {}
+        ),
+    }
+    if extra:
+        summary.update(extra)
+    return summary
+
+
+def save_timing_json(directory, payload, *, section=None):
+    """Atomically write or merge metadata into the single ``timing.json`` file of an experiment."""
+    import json
+    from pathlib import Path
+    from tempfile import NamedTemporaryFile
+
+    target = Path(directory) / "timing.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    merged = {}
+    if target.is_file():
+        try:
+            existing = json.loads(target.read_text(encoding="utf-8"))
+            if isinstance(existing, dict):
+                merged = existing
+        except (OSError, ValueError):
+            merged = {}
+    if section is None:
+        merged.update(payload)
+    else:
+        merged[section] = payload
+
+    handle = NamedTemporaryFile(mode="w", dir=target.parent, encoding="utf-8", delete=False)
+    temporary = Path(handle.name)
+    try:
+        with handle:
+            json.dump(merged, handle, indent=2)
+            handle.write("\n")
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return target
+
+def align_held_input_for_plot(times, values, input_times, *, initial=None):
+    """Align zero-order-hold input transitions to the discrete sample clock for plotting.
+
+    Hardware writes occur shortly after the ADC scan (``t_read[k] < t_write[k] < t_read[k+1]``).
+    Because the measured output is linearly interpolated from ``t_read[k]`` to ``t_read[k+1]``,
+    plotting the input edge at ``t_write[k]`` makes the output appear to change before the input.
+    Snapping each known write timestamp onto the preceding sample timestamp ``t_read[k]`` keeps
+    the discrete ZOH display causal while leaving saved ``input_time.dat`` / ``timing.json`` exact.
+    """
+    t = np.asarray(times, dtype=np.float64).ravel()
+    v = np.asarray(values, dtype=np.float64).ravel()
+    w = np.asarray(input_times, dtype=np.float64).ravel()
+    n = min(t.size, v.size, w.size)
+    if n == 0:
+        return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
+    t, v, w = t[:n], v[:n], w[:n]
+    known = np.isfinite(w)
+    x = np.where(known, w, t)
+    y = np.where(known, v, np.nan)
+    in_range = known & (x >= t[0])
+    if np.any(in_range):
+        idx = np.searchsorted(t, x[in_range], side="right") - 1
+        x[in_range] = t[np.clip(idx, 0, t.size - 1)]
+    if initial is not None and x[0] > 0:
+        x, y = np.r_[0., x], np.r_[initial, y]
+    changes = np.r_[True, y[1:] != y[:-1]]
+    x, y = x[changes], y[changes]
+    if x[-1] < t[-1]:
+        x, y = np.r_[x, t[-1]], np.r_[y, y[-1]]
+    return x, y
+
+
 _CALIBRATION_BIN_OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -137,6 +253,15 @@ class Base:
         self.line = None
         self.line2 = None
 
+    def _new_run_folder(self, prefix):
+        """Keep repeated runs side by side unless the caller changed the destination."""
+        previous = getattr(self, "saved_path", None)
+        base = previous.parent if previous is not None and self.path == str(previous) else self.path
+        self.save_errors = []
+        self.saved_path = experiment_folder(base, prefix)
+        self.path = str(self.saved_path)
+        return self.saved_path
+
     def _check_path(self):
         """Method to check if path was or not defined by the user"""
 
@@ -155,6 +280,10 @@ class Base:
         """Opening ports for serial communication (PyDAQ firmware v2 @ 500000 baud)."""
         from pydaq.utils.arduino_protocol import BAUD_RATE_V2
 
+        existing = getattr(self, "ser", None)
+        if existing is not None and existing.isOpen() and getattr(existing, "port", None) == self.com_port:
+            return
+
         self.ser = serial.Serial()
         self.ser.dtr = True
         self.ser.baudrate = BAUD_RATE_V2
@@ -164,6 +293,11 @@ class Base:
 
         if not self.ser.isOpen():  # Open port if not openned
             self.ser.open()  # Opening port
+
+    def _close_serial(self):
+        ser = getattr(self, "ser", None)
+        if ser is not None and getattr(ser, "is_open", False):
+            ser.close()
 
     def _pace_chunks(self, start, n_samples, stop_event, *, rate=None):
         """Wait for the end of the samples already read from a board that keeps its own time.
@@ -201,13 +335,15 @@ class Base:
                 "shifted in time. Consider increasing ts."
             )
 
-    def _start_updatable_plot(self, title_str="Data Acquisition"):
+    def _start_updatable_plot(self, title_str="Data Acquisition", *, show_pwm_axis=False):
         """Start an interactive pyqtgraph real-time plot window."""
         from pydaq.guis.realtime_plot import RealtimePlotWindow
 
         self.fig = RealtimePlotWindow(title=title_str, live=True)
         self.fig._label = "iter_plot"
         self.ax = self.fig.configure_standard(ylabel="Voltage (V)", xlabel="Time (s)", title=title_str)
+        if show_pwm_axis:
+            self.fig.plot_widget.add_pwm_axis("main")
         self.fig.show()
         self.fig.process_events()
 
@@ -245,15 +381,7 @@ class Base:
                 pw.update_curve(curve_id, times, values)
                 return
             # The command stays in force until the next change. Keep unknown commands as gaps.
-            known = np.isfinite(y2_times)
-            x = np.where(known, y2_times, times)
-            y = np.where(known, values, np.nan)
-            if y2_initial is not None and x[0] > 0:
-                x, y = np.r_[0., x], np.r_[y2_initial, y]
-            changes = np.r_[True, y[1:] != y[:-1]]
-            x, y = x[changes], y[changes]
-            if x[-1] < times[-1]:
-                x, y = np.r_[x, times[-1]], np.r_[y, y[-1]]
+            x, y = align_held_input_for_plot(times, values, y2_times, initial=y2_initial)
             pw.update_curve(curve_id, x, y, track_time=False)
 
         if isinstance(x_values, dict):
@@ -285,7 +413,8 @@ class Base:
                     pw.curve(cid1).opts["name"] = lbl_y1
                 pw.update_curve(cid1, x_values[ch], y1_values[ch])
 
-                if y2_values is not None and ch in y2_values and len(y2_values[ch]) > 0:
+                if (y2_values is not None and ch in y2_values and len(y2_values[ch]) > 0
+                        and (not isinstance(y2_channel_names, list) or ch in ch_map_y2)):
                     cid2 = f"y2:{ch}"
                     if cid2 not in pw._curves:
                         pw.add_curve("main", cid2, label=lbl_y2, color="#E71D36" if idx == 0 else None,
@@ -343,6 +472,8 @@ class Base:
         except OSError as e:
             if raise_on_error:
                 raise
+            if hasattr(self, "save_errors"):
+                self.save_errors.append(f"{name}: {e}")
             warnings.warn(f"Error saving data to {full_path}: {e}")
 
     def _nidaq_info(self):
@@ -454,9 +585,12 @@ class Base:
         negotiate_timing(self.ser, [0])
         return True
 
-    def _save_simulation_clock(self):
-        from pathlib import Path
-        (Path(self.path) / "timing.json").write_text('{"source": "simulation", "unit": "s"}\n')
+    def _save_simulation_clock(self, times=None, expected=None):
+        requested = getattr(self, "ts", getattr(self, "period", None))
+        save_timing_json(
+            self.path,
+            build_timing_summary(times, requested, source="simulation", expected=expected),
+        )
 
     def _verify_arduino_firmware(self):
         """Verify that the PyDAQ v2 firmware (PYDAQ2.1 @ 500000 baud) is running on the board.

@@ -7,7 +7,7 @@ from pydaq.guis.benchmarking_widget import BenchmarkingNIWidget, BenchmarkingWid
 from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 from pydaq.guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
-from pydaq.guis.getmodel_sysconfig_arduino_widget import SysIdentConfig_W
+from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
 from pydaq.guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
 from pydaq.guis.lqr_reference_widget import Select_LQR_Reference_Widget
 from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog

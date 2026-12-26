@@ -20,7 +20,7 @@ pydaq.gui()
 
 Select **PID Control** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
-![PID Control NI-DAQ — interface preview](img/pid_control_nidaq_gui.png)
+![PID Control NI-DAQ - interface preview](img/pid_control_nidaq_gui.png)
 
 ## Parameters
 
@@ -45,7 +45,9 @@ A disturbance input can also be simulated during real-time control. It acts as a
 
 ## Interface walkthrough
 
-<figure class="demo-media"><video controls preload="none" poster="/img/pid_control_nidaq_gui.png" aria-label="PID Control with NI-DAQ — illustrative walkthrough"><source src="/img/pidcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>PID Control with NI-DAQ — illustrative walkthrough. <a href="/img/pidcontrol_nidaq.mp4">Download video</a></figcaption></figure>
+![PID Control live P to PI transition and setpoint step](img/demos/pid_control.gif)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 ## PID Control with NI-DAQ (GUI via code)
 
@@ -116,12 +118,13 @@ Observe the reference, measured output, tracking error and control action. Verif
 
 ## Recording times
 
-`time.dat` records scan times or host reads in seconds, including pauses. `control_write_time.dat` (formerly `control_time.dat`) records the associated output write timing. Check the [feedback mode](get_data_nidaq.md#feedback-clocks) before interpreting latency. Check `pauses` and `host_overruns` in `timing.json`. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+`time.dat` records scan times or host reads in seconds, including pauses. `control_write_time.dat` (formerly `control_time.dat`) records the associated output write timing. Check the [feedback mode](data_acquisition_nidaq.md#feedback-clocks) before interpreting latency. Check `pauses` and `host_overruns` in `timing.json`. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 The signals are saved as `measurement.dat` (formerly `output.dat`), `tracking_error.dat` (formerly `error.dat`), `control_action.dat` (formerly `controls.dat`), and `setpoint.dat`.
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#pid-control)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

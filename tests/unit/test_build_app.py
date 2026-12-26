@@ -1,6 +1,7 @@
 """Unit tests for scripts/build_app.py (desktop .exe and .AppImage packager)."""
 
 import importlib.util
+import os
 import stat
 from pathlib import Path
 
@@ -33,7 +34,8 @@ def test_build_pyinstaller_args_windows_and_linux(tmp_path):
     mod = _load_build_app()
     launcher = mod.write_launcher(tmp_path / "build")
     assert launcher.is_file()
-    assert "PydaqGui()" in launcher.read_text(encoding="utf-8")
+    assert "from pydaq import _main" in launcher.read_text(encoding="utf-8")
+    assert "_main()" in launcher.read_text(encoding="utf-8")
 
     win_args = mod.build_pyinstaller_args(
         REPO_ROOT,
@@ -72,6 +74,8 @@ def test_build_pyinstaller_args_windows_and_linux(tmp_path):
     for args in (win_args, linux_args):
         metadata = {package for flag, package in zip(args, args[1:]) if flag == "--copy-metadata"}
         assert {"nidaqmx", "nitypes"} <= metadata
+        # Offline and Pareto report exports resolve versions from distribution metadata.
+        assert {"sysidentpy", "numpy", "scipy"} <= metadata
 
 
 def test_build_appdir_creates_desktop_icon_and_executable_apprun(tmp_path):
@@ -95,7 +99,11 @@ def test_build_appdir_creates_desktop_icon_and_executable_apprun(tmp_path):
 
     apprun = appdir / "AppRun"
     assert apprun.is_file()
-    assert bool(apprun.stat().st_mode & stat.S_IXUSR)
+    launcher = apprun.read_text(encoding="utf-8")
+    assert launcher.startswith("#!/bin/sh\n")
+    assert 'exec "$HERE/usr/bin/pydaq" "$@"' in launcher
+    if os.name == "posix":  # Windows does not expose the Unix execute bit.
+        assert apprun.stat().st_mode & stat.S_IXUSR
 
 
 def test_dry_run_exits_cleanly():

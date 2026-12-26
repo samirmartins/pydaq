@@ -1,4 +1,4 @@
-"""Optional S1 extension of the PYDAQ3 measurement protocol."""
+"""S1 scheduling and optional G2 timer-driven digital generation."""
 
 from binascii import crc_hqx
 import gc
@@ -43,6 +43,13 @@ class DeadlineMissed(RuntimeError):
     """The action reached the board after its cycle: that cycle is lost, the board can be armed again."""
 
 
+def _output_error(status):
+    reason = {1: "underrun", 2: "overflow", 3: "invalid command", 4: "deadline missed",
+              7: "output queue overflow", 8: "timestamp queue overflow"}
+    error = DeadlineMissed if status == 4 else RuntimeError
+    raise error("Arduino " + reason.get(status, "unexpected confirmation"))
+
+
 def confirm(port, session, index, expected=0, *, stopped=None, timeout=.25):
     frame = _read(port, 17, stopped, timeout)
     if frame is None:
@@ -53,24 +60,57 @@ def confirm(port, session, index, expected=0, *, stopped=None, timeout=.25):
         raise RuntimeError("Invalid Arduino confirmation CRC")
     nonce, cycle, tick, status = struct.unpack("<IIIB", frame[2:-2])
     if status != expected:
-        reason = {1: "underrun", 2: "overflow", 3: "invalid command", 4: "deadline missed"}
-        error = DeadlineMissed if status == 4 else RuntimeError
-        raise error("Arduino " + reason.get(status, "unexpected confirmation"))
+        _output_error(status)
     if (nonce, cycle) != (session, index):
         raise RuntimeError("Stale Arduino confirmation")
     return tick
 
 
-def period_us(seconds):
+def period_us(seconds, *, minimum=100):
     us = round(seconds * 1e6)
-    if not 100 <= us < 2**31:
-        raise ValueError("The Arduino scheduler requires a period of at least 100 µs and below 2147.483648 s in board time.")
+    if not minimum <= us < 2**31:
+        raise ValueError(f"The Arduino scheduler requires a period of at least {minimum} µs and below 2147.483648 s in board time.")
     return us
+
+
+def _output_block(port, session, index, remaining, stopped, timeout, period):
+    header = _read(port, 12, stopped, timeout)
+    if header is None:
+        return None
+    if len(header) != 12:
+        raise TimeoutError("Missing Arduino output block")
+    nonce, first, status, count = struct.unpack("<IIBB", header[2:])
+    compact = count in (0x90, 0xA0)
+    if compact:
+        count &= 0x7f
+    if header[:2] != b"\xa5G" or count > min(remaining, 32 if compact else 16):
+        raise RuntimeError("Invalid Arduino output block")
+    size = 6 + count // 2 if compact else (4 + 2 * count if count else 2)
+    body = _read(port, size, stopped, timeout)
+    if body is None:
+        return None
+    if len(body) != size or crc_hqx(header[2:] + body[:-2], 65535) != int.from_bytes(body[-2:], "big"):
+        raise RuntimeError("Invalid Arduino output CRC")
+    if status == 6 and not count and nonce == session:
+        return status, first
+    if (nonce, first) != (session, index):
+        raise RuntimeError("Stale Arduino output block")
+    if (status == 0 and (count not in (16, 32) or count >= remaining)) or (status == 5 and count != remaining):
+        raise RuntimeError("Incomplete Arduino output block")
+    if not count:
+        _output_error(status)
+    if compact:
+        tick = int.from_bytes(body[:4], "little")
+        offsets = [(period * i & ~3) + 4 * (((body[4 + i // 2] >> (4 * (i % 2))) & 15) - 8)
+                   for i in range(1, count)]
+    else:
+        tick, *offsets = struct.unpack(f"<I{count - 1}H", body[:-2])
+    return status, [tick, *((tick + offset) & 0xffffffff for offset in offsets)]
 
 
 def generate(port, channels, data, seconds, buffer, stopped):
     """Stream the waveform and return whether the board confirmed completion."""
-    period = period_us(seconds)
+    period = period_us(seconds, minimum=1)
     pins = [int(ch[1:]) for ch in channels]
     if len(set(pins)) != len(pins) or any(p not in range(2, 14) for p in pins):
         raise ValueError("Select distinct digital pins D2 through D13")
@@ -80,41 +120,96 @@ def generate(port, channels, data, seconds, buffer, stopped):
     if not 0 < total < 2**32:
         raise ValueError("Unsupported Arduino waveform length")
     parser = negotiate_timing(port, [0])
-    if getattr(port, "pydaq4", False):
+    timer = grouped = False
+    pydaq4 = getattr(port, "pydaq4", False)
+    if pydaq4:
+        period = period_us(seconds / parser.tick_us, minimum=1)
+        if period <= 4000:
+            set_read_timeout(port, .1)
+            if period % 4 or period <= 100:
+                port.write(b"H2C\n")
+                timer = port.readline().strip() == b"PYDAQ4-G2"
+                grouped = timer and period <= 100 and len(bits) <= 2
+            if not timer:
+                port.write(b"H2F\n" if period < 100 else b"H2\n")
+                timer = port.readline().strip() == b"PYDAQ4-G2"
+    if not timer and period < 100:
+        raise ValueError("Legacy Arduino firmware requires at least 100 µs. Upload the latest firmware for faster generation.")
+    if pydaq4:
         from .arduino_blocks import negotiate_link, required_link
-        period = period_us(seconds / parser.tick_us)
-        # Each output produces a 17-byte acknowledgement on the return link.
-        negotiate_link(port, parser, required_link(17, period))
+        # G2 sends up to 71 bytes and receives 48 per 16 samples. S1 receives 17 per sample.
+        negotiate_link(port, parser, required_link(5 if timer else 17, period))
     session = parser.session
     set_read_timeout(port, .05)
-    port.write(packet("G", session, 0, f"{period:08X}{sum(bits):03X}{total:08X}"))
-    sent = elapsed = 0
+    port.write(packet("J" if timer else "G", session, 0, f"{period:08X}{sum(bits):03X}{total:08X}"))
+    capacity = 240 if timer else 64
+    sent = elapsed = index = 0
+    retried = -1
     previous = None
-    for index, row in enumerate(rows):
+    while index < total:
         if stopped():
             port.write(b'0\n')
             return False
-        while sent < total and sent - index <= 48:
-            if not index and getattr(port, "pydaq4", False):
+        batch = 64 if grouped and index else 16
+        while sent < total and sent - index <= capacity - batch:
+            if not index and pydaq4:
                 # Space the preload packets before starting the output timer.
                 port.flush()
                 time.sleep(.003)
-            block = rows[sent:sent + 16]
-            masks = [sum(bit for bit, x in zip(bits, r) if x > 2.5) for r in block]
-            port.write(packet("B", session, sent, "".join(f"{m:03X}" for m in masks)))
+            block = rows[sent:sent + batch]
+            if batch == 64:
+                words = [sum(1 << i for i, x in enumerate(col[j:j + 16]) if x > 2.5)
+                         for j in range(0, len(block), 16) for _, col in sorted(zip(bits, block.T))]
+                port.write(packet("L", session, sent, "".join(f"{w:04X}" for w in words)))
+            elif timer:
+                words = [sum(1 << i for i, x in enumerate(col) if x > 2.5)
+                         for _, col in sorted(zip(bits, block.T))]
+                if index:
+                    # USB may deliver several confirmations together. Space refills
+                    # within the 16-sample budget to avoid bursts at the UART.
+                    time.sleep(min(.0013, 6 * seconds))
+                port.write(packet("K", session, sent, "".join(f"{w:04X}" for w in words)))
+            else:
+                masks = [sum(bit for bit, x in zip(bits, r) if x > 2.5) for r in block]
+                port.write(packet("B", session, sent, "".join(f"{m:03X}" for m in masks)))
             sent += len(block)
         if not index:
             port.write(packet("R", session, 0))
-        tick = confirm(port, session, index, stopped=stopped, timeout=seconds + .25)
-        if tick is None:
-            return False
-        if previous is not None:
-            delta = (tick - previous) & 0xffffffff
-            if not 0 < delta < 2**31:
-                raise RuntimeError("Invalid Arduino output clock")
-            elapsed += delta
-        previous = tick
-        buffer.append_sample(elapsed * parser.tick_us / 1e6, {ch: 5. if x > 2.5 else 0. for ch, x in zip(channels, row)})
+        if timer:
+            block = _output_block(port, session, index, total - index, stopped, seconds * 17 + .25, period)
+            if block is None:
+                return False
+            status, ticks = block
+            if status == 6:
+                # Refill from the first missing mask without replaying any output.
+                if ticks <= retried or not index <= ticks < sent or ticks % 16:
+                    raise RuntimeError("Invalid Arduino refill request")
+                retried = sent = ticks
+                continue
+        else:
+            tick = confirm(port, session, index, stopped=stopped, timeout=seconds + .25)
+            if tick is None:
+                return False
+            ticks = [tick]
+        times = []
+        for tick in ticks:
+            if previous is not None:
+                delta = (tick - previous) & 0xffffffff
+                if not 0 < delta < 2**31:
+                    raise RuntimeError("Invalid Arduino output clock")
+                elapsed += delta
+            previous = tick
+            times.append(elapsed * parser.tick_us / 1e6)
+        if timer:
+            levels = (rows[index:index + len(times)] > 2.5) * 5.
+            buffer.append_chunk(times, dict(zip(channels, levels.T)))
+            if status == 5:
+                return True
+            if status:
+                _output_error(status)
+        else:
+            buffer.append_sample(times[0], {ch: 5. if x > 2.5 else 0. for ch, x in zip(channels, rows[index])})
+        index += len(times)
     return confirm(port, session, total, expected=5, stopped=stopped, timeout=seconds + .25) is not None
 
 

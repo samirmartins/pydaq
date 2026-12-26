@@ -25,4 +25,6 @@ def gui():
 
 def _main():
     """Keep experiment objects out of the console script's exit status."""
-    gui()
+    from .desktop import run_desktop
+
+    run_desktop()

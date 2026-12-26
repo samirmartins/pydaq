@@ -65,7 +65,7 @@ static const uint8_t LATE_FLAG = 0x40;
 #if defined(ARDUINO_AVR_MEGA2560) || defined(ARDUINO_AVR_MEGA)
 static const uint8_t RING_SIZE = 16, BLOCK_WORDS = 96;
 #else
-static const uint8_t RING_SIZE = 4, BLOCK_WORDS = 48;
+static const uint8_t RING_SIZE = 4, BLOCK_WORDS = 80;
 #endif
 struct __attribute__((packed)) ScanBlock {
   uint16_t magic;
@@ -77,6 +77,10 @@ struct __attribute__((packed)) ScanBlock {
 static union {
   OutputChange changes[OUTPUT_QUEUE_SIZE];
   uint16_t digital[64];
+  struct {
+    volatile uint16_t masks[256];
+    volatile uint32_t ticks[64];
+  } output;
   volatile ScanBlock blocks[RING_SIZE];
 } storage;
 static uint8_t queueHead = 0;
@@ -110,7 +114,11 @@ static void setLink(uint32_t speed) {
 extern "C" uint32_t linkSpeed() { return baud; }
 #endif
 static void haltADC();
+static void haltOutput();
+static void writeDigitalMask(uint16_t bits);
+static volatile uint8_t outputStatus;
 static void stopAndZeroOutputs() {
+  haltOutput();
   haltADC();
 #if defined(__AVR__)
   ADCSRA = (ADCSRA & ~7) | 6;
@@ -298,6 +306,14 @@ static bool ack(uint8_t status, uint32_t index, uint32_t tick) {
 }
 
 static void failSchedule(uint8_t code) {
+  if (mode == 'J') {
+    if (running) {
+      haltOutput();
+      writeDigitalMask(0);
+    }
+    if (!outputStatus) outputStatus = code;
+    return;
+  }
   stopAndZeroOutputs();
   ack(code, seq, micros());
 }
@@ -320,7 +336,7 @@ static void applyControl(uint32_t index) {
   pending = false;
 }
 
-// PYDAQ4 uses Timer1 only for continuous input. Restore its PWM configuration
+// Timer1 is shared by mutually exclusive input and digital output sessions. Restore its PWM configuration
 // before another operation. The ISR owns the next slot until it publishes it.
 static volatile uint8_t produced, consumed, fault, wordIndex, muxIndex;
 static volatile bool capturing;
@@ -332,6 +348,171 @@ static volatile uint32_t blockTick;
 static uint8_t oldA, oldB, oldADC, oldTrigger, oldMux;
 static uint16_t oldTop, oldCompare;
 #endif
+
+// G2: the foreground publishes masks and drains timestamps. The timer only
+// consumes committed masks and publishes ticks via atomic 8-bit cursors.
+static volatile uint8_t outputHead, outputTail, reported;
+static uint32_t acceptedMasks, confirmedMasks;
+static bool retryPending, awaitingRefill, compactGrid;
+#if defined(__AVR__)
+static uint8_t oldInterrupts, pinCount;
+static struct {
+  volatile uint8_t *reg;
+  uint8_t bit;
+  uint16_t mask;
+} fastPins[12];
+#endif
+
+static void writeDigitalMask(uint16_t bits) {
+#if defined(__AVR__)
+  if (pinCount == 1) {
+    const auto &pin = fastPins[0];
+    if (bits & pin.mask) *pin.reg |= pin.bit;
+    else *pin.reg &= ~pin.bit;
+    return;
+  }
+  for (uint8_t i = 0; i < pinCount; ++i) {
+    const auto &pin = fastPins[i];
+    if (bits & pin.mask) *pin.reg |= pin.bit;
+    else *pin.reg &= ~pin.bit;
+  }
+#else
+  for (uint8_t i = 0; i < 12; ++i)
+    if (outputMask & (1 << i)) digitalWrite(i + 2, bits & (1 << i) ? 255 : 0);
+#endif
+}
+
+static void haltOutput() {
+  if (mode != 'J' || !running) return;
+#if defined(__AVR__)
+  uint8_t saved = SREG;
+  cli();
+  TIMSK1 = 0;
+  TCCR1B = 0;
+  TCCR1A = oldA;
+  OCR1A = oldTop;
+  TCNT1 = 0;
+  TIFR1 = _BV(OCF1A);
+  TIMSK1 = oldInterrupts;
+  TCCR1B = oldB;
+  SREG = saved;
+#endif
+  running = false;
+}
+
+static void outputTick() {
+  const uint32_t now = micros();
+  const uint8_t head = outputHead;
+  if ((int32_t)(now - nextTick) >= (int32_t)periodUs) outputStatus = 4;
+  else if (seq == total) outputStatus = 5;
+  else if (head == outputTail) outputStatus = 1;
+  else if ((uint8_t)(head - reported) >= 64) outputStatus = 8;
+  else {
+    writeDigitalMask(storage.output.masks[head]);
+    storage.output.ticks[head & 63] = micros();
+    outputHead = head + 1;
+    ++seq;
+    nextTick += periodUs;
+    return;
+  }
+  writeDigitalMask(0);
+#if defined(__AVR__)
+  TIMSK1 = 0;
+#endif
+}
+
+#if defined(__AVR__)
+ISR(TIMER1_COMPA_vect) {
+  outputTick();
+}
+#endif
+
+static void startOutput() {
+#if defined(__AVR__)
+  pinCount = 0;
+  for (uint8_t p = 2; p <= 13; ++p) {
+    uint16_t mask = 1 << (p - 2);
+    if (!(mask & outputMask)) continue;
+    pinMode(p, OUTPUT);
+    digitalWrite(p, LOW);
+    fastPins[pinCount++] = {portOutputRegister(digitalPinToPort(p)), digitalPinToBitMask(p), mask};
+  }
+  uint8_t saved = SREG;
+  cli();
+  oldA = TCCR1A;
+  oldB = TCCR1B;
+  oldTop = OCR1A;
+  oldInterrupts = TIMSK1;
+  TCCR1B = TCCR1A = 0;
+  TCNT1 = 0;
+  OCR1A = 2UL * periodUs - 1;
+  TIFR1 = _BV(OCF1A);
+  TIMSK1 = _BV(OCIE1A);
+#endif
+  running = true;
+  nextTick = micros() + periodUs;
+#if defined(__AVR__)
+  TCCR1B = _BV(WGM12) | _BV(CS11);
+  SREG = saved;
+#endif
+}
+
+static void drainOutput() {
+  uint8_t status = outputStatus;
+  const bool retry = retryPending && !status;
+  uint8_t count = outputHead - reported;
+  if (retry) {
+    retryPending = false;
+    status = 6;
+    count = 0;
+  }
+  // Hold the last block until the last sample has lasted a full period.
+  uint8_t limit = compactGrid && periodUs <= 100 && total - confirmedMasks >= 32 ? 32 : 16;
+  if (!status && (count < limit || confirmedMasks + limit == total)) return;
+  if (count > limit) {
+    count = limit;
+    status = 0;
+  }
+  uint8_t frame[48] = {0xa5, 'G'};
+  uint8_t pos = 2;
+  append(frame, pos, session);
+  append(frame, pos, retry ? acceptedMasks : confirmedMasks);
+  frame[pos++] = status;
+  frame[pos++] = count;
+  // At most 16 periods of 4000 us fit in an unsigned 16-bit offset.
+  if (count) {
+    uint32_t first = storage.output.ticks[reported & 63];
+    append(frame, pos, first);
+    // Pack deviations in 4 us ticks only when every offset is exactly representable.
+    bool compact = (count == 16 || count == 32) && (compactGrid || !(periodUs & 3));
+    uint16_t expected = 0;
+    for (uint8_t i = 1; compact && i < count; ++i) {
+      expected += periodUs;
+      int16_t delta = storage.output.ticks[(reported + i) & 63] - first - (expected & ~3U);
+      compact = delta >= -32 && delta <= 28 && !(delta & 3);
+      if (compact) frame[pos + i/2] |= (uint8_t)(delta/4 + 8) << (4 * (i & 1));
+    }
+    if (compact) {
+      frame[11] |= 0x80;
+      pos += count / 2;
+    } else {
+      if (count > 16) {
+        frame[10] = status = 0;
+        frame[11] = count = 16;
+      }
+      for (uint8_t i = 1; i < count; ++i)
+        append(frame, pos, storage.output.ticks[(reported + i) & 63] - first, 2);
+    }
+  }
+  reported += count;
+  confirmedMasks += count;
+  if (status && !retry) stopAndZeroOutputs();
+  uint16_t crc = 0xffff;
+  for (uint8_t i = 2; i < pos; ++i) crc = _crc_xmodem_update(crc, frame[i]);
+  frame[pos++] = highByte(crc);
+  frame[pos++] = lowByte(crc);
+  Serial.write(frame, pos);
+}
 
 static void haltADC() {
   if (!capturing) return;
@@ -353,10 +534,81 @@ static void haltADC() {
   capturing = false;
 }
 
+// X1 reserves the last block for a 128-byte duty FIFO. Each completed
+// scan stores its write offset after the raw ADC words (zero = no change).
+static uint8_t ringSlots, scanChannel, scanOffset, xDivider, xPins[12], xCount;
+static uint8_t initialDuty, lastDuty;
+static volatile uint8_t nextDuty;
+static volatile uint32_t nextEdge;
+static volatile bool edgePending;
+static bool dense, binaryDuty, zeroTrial;
+static uint32_t actionScan;
+
+static volatile uint8_t *dutyQueue() {
+  return (volatile uint8_t *)storage.blocks[RING_SIZE - 1].data;
+}
+
+static bool conflictsPWM(uint8_t pin, uint8_t duty) {
+#if defined(__AVR__)
+  uint8_t timer = digitalPinToTimer(pin);
+  return duty && duty != 255 && (timer == TIMER1A || timer == TIMER1B);
+#else
+  return duty && duty != 255 && (pin == 9 || pin == 10);
+#endif
+}
+
+static void applyScanOutput(uint8_t slot) {
+  volatile uint8_t *offsets = (volatile uint8_t *)(storage.blocks[slot].data + wordsPerBlock);
+  uint8_t position = scanOffset;
+  offsets[position] = 0;
+  uint8_t duty = initialDuty;
+  if (dense) {
+    if (actionScan >= total) return;
+    if (outputHead == outputTail) {
+      fault = 4;
+      return;
+    }
+    duty = dutyQueue()[outputHead & 127];
+    if (binaryDuty) {
+      duty = duty & (1 << (actionScan & 7)) ? 255 : 0;
+      if ((actionScan & 7) == 7) ++outputHead;
+    } else ++outputHead;
+    // Exercise a write on every benchmark scan without exciting the plant.
+    if (zeroTrial) duty = 0;
+    else if (actionScan && duty == lastDuty) return;
+    lastDuty = duty;
+  } else if (actionScan) {
+    if (!edgePending) return;
+    if (actionScan < nextEdge) return;
+    if (actionScan != nextEdge) {
+      fault = 8;
+      return;
+    }
+    duty = nextDuty;
+    edgePending = false;
+  }
+#if defined(__AVR__)
+  if (binaryDuty) writeDigitalMask(duty != 0);
+  else
+#endif
+  for (uint8_t i = 0; i < xCount; ++i) setOutput(xPins[i], duty);
+#if defined(__AVR__)
+  uint16_t delta = (TCNT1 + 1U) >> 1;
+  if ((TIFR1 & _BV(OCF1B)) || delta >= slotUs || delta >= 255) {
+    fault = 8;
+    return;
+  }
+  offsets[position] = delta + 1;
+#else
+  offsets[position] = 1;
+#endif
+}
+
 static void captureWord(uint16_t value) {
   if (fault) return;
   uint8_t slot = produced;
-  if ((slot + 1) % RING_SIZE == consumed) {
+  uint8_t next = slot + 1 == ringSlots ? 0 : slot + 1;
+  if (next == consumed) {
     fault = 1;
     return;
   }
@@ -383,10 +635,17 @@ static void captureWord(uint16_t value) {
     }
   }
   storage.blocks[slot].data[wordIndex++] = value;
+  if (mode == 'X' && ++scanChannel == width) {
+    scanChannel = 0;
+    applyScanOutput(slot);
+    ++actionScan;
+    if (++scanOffset == scansPerBlock) scanOffset = 0;
+    if (fault) return;
+  }
   if (wordIndex == wordsPerBlock) {
     wordIndex = 0;
     scanNumber += scansPerBlock;
-    produced = (slot + 1) % RING_SIZE;
+    produced = next;
   }
 }
 
@@ -430,6 +689,12 @@ static bool startADC(uint8_t divider) {
   slotUs = periodUs / width;
   if (slotUs < ((27U << (divider - 4)) + 1) / 2 + 3) return false;
   wordsPerBlock = width * scansPerBlock;
+  ringSlots = RING_SIZE;
+  if (mode == 'X') {
+    if (2 * wordsPerBlock + scansPerBlock > 2 * BLOCK_WORDS) return false;
+    if (dense) --ringSlots;
+    scanChannel = scanOffset = actionScan = 0;
+  }
   produced = consumed = wordIndex = muxIndex = fault = 0;
   scanNumber = 0;
   capturing = true;
@@ -457,9 +722,12 @@ static bool startADC(uint8_t divider) {
   return true;
 }
 
+static bool packedADC;
+
 static void drainADC() {
   uint8_t slot = consumed;
-  uint8_t depth = (produced + RING_SIZE - slot) % RING_SIZE;
+  uint8_t depth = produced;
+  depth = depth >= slot ? depth - slot : depth + ringSlots - slot;
   if (!depth && !fault) return;
   volatile ScanBlock &b = storage.blocks[slot];
   uint8_t *frame = (uint8_t *)&b;
@@ -472,13 +740,46 @@ static void drainADC() {
   b.error = fault;
   b.depth = depth;
   uint8_t end = 20 + 2 * wordsPerBlock;
+  if (packedADC) {
+    // Four low bytes followed by the four high pairs. Read before overwriting.
+    end = 20;
+    for (uint8_t i = 20; i < 20 + 2 * wordsPerBlock; i += 8) {
+      uint8_t high = frame[i+1] | (frame[i+3] << 2) | (frame[i+5] << 4) | (frame[i+7] << 6);
+      frame[end++] = frame[i];
+      frame[end++] = frame[i+2];
+      frame[end++] = frame[i+4];
+      frame[end++] = frame[i+6];
+      frame[end++] = high;
+    }
+  }
+  if (mode == 'X') {
+    uint8_t *offsets = frame + 20 + 2 * wordsPerBlock;
+    if (dense) {
+      if (packedADC) memmove(frame + end, offsets, scansPerBlock);
+      end += scansPerBlock;
+    } else {
+      // A preloaded step has at most two writes, including the initial level.
+      uint8_t edges[4] = {}, pos = 0;
+      for (uint8_t i = 0; i < scansPerBlock; ++i) {
+        if (!offsets[i]) continue;
+        if (pos == 4) {
+          b.error = 8;
+          break;
+        }
+        edges[pos++] = i;
+        edges[pos++] = offsets[i];
+      }
+      memcpy(frame + end, edges, 4);
+      end += 4;
+    }
+  }
   uint16_t crc = 0xffff;
   for (uint8_t i=2; i<end; ++i) crc = _crc_xmodem_update(crc, frame[i]);
   frame[end] = highByte(crc);
   frame[end+1] = lowByte(crc);
   Serial.write(frame, end + 2);
-  consumed = (slot + 1) % RING_SIZE;
   if (b.error) stopAndZeroOutputs();
+  else consumed = slot + 1 == ringSlots ? 0 : slot + 1;
 }
 
 static void commitControl(uint32_t index) {
@@ -513,23 +814,111 @@ static void compactControl(const uint8_t *p, uint8_t len) {
   commitControl(index);
 }
 
+// Discard a damaged refill without moving either queue cursor. Only an
+// already running timer can request a retry, and its deadline still applies.
+static void damagedCommand() {
+  if (mode != 'J' || !running || acceptedMasks == total) return failSchedule(3);
+  if (!awaitingRefill) retryPending = awaitingRefill = true;
+}
+
 static void scheduleCommand(const char *cmd) {
   uint8_t n = strlen(cmd);
-  if (!timed || streaming || n < 22) return failSchedule(3);
+  if (!timed || streaming || n < 22) return damagedCommand();
   uint16_t crc = 0xffff;
   for (uint8_t i = 0; i < n; ++i) {
     char c = cmd[i];
     if (i >= 2 && !(c >= '0' && c <= '9') && !(c >= 'A' && c <= 'F'))
-      return failSchedule(3);
+      return damagedCommand();
     if (i < n - 4) crc = _crc_xmodem_update(crc, c);
   }
-  if (crc != hexField(cmd+n-4, 4) || hexField(cmd+2, 8) != session)
-    return failSchedule(3);
+  if (crc != hexField(cmd+n-4, 4)) return damagedCommand();
+  if (hexField(cmd+2, 8) != session) return failSchedule(3);
   char op = cmd[1];
   uint32_t index = hexField(cmd+10, 8);
   const char *data = cmd+18;
   n -= 22;
+  if (mode == 'X') {
+    if (op == 'R' && !capturing && !n && !index && (!dense || outputTail)) {
+      if (!startADC(xDivider)) failSchedule(3);
+      return;
+    }
+    if (op == 'P' && dense && binaryDuty && n >= 4) {
+      uint8_t count = hexField(data, 2);
+      uint8_t bytes = (count + 7) / 8;
+      if (!count || count > 128 || n != 2 + 2 * bytes || index != acceptedMasks ||
+          count > total-index || ((count & 7) && count != total-index) ||
+          (uint8_t)(outputTail-outputHead) + bytes > 128) return failSchedule(3);
+      uint8_t tail = outputTail;
+      for (uint8_t i = 0; i < bytes; ++i)
+        dutyQueue()[tail++ & 127] = hexField(data+2+2*i, 2);
+      acceptedMasks += count;
+      outputTail = tail;
+      return;
+    }
+    if (binaryDuty || op != 'L' || !n || n % 2) return failSchedule(3);
+    if (!dense) {
+      if (edgePending || !index || n != 2) return failSchedule(3);
+      nextDuty = hexField(data, 2);
+      for (uint8_t i = 0; i < xCount; ++i)
+        if (conflictsPWM(xPins[i], nextDuty)) return failSchedule(3);
+      nextEdge = index;
+      edgePending = true;
+      return;
+    }
+    if (index != acceptedMasks || n/2 > total - index ||
+        (uint8_t)(outputTail - outputHead) + n/2 > 128) return failSchedule(3);
+    uint8_t tail = outputTail;
+    for (uint8_t i = 0; i < n; i += 2) {
+      uint8_t duty = hexField(data+i, 2);
+      if (conflictsPWM(xPins[0], duty)) return failSchedule(3);
+      dutyQueue()[tail++ & 127] = duty;
+    }
+    acceptedMasks += n/2;
+    outputTail = tail;
+    return;
+  }
   if (!mode) {
+    if (op == 'X' && !queueCount && n >= 20 && n <= 42 && !(n % 2)) {
+      periodUs = hexField(data, 4);
+      streamMask = hexField(data+4, 2);
+      xDivider = hexField(data+6, 2);
+      scansPerBlock = hexField(data+8, 2);
+      uint8_t bits = hexField(data+10, 2);
+      packedADC = bits == 10;
+      if (packedADC ? scansPerBlock % 4 : bits != 16) return failSchedule(3);
+      initialDuty = hexField(data+12, 2);
+      nextDuty = hexField(data+14, 2);
+      uint8_t kind = hexField(data+16, 2);
+      zeroTrial = kind == 7;
+      if (kind > 3 && !zeroTrial) return failSchedule(3);
+      dense = kind & 1;
+      binaryDuty = kind & 2;
+      if (binaryDuty && ((initialDuty && initialDuty != 255) || (nextDuty && nextDuty != 255)))
+        return failSchedule(3);
+      xCount = (n - 18) / 2;
+      if (dense && (xCount != 1 || !index)) return failSchedule(3);
+      for (uint8_t i = 0; i < xCount; ++i) {
+        uint8_t pin = hexField(data+18+2*i, 2);
+        if (pin < 2 || pin >= NUM_DIGITAL_PINS || conflictsPWM(pin, initialDuty)
+            || conflictsPWM(pin, nextDuty)) return failSchedule(3);
+        xPins[i] = pin;
+      }
+#if defined(__AVR__)
+      if (binaryDuty) {
+        pinCount = xCount;
+        for (uint8_t i = 0; i < xCount; ++i) {
+          uint8_t pin = xPins[i];
+          setOutput(pin, 0);
+          fastPins[i] = {portOutputRegister(digitalPinToPort(pin)), digitalPinToBitMask(pin), 1};
+        }
+      }
+#endif
+      outputHead = outputTail = acceptedMasks = 0;
+      total = nextEdge = index;
+      edgePending = index && !dense;
+      mode = 'X';
+      return;
+    }
     if (op == 'U' && !n && (index == 500000 || index == 1000000 || index == 2000000)) {
       setLink(index);
       return;
@@ -539,7 +928,10 @@ static void scheduleCommand(const char *cmd) {
       ack(0, index, micros());
       return;
     }
-    if (op == 'F' && n == 10 && !index && !queueCount) {
+    if (op == 'F' && (n == 10 || n == 12) && !index && !queueCount) {
+      packedADC = n == 12;
+      if (packedADC && (hexField(data+10, 2) != 10 || hexField(data+8, 2) % 4))
+        return failSchedule(3);
       periodUs = hexField(data, 4);
       streamMask = hexField(data+4, 2);
       scansPerBlock = hexField(data+8, 2);
@@ -547,14 +939,21 @@ static void scheduleCommand(const char *cmd) {
       if (!startADC(hexField(data+6, 2))) failSchedule(3);
       return;
     }
-    if (!((op == 'G' && n == 19) || ((op == 'C' || op == 'D') && n == 10)))
+    bool digital = op == 'G' || op == 'J';
+    if (!(digital ? n == 19 : (op == 'C' || op == 'D') && n == 10))
       return failSchedule(3);
     periodUs = hexField(data, 8);
-    if (periodUs < 100 || periodUs > 0x7fffffffUL) return failSchedule(3);
+    if (!periodUs || (op != 'J' && periodUs < 100) || periodUs > 0x7fffffffUL) return failSchedule(3);
     mode = op;
     seq = index;
     queueHead = queueCount = flags = 0;
-    if (mode == 'G') {
+    if (digital) {
+      if (mode == 'J') {
+        outputHead = outputTail = reported = outputStatus = 0;
+        acceptedMasks = confirmedMasks = 0;
+        retryPending = awaitingRefill = false;
+        if (periodUs > 4000) return failSchedule(3);
+      }
       outputMask = hexField(data+8, 3);
       total = hexField(data+11, 8);
       if (!outputMask || !total || index) return failSchedule(3);
@@ -564,6 +963,65 @@ static void scheduleCommand(const char *cmd) {
       running = mode == 'C';
       nextTick = micros();
     }
+    return;
+  }
+  if (mode == 'J') {
+    if (outputStatus) return;
+    if (op == 'R' && !running && !n && !index && acceptedMasks) return startOutput();
+    if (op == 'K' || op == 'L') {
+      if (running && index > acceptedMasks) return damagedCommand();
+      awaitingRefill = false;
+      // One 16-bit word per selected pin, earliest sample in bit zero.
+      if (index != acceptedMasks || index >= total) return failSchedule(3);
+      const uint8_t batch = op == 'L' ? 64 : 16;
+      uint8_t count = total - index < batch ? total - index : batch;
+      if ((uint8_t)(outputTail - outputHead) + count > 240) return failSchedule(7);
+      if (op == 'L') {
+        // Interleave words by ascending pin. Publish only after the entire refill.
+        uint16_t second = outputMask & (outputMask - 1);
+        uint16_t first = outputMask ^ second;
+        if (!running || (second & (second - 1)) || n != (second ? 8 : 4) * ((count + 15) / 16))
+          return failSchedule(3);
+        uint16_t a = 0, b = 0;
+        for (uint8_t i = 0; i < count; ++i) {
+          if (!(i & 15)) {
+            a = hexField(data, 4);
+            data += 4;
+            if (second) {
+              b = hexField(data, 4);
+              data += 4;
+            }
+          }
+          storage.output.masks[(uint8_t)(outputTail + i)] = (a & 1 ? first : 0) | (b & 1 ? second : 0);
+          a >>= 1;
+          b >>= 1;
+        }
+        acceptedMasks += count;
+        outputTail += count;
+        return;
+      }
+      for (uint8_t i = 0; i < count; ++i) storage.output.masks[(outputTail + i) & 255] = 0;
+      for (uint16_t bit = 1; bit <= 0x800; bit <<= 1) {
+        if (!(bit & outputMask)) continue;
+        if (n < 4) return failSchedule(3);
+        uint16_t word = hexField(data, 4);
+        data += 4;
+        n -= 4;
+        for (uint8_t i = 0; i < count; ++i, word >>= 1)
+          if (word & 1) storage.output.masks[(outputTail + i) & 255] |= bit;
+      }
+      if (n) return failSchedule(3);
+      acceptedMasks += count;
+      outputTail += count;
+      return;
+    }
+    if (op != 'B' || index != acceptedMasks || !n || n % 3 || n/3 > total - index)
+      return failSchedule(3);
+    if ((uint8_t)(outputTail - outputHead) + n/3 > 240) return failSchedule(7);
+    for (uint8_t i = 0; i < n; i += 3)
+      storage.output.masks[(outputTail + i/3) & 255] = hexField(data+i, 3);
+    acceptedMasks += n/3;
+    outputTail += n/3;
     return;
   }
   if (mode == 'G') {
@@ -634,7 +1092,21 @@ static void handleCommand(char *cmd) {
     return;
   }
   if (*cmd == '!') return scheduleCommand(cmd);
+  if (mode == 'J' && running) return damagedCommand();  // Lost packet prefix
   if (mode) return failSchedule(3);
+  if (!strcmp(cmd, "HX")) {
+    Serial.println(F("PYDAQ4-X1"));
+    return;
+  }
+  if (!strcmp(cmd, "HADC")) {
+    Serial.println(F("PYDAQ4-ADC10"));
+    return;
+  }
+  if (!strcmp(cmd, "H2") || !strcmp(cmd, "H2F") || !strcmp(cmd, "H2C")) {
+    compactGrid = cmd[2] == 'C';
+    Serial.println(F("PYDAQ4-G2"));
+    return;
+  }
   if (!strcmp(cmd, "H")) {
     Serial.println(F("PYDAQ3-S1"));
     return;
@@ -766,7 +1238,7 @@ static void pollSerialCommands() {
   static bool discard;
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
-    linkStarted = micros();
+    if (mode != 'J') linkStarted = micros();
     // A late binary action can arrive after the watchdog cleared the mode.
     // Consume the entire packet so its bytes cannot become text commands.
     if (!discard && (uint8_t)(cmdLen ? cmdBuf[0] : c) == 0xfe) {
@@ -814,6 +1286,12 @@ void loop() {
       micros() - linkStarted > (awaitingEcho ? 500000UL : 2000000UL)) setLink(500000);
   pollSerialCommands();
   if (capturing) return drainADC();
+  if (mode == 'J') {
+#ifndef __AVR__
+    if (running && !outputStatus && (int32_t)(micros()-nextTick) >= 0) outputTick();
+#endif
+    return drainOutput();
+  }
   serviceSchedule();
 
   if (streaming) {

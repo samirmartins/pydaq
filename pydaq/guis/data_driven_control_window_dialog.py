@@ -12,7 +12,7 @@ from .gui_helpers import set_ddc_sample_period
 from .presentation import prepare_cycle, show_cycle_configuration, show_cycle_stage
 from pydaq.utils.arduino_protocol import BAUD_RATE_V2, negotiate_timing, encode_poll, poll, verify_firmware_v2
 from pydaq.utils.base import Base, get_default_desktop_path
-from pydaq.utils.signals import Signal as PydaqSignal
+from pydaq.utils.excitation import excitation_metadata, generate_excitation
 from pydaq.utils.streaming import BoardTime, GrowableChannelBuffer
 from pydaq.utils.arduino_schedule import DeadlineMissed, actuate, enable, suspend
 from pydaq.utils.timing import sample_count, precise_sleep_until
@@ -63,7 +63,7 @@ class ExperimentWorker(QObject):
         if self.cfg["simulate"]:
             return
         channels = [f"A{self.cfg['ai_index']}"]
-        self._parser = negotiate_timing(self.ser, channels, pins=[int(self.cfg["pwm_pin"])])
+        self._parser = negotiate_timing(self.ser, channels, pins=[int(self.cfg["pwm_pin"])], pwm=True)
         self.clock = self.clocks[phase] = BoardTime(self._parser, channels, self.cfg["Ts"])
         self.clock.stopped = self.stop_event.is_set
         enable(self.ser, self.clock, [self.cfg["pwm_pin"]])
@@ -164,14 +164,22 @@ class ExperimentWorker(QObject):
         return value
     def _collect(self):
         self._start_phase("collection")
-        self._set_state('COLLECTING');self.status.emit('Applying PRBS and collecting open-loop data...')
-        g=PydaqSignal(self.cfg['prbs_bits'],self.cfg['prbs_seed'],self.cfg['var_tb']);span=self.cfg['v_max']-self.cfg['v_min']
-        prbs=np.asarray(g.prbs_final(cycles=self.cfg['cycles'],ao_max=span),dtype=float).reshape(-1)
-        if prbs.size<self.cfg['cycles']:prbs=np.tile(prbs,int(np.ceil(self.cfg['cycles']/prbs.size)))
-        prbs=np.clip(prbs[:self.cfg['cycles']]+self.cfg['v_min'],self.cfg['v_min'],self.cfg['v_max'])
+        self._set_state('COLLECTING')
+        waveform = self.cfg.get("excitation_waveform")
+        if waveform is None:
+            self.status.emit('Applying PRBS and collecting open-loop data...')
+            low, high = self.cfg['v_min'], self.cfg['v_max']
+            waveform = generate_excitation(
+                "prbs", self.cfg["cycles"], self.cfg["Ts"], bits=self.cfg["prbs_bits"], seed=self.cfg["prbs_seed"],
+                samples_per_bit=self.cfg["var_tb"], low=0, high=high - low,
+            )
+            values = np.clip(waveform.values + low, low, high)
+        else:
+            self.status.emit('Applying the selected excitation and collecting open-loop data...')
+            values = waveform.values
         sim=self._make_simulator() if self.cfg['simulate'] else None;start=time.perf_counter();last_pct=-1;last_ui=0.0
         polled = not self.cfg['simulate'] and not hasattr(self.clock, "host_events")
-        for k,requested in enumerate(prbs):
+        for k,requested in enumerate(values):
             if self.stop_event.is_set():raise RuntimeError('Experiment stopped by the user.')
             tick = time.perf_counter()
             applied = float(np.clip(requested, self.cfg['u_min'], self.cfg['u_max']))
@@ -183,7 +191,7 @@ class ExperimentWorker(QObject):
                 if polled and time.perf_counter() >= start + (k + 1) * self.cfg['Ts']:
                     raise DeadlineMissed("Arduino collection deadline missed")
                 applied = self._actuate(applied)
-            elapsed = time.perf_counter() - start if sim else self.measurement_time
+            elapsed = k * self.cfg['Ts'] if sim else self.measurement_time
             self.prbs_buffer.append_sample(elapsed,{'requested':requested,'u':applied,'y':measured})
             now_ui=time.monotonic()
             if k==0 or k==self.cfg['cycles']-1 or now_ui-last_ui>=0.02:
@@ -222,6 +230,8 @@ class ExperimentWorker(QObject):
                 raise ValueError("Irregular Arduino collection. Increase Ts before controller design.")
         self._set_state('DESIGNING');self.status.emit('Estimating controller…');tic=time.perf_counter()
         t,prbs=self.prbs_buffer.snapshot();u=prbs['u'];y=prbs['y']
+        if self.cfg.get("prbs_selection") and u.size != self.cfg["cycles"]:
+            raise ValueError("The complete PRBS period was not recorded.")
         if u.size < max(20, 2 * self.cfg['l'] + 1):
             raise ValueError('Insufficient samples for NCbT estimation.')
         if not np.all(np.isfinite(y)) or np.ptp(y) < 0.01:
@@ -232,6 +242,11 @@ class ExperimentWorker(QObject):
         # The physical collection reads y(k) before applying u(k), just like feedback.
         ua,ya,ta=u,y,t
         ddc=DataDrivenControl(rho=None,beta=self.cfg['beta'],setpoint=self.current_setpoint(),period=self.cfg['Ts'])
+        if self.cfg.get("excitation_waveform") is not None:
+            from ..utils.excitation import validate_ddc_samples
+
+            validate_ddc_samples(ta, ua, ya, self.cfg["cycles"], self.cfg["Ts"],
+                                 self.cfg["l"], len(self.cfg["beta"]))
         rho=ddc.tune_ncbt_open_loop(ua,ya,self.cfg['num_M'],self.cfg['den_M'],self.cfg['Ts'],ta,self.cfg['l'],self.cfg['beta'])
         rho=np.asarray(rho,dtype=float).reshape(-1)
         if rho.size!=len(self.cfg['beta']) or not np.all(np.isfinite(rho)):raise ValueError('NCbT returned an invalid rho vector.')
@@ -253,7 +268,7 @@ class ExperimentWorker(QObject):
                 self._sim_step(applied,sim);held=self._sim_output(applied,sim)
             else:
                 applied=self._actuate(applied)
-            elapsed=time.perf_counter()-start if sim else self.measurement_time
+            elapsed = k * self.cfg['Ts'] if sim else self.measurement_time
             pwm_level = _pwm_count(applied)
             self.control_buffer.append_sample(elapsed,{'r':setpoint,'y':measured,'u':applied,'raw':raw,'pwm':pwm_level})
             now_ui=time.monotonic()
@@ -281,6 +296,17 @@ class ExperimentWorker(QObject):
                 self.clock.complete = False
             result["clocks"] = self.clocks
             result["beta"] = self.cfg.get("beta")
+            from .prbs_designer import ddc_prbs_record
+
+            record = ddc_prbs_record(self.cfg, len(result["data"]["collection_time"]), arduino=True)
+            if record is not None:
+                result["prbs_design"] = record
+            waveform = self.cfg.get("excitation_waveform")
+            if waveform is not None:
+                result["excitation"] = excitation_metadata(
+                    self.cfg["excitation_kind"], self.cfg["excitation_parameters"], self.cfg["Ts"],
+                    waveform, len(result["data"]["collection_time"]),
+                )
             self.finished.emit(result)
     def data(self):
         tc,prbs=self.prbs_buffer.to_lists();tt,ctl=self.control_buffer.to_lists()
@@ -299,6 +325,12 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         self._update_prbs_pwm()
         from .presentation import style_cycle
         style_cycle(self, "Arduino")
+        from .prbs_designer import install_ddc_prbs_designer
+
+        install_ddc_prbs_designer(self, arduino=True)
+        from .excitation_editor import install_ddc_excitation_menu
+
+        install_ddc_excitation_menu(self, arduino=True)
         self.label_prbs_pwm.setMinimumHeight(2 * self.label_prbs_pwm.fontMetrics().lineSpacing())
         self.check_save.setChecked(True)
         self.edit_path.setText(get_default_desktop_path())
@@ -307,7 +339,8 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     def _make_plots(self):
         self.plot_prbs = RealtimePlotWidget(parent=self)
         self.plot_prbs.add_panel('prbs', ylabel='Voltage (V)', xlabel='Time (s)')
-        self.plot_prbs.add_curve('prbs', 'u', label='Input u', color='#33aaff')
+        self.plot_prbs.add_pwm_axis("prbs")
+        self.plot_prbs.add_curve('prbs', 'u', label='Input u', color='#33aaff', step_mode=True)
         self.plot_prbs.add_curve('prbs', 'y', label='Output y', color='#ff5555')
         self.prbs_plot_layout.addWidget(self.plot_prbs)
 
@@ -342,7 +375,10 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
         for p in list_serial_ports():self.combo_serial.addItem(port_label(p),p.device)
         restore_device(self.combo_serial, current)
     def _update_prbs_pwm(self):
-        self.label_prbs_pwm.setVisible(not self._incoming.get("simulate", False))
+        combo = getattr(self, "excitation_combo", None)
+        self.label_prbs_pwm.setVisible(
+            not self._incoming.get("simulate", False) and (combo is None or combo.currentData() == "prbs")
+        )
         lower, upper = self.spin_umin.value(), self.spin_umax.value()
         low, high = self.spin_vmin.value(), self.spin_vmax.value()
         if lower >= upper or low >= high:
@@ -359,12 +395,14 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     def _cfg(self):
         beta=ast.literal_eval(self.edit_beta.toPlainText());validate_beta(beta);simulate=bool(self._incoming.get('simulate',False));port=self.combo_serial.currentData()
         if not simulate and not port:raise ValueError('Select an Arduino serial port.')
-        if self.spin_vmin.value()>=self.spin_vmax.value():raise ValueError('Minimum PRBS voltage must be below maximum.')
+        if self.excitation_combo.currentData() == "prbs" and self.spin_vmin.value()>=self.spin_vmax.value():raise ValueError('Minimum PRBS voltage must be below maximum.')
         if self.spin_umin.value()>=self.spin_umax.value():raise ValueError('Minimum control output must be below maximum.')
         if not self.spin_umin.value() <= ARDUINO_SAFE_OUTPUT <= self.spin_umax.value():
             raise ValueError('Control limits must include the fixed safe output of 0 V.')
         cfg={'simulate':simulate,'port':port,'baud':ARDUINO_BAUD_RATE,'ai_index':int(self.combo_ai.currentText()[1:]),'pwm_pin':int(self.combo_pwm.currentText()[1:]),'adc_min':ARDUINO_ADC_MIN,'adc_max':ARDUINO_ADC_MAX,'safe':ARDUINO_SAFE_OUTPUT,'u_min':self.spin_umin.value(),'u_max':self.spin_umax.value(),'Ts':self.spin_ts.value(),'collection_time':self.spin_collection_time.value(),'cycles':sample_count(self.spin_collection_time.value(), self.spin_ts.value()),'prbs_bits':self.spin_prbs_bits.value(),'prbs_seed':self.spin_prbs_seed.value(),'var_tb':int(self.spin_var_tb.value()),'v_min':self.spin_vmin.value(),'v_max':self.spin_vmax.value(),'l':self.spin_l.value(),'num_M':self._parse(self.edit_num_M.text(),'num_M'),'den_M':self._parse(self.edit_den_M.text(),'den_M'),'beta':beta,'setpoint':self.spin_setpoint.value(),'control_time':self.spin_control_time.value(),'plant_num':self._parse(self._incoming.get('numerator','[1]'),'plant numerator'),'plant_den':self._parse(self._incoming.get('denominator','[1,1]'),'plant denominator')}
-        return cfg
+        from .excitation_editor import configure_ddc_excitation
+
+        return configure_ddc_excitation(self, cfg, arduino=True)
     @Slot()
     def start_complete_cycle(self):
         if self.thread is not None:return
@@ -427,11 +465,12 @@ class Data_Driven_Control_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven_Windo
     def save_data(self, path):
         from .presentation import save_ddc_recording
 
-        save_ddc_recording(path, self.last_result, self.edit_beta.toPlainText())
+        return save_ddc_recording(path, self.last_result, self.edit_beta.toPlainText())
     # Compatibility with the previous outer widget.
     def check_board(self,board,hardware_id,ao,ai,terminal,simulate):
         self.setWindowTitle("NCbT   /   " + ("Simulation" if simulate else "Arduino"))
         self._incoming['simulate']=bool(simulate)
+        self.plot_prbs.panel('prbs').showAxis('right', not simulate)
         self._update_prbs_pwm()
         if hardware_id:
             from .gui_helpers import restore_device

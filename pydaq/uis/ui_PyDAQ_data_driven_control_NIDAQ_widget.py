@@ -346,7 +346,7 @@ class Ui_NIDAQ_Data_Driven_Control(object):
         self.doubleSpinBox_setpoint.setDecimals(6)
         self.doubleSpinBox_setpoint.setMaximum(999999999999.0)
         self.doubleSpinBox_setpoint.setSingleStep(0.01)
-        self.doubleSpinBox_setpoint.setValue(5.0)
+        self.doubleSpinBox_setpoint.setValue(2.5)
 
         self.horizontalLayout_setpoint.addWidget(self.doubleSpinBox_setpoint)
 
@@ -959,7 +959,7 @@ class Ui_NIDAQ_Data_Driven_Control(object):
             1,
             QCoreApplication.translate(
                 "NIDAQ_Data_Driven_Control",
-                u"Temperature (C\u00b0)",
+                u"Temperature (\u00b0C)",
                 None
             )
         )

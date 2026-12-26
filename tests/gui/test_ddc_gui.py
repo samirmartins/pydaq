@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import shiboken6
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QFileDialog, QLabel
 from scipy.signal import lfilter
 
 from fakes import Plant, constant
@@ -104,6 +104,30 @@ def test_default_reference_model_has_unit_gain(qtbot):
     assert gain == pytest.approx(1)
 
 
+def test_default_reference_model_has_one_sample_delay(qtbot):
+    from pydaq.data_driven_control import DataDrivenControl
+
+    widget = arduino_tab.Data_Driven_Control_Arduino_Widget()
+    qtbot.addWidget(widget)
+    num_m = widget.read_num_M_from_ui()
+    den_m = widget.read_den_M_from_ui()
+    np.testing.assert_allclose(num_m, [0.0, 0.2, 0.0])
+    np.testing.assert_allclose(den_m, [1.0, -1.2, 0.4])
+    u = np.array(Signal(6, 101).prbs_final(cycles=120, ao_max=5), float)
+    y = lfilter([0.0, 0.679], [1.0, -0.321], u)
+    t = np.arange(len(u)) * 0.05
+    ddc = DataDrivenControl(rho=None, beta=BETA, setpoint=2.5, period=0.05)
+    rho = np.asarray(ddc.tune_ncbt_open_loop(u, y, num_m, den_m, 0.05, t, 20, BETA), float)
+    assert np.all(np.isfinite(rho)) and abs(rho[0]) > 0.1
+
+
+@pytest.mark.parametrize("dialog_cls", [ArduinoDialog, NidaqDialog])
+def test_ddc_prbs_input_curve_uses_step_mode(qtbot, dialog_cls):
+    dlg = dialog_cls()
+    qtbot.addWidget(dlg)
+    assert dlg.plot_prbs._curves["u"].opts.get("stepMode") == "right"
+
+
 @pytest.mark.parametrize("files", [dict(u="u.dat", y="y.dat"), dict(u="u.dat", y="y.dat", t="t.dat")])
 def test_estimate_open_loop(tab, errors, experiment_data, files):
     fill_paths(tab, experiment_data, **files)
@@ -116,6 +140,48 @@ def test_estimate_closed_loop(tab, errors, experiment_data):
     fill_paths(tab, experiment_data, u="u.dat", y="y.dat", r="r.dat")
     tab.pushButton_confirm.released.emit()
     assert not errors and "Closed-loop" in tab.plainTextEdit_rho.toPlainText()
+
+
+def test_combined_excitation_checks_recorded_timing_before_ncbt(experiment_data):
+    from pydaq.utils.excitation import EXCITATION_HEADER
+
+    u, y, t = (np.loadtxt(experiment_data / f"{name}.dat") for name in ("u", "y", "t"))
+    path = experiment_data / "excitation.dat"
+
+    def estimate():
+        np.savetxt(path, np.column_stack((t, u, u, y)), header=EXCITATION_HEADER)
+        return arduino_tab.estimate_rho_from_files(str(path), "", "", "", beta=BETA, num_M=NUM_M,
+                                                  den_M=DEN_M, period=.05, l=20, numerator=[0, .2],
+                                                  denominator=[1, -.8], setpoint=2.5, unit="V")
+
+    import json
+
+    _, reference, display = estimate()
+    assert np.all(np.isfinite(reference))
+    assert "completeness unverified" in display
+    metadata = path.with_suffix(".json")
+    settings = dict(schema="pydaq-excitation-v1", planned_samples=len(u)+1,
+                    recorded_samples=len(u), sample_period_s=.05)
+    metadata.write_text(json.dumps(settings))
+    with pytest.raises(ValueError, match="complete"):
+        estimate()
+    settings.update(mode="live", sample_period_s=.1)
+    metadata.write_text(json.dumps(settings))
+    with pytest.raises(ValueError, match="period"):
+        estimate()
+    settings.update(sample_period_s=.05)
+    metadata.write_text(json.dumps(settings))
+    np.testing.assert_allclose(estimate()[1], reference)
+    original = u, y, t
+    u, y, t = np.r_[0, u], np.r_[y, y[-1]], np.r_[t, t[-1] + .05]
+    settings.update(mode="fixed", recorded_samples=len(u), command_offset_samples=1)
+    metadata.write_text(json.dumps(settings))
+    np.testing.assert_allclose(estimate()[1], reference)
+    u, y, t = original
+    metadata.unlink()
+    t[100:] += .05
+    with pytest.raises(ValueError, match="irregular sample timing"):
+        estimate()
 
 
 @pytest.mark.parametrize("fixture", ["tab", "ni_tab"])
@@ -198,7 +264,9 @@ def test_invalid_beta(tab, beta):
         tab.validate_beta(beta)
 
 
-@pytest.mark.parametrize("field, text", [("num_M", ""), ("den_M", ""), ("den_M", "[0, 1]")])
+@pytest.mark.parametrize("field, text", [
+    ("num_M", ""), ("den_M", ""), ("den_M", "[0, 1]"), ("num_M", "[1,"), ("den_M", "[x]"),
+])
 def test_invalid_reference_model(tab, monkeypatch, field, text):
     class Text:
         def text(self):
@@ -220,7 +288,7 @@ def test_structure_and_file_buttons(tab, monkeypatch):
 
 
 @pytest.mark.parametrize("simulate", [True, False])
-def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate):
+def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate, qtbot):
     opened = []
     monkeypatch.setattr(ArduinoDialog, "exec", lambda self: opened.append(self))
     if simulate:
@@ -228,19 +296,29 @@ def test_start_opens_the_dialog_with_the_form(tab, monkeypatch, simulate):
     tab.ao_channel_combo.setCurrentText("D9")
     tab.pushButton_start.clicked.emit()
     dialog = opened[0]
+    qtbot.addWidget(dialog)
     assert dialog._incoming["simulate"] is simulate
     assert dialog.spin_ts.value() == (0.01 if simulate else 0.05)
     assert tab.doubleSpinBox_setpoint.value() == dialog.spin_setpoint.value() == 2.5
     assert dialog.spin_vmax.value() == (4.0 if simulate else 5.0)
-    assert dialog.spin_umax.value() == (4.0 if simulate else 5.0)
+    assert dialog.spin_umax.value() == 5.0
     assert dialog.edit_beta.beta() == tab.beta
     assert dialog.combo_pwm.currentText() == ("D3" if simulate else "D9")
 
 
 @pytest.mark.parametrize("fixture,dialog_type", [("tab", ArduinoDialog), ("ni_tab", NidaqDialog)])
-def test_ddc_period_is_validated_before_opening_cycle(request, fixture, dialog_type, errors, monkeypatch):
+def test_ddc_period_is_validated_before_opening_cycle(request, fixture, dialog_type, errors, monkeypatch, qtbot):
     widget = request.getfixturevalue(fixture)
     opened = []
+
+    # Invalid periods can leave a dialog that never reaches exec().
+    def create_dialog(parent):
+        dialog = dialog_type(parent)
+        qtbot.addWidget(dialog)
+        return dialog
+
+    module = arduino_tab if dialog_type is ArduinoDialog else nidaq_tab
+    monkeypatch.setattr(module, dialog_type.__name__, create_dialog)
     monkeypatch.setattr(dialog_type, "exec", lambda self: opened.append(self))
     widget.doubleSpinBox_period.setValue(.0005)
     widget.pushButton_start.click()
@@ -281,12 +359,25 @@ def wait_thread(qtbot, thread):
     qtbot.waitUntil(lambda: not shiboken6.isValid(thread) or thread.isFinished(), timeout=20000)
 
 
+def track_cycle(qtbot, window):
+    def stop_cycle(dialog):
+        dialog.timer.stop()
+        if dialog.thread is not None:
+            if isinstance(dialog, ArduinoDialog):
+                dialog.stop_cycle()
+            else:
+                dialog.stop()
+            qtbot.waitUntil(lambda: dialog.thread is None, timeout=20000)
+
+    qtbot.addWidget(window, before_close_func=stop_cycle)
+
+
 @pytest.fixture
 def dialog(qtbot, arduino, clock, tmp_path):
     arduino._stream_period_us = 10000
     arduino.plant = Plant(0.8, 0.2, inputs=(9,))  # u(k), sent with scan k, drives y(k+1) as on a Mega
     window = ArduinoDialog()
-    qtbot.addWidget(window)
+    track_cycle(qtbot, window)
     window.set_parameters(
         None, BETA, "[0, 0.2]", "[1, -0.8]", 2, "Voltage (V)", "", "", 0.01, str(tmp_path), False,
         num_M=NUM_M, den_M=DEN_M,
@@ -294,16 +385,20 @@ def dialog(qtbot, arduino, clock, tmp_path):
     window.spin_collection_time.setValue(6)
     window.spin_control_time.setValue(1)
     window.combo_pwm.setCurrentText("D9")
-    yield window
-    window.timer.stop()
+    assert window.auto_prbs.isChecked()
+    window.auto_prbs.setChecked(False)
+    return window
 
 
 def finish(window, qtbot):
     with qtbot.capture_exceptions():  # showing rho fails (B30), the cycle goes on
         window.button_start.click()
+        thread = window.thread
         keep = window.worker
         # QThread.isFinished() can precede the GUI slot that restores the controls.
         qtbot.waitUntil(lambda: window.last_result is not None and window.thread is None, timeout=20000)
+        if thread is not None:
+            wait_thread(qtbot, thread)
     return window.last_result
 
 
@@ -320,9 +415,12 @@ def test_estimated_rho_is_shown(dialog, qtbot):
 
 def test_arduino_prbs_preview_shows_quantized_levels_after_control_limits(dialog):
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
+    axis = dialog.plot_prbs.panel("prbs").getAxis("right")
+    assert axis.isVisible()
     dialog.spin_vmin.setValue(0)
     dialog.spin_vmax.setValue(2.5)
     assert dialog.label_prbs_pwm.text() == "PWM levels · 0/255 (0%) and 128/255 (50.2%)"
+    dialog.spin_umax.setValue(4)
     dialog.spin_vmin.setValue(0.5)
     dialog.spin_vmax.setValue(4.5)
     assert dialog.label_prbs_pwm.text() == "PWM levels · 26/255 (10.2%) and 204/255 (80%)"
@@ -330,6 +428,7 @@ def test_arduino_prbs_preview_shows_quantized_levels_after_control_limits(dialog
     assert dialog.label_prbs_pwm.text() == "PWM levels · 26/255 (10.2%) and 230/255 (90.2%)"
     dialog.check_board("arduino", None, [], [], None, True)
     assert dialog.label_prbs_pwm.isHidden()
+    assert not axis.isVisible()
 
 
 @pytest.mark.parametrize("simulate", [True, False], ids=["simulated", "hardware"])
@@ -341,11 +440,12 @@ def test_complete_cycle(dialog, qtbot, errors, arduino, tmp_path, simulate):
     assert not errors and result["ok"] and len(result["rho"]) == 6
     assert result["data"]["measurement"][-1] == pytest.approx(2, abs=0.1)
     assert_cycle_exports(tmp_path, result, dialog.edit_beta.toPlainText())
-    assert len(np.loadtxt(tmp_path / "time.dat")) == 101
+    folder = next(p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("data_driven_control_"))
+    assert len(np.loadtxt(folder / "time.dat")) == 101
     assert bool(arduino.sent) is not simulate
     if not simulate:
-        assert np.loadtxt(tmp_path / "prbs.dat")[1, 0] == .010008
-        assert np.loadtxt(tmp_path / "time.dat")[0] == 0
+        assert np.loadtxt(folder / "prbs.dat")[1, 0] == .010008
+        assert np.loadtxt(folder / "time.dat")[0] == 0
         assert arduino.sent[-1] == "9:0" and not arduino.is_open
         # S1 reports write events in the board clock and a copy in seconds.
         result["clocks"]["control"].events = [(1, 12345)]
@@ -360,6 +460,11 @@ def assert_cycle_exports(path, result, basis):
     import ast
     import json
 
+    if not (path / "timing.json").is_file():
+        folders = sorted(p for p in path.iterdir() if p.is_dir() and p.name.startswith("data_driven_control_"))
+        assert folders, f"Expected a data_driven_control_* folder inside {path}"
+        path = folders[-1]
+    assert [f.name for f in path.glob("*.json")] == ["timing.json"]
     clocks = result.get("clocks", {})
     timing = json.loads((path / "timing.json").read_text())
     tables = {
@@ -483,7 +588,7 @@ def test_arduino_simulator_keeps_the_delay(dialog):
     "change, message",
     [
         (lambda d: d.spin_vmin.setValue(4), "PRBS voltage"),
-        (lambda d: d.spin_umin.setValue(4), "control output"),
+        (lambda d: d.spin_umin.setValue(5), "control output"),
         (lambda d: d.spin_umin.setValue(1), "safe output"),
         (lambda d: d.combo_serial.clear(), "serial port"),
     ],
@@ -570,7 +675,10 @@ def test_worker_and_thread_cleared_only_after_thread_finished(dialog, qtbot):
 
     dialog._finished = spy_finished
     dialog.button_start.click()
+    thread = dialog.thread
     qtbot.waitUntil(lambda: dialog.last_result is not None and dialog.thread is None, timeout=20000)
+    if thread is not None:
+        wait_thread(qtbot, thread)
     assert seen_in_finished["worker"] is not None
     assert seen_in_finished["thread"] is not None
     assert dialog.worker is None and dialog.thread is None
@@ -630,9 +738,8 @@ def test_nidaq_start_without_device(ni_tab, errors, request, driver, message):
 
 
 @pytest.fixture
-def ni_dialog(ni_tab, monkeypatch, nidaq):
+def ni_dialog(ni_tab, monkeypatch, nidaq, qtbot):
     """Open the dialog from the tab, then configure a short real-time experiment."""
-    windows = []
 
     def make(simulate):
         nidaq.plant = Plant(0.8, 0.2, inputs=(0,), delay=2)
@@ -642,14 +749,14 @@ def ni_dialog(ni_tab, monkeypatch, nidaq):
             ni_tab.yes_simulate_radio.click()
         ni_tab.pushButton_start.click()
         window = opened[0]
-        windows.append(window)
+        track_cycle(qtbot, window)
+        assert window.auto_prbs.isChecked()
+        window.auto_prbs.setChecked(False)
         window.spin_collection_time.setValue(0.6)
         window.spin_control_time.setValue(0.1)
         return window
 
-    yield make
-    for window in windows:
-        window.timer.stop()  # otherwise every window keeps redrawing during later tests
+    return make
 
 
 def wait_nidaq(window, qtbot):
@@ -657,9 +764,22 @@ def wait_nidaq(window, qtbot):
 
 
 def finish_nidaq(window, qtbot):
-    with qtbot.capture_exceptions():  # the live readouts fail (B31), the cycle goes on
+    """Wait for a complete cycle before dispatching queued GUI updates."""
+    finished = threading.Event()
+    original_init = Worker.__init__
+
+    def init(worker, config):
+        original_init(worker, config)
+        worker.finished.connect(lambda _: finished.set(), Qt.DirectConnection)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Worker, "__init__", init)
         window.button_start.click()
-        qtbot.waitUntil(lambda: window.result is not None and window.thread is None, timeout=20000)
+    thread = window.thread
+    assert finished.wait(10), "NI-DAQ worker did not finish"
+    wait_nidaq(window, qtbot)
+    if thread is not None:
+        wait_thread(qtbot, thread)
     window.draw()
     return window.result
 
@@ -696,18 +816,24 @@ def test_nidaq_live_readouts(ni_dialog, qtbot, errors):
     window.edit_rho.setPlainText = lambda text: (threads.append(threading.current_thread()), show_rho(text))
     with qtbot.capture_exceptions() as raised:
         window.button_start.click()
+        thread = window.thread
         qtbot.waitUntil(lambda: window.result is not None and window.thread is None, timeout=20000)
+        if thread is not None:
+            wait_thread(qtbot, thread)
     assert not raised and window.label_current_y.text().endswith(" V")
     assert threads == [threading.main_thread()] and window.edit_rho.toPlainText()  # B77
 
     window.spin_collection_time.setValue(3600)
     window.button_start.click()
+    thread = window.thread
     assert window.result is None and not window.edit_rho.toPlainText()
     assert window.label_samples_used.text() == "0"
     assert window.label_design_status.text() == "Not estimated"
     qtbot.waitUntil(lambda: window.prbs_buffer.count > 0)
     window.button_stop.click()  # a requested stop is not an error (B77)
     wait_nidaq(window, qtbot)
+    if thread is not None:
+        wait_thread(qtbot, thread)
     assert not errors and window.label_state.text() == "STOPPED"
     assert "Stopped" in window.label_status.text()
     assert window.result["rho"] is None and window.result["state"] == "STOPPED"
@@ -882,9 +1008,12 @@ def test_arduino_plots_the_samples_that_are_saved(dialog, qtbot):
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
     with qtbot.capture_exceptions():
         dialog.button_start.click()
+        thread = dialog.thread
         assert dialog.prbs_buffer is dialog.worker.prbs_buffer
         assert dialog.control_buffer is dialog.worker.control_buffer
         qtbot.waitUntil(lambda: dialog.last_result is not None and dialog.thread is None, timeout=20000)
+        if thread is not None:
+            wait_thread(qtbot, thread)
     data, (t, control) = dialog.last_result["data"], dialog.control_buffer.snapshot()
     assert len(t) > 5 and data["control_time"] == t.tolist() and data["pwm_level"] == control["pwm"].tolist()
 
@@ -961,10 +1090,11 @@ def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_
     window.spin_vmin.setValue(.5)
     result = finish_nidaq(window, qtbot)
     assert result["state"] == "FINISHED", result["error"]
-    window.save_data(tmp_path)
+    repeated = window.save_data(tmp_path)
+    assert repeated.parent == tmp_path and repeated.name.startswith("data_driven_control_")
     data = result["data"]
-    assert_cycle_exports(tmp_path, result, window.edit_beta.toPlainText())
-    np.testing.assert_array_equal(np.loadtxt(tmp_path / "prbs.dat", usecols=1), data["collection_input"])
+    assert_cycle_exports(repeated, result, window.edit_beta.toPlainText())
+    np.testing.assert_array_equal(np.loadtxt(repeated / "prbs.dat", usecols=1), data["collection_input"])
     # u(k) is written right after the reading y(k) it was computed from
     np.testing.assert_allclose(data["control_action"], data["requested_control"])
     np.testing.assert_allclose(data["collection_output"], lfilter([0, .2], [1, -.8], data["collection_input"]))
@@ -974,7 +1104,7 @@ def test_ni_control_saves_applied_action_and_phase_clocks(ni_dialog, qtbot, tmp_
         assert timing["strategy"] == ("B" if periodic_input else "C")
         assert len(timing["host_events"]) == len(data[phase + "_time"])
         assert all(len(event) == 5 and event[1] < event[4] for event in timing["host_events"])
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    meta = json.loads((repeated / "timing.json").read_text())
     assert meta["control"]["samples"] == len(data["control_time"])
 
 
@@ -1002,9 +1132,14 @@ def test_output_pin_the_board_lacks_stops_before_driving_it(dialog, arduino):
 
 
 @pytest.mark.parametrize("finished", [True, False])
-def test_arduino_tab_returns_the_result_of_the_session(tab, monkeypatch, finished):
+def test_arduino_tab_returns_the_result_of_the_session(tab, monkeypatch, finished, qtbot):
     result = {"ok": True, "rho": [0.5, 0.1], "data": {"reference": [1.0]}}
-    monkeypatch.setattr(ArduinoDialog, "exec", lambda self: setattr(self, "last_result", result if finished else None))
+
+    def return_result(dialog):
+        qtbot.addWidget(dialog)
+        dialog.last_result = result if finished else None
+
+    monkeypatch.setattr(ArduinoDialog, "exec", return_result)
     received = []
     tab.signals.returned.connect(received.append)
     tab.yes_simulate_radio.click()
@@ -1013,9 +1148,14 @@ def test_arduino_tab_returns_the_result_of_the_session(tab, monkeypatch, finishe
 
 
 @pytest.mark.parametrize("finished", [True, False])
-def test_nidaq_tab_returns_the_result_of_the_session(ni_tab, monkeypatch, finished):
+def test_nidaq_tab_returns_the_result_of_the_session(ni_tab, monkeypatch, finished, qtbot):
     result = {"rho": [0.5], "data": {"reference": [1.0]}}
-    monkeypatch.setattr(NidaqDialog, "exec", lambda self: setattr(self, "result", result if finished else None))
+
+    def return_result(dialog):
+        qtbot.addWidget(dialog)
+        dialog.result = result if finished else None
+
+    monkeypatch.setattr(NidaqDialog, "exec", return_result)
     received = []
     ni_tab.signals.returned.connect(received.append)
     ni_tab.yes_simulate_radio.click()
@@ -1060,6 +1200,8 @@ def test_ddc_simulation_defaults_track_the_reference(form_type, dialog_type, qtb
     form.yes_simulate_radio.click()
     form.pushButton_start.click()
     (dialog,) = opened
+    track_cycle(qtbot, dialog)
+    dialog.auto_prbs.setChecked(False)
     assert dialog.spin_ts.value() == .01
     assert dialog.spin_setpoint.value() == 2.5
     result = finish(dialog, qtbot) if dialog_type is ArduinoDialog else finish_nidaq(dialog, qtbot)
@@ -1163,3 +1305,368 @@ def test_rho_vector_wraps_in_the_arduino_control_tab(qtbot):
     qtbot.waitUntil(lambda: window.edit_rho.document().firstBlock().layout().lineCount() > 1)
     assert window.edit_rho.isReadOnly()
     assert window.edit_rho.verticalScrollBar().maximum() == 0
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_auto_prbs_runs_exact_period_in_ddc_simulation(dialog, ni_dialog, qtbot, monkeypatch, tmp_path, board):
+    from pydaq.guis import prbs_designer
+
+    monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: "suggested")
+    if board == "arduino":
+        window = dialog
+        window.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+        get_config, run = window._cfg, finish
+    else:
+        window = ni_dialog(True)
+        get_config, run = window.cfg, finish_nidaq
+    window.spin_ts.setValue(0.05)
+    window.spin_collection_time.setValue(10)
+    window.spin_l.setValue(5)
+    window.spin_vmin.setValue(0)
+    window.spin_vmax.setValue(1)
+    window.spin_umin.setValue(0)
+    window.spin_umax.setValue(5)
+    original = get_config()["cycles"]
+    window.auto_prbs.setChecked(True)
+    assert not window.spin_prbs_bits.isEnabled()
+    assert not window.spin_var_tb.isEnabled()
+
+    cfg = get_config()
+    plan = window.prbs_selection.plan
+    assert cfg["cycles"] == plan.samples <= original
+
+    summary = next(label for label in window.group_prbs.findChildren(QLabel)
+                   if label.text().startswith("Auto PRBS"))
+    assert not summary.isHidden()
+    combo = window.excitation_combo
+    combo.setCurrentIndex(combo.findData("chirp"))
+    assert summary.isHidden()
+    combo.setCurrentIndex(combo.findData("prbs"))
+    assert not summary.isHidden()
+
+    result = run(window, qtbot)
+    assert result["rho"] is not None
+    data = result.get("data", result)
+    assert len(data["collection_time"]) == window.prbs_selection.plan.samples
+    assert result["prbs_design"]["recorded_samples"] == window.prbs_selection.plan.samples
+    saved = window.save_data(tmp_path)
+    assert saved.parent == tmp_path and saved.name.startswith("data_driven_control_")
+    assert [f.name for f in saved.glob("*.json")] == ["timing.json"]
+    import json
+    assert "prbs_design" in json.loads((saved / "timing.json").read_text())
+
+    window.auto_prbs.setChecked(False)
+    assert window.spin_prbs_bits.isEnabled()
+    assert window.spin_var_tb.isEnabled()
+    assert window.prbs_selection is None
+    window.spin_collection_time.setValue(4)
+    assert get_config()["cycles"] == 81
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_ddc_collects_the_confirmed_aprbs(dialog, ni_dialog, qtbot, monkeypatch, tmp_path, board):
+    from pydaq.guis.excitation_editor import _ExcitationEditor
+
+    if board == "arduino":
+        window = dialog
+        window.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+        get_config, run = window._cfg, finish
+    else:
+        window = ni_dialog(True)
+        get_config, run = window.cfg, finish_nidaq
+    window.spin_ts.setValue(.02)
+    window.spin_collection_time.setValue(5)
+    window.spin_l.setValue(5)
+    window.spin_umin.setValue(0)
+    window.spin_umax.setValue(5)
+    combo = window.excitation_combo
+    combo.setCurrentIndex(combo.findData("aprbs"))
+    monkeypatch.setattr(_ExcitationEditor, "exec", lambda editor: editor.apply.click() or editor.result())
+    window.configure_excitation.click()
+
+    cfg = get_config()
+    result = run(window, qtbot)
+    assert cfg["excitation_kind"] == "aprbs"
+    expected = cfg["excitation_waveform"].values
+    np.testing.assert_array_equal(result["data"]["requested_prbs"], expected)
+    assert len(result["data"]["collection_time"]) == len(expected)
+    assert result["excitation"]["kind"] == "aprbs"
+    saved = window.save_data(tmp_path)
+    assert saved.parent == tmp_path and saved.name.startswith("data_driven_control_")
+    assert [f.name for f in saved.glob("*.json")] == ["timing.json"]
+    import json
+    assert json.loads((saved / "timing.json").read_text())["excitation"]["kind"] == "aprbs"
+    table = np.loadtxt(saved / "excitation.dat")
+    np.testing.assert_array_equal(table[:, 1], expected)
+    assert not (saved / "prbs.dat").exists()
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_excitation_drives_the_complete_simulated_cycle_under_a_common_budget(
+        dialog, ni_dialog, qtbot, excitation_case, board):
+    kind, settings = excitation_case
+    if board == "arduino":
+        window = dialog
+        window.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
+        window._incoming.update(numerator="[0, 0.2]", denominator="[1, -0.8]")
+        run = finish
+    else:
+        window = ni_dialog(True)
+        window.cfg0.update(pn="[0, 0.2]", pd="[1, -0.8]")
+        window.edit_beta.setPlainText(str(BETA))
+        window.edit_num_M.setText(str(NUM_M))
+        window.edit_den_M.setText(str(DEN_M))
+        run = finish_nidaq
+    window.spin_ts.setValue(.04)
+    window.spin_collection_time.setValue(8)
+    window.spin_control_time.setValue(2)
+    window.spin_l.setValue(10)
+    window.spin_vmin.setValue(.5)
+    window.spin_vmax.setValue(4.5)
+    window.spin_prbs_bits.setValue(5)
+    window.spin_prbs_seed.setValue(101)
+    window.spin_var_tb.setValue(2)
+    window.spin_umin.setValue(0)
+    window.spin_umax.setValue(5)
+    window.spin_setpoint.setValue(2.5)
+    window.excitation_settings[kind] = settings
+    combo = window.excitation_combo
+    combo.setCurrentIndex(combo.findData(kind))
+
+    result = run(window, qtbot)
+    data = result["data"]
+    samples = len(data["collection_time"])
+    assert 0 < samples <= 201
+    assert np.all((.5 <= np.asarray(data["collection_input"])) & (np.asarray(data["collection_input"]) <= 4.5))
+    if kind != "prbs":
+        assert result["excitation"]["recorded_samples"] == samples
+        np.testing.assert_array_equal(data["collection_input"], data["requested_prbs"])
+    assert result.get("rho") is not None, result.get("error") or window.label_status.text()
+    assert len(data["control_time"]) == 51
+    tracking_rmse = float(np.sqrt(np.mean((np.asarray(data["measurement"]) - data["reference"]) ** 2)))
+    assert tracking_rmse < .8
+    print(f"BENCH DDC {board} {kind} {samples} {tracking_rmse:.6f}")
+
+
+def test_ddc_vector_import_checks_headers_and_supports_legacy_spaces(tmp_path):
+    load = arduino_tab.load_vector_file
+    with pytest.raises(ValueError, match="path for y cannot be empty"):
+        load(" ", "y")
+    data = tmp_path / "measurement.dat"
+    data.write_text("# time_s measurement_v\n0 1\n.1 3\n")
+    with pytest.raises(ValueError, match="setpoint_v"):
+        load(str(data), "r")
+    np.testing.assert_array_equal(load(str(data), "y"), [1, 3])
+    data.write_text("1 2 3\n")
+    np.testing.assert_array_equal(load(str(data), "u"), [1, 2, 3])
+
+
+@pytest.mark.parametrize("text", ["", "[([1],"])
+def test_incomplete_beta_edits_cannot_be_used_for_design(tab, monkeypatch, text):
+    monkeypatch.setattr(tab, "plainTextEdit_beta", SimpleNamespace(toPlainText=lambda: text))
+    with pytest.raises(ValueError, match="beta"):
+        tab.read_beta_from_ui()
+
+
+@pytest.mark.parametrize("index,previous,stamp,reason", [
+    (0, [(0, 50)], 10000, "Unconfirmed"),
+    (1, [], 10000, "Unconfirmed"),
+    (1, [(0, 50)], 20000, "deadline"),
+])
+def test_arduino_final_frame_must_confirm_each_output_on_time(dialog, monkeypatch, index, previous, stamp, reason):
+    worker = ExperimentWorker(config(dialog, Ts=.01))
+    worker.clock = SimpleNamespace(confirmed=True, events=previous.copy(), tick_us=1)
+    for t in (0., .01):
+        worker.prbs_buffer.append_sample(t, {"requested": 1., "u": 1., "y": 1.})
+    monkeypatch.setattr(worker, "_read_frame", lambda: SimpleNamespace(applied=index, applied_us=stamp))
+    commands = []
+    monkeypatch.setattr(worker, "_send_only", commands.append)
+    with pytest.raises(RuntimeError, match=reason):
+        worker._confirm_polled_collection()
+    assert not worker.clock.confirmed
+    assert commands == [worker.cfg["safe"]]
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+@pytest.mark.parametrize("kind", ["aprbs", "prbs"])
+def test_controller_rejects_incomplete_record_and_reports_actual_size(
+        board, kind, request, clock, monkeypatch):
+    from pydaq.utils.excitation import generate_excitation
+    from pydaq.utils.prbs_design import PRBSSelection, design_prbs
+
+    if board == "arduino":
+        cfg = config(request.getfixturevalue("dialog"), simulate=True)
+        worker = ExperimentWorker(cfg)
+        monkeypatch.setattr(worker, "_wait", lambda t: setattr(clock, "now", t))
+    else:
+        cfg = nidaq_config(request.getfixturevalue("ni_dialog")(True))
+        worker = Worker(cfg)
+        monkeypatch.setattr(worker, "wait", lambda t: setattr(clock, "now", t))
+
+    cfg.update(Ts=.01, l=5, cycles=124)
+    if kind == "aprbs":
+        parameters = dict(low=0., high=2., base=1., min_hold=.02, max_hold=.05, seed=13)
+        waveform = generate_excitation("aprbs", 123, .01, **parameters)
+        cfg.update(excitation_kind=kind, excitation_parameters=parameters, excitation_waveform=waveform)
+        expected = "complete excitation"
+    else:
+        plan = design_prbs(.2, .65, .01, 3.)
+        assert plan.samples == cfg["cycles"]
+        cfg["prbs_selection"] = PRBSSelection(plan, .2, .65, "Entered dynamics")
+        append = worker.prbs_buffer.append_sample
+        monkeypatch.setattr(worker.prbs_buffer, "append_sample", lambda t, data: append(t, data) if t < 1.225 else None)
+        expected = "complete PRBS period"
+
+    messages, results = [], []
+    worker.error.connect(messages.append)
+    worker.finished.connect(results.append)
+    worker.run()
+    assert expected in messages[0]
+    result, = results
+    assert result.get("rho") is None and not len(result["data"]["control_time"])
+    metadata = result["excitation" if kind == "aprbs" else "prbs_design"]
+    assert metadata["recorded_samples"] == len(result["data"]["collection_time"]) == 123
+
+
+@pytest.mark.parametrize("stop_at", ["collection", "design", "control", "invalid"])
+def test_ni_ddc_never_starts_or_resumes_control_after_interruption(
+        ni_dialog, monkeypatch, clock, stop_at):
+    from pydaq.data_driven_control import DataDrivenControl
+
+    cfg = nidaq_config(ni_dialog(True), pn=np.array([0, B_RC]), pd=np.array([1, -A_RC]),
+                       numM=[0, 1 - P_M], denM=[1, -P_M], beta=BETA, cycles=601)
+    worker = Worker(cfg)
+    states, results = [], []
+    worker.state.connect(states.append)
+    worker.finished.connect(results.append)
+    monkeypatch.setattr(worker, "wait", lambda t: setattr(clock, "now", t))
+    if stop_at == "collection":
+        worker.sample.connect(lambda sample: worker.halt() if sample[0] == cfg["cycles"] else None)
+    elif stop_at == "design":
+        worker.designed.connect(lambda data: worker.halt())
+    elif stop_at == "control":
+        worker.ctl.connect(lambda data: worker.halt())
+    else:
+        monkeypatch.setattr(DataDrivenControl, "tune_ncbt_open_loop", lambda *a, **kw: [np.nan] * len(BETA))
+    worker.run()
+    result, = results
+    assert len(result["data"]["collection_time"]) == cfg["cycles"]
+    assert ("CONTROLLING" in states) == (stop_at == "control")
+    assert len(result["data"]["control_time"]) == int(stop_at == "control")
+    if stop_at == "invalid":
+        assert result["state"] == "FAILED" and "non-finite" in result["error"]
+        assert result["rho"] is None
+    else:
+        assert result["state"] == "STOPPED" and not result["error"]
+
+
+def test_ni_ddc_refresh_preserves_physical_channel_pair(ni_dialog):
+    dialog = ni_dialog(False)
+    dialog.combo_ao.setCurrentIndex(1)
+    dialog.combo_ai.setCurrentIndex(1)
+    before = dialog.cfg()
+    assert before["ai"].endswith("ai1") and before["ao"].endswith("ao1")
+    dialog.refresh()
+    after = dialog.cfg()
+    for name in ("device", "ai", "ao", "terminal"):
+        assert after[name] == before[name]
+
+
+def test_ddc_arduino_auto_design_checks_pwm_and_restores_manual_duration(dialog, monkeypatch):
+    from pydaq.guis import prbs_designer
+
+    monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: "keep")
+    dialog.spin_ts.setValue(.05)
+    dialog.spin_collection_time.setValue(10.)
+    dialog.spin_l.setValue(5)
+    dialog.spin_umin.setValue(0.)
+    dialog.spin_umax.setValue(5.)
+    dialog.spin_vmin.setValue(0.)
+    dialog.spin_vmax.setValue(1.)
+    manual = config(dialog)
+    dialog.auto_prbs.setChecked(True)
+    assert dialog._cfg()["cycles"] == manual["cycles"]
+    dialog.spin_umax.setValue(.5)
+    with pytest.raises(ValueError, match="control limits"):
+        dialog._cfg()
+    dialog.spin_umax.setValue(5.)
+    dialog.auto_prbs.setChecked(False)
+    assert dialog.prbs_selection is None
+    assert dialog._cfg()["cycles"] == manual["cycles"]
+
+
+@pytest.mark.parametrize("choice", ["suggested", "keep", "cancel"])
+def test_ddc_auto_prbs_offers_timing_suggestion_when_collection_is_short(dialog, monkeypatch, choice):
+    from pydaq.guis import prbs_designer
+
+    dialog.edit_beta.setPlainText(repr(BETA))
+    dialog.spin_l.setValue(15)
+    dialog.spin_ts.setValue(.05)
+    dialog.spin_collection_time.setValue(1.5)
+    dialog.spin_umin.setValue(0.)
+    dialog.spin_umax.setValue(5.)
+    dialog.spin_vmin.setValue(0.)
+    dialog.spin_vmax.setValue(1.)
+    dialog.auto_prbs.setChecked(True)
+    asked = []
+    monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: (asked.append(a), choice)[1])
+
+    if choice == "cancel":
+        with pytest.raises(ValueError, match="cancelled"):
+            dialog._cfg()
+        assert len(asked) == 1
+    else:
+        cfg = dialog._cfg()
+        assert len(asked) == 1
+        if choice == "suggested":
+            assert dialog.spin_ts.value() < .05 or dialog.spin_collection_time.value() > 1.5
+            assert cfg["cycles"] == dialog.prbs_selection.plan.samples
+        else:
+            assert dialog.spin_collection_time.value() == pytest.approx(1.5)
+            assert cfg["cycles"] <= 31
+
+
+def test_simulation_uses_model_time_independent_of_host_pacing(dialog, monkeypatch):
+    from pydaq.utils.excitation import generate_excitation
+
+    wave = generate_excitation("ternary", 80, .01, low=0., middle=2., high=4., hold=.02, seed=10)
+    worker = ExperimentWorker(config(dialog, simulate=True, cycles=80, Ts=.01, excitation_waveform=wave,
+                                     plant_num=[0, .2], plant_den=[1, -.8], control_time=.1))
+    monkeypatch.setattr(worker, "_wait", lambda target: None)
+    worker._collect()
+    worker._control(SimpleNamespace(update=lambda error: 1.))
+    for buffer in (worker.prbs_buffer, worker.control_buffer):
+        times, _ = buffer.snapshot()
+        np.testing.assert_allclose(times, np.arange(len(times)) * .01)
+
+
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_ddc_prbs_uses_configure_signal_dialog_and_unified_excitation_tab(dialog, ni_dialog, qtbot, monkeypatch, board):
+    window = dialog if board == "arduino" else ni_dialog(True)
+    window.show()
+    qtbot.waitUntil(window.isVisible)
+
+    assert window.excitation_combo.currentData() == "prbs"
+    assert window.tabs.tabText(window.tabs.indexOf(window.tab_prbs)) == "01 Excitation collection"
+    assert window.group_prbs.title() == "Excitation"
+    assert window.configure_excitation.isVisible()
+    assert window.spin_prbs_bits.parentWidget() is not window.group_prbs
+    assert window.auto_prbs.parentWidget() is not window.group_prbs
+
+    opened = []
+
+    def inspect_prbs_dialog(self):
+        opened.append(self)
+        self.show()
+        qtbot.waitUntil(self.isVisible)
+        assert window.auto_prbs.height() >= window.auto_prbs.sizeHint().height()
+        assert window.auto_prbs.width() >= window.auto_prbs.sizeHint().width()
+        window.auto_prbs.setChecked(True)
+        assert not window.spin_prbs_bits.isEnabled()
+        assert not window.spin_var_tb.isEnabled()
+        self.hide()
+        return 1
+
+    monkeypatch.setattr(window.prbs_dialog, "exec", lambda: inspect_prbs_dialog(window.prbs_dialog))
+    window.configure_excitation.click()
+    assert opened == [window.prbs_dialog]

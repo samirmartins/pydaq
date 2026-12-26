@@ -15,13 +15,13 @@ class PIDControl(Base):
         Kp, 
         Ki, 
         Kd, 
-        setpoint=0.0, 
+        setpoint=2.5, 
         numerator = '1', 
         denominator = 's+0.2', 
         calibration_equation_vu = None, 
         calibration_equation_uv = None, 
         unit='Voltage (V)', 
-        period=1 
+        period=0.05 
         ):
 
         super().__init__() #Inicializating the matematical control
@@ -106,12 +106,13 @@ class PIDControl(Base):
             return False # Return early to prevent further execution if firmware is not detected
         
         self._parser = self._board_time(self.channels[:1],
+            pwm=True,
             vref=self.ard_ao_max - self.ard_ao_min,
             adc_max=(2**self.arduino_ai_bits) - 1,
         )
         self.ser.reset_input_buffer()
 
-        self.title = f"PYDAQ - Step Response (Arduino), Port: {self.com_port}" # Start updatable plot
+        self.title = f"PYDAQ - PID Control (Arduino), Port: {self.com_port}" # Start updatable plot
         return True
 
 # Updating the Datas to plot

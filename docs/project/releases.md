@@ -8,6 +8,24 @@ The [PyPI package page](https://pypi.org/project/pydaq/) is the official source 
 
 ## Recent highlights
 
+### 0.0.9
+
+- **Python API:** [Experiment names now match the desktop interface](../reference/index.md#migrating-to-009). The previous names remain available with a deprecation warning.
+- **Open-Loop Experiment (evolved from Step Response):** run classic step tests (with Ziegler-Nichols PID tuning) or apply built-in and custom waveforms (sine, square, chirp, PRBS, multisine, `.dat` files) with simultaneous acquisition and live preview.
+- **Signal Generation with Arduino PWM & built-in waveforms:** drive `[0, 5] V` signals as 8-bit PWM (`0–255`) on board-filtered PWM pins, choose built-in waveforms or `.dat` files with live preview, and inspect right-hand PWM axes across Arduino output plots.
+- **Automatic PRBS design & six new excitations:** enabled by default in the desktop GUI for System Identification and Data-Driven Control using an adaptive [step probe](../automatic_prbs.md), single-period planning, and timing suggestion dialogs, plus APRBS, multisine, chirp, band-limited noise, ternary PRS, and double pulse ([excitation signals](../excitation_signals.md)).
+- **[Live identification](../identification_models.md#read-metrics-from-live-and-offline-identification):** starts fitting from 10 samples with exact validation splits, live model equation and RRSE trend, and synced input/output panels. Automatic offline selection reserves an independent test interval.
+- **[Model comparison](../identification_models.md#read-and-compare-results) & export:** compare fits (including saved `.syspy` models) on the same recording and validation split, configure AICc, BIC, AOLS, Fourier basis and estimator options in **Model settings**, and inspect incremental H(z) and inverse Tustin H(s) transfer functions for ARX models.
+- **[Multiobjective identification](../identification_models.md#multiobjective-identification):** MERR and AILS Pareto analysis defaulting to an automatic static sweep (with auto-tuned hold times), scatter operating-point plots, clear training/validation/test labels, automatic Pareto selection, and a dedicated **03 Model test** tab.
+- **Unified timestamped experiment folders:** every workflow saves its `.dat` files and a single `timing.json` inside a timestamped folder (preventing overwrites across repeated runs).
+- **Board-aware Arduino pins, calibration cache & benchmark:** Arduino selectors automatically filter to the detected board's pins (and PWM pins where required), clock calibration is cached per board, and Performance Benchmark reports Precision and Performance profiles for Data Acquisition, Open-Loop (Step), and System Identification.
+- **Desktop startup, notebooks & Python 3.14:** branded splash screen, single-instance window reuse, lazy SysIdentPy loading, updated hardware and offline [Jupyter notebooks](../jupyter_notebooks.md), standardized practical defaults, and full Python 3.14 support on Linux and Windows.
+
+### 0.0.8.1
+
+- Arduino firmware detection and clock calibration fixes on Windows.
+- NI-DAQ device detection fix in desktop builds.
+
 ### 0.0.8
 
 - **Data-Driven Control** with NCbT ([pyncbt](https://pypi.org/project/pyncbt/)) on Arduino, NI-DAQ and simulation, developed by [João Pedro](https://github.com/JoaoLeroy/).
@@ -31,4 +49,4 @@ The [PyPI package page](https://pypi.org/project/pydaq/) is the official source 
 
 - [Full project changelog](https://github.com/samirmartins/pydaq/blob/main/CHANGELOG)
 - [GitHub Releases](https://github.com/samirmartins/pydaq/releases)
-- [Installation and compatibility](../getting_started/installation.md)
+- [Quickstart](../getting_started/quickstart.md)

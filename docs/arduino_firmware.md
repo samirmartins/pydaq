@@ -38,11 +38,11 @@ On Windows and Linux, PYDAQ uploads the firmware itself. It downloads `arduino-c
 3. Select the serial port (**Refresh** if it is missing) and the **Board model**: Uno, Mega (ATmega2560 or ATmega1280), Nano (new or old bootloader) or Leonardo.
 4. Press **Upload firmware** and wait for **Upload complete**.
 
-![Arduino firmware — interface preview](img/arduino_firmware_gui.png)
+![Arduino firmware - interface preview](img/arduino_firmware_gui.png)
 
 The first upload on a computer also downloads the Arduino core packages. Windows may ask permission to install USB drivers or to access the network; approve only the installations you started.
 
-<figure class="demo-media"><video controls preload="none" poster="/img/arduino_firmware_gui.png" aria-label="Arduino unified firmware — recorded walkthrough"><source src="/img/upload_firmware.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>Arduino unified firmware — recorded walkthrough. <a href="/img/upload_firmware.mp4">Download video</a></figcaption></figure>
+![Hardware Setup firmware check on Arduino - live desktop recording](img/demos/firmware_upload.gif)
 
 ### Method 2: Manual Upload via Arduino IDE
 
@@ -56,11 +56,13 @@ Use this if the automatic upload fails, for example because of USB permissions:
 
 * `time.dat` has one column per channel, in the order you selected them, in seconds from the first scan. The board reads inputs one after the other in ascending pin order, so columns can differ by tens of microseconds: if `A0` is read 60 µs before `A2`, selecting `A2` then `A0` gives a first row of `0.000060 0.000000`. Gaps stay in the file.
 * `timing.json` records the firmware, board, channels, requested and programmed periods, interval statistics, communication errors and whether the timing is valid. Check it before fitting a model.
-* Step Response and System Identification save the measured output in `output.dat` (timed by `time.dat`) and the command in volts in `input.dat`. Confirmed output changes are recorded in `output_events_us` in `timing.json`. System Identification also saves sample-by-sample input times in `input_time.dat`. Values that could not be paired are `NaN`.
+* Open-Loop Experiment (Step Response) and System Identification save the measured output in `output.dat` (timed by `time.dat`) and the command in volts in `input.dat`. Confirmed output changes are recorded in `output_events_us` in `timing.json`. System Identification also saves sample-by-sample input times in `input_time.dat`. Values that could not be paired are `NaN`.
 
 ## Sampling Limits
 
-* PYDAQ checks the sample period against the board and transport. System Identification with PRBS accepts candidate periods from 1 ms on PYDAQ4 when it negotiates 1 Mbaud or faster or uses native USB CDC. The minimum is 3 ms at 500 kbaud. Check the timing of each PRBS run. The [Performance Benchmark](benchmarking.md) measures acquisition and control rates on your setup.
+* PYDAQ checks the sample period against the board and transport. Use the [Performance Benchmark](performance_benchmark.md) recommendation for the experiment and ADC profile you selected. Check timing after each run.
+* Open-Loop Experiment and System Identification can use synchronized blocks for periods up to 10 ms and up to 12 output pins. Older firmware and other configurations retain per-scan timing. On that path, PRBS requires at least 1 ms at 1 Mbaud or faster or with native USB CDC, and 3 ms at 500 kbaud.
+* Digital steps and binary excitation switching between 0 and 5 V can use D9. Intermediate PWM levels on Timer1 pins (D9/D10 on Uno, classic Nano and Leonardo, D11/D12 on Mega) require per-scan timing. To use blocks with PWM, move the connection to D3 and select D3 in PYDAQ.
 * A recording with missing or corrupt frames, irregular intervals or unconfirmed output changes is kept but not analyzed automatically. Use a longer period and repeat.
 * PWM outputs switch at a few hundred hertz (490 Hz or 980 Hz on an Uno). For an intermediate voltage, add a low-pass (RC) filter and use a sample period longer than the PWM period.
 
@@ -70,15 +72,19 @@ These details are for firmware and host developers. Using PYDAQ does not require
 
 ### Scheduled output and feedback
 
-The host asks for `H` and enables the optional scheduler only after receiving `PYDAQ3-S1`. Earlier PYDAQ3 sketches use polling. The scheduler uses the existing `micros()` accumulator and does not reserve a PWM timer. Timestamp resolution, scheduling jitter and electrical settling are different quantities.
+The host asks for `H` and enables the optional scheduler only after receiving `PYDAQ3-S1`. Earlier PYDAQ3 sketches use polling. The S1 scheduler uses the existing `micros()` accumulator and does not reserve a PWM timer. Timestamp resolution, scheduling jitter and electrical settling are different quantities.
 
-- Signal Generation preloads up to 64 digital samples in blocks of 16. All selected pins share one index. A confirmation returns one queue slot. The timestamp follows the last pin write. The last sample is held for one period before shutdown.
+- Signal Generation preloads up to 64 digital samples in blocks of 16 with S1. For positive whole-microsecond periods up to 4000 µs on D2–D13, the optional G2 extension uses Timer1 and queues up to 240 samples. It restores the timer after generation. All selected pins share one index. S1 confirms individual samples and G2 confirms blocks of up to 32. The timestamp follows the last pin write. The last sample is held for one period before shutdown.
 - PID and LQR acquire scans periodically. Python calculates the action and the board applies it on receipt within the same cycle. Acknowledgements include the session, cycle number, board tick and status.
 - The Data-Driven dialog stages the next command before its target scan. The ADC frame identifies the applied command. A missing command at the next deadline stops the schedule. Constant or irregular collection data blocks automatic design.
 
 A stop clears the queue and drives the outputs low. A bad command, stale index, missed control deadline or queue fault also stops the schedule. The communication watchdog runs on the microcontroller. It cannot protect against loss of board power, a stalled processor or external circuit failures. A disconnected generator may finish queued samples before it detects an empty queue.
 
 The S1 command format is `!<op><session><index><payload><crc>\n`. Each integer uses uppercase hexadecimal, with eight digits for session and index and four for CRC-16/XMODEM seeded with 65535. The CRC covers the bytes preceding it. Operations are G (configure generation), B (block), R (run), C (feedback), D (staged excitation) and A (action). Acknowledgements start with A5 5A, followed by three little-endian 32-bit fields, one status byte and a big-endian CRC covering those fields and status.
+
+For G2, `H2` returns `PYDAQ4-G2`. The host probes `H2C` for compact transfers. Older sketches can still use `H2F` below 100 µs or `H2` at longer periods. The host configures generation with `J`, sends `K` blocks (one 16-bit word per pin in ascending order, earliest sample in bit 0) and starts with `R`. At periods up to 100 µs, `H2C` allows `L` refills of up to 64 samples for one or two pins. Each group of 16 samples contains one word per pin in ascending order.
+
+Each A5 47 frame carries the session, first index, status, count and CRC. A nonempty block includes the first measured tick and offsets for the remaining writes. Compact blocks of 16 or 32 samples encode measured offsets relative to the nominal offset rounded down to a multiple of 4 µs. Each four-bit deviation represents −8 to +7 ticks of 4 µs. If any offset cannot be encoded exactly, the board sends up to 16 samples with explicit 16-bit offsets after the first tick. Status 6 requests a refill from the missing index. Status 7 indicates an output queue overflow and status 8 a timestamp queue overflow. If the queue runs dry, the board stops and drives the pins low.
 
 ### Serial Protocol
 
@@ -99,8 +105,18 @@ A PYDAQ3 frame has **22 + 4N bytes** for N inputs. After `AA 55`, the fields are
 
 ### Continuous input with PYDAQ4
 
-Data Acquisition and its digital filters use Timer1 compare B to trigger ADC conversions. The first conversion after enabling the ADC is discarded. The firmware restores Timer1 before PWM operations. Step Response and System Identification retain the per-scan path with commanded output events. Control uses the periodic scheduler with the calculation in Python. Signal Generation uses confirmed write times for the plot, `time_var` and `time.dat`.
+Data Acquisition and its digital filters use Timer1 compare B to trigger ADC conversions. The first conversion after enabling the ADC is discarded. Control uses the periodic scheduler with the calculation in Python. Signal Generation uses confirmed write times for the plot, `time_var` and `time.dat`.
 
 For timer blocks, `time.dat` dates the trigger relative to the first trigger. The reconstruction uses contiguous scan indices, the programmed slot and independent block clock checks. The actual analog aperture follows the trigger. Read `timing.json` for the source and channel spacing. Each connection uses timed firmware echoes to estimate the length of one board microsecond against the computer's monotonic clock. The host chooses the nearest equal-slot scan in board ticks. The tolerance is 1% of the requested period or half a microsecond, whichever is larger. Check `programmed_ticks`, `tick_us` and `programmed_us` for the actual setting. The raw origin is in board units. An independent reference is needed to measure absolute clock accuracy. Longer periods outside the timer block range use per-scan timestamps.
 
-The host probes UART rates up to 2 Mbaud with U and validated E replies. Data Acquisition and Signal Generation select the lowest available UART speed with 10% throughput headroom when possible. Signal Generation spaces preload packets before starting the timer. A short echo can pass on a link that corrupts longer frames. Before recording continuous blocks, the host tests accelerated UART rates with at least 8,192 samples on the first selected channel. These samples are discarded. If the test fails, the host retries at a lower speed. Leonardo uses native USB. Command F starts a block stream. The D4 4B prefix precedes session, first scan and trigger anchor (32 bits each), period (16 bits), channel mask, scan count, status and queue depth (one byte each), then 16-bit ADC codes in scan order. The little-endian payload has a big-endian CRC-16/XMODEM seeded with 65535. A missing scan, checksum error, overflow or clock discontinuity stops acquisition. Compact feedback commands start with FE, followed by output count, session, cycle, pin and duty pairs, and CRC.
+The host probes UART rates up to 2 Mbaud with U and validated E replies. Data Acquisition and Signal Generation select the lowest available UART speed with 10% throughput headroom when possible. Signal Generation spaces preload packets before starting the timer. A short echo can pass on a link that corrupts longer frames. Before recording continuous blocks, the host tests accelerated UART rates with at least 8,192 samples on the first selected channel. These samples are discarded. If the test fails, the host retries at a lower speed. Leonardo uses native USB. Command F starts a block stream. The D4 4B prefix precedes session, first scan and trigger anchor (32 bits each), period (16 bits), channel mask, scan count, status and queue depth (one byte each), then ADC codes in scan order. The little-endian payload has a big-endian CRC-16/XMODEM seeded with 65535. A missing scan, checksum error, overflow or clock discontinuity stops acquisition.
+
+In Performance mode, Data Acquisition and the acquisition benchmark probe for packed samples with `HADC`. If the board replies `PYDAQ4-ADC10` and the block holds at least four scans, the host appends `0A` to the F payload. Each group of four samples uses five bytes, one low byte per sample followed by their upper two bits in order from least to most significant. This preserves all 10 ADC bits. Older firmware, shorter blocks and Maximum precision use 16-bit words. Upload the updated firmware and repeat the benchmark to measure the gain on your board.
+
+Compact feedback commands start with FE, followed by output count, session, cycle, pin and duty pairs, and CRC.
+
+### Synchronized excitation
+
+A reply of `PYDAQ4-X1` to `HX` enables synchronized output blocks. The host configures the experiment with `X`, queues variable duty values with `L` or binary values with `P`, and starts the timer with `R`. A step needs only the initial and final levels and the transition index.
+
+The firmware updates the output after sampling the last input in a scan. The next scan observes the effect of that write. The host checks the scan sequence, CRC and write confirmations across block boundaries. Write times refer to the output register update, not the physical edge of a PWM pulse.

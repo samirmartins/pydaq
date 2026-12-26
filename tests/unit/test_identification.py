@@ -4,22 +4,61 @@ import numpy as np
 import pytest
 from scipy.signal import lfilter
 
-from pydaq.get_model import GetModel, display_formated_results, plot_combined_results_with_metrics
+from pydaq.system_identification import SystemIdentification, display_formated_results, plot_combined_results_with_metrics
 from pydaq.utils.signals import Signal
 
 
-def test_identify_recovers_known_arx(tmp_path):
-    u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
-    y = lfilter([0, 0.3], [1, -0.5], u)
-    model = GetModel(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+@pytest.mark.parametrize("quadratic", [0.0, 0.08])
+def test_identify_and_export_the_fitted_model(quadratic, tmp_path, monkeypatch):
+    from sysidentpy.utils.save_load import load_model
+
+    results = {}
+    monkeypatch.setattr("pydaq.system_identification.plot_combined_results_with_metrics",
+                        lambda **kwargs: results.update(kwargs))
+    u = np.random.default_rng(4).uniform(-1, 1, 200)
+    y = lfilter([0, 1], [1, -0.5], 0.3 * u + quadratic * u**2)
+    model = SystemIdentification(ts=0.1, degree=2 if quadratic else 1, out_lag=2, inp_lag=2,
+                     num_info_values=4, start_save_time=0)
     model._identify(list(u), list(y))
-    theta = dict(zip((int(c[0]) for c in model.final_model), model.theta.ravel()))
-    assert theta[1001] == pytest.approx(0.5, rel=0.01) and theta[2001] == pytest.approx(0.3, rel=0.01)
+    theta = dict(zip(map(tuple, model.final_model), model.theta.ravel()))
+    assert theta[(1001, 0) if quadratic else (1001,)] == pytest.approx(0.5, rel=0.01)
+    assert theta[(2001, 0) if quadratic else (2001,)] == pytest.approx(0.3, rel=0.01)
+    if quadratic:
+        assert theta[(2001, 2001)] == pytest.approx(quadratic, rel=0.01)
+
+    fitted = model.acquired_model
+    model.acquired_model = None  # An open window must still export its original model.
+    path = tmp_path / "fitted model.syspy"
+    results["model_panel"]["save_model"](path)
+    loaded = load_model(file_name=str(path))
+    np.testing.assert_array_equal(loaded.final_model, fitted.final_model)
+    np.testing.assert_array_equal(loaded.theta, fitted.theta)
+    x_valid, y_valid = u[-35:, None], y[-35:, None]
+    np.testing.assert_array_equal(loaded.predict(X=x_valid, y=y_valid), fitted.predict(X=x_valid, y=y_valid))
+
+
+def test_model_export_keeps_previous_file_if_serialization_fails(tmp_path, monkeypatch):
+    from pydaq.system_identification import _save_fitted_model
+
+    path = tmp_path / "model.syspy"
+    path.write_bytes(b"existing model")
+    initial_files = set(tmp_path.iterdir())
+
+    def fail(*, model, file_name):
+        with open(file_name, "wb") as partial:
+            partial.write(b"incomplete model")
+        raise OSError("disk full")
+
+    monkeypatch.setattr("pydaq.system_identification.save_model", fail)
+    with pytest.raises(OSError, match="disk full"):
+        _save_fitted_model(object(), path)
+    assert path.read_bytes() == b"existing model"
+    assert set(tmp_path.iterdir()) == initial_files
 
 
 def test_identify_handles_zero_residual_cross_correlation(monkeypatch):
     """Exact noiseless fits with identically zero residuals must not crash with ZeroDivisionError."""
-    from pydaq import get_model as gm_mod
+    from pydaq import system_identification as gm_mod
 
     u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
     y = lfilter([0, 0.3], [1, -0.5], u)
@@ -28,7 +67,7 @@ def test_identify_handles_zero_residual_cross_correlation(monkeypatch):
         "compute_cross_correlation",
         lambda *a, **k: (_ for _ in ()).throw(ZeroDivisionError("float division by zero")),
     )
-    model = GetModel(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+    model = SystemIdentification(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
     model._identify(list(u), list(y))
     assert model.final_model is not None
 
@@ -48,7 +87,7 @@ def test_results_plot_rejects_empty_arrays(empty, message):
 
 
 def shown_texts(regressors, params, degree=1):
-    model = GetModel()
+    model = SystemIdentification()
     model.acquired_model = SimpleNamespace(
         basis_function=SimpleNamespace(degree=degree),
         final_model=np.array([code for code, _ in regressors]),
@@ -61,28 +100,30 @@ def shown_texts(regressors, params, degree=1):
 
 
 def test_model_equation_and_transfer_function():
-    regressors = [([1001], "y(k-1)"), ([2001], "x1(k-1)"), ([2002], "x1(k-2)")]
-    texts = shown_texts(regressors, [0.5, 0.3, 0.1])
+    regressors = [([1001], "y(k-1)"), ([2001], "x1(k-1)"), ([2002], "x1(k-2)"), ([0], "1")]
+    texts = shown_texts(regressors, [0.5, 0.3, 0.1, 2.0])
     # Two terms per line; the trailing "+" continues on the next one.
     assert "$y_k = 0.5000 y_{k-1}+0.3000 x_{k-1}+$" in texts
-    assert "$0.1000 x_{k-2}$" in texts
+    assert "$0.1000 x_{k-2}+2.0000$" in texts
     latex = texts[-1]
-    assert r"0.3000\,z^{-1}\,+\,0.1000\,z^{-2}" in latex and r"1\,-\,0.5000\,z^{-1}" in latex
+    assert r"H(z)=\frac{\Delta Y(z)}{\Delta U(z)}" in latex
+    assert r"0.3\,z^{-1}+0.1\,z^{-2}" in latex and r"1-0.5\,z^{-1}" in latex
+    assert not any("H(s)" in text for text in texts)
 
 
-def test_model_without_input_terms_and_negative_parameter():
-    latex = shown_texts([([1001], "y(k-1)")], [-0.5])[-1]
-    assert r"\frac{1}{1\,+\,0.5000\,z^{-1}}" in latex
+def test_model_without_input_terms_has_no_input_output_transfer_function():
+    texts = shown_texts([([1001], "y(k-1)")], [-0.5])
+    assert not any("H(z)" in text or "H(s)" in text for text in texts)
 
 
 def test_nonlinear_model_shows_only_the_equation():
     texts = shown_texts([([0], "1"), ([1001], "y(k-1)")], [2.0, 0.5], degree=2)
     assert any(t.startswith("$y_k = 2.0000+0.5000 y_{k-1}") for t in texts)
-    assert not any("H[z]" in t for t in texts)
+    assert not any("H(z)" in t or "H(s)" in t for t in texts)
 
 
 def test_incomplete_recording_is_flagged():
-    model = GetModel()
+    model = SystemIdentification()
     model.cycles = 10
     assert "5 of 10 samples" in model._recording_warning(5)
     # Arduino pairs inputs from the second frame, so nine samples are a complete session
@@ -92,7 +133,7 @@ def test_incomplete_recording_is_flagged():
 def test_transfer_function_draws_its_fraction_bars():
     from PySide6 import QtGui, QtWidgets
 
-    model = GetModel()
+    model = SystemIdentification()
     model.acquired_model = SimpleNamespace(
         basis_function=SimpleNamespace(degree=1),
         final_model=np.array([[1001], [2001]]),
@@ -100,7 +141,7 @@ def test_transfer_function_draws_its_fraction_bars():
         n_terms=2,
     )
     win = model.show_results([["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0"], ["x1(k-1)", "0.3", "0"]])
-    label = next(lbl for lbl in win.findChildren(QtWidgets.QLabel) if "H</i>[" in lbl.text())
+    label = next(lbl for lbl in win.findChildren(QtWidgets.QLabel) if "H</i>(z)" in lbl.text())
     win.show()
     QtWidgets.QApplication.processEvents()
     image = label.grab().toImage()
@@ -129,7 +170,7 @@ def test_diverging_model_is_flagged(monkeypatch):
     u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
     y = lfilter([0, 0.3], [1, -0.5], u)
     monkeypatch.setattr(FROLS, "predict", lambda self, X, y: np.full((len(y), 1), np.inf))
-    model = GetModel(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+    model = SystemIdentification(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
     model._identify(list(u), list(y))
     assert "diverges" in model.results_window.warning.text()
     assert not model.results_window.warning.isHidden()

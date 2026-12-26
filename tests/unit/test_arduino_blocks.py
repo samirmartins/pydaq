@@ -177,7 +177,7 @@ def test_feedback_margin_tracks_latency_and_retests_after_a_missed_deadline(monk
 
     monkeypatch.setattr(benchmark_boards, "_scheduled_trial", measured)
     monkeypatch.setattr(arduino_benchmark, "stop_trial", lambda port: None)
-    base = ControlResult(RoundTrip(.003, .0035, .004, 20), (), np.array([]))
+    base = ControlResult(RoundTrip(.003, .0035, .004, 20), ())
     def run(spread):
         result = arduino_benchmark.feedback(spread, [0], 9, base, threading.Event(), lambda _: None, 1.)
         assert result.ts == .004
@@ -291,3 +291,110 @@ def test_host_rate_excludes_first_usb_latency_but_rejects_growing_lag(monkeypatc
         result = bench.measure(None, parser, .15, Event())
         assert result.ok == (multiplier == 1)
         assert result.measured_hz == pytest.approx(2000 / parser.tick_us)
+
+
+@pytest.mark.parametrize("board,pin", [("UNO", 9), ("NANO", 10), ("LEONARDO", 9),
+                                        ("MEGA2560", 11), ("MEGA1280", 12)])
+def test_timer_conflict_preserves_pwm_and_suggests_free_pin(board, pin):
+    from types import SimpleNamespace
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.arduino_protocol import MeasurementParser
+    from pydaq.utils.streaming import BoardTime
+
+    port = SimpleNamespace(pydaq4=True, timeout=.1, write=lambda _: None, readline=lambda: b"PYDAQ4-X1")
+    session = MeasurementParser(1, [0])
+    session.board, session.baud = board, 500000
+    clock = BoardTime(session, ["A0"], .0002, 200)
+    assert excited_blocks(port, clock, [pin], "precision", pwm=True) is None
+    assert clock.parser is session and "D3" in clock.pwm_hint
+    assert excited_blocks(port, clock, [pin], "precision", pwm=False)
+    assert clock.summary()["output_source"] == "Firmware write after last ADC channel"
+
+
+def test_board_cache_reuses_calibration_and_verified_link_for_unique_serial(monkeypatch):
+    from types import SimpleNamespace
+    import serial.tools.list_ports
+    from pydaq.utils import arduino_blocks, arduino_protocol, arduino_schedule
+
+    arduino_blocks.clear_board_cache()
+    device = SimpleNamespace(device="COM7", serial_number="UNO-ABC123", vid=0x2341, pid=0x0043, location="1-2")
+    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: [device])
+
+    echoes = 0
+
+    def fake_confirm(port, session, i):
+        nonlocal echoes
+        echoes += 1
+        return i * 20000
+
+    tick_counter = [0]
+
+    def fake_perf_ns():
+        tick_counter[0] += 10_000_000
+        return tick_counter[0]
+
+    monkeypatch.setattr(arduino_blocks, "time", SimpleNamespace(perf_counter_ns=fake_perf_ns, sleep=lambda _: None))
+    monkeypatch.setattr(arduino_schedule, "confirm", fake_confirm)
+
+    port1 = SimpleNamespace(port="COM7", pydaq_version="PYDAQ4.1", write=lambda _: None)
+    first_tick = arduino_blocks.calibrate_clock(port1, 1)
+    assert echoes == 40
+
+    port2 = SimpleNamespace(port="COM7", pydaq_version="PYDAQ4.1", write=lambda _: None)
+    second_tick = arduino_blocks.calibrate_clock(port2, 2)
+    assert second_tick == first_tick
+    assert echoes == 40
+
+    trials = 0
+
+    def fake_begin(port, session, channels, period, profile, baud):
+        nonlocal trials
+        trials += 1
+        return SimpleNamespace(frames_received=8192)
+
+    monkeypatch.setattr(arduino_protocol, "negotiate_timing", lambda port, ch: SimpleNamespace(session=3, board="UNO"))
+    monkeypatch.setattr(arduino_blocks, "negotiate_link", lambda port, session, ceiling=2000000: 1000000)
+    monkeypatch.setattr(arduino_blocks, "begin_blocks", fake_begin)
+    monkeypatch.setattr(arduino_blocks, "read_blocks", lambda port, parser, stopped: [(0, None)])
+    monkeypatch.setattr(arduino_blocks, "stop_trial", lambda port: None)
+
+    assert arduino_blocks.verify_stream_link(port1, 0, lambda: False, 1000000) == []
+    assert trials == 1
+    assert arduino_blocks.verify_stream_link(port2, 0, lambda: False, 1000000) == []
+    assert trials == 1
+
+    arduino_blocks.clear_board_cache("COM7")
+    port3 = SimpleNamespace(port="COM7", pydaq_version="PYDAQ4.1", write=lambda _: None)
+    arduino_blocks.calibrate_clock(port3, 4)
+    assert echoes == 80
+    arduino_blocks.clear_board_cache()
+
+
+def test_board_cache_skips_boards_without_unique_serial_number(monkeypatch):
+    from types import SimpleNamespace
+    import serial.tools.list_ports
+    from pydaq.utils import arduino_blocks, arduino_schedule
+
+    arduino_blocks.clear_board_cache()
+    clone = SimpleNamespace(device="COM8", serial_number=None, vid=0x1A86, pid=0x7523, location="1-3")
+    monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: [clone])
+
+    echoes = 0
+
+    def fake_confirm(port, session, i):
+        nonlocal echoes
+        echoes += 1
+        return i * 20000
+
+    tick_counter = [0]
+
+    def fake_perf_ns():
+        tick_counter[0] += 10_000_000
+        return tick_counter[0]
+
+    monkeypatch.setattr(arduino_blocks, "time", SimpleNamespace(perf_counter_ns=fake_perf_ns, sleep=lambda _: None))
+    monkeypatch.setattr(arduino_schedule, "confirm", fake_confirm)
+
+    arduino_blocks.calibrate_clock(SimpleNamespace(port="COM8", pydaq_version="PYDAQ4.1", write=lambda _: None), 1)
+    arduino_blocks.calibrate_clock(SimpleNamespace(port="COM8", pydaq_version="PYDAQ4.1", write=lambda _: None), 2)
+    assert echoes == 80

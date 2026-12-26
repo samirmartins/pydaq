@@ -85,7 +85,7 @@ def test_sitemap_and_sharing():
     image_url = f'{DOMAIN}/{image_path}'
     width, height = struct.unpack('>II', (SITE / image_path).read_bytes()[16:24])
     assert (width, height) == (1200, 630)
-    for page in (SITE / 'index.html', route('get_data_arduino.md')):
+    for page in (SITE / 'index.html', route('data_acquisition_arduino.md')):
         soup = read_html(page)
         assert soup.select_one('meta[property="og:title"]')
         for prop, value in {
@@ -115,11 +115,11 @@ def test_public_artifact_allowlist():
 def test_experiment_links():
     home = read_html(SITE / 'index.html').select_one('main .pydaq-home')
     experiments = {
-        'data-acquisition': 'get_data',
-        'signal-generation': 'send_data',
-        'step-response-experiments': 'step_response',
+        'data-acquisition': 'data_acquisition',
+        'signal-generation': 'signal_generation',
+        'step-response-experiments': 'open_loop_experiment',
         'digital-filtering': 'digital_filters',
-        'system-identification': 'get_model',
+        'system-identification': 'system_identification',
         'pid-control': 'pid_control',
         'lqr-control': 'lqr_control',
         'data-driven-control': 'data_driven_control',
@@ -132,12 +132,12 @@ def test_experiment_links():
             assert link is not None, (fragment, board)
             assert link.get_text(strip=True) == board
             assert link['aria-label'] == f'{row.strong.get_text(strip=True)} with {board}'
-    assert home.select_one('#screenshots a[href="step_response_arduino/"] img[src="img/step_response_arduino_gui.png"]')
+    assert home.select_one('#screenshots a[href="open_loop_experiment_arduino/"] img[src="img/open_loop_experiment_arduino_gui.png"]')
 
 
 def test_site_favicon():
     icon = SITE / 'img/favicon.ico'
-    for page in [SITE / 'index.html', SITE / 'getting_started/installation/index.html']:
+    for page in [SITE / 'index.html', SITE / 'getting_started/quickstart/index.html']:
         href = read_html(page).select_one('link[rel~="icon"]')['href']
         assert (page.parent / href).resolve() == icon
 

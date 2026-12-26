@@ -40,9 +40,9 @@ class LQRControl(Base):
         device="Dev1",
         ao_channel="ao0",
         ai_channel="ai0",
-        ts=0.2,
+        ts=0.05,
         session_duration=10.0,
-        step_time=3.0,
+        step_time=2.0,
         terminal="Diff",
         com="COM1",
         plot_mode="no", # Options: "realtime", "end", "no"
@@ -208,7 +208,7 @@ class LQRControl(Base):
             # Wake up the Arduino and prepare timed binary poll
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
             poll_cmd = encode_poll(ch_indices)
-            parser = self._board_time(self.channels)
+            parser = self._board_time(self.channels, pwm=True)
             self.timing.stopped = stop_event.is_set
 
             num_cycles_performed = 0
@@ -390,6 +390,7 @@ class LQRControl(Base):
 
         if self.save and self.time_var:
             print("\n[PYDAQ] Saving data ...")
+            self._new_run_folder("lqr_control")
             self._save_data(self.time_var, "time.dat")
             if self.timing:
                 self.timing.save(self.path)
@@ -407,7 +408,8 @@ class LQRControl(Base):
                 self._save_data(self.error_h, "error.dat")
             self._save_data(self.input_h, "control.dat")
             self._save_data(self.output_h, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
+            if not self.save_errors:
+                print("\n[PYDAQ] Data saved ...")
 
         if self.plot_mode == "end" and self.time_var:
             self.title = final_title
@@ -657,6 +659,7 @@ class LQRControl(Base):
         if self.save:
             self._check_path()
             print("\n[PYDAQ] Saving data ...")
+            self._new_run_folder("lqr_control")
             
             state_dict = {f"x{i+1}": history_x[:, i].tolist() for i in range(n_states)}
             error_dict = {f"e{i+1}": history_e[:, i].tolist() for i in range(n_states)} 
@@ -664,12 +667,13 @@ class LQRControl(Base):
             output_dict = {f"y{i+1}": history_y[:, i].tolist() for i in range(n_outputs)}
 
             self._save_data(time_arr, "time.dat")
-            self._save_simulation_clock()
+            self._save_simulation_clock(time_arr, expected=len(time_arr))
             self._save_data(state_dict, "states.dat")
             self._save_data(error_dict, "error.dat") 
             self._save_data(input_dict, "control.dat")
             self._save_data(output_dict, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
+            if not self.save_errors:
+                print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         # Filter active plots
         active_plots = [key for key, is_active in self.plot_prefs.items() if is_active]

@@ -45,30 +45,12 @@ def test_the_answers_come_first(widget, qtbot):
         assert "[simulated]" in status
     for card in (widget.acquisition_card, widget.control_card):
         assert card.value.text().startswith("Ts ≥ ")
-    assert widget.histogram.isVisible()
+    assert not hasattr(widget, "histogram")
     report = widget.value_beench.toPlainText()
     assert "Acquisition" in report and "Control" in report and "Round trip" in report
     assert "without the real-time plot" in report  # the plot adds load that the check does not have
     widget.copy_button.click()
     assert QApplication.clipboard().text() == report
-
-
-def test_round_trip_axis_names_the_unit_of_its_ticks(widget, qtbot):
-    widget.show()
-    from pydaq.utils.benchmark import ControlResult, summarize_round_trip
-
-    # Use known durations so host load and coverage cannot change the axis scale.
-    for period, unit in ((200e-6, "µs"), (0.02, "ms")):
-        latencies = [period / 2, period]
-        widget._plot_round_trip(ControlResult(
-            summarize_round_trip(latencies), (), latencies,
-            recommended_s=period, verified_s=period / 2, adaptive=True,
-        ))
-        markers = [item for item in widget.histogram.getPlotItem().items
-                   if isinstance(item, benchmarking_widget.pg.InfiniteLine)]
-        assert [marker.value() for marker in markers] == [period]
-        label = widget.histogram.getAxis("bottom").labelString()
-        assert f"({unit})" in label and "x0.001" not in label
 
 
 def test_details_are_folded_until_asked_for(widget, qtbot):
@@ -118,7 +100,7 @@ def test_cancel_button_stops_the_benchmark(widget, qtbot, monkeypatch):
         release.set()
     qtbot.waitUntil(widget.start_button.isEnabled, timeout=5000)
     assert widget.status.text() == "Benchmark cancelled."
-    assert widget.acquisition_card.value.text() == "—" and not widget.histogram.isVisible()
+    assert widget.acquisition_card.value.text() == "—"
     assert not widget.cancel_button.isEnabled()
 
 

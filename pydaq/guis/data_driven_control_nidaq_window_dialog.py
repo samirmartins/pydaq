@@ -8,7 +8,7 @@ from .realtime_plot import RealtimePlotWidget
 from .presentation import prepare_cycle, show_cycle_configuration, show_cycle_stage
 from pydaq.utils.base import NIDAQ_AVAILABLE,get_default_desktop_path,is_nidaq_available,nidaqmx,TerminalConfiguration
 from pydaq.utils.nidaq_engine import SingleSampleIO
-from pydaq.utils.signals import Signal as PydaqSignal
+from pydaq.utils.excitation import excitation_metadata, generate_excitation
 from pydaq.utils.streaming import GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
@@ -42,7 +42,19 @@ class Worker(QObject):
     reports[phase]=clock.summary(data[key],expected)
    elif self.c['simulate']:
     reports[phase]=dict(source="simulation",unit="s",samples=len(data[key]))
-  return dict(rho=rho,beta=self.c.get('beta'),data=data,timing=reports,state=state,error=error)
+  result = dict(rho=rho,beta=self.c.get('beta'),data=data,timing=reports,state=state,error=error)
+  from .prbs_designer import ddc_prbs_record
+
+  record = ddc_prbs_record(self.c, len(data["collection_time"]), arduino=False)
+  if record is not None:
+   result["prbs_design"] = record
+  waveform = self.c.get("excitation_waveform")
+  if waveform is not None:
+   result["excitation"] = excitation_metadata(
+    self.c["excitation_kind"], self.c["excitation_parameters"], self.c["Ts"], waveform,
+    len(data["collection_time"]),
+   )
+  return result
 
  def start_phase(self,io,phase,expected):
   if io is None:
@@ -90,7 +102,17 @@ class Worker(QObject):
    c=self.c;simstate=self.sim() if c['simulate'] else None
    if not c['simulate']:
     ao=nidaqmx.Task();ai=nidaqmx.Task();ao.ao_channels.add_ao_voltage_chan(c['ao'],min_val=c['umin'],max_val=c['umax']);ai.ai_channels.add_ai_voltage_chan(c['ai'],terminal_config={'Diff':TerminalConfiguration.DIFF,'RSE':TerminalConfiguration.RSE,'NRSE':TerminalConfiguration.NRSE}[c['terminal']]);io=SingleSampleIO(ai,1,ao);io.write(SAFE)
-   self.state.emit('COLLECTING');g=PydaqSignal(c['bits'],c['seed'],c['tb']);p=np.asarray(g.prbs_final(cycles=c['cycles'],ao_max=c['vmax']-c['vmin'])).ravel();p=np.resize(p,c['cycles'])+c['vmin'];last_pct=-1;last_ui=0.0
+   self.state.emit('COLLECTING')
+   waveform = c.get("excitation_waveform")
+   if waveform is None:
+    waveform = generate_excitation(
+     "prbs", c["cycles"], c["Ts"], bits=c["bits"], seed=c["seed"],
+     samples_per_bit=c["tb"], low=0, high=c["vmax"] - c["vmin"],
+    )
+    p = waveform.values + c["vmin"]
+   else:
+    p = waveform.values
+   last_pct, last_ui = -1, 0.0
    self.start_phase(io,'collection',c['cycles'])
    start=time.perf_counter()
    for k,requested in enumerate(p):
@@ -116,10 +138,16 @@ class Worker(QObject):
    tc,prbs=self.prbs_buffer.snapshot()
    if self.phase_clock is not None and not self.phase_clock.regular(tc):
     raise ValueError("Irregular NI-DAQ collection. Increase Ts before controller design.")
+   if c.get("prbs_selection") and len(tc) != c["cycles"]:
+    raise ValueError("The complete PRBS period was not recorded.")
    if np.ptp(prbs['y'])<.01:raise ValueError('Measured output is constant. NCbT was not executed.')
    self.state.emit('DESIGNING')
    d = DataDrivenControl(beta=c['beta'], setpoint=c['sp'], period=c['Ts'])
    estimate_started = time.monotonic()
+   if c.get("excitation_waveform") is not None:
+    from ..utils.excitation import validate_ddc_samples
+
+    validate_ddc_samples(tc, prbs["u"], prbs["y"], c["cycles"], c["Ts"], c["l"], len(c["beta"]))
    coefficients = np.asarray(d.tune_ncbt_open_loop(
     prbs['u'], prbs['y'], c['numM'], c['denM'], c['Ts'], tc, c['l'], c['beta'],
    ))
@@ -176,6 +204,12 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   super().__init__(parent);self.setupUi(self);install_matrix_inputs(self,[('edit_num_M','vector'),('edit_den_M','vector'),('edit_beta','beta')]);self._style_numeric_controls();self._close_requested=False;self._dirty=False;self.worker=self.thread=None;self.result=None;self.cfg0={};self.prbs_buffer=GrowableChannelBuffer(['u','y']);self.control_buffer=GrowableChannelBuffer(['r','y','u']);self.makeplots();self.button_refresh.clicked.connect(self.refresh);self.combo_device.currentIndexChanged.connect(self.channels);self.combo_terminal.currentTextChanged.connect(lambda:self.offer_inputs([self.combo_ai.currentText()] if self.combo_ai.currentText() else []));self.button_start.clicked.connect(self.start);self.button_stop.clicked.connect(self.stop);self.spin_setpoint.valueChanged.connect(self._setpoint_changed);self.button_close.clicked.connect(self.close);self.button_browse.clicked.connect(self.browse);self.refresh();self.timer=QTimer(self);self.timer.timeout.connect(self.draw);self.timer.start(100)
   from .presentation import style_cycle
   style_cycle(self, "NI-DAQ")
+  from .prbs_designer import install_ddc_prbs_designer
+
+  install_ddc_prbs_designer(self, arduino=False)
+  from .excitation_editor import install_ddc_excitation_menu
+
+  install_ddc_excitation_menu(self, arduino=False)
   self.check_save.setChecked(True)
   self.edit_path.setText(get_default_desktop_path())
  def _style_numeric_controls(self):
@@ -235,7 +269,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   # NI-DAQ: measured analog output and control voltage; no PWM plot.
   self.plot_prbs = RealtimePlotWidget(parent=self)
   self.plot_prbs.add_panel('prbs', ylabel='Voltage (V)', xlabel='Time (s)')
-  self.plot_prbs.add_curve('prbs', 'u', label='Input u', color='#33aaff')
+  self.plot_prbs.add_curve('prbs', 'u', label='Input u', color='#33aaff', step_mode=True)
   self.plot_prbs.add_curve('prbs', 'y', label='Output y', color='#ff5555')
   self.prbs_plot_layout.addWidget(self.plot_prbs)
 
@@ -282,7 +316,10 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   self.edit_path.setText(path or (get_default_desktop_path() if save else ''));self.check_save.setChecked(save);self.spin_setpoint.setValue(sp);self.combo_terminal.setCurrentText(terminal);self.edit_beta.setPlainText(repr(beta));self.edit_num_M.setText(repr(np.asarray(numM,dtype=float).tolist()));self.edit_den_M.setText(repr(np.asarray(denM,dtype=float).tolist()));self.spin_l.setValue(int(l))
   show_cycle_configuration(self, simulate)
  def cfg(self):
-  c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=sample_count(self.spin_collection_time.value(), self.spin_ts.value()),vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta']);return c
+  c=self.cfg0.copy();c.update(device=self.combo_device.currentData(),ai=self.combo_ai.currentText(),ao=self.combo_ao.currentText(),terminal=self.combo_terminal.currentText(),Ts=self.spin_ts.value(),sp=self.spin_setpoint.value(),beta=ast.literal_eval(self.edit_beta.toPlainText()),numM=ast.literal_eval(self.edit_num_M.text()),denM=ast.literal_eval(self.edit_den_M.text()),l=self.spin_l.value(),bits=self.spin_prbs_bits.value(),seed=self.spin_prbs_seed.value(),tb=self.spin_var_tb.value(),cycles=sample_count(self.spin_collection_time.value(), self.spin_ts.value()),vmin=self.spin_vmin.value(),vmax=self.spin_vmax.value(),umin=self.spin_umin.value(),umax=self.spin_umax.value(),ct=self.spin_control_time.value(),pn=np.asarray(ast.literal_eval(c.get('pn','[1]')),float),pd=np.asarray(ast.literal_eval(c.get('pd','[1,1]')),float));validate_beta(c['beta'])
+  from .excitation_editor import configure_ddc_excitation
+
+  return configure_ddc_excitation(self, c, arduino=False)
  def _setpoint_changed(self,value):
   if self.worker is not None:self.worker.update_setpoint(value)
  def start(self):
@@ -297,7 +334,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
   except Exception as e:QMessageBox.warning(self,'Configuration',str(e));return
   self.result = None
   prepare_cycle(self, c['simulate'])
-  self.label_status.setText('Collecting PRBS data...')
+  self.label_status.setText('Collecting excitation data...' if c.get("excitation_kind") else 'Collecting PRBS data...')
   self.worker=Worker(c);self.prbs_buffer=self.worker.prbs_buffer;self.control_buffer=self.worker.control_buffer;self._dirty=True
   self.thread=QThread(self);self.worker.moveToThread(self.thread);self.thread.started.connect(self.worker.run);self.worker.state.connect(self.state);self.worker.status.connect(self.label_status.setText);self.worker.progress.connect(self.progressBar.setValue);self.worker.sample.connect(self.sample);self.worker.ctl.connect(self.control);self.worker.designed.connect(self.show_rho);self.worker.error.connect(self.worker_error);self.worker.finished.connect(self._finished);self.worker.finished.connect(self.thread.quit);self.worker.finished.connect(self.worker.deleteLater);self.thread.finished.connect(self._thread_finished);self.thread.finished.connect(self.thread.deleteLater);self.button_start.setEnabled(False);self.button_stop.setEnabled(True);self.button_refresh.setEnabled(False);self.thread.start()
  @Slot(str)
@@ -333,7 +370,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog,Ui_Dialog_Plot_Data_Driven
  def save_data(self, path):
   from .presentation import save_ddc_recording
 
-  save_ddc_recording(path, self.result, self.edit_beta.toPlainText())
+  return save_ddc_recording(path, self.result, self.edit_beta.toPlainText())
  def browse(self):
   p=QFileDialog.getExistingDirectory(self,'Output directory');self.edit_path.setText(p) if p else None
  def draw(self):

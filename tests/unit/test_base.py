@@ -278,3 +278,133 @@ def test_get_default_desktop_path(monkeypatch, tmp_path):
     en_desktop = home / "Desktop"
     en_desktop.mkdir()
     assert base_module.get_default_desktop_path() == str(en_desktop)
+
+
+def test_timestamp_export_does_not_pad_incomplete_channels_or_replace_existing_file(base, tmp_path):
+    target = tmp_path / "states_time.dat"
+    target.write_text("0 0\n")
+    with pytest.raises(ValueError, match="Unequal timestamp"):
+        base._save_data({"ai0": [0, 1], "ai1": [0]}, target.name)
+    assert target.read_text() == "0 0\n"
+
+
+def test_calibration_accepts_signed_expressions_but_preserves_input_on_invalid_terms(base, capsys):
+    assert base._eval_calibration_equation(2., "-x + (+0.5)", "sensor") == -1.5
+    for expression, detail in (("True", "constant"), ("x + y", "variable")):
+        assert base._eval_calibration_equation(2., expression, "sensor") == 2.
+        assert f"Unsupported {detail}" in capsys.readouterr().out
+
+
+def test_align_held_input_for_plot_snaps_write_edges_to_preceding_sample():
+    import numpy as np
+
+    # Arduino: ADC read at 1.50003 s, step written 140 us later at 1.50017 s, next read at 1.51003 s
+    t_ard = np.array([1.49003, 1.50003, 1.51003, 1.52003])
+    u_ard = np.array([0.0, 0.0, 5.0, 5.0])
+    w_ard = np.array([0.00017, 0.00017, 1.50017, 1.50017])
+    x_ard, y_ard = base_module.align_held_input_for_plot(t_ard, u_ard, w_ard)
+    edge_ard = x_ard[np.argmax(y_ard > 0)]
+    assert edge_ard == pytest.approx(1.50003)
+
+    # NI-DAQ software-timed: ADC read at 1.50005 s, AO written 1.15 ms later at 1.50120 s
+    t_ni = np.array([1.49005, 1.50005, 1.51005])
+    u_ni = np.array([0.0, 5.0, 5.0])
+    w_ni = np.array([0.0, 1.50120, 1.50120])
+    x_ni, y_ni = base_module.align_held_input_for_plot(t_ni, u_ni, w_ni, initial=0.0)
+    edge_ni = x_ni[np.argmax(y_ni > 0)]
+    assert edge_ni == pytest.approx(1.50005)
+
+    # NI-DAQ hardware-timed: shared clock (write == read) stays unchanged
+    t_hw = np.array([0.0, 0.01, 0.02])
+    u_hw = np.array([0.0, 5.0, 5.0])
+    x_hw, y_hw = base_module.align_held_input_for_plot(t_hw, u_hw, t_hw)
+    edge_hw = x_hw[np.argmax(y_hw > 0)]
+    assert edge_hw == pytest.approx(0.01)
+
+    # Unknown commands (NaN write timestamps) remain NaN gaps
+    w_gap = np.array([0.0, np.nan, 0.0201])
+    x_gap, y_gap = base_module.align_held_input_for_plot(t_hw, u_hw, w_gap)
+    assert np.any(np.isnan(y_gap))
+
+
+def test_update_plot_never_places_step_edge_after_output_sample(qtbot, base):
+    import numpy as np
+
+    base._start_updatable_plot(title_str="Step alignment test")
+    qtbot.addWidget(base.fig)
+    t_read = np.array([1.49003, 1.50003, 1.51003, 1.52003])
+    y_out = np.array([0.0, 0.0, 1.2, 2.5])
+    u_in = np.array([0.0, 0.0, 5.0, 5.0])
+    t_write = np.array([0.00017, 0.00017, 1.50017, 1.50017])
+
+    base._update_plot(t_read, y_out, y2_values=u_in, y2_times=t_write, y1_label="Output", y2_label="Input")
+    x_in, y_in = base.fig.plot_widget.curve("y2:single").getData()
+    step_x = x_in[np.argmax(y_in > 0)]
+    assert step_x == pytest.approx(1.50003)
+    base._close_plot_window()
+
+
+def test_update_plot_does_not_duplicate_input_curve_for_extra_ai_channels(qtbot, base):
+    import numpy as np
+
+    base._start_updatable_plot(title_str="2ch step")
+    qtbot.addWidget(base.fig)
+    t_a0 = np.array([0.0, 0.01, 0.02])
+    t_a1 = np.array([0.005, 0.015, 0.025])
+    u = np.array([0.0, 5.0, 5.0])
+    w = np.array([0.0, 0.0151, 0.0151])
+    base._update_plot(
+        {"A0": t_a0, "A1": t_a1},
+        {"A0": np.array([0.0, 0.0, 1.0]), "A1": np.array([0.0, 0.0, 5.0])},
+        y2_values={"A0": u, "A1": u},
+        y2_times=w,
+        y1_label="Output",
+        y2_label="Input",
+        channel_names=["A0", "A1"],
+        y2_channel_names=["D9"],
+    )
+    curves = base.fig.plot_widget._curves
+    assert "y1:A0" in curves and "y1:A1" in curves
+    assert "y2:A0" in curves
+    assert "y2:A1" not in curves
+    assert curves["y2:A0"].opts["name"] == "Input - (D9)"
+    base._close_plot_window()
+
+
+def test_experiment_folder_creates_unique_timestamped_subfolders(tmp_path):
+    from datetime import datetime
+    from pydaq.utils.base import experiment_folder
+
+    stamp = datetime(2026, 12, 25, 11, 15, 0)
+    first = experiment_folder(tmp_path, "data_acquisition", now=stamp)
+    second = experiment_folder(tmp_path, "data_acquisition", now=stamp)
+    third = experiment_folder(tmp_path, "data_acquisition", now=stamp)
+
+    assert first == tmp_path / "data_acquisition_2026-12-25_11-15-00"
+    assert second == tmp_path / "data_acquisition_2026-12-25_11-15-00_02"
+    assert third == tmp_path / "data_acquisition_2026-12-25_11-15-00_03"
+    assert all(p.is_dir() for p in (first, second, third))
+
+
+def test_save_timing_json_merges_sections_into_single_json_file(tmp_path):
+    import json
+    from pydaq.utils.base import build_timing_summary, save_timing_json
+
+    summary = build_timing_summary([0.0, 0.05, 0.10, 0.15], 0.05, source="simulation", expected=4)
+    assert summary["unit"] == "s"
+    assert summary["source"] == "simulation"
+    assert summary["samples"] == 4
+    assert summary["regular"] is True and summary["complete"] is True and summary["valid"] is True
+    assert summary["intervals_s"]["min"] == pytest.approx(0.05)
+
+    save_timing_json(tmp_path, summary)
+    save_timing_json(tmp_path, {"bits": 5}, section="prbs_design")
+    save_timing_json(tmp_path, {"points": []}, section="static_sweep")
+
+    json_files = list(tmp_path.glob("*.json"))
+    assert [f.name for f in json_files] == ["timing.json"]
+    saved = json.loads((tmp_path / "timing.json").read_text(encoding="utf-8"))
+    assert saved["source"] == "simulation"
+    assert saved["prbs_design"] == {"bits": 5}
+    assert saved["static_sweep"] == {"points": []}
+

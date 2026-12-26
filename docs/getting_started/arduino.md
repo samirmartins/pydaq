@@ -19,6 +19,6 @@ description: Connect a supported Arduino, upload the unified PYDAQ firmware, sel
 
 ## First experiment
 
-Open [Data Acquisition](../get_data_arduino.md). Select a known safe input and acquire a short session. Confirm the voltage and time axes. PYDAQ defaults to a 10-bit, 0–5 V ADC range; verify that this matches your board and configuration.
+Open [Data Acquisition](../data_acquisition_arduino.md). Select a known safe input and acquire a short session. Confirm the voltage and time axes. PYDAQ defaults to a 10-bit, 0–5 V ADC range; verify that this matches your board and configuration.
 
-Next: [Signal Generation](../send_data_arduino.md), [Step Response](../step_response_arduino.md), [System Identification](../get_model_arduino.md), [Performance Benchmark](../benchmarking.md).
+Next: [Signal Generation](../signal_generation_arduino.md), [Open-Loop Experiment](../open_loop_experiment_arduino.md), [System Identification](../system_identification_arduino.md), [Performance Benchmark](../performance_benchmark.md).

@@ -15,20 +15,22 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python: ["3.10", "3.13"]
+        python: ["3.10", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
     steps:
-      # Only the package, the tests and the root files: docs, papers and logos are large.
+      # The installation requirements test also reads the getting-started guide.
       - uses: actions/checkout@v6
         with:
           sparse-checkout: |
             pydaq
             tests
             examples
+            scripts
+            docs/getting_started
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
@@ -38,7 +40,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
       - run: pip install -e ".[test]"
       - run: pytest --cov --cov-report=term --cov-report=xml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         with:
           name: coverage
@@ -52,7 +54,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: coverage
       - name: Write coverage.json

@@ -7,23 +7,23 @@ import numpy as np
 import pytest
 
 import fakes
-from pydaq.get_data import GetData
-from pydaq.get_model import GetModel
-from pydaq.step_response import StepResponse
+from pydaq.data_acquisition import DataAcquisition
+from pydaq.system_identification import SystemIdentification
+from pydaq.open_loop_experiment import OpenLoopExperiment
 
 
 def experiment(kind, board, ts=0.1, duration=5.0):
     ai, ao = (["A0"], ["D9"]) if board == "arduino" else (["ai0"], ["ao0"])
     common = dict(ts=ts, session_duration=duration, plot_mode="no", save=False)
     if kind == "get":
-        obj = GetData(channels=ai, **common)
-        run, times = getattr(obj, f"get_data_{board}"), lambda: obj.time_var[ai[0]]
+        obj = DataAcquisition(channels=ai, **common)
+        run, times = getattr(obj, f"data_acquisition_{board}"), lambda: obj.time_var[ai[0]]
     elif kind == "step":
-        obj = StepResponse(ai_channels=ai, ao_channels=ao, step_time=duration / 2, **common)
-        run, times = getattr(obj, f"step_response_{board}"), lambda: obj.time_var[ai[0]]
+        obj = OpenLoopExperiment(ai_channels=ai, ao_channels=ao, step_time=duration / 2, **common)
+        run, times = getattr(obj, f"open_loop_experiment_{board}"), lambda: obj.time_var[ai[0]]
     else:
-        obj = GetModel(ai_channels=ai, ao_channels=ao, start_save_time=0, degree=1, out_lag=1, inp_lag=1, **common)
-        run, times = getattr(obj, f"get_model_{board}"), lambda: obj.time_var
+        obj = SystemIdentification(ai_channels=ai, ao_channels=ao, start_save_time=0, degree=1, out_lag=1, inp_lag=1, **common)
+        run, times = getattr(obj, f"system_identification_{board}"), lambda: obj.time_var
     obj.com_port = "COM1"
     return obj, run, times
 
@@ -75,7 +75,7 @@ def recorded(kind, obj):
 def follow_input(arduino, monkeypatch):
     """The plant repeats its input one sample later, and the identification is skipped."""
     arduino.plant = fakes.first_order(a=0)
-    monkeypatch.setattr(GetModel, "_try_identify", lambda *args: None)
+    monkeypatch.setattr(SystemIdentification, "_try_identify", lambda *args: None)
 
 
 @pytest.mark.parametrize("ts", [0.001, 0.005, 0.1])
@@ -153,58 +153,66 @@ def step_event(path, sample):
 
 @pytest.mark.parametrize("kind", ["step", "model"])
 def test_output_and_confirmed_input_clocks(kind, arduino, clock, tmp_path, monkeypatch):
+    from pathlib import Path
     follow_input(arduino, monkeypatch)
     obj, run, _ = experiment(kind, "arduino")
     obj.path, obj.save = str(tmp_path), True
     arduino.jitter = {1: 8}
     run()
-    assert np.loadtxt(tmp_path / "time.dat")[0] == .100008
+    folder = Path(obj.path)
+    assert np.loadtxt(folder / "time.dat")[0] == .100008
     if kind == "step":
-        assert step_event(tmp_path, 0) == .0001
+        assert step_event(folder, 0) == .0001
     else:
-        assert np.loadtxt(tmp_path / "input_time.dat")[0] == .0001
+        assert np.loadtxt(folder / "input_time.dat")[0] == .0001
 
 
 def test_step_keeps_actuation_across_lost_transition(arduino, clock, tmp_path, monkeypatch):
+    from pathlib import Path
     follow_input(arduino, monkeypatch)
     obj, run, _ = experiment("step", "arduino")
     obj.path, obj.save = str(tmp_path), True
     arduino.lost = range(20, 30)
     with pytest.warns(UserWarning, match="dropped"):
         run()
-    assert np.loadtxt(tmp_path / "time.dat")[19] == 3
-    assert step_event(tmp_path, 25) == 2.5001
-    assert np.loadtxt(tmp_path / "input.dat")[19] == 5
-    assert np.loadtxt(tmp_path / "output.dat")[19] == 5
+    folder = Path(obj.path)
+    assert np.loadtxt(folder / "time.dat")[19] == 3
+    assert step_event(folder, 25) == 2.5001
+    assert np.loadtxt(folder / "input.dat")[19] == 5
+    assert np.loadtxt(folder / "output.dat")[19] == 5
 
 
 def test_step_exports_applied_duty_instead_of_unreachable_command(arduino, clock, tmp_path, monkeypatch):
+    from pathlib import Path
     follow_input(arduino, monkeypatch)
     obj, run, _ = experiment("step", "arduino")
     obj.path, obj.save, obj.step_min, obj.step_max = str(tmp_path), True, -1, 8
     run()
-    np.testing.assert_array_equal(np.unique(np.loadtxt(tmp_path / "input.dat")), [0, 5])
+    np.testing.assert_array_equal(np.unique(np.loadtxt(Path(obj.path) / "input.dat")), [0, 5])
 
 
 @pytest.mark.parametrize("kind", ["step", "model"])
 def test_first_received_frame_already_has_a_confirmed_input(kind, arduino, clock, tmp_path, monkeypatch):
+    from pathlib import Path
     follow_input(arduino, monkeypatch)
     arduino.lost = [0]
     obj, run, _ = experiment(kind, "arduino")
     obj.path, obj.save = str(tmp_path), True
     with pytest.warns(UserWarning, match="dropped"):
         run()
-    assert len(np.loadtxt(tmp_path / "output.dat")) == 50
-    assert np.loadtxt(tmp_path / "time.dat")[0] == 0
+    folder = Path(obj.path)
+    assert len(np.loadtxt(folder / "output.dat")) == 50
+    assert np.loadtxt(folder / "time.dat")[0] == 0
     if kind == "step":
-        assert step_event(tmp_path, 0) == pytest.approx(-.0999)
+        assert step_event(folder, 0) == pytest.approx(-.0999)
     else:
-        assert np.loadtxt(tmp_path / "input_time.dat")[0] == pytest.approx(-.0999)
+        assert np.loadtxt(folder / "input_time.dat")[0] == pytest.approx(-.0999)
 
 
 @pytest.mark.parametrize("kind", ["get", "step", "model"])
 def test_disconnect_preserves_partial_record_without_automatic_analysis(arduino, clock, tmp_path, monkeypatch, kind):
     import json
+    from pathlib import Path
     import serial
     obj, run, _ = experiment(kind, "arduino")
     obj.path, obj.save = str(tmp_path), True
@@ -217,12 +225,13 @@ def test_disconnect_preserves_partial_record_without_automatic_analysis(arduino,
 
     monkeypatch.setattr(arduino, "read", disconnect)
     called = []
-    monkeypatch.setattr(GetModel, "_try_identify", lambda *args: called.append(True))
+    monkeypatch.setattr(SystemIdentification, "_try_identify", lambda *args: called.append(True))
     with pytest.warns(UserWarning, match="Disconnected"):
         run()
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    folder = Path(obj.path)
+    meta = json.loads((folder / "timing.json").read_text())
     assert not meta["complete"] and not meta["valid"] and not called
-    assert 0 < np.loadtxt(tmp_path / "time.dat").size < obj.cycles
+    assert 0 < np.loadtxt(folder / "time.dat").size < obj.cycles
 
 
 @pytest.mark.parametrize("kind", ["get", "step", "model"])

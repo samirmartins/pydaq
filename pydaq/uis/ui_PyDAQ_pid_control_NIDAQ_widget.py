@@ -430,7 +430,7 @@ class Ui_NIDAQ_PID_Control(object):
         self.doubleSpinBox_period.setDecimals(6)
         self.doubleSpinBox_period.setMaximum(999999999999.000000000000000)
         self.doubleSpinBox_period.setSingleStep(0.010000000000000)
-        self.doubleSpinBox_period.setValue(1.000000000000000)
+        self.doubleSpinBox_period.setValue(0.050000000000000)
 
         self.horizontalLayout_8.addWidget(self.doubleSpinBox_period)
 
@@ -671,7 +671,7 @@ class Ui_NIDAQ_PID_Control(object):
         self.doubleSpinBox_setpoint.setDecimals(6)
         self.doubleSpinBox_setpoint.setMaximum(999999999999.000000000000000)
         self.doubleSpinBox_setpoint.setSingleStep(0.010000000000000)
-        self.doubleSpinBox_setpoint.setValue(5.000000000000000)
+        self.doubleSpinBox_setpoint.setValue(2.500000000000000)
 
         self.horizontalLayout_3.addWidget(self.doubleSpinBox_setpoint)
 
@@ -849,7 +849,7 @@ class Ui_NIDAQ_PID_Control(object):
         self.label_path.setText(QCoreApplication.translate("NIDAQ_PID_Control", u"Path:", None))
         self.label_ai_channel.setText(QCoreApplication.translate("NIDAQ_PID_Control", u"AI channels:", None))
         self.comboBox_setpoint.setItemText(0, QCoreApplication.translate("NIDAQ_PID_Control", u"Voltage (V)", None))
-        self.comboBox_setpoint.setItemText(1, QCoreApplication.translate("NIDAQ_PID_Control", u"Temperature (C\u00b0)", None))
+        self.comboBox_setpoint.setItemText(1, QCoreApplication.translate("NIDAQ_PID_Control", u"Temperature (\u00b0C)", None))
         self.comboBox_setpoint.setItemText(2, QCoreApplication.translate("NIDAQ_PID_Control", u"Other", None))
 
         self.label_ki.setText(QCoreApplication.translate("NIDAQ_PID_Control", u"Ki:", None))

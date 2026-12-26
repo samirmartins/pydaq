@@ -335,13 +335,13 @@ class DataDrivenControl(Base):
         self,
         rho=None,
         beta=None,
-        setpoint=0.0,
+        setpoint=2.5,
         numerator=None,
         denominator=None,
         calibration_equation_vu=None,
         calibration_equation_uv=None,
         unit='Voltage (V)',
-        period=1
+        period=0.05
     ):
         super().__init__()
 
@@ -435,6 +435,11 @@ class DataDrivenControl(Base):
         if len(t) != len(u):
             raise ValueError("[PYDAQ] t must have the same length as u and y.")
 
+        from .utils.excitation import instrument_minimum, validate_instrument_regression
+
+        if len(u) < instrument_minimum(int(l), len(beta)):
+            raise ValueError("Insufficient samples for the NCbT instrument window.")
+
         estimator = NCbT_open(
             u,
             y,
@@ -446,7 +451,12 @@ class DataDrivenControl(Base):
             beta,
         )
 
-        self.rho = np.asarray(estimator.run(), dtype=float).flatten()
+        # Rank is required for every waveform, including legacy PRBS calls.
+        estimator.filter()
+        estimator.zeta_and_phi()
+        validate_instrument_regression(estimator.zeta, estimator.phi_final)
+        estimate = estimator.least_squares()
+        self.rho = np.asarray(estimate, dtype=float).flatten()
         self.beta = beta
         self.num_M = num_M
         self.den_M = den_M
@@ -614,6 +624,7 @@ class DataDrivenControl(Base):
             return False
 
         self._parser = self._board_time(self.channels[:1],
+            pwm=True,
             vref=self.ard_ao_max - self.ard_ao_min,
             adc_max=(2**self.arduino_ai_bits) - 1,
         )

@@ -57,19 +57,19 @@ jobs:
             "$RUNNER_TEMP/pydaq-docs/node_modules/.bin/lighthouse" http://127.0.0.1:8765/ --quiet --chrome-flags="--headless" --output=json --output-path="$RUNNER_TEMP/pydaq-lighthouse/run-$n.json"
           done
           python tests_site/lighthouse_gate.py "$RUNNER_TEMP/pydaq-lighthouse"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: documentation-performance
           path: ${{ runner.temp }}/pydaq-lighthouse
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: documentation-screenshots
           path: ${{ runner.temp }}/pydaq-screenshots
           if-no-files-found: ignore
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
@@ -88,4 +88,4 @@ jobs:
     steps:
       - name: Deploy validated artifact
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

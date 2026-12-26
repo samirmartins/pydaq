@@ -191,14 +191,26 @@ def test_failed_firmware_returns_false_and_guards_update_plot_arduino(arduino, c
 
 
 @pytest.fixture
-def slow_pid(qtbot, arduino):
+def slow_pid(qtbot, arduino, monkeypatch):
     """Dialog already running on an Arduino with a 4 s sampling period."""
     dialog = PID_Control_Window_Dialog()
     qtbot.addWidget(dialog)
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, False)
+    # Wait for the worker directly, without dispatching unrelated Qt paint events.
+    first_sample = threading.Event()
+    append = dialog.buffer.append_sample
+
+    def record(*args, **kwargs):
+        append(*args, **kwargs)
+        first_sample.set()
+
+    monkeypatch.setattr(dialog.buffer, "append_sample", record)
     dialog.set_parameters(1, 0, 0, 0, "1", "s+1", 2.0, "V", "", "", 4.0, "", False)
-    qtbot.waitUntil(lambda: dialog.buffer.count == 1)
-    return dialog
+    try:
+        assert first_sample.wait(5) and dialog.buffer.count == 1
+        yield dialog
+    finally:
+        dialog.go_back()
 
 
 @pytest.mark.parametrize("action", ["go_back", "stopstart"])

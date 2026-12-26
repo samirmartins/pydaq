@@ -1016,7 +1016,7 @@ QCheckBox::indicator:checked:hover {
       <item row="6" column="0">
        <widget class="QLabel" name="label_14">
         <property name="text">
-         <string>A, B and LQR matriz:</string>
+         <string>System and LQR matrices</string>
         </property>
        </widget>
       </item>

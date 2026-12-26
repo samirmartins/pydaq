@@ -351,7 +351,7 @@ class Ui_Arduino_Data_Driven_Control(object):
         self.doubleSpinBox_setpoint.setDecimals(6)
         self.doubleSpinBox_setpoint.setMaximum(999999999999.0)
         self.doubleSpinBox_setpoint.setSingleStep(0.1)
-        self.doubleSpinBox_setpoint.setValue(5.0)
+        self.doubleSpinBox_setpoint.setValue(2.5)
 
         self.horizontalLayout_3.addWidget(self.doubleSpinBox_setpoint)
 
@@ -614,7 +614,7 @@ class Ui_Arduino_Data_Driven_Control(object):
 
         self.lineEdit_r_data_path = QLineEdit(self.widget_data_files)
         self.lineEdit_r_data_path.setObjectName(u"lineEdit_r_data_path")
-        # <-- adicionar as duas linhas abaixo -->
+        # Show when the reference file is needed.
         self.lineEdit_r_data_path.setPlaceholderText(
             QCoreApplication.translate(
                 "Arduino_Data_Driven_Control",
@@ -919,7 +919,7 @@ class Ui_Arduino_Data_Driven_Control(object):
             1,
             QCoreApplication.translate(
                 "Arduino_Data_Driven_Control",
-                u"Temperature (C\u00b0)",
+                u"Temperature (\u00b0C)",
                 None
             )
         )
@@ -981,7 +981,7 @@ class Ui_Arduino_Data_Driven_Control(object):
         self.lineEdit_numerator.setText(
             QCoreApplication.translate(
                 "Arduino_Data_Driven_Control",
-                u"[0, 0, 0, 0.28261, 0.50666]",                    # antes era "1"
+                u"[0, 0, 0, 0.28261, 0.50666]",                    # Previously "1"
                 None
             )
         )
@@ -995,7 +995,7 @@ class Ui_Arduino_Data_Driven_Control(object):
         self.lineEdit_denominator.setText(
             QCoreApplication.translate(
                 "Arduino_Data_Driven_Control",
-                u"[1, -1.41833, 1.58939, -1.31608, 0.88642]",               # antes era "1*s+0.2"
+                u"[1, -1.41833, 1.58939, -1.31608, 0.88642]",               # Previously "1*s+0.2"
                 None
             )
         )
@@ -1056,7 +1056,7 @@ class Ui_Arduino_Data_Driven_Control(object):
         self.lineEdit_num_M.setText(
             QCoreApplication.translate(
                 "Arduino_Data_Driven_Control",
-                u"[0,0,0,0.1548]",         # antes era "[0, 0, 0, 0.0090559170]"
+                u"[0,0,0,0.1548]",         # Previously "[0, 0, 0, 0.0090559170]"
                 None
             )
         )
@@ -1070,7 +1070,7 @@ class Ui_Arduino_Data_Driven_Control(object):
         self.lineEdit_den_M.setText(
             QCoreApplication.translate(
                 "Arduino_Data_Driven_Control",
-                u"[1,-1.213,0.3679]",      # antes era "[1, -1.8096748361, 0.8187307531]"
+                u"[1,-1.213,0.3679]",      # Previously "[1, -1.8096748361, 0.8187307531]"
                 None
             )
         )

@@ -68,9 +68,9 @@ def write_launcher(build_dir: Path) -> Path:
         'os.environ["QT_API"] = "pyside6"\n'
         'os.environ["PYQTGRAPH_QT_LIB"] = "PySide6"\n'
         'os.environ["MPLBACKEND"] = "Agg"\n\n'
-        "from pydaq.pydaq_global import PydaqGui\n\n"
+        "from pydaq import _main\n\n"
         'if __name__ == "__main__":\n'
-        "    PydaqGui()\n",
+        "    _main()\n",
         encoding="utf-8",
     )
     return launcher
@@ -131,6 +131,12 @@ def build_pyinstaller_args(
         "nidaqmx",
         "--copy-metadata",
         "nitypes",
+        "--copy-metadata",
+        "sysidentpy",
+        "--copy-metadata",
+        "numpy",
+        "--copy-metadata",
+        "scipy",
         "--collect-submodules",
         "sysidentpy",
         "--collect-submodules",

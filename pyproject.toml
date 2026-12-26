@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pydaq"
-version = "0.0.8.1"
+version = "0.0.9"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-keywords = ["Python", "Data Acquisition", "Arduino", "NIDAQ"]
+keywords = ["Python", "Data Acquisition", "Signal Generation", "System Identification", "Control", "Arduino", "NI-DAQ"]
 authors = [
   { name="Samir Angelo Milani Martins", email="milani.martins@gmail.com" },
 ]
-description = "Data Acquisition and Experimental Analysis with Python"
+description = "Experimental data acquisition, signal generation, system identification and control with Python, Arduino and NI-DAQ."
 readme = "README.md"
 classifiers = [
     "Intended Audience :: Science/Research",
@@ -24,6 +24,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Development Status :: 5 - Production/Stable",
     "Topic :: Scientific/Engineering",
     "Topic :: Software Development",
@@ -40,7 +41,7 @@ dependencies = [
     "pyqtgraph",
     "pyserial",
     "PySide6-Essentials",
-    "sysidentpy>=0.4.1",
+    "sysidentpy==0.9.2",
     "scipy",
     "pyncbt>=0.1.1",
 ]
@@ -78,6 +79,7 @@ filterwarnings = [
 ]
 qt_api = "pyside6"
 timeout = 30
+faulthandler_timeout = 60
 
 [tool.coverage.run]
 source = ["pydaq"]
@@ -87,4 +89,5 @@ omit = ["pydaq/uis/*"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-fail_under = 90
+precision = 2
+fail_under = 96

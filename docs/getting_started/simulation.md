@@ -26,6 +26,10 @@ print(round(response[-1], 2))
 
 Expected: the output approaches the unit reference (approximately 0.96 after 100 samples). This is an illustrative discrete plant, not measured hardware data.
 
+## Identify a system in Jupyter
+
+The [offline identification notebooks](../jupyter_notebooks.md#offline-system-identification-examples) generate their own input and output data. Start with the ARX example. The simulated plant has a pole at 0.8 and a DC gain of 1. Compare those values with the estimated transfer function, then reload the saved model and check its forecast.
+
 ## Explore additional controllers
 
 - [PID Control](../pid_control_arduino.md): select **Simulation**, enter the plant transfer function and select the gains.

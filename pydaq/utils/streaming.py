@@ -243,24 +243,28 @@ class AcquisitionSession:
         last_version = -1
         last_draw = 0.0
 
-        if self.plot_mode == "realtime" and self._on_plot is not None:
-            while not self.stop_event.is_set() and not self.done_event.is_set():
-                ver = buffer.version
-                if ver != last_version and buffer.count > 0:
-                    now = time.monotonic()
-                    if last_draw == 0.0 or (now - last_draw) >= self._plot_interval_s:
-                        draw()
-                        last_version = ver
-                        last_draw = now
-                # A plot callback can close the window and request shutdown synchronously.
-                if self.stop_event.is_set():
-                    break
-                if self._process_events is not None:
-                    self._process_events()
-                if not self.stop_event.is_set():
-                    self.done_event.wait(timeout=0.015)
-
-        worker.join()
+        try:
+            if self.plot_mode == "realtime" and (self._on_plot is not None or self._process_events is not None):
+                while not self.stop_event.is_set() and not self.done_event.is_set():
+                    ver = buffer.version
+                    if self._on_plot is not None and ver != last_version and buffer.count > 0:
+                        now = time.monotonic()
+                        if last_draw == 0.0 or (now - last_draw) >= self._plot_interval_s:
+                            draw()
+                            last_version = ver
+                            last_draw = now
+                    # A plot callback can close the window and request shutdown synchronously.
+                    if self.stop_event.is_set():
+                        break
+                    if self._process_events is not None:
+                        self._process_events()
+                    if not self.stop_event.is_set():
+                        self.done_event.wait(timeout=0.015)
+        except BaseException:
+            self.request_stop()
+            raise
+        finally:
+            worker.join()
         if self.worker_error is not None:
             warnings.warn(
                 "[PYDAQ] The session stopped because of an unexpected error. "
@@ -315,7 +319,7 @@ class BoardTime:
                 self.events.append((f.applied, f.applied_us * self.tick_us))
         return np.array([min(f.times) for f in frames], dtype=float) * self.tick_us / 1e6
 
-    def excitation(self, frames, waveform, changes):
+    def excitation(self, frames, waveform, changes, *, duties=None):
         """Resolve the command in force at each ADC scan, even across lost frames."""
         if frames and not self.indices:
             self.first_pair = int(frames[0].seq == 0)
@@ -332,15 +336,27 @@ class BoardTime:
                 if frame.seq - 1 in changes and index != frame.seq - 1:
                     self.confirmed = False
         self.waveform = waveform
+        self.duties = duties
         return times
 
     def pairs(self, count):
         # Keep every measured output after the initial unexcited scan.
         idx = np.asarray(self.indices[:count])[self.first_pair:]
-        duty = np.clip(self.waveform[idx] / 5 * 255, 0, 255).astype(int)
+        if self.duties is not None:
+            duty = self.duties[idx]
+        else:
+            duty = np.clip(self.waveform[idx] / 5 * 255, 0, 255).astype(int)
         values = np.where(idx >= 0, duty * 5 / 255, np.nan)
         stamps = np.where(idx >= 0, np.asarray(self.actions[:count])[self.first_pair:] * self.tick_us / 1e6, np.nan)
         return values.tolist(), stamps.tolist()
+
+    def discard_history(self):
+        """Keep confirmation of the last edge and the last tick on each channel."""
+        for column in self.ticks.values():
+            del column[:-1]
+        del self.events[:-1]
+        del self.indices[:]
+        del self.actions[:]
 
     def columns(self, count, selection=None):
         if selection is not None:
@@ -373,6 +389,8 @@ class BoardTime:
                           resolution_us=self.tick_us, anchor_resolution_us=4*self.tick_us, adc_profile=p.profile,
                           channel_spacing_us=p.spacing * self.tick_us, baud=p.baud, block_scans=p.scans,
                           high_water_blocks=p.high_water)
+            if p.write_offsets is not None:
+                record.update(output_source="Firmware write after last ADC channel", output_resolution_us=self.tick_us)
         if hasattr(self, "host_events"):
             record.update(mode="Arduino periodic", output_source="confirmed by firmware",
                           host_clock="perf_counter seconds, independent of micros",
@@ -386,14 +404,7 @@ class BoardTime:
         return record
 
     def save(self, path, phase=None):
-        import json
-        from pathlib import Path
+        from .base import save_timing_json
 
         record = self.summary()
-        target = Path(path) / "timing.json"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if phase:
-            phases = json.loads(target.read_text()) if phase == "control" and target.exists() else {}
-            phases[phase] = record
-            record = phases
-        target.write_text(json.dumps(record, indent=2) + "\n")
+        save_timing_json(path, record, section=phase)

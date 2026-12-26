@@ -264,14 +264,16 @@ def test_lqr_saved_values_match_adc_and_action_clocks(firmware, tmp_path):
     obj.use_reference = True
     obj.x_ref, obj.u_eq = [5., 5.], [1., 2.]
     obj.lqr_control_arduino()
+    from pathlib import Path
+    folder = Path(obj.path)
     def load(name):
-        return np.loadtxt(tmp_path / (name + ".dat"))
+        return np.loadtxt(folder / (name + ".dat"))
     t = np.arange(21) / 100
     np.testing.assert_allclose(load("time"), t)
     np.testing.assert_allclose(load("states_time"), np.column_stack([t + .000056, t]))
     np.testing.assert_allclose(load("control_time"), t + .000112)
     import json
-    info = json.loads((tmp_path / "timing.json").read_text())
+    info = json.loads((folder / "timing.json").read_text())
     assert info["protocol"] == "PYDAQ4" and info["baud"] == 2000000
     x = np.tile([5. * 1022 / 1023, 5.], (21, 1))
     np.testing.assert_allclose(load("states"), x, atol=1e-6)
@@ -365,7 +367,7 @@ class ContinuousPort(Port):
         self.is_open = False
 
     def write(self, command, dt=0):
-        if command.startswith(b"!F"):
+        if command.startswith((b"!F", b"!X")):
             mask = int(command[22:24], 16)
             self.channels = [c for c in range(6) if mask & 1 << c]
             self.dt = int(command[18:22], 16) // len(self.channels)
@@ -386,19 +388,21 @@ class ContinuousPort(Port):
 def test_continuous_export_uses_each_trigger_and_stops(firmware, tmp_path, profile, period):
     import json
     import numpy as np
-    from pydaq.get_data import GetData
+    from pydaq.data_acquisition import DataAcquisition
     port = ContinuousPort(firmware)
-    obj = GetData(device="Arduino", channels=["A2", "A0"], ts=period / 1e6,
+    obj = DataAcquisition(device="Arduino", channels=["A2", "A0"], ts=period / 1e6,
                   session_duration=100 * period / 1e6, adc_profile=profile)
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
-    obj.get_data_arduino()
+    obj.data_acquisition_arduino()
+    from pathlib import Path
+    folder = Path(obj.path)
     assert not port.is_open and firmware.linkSpeed() == 500000
-    t = np.loadtxt(tmp_path / "time.dat")
+    t = np.loadtxt(folder / "time.dat")
     np.testing.assert_allclose(t[:, 1], np.arange(101) * period / 1e6)
     np.testing.assert_allclose(t[:, 0] - t[:, 1], period / 2e6)
-    assert np.allclose(np.loadtxt(tmp_path / "data.dat"), [5 * 1021 / 1023, 5])
-    info = json.loads((tmp_path / "timing.json").read_text())
+    assert np.allclose(np.loadtxt(folder / "data.dat"), [5 * 1021 / 1023, 5])
+    info = json.loads((folder / "timing.json").read_text())
     assert info["valid"] and info["protocol"] == "PYDAQ4" and info["adc_profile"] == profile
 
 
@@ -519,7 +523,13 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
     qtbot.addWidget(window)
     window._show_result(result)
     assert format_period(1 / result.profiles[0].recommended_hz) in window.acquisition_card.value.text()
+    assert len(result.step_profiles) == len(result.identification_profiles) == 2
+    assert all(p.recommended_hz for p in (*result.step_profiles, *result.identification_profiles))
+    for label in ("Open-Loop (Step)", "System Identification", "Performance"):
+        assert label in window.acquisition_card.value.text() and label in report_text(result)
     assert format_period(result.control.recommended_s) in window.control_card.value.text()
+    assert "short trial" not in window.control_card.detail.text()
+    assert "recommended" in window.control_card.detail.text() and "peak" in window.control_card.detail.text()
     report = report_text(result)
     lines = report.splitlines()
     assert len(lines) <= 25 and lines[0].startswith("PYDAQ Benchmark · ") and "D9 held at 0 V" in lines[0]
@@ -541,6 +551,10 @@ def test_pydaq4_benchmark_reports_both_profiles_and_feedback(firmware, monkeypat
 
     # A slow oscillator and corrupted transfers are worth a warning; a link error is not the rate limit.
     from dataclasses import replace
+    window._show_result(replace(result, step_profiles=(), identification_profiles=()))
+    assert "Open-Loop (Step)" not in window.acquisition_card.used_by.text()
+    window._show_result(None)
+    assert "Open-Loop (Step)" in window.acquisition_card.used_by.text()
     from pydaq.utils.arduino_benchmark import ClockRow
     from pydaq.utils.benchmark_boards import StreamCheck
     precision = result.profiles[0]
@@ -602,20 +616,22 @@ def test_adc_mux_selects_the_requested_board_inputs(variant):
 def test_multichannel_scan_reports_quantization_and_filters_every_sample(firmware, tmp_path):
     import json
     import numpy as np
-    from pydaq.get_data import GetData
+    from pydaq.data_acquisition import DataAcquisition
 
     port = ContinuousPort(firmware)
-    obj = GetData(device="Arduino", channels=["A2", "A1", "A0"], ts=.001, session_duration=.1)
+    obj = DataAcquisition(device="Arduino", channels=["A2", "A1", "A0"], ts=.001, session_duration=.1)
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
     with pytest.warns(UserWarning, match="999"):
-        obj.get_data_arduino(filter_coefs=[.5, .5])
-    info = json.loads((tmp_path / "timing.json").read_text())
+        obj.data_acquisition_arduino(filter_coefs=[.5, .5])
+    from pathlib import Path
+    folder = Path(obj.path)
+    info = json.loads((folder / "timing.json").read_text())
     assert info["requested_s"] == .001 and info["programmed_us"] == 999
-    times = np.loadtxt(tmp_path / "time.dat")
+    times = np.loadtxt(folder / "time.dat")
     assert times.shape == (101, 3)
     np.testing.assert_allclose(times[:, 0], (np.arange(101) * 999 + 666) / 1e6)
-    filtered = np.loadtxt(tmp_path / "data_filtered.dat")
+    filtered = np.loadtxt(folder / "data_filtered.dat")
     np.testing.assert_allclose(filtered[:, 2], [2.5] + [5.] * 100)
 
 
@@ -660,23 +676,25 @@ def test_good_echo_with_corrupt_stream_falls_back_before_calibration(firmware, m
 def test_clock_scale_changes_hardware_period_and_export_without_changing_trigger_order(firmware, tmp_path):
     import json
     import numpy as np
-    from pydaq.get_data import GetData
+    from pydaq.data_acquisition import DataAcquisition
 
     port = ContinuousPort(firmware)
     port.tick_us = 1.0124
-    obj = GetData(device="Arduino", channels=["A0"], ts=.001, session_duration=.1)
+    obj = DataAcquisition(device="Arduino", channels=["A0"], ts=.001, session_duration=.1)
     obj.path = str(tmp_path)
     obj._open_serial = lambda: setattr(obj, "ser", port)
-    obj.get_data_arduino()
-    meta = json.loads((tmp_path / "timing.json").read_text())
+    obj.data_acquisition_arduino()
+    from pathlib import Path
+    folder = Path(obj.path)
+    meta = json.loads((folder / "timing.json").read_text())
     assert meta["baud"] == 500000
     assert meta["tick_us"] == port.tick_us and port.dt == 988
-    np.testing.assert_allclose(np.diff(np.loadtxt(tmp_path / "time.dat")), 988 * port.tick_us / 1e6)
+    np.testing.assert_allclose(np.diff(np.loadtxt(folder / "time.dat")), 988 * port.tick_us / 1e6)
 
 
 def test_one_millisecond_prbs_refills_the_compiled_firmware_queue(firmware, tmp_path, monkeypatch):
     import numpy as np
-    from pydaq.get_model import GetModel
+    from pydaq.system_identification import SystemIdentification
 
     class PrbsPort(ContinuousPort):
         period = None
@@ -695,18 +713,19 @@ def test_one_millisecond_prbs_refills_the_compiled_firmware_queue(firmware, tmp_
             return super().read(n)
 
     port = PrbsPort(firmware)
-    obj = GetModel(device="Arduino", ai_channels=["A0"], ao_channels=["D9"], ts=.001,
+    obj = SystemIdentification(device="Arduino", ai_channels=["A0"], ao_channels=["D9"], ts=.001,
                    session_duration=.5, var_tb=1, plot_mode="no")
     obj.path = str(tmp_path)
     monkeypatch.setattr(obj, "_open_serial", lambda: setattr(obj, "ser", port))
     monkeypatch.setattr(obj, "_pace_chunks", lambda *args: None)
     monkeypatch.setattr(obj, "_try_identify", lambda *args: None)
 
-    obj.get_model_arduino()
+    obj.system_identification_arduino()
 
     assert obj.timing.valid and obj.timing.parser.baud == 1_000_000
     assert len(obj.timing.events) > 128  # the firmware had to refill its output queue
-    stamps = np.loadtxt(tmp_path / "time.dat")
+    from pathlib import Path
+    stamps = np.loadtxt(Path(obj.path) / "time.dat")
     assert len(stamps) == 500
     np.testing.assert_allclose(np.diff(stamps), .001, atol=1e-9)
     assert firmware.pin(9) == 0 and not port.is_open
@@ -769,3 +788,562 @@ def test_pid_session_survives_a_host_pause(firmware, qtbot, monkeypatch, errors)
     dialog.go_back()
     assert not errors and dialog.pid.timing.overruns == 1
     assert len(actions) >= 21 and firmware.pin(9) == int(actions[-1].split(":")[2])
+
+
+def test_timer_output_blocks_report_actual_ticks_and_hold_last_sample(firmware):
+    import struct
+    from binascii import crc_hqx
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_schedule import packet
+
+    port = Port(firmware)
+    session = negotiate_timing(port, [0]).session
+    port.write(b"H2\n")
+    assert port.readline().strip() == b"PYDAQ4-G2"
+    port.write(packet("J", session, 0, "000000C808100000003"))
+    port.write(packet("K", session, 0, "00060005"))
+    port.write(packet("R", session, 0))
+    start = firmware.now()
+    for dt, levels in [(200, (255, 0)), (204, (0, 255)), (196, (255, 255))]:
+        port.write(b"", dt)
+        assert (firmware.pin(9), firmware.pin(2)) == levels
+        assert not port.rx
+    port.write(b"", 200)
+    assert firmware.pin(9) == firmware.pin(2) == 0
+    frame = port.rx
+    assert frame[:2] == b"\xa5G"
+    assert crc_hqx(frame[2:-2], 65535) == int.from_bytes(frame[-2:], "big")
+    nonce, index, status, count, first, *offsets = struct.unpack("<IIBBIHH", frame[2:-2])
+    assert (nonce, index, status, count) == (session, 0, 5, 3)
+    assert (first - start) & 0xffffffff == 200
+    assert offsets == [204, 400]
+
+
+@pytest.mark.parametrize("fault", ["stop", "underrun", "late", "invalid", "overflow"])
+def test_timer_output_stops_and_releases_board(firmware, fault):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_schedule import packet
+
+    port = Port(firmware)
+    session = negotiate_timing(port, [0]).session
+    port.write(packet("J", session, 0, "000000C808000000200"))
+    port.write(packet("B", session, 0, "080"))
+    port.write(packet("R", session, 0))
+    port.write(b"", 200)
+    assert firmware.pin(9) == 255
+    if fault == "stop":
+        port.write(b"0\n")
+        assert not port.rx
+    else:
+        if fault == "invalid":
+            port.write(packet("B", session, 2, "080"))
+        elif fault == "overflow":
+            for index in range(1, 257, 16):
+                port.write(packet("B", session, index, "080" * 16))
+        else:
+            port.write(b"", 400 if fault == "late" else 200)
+        assert port.rx[10:12] == bytes([{"underrun": 1, "late": 4, "invalid": 3, "overflow": 7}[fault], 1])
+        port.rx = b""
+    assert firmware.pin(9) == 0
+    parser = negotiate_timing(port, [0])
+    port.write(b"P:1,0\n")
+    assert parser.feed(port.read(parser.size))
+
+
+class OutputPort(Port):
+    pydaq4 = True
+    timer = True
+    started = False
+    elapsed = 0
+
+    def write(self, command, dt=0):
+        if command.startswith(b"H2"):
+            self.compact = command == b"H2C\n"
+        if command == b"H2\n" and not self.timer:
+            return len(command)  # older firmware ignores the capability query
+        if self.timer and command.startswith((b"!B", b"!K")):
+            if not self.started:
+                self.loaded = min(self.total, int(command[10:18], 16) + 16)
+            assert len(command) <= 32  # two-channel refill fits twice in a USB packet
+        if command.startswith((b"!G", b"!J")):
+            self.period = int(command[18:26], 16)
+            if self.period <= 100 and self.timer:
+                assert self.compact
+            self.op = command[1:2]
+            self.total = int(command[29:37], 16)
+        if command.startswith(b"!R"):
+            if self.timer and hasattr(self, "loaded"):
+                assert self.loaded == min(240, self.total)
+            self.started = True
+        return super().write(command, dt)
+
+    def read(self, n):
+        if self.started and not self.rx:
+            self.elapsed += 1
+            self.write(b"", self.period + {2: 4, 3: -4}.get(self.elapsed, 0))
+        return super().read(min(n, 7) if self.started else n)
+
+
+@pytest.mark.parametrize("count,timer,us", [(24991, True, 200), (16, True, 200), (1, True, 200),
+                                            (145, False, 200), (257, True, 50), (257, True, 67), (257, True, 100)])
+def test_fast_output_refills_and_preserves_measurements(firmware, count, timer, us):
+    import numpy as np
+    from pydaq.utils.arduino_schedule import generate
+    from pydaq.utils.streaming import GrowableChannelBuffer
+
+    port = OutputPort(firmware)
+    port.timer = timer
+    port.write(b"", (0xfffff000 - firmware.now()) & 0xffffffff)
+    channels = ["D2", "D13"]
+    data = np.resize([[0., 4.], [5., 2.5]], (count, 2))
+    buffer = GrowableChannelBuffer(channels)
+    assert generate(port, channels, data, us / 1e6, buffer, lambda: False)
+    assert port.op == (b"J" if timer else b"G")
+    times, outputs = buffer.snapshot()
+    expected = np.arange(count) * us / 1e6
+    if count > 2:
+        expected[1 if timer else 2] += .000004
+    np.testing.assert_allclose(times, expected, atol=1e-12)
+    for i, pin in enumerate(channels):
+        np.testing.assert_array_equal(outputs[pin], 5. * (data[:, i] > 2.5))
+    assert firmware.pin(2) == firmware.pin(13) == 0
+
+
+@pytest.mark.parametrize("fault", ["crc", "stale", "late", "stop"])
+def test_fast_output_only_publishes_confirmed_samples(firmware, fault):
+    import numpy as np
+    from binascii import crc_hqx
+    from pydaq.utils.arduino_schedule import generate
+    from pydaq.utils.streaming import GrowableChannelBuffer
+
+    class FaultPort(OutputPort):
+        def read(self, n):
+            if self.started and not self.rx and self.elapsed == 18 and fault == "late":
+                self.write(b"", 400)
+            return super().read(n)
+
+        def write(self, command, dt=0):
+            size = super().write(command, dt)
+            if self.rx.startswith(b"\xa5G") and self.rx[11] & 127 == 16:
+                assert len(self.rx) == 26
+            if self.rx.startswith(b"\xa5G") and fault in ("crc", "stale"):
+                self.rx = self.rx[:2] + bytes([self.rx[2] ^ 1]) + self.rx[3:]
+                if fault == "stale":
+                    self.rx = self.rx[:-2] + crc_hqx(self.rx[2:-2], 65535).to_bytes(2, "big")
+            return size
+
+    port = FaultPort(firmware)
+    buffer = GrowableChannelBuffer(["D9"])
+    args = (port, ["D9"], np.full(48, 5.), .0002, buffer, lambda: fault == "stop" and port.elapsed == 5)
+    if fault == "stop":
+        assert generate(*args) is False
+    else:
+        with pytest.raises(RuntimeError, match={"crc": "CRC", "stale": "Stale", "late": "deadline"}[fault]):
+            generate(*args)
+    assert buffer.count == (18 if fault == "late" else 0)
+    if fault in ("stop", "late"):
+        assert firmware.pin(9) == 0
+
+
+@pytest.mark.parametrize("missing", [0, 18])
+def test_fast_output_retries_damaged_refill_before_queue_runs_dry(firmware, missing):
+    import numpy as np
+    from pydaq.utils.arduino_schedule import generate
+    from pydaq.utils.streaming import GrowableChannelBuffer
+
+    class DamagedRefill(OutputPort):
+        attempts = 0
+
+        def write(self, command, dt=0):
+            if command.startswith(b"!K") and command[10:18] == b"000000F0":
+                self.attempts += 1
+                if self.attempts == 1:
+                    command = command[:missing] + command[missing + 1:]
+            return super().write(command, dt)
+
+    port = DamagedRefill(firmware)
+    buffer = GrowableChannelBuffer(["D9"])
+    assert generate(port, ["D9"], np.full(513, 5.), .0002, buffer, lambda: False)
+    assert port.attempts == 2 and buffer.count == 513
+
+
+def test_fast_output_requires_updated_firmware_before_arming(firmware):
+    import numpy as np
+    from pydaq.utils.arduino_schedule import generate
+
+    class LegacyG2(OutputPort):
+        def write(self, command, dt=0):
+            if command in (b"H2F\n", b"H2C\n"):
+                return len(command)
+            return super().write(command, dt)
+
+    port = LegacyG2(firmware)
+    with pytest.raises(ValueError, match="Upload the latest firmware"):
+        generate(port, ["D9"], np.ones(16), 50e-6, None, lambda: False)
+    assert not hasattr(port, "op")
+
+
+@pytest.mark.parametrize("us", [50, 67])
+def test_fast_output_packs_measured_avr_ticks_off_the_four_us_grid(firmware, us):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_schedule import packet, _output_block
+
+    port = Port(firmware)
+    session = negotiate_timing(port, [0]).session
+    port.write(b"H2C\n")
+    assert port.readline().strip() == b"PYDAQ4-G2"
+    port.write(packet("J", session, 0, f"{us:08X}08000000010"))
+    port.write(packet("K", session, 0, "AAAA"))
+    port.write(packet("R", session, 0))
+    start = firmware.now()
+    ticks = []
+    for i in range(1, 18):
+        target = start + ((i * us + 3) & ~3) + (8 if i == 7 else 0)
+        port.write(b"", target - firmware.now())
+        ticks.append(target)
+    assert len(port.rx) == 26
+    assert _output_block(port, session, 0, 16, None, .1, us) == (5, ticks[:16])
+
+
+@pytest.mark.parametrize("jitter", [0, 32])
+@pytest.mark.parametrize("pins", [[9], [10, 9]])
+def test_fast_refills_four_words_in_order(firmware, jitter, pins):
+    import numpy as np
+    from pydaq.utils.arduino_schedule import generate
+    from pydaq.utils.streaming import GrowableChannelBuffer
+
+    class PinMonitor(OutputPort):
+        levels = []
+        refills = 0
+        confirmations = 0
+
+        def write(self, command, dt=0):
+            if self.started and dt:
+                dt += 2 if self.elapsed % 2 else -2  # AVR micros() advances in 4 us increments.
+                dt += {7: jitter, 8: -jitter}.get(self.elapsed, 0)
+            if self.started and command.startswith(b"!"):
+                self.refills += 1
+            size = super().write(command, dt)
+            if self.started and dt:
+                if self.rx.startswith(b"\xa5G"):
+                    self.confirmations += 1
+                self.levels.append([firmware.pin(pin) for pin in pins])
+            return size
+
+    port = PinMonitor(firmware)
+    data = np.random.default_rng(1).uniform(0, 5, (365, len(pins)))
+    channels = [f"D{pin}" for pin in pins]
+    buffer = GrowableChannelBuffer(channels)
+    assert generate(port, channels, data, 50e-6, buffer, lambda: False)
+    expected = ((np.arange(1, 366) * 50 + 3) & ~3) - 52
+    expected[1] += 4  # OutputPort delays the second tick.
+    expected[6] += jitter
+    np.testing.assert_allclose(buffer.snapshot()[0], expected / 1e6, atol=1e-12)
+    assert port.refills == 2
+    assert port.confirmations == (13 if jitter else 12)
+    np.testing.assert_array_equal(port.levels[:-1], (data > 2.5) * 255)
+    assert not any(port.levels[-1])
+
+
+@pytest.mark.parametrize("packed", [True, False])
+def test_adc_stream_round_trips_every_code_with_legacy_fallback(firmware, packed):
+    import numpy as np
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_blocks import begin_blocks, OVERHEAD
+
+    class ADCBoard(Port):
+        def write(self, command, dt=0):
+            if command == b"HADC\n" and not packed:
+                return len(command)
+            return super().write(command, dt)
+
+    port = ADCBoard(firmware)
+    session = negotiate_timing(port, [0, 1])
+    parser = begin_blocks(port, session, [0, 1], 100, "performance", 500000, vref=1023.)
+    words = 80 if packed else 48
+    assert parser.size == OVERHEAD + (100 if packed else 96)
+    for start in range(0, 1024, words):
+        codes = np.arange(start, start + words) % 1024
+        for value in codes:
+            firmware.conversion(50, int(value))
+        port.write(b"")
+        assert len(port.rx) == parser.size
+        assert not parser.decode(port.read(30))
+        [(index, data)] = parser.decode(port.read(parser.size))
+        assert index == start // 2
+        np.testing.assert_array_equal(data.ravel(), codes)
+    port.write(b"0\n")
+
+
+@pytest.mark.parametrize("dense", [False, True])
+def test_excited_blocks_apply_only_after_the_last_channel(firmware, dense):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_schedule import packet
+    from binascii import crc_hqx
+
+    port = Port(firmware)
+    session = negotiate_timing(port, [0, 1]).session
+    port.write(b"HX\n")
+    assert port.readline().strip() == b"PYDAQ4-X1"
+    port.write(packet("X", session, 8 if dense else 3, "00C80304040A00FF" + ("0103" if dense else "00090A")))
+    if dense:
+        port.write(packet("L", session, 0, "0000" + "FFFF" + "80" * 4))
+    port.write(packet("R", session, 0))
+    previous = 0
+    for i, expected in enumerate([0, 0, 255, 255, 128, 128, 128, 128] if dense else [0]*3+[255]*5):
+        firmware.conversion(100, i)
+        for pin in ([3] if dense else [9, 10]):
+            assert firmware.pin(pin) == previous
+        firmware.conversion(100, i)
+        for pin in ([3] if dense else [9, 10]):
+            assert firmware.pin(pin) == expected
+        previous = expected
+        if i % 4 == 3:
+            port.write(b"")
+            frame = port.readline()
+            assert len(frame) == 36
+            assert crc_hqx(frame[2:-2], 65535) == int.from_bytes(frame[-2:], "big")
+            if dense:
+                assert [bool(x) for x in frame[-6:-2]] == [k in {0, 2, 4} for k in range(i - 3, i + 1)]
+            else:
+                assert frame[-6:-2] == (bytes([0, 1, 3, 1]) if i == 3 else bytes(4))
+    port.write(b"0\n")
+    assert not any(firmware.pin(p) for p in [3, 9, 10])
+
+
+def test_excitation_underrun_stops_instead_of_repeating_duty(firmware):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_schedule import packet
+    port = Port(firmware)
+    session = negotiate_timing(port, [0]).session
+    port.write(packet("X", session, 9, "00C80104040AFF000103"))
+    port.write(packet("L", session, 0, "FF"))
+    port.write(packet("R", session, 0))
+    firmware.conversion(200, 0)
+    assert firmware.pin(3) == 255
+    firmware.conversion(200, 100)
+    port.write(b"")
+    assert port.rx[18] == 4 and firmware.pin(3) == 0
+
+
+@pytest.mark.parametrize("profile", ["performance", "precision"])
+def test_excited_parser_preserves_scan_order_and_confirms_edge(firmware, profile):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.streaming import BoardTime
+
+    port = Port(firmware)
+    port.pydaq4 = True
+    session = negotiate_timing(port, [1, 0], [9])
+    session.baud = 500000
+    session.board = "UNO"
+    clock = BoardTime(session, ["A1", "A0"], .0004, 400)
+    parser = excited_blocks(port, clock, [9], profile, pwm=False)
+    parser.start(port, 0, 255, parser.scans - 1)
+    assert parser.size == 22 + parser.scans * 2 * parser.wire_bits // 8 + 4
+    for i in range(2):
+        for _ in range(parser.scans):
+            firmware.conversion(200, 0)
+            firmware.conversion(200, 1023)
+        port.write(b"")
+        assert not parser.feed(port.read(24))
+        frames = parser.feed(port.read(parser.size))
+        assert frames[0].times == (i * parser.scans * 400 + 200, i * parser.scans * 400)
+        assert frames[0].values == {0: 0, 1: 5}
+        assert frames[0].applied == (parser.scans - 1 if i else None)
+        assert frames[-1].applied == (parser.scans - 1 if i else 0)
+    assert frames[0].applied_us == parser.scans * 400 - 200
+    port.write(b"0\n")
+
+
+class ExcitationPort(ContinuousPort):
+    output = 9
+
+    def read(self, n):
+        if self.words and not self.rx:
+            for _ in range(self.words):
+                self.firmware.conversion(self.dt, round(self.firmware.pin(self.output) * 1023 / 255))
+            self.write(b"")
+        return super().read(n)
+
+
+@pytest.mark.parametrize("low,high", [(0, 5), (5, 0)])
+def test_step_matches_loopback_at_every_scan(firmware, tmp_path, low, high):
+    import numpy as np
+    from pydaq.open_loop_experiment import OpenLoopExperiment
+
+    port = ExcitationPort(firmware)
+    obj = OpenLoopExperiment(device="Arduino", ai_channels=["A0", "A1"], ao_channels=["D9"],
+                       ts=.0002, step_time=.003, session_duration=.012, adc_profile="performance",
+                       step_min=low, step_max=high)
+    obj.path = str(tmp_path)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    obj.open_loop_experiment_arduino()
+    assert obj.arduino_step_state == "complete" and obj.timing.valid
+    assert [i for i, _ in obj.timing.events] == [0, 15]
+    from pathlib import Path
+    folder = Path(obj.path)
+    np.testing.assert_array_equal(np.loadtxt(folder / "input.dat"), np.loadtxt(folder / "output.dat"))
+    assert firmware.pin(9) == 0
+
+
+def test_fast_prbs_refills_without_shifting_model_inputs(firmware, tmp_path):
+    import numpy as np
+    from pydaq.system_identification import SystemIdentification
+
+    port = ExcitationPort(firmware)
+    obj = SystemIdentification(device="Arduino", ai_channels=["A0"], ao_channels=["D9"], ts=.0002,
+                   session_duration=.15, var_tb=1, plot_mode="no")
+    obj.path = str(tmp_path)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    obj._pace_chunks = lambda *args: None
+    pairs = []
+    obj._try_identify = lambda u, y: pairs.append((u, y))
+    obj.system_identification_arduino()
+    assert obj.timing.valid and len(obj.timing.events) > 128
+    u, y = pairs[0]
+    np.testing.assert_array_equal(u[:-1], y[1:])
+    from pathlib import Path
+    folder = Path(obj.path)
+    np.testing.assert_array_equal(np.loadtxt(folder / "input.dat"), np.loadtxt(folder / "output.dat"))
+    assert firmware.pin(9) == 0 and not port.is_open
+
+
+def test_binary_excitation_fits_one_uart_burst_per_block(firmware):
+    import numpy as np
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.streaming import BoardTime
+
+    class LimitedPort(ContinuousPort):
+        packets = []
+
+        def write(self, command, dt=0):
+            if command.startswith((b"!L", b"!P")):
+                self.packets.append(command)
+            return super().write(command, dt)
+
+    port = LimitedPort(firmware)
+    port.pydaq4 = True
+    session = negotiate_timing(port, [0])
+    session.baud = 500000
+    clock = BoardTime(session, ["A0"], .0001, 100)
+    parser = excited_blocks(port, clock, [9], "performance", pwm=False)
+    duty = np.resize([0, 255, 255, 0, 255], 513)
+    parser.start(port, 0, 0, len(duty), duties=duty)
+    while parser.frames_received < len(duty):
+        port.packets.clear()
+        frames = parser.read(port)
+        assert sum(map(len, port.packets)) <= 63
+        for f in frames:
+            if 0 < f.seq <= len(duty):
+                assert duty[f.applied] == duty[f.seq-1]
+    port.write(b"0\n")
+
+
+def test_binary_queue_survives_a_host_pause_longer_than_128_scans(firmware):
+    import numpy as np
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.streaming import BoardTime
+
+    port = ContinuousPort(firmware)
+    port.pydaq4 = True
+    session = negotiate_timing(port, [0])
+    session.baud = 500000
+    clock = BoardTime(session, ["A0"], .0001, 100)
+    parser = excited_blocks(port, clock, [9], "performance", pwm=False)
+    duty = np.resize([255, 0, 255, 0, 0], 2501)
+    parser.start(port, 0, 0, len(duty), duties=duty)
+    for i, value in enumerate(duty):
+        firmware.conversion(100, 0)
+        assert firmware.pin(9) == value
+        if (i + 1) % parser.scans == 0:
+            port.write(b"")
+            parser.feed(port.readline())
+            if (i + 1) % (parser.scans * 6) == 0:
+                parser.refill(port)
+    port.write(b"0\n")
+
+
+def test_live_duty_cycle_wraps_across_multiple_refills(firmware):
+    import numpy as np
+    from pydaq.system_identification import SystemIdentification
+    from pydaq.utils.live_identification import LiveHistory
+
+    port = ExcitationPort(firmware)
+    port.output = 3
+    obj = SystemIdentification(device="Arduino", ai_channels=["A0"], ao_channels=["D3"], ts=.0005,
+                   session_duration=.15, var_tb=1, prbs_bits=4, ao_min=1., ao_max=4., save=False)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    signal = obj._live_excitation("arduino")
+    with LiveHistory() as history:
+        def update(session):
+            if history.count > 300:
+                session.request_stop()
+
+        obj._run_live_acquisition("arduino", signal, history, update)
+        assert not obj.identification_error
+        _, data = history.snapshot(slice(0, 300))
+        np.testing.assert_allclose(data["inp"], signal.duty[np.arange(1, 301) % len(signal.duty)] * 5 / 255)
+    assert firmware.pin(3) == 0 and not port.is_open
+
+
+def test_static_plateau_advances_only_after_confirmed_event(firmware):
+    from pydaq.system_identification import SystemIdentification
+    from pydaq.utils.live_identification import LiveHistory
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    port = ExcitationPort(firmware)
+    port.output = 3
+    obj = SystemIdentification(device="Arduino", ai_channels=["A0"], ao_channels=["D3"], ts=.0005, save=False)
+    obj._open_serial = lambda: setattr(obj, "ser", port)
+    sweep = StaticSweepSettings(low=1., high=4., points=5, min_hold=.02, max_hold=.5).plan(obj.ts, arduino=True)
+    with LiveHistory() as history:
+        obj._run_live_acquisition("arduino", sweep, history, lambda session: None)
+    assert not obj.identification_error and sweep.done
+    assert len(sweep.events) == len(sweep.levels)
+    assert firmware.pin(3) == 0
+
+
+def test_benchmark_confirms_every_binary_write_while_holding_d9_low(firmware):
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.streaming import BoardTime
+    import numpy as np
+
+    port = ContinuousPort(firmware)
+    port.pydaq4 = True
+    session = negotiate_timing(port, [0])
+    session.baud = 500000
+    clock = BoardTime(session, ["A0"], .0002, 200)
+    parser = excited_blocks(port, clock, [9], "performance", pwm=False)
+    parser.start(port, 0, 0, 2048, duties=np.zeros(1, dtype=int), benchmark=True)
+    for _ in range(28):
+        frames = parser.read(port)
+        assert all(f.applied == f.seq - 1 for f in frames if f.seq)
+        assert firmware.pin(9) == 0
+    port.write(b"0\n")
+
+
+@pytest.mark.parametrize("workload", ["X1 digital step", "X1 binary identification"])
+def test_fast_excitation_warns_only_for_matching_benchmark(firmware, monkeypatch, workload):
+    import numpy as np
+    from pydaq.utils import arduino_calibration as calibration
+    from pydaq.utils.arduino_blocks import excited_blocks
+    from pydaq.utils.arduino_protocol import negotiate_timing
+    from pydaq.utils.streaming import BoardTime
+
+    port = ContinuousPort(firmware)
+    session = negotiate_timing(port, [0], [9])
+    port.pydaq4 = True
+    port.pydaq_version = "PYDAQ4"
+    session.baud = 500000
+    expected = calibration.settings(port, session.board, [0], [9], session.baud, "performance", workload)
+    monkeypatch.setattr(calibration, "read", lambda cfg: {"recommended_us": 250} if cfg == expected else None)
+    clock = BoardTime(session, ["A0"], .0002, 200)
+    parser = excited_blocks(port, clock, [9], "performance", pwm=False)
+    duties = None if workload == "X1 digital step" else np.array([0, 255])
+    with pytest.warns(UserWarning, match=f"{workload} benchmark recommends at least 250"):
+        parser.start(port, 0, 255, 2, duties=duties)
+    port.write(b"0\n")

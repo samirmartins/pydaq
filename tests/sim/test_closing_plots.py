@@ -5,32 +5,32 @@ import time
 import numpy as np
 import pytest
 
-from pydaq.get_data import GetData
-from pydaq.get_model import GetModel
+from pydaq.data_acquisition import DataAcquisition
+from pydaq.system_identification import SystemIdentification
 from pydaq.lqr_control import LQRControl
-from pydaq.send_data import SendData
-from pydaq.step_response import StepResponse
+from pydaq.signal_generation import SignalGeneration
+from pydaq.open_loop_experiment import OpenLoopExperiment
 
 TS = 4.0
 
 
 def build(module):
     common = dict(ts=TS, session_duration=10 * TS, plot_mode="realtime", save=False)
-    if module == "send_data":
-        return SendData(data=np.ones(10), ts=TS, plot_mode="realtime")
+    if module == "signal_generation":
+        return SignalGeneration(data=np.ones(10), ts=TS, plot_mode="realtime")
     if module == "lqr_control":
         obj, one = LQRControl(**common), np.eye(1)
         obj.A, obj.B, obj.C, obj.D, obj.Q, obj.R = one * 0.8, one * 0.2, one, one * 0, one, one
         return obj
-    return {"get_data": GetData, "step_response": StepResponse, "get_model": GetModel}[module](**common)
+    return {"data_acquisition": DataAcquisition, "open_loop_experiment": OpenLoopExperiment, "system_identification": SystemIdentification}[module](**common)
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-@pytest.mark.parametrize("module", ["get_data", "send_data", "step_response", "get_model", "lqr_control"])
+@pytest.mark.parametrize("module", ["data_acquisition", "signal_generation", "open_loop_experiment", "system_identification", "lqr_control"])
 def test_closing_the_plot_does_not_wait_for_the_sampling_period(module, board, arduino, nidaq, monkeypatch):
     obj = build(module)
     inputs, outputs = (["A0"], ["D9"]) if board == "arduino" else (["ai0"], ["ao0"])
-    obj.channels = outputs if module == "send_data" else inputs
+    obj.channels = outputs if module == "signal_generation" else inputs
     obj.ao_channels, obj.com_port, obj.device = outputs, "COM1", "Dev1"
     closed = []
 

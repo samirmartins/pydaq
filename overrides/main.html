@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block extrahead %}
   {{ super() }}
-  {% set og_title = page.title ~ " — " ~ config.site_name if page and page.title else config.site_name %}
+  {% if page and page.meta and page.meta.desktop_download %}
+    <script defer src="{{ 'javascripts/download.js' | url }}"
+            data-repository="{{ config.repo_url | e }}"></script>
+  {% endif %}
+  {% set og_title = page.title ~ " - " ~ config.site_name if page and page.title else config.site_name %}
   {% set og_desc = page.meta.description if page and page.meta and page.meta.description else config.site_description %}
   {% set og_url = page.canonical_url if page and page.canonical_url else config.site_url %}
     <meta property="og:type" content="article">

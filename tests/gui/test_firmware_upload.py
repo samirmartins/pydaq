@@ -227,10 +227,14 @@ def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, mon
     elif not reply.startswith(b"PYDAQ"):
         assert "bootloader" in widget.context.text()
     assert widget.upload_button.isEnabled() and widget.cancel_button.isEnabled()
+    qtbot.waitUntil(lambda: not widget._checker.isRunning(), timeout=3000)
 
 
 @pytest.mark.parametrize(("traffic", "replies", "ready", "commands"), [
     (b"", [b"PYDAQ2.1,PYDAQ4.1\n"], True, [b"V\n"]),
+    (b"", [b"", b"PYDAQ2.1,PYDAQ4.1\n"], True, [b"V\n", b"V\n"]),
+    (b"", [b"", b"", b"PYDAQ2.1,PYDAQ4.1\r\n"], True, [b"V\n"] * 3),
+    (b"", [b"", b"", b""], False, [b"V\n"] * 3),
     (b"", [b"PYDAQ2.1\n", b"PYDAQ3-S1\n"], True, [b"V\n", b"H\n"]),
     (b"", [b"PYDAQ2.1\n", b""], False, [b"V\n", b"H\n"]),
     (b"", [b"other firmware\n"], False, [b"V\n"]),
@@ -245,9 +249,14 @@ def test_startup_probe_uses_version_queries_on_an_idle_port(monkeypatch, traffic
     connection.readline.side_effect = replies
     monkeypatch.setattr("serial.Serial", MagicMock(return_value=connection))
     worker = FirmwareCheckWorker("COM1", identity_only=True)
+    monkeypatch.setattr(worker, "msleep", lambda delay: None)
     worker.run()
     assert worker.ready is ready
-    assert [call.args[0] for call in connection.write.call_args_list] == commands
+    written = [call.args[0] for call in connection.write.call_args_list]
+    if ready:
+        assert written[:-1] == commands and written[-1].startswith(b"T:")
+    else:
+        assert written == commands
     assert connection.dtr is False and connection.rts is False
     connection.open.assert_called_once()
     connection.close.assert_called_once()
@@ -295,3 +304,21 @@ def test_firmware_guidance_tracks_target_and_progress(widget, qtbot, monkeypatch
     widget.device_combo.clear()
     assert not widget.upload_button.isEnabled() and not widget.check_button.isEnabled()
     assert "Refresh" in widget.context.text()
+
+
+@pytest.mark.parametrize("stop_at", ["before retry", "during reply"])
+def test_cancelled_firmware_probe_discards_late_replies(monkeypatch, stop_at):
+    from unittest.mock import MagicMock
+    from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
+
+    connection = MagicMock()
+    connection.read.return_value = b""
+    connection.readline.return_value = b"" if stop_at == "before retry" else b"PYDAQ2.1,PYDAQ4.1\n"
+    monkeypatch.setattr("serial.Serial", MagicMock(return_value=connection))
+    worker = FirmwareCheckWorker("COM1", identity_only=True)
+    monkeypatch.setattr(worker, "msleep", lambda delay: None)
+    monkeypatch.setattr(worker, "isInterruptionRequested", lambda: connection.readline.called)
+    worker.run()
+    assert not worker.ready
+    connection.write.assert_called_once_with(b"V\n")
+    connection.close.assert_called_once()

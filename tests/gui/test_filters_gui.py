@@ -4,15 +4,15 @@ from scipy.signal import butter, cheby1, cheby2, ellip, firwin, lfilter
 
 import fakes
 from fakes import constant
-from pydaq.get_data import GetData
+from pydaq.data_acquisition import DataAcquisition
 from pydaq.guis import digital_filters_nidaq_widget
-from pydaq.guis.getdata_arduino_widget import GetData_Arduino_Widget
-from pydaq.guis.getdata_nidaq_widget import GetData_NIDAQ_Widget
+from pydaq.guis.data_acquisition_arduino_widget import DataAcquisition_Arduino_Widget
+from pydaq.guis.data_acquisition_nidaq_widget import DataAcquisition_NIDAQ_Widget
 
 TS = 0.1
 FS = 1 / TS
 NYQUIST = FS / 2
-TABS = {"arduino": GetData_Arduino_Widget, "nidaq": GetData_NIDAQ_Widget}
+TABS = {"arduino": DataAcquisition_Arduino_Widget, "nidaq": DataAcquisition_NIDAQ_Widget}
 FILTER_WINDOWS = [
     digital_filters_nidaq_widget.Digital_Filters_NIDAQ_Widget,
 ]
@@ -48,7 +48,7 @@ def tab(qtbot, arduino, nidaq, clock, tmp_path):
 
 
 def start(widget):
-    widget.start_get_data.released.emit()
+    widget.start_data_acquisition.released.emit()
 
 
 def expected_taps(kind, window="hamming"):
@@ -300,7 +300,7 @@ def test_frequency_response_works_when_save_is_no(tab, qtbot, monkeypatch, error
         raise OSError("device unplugged")
 
     firmware = iter([True, False])  # detected by the tab, lost when the acquisition starts
-    monkeypatch.setattr(GetData, "_verify_arduino_firmware", lambda self: next(firmware))
+    monkeypatch.setattr(DataAcquisition, "_verify_arduino_firmware", lambda self: next(firmware))
     monkeypatch.setattr(fakes.FakeTask, "read", fail)
     widget.received.clear()
     with qtbot.capture_exceptions() as raised, pytest.warns(UserWarning):
@@ -339,7 +339,7 @@ def test_frequency_response_is_one_window_for_all_channels(qtbot, monkeypatch, k
     result = SimpleNamespace(channels=["A0", "A1"], time_var={"A0": t.tolist(), "A1": t.tolist()},
                              data={"A0": np.sin(2 * np.pi * 5 * t), "A1": np.zeros_like(t)},
                              data_filtered={"A0": np.sin(2 * np.pi * 5 * t), "A1": np.zeros_like(t)})
-    win = gui_helpers.plot_frequency_response(widget, getdata_obj=result)
+    win = gui_helpers.plot_frequency_response(widget, data_acquisition_obj=result)
     qtbot.addWidget(win)
     assert win.plot_widget.panel("phase").getAxis("bottom").autoSIPrefixScale == 1
     curves = win.plot_widget._curves
@@ -357,3 +357,52 @@ def test_frequency_response_is_one_window_for_all_channels(qtbot, monkeypatch, k
     db = curves["orig:A0"].getData()[1]
     assert db.max() == pytest.approx(20 * np.log10(linear.max())) and np.all(np.isfinite(db))
     assert curves["phase"].getOriginalDataset()[1] is phase
+
+
+@pytest.mark.parametrize("source", ["arduino", "nidaq"])
+def test_frequency_analysis_stops_on_invalid_clock(source, errors):
+    from types import SimpleNamespace
+    from pydaq.guis.gui_helpers import plot_frequency_response
+
+    widget = SimpleNamespace(fr=True, filter="FIR")
+    result = SimpleNamespace(channels=["A0"], time_var={"A0": [0., .01]})
+    if source == "arduino":
+        result.timing = SimpleNamespace(valid=False)
+    else:
+        result.ni_timing = SimpleNamespace(error=None, dropped=1)
+    assert plot_frequency_response(widget, data_acquisition_obj=result) is None
+    assert "Irregular sampling" in errors[-1]
+
+
+def test_disk_frequency_response_rejects_gaps_and_labels_a_single_channel(tmp_path, qtbot, monkeypatch, errors):
+    from types import SimpleNamespace
+    from pydaq.guis import gui_helpers
+
+    monkeypatch.setattr(gui_helpers.RealtimePlotWindow, "show_blocking", lambda self: None)
+    widget = SimpleNamespace(fr=True, filter="IIR", b=[1.], a=[1.], channels=["ai2"],
+                             path_line_edit=SimpleNamespace(text=lambda: str(tmp_path)))
+    for filename in ("data.dat", "data_filtered.dat"):
+        np.savetxt(tmp_path / filename, [0., 1., 0., -1.])
+    np.savetxt(tmp_path / "time.dat", [0., .1, .4, .5])
+    assert gui_helpers.plot_frequency_response(widget, False) is None
+    assert "Irregular sampling" in errors[-1]
+    np.savetxt(tmp_path / "time.dat", [0., .1, .2, .3])
+    win = gui_helpers.plot_frequency_response(widget, False)
+    qtbot.addWidget(win)
+    for prefix in ("orig", "filt"):
+        f, magnitude = win.plot_widget.curve(f"{prefix}:ai2").getOriginalDataset()
+        np.testing.assert_allclose(f, [0., 2.5])
+        np.testing.assert_allclose(magnitude, [0., 2.])
+
+
+@pytest.mark.parametrize("kind,order,message", [
+    ("FIR", 0, "positive FIR"), ("FIR", 8193, "preview"), ("IIR", 33, "preview"),
+])
+def test_filter_preview_rejects_out_of_range_orders(kind, order, message):
+    from types import SimpleNamespace
+    from pydaq.guis.gui_helpers import design_filter
+
+    config = SimpleNamespace(filter=kind, type="lowpass", type_irr="lowpass",
+                             orderfir=order, orderiir=order)
+    with pytest.raises(ValueError, match=message):
+        design_filter(config, 100., preview=True)

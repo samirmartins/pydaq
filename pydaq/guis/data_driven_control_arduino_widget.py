@@ -16,7 +16,7 @@ from .gui_helpers import ARDUINO_ANALOG_INPUTS, bind_ddc_simulation_defaults, co
 
 
 def _recording_columns(path):
-    first_columns = {"prbs.dat": ("time_s",), "measurement.dat": ("time_s", "setpoint_v"),
+    first_columns = {"prbs.dat": ("time_s",), "excitation.dat": ("time_s",), "measurement.dat": ("time_s", "setpoint_v"),
                      "control_action.dat": ("applied_voltage_v", "pwm_count")}.get(path.name.lower())
     if first_columns and path.is_file():
         with path.open(encoding="utf-8") as stream:
@@ -63,11 +63,13 @@ from .gui_helpers import ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, 
 def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_M, period, l,
                             numerator, denominator, setpoint, unit):
     """Run NCbT on recorded u and y (closed loop when r is given) and describe the estimate."""
-    if u_path and not y_path:
+    combined_excitation = False
+    if u_path and (not y_path or u_path == y_path):
         source = Path(u_path.strip())
-        if source.name.lower() == "prbs.dat" and _recording_columns(source):
+        if source.name.lower() in ("prbs.dat", "excitation.dat") and _recording_columns(source):
             y_path = u_path
             t_path = t_path or u_path
+            combined_excitation = source.name.lower() == "excitation.dat"
     # u and y are required
     if not u_path or not y_path:
         raise ValueError("Missing u or y data files. Both are required for NCbT.")
@@ -128,12 +130,31 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
         if t is not None and len(u) != len(t):
             raise ValueError("u, y and t must have the same length.")
 
+        mode_text = "NCbT mode: Open-loop"
+        if combined_excitation:
+            import json
+            from ..utils.excitation import recording_offset, validate_ddc_samples
+
+            info = None
+            timing_file = source.parent / "timing.json"
+            legacy_metadata = source.with_suffix(".json")
+            if timing_file.exists():
+                timing_data = json.loads(timing_file.read_text(encoding="utf-8"))
+                if isinstance(timing_data, dict) and isinstance(timing_data.get("excitation"), dict):
+                    info = timing_data["excitation"]
+            if info is None and legacy_metadata.exists():
+                info = json.loads(legacy_metadata.read_text(encoding="utf-8"))
+            if info is not None:
+                if recording_offset(info, len(u), period):
+                    u, y, t = u[1:], y[:-1], t[:-1]
+            else:
+                mode_text += " (no metadata, completeness unverified)"
+            validate_ddc_samples(t, u, y, len(u), period, l, len(beta))
         rho = ddc.tune_ncbt_open_loop(
             u=u, y=y,
             num_M=num_M, den_M=den_M,
-            Ts=period, t=t, l=l, beta=beta
+            Ts=period, t=t, l=l, beta=beta,
         )
-        mode_text = "NCbT mode: Open-loop"
         call_text = f"NCbT_open(u, y, num_M, den_M, Ts={period}, l={l})"
 
     # Text shown in the rho box
@@ -269,7 +290,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             )
 
         if hasattr(self, "lineEdit_num_M"):
-            self.lineEdit_num_M.setText("[0, 0, 0, 0.2]")
+            self.lineEdit_num_M.setText("[0, 0.2, 0]")
 
         if hasattr(self, "lineEdit_den_M"):
             self.lineEdit_den_M.setText("[1, -1.2, 0.4]")
@@ -414,6 +435,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             self.board = 'arduino'
 
             plot_window = Data_Driven_Control_Window_Dialog(self)
+            plot_window.prbs_host = self.comboBox_arduino.window()
             plot_window.check_board(
                 self.board,
                 self.com_port,
@@ -449,10 +471,17 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             else:
                 plot_window.spin_vmax.setValue(5.0)
                 plot_window.spin_umax.setValue(5.0)
+            from .excitation_editor import copy_excitation_settings
+
+            copy_excitation_settings(self, plot_window)
             plot_window.exec()
+            copy_excitation_settings(plot_window, self)
             result = getattr(plot_window, "last_result", None)
             if result and result.get("ok", True):
-                self.signals.returned.emit({"rho": result.get("rho"), "data": result.get("data")})
+                payload = {"rho": result.get("rho"), "data": result.get("data")}
+                if "excitation" in result:
+                    payload["excitation"] = result["excitation"]
+                self.signals.returned.emit(payload)
         except Exception as e:
             err_msg = f"[PYDAQ] Error starting data-driven control:\n{str(e)}"
             warnings.warn(err_msg)

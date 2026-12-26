@@ -38,7 +38,7 @@ pydaq.gui()
 
 Select **LQR Control** in the left rail, choose **NI-DAQ** in the device family list at the top and select the device.
 
-![LQR Control NI-DAQ — interface preview](img/lqr_control_nidaq_gui.png)
+![LQR Control NI-DAQ - interface preview](img/lqr_control_nidaq_gui.png)
 
 - **Operating mode**: hardware or **Simulation**, plus the input and output channels and terminal configuration.
 - **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq). The editor keeps **Apply matrices** disabled while Q is not symmetric positive semidefinite, R is not positive definite, or no LQR gain exists for (A, B). While the matrices are valid, its side panel shows the gain K the session will use and the closed-loop poles of A − BK with their magnitudes, so you can check stability before applying. With the reference on, **Edit reference…** reopens its values. On hardware, select as many analog inputs as states and as many outputs as inputs of the matrices; until then the start button stays disabled.
@@ -93,7 +93,9 @@ l.lqr_control_nidaq()
 
 If you choose to plot, you can see the system states and the control effort sent on screen, as shown below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_nidaq_gui.png" aria-label="LQR Control with NI-DAQ — illustrative walkthrough"><source src="/img/lqrcontrol_nidaq.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR Control with NI-DAQ — illustrative walkthrough. <a href="/img/lqrcontrol_nidaq.mp4">Download video</a></figcaption></figure>
+![LQR Control live reference trajectory tracking](img/demos/lqr_control.gif)
+
+*Recorded with an Arduino board; the NI-DAQ interface workflow is identical apart from device and channel selection.*
 
 ## Expected results
 
@@ -101,10 +103,11 @@ Inspect the state trajectories and control effort. Validate dimensions, discrete
 
 ## Recording times
 
-`time.dat` records the state scan. `states_time.dat` gives individual conversion times when available. `control_time.dat` records the output observation. The [feedback mode](get_data_nidaq.md#feedback-clocks) determines the time source. See [NI timestamps](get_data_nidaq.md#reading-ni-timestamps).
+`time.dat` records the state scan. `states_time.dat` gives individual conversion times when available. `control_time.dat` records the output observation. The [feedback mode](data_acquisition_nidaq.md#feedback-clocks) determines the time source. See [NI timestamps](data_acquisition_nidaq.md#reading-ni-timestamps).
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#lqr-control)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

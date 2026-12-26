@@ -1,0 +1,94 @@
+---
+title: Signal Generation with Arduino
+description: Send built-in or user-defined signals through Arduino PWM outputs using
+  the graphical interface or Python workflow.
+---
+
+# Signal Generation with Arduino Boards { #sending-data-with-arduino-boards }
+
+**Before you start:** [Configure Arduino and upload the firmware](getting_started/arduino.md). Physical acquisition or output requires a connected device.
+
+**Note:** Signal Generation automatically filters the output selector to the detected board's PWM-capable pins (for example, `D3`, `D5`, `D6`, `D9`, `D10`, `D11` on Uno; `D2`–`D13` and `D44`–`D46` on Mega). `D0` and `D1` stay reserved for the USB serial link.
+
+**Note:** Voltage values in `[0, 5] V` are mapped to 8-bit PWM (`0–255`), supporting both continuous waveforms (with an external RC filter) and fast digital `0 V` / `5 V` switching.
+
+## Signal Generation using Graphical User Interface (GUI) { #sending-data-using-graphical-user-interface-gui }
+
+Run `pydaq` in your terminal or open the interface from Python:
+
+```python
+import pydaq
+
+pydaq.gui()
+```
+
+Select **Signal Generation** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
+
+![Signal Generation Arduino - interface preview](img/signal_generation_arduino_gui.png)
+
+- **Signal routing**: board-filtered PWM output pins and **Signal source** (`Data file`, `Step`, `Sine`, `Square`, `Chirp`, `PRBS`, or `Multisine`).
+- **Sampling**: sample period and session duration (in built-in waveform modes).
+- **Signal parameters**: plot option, **Save time.dat**, **Configure…** (for built-in waveforms) or `.dat` file selection. A live preview draws the exact waveform (with Voltage and PWM `0–255` range) before starting, and the footer button stays disabled if the file is missing or its columns do not match the selected outputs.
+
+Select **Signal Generation** in the footer to start.
+
+## Signal Generation using command line { #sending-data-using-command-line }
+
+Use `SignalGeneration` (method `signal_generation_arduino`) to
+send a signal using an Arduino board.
+
+First, import the library and define the parameters:
+
+```python
+# Importing PYDAQ
+from pydaq.signal_generation import SignalGeneration
+
+# Defining parameters
+sample_period_in_seconds = 1
+data = [0, 0, 5, 5, 0, 0, 5, 5, 0, 0, 5, 5]  # It can be either a list or a numpy array
+com_port_arduino = 'COM7'
+channels = ['D2', 'D3']
+will_plot = "realtime" # Can be realtime, end or no
+
+
+```
+
+Then, instantiate a class with defined parameters and send the data
+
+```python
+# Class SignalGeneration
+s = SignalGeneration(
+    data=data,
+    com=com_port_arduino,
+    channels=channels,
+    ts=sample_period_in_seconds,
+    plot_mode=will_plot
+)
+
+# Method signal_generation_arduino()
+s.signal_generation_arduino()
+
+```
+
+If you choose to plot, the generated signal appears on screen, as shown below:
+
+![Signal Generation arduino](img/sending_data_arduino.png)
+
+The following recording shows the experiment:
+
+![Signal Generation with Arduino - live desktop recording](img/demos/signal_generation.gif)
+
+## Expected results
+
+The selected outputs follow the generated commands; confirm the actual signal with a measurement instrument and respect the device limits.
+
+Signal Generation saves `time.dat` and `timing.json` inside a timestamped `signal_generation_YYYY-MM-DD_HH-MM-SS/` folder. Clear **Save time.dat** to skip saving. In Python, set `path` to an existing output directory or use `save=False` to disable saving.
+
+For fast generation on `D2`–`D13`, upload the latest firmware in **Hardware Setup** to enable [Timer1 scheduling](arduino_firmware.md#scheduled-output-and-feedback). Both G2 and S1 timestamp completed writes on the board. Firmware without either scheduler uses host write completion. Read `output_source`, `time_var`, and `sent_data_history` on the Python object.
+
+## Next steps
+
+- [Output files and column order](experiment_output_files.md#signal-generation)
+- [Browse experiment examples](jupyter_notebooks.md)
+- [Troubleshoot errors](error_dictionary.md)
+- [View core API reference](reference/index.md)

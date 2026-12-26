@@ -28,7 +28,7 @@
     "execution-steps",
     "method-2-manual-upload-via-arduino-ide"
   ],
-  "benchmarking.md": [
+  "performance_benchmark.md": [
     "benchmarking-minimum-supported-sampling-period-evaluation"
   ],
   "data_driven_control_arduino.md": [
@@ -82,19 +82,19 @@
     "file-errors",
     "code-level-errors-and-support"
   ],
-  "get_data_arduino.md": [
+  "data_acquisition_arduino.md": [
     "data-acquisition-with-arduino",
     "data-acquisition-using-graphical-user-interface-gui",
     "data-acquisition-using-command-line",
     "presenting-acquired-data"
   ],
-  "get_data_nidaq.md": [
+  "data_acquisition_nidaq.md": [
     "data-acquisition-with-ni-daq-boards",
     "data-acquisition-using-graphical-user-interface-gui",
     "data-acquisition-using-command-line",
     "presenting-the-acquired-data"
   ],
-  "get_model_arduino.md": [
+  "system_identification_arduino.md": [
     "model-acquisition-with-arduino",
     "obtaining-the-model-using-graphical-user-interface-gui",
     "parameters",
@@ -104,7 +104,7 @@
     "run-get-model-from-the-command-line",
     "example-gif"
   ],
-  "get_model_nidaq.md": [
+  "system_identification_nidaq.md": [
     "model-acquisition-with-ni-daq-boards",
     "obtaining-the-model-using-graphical-user-interface-gui",
     "parameters",
@@ -156,22 +156,22 @@
     "exec",
     "summary-of-execution"
   ],
-  "send_data_arduino.md": [
+  "signal_generation_arduino.md": [
     "sending-data-with-arduino-boards",
     "sending-data-using-graphical-user-interface-gui",
     "sending-data-using-command-line"
   ],
-  "send_data_nidaq.md": [
+  "signal_generation_nidaq.md": [
     "sending-data-with-ni-daq-boards",
     "sending-data-using-graphical-user-interface-gui",
     "sending-data-using-command-line"
   ],
-  "step_response_arduino.md": [
+  "open_loop_experiment_arduino.md": [
     "step-response-with-arduino-boards",
     "step-response-using-graphical-user-interface-gui",
     "step-response-using-command-line"
   ],
-  "step_response_nidaq.md": [
+  "open_loop_experiment_nidaq.md": [
     "step-response-with-ni-daq-boards",
     "step-response-using-graphical-user-interface-gui",
     "step-response-using-command-line"

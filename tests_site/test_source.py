@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'docs'
-LEGACY = '''index arduino_firmware benchmarking data_driven_control_arduino data_driven_control_nidaq digital_filters_arduino digital_filters_nidaq error_dictionary get_data_arduino get_data_nidaq get_model_arduino get_model_nidaq jupyter_notebooks lqr_control_arduino lqr_control_nidaq pid_control_arduino pid_control_nidaq send_data_arduino send_data_nidaq step_response_arduino step_response_nidaq'''.split()
+LEGACY = '''index arduino_firmware performance_benchmark data_driven_control_arduino data_driven_control_nidaq digital_filters_arduino digital_filters_nidaq error_dictionary data_acquisition_arduino data_acquisition_nidaq system_identification_arduino system_identification_nidaq jupyter_notebooks lqr_control_arduino lqr_control_nidaq pid_control_arduino pid_control_nidaq signal_generation_arduino signal_generation_nidaq open_loop_experiment_arduino open_loop_experiment_nidaq'''.split()
 
 
 def page(path):
@@ -41,14 +41,14 @@ def test_home_entry_points():
     _, home = page(DOCS / 'index.md')
     assert len(home.select('h1')) == 1
     assert home.select_one('.pydaq-hero h1')
-    for route in ('getting_started/installation/', 'getting_started/quickstart/',
+    for route in ('https://github.com/samirmartins/pydaq/releases/latest', 'getting_started/quickstart/',
                   'getting_started/simulation/', 'reference/'):
         assert home.select_one(f'.pydaq-hero a[href="{route}"]'), route
     assert 'pip install pydaq' in home.select_one('.pydaq-hero').get_text()
     for route in ('getting_started/arduino/', 'getting_started/nidaq/', 'jupyter_notebooks/',
                   'jupyter_notebooks/#offline-control-and-filtering-examples',
                   'jupyter_notebooks/#hardware-experiments-arduino-ni-daq',
-                  'getting_started/installation/#open-the-interface'):
+                  'getting_started/quickstart/#1-launch-pydaq'):
         assert home.select_one(f'a[href="{route}"]'), route
     assert home.select_one('.pydaq-hero a[href="img/pydaq_overview.gif"] img[data-animated="img/pydaq_overview.gif"]')
 
@@ -123,6 +123,9 @@ def test_notebook_gallery_matches_repository():
     links = {a.get('href') for a in gallery.select('a[href]')}
     for path in (ROOT / 'examples').rglob('*.ipynb'):
         assert 'https://github.com/samirmartins/pydaq/blob/main/' + path.relative_to(ROOT).as_posix() in links
+        rendered = DOCS / 'notebooks' / f'{path.stem}.md'
+        assert rendered.is_file(), rendered
+        assert f'notebooks/{path.stem}.md' in links, path.stem
 
 
 def test_source_fragment_links():
@@ -158,6 +161,46 @@ def test_brand_assets():
     for variant, filename in [('light', 'logo.png'), ('dark', 'logo-dark.png')]:
         source = ROOT / 'logo/png' / f'symbol-{variant}.png'
         assert (DOCS / 'img' / filename).read_bytes() == source.read_bytes(), filename
+
+
+def test_interface_gallery_and_v009_demos():
+    gallery_path = DOCS / 'interface_gallery.md'
+    assert gallery_path.is_file()
+    _, gallery = page(gallery_path)
+    srcs = {img.get('src') for img in gallery.select('img')}
+    demos = sorted((DOCS / 'img/demos').glob('*.gif'))
+    assert len(demos) == 14
+    for gif in demos:
+        assert f'img/demos/{gif.name}' in srcs, gif.name
+    _, home = page(DOCS / 'index.md')
+    assert home.select_one('a[href="interface_gallery/"]')
+    for guide, expected_gif in [
+        ('data_acquisition_arduino.md', 'img/demos/data_acquisition.gif'),
+        ('digital_filters_arduino.md', 'img/demos/digital_filters.gif'),
+        ('signal_generation_arduino.md', 'img/demos/signal_generation.gif'),
+        ('open_loop_experiment_arduino.md', 'img/demos/open_loop_step.gif'),
+        ('system_identification_arduino.md', 'img/demos/sysid_multiobjective.gif'),
+        ('pid_control_arduino.md', 'img/demos/pid_control.gif'),
+        ('lqr_control_arduino.md', 'img/demos/lqr_control.gif'),
+        ('data_driven_control_arduino.md', 'img/demos/data_driven_control.gif'),
+        ('arduino_firmware.md', 'img/demos/firmware_upload.gif'),
+        ('performance_benchmark.md', 'img/demos/benchmark.gif'),
+        ('data_acquisition_nidaq.md', 'img/demos/data_acquisition.gif'),
+        ('digital_filters_nidaq.md', 'img/demos/digital_filters.gif'),
+        ('signal_generation_nidaq.md', 'img/demos/signal_generation.gif'),
+        ('open_loop_experiment_nidaq.md', 'img/demos/open_loop_step.gif'),
+        ('system_identification_nidaq.md', 'img/demos/sysid_multiobjective.gif'),
+        ('pid_control_nidaq.md', 'img/demos/pid_control.gif'),
+        ('lqr_control_nidaq.md', 'img/demos/lqr_control.gif'),
+        ('data_driven_control_nidaq.md', 'img/demos/data_driven_control.gif'),
+    ]:
+        text = (DOCS / guide).read_text(encoding='utf-8')
+        assert expected_gif in text, (guide, expected_gif)
+        assert '<video' not in text, guide
+        if guide.endswith('_nidaq.md'):
+            assert 'Recorded with an Arduino board' in text, guide
+    assert '03 Model test' in (DOCS / 'system_identification_arduino.md').read_text(encoding='utf-8')
+    assert '[0, 0.2, 0]' in (DOCS / 'data_driven_control_arduino.md').read_text(encoding='utf-8')
 
 
 def image_size(path):

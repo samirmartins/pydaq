@@ -38,7 +38,7 @@ pydaq.gui()
 
 Select **LQR Control** in the left rail, choose **Arduino** in the device family list at the top and select the serial port.
 
-![LQR Control Arduino — interface preview](img/lqr_control_arduino_gui.png)
+![LQR Control Arduino - interface preview](img/lqr_control_arduino_gui.png)
 
 - **Operating mode**: hardware or **Simulation**, plus the input channels and PWM output pins.
 - **System and reference**: sample period, session duration, **Edit matrices** (A, B, C, D, Q and R) and the reference (x_ref and u_eq). The editor keeps **Apply matrices** disabled while Q is not symmetric positive semidefinite, R is not positive definite, or no LQR gain exists for (A, B). While the matrices are valid, its side panel shows the gain K the session will use and the closed-loop poles of A − BK with their magnitudes, so you can check stability before applying. With the reference on, **Edit reference…** reopens its values. On hardware, select as many analog inputs as states and as many outputs as inputs of the matrices; until then the start button stays disabled.
@@ -92,18 +92,17 @@ l.lqr_control_arduino()
 
 If you choose to plot, you can see the system states and the control effort sent on screen, as shown below:
 
-<figure class="demo-media"><video controls preload="none" poster="/img/lqr_control_arduino_gui.png" aria-label="LQR Control with Arduino — recorded walkthrough"><source src="/img/lqrcontrol_arduino.mp4" type="video/mp4">Your browser does not support video.</video><figcaption>LQR Control with Arduino — recorded walkthrough. <a href="/img/lqrcontrol_arduino.mp4">Download video</a></figcaption></figure>
+![LQR Control with Arduino - live reference trajectory tracking](img/demos/lqr_control.gif)
 
 ## Expected results
 
 Inspect the state trajectories and control effort. Validate dimensions, discrete-time matrices, weighting matrices, and any actuator bounds before using hardware.
 
-**On the PYDAQ test bench** (Arduino Mega, `D9` → 2 kΩ → `A0` with 22 µF to ground, τ ≈ 46 ms): 601 samples were valid and the measured output matched the prediction with a 97.6 % fit.
-
 The cycle time in `time.dat` is the first ADC reading of the scan. For multiple states, `states_time.dat` follows the columns of `states.dat`. The plots group outputs by measurement cycle. [S1](arduino_firmware.md#scheduled-output-and-feedback) records completion of each group of pin writes separately in `control_time.dat`.
 
 ## Next steps
 
+- [Output files and column order](experiment_output_files.md#lqr-control)
 - [Browse experiment examples](jupyter_notebooks.md)
 - [Troubleshoot errors](error_dictionary.md)
 - [View core API reference](reference/index.md)

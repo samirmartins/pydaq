@@ -517,3 +517,56 @@ def test_benchmark_reports_link_or_clock_errors_without_asking_for_firmware(monk
     with pytest.raises(benchmark_boards.BenchmarkError, match=message) as raised:
         benchmark_boards.benchmark_arduino("COM9", 1, threading.Event(), lambda _: None)
     assert not isinstance(raised.value, benchmark_boards.FirmwareRequired)
+
+
+@pytest.mark.parametrize("board,channel,pin", [
+    ("UNO,6,20", "A0", "D14"), ("NANO,8,22", "A5", "D19"),
+    ("LEONARDO,12,30", "A9", "D9"), ("LEONARDO,12,30", "A9", "D27"),
+])
+def test_session_rejects_input_and_output_on_same_pad(board, channel, pin):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+
+    with pytest.raises(ValueError, match="same physical pin"):
+        negotiate_timing(_Board("PYDAQ3,{}," + board), [channel], pins=[pin])
+
+
+def test_output_pin_check_does_not_require_clock_calibration(monkeypatch):
+    from pydaq.utils.arduino_protocol import negotiate_timing
+
+    uno = _Board("PYDAQ3,{},UNO,6,20")
+    uno.pydaq4 = True
+    monkeypatch.setattr("pydaq.utils.arduino_blocks.calibrate_clock",
+                        lambda *_: pytest.fail("Host-paced PWM does not use the board clock"))
+    negotiate_timing(uno, [0], pins=["D2", "D9"], output_only=True, pwm_pins=["D9"])
+
+
+def test_session_checks_pwm_only_when_needed_on_known_boards():
+    from pydaq.utils.arduino_protocol import negotiate_timing
+
+    uno = _Board("PYDAQ3,{},UNO,6,20")
+    negotiate_timing(uno, [0], pins=["D2"])
+    negotiate_timing(uno, [0], pins=["D14"], output_only=True)
+    negotiate_timing(_Board("PYDAQ3,{},MEGA2560,16,70"), [0], pins=["D2"], pwm=True)
+    negotiate_timing(_Board("PYDAQ3,{},OTHER,6,20"), [0], pins=["D2"], pwm=True)
+    with pytest.raises(ValueError, match="D2.*PWM"):
+        negotiate_timing(uno, [0], pins=["D2"], pwm=True)
+
+
+@pytest.mark.parametrize("board, ai_last, digital_last, pwm", [
+    ("UNO", "A5", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+    ("NANO", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+    ("NANO_OLD", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+    ("NANO_NEW", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+    ("MEGA2560", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+    ("MEGA1280", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+    ("LEONARDO", "A11", "D13", ["D3", "D5", "D6", "D9", "D10", "D11", "D13"]),
+    (None, "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+    ("UNKNOWN", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+])
+def test_board_pins_matches_each_supported_arduino(board, ai_last, digital_last, pwm):
+    from pydaq.utils.arduino_boards import board_pins
+
+    ai, digital, pwm_pins = board_pins(board)
+    assert ai[0] == "A0" and ai[-1] == ai_last
+    assert digital[0] == "D2" and digital[-1] == digital_last
+    assert pwm_pins == pwm

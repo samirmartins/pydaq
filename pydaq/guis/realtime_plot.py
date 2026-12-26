@@ -35,6 +35,7 @@ def close_all_plot_windows() -> None:
     for win in list(_OPEN_WINDOWS):
         try:
             win.close()
+            win.deleteLater()
         except RuntimeError:
             pass
     _OPEN_WINDOWS.clear()
@@ -68,6 +69,17 @@ _STYLE = {
     "title": "#16325F",
     "grid": "#BFCDD7",
 }
+
+
+class _PWMAxis(pg.AxisItem):
+    """Label the voltage view with integer Arduino duty codes, including both endpoints."""
+
+    def tickValues(self, minVal, maxVal, size):
+        low, high = sorted((minVal, maxVal))
+        minimum = (high - low) * self.scale * 24 / max(size, 1)
+        step = next((n for n in (1, 3, 5, 15, 17, 51, 85) if n >= minimum), 255)
+        ticks = [code / self.scale for code in range(0, 256, step) if low <= code / self.scale <= high]
+        return [(step / self.scale, ticks)]
 
 
 class _ReadableAxis(pg.AxisItem):
@@ -210,6 +222,19 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
 
         return plot_item
 
+    def add_pwm_axis(self, name: str):
+        panel = self.panel(name)
+        axis = _PWMAxis("right")
+        panel.setAxisItems({"right": axis})
+        axis.enableAutoSIPrefix(False)
+        axis.setScale(255 / 5)
+        axis.setPen(pg.mkPen(_STYLE["grid"]))
+        axis.setTextPen(pg.mkPen(_STYLE["foreground"]))
+        axis.setStyle(tickTextOffset=8)
+        axis.setLabel("PWM (0–255)", color=_STYLE["foreground"])
+        panel.showAxis("right")
+        axis.setWidth(62)
+
     def _attach_secondary_axis(
         self,
         panel_name: str,
@@ -276,7 +301,7 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         if color is None:
             # Skip the colors already in the panel, including the ones given explicitly
             used = {c.opts["pen"].color().name() for cid, c in self._curves.items()
-                    if self._curve_panel[cid] == panel_name}
+                    if self._curve_panel[cid] == panel_name and c.opts.get("pen") is not None}
             idx = self._panel_color_idx[panel_name]
             for _ in range(len(DEFAULT_PALETTE)):
                 color = DEFAULT_PALETTE[idx % len(DEFAULT_PALETTE)]
@@ -619,6 +644,10 @@ def _display_in_jupyter(win: QtWidgets.QMainWindow) -> None:
 
 def _show_window_blocking(win: QtWidgets.QMainWindow) -> None:
     """Show a standalone Qt window and block only in interactive standalone scripts."""
+    import shiboken6
+
+    if not shiboken6.isValid(win) or getattr(win, "_is_closed", False):
+        return
     win.show()
     app = QtWidgets.QApplication.instance()
     if app is not None:
@@ -731,15 +760,20 @@ def show_model_results_window(
 ) -> _TrackedMainWindow:
     """Display system identification validation plots, residuals, and metrics table.
 
-    ``model_panel`` adds the model equation, its ERR table, a warning about the recording,
-    and buttons to copy the LaTeX equation or export a Markdown report.
+    ``model_panel`` adds the model equation, any ARX transfer functions, the ERR table,
+    and actions to copy LaTeX, export a Markdown report or save the fitted model.
     """
     win = _TrackedMainWindow("PYDAQ - System Identification Results",
                              size=(1360, 720) if model_panel else (1120, 680))
     central = QtWidgets.QWidget(win)
     h_layout = QtWidgets.QHBoxLayout(central)
 
-    central.setStyleSheet("background: #E3EBF1; color: #16325F;")
+    central.setStyleSheet(
+        "background: #E3EBF1; color: #16325F;"
+        "QPushButton { background: #F5F8FA; border: 1px solid #526C83; border-radius: 4px; padding: 5px 10px; }"
+        "QPushButton:hover { background: #CBE4EA; border-color: #005E5D; }"
+        "QPushButton:pressed { background: #9FC9D3; border-color: #003D40; padding: 6px 9px 4px 11px; }"
+    )
     data_color = _INK.get(data_color, data_color)
     model_color = _INK.get(model_color, model_color)
     linewidth = max(linewidth, _TRACE_WIDTH)
@@ -769,13 +803,13 @@ def show_model_results_window(
         np.arange(y_arr.size),
         y_arr,
         pen=pg.mkPen(color=data_color, width=linewidth),
-        name="Data",
+        name="Measured",
     )
     p_main.plot(
         np.arange(yhat_arr.size),
         yhat_arr,
         pen=pg.mkPen(color=model_color, width=linewidth, style=QtCore.Qt.PenStyle.DashLine),
-        name="Model",
+        name="Predicted",
     )
 
     # Row 1, col 0: Residual autocorrelation
@@ -836,9 +870,44 @@ def show_model_results_window(
 
     win.setCentralWidget(central)
     win.plot_layout = glw
+    win.validation_plot = p_main
     win.metrics_table = table
     win.show_blocking()
     return win
+
+
+def _result_equation_label(html, parent, *, wrap=True):
+    label = QtWidgets.QLabel(html, parent)
+    label.setWordWrap(wrap)
+    label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+    label.setStyleSheet("font-size: 15px; font-family: Georgia, 'Times New Roman', serif; padding: 2px;")
+    return label
+
+
+def _result_equation_page(blocks, note=None):
+    page = QtWidgets.QWidget()
+    layout = QtWidgets.QVBoxLayout(page)
+    layout.setContentsMargins(6, 3, 6, 3)
+    if note:
+        caption = QtWidgets.QLabel(note, page)
+        caption.setWordWrap(True)
+        caption.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(caption)
+    for block in blocks:
+        layout.addWidget(_result_equation_label(block, page, wrap=note is None))
+    layout.addStretch()
+    view = QtWidgets.QScrollArea()
+    view.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+    view.setWidgetResizable(True)
+    view.setWidget(page)
+    return view
+
+
+def _validation_text(validation):
+    rrse = validation["rrse"]
+    score = f"{rrse:.4g}" if np.isfinite(rrse) else "Unavailable"
+    return (f"{validation['model']}\nValidation RRSE {score}\n"
+            f"{validation['training']} training samples · {validation['validation']} validation samples")
 
 
 def _model_panel(win, parent, metrics_table, panel):
@@ -846,17 +915,36 @@ def _model_panel(win, parent, metrics_table, panel):
     column = QtWidgets.QWidget(parent)
     layout = QtWidgets.QVBoxLayout(column)
     layout.setContentsMargins(0, 0, 0, 0)
+    validation = panel.get("validation")
+    if validation:
+        win.validation_summary = QtWidgets.QLabel(_validation_text(validation), column)
+        win.validation_summary.setWordWrap(True)
+        win.validation_summary.setAccessibleName("Validation summary")
+        win.validation_summary.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        win.validation_summary.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        win.validation_summary.setStyleSheet("background:#D0DFE9; color:#16325F; padding:10px; font-weight:bold;")
+        layout.addWidget(win.validation_summary)
     win.warning = QtWidgets.QLabel(panel.get("warning") or "", column)
     win.warning.setWordWrap(True)
     win.warning.setStyleSheet("color:#85390F; background:#FFF2E9; padding:6px;")
     win.warning.setHidden(not panel.get("warning"))
     layout.addWidget(win.warning)
-    for block in panel["html_blocks"]:
-        label = QtWidgets.QLabel(block, column)
-        label.setWordWrap(True)
-        label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-        label.setStyleSheet("font-size: 15px; font-family: Georgia, 'Times New Roman', serif; padding: 2px;")
-        layout.addWidget(label)
+    if validation:
+        layout.addWidget(metrics_table, 1)
+    transfers = panel.get("transfers", {})
+    if transfers:
+        tabs = QtWidgets.QTabWidget(column)
+        tabs.setDocumentMode(True)
+        tabs.setMinimumHeight(128)
+        tabs.setMaximumHeight(156)
+        tabs.addTab(_result_equation_page(panel["html_blocks"]), "ARX equation")
+        for domain, section in transfers.items():
+            blocks = [section["html"]] if "html" in section else []
+            tabs.addTab(_result_equation_page(blocks, section["note"]), domain)
+        layout.addWidget(tabs, 1)
+    else:
+        for block in panel["html_blocks"]:
+            layout.addWidget(_result_equation_label(block, column))
     header, *rows = panel["err_rows"]
     win.err_table = QtWidgets.QTableWidget(len(rows), len(header), column)
     win.err_table.setHorizontalHeaderLabels(header)
@@ -869,8 +957,10 @@ def _model_panel(win, parent, metrics_table, panel):
     win.err_table.horizontalHeader().setStretchLastSection(True)
     win.err_table.resizeColumnsToContents()
     layout.addWidget(win.err_table, 2)
-    layout.addWidget(metrics_table, 1)
+    if not validation:
+        layout.addWidget(metrics_table, 1)
     win.equation_texts = list(panel["equation_texts"])
+    win.equation_texts.extend(section["latex"] for section in transfers.values() if "latex" in section)
     latex = "\n".join(text.strip("$") for text in win.equation_texts[1:])
     copy = QtWidgets.QPushButton("Copy LaTeX", column)
     copy.clicked.connect(lambda: QtWidgets.QApplication.clipboard().setText(latex))
@@ -879,8 +969,80 @@ def _model_panel(win, parent, metrics_table, panel):
     buttons = QtWidgets.QHBoxLayout()
     buttons.addWidget(copy)
     buttons.addWidget(export)
+    if save_model := panel.get("save_model"):
+        save = QtWidgets.QPushButton("Save model…", column)
+        save.clicked.connect(lambda: _export_fitted_model(win, save_model))
+        buttons.addWidget(save)
     layout.addLayout(buttons)
+    if compare := panel.get("compare"):
+        win.compare_button = QtWidgets.QPushButton("Compare models…", column)
+        win.compare_button.clicked.connect(lambda: compare(win))
+        layout.addWidget(win.compare_button)
+    if offline := panel.get("offline"):
+        win.offline_button = QtWidgets.QPushButton("Automatic selection…", column)
+        win.offline_button.clicked.connect(lambda: offline(win))
+        layout.addWidget(win.offline_button)
+    if pareto := panel.get("pareto"):
+        win.pareto_button = QtWidgets.QPushButton("Pareto analysis…", column)
+        win.pareto_button.clicked.connect(lambda: pareto(win))
+        layout.addWidget(win.pareto_button)
     return column
+
+
+def show_identification_comparison(time, measured, predictions, rows, save_candidate, parent):
+    win = _TrackedMainWindow("PYDAQ - Compare identification models", size=(920, 620), parent=parent)
+    win.setWindowFlag(QtCore.Qt.WindowType.Window, True)
+    win.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+    page = QtWidgets.QWidget(win)
+    page.setStyleSheet(
+        "QPushButton { background: #F5F8FA; border: 1px solid #526C83; border-radius: 4px; padding: 5px 10px; }"
+        "QPushButton:hover { background: #CBE4EA; border-color: #005E5D; }"
+        "QPushButton:pressed { background: #9FC9D3; border-color: #003D40; padding: 6px 9px 4px 11px; }"
+    )
+    layout = QtWidgets.QVBoxLayout(page)
+    summary = QtWidgets.QLabel(f"{len(time)} shared validation samples · Free-run prediction", page)
+    layout.addWidget(summary)
+    win.plot = RealtimePlotWidget(parent=page)
+    win.plot.add_panel("comparison", ylabel="Output", xlabel="Experiment time (s)")
+    for (key, label), values in zip((("measured", "Measured"), ("original", "Original"),
+                                      ("candidate", "Candidate")), (measured, *predictions)):
+        win.plot.add_curve("comparison", key, label=label, dashed=key != "measured")
+        win.plot.update_curve(key, time, values)
+    layout.addWidget(win.plot, 1)
+    win.table = QtWidgets.QTableWidget(len(rows), 3, page)
+    win.table.setHorizontalHeaderLabels(["Model", "Terms", "Validation RRSE"])
+    win.table.setVerticalHeaderLabels(["Original", "Candidate"])
+    win.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+    for index, (label, terms, rrse) in enumerate(rows):
+        score = f"{rrse:.5g}" if np.isfinite(rrse) else "Unavailable"
+        for column, value in enumerate((label, str(terms), score)):
+            cell = QtWidgets.QTableWidgetItem(value)
+            cell.setToolTip(value)
+            win.table.setItem(index, column, cell)
+    win.table.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
+    win.table.resizeColumnToContents(2)
+    win.table.setMaximumHeight(105)
+    layout.addWidget(win.table)
+    save = QtWidgets.QPushButton("Save candidate model…", page)
+    save.clicked.connect(lambda: _export_fitted_model(win, save_candidate))
+    layout.addWidget(save, alignment=QtCore.Qt.AlignmentFlag.AlignRight)
+    win.setCentralWidget(page)
+    win.show()
+    return win
+
+
+def _export_fitted_model(win, save_model):
+    dialog = QtWidgets.QFileDialog(win, "Save model")
+    dialog.setAcceptMode(QtWidgets.QFileDialog.AcceptMode.AcceptSave)
+    dialog.setNameFilter("SysIdentPy model (*.syspy)")
+    dialog.setDefaultSuffix("syspy")
+    dialog.selectFile("model.syspy")
+    if not dialog.exec():
+        return
+    try:
+        save_model(dialog.selectedFiles()[0])
+    except Exception as error:
+        QtWidgets.QMessageBox.warning(win, "Could not save model", str(error))
 
 
 def _export_model_report(win, metrics_table, panel):
@@ -896,10 +1058,17 @@ def _export_model_report(win, metrics_table, panel):
     metrics = [["Metric", "Value"]] + [[metrics_table.item(r, 0).text(), metrics_table.item(r, 1).text()]
                                        for r in range(metrics_table.rowCount())]
     parts = ["# PYDAQ identification report", ""]
+    if panel.get("validation"):
+        parts += ["## Validation summary", "", *_validation_text(panel["validation"]).splitlines(), ""]
     if panel.get("warning"):
         parts += [f"> {panel['warning']}", ""]
-    parts += ["## Model", "", *(f"{text}\n" for text in panel["equation_texts"][1:]),
-              "## Regressors", "", table(panel["err_rows"]), "", "## Validation metrics", "", table(metrics), ""]
+    parts += ["## Model", "", *(f"{text}\n" for text in panel["equation_texts"][1:])]
+    for domain, section in panel.get("transfers", {}).items():
+        parts += [f"### {domain}", ""]
+        if "latex" in section:
+            parts += [section["latex"], ""]
+        parts += [section["note"], ""]
+    parts += ["## Regressors", "", table(panel["err_rows"]), "", "## Validation metrics", "", table(metrics), ""]
     with open(path, "w", encoding="utf-8") as report:
         report.write("\n".join(parts))
 
@@ -909,7 +1078,7 @@ def show_equation_window(
     html_blocks: Sequence[str],
     title: str = "PYDAQ - Mathematical Model",
 ) -> _TrackedMainWindow:
-    """Display the identified mathematical model equation and optional H[z] in a Qt window."""
+    """Display the identified mathematical model and its available transfer functions."""
     win = _TrackedMainWindow(title, size=(760, 420))
     win.equation_texts = list(equation_texts)
 
