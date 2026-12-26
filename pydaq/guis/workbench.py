@@ -922,6 +922,8 @@ def session_report(result, *, arduino_step=False):
             lines.append("No data saved")
         else:
             lines.append("Data in memory only")
+    elif save and getattr(result, "save_errors", None):
+        lines.append("Save incomplete   /   " + " · ".join(result.save_errors))
     elif save is not None:
         lines.append(f"Saved to {result.path}" if save else "Data in memory only")
     timing = timing_quality(result)
@@ -1186,6 +1188,8 @@ class Workbench(C.QObject):
             icon = W.QMessageBox.Information
             arduino_step = self.op.key == "step" and self.family.currentIndex() == 0
             lines = session_report(result, arduino_step=arduino_step)
+            if getattr(result, "save", False) and getattr(result, "save_errors", None):
+                heading, icon = "Session complete with save errors", W.QMessageBox.Warning
             if ni_generation:
                 generated = len(next(iter(result.sent_data_history.values()), ()))
                 error = result.ni_generation_error

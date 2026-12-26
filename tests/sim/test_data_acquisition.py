@@ -455,3 +455,25 @@ def test_repeated_runs_use_sibling_folders(get_arduino, get_nidaq, board, tmp_pa
     getattr(obj, f"data_acquisition_{board}")()
     assert first != obj.saved_path and first.parent == obj.saved_path.parent == tmp_path
     assert all((folder / "time.dat").is_file() for folder in (first, obj.saved_path))
+
+
+def test_failed_data_write_is_reported_until_next_run(get_nidaq, monkeypatch, capsys):
+    from pydaq.guis.workbench import session_report
+
+    data = get_nidaq(["ai0"])
+    real_open = open
+
+    def fail_data(path, *args, **kwargs):
+        if str(path).endswith("data.dat"):
+            raise OSError("disk full")
+        return real_open(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr("pydaq.utils.base.open", fail_data, raising=False)
+        with pytest.warns(UserWarning, match="disk full"):
+            assert data.data_acquisition_nidaq()
+    report = "\n".join(session_report(data))
+    assert "Save incomplete" in report and "data.dat" in report and "disk full" in report
+    assert "Saved to" not in report and "Data saved" not in capsys.readouterr().out
+    assert data.data_acquisition_nidaq()
+    assert session_report(data)[0] == f"Saved to {data.saved_path}"

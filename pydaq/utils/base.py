@@ -257,6 +257,7 @@ class Base:
         """Keep repeated runs side by side unless the caller changed the destination."""
         previous = getattr(self, "saved_path", None)
         base = previous.parent if previous is not None and self.path == str(previous) else self.path
+        self.save_errors = []
         self.saved_path = experiment_folder(base, prefix)
         self.path = str(self.saved_path)
         return self.saved_path
@@ -471,6 +472,8 @@ class Base:
         except OSError as e:
             if raise_on_error:
                 raise
+            if hasattr(self, "save_errors"):
+                self.save_errors.append(f"{name}: {e}")
             warnings.warn(f"Error saving data to {full_path}: {e}")
 
     def _nidaq_info(self):

@@ -791,7 +791,8 @@ class OpenLoopExperiment(Base):
             self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)
             self._save_data(self.input, "input.dat")
             self._save_data(self.output, "output.dat")
-            print(f"\n[PYDAQ] Data saved to {self.path} ...")
+            if not self.save_errors:
+                print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         self.pid_tuning_notice = None
         if self.calculate_pid and self.input_signal is None:

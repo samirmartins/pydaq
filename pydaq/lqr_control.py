@@ -408,7 +408,8 @@ class LQRControl(Base):
                 self._save_data(self.error_h, "error.dat")
             self._save_data(self.input_h, "control.dat")
             self._save_data(self.output_h, "output.dat")
-            print("\n[PYDAQ] Data saved ...")
+            if not self.save_errors:
+                print("\n[PYDAQ] Data saved ...")
 
         if self.plot_mode == "end" and self.time_var:
             self.title = final_title
@@ -671,7 +672,8 @@ class LQRControl(Base):
             self._save_data(error_dict, "error.dat") 
             self._save_data(input_dict, "control.dat")
             self._save_data(output_dict, "output.dat")
-            print(f"\n[PYDAQ] Data saved to {self.path} ...")
+            if not self.save_errors:
+                print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         # Filter active plots
         active_plots = [key for key, is_active in self.plot_prefs.items() if is_active]

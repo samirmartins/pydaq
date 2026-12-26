@@ -482,7 +482,8 @@ class DataAcquisition(Base):
                     )
                 else:
                     self._save_data({"coeffs": np.array(self.coeffs).tolist()}, "filter_coeffs.dat")
-            print(f"\n[PYDAQ] Data saved to {self.path} ...")
+            if not self.save_errors:
+                print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         if self.plot_mode == "realtime" and self.acquisition_error and not buffer.count:
             self._close_plot_window()
