@@ -782,6 +782,12 @@ class StepResponse(Base):
             self._new_run_folder(folder_prefix)
             self._save_data(self.time_var, "time.dat")
             self.ni_timing.step_time_s = transition if self.input_signal is None else None
+            if self.input_signal is not None and self.ni_timing.rate_hz is None:
+                levels = self.input[self.channels[0]]
+                self.ni_timing.output_events_s = [
+                    (i, stamp) for i, stamp in enumerate(self.input_time)
+                    if i == 0 or levels[i] != levels[i - 1]
+                ]
             self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)
             self._save_data(self.input, "input.dat")
             self._save_data(self.output, "output.dat")

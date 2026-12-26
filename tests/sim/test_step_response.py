@@ -308,6 +308,7 @@ def test_ni_step_falls_back_to_software_for_both_directions(step, nidaq, clock, 
     assert timing["paired"] and timing["regular"] and timing["valid"]
     assert timing["rate_hz"] is None
     assert timing["step_time_s"] == pytest.approx(1.013)
+    assert "output_events_s" not in timing
     assert obj.time_var["ai0"][1] < timing["step_time_s"] < obj.time_var["ai0"][2]
     _assert_step_plot(obj, obj.time_var["ai0"], timing["step_time_s"])
     assert "Timing   Valid" in session_report(obj)
@@ -502,6 +503,8 @@ def test_too_few_aligned_step_samples_cannot_produce_pid_gains(step, board):
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_open_loop_experiment_runs_arbitrary_stimulus_and_saves_folder(step, arduino, nidaq, tmp_path, board):
+    import json
+
     from pydaq.step_response import OpenLoopExperiment, StepResponse
 
     assert OpenLoopExperiment is StepResponse
@@ -517,6 +520,7 @@ def test_open_loop_experiment_runs_arbitrary_stimulus_and_saves_folder(step, ard
     assert obj.saved_path.parent == tmp_path
     assert obj.saved_path.name.startswith("open_loop_experiment_")
     assert [f.name for f in obj.saved_path.glob("*.json")] == ["timing.json"]
+    assert "output_events_s" not in json.loads((obj.saved_path / "timing.json").read_text())
     for name in ("time.dat", "input.dat", "output.dat"):
         assert (obj.saved_path / name).is_file()
     assert not getattr(obj, "pid_parameters", None)
@@ -547,13 +551,27 @@ def test_open_loop_arduino_rejects_out_of_range_stimulus(step, arduino):
         obj.step_response_arduino()
 
 
-def test_open_loop_nidaq_software_paced_arbitrary_stimulus(step, nidaq, tmp_path):
+def test_open_loop_nidaq_software_paced_arbitrary_stimulus(step, nidaq, clock, monkeypatch):
+    import json
+    from fakes import FakeTask
+
+    write = FakeTask.write
+
+    def delayed_write(task, value, **kwargs):
+        clock.now += 0.012
+        return write(task, value, **kwargs)
+
+    monkeypatch.setattr(FakeTask, "write", delayed_write)
     nidaq.ao_hw_timed = False
-    wave = np.array([0.0, 1.5, 3.0, 4.5, 2.0])
-    obj = step("nidaq", ao_channels=["ao0"], ts=0.05, input_signal=wave, save=False)
+    wave = np.array([0.0, 2.0, 2.0, 4.0, 1.0])
+    obj = step("nidaq", ao_channels=["ao0"], ts=0.1, input_signal=wave, save=True)
     obj.step_response_nidaq()
     assert len(obj.output["ai0"]) == len(wave)
     np.testing.assert_allclose(obj.input["ai0"], wave)
+    np.testing.assert_allclose(np.loadtxt(obj.saved_path / "time.dat"), np.arange(5) * 0.1)
+    np.testing.assert_allclose(np.loadtxt(obj.saved_path / "input.dat"), wave)
+    timing = json.loads((obj.saved_path / "timing.json").read_text())
+    np.testing.assert_allclose(timing["output_events_s"], [[0, 0], [1, .112], [3, .312], [4, .412]])
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
