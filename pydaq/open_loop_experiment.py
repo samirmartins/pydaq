@@ -150,12 +150,145 @@ class OpenLoopExperiment(Base):
         if self._session is not None:
             self._session.request_stop()
 
+    @staticmethod
+    def _log_worker_summary(st_worker, num_cycles_performed):
+        if st_worker is not None:
+            total_acquisition_duration = time.perf_counter() - st_worker
+            if num_cycles_performed > 0:
+                avg = total_acquisition_duration / num_cycles_performed
+                print(
+                    f"\n[PYDAQ] Thread finished. "
+                    f"Total time: {total_acquisition_duration:.5f}s | "
+                    f"Cycles processed: {num_cycles_performed} | "
+                    f"Avg per cycle: {avg:.5f}s"
+                )
+            else:
+                print("\n[PYDAQ] Thread finished. No data cycles acquired.")
+        else:
+            print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+
+    def _prepare_arduino_stimulus_and_stream(self, channels, ch_indices, output_groups):
+        """Build Arduino stimulus waveform, negotiate timing, and start streaming."""
+        fs = 1.0 / self.ts
+        period_us = round(self.ts * 1e6)
+        custom_stimulus = self.input_signal is not None
+        if custom_stimulus:
+            u_wave = np.asarray(self.input_signal, dtype=np.float64).ravel()[: self.cycles]
+            if np.any(u_wave < 0.0) or np.any(u_wave > 5.0):
+                self.arduino_step_state = "rejected"
+                raise ValueError("[PYDAQ] Arduino stimulus values must be within [0, 5] V.")
+            duty_arr = np.round(np.clip(u_wave / 5.0, 0.0, 1.0) * 255.0).astype(int)
+            pwm = bool(np.any((duty_arr != 0) & (duty_arr != 255)))
+        else:
+            after_step = (
+                np.arange(self.cycles, dtype=np.float64) * period_us >= float(self.step_time) * 1e6
+            )
+            u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
+            duty_arr = None
+            pwm = any(v not in (0, 5) for v in (self.step_min, self.step_max))
+        try:
+            parser = self._board_time(channels, period_us, pwm=pwm)
+            baud = getattr(parser, "baud", BAUD_RATE_V2)
+            blocks = excited_blocks(
+                self.ser, self.timing, self.ao_channels, self.adc_profile, pwm=pwm
+            )
+            minimum_ticks = min_stream_period_us(
+                len(channels), "prbs" if custom_stimulus else "step", parser.board, baud=baud
+            )
+            if not blocks and self.timing.period < minimum_ticks:
+                minimum_s = minimum_ticks * self.timing.tick_us / 1e6
+                transport = "native USB CDC" if baud is None else f"{baud} baud"
+                raise ValueError(
+                    f"[PYDAQ] ts = {self.ts:g} s is too short for {len(channels)} Arduino channel(s) "
+                    f"using {transport}: use ts >= {minimum_s:.6g} s (at most {1 / minimum_s:.2f} Hz)."
+                    + getattr(self.timing, "pwm_hint", "")
+                )
+            command = (
+                None
+                if blocks
+                else profiled_stream_command(self.ser, self.timing, ch_indices, self.adc_profile)
+            )
+        except ValueError:
+            self.arduino_step_state = "rejected"
+            raise
+        parser = self.timing.parser
+
+        if custom_stimulus:
+            edge_indices = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
+            changes = [
+                (int(idx), {ch: int(duty_arr[idx]) for ch in self.ao_channels})
+                for idx in edge_indices
+            ]
+        else:
+            step_idx = int(np.count_nonzero(~after_step))
+
+            def _pins(volts):
+                duty = int(np.clip((float(volts) / 5.0) * 255, 0, 255))
+                return {ch: duty for ch in self.ao_channels}
+
+            changes = [(0, _pins(u_wave[0]))]
+            if 0 < step_idx < self.cycles:
+                changes.append((step_idx, _pins(self.step_max)))
+        schedule = OutputSchedule(
+            (sample, {pin: values[pin] for pin in group})
+            for sample, values in changes
+            for group in output_groups
+        )
+
+        def _enqueue(next_sample):
+            # Keep whole commands below the AVR RX buffer size between bursts.
+            batch = bytearray()
+            for line in schedule.next_commands(next_sample).splitlines(keepends=True):
+                if batch and len(batch) + len(line) > 48:
+                    self.ser.write(bytes(batch))
+                    time.sleep(0.002)
+                    batch.clear()
+                batch.extend(line)
+            if batch:
+                self.ser.write(bytes(batch))
+
+        self.ser.reset_input_buffer()
+        if blocks:
+            if custom_stimulus:
+                blocks.start(self.ser, 0, 0, len(duty_arr), duties=duty_arr)
+            else:
+                blocks.start(
+                    self.ser,
+                    changes[0][1][self.ao_channels[0]],
+                    changes[-1][1][self.ao_channels[0]],
+                    changes[-1][0],
+                )
+        else:
+            _enqueue(0)
+            self.ser.write(command)
+
+        return fs, parser, blocks, u_wave, duty_arr, changes, _enqueue
+
+    def _finalize_arduino_step_worker(self, stop_event, buffer, st_worker, num_cycles_performed):
+        if self.timing:
+            self.timing.complete = buffer.count == self.cycles
+        if self.arduino_step_state != "rejected":
+            if self.timing and self.timing.valid and not self.arduino_step_error:
+                self.arduino_step_state = "complete"
+            elif stop_event.is_set() and not self.arduino_step_error:
+                self.arduino_step_state = "cancelled"
+            elif buffer.count:
+                self.arduino_step_state = "incomplete"
+        if hasattr(self, "ser") and self.ser.is_open:
+            try:
+                self.ser.write(encode_stop())
+            except Exception:
+                pass
+            self.ser.close()
+        self._log_worker_summary(st_worker, num_cycles_performed)
+
     def _step_response_worker_arduino(self, buffer, stop_event):
         """Acquire hardware-timed Arduino PYDAQ3 binary stream during step excitation."""
         channels = self.channels
         num_cycles_performed = 0
         st_worker = None
         warned_checksum = False
+        ch_indices = [int(ch.replace("A", "")) for ch in channels]
         output_groups = [
             self.ao_channels[start : start + MAX_PINS_PER_COMMAND]
             for start in range(0, len(self.ao_channels), MAX_PINS_PER_COMMAND)
@@ -168,100 +301,10 @@ class OpenLoopExperiment(Base):
                 warnings.warn(FIRMWARE_MISSING, stacklevel=2)
                 return
 
-            fs = 1.0 / self.ts
-            period_us = round(self.ts * 1e6)
-            ch_indices = [int(ch.replace("A", "")) for ch in channels]
-            custom_stimulus = self.input_signal is not None
-            if custom_stimulus:
-                u_wave = np.asarray(self.input_signal, dtype=np.float64).ravel()[: self.cycles]
-                if np.any(u_wave < 0.0) or np.any(u_wave > 5.0):
-                    self.arduino_step_state = "rejected"
-                    raise ValueError("[PYDAQ] Arduino stimulus values must be within [0, 5] V.")
-                duty_arr = np.round(np.clip(u_wave / 5.0, 0.0, 1.0) * 255.0).astype(int)
-                pwm = bool(np.any((duty_arr != 0) & (duty_arr != 255)))
-            else:
-                after_step = (
-                    np.arange(self.cycles, dtype=np.float64) * period_us
-                    >= float(self.step_time) * 1e6
-                )
-                u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
-                duty_arr = None
-                pwm = any(v not in (0, 5) for v in (self.step_min, self.step_max))
-            try:
-                parser = self._board_time(channels, period_us, pwm=pwm)
-                baud = getattr(parser, "baud", BAUD_RATE_V2)
-                blocks = excited_blocks(
-                    self.ser, self.timing, self.ao_channels, self.adc_profile, pwm=pwm
-                )
-                minimum_ticks = min_stream_period_us(
-                    len(channels), "prbs" if custom_stimulus else "step", parser.board, baud=baud
-                )
-                if not blocks and self.timing.period < minimum_ticks:
-                    minimum_s = minimum_ticks * self.timing.tick_us / 1e6
-                    transport = "native USB CDC" if baud is None else f"{baud} baud"
-                    raise ValueError(
-                        f"[PYDAQ] ts = {self.ts:g} s is too short for {len(channels)} Arduino channel(s) "
-                        f"using {transport}: use ts >= {minimum_s:.6g} s (at most {1 / minimum_s:.2f} Hz)."
-                        + getattr(self.timing, "pwm_hint", "")
-                    )
-                if not blocks:
-                    command = profiled_stream_command(
-                        self.ser, self.timing, ch_indices, self.adc_profile
-                    )
-            except ValueError:
-                self.arduino_step_state = "rejected"
-                raise
-            parser = self.timing.parser
-            frame_len = parser.size
-
-            if custom_stimulus:
-                edge_indices = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
-                changes = [
-                    (int(idx), {ch: int(duty_arr[idx]) for ch in self.ao_channels})
-                    for idx in edge_indices
-                ]
-            else:
-                step_idx = int(np.count_nonzero(~after_step))
-
-                def _pins(volts):
-                    duty = int(np.clip((float(volts) / 5.0) * 255, 0, 255))
-                    return {ch: duty for ch in self.ao_channels}
-
-                changes = [(0, _pins(u_wave[0]))]
-                if 0 < step_idx < self.cycles:
-                    changes.append((step_idx, _pins(self.step_max)))
-            schedule = OutputSchedule(
-                (sample, {pin: values[pin] for pin in group})
-                for sample, values in changes
-                for group in output_groups
+            fs, parser, blocks, u_wave, duty_arr, changes, _enqueue = (
+                self._prepare_arduino_stimulus_and_stream(channels, ch_indices, output_groups)
             )
-
-            def _enqueue(next_sample):
-                # Keep whole commands below the AVR RX buffer size between bursts.
-                batch = bytearray()
-                for line in schedule.next_commands(next_sample).splitlines(keepends=True):
-                    if batch and len(batch) + len(line) > 48:
-                        self.ser.write(bytes(batch))
-                        time.sleep(0.002)
-                        batch.clear()
-                    batch.extend(line)
-                if batch:
-                    self.ser.write(bytes(batch))
-
-            self.ser.reset_input_buffer()
-            if blocks:
-                if custom_stimulus:
-                    blocks.start(self.ser, 0, 0, len(duty_arr), duties=duty_arr)
-                else:
-                    blocks.start(
-                        self.ser,
-                        changes[0][1][self.ao_channels[0]],
-                        changes[-1][1][self.ao_channels[0]],
-                        changes[-1][0],
-                    )
-            else:
-                _enqueue(0)
-                self.ser.write(command)
+            frame_len = parser.size
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker
@@ -278,8 +321,7 @@ class OpenLoopExperiment(Base):
                     chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
                     waiting = getattr(self.ser, "in_waiting", 0) or 0
                     want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
-                    raw = self.ser.read(want_bytes)
-                    frames = parser.feed(raw)
+                    frames = parser.feed(self.ser.read(want_bytes))
                 if parser.checksum_errors > 0 and not warned_checksum:
                     warned_checksum = True
                     warnings.warn(
@@ -322,37 +364,7 @@ class OpenLoopExperiment(Base):
             self.arduino_step_error = str(e) or type(e).__name__
             raise
         finally:
-            if self.timing:
-                self.timing.complete = buffer.count == self.cycles
-            if self.arduino_step_state != "rejected":
-                if self.timing and self.timing.valid and not self.arduino_step_error:
-                    self.arduino_step_state = "complete"
-                elif stop_event.is_set() and not self.arduino_step_error:
-                    self.arduino_step_state = "cancelled"
-                elif buffer.count:
-                    self.arduino_step_state = "incomplete"
-            if hasattr(self, "ser") and self.ser.is_open:
-                try:
-                    self.ser.write(encode_stop())
-                except Exception:
-                    pass
-                self.ser.close()
-            if st_worker is not None:
-                total_acquisition_duration = time.perf_counter() - st_worker
-                if num_cycles_performed > 0:
-                    avg = total_acquisition_duration / num_cycles_performed
-                    print(
-                        f"\n[PYDAQ] Thread finished. "
-                        f"Total time: {total_acquisition_duration:.5f}s | "
-                        f"Cycles processed: {num_cycles_performed} | "
-                        f"Avg per cycle: {avg:.5f}s"
-                    )
-                else:
-                    print("\n[PYDAQ] Thread finished. No data cycles acquired.")
-            else:
-                print(
-                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
-                )
+            self._finalize_arduino_step_worker(stop_event, buffer, st_worker, num_cycles_performed)
 
     def _run_step_session(self, worker_method, realtime_title, align_arduino=False):
         """Run a step response worker through AcquisitionSession and populate dicts."""
@@ -480,21 +492,12 @@ class OpenLoopExperiment(Base):
                 bounds[0] = float(np.interp(step_time, time, tangent))
             plot.update_curve("tan", t_pts, bounds, track_time=False)
 
-    def open_loop_experiment_arduino(self):
-        """
-        This method performs the step response using an Arduino board for given parameters.
-
-        :example:
-            open_loop_experiment_arduino()
-
-        """
-
+    def _validate_arduino_open_loop_config(self):
         if self._default_ai_channels and self.channels == ["ai0"]:
             self.channels = ["A0"]
         if self._default_ao_channels and self.ao_channels == ["ao0"]:
             self.ao_channels = ["D9"]
 
-        # --- SISO SAFETY LOCK FOR PID TUNING ---
         if (
             self.calculate_pid
             and self.input_signal is None
@@ -522,12 +525,59 @@ class OpenLoopExperiment(Base):
             raise ValueError(
                 "[PYDAQ] Arduino Open-Loop Experiment sample period is outside the timer range."
             )
-        # Check the transport only after negotiating the firmware protocol.
         fastest_ticks = adc_scan_floor(self.adc_profile, len(self.channels))
         if round(round(self.ts * 1e6) / 0.95) < fastest_ticks:
             raise ValueError(
                 f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino Open-Loop Experiment."
             )
+
+    def _run_arduino_pid_tuning(self, time_save, output_save, applied):
+        transition = next(
+            (stamp for index, stamp in self.timing.events if index > 0 or self.step_time == 0), None
+        )
+        if not self.timing.valid:
+            self._report_tuning_issue(
+                "PID tuning skipped: the recording is incomplete, irregular or has timing errors."
+            )
+            return
+        if transition is None:
+            self._report_tuning_issue("PID tuning skipped: the step transition was not confirmed.")
+            return
+        self.pid_parameters = {}
+        for ch in self.channels:
+            if len(time_save[ch]) < 3:
+                self._report_tuning_issue(
+                    "PID tuning skipped: fewer than three aligned measurements."
+                )
+                continue
+            Kp, Ki, Kd, tangent_plot = self.get_parameters(
+                time_save[ch],
+                output_save[ch],
+                transition / 1e6,
+                self.sintony_type,
+                applied[0] if self.step_time > 0 else self.step_min,
+                applied[-1],
+                ch,
+            )
+            if Kp > 0:
+                self.pid_parameters[ch] = [Kp, Ki, Kd]
+                if self.plot_mode != "no":
+                    self._tuning_curve = (
+                        time_save[ch],
+                        tangent_plot,
+                        output_save[ch],
+                        transition / 1e6,
+                    )
+
+    def open_loop_experiment_arduino(self):
+        """
+        This method performs the step response using an Arduino board for given parameters.
+
+        :example:
+            open_loop_experiment_arduino()
+
+        """
+        self._validate_arduino_open_loop_config()
 
         self.arduino_step_state = "failed"
         self.arduino_step_error = None
@@ -571,50 +621,8 @@ class OpenLoopExperiment(Base):
                 self.arduino_step_saved = True
                 print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
-        run_pid_tuning = self.calculate_pid and self.input_signal is None
-        transition = next(
-            (stamp for index, stamp in self.timing.events if index > 0 or self.step_time == 0), None
-        )
-        if run_pid_tuning and not self.timing.valid:
-            self._report_tuning_issue(
-                "PID tuning skipped: the recording is incomplete, irregular or has timing errors."
-            )
-        elif run_pid_tuning and transition is None:
-            self._report_tuning_issue("PID tuning skipped: the step transition was not confirmed.")
-        elif run_pid_tuning:
-            # === NEW: dict to store pid per channel ===
-            self.pid_parameters = {}
-
-            ch = self.channels[0]  # default to first channel for error messages if needed
-
-            for ch in self.channels:  # === NEW: loop per channel ===
-                if len(time_save[ch]) < 3:
-                    self._report_tuning_issue(
-                        "PID tuning skipped: fewer than three aligned measurements."
-                    )
-                    continue
-
-                channel_name = ch
-
-                Kp, Ki, Kd, tangent_plot = self.get_parameters(
-                    time_save[ch],  # === MODIFIED ===
-                    output_save[ch],
-                    transition / 1e6,
-                    self.sintony_type,
-                    applied[0] if self.step_time > 0 else self.step_min,
-                    applied[-1],
-                    channel_name,  # === NEW: pass channel name for better error messages ===
-                )
-
-                if Kp > 0:
-                    self.pid_parameters[ch] = [Kp, Ki, Kd]
-                    if self.plot_mode != "no":
-                        self._tuning_curve = (
-                            time_save[ch],
-                            tangent_plot,
-                            output_save[ch],
-                            transition / 1e6,
-                        )
+        if self.calculate_pid and self.input_signal is None:
+            self._run_arduino_pid_tuning(time_save, output_save, applied)
 
         if self.plot_mode == "end" and any(self.time_var.values()):
             self.title = f"PYDAQ - Open-Loop Experiment: Arduino, Port: {self.com_port}"
@@ -626,8 +634,8 @@ class OpenLoopExperiment(Base):
                 y2_times=input_times,
                 y1_label="Output",
                 y2_label="Input",
-                channel_names=self.channels,  # Ex: ["A0", "A1"]
-                y2_channel_names=self.ao_channels,  # Ex: ["D8", "D9"]
+                channel_names=self.channels,
+                y2_channel_names=self.ao_channels,
             )
             self._show_final_plot()
 
@@ -636,6 +644,100 @@ class OpenLoopExperiment(Base):
             self._show_final_plot()
 
         return
+
+    def _run_nidaq_hw_step_loop(self, task_ai, clock, fs, n_ai, u_wave, buffer, stop_event):
+        st_worker = time.perf_counter()
+        num_cycles_performed = 0
+        while num_cycles_performed < self.cycles:
+            if stop_event.is_set() or not self.acquisition_running:
+                break
+            remaining = self.cycles - num_cycles_performed
+            chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+            arr = read_ai_chunk(task_ai, chunk_n, n_ai)
+            n_got = arr.shape[1]
+            start = num_cycles_performed
+            end = start + n_got
+            t_chunk = clock.paired_scans(task_ai, n_got)
+            self.input_time.extend(t_chunk.tolist())
+            chunk_data = {"__input__": u_wave[start:end]}
+            for i, ch in enumerate(self.channels):
+                chunk_data[ch] = arr[i]
+            buffer.append_chunk(t_chunk, chunk_data)
+            num_cycles_performed = end
+            self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
+        return st_worker, num_cycles_performed
+
+    def _run_nidaq_sw_step_loop(
+        self, task_ai, task_ao, clock, n_ai, n_ao, custom_stimulus, u_custom, buffer, stop_event
+    ):
+        from nidaqmx.constants import SampleTimingType
+
+        task_ai.timing.samp_timing_type = SampleTimingType.ON_DEMAND
+        clock.rate_hz = clock.channel_interval_s = None
+        clock.source = "host read completion"
+        clock.output_source = "host write completion"
+        scan_times = np.arange(self.cycles, dtype=np.float64) / (1.0 / self.ts)
+        step_idx = int(np.searchsorted(scan_times, self.step_time))
+
+        def _write_ao(val):
+            value = float(val)
+            task_ao.write(value if n_ao == 1 else [value] * n_ao)
+
+        initial_val = float(u_custom[0]) if custom_stimulus else float(self.step_min)
+        _write_ao(initial_val)
+        st_worker = time.perf_counter()
+        sent_val, sent_time = initial_val, 0.0
+        num_cycles_performed = 0
+        for k in range(self.cycles):
+            if stop_event.is_set() or not self.acquisition_running:
+                break
+
+            temp = task_ai.read()
+            time_now = time.perf_counter() - st_worker
+            # The DAC holds its level between writes.
+            if custom_stimulus:
+                desired_val = float(u_custom[k])
+                if desired_val != sent_val:
+                    _write_ao(desired_val)
+                    sent_val = desired_val
+                    sent_time = time.perf_counter() - st_worker
+            elif k == step_idx and self.step_max != sent_val:
+                _write_ao(self.step_max)
+                sent_val = float(self.step_max)
+                sent_time = time.perf_counter() - st_worker
+
+            self.input_time.append(sent_time)
+            if n_ai == 1:
+                temp = [temp]
+
+            num_cycles_performed += 1
+            sample = {"__input__": sent_val}
+            for i, ch in enumerate(self.channels):
+                sample[ch] = temp[i]
+            buffer.append_sample(time_now, sample)
+
+            target = st_worker + (k + 1) * self.ts
+            if time.perf_counter() > target:
+                clock.host_overruns += 1
+                warnings.warn(
+                    "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.",
+                    stacklevel=2,
+                )
+            else:
+                precise_sleep_until(target, stop_event=stop_event)
+        clock.paired = num_cycles_performed > 0
+        if (
+            not custom_stimulus
+            and step_idx < num_cycles_performed
+            and self.step_min != self.step_max
+        ):
+            reads = buffer.snapshot()[0]
+            edge = self.input_time[step_idx]
+            clock.paired = bool(
+                reads[step_idx] <= edge
+                and (step_idx + 1 == len(reads) or edge < reads[step_idx + 1])
+            )
+        return st_worker, num_cycles_performed
 
     def _step_response_worker_nidaq(self, buffer, stop_event):
         st_worker = None
@@ -655,6 +757,7 @@ class OpenLoopExperiment(Base):
             ai_channel_str = ",".join([f"{self.device}/{ch}" for ch in self.channels])
 
             custom_stimulus = self.input_signal is not None
+            u_custom = None
             if custom_stimulus:
                 u_custom = np.asarray(self.input_signal, dtype=np.float64).ravel()[: self.cycles]
                 low = min(float(self.step_min), float(u_custom.min()))
@@ -664,13 +767,9 @@ class OpenLoopExperiment(Base):
             else:
                 low, high = sorted((float(self.step_min), float(self.step_max)))
             task_ao.ao_channels.add_ao_voltage_chan(ao_channel_str, min_val=low, max_val=high)
-            task_ai.ai_channels.add_ai_voltage_chan(
-                ai_channel_str,
-                terminal_config=self.terminal,
-            )
+            task_ai.ai_channels.add_ai_voltage_chan(ai_channel_str, terminal_config=self.terminal)
 
             n_ai = len(self.channels)
-            n_ao = len(self.ao_channels)
             fs = 1.0 / self.ts
             ai_hw = configure_ai_continuous(task_ai, fs)
             if ai_hw:
@@ -679,6 +778,7 @@ class OpenLoopExperiment(Base):
                 task_ao, fs, self.cycles, source=f"/{self.device}/ai/SampleClock"
             )
 
+            u_wave = None
             if ao_hw:
                 if custom_stimulus:
                     u_wave = u_custom
@@ -691,7 +791,6 @@ class OpenLoopExperiment(Base):
                 fs = clock.start_pair(task_ai, task_ao, ao_payload, require_trigger=True)
                 ao_hw = fs is not None
                 if not ao_hw:
-                    # Discard the finite AO configuration before using on-demand writes.
                     task_ao.close()
                     task_ao = None
                     task_ao = nidaqmx.Task()
@@ -700,92 +799,21 @@ class OpenLoopExperiment(Base):
                     )
 
             if ao_hw:
-                st_worker = time.perf_counter()
-
-                while num_cycles_performed < self.cycles:
-                    if stop_event.is_set() or not self.acquisition_running:
-                        break
-                    remaining = self.cycles - num_cycles_performed
-                    chunk_n = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
-                    arr = read_ai_chunk(task_ai, chunk_n, n_ai)
-                    n_got = arr.shape[1]
-                    start = num_cycles_performed
-                    end = start + n_got
-                    t_chunk = clock.paired_scans(task_ai, n_got)
-                    self.input_time.extend(t_chunk.tolist())
-                    chunk_data = {"__input__": u_wave[start:end]}
-                    for i, ch in enumerate(self.channels):
-                        chunk_data[ch] = arr[i]
-                    buffer.append_chunk(t_chunk, chunk_data)
-                    num_cycles_performed = end
-                    self._pace_chunks(st_worker, num_cycles_performed, stop_event, rate=fs)
+                st_worker, num_cycles_performed = self._run_nidaq_hw_step_loop(
+                    task_ai, clock, fs, n_ai, u_wave, buffer, stop_event
+                )
             else:
-                from nidaqmx.constants import SampleTimingType
-
-                task_ai.timing.samp_timing_type = SampleTimingType.ON_DEMAND
-                clock.rate_hz = clock.channel_interval_s = None
-                clock.source = "host read completion"
-                clock.output_source = "host write completion"
-                scan_times = np.arange(self.cycles, dtype=np.float64) / (1.0 / self.ts)
-                step_idx = int(np.searchsorted(scan_times, self.step_time))
-
-                def _write_ao(val):
-                    value = float(val)
-                    task_ao.write(value if n_ao == 1 else [value] * n_ao)
-
-                initial_val = float(u_custom[0]) if custom_stimulus else float(self.step_min)
-                _write_ao(initial_val)
-                st_worker = time.perf_counter()
-                sent_val, sent_time = initial_val, 0.0
-                for k in range(self.cycles):
-                    if stop_event.is_set() or not self.acquisition_running:
-                        break
-
-                    temp = task_ai.read()
-                    time_now = time.perf_counter() - st_worker
-                    # The DAC holds its level between writes.
-                    if custom_stimulus:
-                        desired_val = float(u_custom[k])
-                        if desired_val != sent_val:
-                            _write_ao(desired_val)
-                            sent_val = desired_val
-                            sent_time = time.perf_counter() - st_worker
-                    elif k == step_idx and self.step_max != sent_val:
-                        _write_ao(self.step_max)
-                        sent_val = float(self.step_max)
-                        sent_time = time.perf_counter() - st_worker
-
-                    self.input_time.append(sent_time)
-                    if n_ai == 1:
-                        temp = [temp]
-
-                    num_cycles_performed += 1
-                    sample = {"__input__": sent_val}
-                    for i, ch in enumerate(self.channels):
-                        sample[ch] = temp[i]
-                    buffer.append_sample(time_now, sample)
-
-                    target = st_worker + (k + 1) * self.ts
-                    if time.perf_counter() > target:
-                        clock.host_overruns += 1
-                        warnings.warn(
-                            "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.",
-                            stacklevel=2,
-                        )
-                    else:
-                        precise_sleep_until(target, stop_event=stop_event)
-                clock.paired = num_cycles_performed > 0
-                if (
-                    not custom_stimulus
-                    and step_idx < num_cycles_performed
-                    and self.step_min != self.step_max
-                ):
-                    reads = buffer.snapshot()[0]
-                    edge = self.input_time[step_idx]
-                    clock.paired = bool(
-                        reads[step_idx] <= edge
-                        and (step_idx + 1 == len(reads) or edge < reads[step_idx + 1])
-                    )
+                st_worker, num_cycles_performed = self._run_nidaq_sw_step_loop(
+                    task_ai,
+                    task_ao,
+                    clock,
+                    n_ai,
+                    n_ao,
+                    custom_stimulus,
+                    u_custom,
+                    buffer,
+                    stop_event,
+                )
         except Exception as err:
             clock.error = str(err)
             warnings.warn(
@@ -809,22 +837,7 @@ class OpenLoopExperiment(Base):
                     task_ai.close()
                 except Exception:
                     pass
-            if st_worker is not None:
-                total_acquisition_duration = time.perf_counter() - st_worker
-                if num_cycles_performed > 0:
-                    avg = total_acquisition_duration / num_cycles_performed
-                    print(
-                        f"\n[PYDAQ] Thread finished. "
-                        f"Total time: {total_acquisition_duration:.5f}s | "
-                        f"Cycles processed: {num_cycles_performed} | "
-                        f"Avg per cycle: {avg:.5f}s"
-                    )
-                else:
-                    print("\n[PYDAQ] Thread finished. No data cycles acquired.")
-            else:
-                print(
-                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
-                )
+            self._log_worker_summary(st_worker, num_cycles_performed)
 
     def open_loop_experiment_nidaq(self):
         """
