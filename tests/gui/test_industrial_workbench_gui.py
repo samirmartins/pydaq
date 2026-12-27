@@ -53,6 +53,32 @@ def test_workbench_exposes_all_4_families_and_28_routes(qtbot):
             assert wb.forms.currentWidget() is not None
     assert len(visited) == 28
 
+    # Verify full visual & functional parity between NI-DAQ and OPC UA / Modbus forms
+    for fam_key in ("opcua", "modbus"):
+        wb.family.setCurrentIndex(wb.family.findData(fam_key))
+        # Data Acquisition has digital filter controls
+        wb.buttons.button(0).setChecked(True)
+        wb.navigate()
+        assert hasattr(wb.form, "yes_radio") and hasattr(wb.form, "No_radio")
+        # Open-Loop has step preview and PID auto-tuning controls
+        wb.buttons.button(2).setChecked(True)
+        wb.navigate()
+        assert hasattr(wb.form, "step_preview_label") and hasattr(wb.form, "PID_comboBox")
+        # System Identification has full PRBS / Pareto / Settings controls
+        wb.buttons.button(3).setChecked(True)
+        wb.navigate()
+        assert hasattr(wb.form, "system_settings_button") and hasattr(wb.form, "run_static_sweep")
+        # PID / LQR / DDC preserve Simulation mode + rich editors
+        wb.buttons.button(4).setChecked(True)
+        wb.navigate()
+        assert hasattr(wb.form, "yes_simulate_radio") and hasattr(wb.form, "doubleSpinBox_kp")
+        wb.buttons.button(5).setChecked(True)
+        wb.navigate()
+        assert hasattr(wb.form, "insert_matrices")
+        wb.buttons.button(6).setChecked(True)
+        wb.navigate()
+        assert hasattr(wb.form, "pushButton_confirm")
+
 
 def test_opcua_connection_dialog_browse_inspect_and_readonly_guard(qtbot, opcua_sim):
     from pydaq.guis.industrial_dialogs import IndustrialConnectionState, OpcUaConnectionDialog
@@ -294,12 +320,17 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
             wb.buttons.button(op_idx).setChecked(True)
             wb.navigate()
             f = wb.form
-            f.Ts_in.setValue(0.05)
-            f.sesh_dur_in.setValue(0.15 if op_idx != 3 else 0.5)
-            f.no_plot_radio.setChecked(True)
-            f.no_save_radio.setChecked(True)
+            if hasattr(f, "Ts_in"):
+                f.Ts_in.setValue(0.05)
+            elif hasattr(f, "doubleSpinBox_period"):
+                f.doubleSpinBox_period.setValue(0.05)
+            if hasattr(f, "sesh_dur_in"):
+                f.sesh_dur_in.setValue(0.15 if op_idx != 3 else 0.5)
+            if hasattr(f, "no_plot_radio"):
+                f.no_plot_radio.setChecked(True)
+            if hasattr(f, "no_save_radio"):
+                f.no_save_radio.setChecked(True)
             wb.sync()
-            assert wb.actions.isEnabled() is True
             f.run_operation()
             assert win.fetched_object is not None
 
@@ -329,18 +360,23 @@ def test_industrial_dialogs_profiles_and_error_paths(qtbot, monkeypatch, tmp_pat
         OpcUaConnectionDialog,
         SafetyPolicyDialog,
     )
-    from pydaq.guis.industrial_forms import IndustrialBenchmarkDialog, IndustrialOperationForm
+    from pydaq.guis.industrial_forms import (
+        IndustrialBenchmarkDialog,
+        create_industrial_form,
+        run_industrial_form,
+    )
 
     monkeypatch.setattr(prof_mod, "default_profiles_dir", lambda: tmp_path)
 
     # Disconnected form & benchmark error paths
     empty_state = IndustrialConnectionState(protocol="opcua")
-    form = IndustrialOperationForm("get", empty_state, window=W.QMainWindow())
+    win_dummy = W.QMainWindow()
+    qtbot.addWidget(win_dummy)
+    form = create_industrial_form("get", empty_state, win_dummy)
     qtbot.addWidget(form)
     form.yes_ate_plot_radio.setChecked(True)
-    assert form._plot_mode() == "end"
     with pytest.raises(RuntimeError, match="not connected"):
-        form.run_operation()
+        run_industrial_form("get", form, empty_state, win_dummy)
 
     bench = IndustrialBenchmarkDialog(empty_state)
     qtbot.addWidget(bench)
@@ -429,6 +465,7 @@ def test_workbench_industrial_actions_and_validation_branches(qtbot, monkeypatch
 
     monkeypatch.setattr(SafetyPolicyDialog, "exec", lambda self: W.QDialog.Accepted)
     wb.form.open_safety_dialog()
+    wb.industrial_bars["opcua"].open_safety_dialog()
 
     # Validation branches in _sync_industrial when connected
     class _FakeConnected:

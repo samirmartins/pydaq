@@ -100,14 +100,18 @@ class IndustrialDeviceBar(W.QWidget):
         self.profile_combo.setMinimumWidth(130)
         self.profile_combo.setAccessibleName(f"{self.state.protocol.upper()} profile")
         self.configure_btn = W.QPushButton("Connect / Configure…", self)
+        self.safety_btn = W.QPushButton("Safety…", self)
+        self.safety_btn.setToolTip("Configure engineering limits, slew rate, and Safe-Stop policy")
         self.status_label = W.QLabel("Disconnected", self)
-        self.status_label.setMinimumWidth(120)
+        self.status_label.setMinimumWidth(110)
 
         layout.addWidget(self.profile_combo)
         layout.addWidget(self.configure_btn)
+        layout.addWidget(self.safety_btn)
         layout.addWidget(self.status_label)
 
         self.configure_btn.clicked.connect(self.open_connection_dialog)
+        self.safety_btn.clicked.connect(self.open_safety_dialog)
         self.profile_combo.activated.connect(self._on_profile_selected)
         self.refresh_profiles()
         self.refresh_status()
@@ -157,6 +161,13 @@ class IndustrialDeviceBar(W.QWidget):
         accepted = dlg.exec() == W.QDialog.Accepted
         self.refresh_profiles()
         self.refresh_status()
+        if accepted:
+            self.state_changed.emit()
+        return accepted
+
+    def open_safety_dialog(self) -> bool:
+        dlg = SafetyPolicyDialog(self.state, parent=self)
+        accepted = dlg.exec() == W.QDialog.Accepted
         if accepted:
             self.state_changed.emit()
         return accepted

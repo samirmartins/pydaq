@@ -1323,7 +1323,7 @@ class Workbench(C.QObject):
 
     def _init_industrial_families(self) -> None:
         from .industrial_dialogs import IndustrialConnectionState, IndustrialDeviceBar
-        from .industrial_forms import IndustrialOperationForm
+        from .industrial_forms import create_industrial_form, run_industrial_form
 
         for fam in self._families:
             if not fam.is_industrial:
@@ -1335,19 +1335,18 @@ class Workbench(C.QObject):
             self.industrial_states[fam.key] = state
             self.industrial_bars[fam.key] = bar
             for op in OPERATIONS:
-                form = IndustrialOperationForm(op.key, state, self.window)
-                form.changed.connect(self.sync)
-                scroll = W.QScrollArea()
-                scroll.setWidgetResizable(True)
-                scroll.setWidget(form)
-                numeric_format(scroll)
-                idx = self.forms.addWidget(scroll)
-                action = W.QPushButton("Start acquisition" if op.key == "get" else op.title)
-                action.clicked.connect(lambda _=False, f=form: self.execute(f.run_operation))
-                self.actions.addWidget(action)
+                form = create_industrial_form(op.key, state, self.window)
+                idx = self.forms.count()
                 self._stack_index[(op.key, fam.key)] = idx
                 self._device_stack_index[(op.key, fam.key)] = dev_idx
                 self._industrial_forms[(op.key, fam.key)] = form
+                self.add_form(
+                    op,
+                    form,
+                    industrial_run=lambda f=form, k=op.key, st=state: run_industrial_form(
+                        k, f, st, self.window
+                    ),
+                )
 
     def open_industrial_simulators(self) -> None:
         from .industrial_dialogs import IndustrialSimulatorsDialog
@@ -1358,7 +1357,7 @@ class Workbench(C.QObject):
         self.window.industrial_simulators = dlg
         dlg.show()
 
-    def add_form(self, op, form):
+    def add_form(self, op, form, *, industrial_run=None):
         for control in [form] + form.findChildren(W.QWidget):
             control.setStyleSheet("")
             if isinstance(control, (W.QPushButton, W.QComboBox, W.QAbstractSpinBox, W.QLineEdit)):
@@ -1378,17 +1377,21 @@ class Workbench(C.QObject):
             form.pareto_changed = self.sync
             form.system_settings_button.released.connect(self.sync)
             form.config_signal_button.released.connect(self.sync)
-        device = W.QWidget()
         if not hasattr(form, "device_combo"):
             form.device_combo = form.comboBox_arduino
-        form.reload_devices.setIcon(G.QIcon())
-        form.reload_devices.setText("Refresh")
-        form.device_combo.setAccessibleName("Device")
-        form.device_combo.setPlaceholderText("Select device")
-        form.device_combo.setMinimumWidth(150)
-        device.setLayout(row(form.device_combo, form.reload_devices))
-        device.layout().setContentsMargins(0, 0, 0, 0)
-        self.devices.addWidget(device)
+        if industrial_run is None:
+            device = W.QWidget()
+            form.reload_devices.setIcon(G.QIcon())
+            form.reload_devices.setText("Refresh")
+            form.device_combo.setAccessibleName("Device")
+            form.device_combo.setPlaceholderText("Select device")
+            form.device_combo.setMinimumWidth(150)
+            device.setLayout(row(form.device_combo, form.reload_devices))
+            device.layout().setContentsMargins(0, 0, 0, 0)
+            self.devices.addWidget(device)
+        else:
+            form.device_combo.hide()
+            form.reload_devices.hide()
         if form is getattr(self.window, op.forms[0]):
             form.device_combo.currentIndexChanged.connect(self.invalidate_board)
             form.reload_devices.clicked.connect(self._reset_firmware_precheck)
@@ -1420,7 +1423,8 @@ class Workbench(C.QObject):
             suffix = "LQR_Control" if op.key == "lqr" else action.objectName()[6:]
             signal, run = action.released, getattr(form, "start_func_" + suffix)
         signal.disconnect(run)
-        signal.connect(lambda: self.execute(run))
+        target_run = industrial_run if industrial_run is not None else run
+        signal.connect(lambda _=False, fn=target_run: self.execute(fn))
         scroll = W.QScrollArea()
         scroll.setWidgetResizable(True)
         if op.group == "Experiments":
@@ -1435,7 +1439,10 @@ class Workbench(C.QObject):
                     )
                 )
         else:
-            scroll.setWidget(control_form(form, op.key, form is getattr(self.window, op.forms[1])))
+            is_ni_layout = (industrial_run is not None) or (
+                form is getattr(self.window, op.forms[1])
+            )
+            scroll.setWidget(control_form(form, op.key, is_ni_layout))
             form.show()
         numeric_format(scroll)
         self.forms.addWidget(scroll)
@@ -1858,59 +1865,13 @@ class Workbench(C.QObject):
         self.devices.setCurrentIndex(dev_idx)
         self.sync()
 
-    def _sync_industrial(self) -> None:
-        from .workbench_sync import render_session_summary
-
-        f = self.form
-        state = self.industrial_states[self.family_key]
-        bar = self.industrial_bars[self.family_key]
-        bar.refresh_status()
-        f.refresh_tags()
-        self.devices.setHidden(False)
-        self.update_board_action(False)
-
-        channels = {
-            "inputs": ", ".join(t.name for t in state.input_tags),
-            "outputs": ", ".join(t.name for t in state.output_tags),
-        }
-        error = ""
-        if not state.is_connected:
-            error = f"Connect to an {self.family.currentText()} endpoint first."
-        else:
-            error = self.op.blocked(channels)
-        if not error and f.yes_save_radio.isChecked() and not f.path_line_edit.text().strip():
-            error = "Select a save folder or turn off saving."
-        if not error and f.Ts_in.value() <= 0:
-            error = "Sample period must be greater than 0 s."
-        if not error and self.op.key == "step":
-            if f.step_on_s_in.value() >= f.sesh_dur_in.value():
-                error = "Step time must be shorter than the session duration."
-            elif f.step_range_min_in.value() == f.step_range_max_in.value():
-                error = "Initial and final values are equal, so there is no step."
-        if not self.family.isEnabled():
-            return
-        self.actions.setEnabled(not error)
-        device = state.endpoint_label or "Disconnected"
-        self.status.setText(error or f"{self.family.currentText()}   /   {device}")
-        lines = [
-            f"Inputs   {channels['inputs'] or 'None'}",
-            f"Outputs   {channels['outputs'] or 'None'}",
-            f"Requested rate   {1 / f.Ts_in.value():g} Hz",
-            f"Sample spacing   {f.Ts_in.value() * 1000:g} ms",
-            f"Duration   {f.sesh_dur_in.value():g} s",
-            f"Unit   {state.primary_unit}",
-            (
-                "Save to   " + f.path_line_edit.text()
-                if f.yes_save_radio.isChecked()
-                else "Save data   Off"
-            ),
-        ]
-        self.summary.setText(render_session_summary(device, lines, self.op.key, f.Ts_in))
-
     def sync(self):
         if self.is_industrial:
-            self._sync_industrial()
-            return
+            from .industrial_forms import sync_industrial_form_tags
+
+            state = self.industrial_states[self.family_key]
+            self.industrial_bars[self.family_key].refresh_status()
+            sync_industrial_form_tags(self.form, state)
         from .workbench_sync import (
             render_session_summary,
             summary_lines_ddc,
