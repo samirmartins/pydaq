@@ -11,9 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PySide6 import QtCore, QtGui
-
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from pydaq.guis.realtime_plot import (
     DEFAULT_PALETTE,
@@ -29,7 +27,9 @@ def test_widget_creates_panels_and_curves_with_downsampling(qtbot):
     with pytest.raises(TypeError):
         RealtimePlotWidget(theme="dark")
 
-    plot_item = widget.add_panel("main", ylabel="Voltage (V)", xlabel="Time (s)", title="Acquisition")
+    plot_item = widget.add_panel(
+        "main", ylabel="Voltage (V)", xlabel="Time (s)", title="Acquisition"
+    )
     curve = widget.add_curve("main", "A0", label="Channel A0")
 
     assert widget.panel("main") is plot_item
@@ -210,7 +210,9 @@ def test_short_peaks_stay_visible_with_many_points(qtbot):
 
 def test_control_dialogs_use_realtime_plot_widget(qtbot):
     """PID and DDC real-time dialogs must embed RealtimePlotWidget with zero Matplotlib canvas."""
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 
@@ -220,7 +222,9 @@ def test_control_dialogs_use_realtime_plot_widget(qtbot):
     pid_dlg.unit = "Temperature (C)"
     pid_dlg.init_plot()
     for t, output in ((0.0, 0.0), (0.1, 1.0), (0.2, 2.0)):
-        pid_dlg.buffer.append_sample(t, {"output": output, "error": 2.0 - output, "setpoint": 2.0, "control": 0.0})
+        pid_dlg.buffer.append_sample(
+            t, {"output": output, "error": 2.0 - output, "setpoint": 2.0, "control": 0.0}
+        )
     pid_dlg._update_plot_gui_safe()
     assert len(pid_dlg.plot_widget.curve("output").getData()[0]) == 3
 
@@ -228,7 +232,9 @@ def test_control_dialogs_use_realtime_plot_widget(qtbot):
     qtbot.addWidget(ddc_ard)
     assert isinstance(ddc_ard.plot_prbs, RealtimePlotWidget)
     assert isinstance(ddc_ard.plot_ctl, RealtimePlotWidget)
-    ddc_ard.prbs_buffer.append_chunk([0.0, 0.1], {"requested": [0.0, 5.0], "u": [0.0, 5.0], "y": [0.0, 2.5]})
+    ddc_ard.prbs_buffer.append_chunk(
+        [0.0, 0.1], {"requested": [0.0, 5.0], "u": [0.0, 5.0], "y": [0.0, 2.5]}
+    )
     ddc_ard._dirty = True
     ddc_ard._draw()
     assert len(ddc_ard.plot_prbs.curve("u").getData()[0]) == 2
@@ -238,7 +244,9 @@ def test_control_dialogs_use_realtime_plot_widget(qtbot):
     qtbot.addWidget(ddc_ni)
     assert isinstance(ddc_ni.plot_prbs, RealtimePlotWidget)
     assert isinstance(ddc_ni.plot_ctl, RealtimePlotWidget)
-    ddc_ni.control_buffer.append_chunk([0.0, 0.1], {"r": [1.0, 1.0], "y": [0.5, 0.9], "u": [2.0, 1.2]})
+    ddc_ni.control_buffer.append_chunk(
+        [0.0, 0.1], {"r": [1.0, 1.0], "y": [0.5, 0.9], "u": [2.0, 1.2]}
+    )
     ddc_ni._dirty = True
     ddc_ni.draw()
     assert len(ddc_ni.plot_ctl.curve("y").getData()[0]) == 2
@@ -280,9 +288,14 @@ def test_pyqtgraph_uses_pyside6_when_pyqt6_is_also_installed(tmp_path):
     for name in ("__init__", "QtCore"):
         (tmp_path / "PyQt6" / f"{name}.py").touch()
     root = str(Path(__file__).resolve().parents[2])
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tmp_path), root, os.environ.get("PYTHONPATH", "")])}
+    env = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join([str(tmp_path), root, os.environ.get("PYTHONPATH", "")]),
+    }
     code = "from pydaq.guis.realtime_plot import pg; print(pg.Qt.QT_LIB)"
-    process = subprocess.Popen([sys.executable, "-c", code], env=env, stdout=subprocess.PIPE, text=True)
+    process = subprocess.Popen(
+        [sys.executable, "-c", code], env=env, stdout=subprocess.PIPE, text=True
+    )
     assert process.communicate(timeout=25)[0].strip() == "PySide6"
 
 
@@ -309,16 +322,23 @@ def test_workbench_plot_keeps_legend_outside_data(qtbot, monkeypatch):
 
 def test_workbench_validation_plots_and_live_controllers(qtbot, monkeypatch):
     from pydaq.guis import realtime_plot as plots
-    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 
-    for cls in (PID_Control_Window_Dialog, Data_Driven_Control_Window_Dialog,
-                Data_Driven_Control_NIDAQ_Window_Dialog):
+    for cls in (
+        PID_Control_Window_Dialog,
+        Data_Driven_Control_Window_Dialog,
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    ):
         dialog = cls()
         qtbot.addWidget(dialog)
         charts = dialog.findChildren(RealtimePlotWidget)
-        assert charts and all(chart.backgroundBrush().color().name() == "#f1f5f8" for chart in charts)
+        assert charts and all(
+            chart.backgroundBrush().color().name() == "#f1f5f8" for chart in charts
+        )
         dialog.close()
     monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
     values = np.arange(8)
@@ -357,7 +377,9 @@ def test_short_panels_keep_y_ticks_readable_and_aligned(qtbot):
     t = np.linspace(0, 1000, 5000)
     for index in range(4):
         name = f"p{index}"
-        window.plot_widget.add_panel(name, ylabel="Voltage (V)", xlabel="Time (s)", link_x_to="p0" if index else None)
+        window.plot_widget.add_panel(
+            name, ylabel="Voltage (V)", xlabel="Time (s)", link_x_to="p0" if index else None
+        )
         window.plot_widget.add_curve(name, name)
         window.plot_widget.curve(name).setData(t, 4.5 * np.sin(t * (index + 1)))
     window.show()
@@ -373,7 +395,9 @@ def test_short_panels_keep_y_ticks_readable_and_aligned(qtbot):
         labels = sorted(rect.center().y() for rect, _, _ in specs)
         low, high = axis.range
         for rect, _, text in specs:  # each number sits at its own value
-            value = high - (rect.center().y() - axis.geometry().top()) * (high - low) / axis.height()
+            value = (
+                high - (rect.center().y() - axis.geometry().top()) * (high - low) / axis.height()
+            )
             assert abs(float(text) - value) < (high - low) / axis.height() * 3, (text, value)
         assert len(labels) >= 2, (index, axis.height())
         assert min(b - a for a, b in zip(labels, labels[1:])) >= 18, (index, labels)
@@ -430,7 +454,7 @@ def test_crosshair_reads_the_point_under_the_cursor(qtbot):
     win._move_crosshair(panel.sceneBoundingRect().center())
     assert not win.readout.text()
     actions["Crosshair"].trigger()
-    win._move_crosshair(QtCore.QPointF(-10., -10.))
+    win._move_crosshair(QtCore.QPointF(-10.0, -10.0))
     assert not win.readout.text()
     win.plot_widget.scene().sigMouseMoved.emit(panel.vb.mapViewToScene(QtCore.QPointF(5, 2.5)))
     assert "x 5" in win.readout.text() and "y 2.5" in win.readout.text()
@@ -444,7 +468,7 @@ def test_live_status_counts_samples_period_and_gaps(qtbot):
     win.plot_widget.update_curve("A0", x, np.zeros_like(x))
     assert win.stats.text() == "Samples 595  ·  Period 100 ms  ·  Gaps 1"
     win.plot_slice = slice(1, 20000, 2)
-    x = np.arange(20000)[win.plot_slice] * .00002
+    x = np.arange(20000)[win.plot_slice] * 0.00002
     win.plot_widget.update_curve("A0", x, x)
     win._show_stats()
     assert win.stats.text() == "Samples 20000  ·  Period 0.02 ms  ·  Display 1/2"
@@ -464,15 +488,28 @@ def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch,
 
     long_fraction = "<table><tr><td>" + "0.12345678s⁸+" * 40 + "</td></tr></table>"
     transfers = {
-        "H(z)": {"latex": r"$H(z)=\frac{0.3}{z-0.5}$", "html": "<b>H(z)</b>",
-                 "note": "Incremental transfer function"},
-        "H(s)": {"latex": r"$H(s)=\frac{4-0.2s}{s+6.666666667}$", "html": long_fraction,
-                 "note": "Bilinear equivalent (Tustin) · Tₛ = 0.1 s (Arduino board timer)"},
+        "H(z)": {
+            "latex": r"$H(z)=\frac{0.3}{z-0.5}$",
+            "html": "<b>H(z)</b>",
+            "note": "Incremental transfer function",
+        },
+        "H(s)": {
+            "latex": r"$H(s)=\frac{4-0.2s}{s+6.666666667}$",
+            "html": long_fraction,
+            "note": "Bilinear equivalent (Tustin) · Tₛ = 0.1 s (Arduino board timer)",
+        },
     }
-    panel = dict(html_blocks=["<i>y</i>"], equation_texts=["Mathematical Model", "$y_k = 0.5 y_{k-1}$"],
-                 err_rows=[["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0.9"]],
-                 warning="Recording incomplete: 5 of 10 samples.", save_model=save_model, transfers=transfers)
-    win = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0.1"], model_panel=panel)
+    panel = dict(
+        html_blocks=["<i>y</i>"],
+        equation_texts=["Mathematical Model", "$y_k = 0.5 y_{k-1}$"],
+        err_rows=[["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0.9"]],
+        warning="Recording incomplete: 5 of 10 samples.",
+        save_model=save_model,
+        transfers=transfers,
+    )
+    win = plots.show_model_results_window(
+        values, values, [values], [values], ["RRSE"], ["0.1"], model_panel=panel
+    )
     qtbot.addWidget(win)
     assert win.err_table.rowCount() == 1 and win.err_table.item(0, 2).text() == "0.9"
     assert "5 of 10" in win.warning.text()
@@ -487,16 +524,25 @@ def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch,
     assert win.width() == 960
     assert win.err_table.isVisible() and win.metrics_table.isVisible()
     assert tabs.currentWidget().horizontalScrollBar().maximum() > 0
-    assert any("Tₛ = 0.1 s" in label.text() for label in tabs.currentWidget().findChildren(QtWidgets.QLabel))
+    assert any(
+        "Tₛ = 0.1 s" in label.text()
+        for label in tabs.currentWidget().findChildren(QtWidgets.QLabel)
+    )
     buttons = {b.text(): b for b in win.findChildren(QtWidgets.QPushButton)}
     buttons["Copy LaTeX"].click()
     copied = QtWidgets.QApplication.clipboard().text().splitlines()
-    assert copied == ["y_k = 0.5 y_{k-1}", *(section["latex"].strip("$") for section in transfers.values())]
+    assert copied == [
+        "y_k = 0.5 y_{k-1}",
+        *(section["latex"].strip("$") for section in transfers.values()),
+    ]
     target = tmp_path / "report.md"
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
     buttons["Export report…"].click()
     report = target.read_text(encoding="utf-8")
-    assert all(text in report for text in ("$y_k = 0.5 y_{k-1}$", "| y(k-1) | 0.5 | 0.9 |", "| RRSE | 0.1 |", "5 of 10"))
+    assert all(
+        text in report
+        for text in ("$y_k = 0.5 y_{k-1}$", "| y(k-1) | 0.5 | 0.9 |", "| RRSE | 0.1 |", "5 of 10")
+    )
     for domain, section in transfers.items():
         assert f"### {domain}\n\n{section['latex']}\n\n{section['note']}" in report
 
@@ -529,10 +575,15 @@ def test_results_without_an_arx_model_have_no_transfer_tabs(qtbot, monkeypatch):
 
     monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
     values = np.arange(8)
-    panel = dict(html_blocks=["<i>Nonlinear model</i>"], equation_texts=["Mathematical Model", "$y_k = x_{k-1}^2$"],
-                 err_rows=[["Regressors", "Parameters", "ERR"], ["x(k-1)^2", "1", "1"]],
-                 transfers={})
-    win = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0"], model_panel=panel)
+    panel = dict(
+        html_blocks=["<i>Nonlinear model</i>"],
+        equation_texts=["Mathematical Model", "$y_k = x_{k-1}^2$"],
+        err_rows=[["Regressors", "Parameters", "ERR"], ["x(k-1)^2", "1", "1"]],
+        transfers={},
+    )
+    win = plots.show_model_results_window(
+        values, values, [values], [values], ["RRSE"], ["0"], model_panel=panel
+    )
     qtbot.addWidget(win)
     assert win.findChild(QtWidgets.QTabWidget) is None
     assert any("Nonlinear model" in label.text() for label in win.findChildren(QtWidgets.QLabel))
@@ -543,19 +594,31 @@ def test_model_results_prioritize_held_out_validation(qtbot, monkeypatch, tmp_pa
 
     monkeypatch.setattr(plots._TrackedMainWindow, "show_blocking", lambda self: None)
     values = np.arange(8)
-    panel = dict(html_blocks=["Model equation"], equation_texts=["Model", "$y_k = x_{k-1}$"],
-                 err_rows=[["Regressors", "Parameters", "ERR"], ["x(k-1)", "1", "1"]],
-                 validation=dict(model="FROLS · AIC · Polynomial", training=24, validation=8, rrse=.025))
-    window = plots.show_model_results_window(values, values, [values], [values], ["RRSE"], ["0.025"],
-                                            model_panel=panel)
+    panel = dict(
+        html_blocks=["Model equation"],
+        equation_texts=["Model", "$y_k = x_{k-1}$"],
+        err_rows=[["Regressors", "Parameters", "ERR"], ["x(k-1)", "1", "1"]],
+        validation=dict(model="FROLS · AIC · Polynomial", training=24, validation=8, rrse=0.025),
+    )
+    window = plots.show_model_results_window(
+        values, values, [values], [values], ["RRSE"], ["0.025"], model_panel=panel
+    )
     qtbot.addWidget(window)
-    assert all(text in window.validation_summary.text() for text in ("FROLS · AIC", "24", "8", "0.025"))
-    assert [item.name() for item in window.validation_plot.listDataItems()] == ["Measured", "Predicted"]
+    assert all(
+        text in window.validation_summary.text() for text in ("FROLS · AIC", "24", "8", "0.025")
+    )
+    assert [item.name() for item in window.validation_plot.listDataItems()] == [
+        "Measured",
+        "Predicted",
+    ]
     assert window.validation_summary.parent().layout().indexOf(window.validation_summary) < 2
     target = tmp_path / "summary.md"
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
-    next(button for button in window.findChildren(QtWidgets.QPushButton)
-         if button.text() == "Export report…").click()
+    next(
+        button
+        for button in window.findChildren(QtWidgets.QPushButton)
+        if button.text() == "Export report…"
+    ).click()
     assert "FROLS · AIC · Polynomial" in target.read_text(encoding="utf-8")
 
 
@@ -564,8 +627,12 @@ def test_automatic_colors_skip_the_ones_already_in_the_panel(qtbot):
     widget = RealtimePlotWidget()
     qtbot.addWidget(widget)
     widget.add_panel("main")
-    curves = [widget.add_curve("main", "a0", color="#4EA8DE"), widget.add_curve("main", "f0", color="#E71D36"),
-              widget.add_curve("main", "a1"), widget.add_curve("main", "f1")]
+    curves = [
+        widget.add_curve("main", "a0", color="#4EA8DE"),
+        widget.add_curve("main", "f0", color="#E71D36"),
+        widget.add_curve("main", "a1"),
+        widget.add_curve("main", "f1"),
+    ]
     colors = [c.opts["pen"].color().name() for c in curves]
     assert len(set(colors)) == 4
 
@@ -574,9 +641,15 @@ def test_time_axis_never_shows_a_scale_factor(qtbot):
     """Under 1 s the axis read 'Time (s) (x0.001)': the label already gives the unit."""
     widget = RealtimePlotWidget()
     qtbot.addWidget(widget)
-    widget.add_panel("main", ylabel="Voltage (V)", xlabel="Time (s)", secondary_ylabel="PWM", secondary_scale=51.)
+    widget.add_panel(
+        "main",
+        ylabel="Voltage (V)",
+        xlabel="Time (s)",
+        secondary_ylabel="PWM",
+        secondary_scale=51.0,
+    )
     widget.add_curve("main", "c")
-    widget.update_curve("c", np.linspace(0, .9, 10), np.linspace(0, .005, 10))
+    widget.update_curve("c", np.linspace(0, 0.9, 10), np.linspace(0, 0.005, 10))
     plot = widget.panel("main")
     assert not any(plot.getAxis(name).autoSIPrefix for name in ("left", "bottom", "right"))
 
@@ -584,7 +657,7 @@ def test_time_axis_never_shows_a_scale_factor(qtbot):
 def test_secondary_axis_draws_no_grid_over_the_primary_one(qtbot):
     widget = RealtimePlotWidget()
     qtbot.addWidget(widget)
-    widget.add_panel("u", ylabel="Control (V)", secondary_ylabel="PWM", secondary_scale=51.)
+    widget.add_panel("u", ylabel="Control (V)", secondary_ylabel="PWM", secondary_scale=51.0)
     assert widget.panel("u").getAxis("right").grid is False
 
 
@@ -598,20 +671,20 @@ def test_pid_label_replaces_the_placeholder_then_reuses_the_equation(qtbot):
     layout.addWidget(placeholder)
     assert show_pid_equation_label(layout, None, None, None) is None
     assert layout.itemAt(0).widget() is placeholder
-    label = show_pid_equation_label(layout, None, 2., None)
+    label = show_pid_equation_label(layout, None, 2.0, None)
     assert placeholder.parent() is None
     assert "2.00" in label.text() and "&int;" in label.text()
-    assert show_pid_equation_label(layout, 1., None, .5) is label
+    assert show_pid_equation_label(layout, 1.0, None, 0.5) is label
     assert layout.count() == 1 and "&int;" not in label.text() and "0.50" in label.text()
 
 
 def test_channel_update_truncates_samples_without_timestamps_and_skips_empty_filters(qtbot):
     win = RealtimePlotWindow()
     qtbot.addWidget(win)
-    win.update_channel_series([0., .01], {"A0": [1., 2., 3.]}, {"A0": []})
+    win.update_channel_series([0.0, 0.01], {"A0": [1.0, 2.0, 3.0]}, {"A0": []})
     x, y = win.plot_widget.curve("y1:A0").getOriginalDataset()
-    np.testing.assert_array_equal(x, [0., .01])
-    np.testing.assert_array_equal(y, [1., 2.])
+    np.testing.assert_array_equal(x, [0.0, 0.01])
+    np.testing.assert_array_equal(y, [1.0, 2.0])
     assert "y2:A0" not in win.plot_widget._curves
 
 
@@ -656,6 +729,7 @@ def test_pwm_axis_tracks_voltage_zoom_and_only_labels_valid_codes(qtbot):
 
 def test_show_window_blocking_ignores_deleted_or_closed_window(qtbot):
     import shiboken6
+
     from pydaq.guis.realtime_plot import RealtimePlotWindow, _show_window_blocking
 
     win = RealtimePlotWindow(title="Closed before blocking")

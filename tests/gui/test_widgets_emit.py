@@ -2,18 +2,18 @@
 
 import numpy as np
 import pytest
-
 from fakes import Plant, constant, first_order
+
 from pydaq import system_identification
 from pydaq.guis import (
     data_acquisition_arduino_widget,
     data_acquisition_nidaq_widget,
-    system_identification_arduino_widget,
-    system_identification_nidaq_widget,
-    signal_generation_arduino_widget,
-    signal_generation_nidaq_widget,
     open_loop_experiment_arduino_widget,
     open_loop_experiment_nidaq_widget,
+    signal_generation_arduino_widget,
+    signal_generation_nidaq_widget,
+    system_identification_arduino_widget,
+    system_identification_nidaq_widget,
 )
 
 DATA_ACQUISITION = {
@@ -39,7 +39,9 @@ def make(qtbot, arduino, nidaq, clock, tmp_path):
     def build(table, board, ts=0.1, duration=1):
         widget = table[board]()
         qtbot.addWidget(widget)
-        widget.path_line_edit.setText(str(tmp_path / ("data.dat" if table is SIGNAL_GENERATION else "")))
+        widget.path_line_edit.setText(
+            str(tmp_path / ("data.dat" if table is SIGNAL_GENERATION else ""))
+        )
         widget.Ts_in.setValue(ts)
         if hasattr(widget, "sesh_dur_in"):
             widget.sesh_dur_in.setValue(duration)
@@ -52,7 +54,12 @@ def make(qtbot, arduino, nidaq, clock, tmp_path):
 
 
 def start_button(widget):
-    for name in ("start_data_acquisition", "start_signal_generation", "start_open_loop_experiment", "start_system_identification"):
+    for name in (
+        "start_data_acquisition",
+        "start_signal_generation",
+        "start_open_loop_experiment",
+        "start_system_identification",
+    ):
         if hasattr(widget, name):
             return getattr(widget, name)
 
@@ -98,12 +105,13 @@ def test_arduino_acquisition_reports_worker_period_rejection(make, errors, monke
         raise ValueError("The requested sample period does not fit the ADC slots")
 
     monkeypatch.setattr(DataAcquisition, "_acquisition_worker_arduino", reject)
-    widget = make(DATA_ACQUISITION, "arduino", ts=.001)
+    widget = make(DATA_ACQUISITION, "arduino", ts=0.001)
     widget.yes_rt_plot_radio.setChecked(True)
     with pytest.warns(UserWarning, match="does not fit the ADC slots"):
         click(widget)
     assert "does not fit the ADC slots" in errors[0] and not widget.received
     from pydaq.guis.realtime_plot import get_open_plot_windows
+
     assert not get_open_plot_windows()
 
 
@@ -119,7 +127,11 @@ def test_signal_generation_arduino(make, arduino, errors, tmp_path, plot):
     click(widget)
     assert not errors and widget.received[0].channels == ["D9"]
     times = widget.received[0].saved_time_file
-    assert times is not None and times.parent.parent == tmp_path and times.parent.name.startswith("signal_generation_")
+    assert (
+        times is not None
+        and times.parent.parent == tmp_path
+        and times.parent.name.startswith("signal_generation_")
+    )
     assert (times.parent / "timing.json").is_file()
     np.testing.assert_array_equal(np.loadtxt(times), widget.received[0].time_var["D9"])
     assert [m for m in arduino.sent if ":" in m] == ["9:0", "9:255", "9:0", "9:0"]
@@ -202,7 +214,9 @@ def captured_model(monkeypatch):
     """Replace the experiment by a recorder: the loop itself is tested in tests/sim."""
     seen = []
     for name in ("system_identification_arduino", "system_identification_nidaq"):
-        monkeypatch.setattr(system_identification.SystemIdentification, name, lambda self: seen.append(self))
+        monkeypatch.setattr(
+            system_identification.SystemIdentification, name, lambda self: seen.append(self)
+        )
     return seen
 
 
@@ -235,7 +249,9 @@ def test_arduino_identification_shows_a_rejected_period(make, errors, qtbot, mon
     def reject(model):
         raise ValueError("[PYDAQ] ts is too short. Use at least 3 ms.")
 
-    monkeypatch.setattr(system_identification.SystemIdentification, "system_identification_arduino", reject)
+    monkeypatch.setattr(
+        system_identification.SystemIdentification, "system_identification_arduino", reject
+    )
     widget = make(SYSTEM_IDENTIFICATION, "arduino", ts=0.001)
     with qtbot.capture_exceptions() as raised:
         click(widget)
@@ -287,7 +303,9 @@ def fill_sysident(dialog):
 
 
 def open_sysident(widget, monkeypatch):
-    monkeypatch.setattr(system_identification_arduino_widget.SysIdentConfig_W, "exec", fill_sysident)
+    monkeypatch.setattr(
+        system_identification_arduino_widget.SysIdentConfig_W, "exec", fill_sysident
+    )
     widget.open_sysident_config()
     widget.open_sysident_config()  # reopening keeps the previous choices
     assert widget.estimator == "RidgeRegression"
@@ -303,7 +321,9 @@ def test_system_settings_dialog_nidaq(make, monkeypatch):
 
 
 @pytest.mark.parametrize("board", SYSTEM_IDENTIFICATION)
-def test_advanced_identification_settings_reach_the_experiment(make, monkeypatch, captured_model, errors, board):
+def test_advanced_identification_settings_reach_the_experiment(
+    make, monkeypatch, captured_model, errors, board
+):
     widget = make(SYSTEM_IDENTIFICATION, board, duration=7)
 
     def edit(dialog):
@@ -334,7 +354,9 @@ def test_advanced_identification_settings_reach_the_experiment(make, monkeypatch
     experiment = captured_model[0]
     assert experiment.selection_method == "frols" and experiment.information_criterion == "bic"
     assert experiment.basis == "fourier" and experiment.fourier_harmonics == 2
-    assert experiment.estimator == "RidgeRegression" and experiment.estimator_options == {"alpha": .03}
+    assert experiment.estimator == "RidgeRegression" and experiment.estimator_options == {
+        "alpha": 0.03
+    }
     assert experiment.aols_threshold == 1e-5
     assert not experiment.ext_lsq
 
@@ -356,11 +378,20 @@ def test_cancel_does_not_apply_the_linear_model_preset(make, monkeypatch, board)
 
 # --- Errors and helpers shared by the four tabs ------------------------------
 
-TABS = [(t, b) for t in (DATA_ACQUISITION, SIGNAL_GENERATION, STEP, SYSTEM_IDENTIFICATION) for b in ("arduino", "nidaq")]
+TABS = [
+    (t, b)
+    for t in (DATA_ACQUISITION, SIGNAL_GENERATION, STEP, SYSTEM_IDENTIFICATION)
+    for b in ("arduino", "nidaq")
+]
 TAB_IDS = [t[b].__name__ for t, b in TABS]
 ARDUINO_TABS = [t for t, b in TABS if b == "arduino"]
 NIDAQ_TABS = [t for t, b in TABS if b == "nidaq"]
-FOUR_IDS = ["data_acquisition", "signal_generation", "open_loop_experiment", "system_identification"]
+FOUR_IDS = [
+    "data_acquisition",
+    "signal_generation",
+    "open_loop_experiment",
+    "system_identification",
+]
 
 
 @pytest.mark.parametrize("table", ARDUINO_TABS, ids=FOUR_IDS)
@@ -382,7 +413,6 @@ def test_arduino_problem_is_reported(
         assert "No valid COM port selected" in errors[0]
 
 
-
 @pytest.mark.parametrize("table, board", TABS, ids=TAB_IDS)
 def test_missing_path_is_reported(make, arduino, nidaq, errors, captured_model, table, board):
     widget = make(table, board)
@@ -393,7 +423,9 @@ def test_missing_path_is_reported(make, arduino, nidaq, errors, captured_model, 
     assert "Details: Missing configuration: Empty" in errors[0]
 
 
-@pytest.mark.parametrize("table", [DATA_ACQUISITION, SIGNAL_GENERATION, STEP, SYSTEM_IDENTIFICATION], ids=FOUR_IDS)
+@pytest.mark.parametrize(
+    "table", [DATA_ACQUISITION, SIGNAL_GENERATION, STEP, SYSTEM_IDENTIFICATION], ids=FOUR_IDS
+)
 def test_missing_driver_is_reported(make, no_driver, qtbot, arduino, nidaq, errors, table):
     widget = make(table, "nidaq")
     with qtbot.capture_exceptions() as raised:
@@ -427,7 +459,9 @@ def test_device_change_updates_channels(make, nidaq, table):
     widget = make(table, "nidaq")
     widget.reload_devices.released.emit()
     widget.device_combo.setCurrentIndex(1)
-    combos = [getattr(widget, n) for n in ("channel_combo", "ai_channel_combo") if hasattr(widget, n)]
+    combos = [
+        getattr(widget, n) for n in ("channel_combo", "ai_channel_combo") if hasattr(widget, n)
+    ]
     assert combos[0].currentText().startswith("Dev2/")
 
 
@@ -445,7 +479,11 @@ def test_arduino_widgets_use_port_device(
     """Arduino widgets must open the device of the selected item, not port.name (B43)."""
     np.savetxt(tmp_path / "data.dat", [0, 5, 0])
     if table is SYSTEM_IDENTIFICATION:
-        monkeypatch.setattr(system_identification.SystemIdentification, "system_identification_arduino", lambda self: None)
+        monkeypatch.setattr(
+            system_identification.SystemIdentification,
+            "system_identification_arduino",
+            lambda self: None,
+        )
     widget = make(table, "arduino")
     widget.device_combo.setCurrentIndex(1)
     equal_boards.insert(0, equal_boards[0])  # another board plugged in after the scan
@@ -463,7 +501,9 @@ def test_reload_nidaq_devices_refreshes_channels(make, nidaq, table):
     widget = make(table, "nidaq")
     nidaq.devices.append(device_cls("Dev1"))
     widget.reload_devices.released.emit()
-    combos = [getattr(widget, n) for n in ("channel_combo", "ai_channel_combo") if hasattr(widget, n)]
+    combos = [
+        getattr(widget, n) for n in ("channel_combo", "ai_channel_combo") if hasattr(widget, n)
+    ]
     assert combos[0].currentText().startswith("Dev1/")
 
 
@@ -476,8 +516,8 @@ def test_data_acquisition_nidaq_get_selected_channels_empty_when_no_channels(mak
 
 def test_arduino_widgets_exclude_uart_pins_d0_and_d1(qtbot, arduino):
     """Arduino output widgets must not offer UART RX/TX pins D0 and D1 (B40)."""
-    from pydaq.guis.signal_generation_arduino_widget import SignalGeneration_Arduino_Widget
     from pydaq.guis.open_loop_experiment_arduino_widget import OpenLoopExperiment_Arduino_Widget
+    from pydaq.guis.signal_generation_arduino_widget import SignalGeneration_Arduino_Widget
     from pydaq.guis.system_identification_arduino_widget import SystemIdentification_Arduino_Widget
 
     for cls, attr in (
@@ -493,22 +533,34 @@ def test_arduino_widgets_exclude_uart_pins_d0_and_d1(qtbot, arduino):
 
 def test_arduino_controllers_offer_only_pwm_outputs(qtbot, arduino):
     """PWM-capable widgets list only board PWM pins and pre-select the first available one."""
-    from pydaq.guis.gui_helpers import apply_arduino_board_pins
-    from pydaq.guis.system_identification_arduino_widget import SystemIdentification_Arduino_Widget
-    from pydaq.guis.pid_control_arduino_widget import PID_Control_Arduino_Widget
-    from pydaq.guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
     from pydaq.guis.data_driven_control_arduino_widget import Data_Driven_Control_Arduino_Widget
+    from pydaq.guis.gui_helpers import apply_arduino_board_pins
+    from pydaq.guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
+    from pydaq.guis.pid_control_arduino_widget import PID_Control_Arduino_Widget
+    from pydaq.guis.system_identification_arduino_widget import SystemIdentification_Arduino_Widget
 
     pwm = [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]
-    for cls in (SystemIdentification_Arduino_Widget, PID_Control_Arduino_Widget, LQRControl_Arduino_Widget, Data_Driven_Control_Arduino_Widget):
+    for cls in (
+        SystemIdentification_Arduino_Widget,
+        PID_Control_Arduino_Widget,
+        LQRControl_Arduino_Widget,
+        Data_Driven_Control_Arduino_Widget,
+    ):
         w = cls()
         qtbot.addWidget(w)
         offered = [a.text() for a in getattr(w, "ao_actions", [])] or [
-            w.ao_channel_combo.itemText(i) for i in range(w.ao_channel_combo.count())]
+            w.ao_channel_combo.itemText(i) for i in range(w.ao_channel_combo.count())
+        ]
         assert w.available_ao_channels == offered == pwm
         assert w.ao_channel_combo.currentText() == "D3"
 
-        for board, expected_first in (("UNO", "D3"), ("NANO", "D3"), ("LEONARDO", "D3"), ("MEGA2560", "D2"), ("MEGA1280", "D2")):
+        for board, expected_first in (
+            ("UNO", "D3"),
+            ("NANO", "D3"),
+            ("LEONARDO", "D3"),
+            ("MEGA2560", "D2"),
+            ("MEGA1280", "D2"),
+        ):
             w_board = cls()
             qtbot.addWidget(w_board)
             apply_arduino_board_pins(w_board, board)
@@ -530,11 +582,13 @@ def test_nidaq_identification_uses_the_prbs_voltage_range(make, captured_model, 
 
 @pytest.mark.parametrize("board", SYSTEM_IDENTIFICATION)
 def test_live_identification_receives_board_settings_and_reports_a_failed_start(
-        make, board, errors, captured_model, monkeypatch):
+    make, board, errors, captured_model, monkeypatch
+):
     from PySide6.QtWidgets import QComboBox
+
     from pydaq.guis import live_identification
 
-    widget = make(SYSTEM_IDENTIFICATION, board, ts=.04, duration=20)
+    widget = make(SYSTEM_IDENTIFICATION, board, ts=0.04, duration=20)
     widget.identification_mode = QComboBox(widget)
     widget.identification_mode.addItem("Live", "live")
     widget.yes_rt_plot_radio.setChecked(True)
@@ -547,14 +601,15 @@ def test_live_identification_receives_board_settings_and_reports_a_failed_start(
 
     monkeypatch.setattr(live_identification, "run_live_identification", start)
     click(widget)
-    assert attempts == [(board, .04, "realtime", 1)]
+    assert attempts == [(board, 0.04, "realtime", 1)]
     assert "connection lost" in errors[-1]
     assert not widget.received and not captured_model
 
 
 @pytest.mark.parametrize("board", SYSTEM_IDENTIFICATION)
 def test_identification_requires_both_channels_before_connecting(
-        make, board, errors, captured_model, arduino, nidaq):
+    make, board, errors, captured_model, arduino, nidaq
+):
     widget = make(SYSTEM_IDENTIFICATION, board)
     widget.ai_channel_combo.clear()
     with pytest.warns(UserWarning, match="Dimension mismatch"):
@@ -565,16 +620,21 @@ def test_identification_requires_both_channels_before_connecting(
 
 @pytest.mark.parametrize("driver_loaded", [True, False])
 def test_ni_disappearing_device_clears_outputs_and_blocks_generation(
-        make, monkeypatch, errors, arduino, nidaq, driver_loaded):
+    make, monkeypatch, errors, arduino, nidaq, driver_loaded
+):
     send = make(SIGNAL_GENERATION, "nidaq")
     model = make(SYSTEM_IDENTIFICATION, "nidaq")
     assert send.get_selected_channels() and model.ao_channel_combo.currentText()
     if not driver_loaded:
+
         def missing_driver(*args):
             raise OSError("NI driver unavailable")
 
         monkeypatch.setattr("pydaq.guis.gui_helpers.ni_inputs_accepting", missing_driver)
-    for module, form in [(signal_generation_nidaq_widget, send), (system_identification_nidaq_widget, model)]:
+    for module, form in [
+        (signal_generation_nidaq_widget, send),
+        (system_identification_nidaq_widget, model),
+    ]:
         if driver_loaded:
             form.device_combo.clear()
         else:
@@ -588,9 +648,11 @@ def test_ni_disappearing_device_clears_outputs_and_blocks_generation(
 
 
 def test_static_sweep_rejects_incomplete_configurations_without_changing_setup(
-        make, monkeypatch, errors, arduino, nidaq):
-    from pydaq.guis import multiobjective_identification as pareto
+    make, monkeypatch, errors, arduino, nidaq
+):
     from PySide6.QtWidgets import QComboBox
+
+    from pydaq.guis import multiobjective_identification as pareto
 
     setup = pareto.ParetoSetup()
     form = make(SYSTEM_IDENTIFICATION, "arduino")
@@ -618,7 +680,9 @@ def test_static_sweep_rejects_incomplete_configurations_without_changing_setup(
     monkeypatch.setattr(pareto, "measure_static_curve", fail)
     pareto.run_workbench_static_sweep(ni)
     assert "Static clock failed" in errors[-1]
-    monkeypatch.setattr(system_identification.SystemIdentification, "_check_nidaq_availability", lambda self: False)
+    monkeypatch.setattr(
+        system_identification.SystemIdentification, "_check_nidaq_availability", lambda self: False
+    )
     pareto.run_workbench_static_sweep(ni)
     assert len(errors) == 4 and ni.pareto_setup is setup
     assert nothing_ran(arduino, nidaq)
@@ -638,8 +702,14 @@ def test_workbench_discards_nonfinite_preview_when_the_signal_file_changes(tmp_p
     assert values is None and "not finite" in error
 
 
-@pytest.mark.parametrize("table", [DATA_ACQUISITION, SIGNAL_GENERATION, SYSTEM_IDENTIFICATION], ids=["read", "write", "identify"])
-def test_interrupted_firmware_handshake_releases_the_arduino_port(make, table, arduino, monkeypatch, tmp_path, errors):
+@pytest.mark.parametrize(
+    "table",
+    [DATA_ACQUISITION, SIGNAL_GENERATION, SYSTEM_IDENTIFICATION],
+    ids=["read", "write", "identify"],
+)
+def test_interrupted_firmware_handshake_releases_the_arduino_port(
+    make, table, arduino, monkeypatch, tmp_path, errors
+):
     from pydaq.utils.base import Base
 
     def disconnected(session):
@@ -648,7 +718,7 @@ def test_interrupted_firmware_handshake_releases_the_arduino_port(make, table, a
 
     method = "_verify_arduino_firmware" if table is SIGNAL_GENERATION else "_verify_timed_firmware"
     monkeypatch.setattr(Base, method, disconnected)
-    np.savetxt(tmp_path / "data.dat", [1., 4.])
+    np.savetxt(tmp_path / "data.dat", [1.0, 4.0])
     widget = make(table, "arduino")
     with pytest.warns(UserWarning, match="Firmware"):
         click(widget)
@@ -656,7 +726,9 @@ def test_interrupted_firmware_handshake_releases_the_arduino_port(make, table, a
     assert not arduino.is_open and not arduino.duty
 
 
-def test_arduino_filter_uses_the_calibrated_scan_rate_and_reports_acquisition_failure(make, monkeypatch, errors):
+def test_arduino_filter_uses_the_calibrated_scan_rate_and_reports_acquisition_failure(
+    make, monkeypatch, errors
+):
     from pydaq.data_acquisition import DataAcquisition
 
     def verify(session):
@@ -670,8 +742,10 @@ def test_arduino_filter_uses_the_calibrated_scan_rate_and_reports_acquisition_fa
     rates = []
     monkeypatch.setattr(DataAcquisition, "_verify_timed_firmware", verify)
     monkeypatch.setattr(DataAcquisition, "data_acquisition_arduino", reject)
-    monkeypatch.setattr(data_acquisition_arduino_widget, "design_filter", lambda form, fs: rates.append(fs) or [1.])
-    widget = make(DATA_ACQUISITION, "arduino", ts=.001)
+    monkeypatch.setattr(
+        data_acquisition_arduino_widget, "design_filter", lambda form, fs: rates.append(fs) or [1.0]
+    )
+    widget = make(DATA_ACQUISITION, "arduino", ts=0.001)
     widget.filter = "FIR"
     widget.yes_radio.setChecked(True)
     click(widget)
@@ -681,7 +755,7 @@ def test_arduino_filter_uses_the_calibrated_scan_rate_and_reports_acquisition_fa
 
 def test_output_files_preserve_column_order_and_reject_a_single_scalar(make, tmp_path):
     filename = tmp_path / "signal.dat"
-    np.savetxt(filename, [[2.5, 2.501], [4.9, .1]])
+    np.savetxt(filename, [[2.5, 2.501], [4.9, 0.1]])
     arduino = make(SIGNAL_GENERATION, "arduino")
     ni = make(SIGNAL_GENERATION, "nidaq")
     np.testing.assert_allclose(
@@ -696,7 +770,7 @@ def test_output_files_preserve_column_order_and_reject_a_single_scalar(make, tmp
     with pytest.raises(ValueError, match="Unsupported file format"):
         arduino._prepare_data_matrix(str(filename), ["D3"])
     with pytest.raises(ValueError, match="Unsupported file format"):
-        ni._prepare_data_matrix_nidaq(str(filename), ["ao0"], 0., 5.)
+        ni._prepare_data_matrix_nidaq(str(filename), ["ao0"], 0.0, 5.0)
 
 
 def test_signal_generation_arduino_filters_to_board_pwm_pins_and_selects_first(qtbot, arduino):
@@ -719,7 +793,9 @@ def test_signal_generation_arduino_filters_to_board_pwm_pins_and_selects_first(q
     assert w_mega.get_selected_channels() == ["D2"]
 
 
-def test_ni_acquisition_rejects_a_device_lost_during_channel_discovery(make, monkeypatch, errors, nidaq):
+def test_ni_acquisition_rejects_a_device_lost_during_channel_discovery(
+    make, monkeypatch, errors, nidaq
+):
     def missing(*args):
         raise OSError("Device no longer present")
 
@@ -735,9 +811,12 @@ def test_ni_acquisition_rejects_a_device_lost_during_channel_discovery(make, mon
     assert errors and not widget.received and not nidaq.tasks and not widget.channel_actions
 
 
-@pytest.mark.parametrize("table", [DATA_ACQUISITION, SIGNAL_GENERATION, STEP], ids=["read", "write", "step"])
+@pytest.mark.parametrize(
+    "table", [DATA_ACQUISITION, SIGNAL_GENERATION, STEP], ids=["read", "write", "step"]
+)
 def test_arduino_experiment_reuses_verified_serial_without_reopening(
-        make, table, arduino, monkeypatch, tmp_path, clock, errors):
+    make, table, arduino, monkeypatch, tmp_path, clock, errors
+):
     opens = 0
     real_open = arduino.open
 
@@ -747,8 +826,8 @@ def test_arduino_experiment_reuses_verified_serial_without_reopening(
         return real_open()
 
     monkeypatch.setattr(arduino, "open", tracked_open)
-    np.savetxt(tmp_path / "data.dat", [1., 4.])
-    widget = make(table, "arduino", ts=.05, duration=.1)
+    np.savetxt(tmp_path / "data.dat", [1.0, 4.0])
+    widget = make(table, "arduino", ts=0.05, duration=0.1)
     click(widget)
     assert not errors and widget.received
     assert opens == 1
@@ -760,7 +839,7 @@ def test_arduino_filter_error_releases_the_verified_serial_port(make, arduino, m
         raise ValueError("Invalid cutoff frequency")
 
     monkeypatch.setattr(data_acquisition_arduino_widget, "design_filter", bad_filter)
-    widget = make(DATA_ACQUISITION, "arduino", ts=.05, duration=.1)
+    widget = make(DATA_ACQUISITION, "arduino", ts=0.05, duration=0.1)
     widget.filter = "FIR"
     widget.yes_radio.setChecked(True)
     with pytest.warns(UserWarning, match="Invalid filter settings"):
@@ -771,12 +850,28 @@ def test_arduino_filter_error_releases_the_verified_serial_port(make, arduino, m
 
 def test_workbench_filters_arduino_pins_to_detected_board(qtbot, monkeypatch):
     from types import SimpleNamespace
+
     import serial.tools.list_ports
+
     from pydaq.pydaq_global import PYDAQ_Global_GUI
 
     ports = [
-        SimpleNamespace(name="COM3", device="COM3", description="Arduino Uno", vid=0x2341, pid=0x0043, hwid="USB"),
-        SimpleNamespace(name="COM4", device="COM4", description="USB-SERIAL CH340", vid=0x1A86, pid=0x7523, hwid="USB"),
+        SimpleNamespace(
+            name="COM3",
+            device="COM3",
+            description="Arduino Uno",
+            vid=0x2341,
+            pid=0x0043,
+            hwid="USB",
+        ),
+        SimpleNamespace(
+            name="COM4",
+            device="COM4",
+            description="USB-SERIAL CH340",
+            vid=0x1A86,
+            pid=0x7523,
+            hwid="USB",
+        ),
     ]
     monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: list(ports))
 
@@ -786,10 +881,14 @@ def test_workbench_filters_arduino_pins_to_detected_board(qtbot, monkeypatch):
 
     # COM3 is an Arduino Uno identified immediately by USB VID/PID.
     uno_pwm = ["D3", "D5", "D6", "D9", "D10", "D11"]
-    assert [a.text() for a in window.get_ino_placeholder.channel_actions] == [f"A{i}" for i in range(6)]
+    assert [a.text() for a in window.get_ino_placeholder.channel_actions] == [
+        f"A{i}" for i in range(6)
+    ]
     assert [a.text() for a in window.send_ino_placeholder.channel_actions] == uno_pwm
     assert [a.text() for a in window.step_ino_placeholder.ai_actions] == [f"A{i}" for i in range(6)]
-    assert [a.text() for a in window.step_ino_placeholder.ao_actions] == [f"D{i}" for i in range(2, 14)]
+    assert [a.text() for a in window.step_ino_placeholder.ao_actions] == [
+        f"D{i}" for i in range(2, 14)
+    ]
     assert window.getm_arduino_placeholder.available_ai_channels == [f"A{i}" for i in range(6)]
     assert window.getm_arduino_placeholder.available_ao_channels == uno_pwm
     assert window.widget_3.available_ao_channels == uno_pwm
@@ -798,7 +897,9 @@ def test_workbench_filters_arduino_pins_to_detected_board(qtbot, monkeypatch):
 
     # Switch to generic CH340 port and report a Mega 2560 from the firmware precheck.
     desk.form.device_combo.setCurrentIndex(desk.form.device_combo.findData("COM4"))
-    desk._firmware_worker = SimpleNamespace(port="COM4", ready=True, board="MEGA2560", deleteLater=lambda: None)
+    desk._firmware_worker = SimpleNamespace(
+        port="COM4", ready=True, board="MEGA2560", deleteLater=lambda: None
+    )
     desk._discard_firmware_result = False
     desk._firmware_precheck_finished()
 
@@ -815,17 +916,22 @@ def test_workbench_filters_arduino_pins_to_detected_board(qtbot, monkeypatch):
 
     # Leonardo detected by firmware precheck exposes A0-A11, D2-D13 and D13 PWM.
     desk.form.device_combo.setCurrentIndex(desk.form.device_combo.findData("COM4"))
-    desk._firmware_worker = SimpleNamespace(port="COM4", ready=True, board="LEONARDO", deleteLater=lambda: None)
+    desk._firmware_worker = SimpleNamespace(
+        port="COM4", ready=True, board="LEONARDO", deleteLater=lambda: None
+    )
     desk._discard_firmware_result = False
     desk._firmware_precheck_finished()
     assert window.getm_arduino_placeholder.available_ai_channels == [f"A{i}" for i in range(12)]
     assert window.widget_3.available_ao_channels == ["D3", "D5", "D6", "D9", "D10", "D11", "D13"]
 
 
-@pytest.mark.parametrize("table,attribute,expected", [
-    (DATA_ACQUISITION, "available_channels", [f"A{i}" for i in range(6)]),
-    (SYSTEM_IDENTIFICATION, "available_ao_channels", ["D3", "D5", "D6", "D9", "D10", "D11"]),
-])
+@pytest.mark.parametrize(
+    "table,attribute,expected",
+    [
+        (DATA_ACQUISITION, "available_channels", [f"A{i}" for i in range(6)]),
+        (SYSTEM_IDENTIFICATION, "available_ao_channels", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+    ],
+)
 def test_pin_selection_is_independent_of_widget_name(qtbot, arduino, table, attribute, expected):
     from pydaq.guis.gui_helpers import apply_arduino_board_pins
 

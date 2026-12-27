@@ -7,7 +7,7 @@ from pydaq.utils.arduino_schedule import enable, suspend
 
 
 class _ScheduledBoard:
-    timeout = 1.
+    timeout = 1.0
 
     def __init__(self):
         self.sent = []
@@ -22,7 +22,7 @@ class _ScheduledBoard:
 def test_control_keeps_objects_created_before_it_out_of_full_collections():
     # A full collection paused a 170 Hz Mega session for 23 ms after about 75 s.
     board = _ScheduledBoard()
-    clock = SimpleNamespace(requested=.005, tick_us=1., parser=SimpleNamespace())
+    clock = SimpleNamespace(requested=0.005, tick_us=1.0, parser=SimpleNamespace())
     try:
         enable(board, clock)
         assert gc.get_freeze_count() > 0
@@ -35,7 +35,7 @@ def test_control_keeps_objects_created_before_it_out_of_full_collections():
 
 def test_stopping_before_the_first_cycle_releases_the_frozen_objects():
     board = _ScheduledBoard()
-    clock = SimpleNamespace(requested=.005, tick_us=1., parser=SimpleNamespace())
+    clock = SimpleNamespace(requested=0.005, tick_us=1.0, parser=SimpleNamespace())
     try:
         enable(board, clock)
         suspend(board, clock)  # never active: nothing to stop on the board

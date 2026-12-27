@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
+from fakes import constant
 from scipy.signal import butter, lfilter
 
-from fakes import constant
 from pydaq.data_acquisition import DataAcquisition
 
 
@@ -42,7 +42,7 @@ def test_bad_frame_is_skipped(get_arduino, arduino):
     def corrupt(mask):
         frame = bytearray(build(mask))
         if arduino._seq == 2:
-            frame[-1] ^= 0xff
+            frame[-1] ^= 0xFF
         return frame
 
     arduino._make_v2_frame = corrupt
@@ -90,10 +90,12 @@ def test_busy_port(get_arduino, arduino):
     assert not get_arduino.acquisition_running and get_arduino.data["A0"] == []
 
 
-FILTERS = [[0.25, 0.25, 0.25, 0.25], butter(2, 0.3), ([0.2], [1., -0.8]), ([0.2, 0.3], [1.])]
+FILTERS = [[0.25, 0.25, 0.25, 0.25], butter(2, 0.3), ([0.2], [1.0, -0.8]), ([0.2, 0.3], [1.0])]
 
 
-@pytest.mark.parametrize("coeffs", FILTERS, ids=["fir", "iir", "longer-denominator", "longer-numerator"])
+@pytest.mark.parametrize(
+    "coeffs", FILTERS, ids=["fir", "iir", "longer-denominator", "longer-numerator"]
+)
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_filtered_data(get_arduino, get_nidaq, load, tmp_path, board, coeffs):
     data = get_arduino if board == "arduino" else get_nidaq(["ai0", "ai1"])
@@ -106,6 +108,7 @@ def test_filtered_data(get_arduino, get_nidaq, load, tmp_path, board, coeffs):
     saved = load("filter_coeffs.dat")
     if isinstance(coeffs, tuple):
         from itertools import zip_longest
+
         np.testing.assert_allclose(saved, list(zip_longest(b, a, fillvalue=0)), atol=1e-6)
     else:
         np.testing.assert_allclose(saved, b, atol=1e-6)
@@ -130,7 +133,9 @@ def test_nidaq_without_driver(get_nidaq, no_nidaq, errors, nidaq):
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_closing_the_plot_stops_acquisition(get_arduino, get_nidaq, monkeypatch, tmp_path, board, wait_for_close):
+def test_closing_the_plot_stops_acquisition(
+    get_arduino, get_nidaq, monkeypatch, tmp_path, board, wait_for_close
+):
     data = get_arduino if board == "arduino" else get_nidaq(["ai0"])
     data.plot_mode, data.session_duration = "realtime", 1000
     monkeypatch.setattr(data, "_update_plot", lambda *a, **k: data._on_plot_close(None))
@@ -138,6 +143,7 @@ def test_closing_the_plot_stops_acquisition(get_arduino, get_nidaq, monkeypatch,
     samples = len(data.data[data.channels[0]])
     assert data.plot_closed_by_user and 0 < samples < 10001
     from pathlib import Path
+
     saved = Path(data.path)
     assert saved.parent == tmp_path and saved.name.startswith("data_acquisition_")
     assert [f.name for f in saved.glob("*.json")] == ["timing.json"]
@@ -148,15 +154,14 @@ def test_closing_the_plot_stops_acquisition(get_arduino, get_nidaq, monkeypatch,
 def test_saves_data_before_showing_final_plot(get_arduino, get_nidaq, monkeypatch, tmp_path, board):
     """time.dat and data.dat must already be saved to disk before _show_final_plot blocks."""
     from pathlib import Path
+
     data = get_arduino if board == "arduino" else get_nidaq(["ai0"])
     data.plot_mode = "end"
     saved_before_plot = []
 
     def spy_show_final():
         folder = Path(data.path)
-        saved_before_plot.append(
-            ((folder / "time.dat").is_file(), (folder / "data.dat").is_file())
-        )
+        saved_before_plot.append(((folder / "time.dat").is_file(), (folder / "data.dat").is_file()))
 
     monkeypatch.setattr(data, "_show_final_plot", spy_show_final)
     getattr(data, f"data_acquisition_{board}")()
@@ -176,17 +181,20 @@ def test_realtime_stateful_filtering_matches_full_lfilter(get_arduino, get_nidaq
     getattr(data, f"data_acquisition_{board}")(filter_coefs=coefs)
     ch = data.channels[0]
     raw = np.asarray(data.data[ch], dtype=float)
-    expected = lfilter(coefs[0], coefs[1], raw) if isinstance(coefs, tuple) else lfilter(coefs, 1.0, raw)
+    expected = (
+        lfilter(coefs[0], coefs[1], raw) if isinstance(coefs, tuple) else lfilter(coefs, 1.0, raw)
+    )
     np.testing.assert_allclose(data.data_filtered[ch], expected, rtol=1e-12, atol=1e-12)
 
 
 def test_default_arduino_channels_without_device_kwarg(tmp_path, arduino, nidaq, clock):
     """Default Arduino channels must work even when device='Arduino' is omitted (B47)."""
     from fakes import Plant
+
     from pydaq.data_acquisition import DataAcquisition
-    from pydaq.system_identification import SystemIdentification
-    from pydaq.signal_generation import SignalGeneration
     from pydaq.open_loop_experiment import OpenLoopExperiment
+    from pydaq.signal_generation import SignalGeneration
+    from pydaq.system_identification import SystemIdentification
 
     arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=1)
 
@@ -199,11 +207,22 @@ def test_default_arduino_channels_without_device_kwarg(tmp_path, arduino, nidaq,
     s.signal_generation_arduino()
     assert s.channels == ["D9"] and "9:255" in arduino.sent
 
-    sr = OpenLoopExperiment(com="COM1", ts=0.1, session_duration=0.2, step_time=0.0, save=False, plot_mode="no")
+    sr = OpenLoopExperiment(
+        com="COM1", ts=0.1, session_duration=0.2, step_time=0.0, save=False, plot_mode="no"
+    )
     sr.open_loop_experiment_arduino()
     assert sr.channels == ["A0"] and sr.ao_channels == ["D9"] and len(sr.output["A0"]) == 3
 
-    gm = SystemIdentification(com="COM1", ts=0.1, session_duration=2.0, save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1)
+    gm = SystemIdentification(
+        com="COM1",
+        ts=0.1,
+        session_duration=2.0,
+        save=False,
+        plot_mode="no",
+        degree=1,
+        out_lag=1,
+        inp_lag=1,
+    )
     gm.system_identification_arduino()
     assert gm.channels == ["A0"] and gm.ao_channels == ["D9"] and gm.final_model is not None
 
@@ -226,9 +245,16 @@ def test_default_channels_of_the_controllers(tmp_path, arduino, nidaq, clock, na
     elif name == "pid":
         control, method = PIDControl(1, 0, 0), "pid_control"
     else:
-        control, method = DataDrivenControl(rho=[1.0], beta=create_fir_basis(1)), "data_driven_control"
+        control, method = (
+            DataDrivenControl(rho=[1.0], beta=create_fir_basis(1)),
+            "data_driven_control",
+        )
 
-    for board, channels in (("arduino", ["A0", "D9"]), ("nidaq", ["ai0", "ao0"]), ("arduino", ["A0", "D9"])):
+    for board, channels in (
+        ("arduino", ["A0", "D9"]),
+        ("nidaq", ["ai0", "ao0"]),
+        ("arduino", ["A0", "D9"]),
+    ):
         getattr(control, f"{method}_{board}")()
         assert control.channels + control.ao_channels == channels
         assert name == "lqr" or getattr(control, f"update_plot_{board}")()
@@ -238,9 +264,12 @@ def test_default_channels_of_the_controllers(tmp_path, arduino, nidaq, clock, na
     assert control.channels + control.ao_channels == ["A2", "D5"]
 
 
-def test_failed_acquisition_with_end_plot_does_not_open_empty_plot(monkeypatch, arduino, nidaq, clock):
+def test_failed_acquisition_with_end_plot_does_not_open_empty_plot(
+    monkeypatch, arduino, nidaq, clock
+):
     """Failed acquisitions with plot_mode='end' must not open an empty blocking plot (B55)."""
     import fakes
+
     from pydaq.data_acquisition import DataAcquisition
     from pydaq.guis.realtime_plot import RealtimePlotWindow
     from pydaq.open_loop_experiment import OpenLoopExperiment
@@ -254,13 +283,19 @@ def test_failed_acquisition_with_end_plot_does_not_open_empty_plot(monkeypatch, 
         g_ard.data_acquisition_arduino()
     assert not shown
 
-    sr_ard = OpenLoopExperiment(com="COM1", ts=0.1, session_duration=0.2, save=False, plot_mode="end")
+    sr_ard = OpenLoopExperiment(
+        com="COM1", ts=0.1, session_duration=0.2, save=False, plot_mode="end"
+    )
     with pytest.warns(UserWarning):
         sr_ard.open_loop_experiment_arduino()
     assert not shown
 
-    monkeypatch.setattr(fakes.FakeTask, "read", lambda *a, **k: (_ for _ in ()).throw(OSError("unplugged")))
-    g_ni = DataAcquisition(channels=["ai0"], ts=0.1, session_duration=0.2, save=False, plot_mode="end")
+    monkeypatch.setattr(
+        fakes.FakeTask, "read", lambda *a, **k: (_ for _ in ()).throw(OSError("unplugged"))
+    )
+    g_ni = DataAcquisition(
+        channels=["ai0"], ts=0.1, session_duration=0.2, save=False, plot_mode="end"
+    )
     with pytest.warns(UserWarning):
         g_ni.data_acquisition_nidaq()
     assert not shown
@@ -269,7 +304,9 @@ def test_failed_acquisition_with_end_plot_does_not_open_empty_plot(monkeypatch, 
 def test_arduino_parse_error_keeps_sampling_schedule_aligned(arduino, clock):
     """A dropped frame must still pace to (k + 1) * ts so later samples do not overrun (B54)."""
     import warnings
+
     from fakes import Plant
+
     from pydaq.data_acquisition import DataAcquisition
     from pydaq.open_loop_experiment import OpenLoopExperiment
     from pydaq.system_identification import SystemIdentification
@@ -294,8 +331,15 @@ def test_arduino_parse_error_keeps_sampling_schedule_aligned(arduino, clock):
 
     arduino.bad = {4: b"bad\r\n"}
     gm = SystemIdentification(
-        com="COM1", ts=0.1, session_duration=2.0, start_save_time=0,
-        save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1,
+        com="COM1",
+        ts=0.1,
+        session_duration=2.0,
+        start_save_time=0,
+        save=False,
+        plot_mode="no",
+        degree=1,
+        out_lag=1,
+        inp_lag=1,
     )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -306,19 +350,22 @@ def test_arduino_parse_error_keeps_sampling_schedule_aligned(arduino, clock):
 
 def test_measured_adc_times_with_jitter_and_loss(get_arduino, arduino, load):
     data = get_arduino
-    data.ts, data.session_duration = .0010004, .0031
+    data.ts, data.session_duration = 0.0010004, 0.0031
     data.channels = ["A2", "A0"]
     arduino.lost = [2]
     arduino.jitter = {1: 8, 3: 12}
     with pytest.warns(UserWarning, match="dropped"):
-        data.data_acquisition_arduino([.5, .5])
-    np.testing.assert_array_equal(load("time.dat"), [[.000060, 0], [.001068, .001008], [.003072, .003012]])
+        data.data_acquisition_arduino([0.5, 0.5])
+    np.testing.assert_array_equal(
+        load("time.dat"), [[0.000060, 0], [0.001068, 0.001008], [0.003072, 0.003012]]
+    )
     assert not data.timing.valid and not any(data.data_filtered.values())
 
 
-@pytest.mark.parametrize("coefficients", [None, [.5, .5], ([.5], [1., -.5])])
+@pytest.mark.parametrize("coefficients", [None, [0.5, 0.5], ([0.5], [1.0, -0.5])])
 def test_ni_actual_rate_and_scan_positions(get_nidaq, monkeypatch, tmp_path, coefficients):
     import json
+
     import fakes
 
     monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", 9.876543, raising=False)
@@ -326,24 +373,30 @@ def test_ni_actual_rate_and_scan_positions(get_nidaq, monkeypatch, tmp_path, coe
     obj.data_acquisition_nidaq(coefficients)
     expected = np.arange(11) / 9.876543
     from pathlib import Path
+
     folder = Path(obj.path)
     np.testing.assert_allclose(obj.time_var["ai1"], expected, rtol=1e-14)
-    np.testing.assert_allclose(np.loadtxt(folder / "time.dat"), np.column_stack([expected]*2), atol=1e-12, rtol=0)
+    np.testing.assert_allclose(
+        np.loadtxt(folder / "time.dat"), np.column_stack([expected] * 2), atol=1e-12, rtol=0
+    )
     meta = json.loads((folder / "timing.json").read_text())
-    assert meta["valid"] and meta["rate_hz"] == 9.876543 and meta["requested_s"] == .1
+    assert meta["valid"] and meta["rate_hz"] == 9.876543 and meta["requested_s"] == 0.1
 
 
 def test_ni_gap_retains_positions_and_invalidates_filter(get_nidaq, monkeypatch, tmp_path):
     import json
     from pathlib import Path
+
     import fakes
 
     positions = iter([1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13])
-    monkeypatch.setattr(fakes.FakeTask, "curr_read_pos", property(lambda task: next(positions)), raising=False)
+    monkeypatch.setattr(
+        fakes.FakeTask, "curr_read_pos", property(lambda task: next(positions)), raising=False
+    )
     obj = get_nidaq(["ai0"], save=True)
-    obj.data_acquisition_nidaq([.5, .5])
+    obj.data_acquisition_nidaq([0.5, 0.5])
     folder = Path(obj.path)
-    assert obj.time_var["ai0"][2] == pytest.approx(.4)
+    assert obj.time_var["ai0"][2] == pytest.approx(0.4)
     meta = json.loads((folder / "timing.json").read_text())
     assert meta["dropped"] == 2 and not meta["valid"]
     assert not (folder / "data_filtered.dat").exists()
@@ -351,10 +404,13 @@ def test_ni_gap_retains_positions_and_invalidates_filter(get_nidaq, monkeypatch,
 
 def test_multiplexed_scan_offsets_follow_task_order(get_nidaq, monkeypatch, tmp_path):
     from pathlib import Path
+
     import fakes
 
-    monkeypatch.setattr(fakes.FakeDevice, "ai_simultaneous_sampling_supported", False, raising=False)
-    monkeypatch.setattr(fakes._FakeTiming, "ai_conv_rate", 50000., raising=False)
+    monkeypatch.setattr(
+        fakes.FakeDevice, "ai_simultaneous_sampling_supported", False, raising=False
+    )
+    monkeypatch.setattr(fakes._FakeTiming, "ai_conv_rate", 50000.0, raising=False)
     obj = get_nidaq(["ai1", "ai0"], save=True, plot_mode="realtime")
     plotted = []
     monkeypatch.setattr(obj, "_update_plot", lambda x, *args, **kwargs: plotted.append(x))
@@ -364,24 +420,27 @@ def test_multiplexed_scan_offsets_follow_task_order(get_nidaq, monkeypatch, tmp_
     np.testing.assert_array_equal(plotted[-1]["ai0"], times[:, 1])
 
 
-def test_software_read_jitter_preserves_times_and_blocks_filter(get_nidaq, monkeypatch, clock, tmp_path):
-    import fakes
+def test_software_read_jitter_preserves_times_and_blocks_filter(
+    get_nidaq, monkeypatch, clock, tmp_path
+):
     import json
     from pathlib import Path
+
+    import fakes
 
     monkeypatch.setattr("pydaq.data_acquisition.configure_ai_continuous", lambda *a, **kw: False)
     read = fakes.FakeTask.read
 
     def delayed(task):
-        if clock.now == .2:
-            clock.now += .04
+        if clock.now == 0.2:
+            clock.now += 0.04
         return read(task)
 
     monkeypatch.setattr(fakes.FakeTask, "read", delayed)
     obj = get_nidaq(["ai0"], save=True)
-    obj.data_acquisition_nidaq([.5, .5])
+    obj.data_acquisition_nidaq([0.5, 0.5])
     folder = Path(obj.path)
-    assert obj.time_var["ai0"][2] == pytest.approx(.24)
+    assert obj.time_var["ai0"][2] == pytest.approx(0.24)
     assert not (folder / "data_filtered.dat").exists()
     assert not json.loads((folder / "timing.json").read_text())["regular"]
 
@@ -389,8 +448,14 @@ def test_software_read_jitter_preserves_times_and_blocks_filter(get_nidaq, monke
 def test_mega_reads_inputs_above_a5(arduino, clock, tmp_path):
     arduino.board = "MEGA2560,16,70"
     arduino.plant = constant(ch2=1.0, ch12=3.0)
-    data = DataAcquisition(device="Arduino", channels=["A12", "A2"], ts=0.1, session_duration=1,
-                   plot_mode="no", save=False)
+    data = DataAcquisition(
+        device="Arduino",
+        channels=["A12", "A2"],
+        ts=0.1,
+        session_duration=1,
+        plot_mode="no",
+        save=False,
+    )
     data.data_acquisition_arduino()
     np.testing.assert_allclose(data.data["A12"], np.full(11, 3.0), atol=5 / 1023)
     np.testing.assert_allclose(data.data["A2"], np.full(11, 1.0), atol=5 / 1023)
@@ -399,8 +464,9 @@ def test_mega_reads_inputs_above_a5(arduino, clock, tmp_path):
 
 def test_older_firmware_cannot_read_a6(arduino, clock):
     arduino.board = "UNO"
-    data = DataAcquisition(device="Arduino", channels=["A6"], ts=0.1, session_duration=1,
-                   plot_mode="no", save=False)
+    data = DataAcquisition(
+        device="Arduino", channels=["A6"], ts=0.1, session_duration=1, plot_mode="no", save=False
+    )
     with pytest.warns(UserWarning, match="Upload the current firmware"):
         assert data.data_acquisition_arduino() is False
 
@@ -417,11 +483,14 @@ def test_session_report_reads_real_timing(get_arduino, get_nidaq):
 
 
 def test_pydaq4_multichannel_uses_perscan_when_supported_to_avoid_half_period_skew(
-        arduino, monkeypatch, tmp_path):
+    arduino, monkeypatch, tmp_path
+):
     from pydaq.utils import arduino_blocks
 
     monkeypatch.setattr(arduino_blocks, "calibrate_clock", lambda port, session, **kw: 1.0)
-    monkeypatch.setattr(arduino_blocks, "negotiate_link", lambda port, parser, ceiling=2000000: 500000)
+    monkeypatch.setattr(
+        arduino_blocks, "negotiate_link", lambda port, parser, ceiling=2000000: 500000
+    )
 
     def verify_pydaq4(self):
         self.ser.pydaq4 = True
@@ -438,15 +507,29 @@ def test_pydaq4_multichannel_uses_perscan_when_supported_to_avoid_half_period_sk
 
     monkeypatch.setattr(DataAcquisition, "_continuous_blocks", spy_blocks)
 
-    multi = DataAcquisition(device="Arduino", com="COM1", channels=["A0", "A1"], ts=0.001,
-                    session_duration=0.003, plot_mode="no", save=False)
+    multi = DataAcquisition(
+        device="Arduino",
+        com="COM1",
+        channels=["A0", "A1"],
+        ts=0.001,
+        session_duration=0.003,
+        plot_mode="no",
+        save=False,
+    )
     multi.data_acquisition_arduino()
     assert block_calls == []
     skew = np.asarray(multi.time_var["A1"]) - np.asarray(multi.time_var["A0"])
     assert np.all(skew > 0) and np.all(skew < 0.0002)
 
-    single = DataAcquisition(device="Arduino", com="COM1", channels=["A0"], ts=0.001,
-                     session_duration=0.003, plot_mode="no", save=False)
+    single = DataAcquisition(
+        device="Arduino",
+        com="COM1",
+        channels=["A0"],
+        ts=0.001,
+        session_duration=0.003,
+        plot_mode="no",
+        save=False,
+    )
     single.data_acquisition_arduino()
     assert len(block_calls) == 1 and block_calls[0][0] == ["A0"]
 

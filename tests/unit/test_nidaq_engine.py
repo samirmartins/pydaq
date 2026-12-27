@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 
 from pydaq.utils.nidaq_engine import (
+    SingleSampleIO,
     configure_ai_continuous,
     configure_ao_finite,
-    SingleSampleIO,
     read_ai_chunk,
 )
 
@@ -64,7 +64,9 @@ def test_single_sample_io_uses_one_array_for_the_whole_loop(nidaq):
         ai.ai_channels.add_ai_voltage_chan("Dev1/ai0,Dev1/ai1")
         ao.ao_channels.add_ao_voltage_chan("Dev1/ao0")
         io = SingleSampleIO(ai, 2, ao, 1)
-        assert ai.started and ao.started  # otherwise the driver starts and stops the task on every sample
+        assert (
+            ai.started and ao.started
+        )  # otherwise the driver starts and stops the task on every sample
         assert io.read() is io.read()
         assert io.read().tolist() == [2.0, 3.5]
         io.write(1.5)
@@ -78,7 +80,11 @@ def test_control_loops_do_not_allocate_per_sample(nidaq, clock, monkeypatch, kin
 
     used = []
     real = fakes.FakeReader.read_one_sample
-    monkeypatch.setattr(fakes.FakeReader, "read_one_sample", lambda self, *a, **k: (used.append(1), real(self, *a, **k)))
+    monkeypatch.setattr(
+        fakes.FakeReader,
+        "read_one_sample",
+        lambda self, *a, **k: (used.append(1), real(self, *a, **k)),
+    )
     nidaq.plant = fakes.first_order(pin=0)
     if kind == "lqr":
         from pydaq.lqr_control import LQRControl
@@ -90,16 +96,38 @@ def test_control_loops_do_not_allocate_per_sample(nidaq, clock, monkeypatch, kin
     elif kind == "dialog":
         from pydaq.guis.data_driven_control_nidaq_window_dialog import Worker
 
-        Worker(dict(
-            simulate=False, ai="Dev1/ai0", ao="Dev1/ao0", terminal="Diff", umin=0.0, umax=5.0, vmin=0.0, vmax=5.0,
-            bits=6, seed=100, tb=1, cycles=5, Ts=0.1, sp=1.0, beta=[([1], [1, -1])], numM=[1], denM=[1], l=2, ct=0.1,
-        )).run()
+        Worker(
+            dict(
+                simulate=False,
+                ai="Dev1/ai0",
+                ao="Dev1/ao0",
+                terminal="Diff",
+                umin=0.0,
+                umax=5.0,
+                vmin=0.0,
+                vmax=5.0,
+                bits=6,
+                seed=100,
+                tb=1,
+                cycles=5,
+                Ts=0.1,
+                sp=1.0,
+                beta=[([1], [1, -1])],
+                numM=[1],
+                denM=[1],
+                l=2,
+                ct=0.1,
+            )
+        ).run()
     else:
         from pydaq.data_driven_control import DataDrivenControl
         from pydaq.pid_control import PIDControl
 
-        control = PIDControl(1, 0, 0, 1) if kind == "pid" else DataDrivenControl(rho=[1.0], beta=[([1], [1, -1])])
+        control = (
+            PIDControl(1, 0, 0, 1)
+            if kind == "pid"
+            else DataDrivenControl(rho=[1.0], beta=[([1], [1, -1])])
+        )
         getattr(control, "pid_control_nidaq" if kind == "pid" else "data_driven_control_nidaq")()
         control.update_plot_nidaq()
     assert used
-

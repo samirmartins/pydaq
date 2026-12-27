@@ -3,16 +3,16 @@
 import threading
 import warnings
 
+import fakes
 import numpy as np
 import pytest
-
-import fakes
 from fakes import Plant
+
 from pydaq.data_acquisition import DataAcquisition
-from pydaq.system_identification import SystemIdentification
 from pydaq.lqr_control import LQRControl
-from pydaq.signal_generation import SignalGeneration
 from pydaq.open_loop_experiment import OpenLoopExperiment
+from pydaq.signal_generation import SignalGeneration
+from pydaq.system_identification import SystemIdentification
 
 KINDS = ["get", "send", "step", "lqr"]
 BOARDS = ["arduino", "nidaq"]
@@ -39,7 +39,9 @@ def experiment(tmp_path, arduino, nidaq, clock):
             obj = SignalGeneration(data=[5, 4, 5, 4, 5], channels=[ao], ts=0.1, plot_mode=plot_mode)
             run, count = f"signal_generation_{board}", lambda: len(obj.sent_data_history[ao])
         elif kind == "step":
-            obj = OpenLoopExperiment(ai_channels=[ai], ao_channels=[ao], step_time=0, step_min=3, **timing)
+            obj = OpenLoopExperiment(
+                ai_channels=[ai], ao_channels=[ao], step_time=0, step_min=3, **timing
+            )
             run, count = f"open_loop_experiment_{board}", lambda: len(obj.output[ai])
         else:
             obj = LQRControl(**timing)
@@ -70,7 +72,9 @@ def intercept(monkeypatch, board, kind, arduino, before):
 @pytest.mark.parametrize("plot_mode", ["no", "realtime"])
 @pytest.mark.parametrize("board", BOARDS)
 @pytest.mark.parametrize("kind", KINDS)
-def test_slow_hardware_is_reported(experiment, monkeypatch, arduino, nidaq, clock, kind, board, plot_mode):
+def test_slow_hardware_is_reported(
+    experiment, monkeypatch, arduino, nidaq, clock, kind, board, plot_mode
+):
     obj, run, count = experiment(kind, board, plot_mode)
     if kind == "send":
         nidaq.ao_hw_timed = False  # otherwise the only write happens before the signal starts
@@ -143,7 +147,9 @@ def test_driver_error_closes_the_tasks(experiment, unplugged, nidaq, kind):
 @pytest.mark.parametrize("board", BOARDS)
 @pytest.mark.parametrize("kind", KINDS)
 def test_driver_error_reaches_the_caller(experiment, unplugged, arduino, tmp_path, kind, board):
-    previous = {name: tmp_path / name for name in ("time.dat", "data.dat", "input.dat", "output.dat")}
+    previous = {
+        name: tmp_path / name for name in ("time.dat", "data.dat", "input.dat", "output.dat")
+    }
     for path in previous.values():
         path.write_text("1.0")
     arduino.fail_open = True
@@ -156,7 +162,9 @@ def test_driver_error_reaches_the_caller(experiment, unplugged, arduino, tmp_pat
 
 
 @pytest.mark.parametrize("kind, fail_on", [("get", 1), ("send", 1), ("step", 2), ("lqr", 2)])
-def test_nidaq_task_creation_failure_does_not_hang_or_leak(experiment, monkeypatch, nidaq, kind, fail_on):
+def test_nidaq_task_creation_failure_does_not_hang_or_leak(
+    experiment, monkeypatch, nidaq, kind, fail_on
+):
     """Failing Task() creation must not deadlock, leak tasks, or raise UnboundLocalError (B45)."""
     import nidaqmx
 
@@ -184,7 +192,9 @@ def test_nidaq_task_creation_failure_does_not_hang_or_leak(experiment, monkeypat
 
 def test_nidaq_shutdown_writes_clamped_safe_value(tmp_path, nidaq, clock):
     """NI-DAQ shutdown must write a value inside [min_val, max_val], not hardcoded 0 (B46)."""
-    sender = SignalGeneration(data=[2.0, 3.0], channels=["ao0"], ao_min=1.0, ao_max=5.0, ts=0.1, plot_mode="no")
+    sender = SignalGeneration(
+        data=[2.0, 3.0], channels=["ao0"], ao_min=1.0, ao_max=5.0, ts=0.1, plot_mode="no"
+    )
     sender.path = str(tmp_path)
     sender.signal_generation_nidaq()
     assert nidaq.written[-1] == pytest.approx(1.0)
@@ -205,7 +215,9 @@ def test_nidaq_shutdown_writes_clamped_safe_value(tmp_path, nidaq, clock):
     assert nidaq.written[-1] == pytest.approx(1.0)
 
     for ao_min, safe in ((-5.0, 0.0), (1.0, 1.0)):
-        model = SystemIdentification(ao_min=ao_min, ao_max=5.0, ts=0.1, session_duration=0, save=False, plot_mode="no")
+        model = SystemIdentification(
+            ao_min=ao_min, ao_max=5.0, ts=0.1, session_duration=0, save=False, plot_mode="no"
+        )
         model.system_identification_nidaq()
         assert nidaq.written[-1] == pytest.approx(safe)
 
@@ -213,10 +225,23 @@ def test_nidaq_shutdown_writes_clamped_safe_value(tmp_path, nidaq, clock):
 def output_experiment(kind, **limits):
     common = dict(ts=0.1, plot_mode="no")
     if kind == "send":
-        return SignalGeneration(data=[[2.0, 3.0]] * 3, channels=["ao0", "ao1"], **common).signal_generation_nidaq
+        return SignalGeneration(
+            data=[[2.0, 3.0]] * 3, channels=["ao0", "ao1"], **common
+        ).signal_generation_nidaq
     if kind == "step":
-        return OpenLoopExperiment(ao_channels=["ao0", "ao1"], step_time=0.1, session_duration=0.4, save=False, **common).open_loop_experiment_nidaq
-    model = SystemIdentification(ao_min=-1, session_duration=3, start_save_time=0, save=False, degree=1, out_lag=1, inp_lag=1, **common)
+        return OpenLoopExperiment(
+            ao_channels=["ao0", "ao1"], step_time=0.1, session_duration=0.4, save=False, **common
+        ).open_loop_experiment_nidaq
+    model = SystemIdentification(
+        ao_min=-1,
+        session_duration=3,
+        start_save_time=0,
+        save=False,
+        degree=1,
+        out_lag=1,
+        inp_lag=1,
+        **common,
+    )
     return model.system_identification_nidaq
 
 
@@ -277,4 +302,6 @@ def test_failed_trigger_is_reported(nidaq, clock, monkeypatch, kind):
     monkeypatch.setattr(fakes._FakeStartTrigger, "cfg_dig_edge_start_trig", fail)
     with pytest.warns(UserWarning, match="NI-DAQ communication failed.*trigger not supported"):
         output_experiment(kind)()
-    assert nidaq.written == ([[0, 0]] if kind == "step" else [0])  # Only the safety write during cleanup.
+    assert nidaq.written == (
+        [[0, 0]] if kind == "step" else [0]
+    )  # Only the safety write during cleanup.

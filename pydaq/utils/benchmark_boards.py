@@ -116,7 +116,7 @@ def verify_feedback(base, trial, stop_event):
         cycles = 0
         jitter = 0.0
         try:
-            for repeat in range(2):
+            for _repeat in range(2):
                 if stop_event.is_set():
                     return None, mode
                 mode, times = trial(ts)

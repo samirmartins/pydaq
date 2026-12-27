@@ -10,8 +10,8 @@ from pydaq.utils.arduino_protocol import (
     HANDSHAKE_REPLY,
     HANDSHAKE_TIMEOUT_S,
     OUTPUT_QUEUE_SIZE,
-    OutputSchedule,
     BinaryFrameParser,
+    OutputSchedule,
     build_binary_frame,
     channels_to_mask,
     encode_actuate,
@@ -207,11 +207,12 @@ def test_mega_bootloader_needs_an_uninterrupted_quiet_interval():
 
 def test_windows_uno_keeps_the_first_command_after_reconfiguration(monkeypatch):
     from serial.serialutil import SerialBase
+
     from pydaq.utils import arduino_protocol as protocol
     from pydaq.utils.arduino_schedule import supported
 
     class Uno(SerialBase):
-        tick_us = 1.
+        tick_us = 1.0
         pending = b""
         reply = b""
 
@@ -284,11 +285,10 @@ def test_parser_reports_outputs_applied_late():
     parser = BinaryFrameParser()
     parser.feed(build_binary_frame(1, seq=0, counts=[512]))
     assert parser.late_outputs is False
-    (_, volts), = parser.feed(build_binary_frame(1, seq=1, counts=[512], late_outputs=True))
+    ((_, volts),) = parser.feed(build_binary_frame(1, seq=1, counts=[512], late_outputs=True))
     assert parser.late_outputs is True and volts[0] == pytest.approx(2.5, abs=0.01)
     parser.reset()
     assert parser.late_outputs is False
-
 
 
 def test_stream_period_is_the_whole_microseconds_the_board_counts():
@@ -317,6 +317,7 @@ def test_more_channels_need_a_longer_period():
 def test_board_clock_is_independent_of_sequence_and_transport():
     import binascii
     import struct
+
     from pydaq.utils.arduino_protocol import MeasurementParser
 
     def packet(seq, tick, session=123):
@@ -325,8 +326,14 @@ def test_board_clock_is_independent_of_sequence_and_transport():
 
     parser = MeasurementParser(123, [2, 0])
     bad = packet(1, 2)
-    wire = (packet(0, 0xfffffff0) + bad[:-1] + packet(1, 992) +
-            packet(1, 992) + packet(2, 1234, 4) + packet(3, 2996))
+    wire = (
+        packet(0, 0xFFFFFFF0)
+        + bad[:-1]
+        + packet(1, 992)
+        + packet(1, 992)
+        + packet(2, 1234, 4)
+        + packet(3, 2996)
+    )
     frames = [frame for byte in wire for frame in parser.feed(bytes([byte]))]
     assert [f.seq for f in frames] == [0, 1, 3]
     assert [f.times for f in frames] == [(60, 0), (1068, 1008), (3072, 3012)]
@@ -337,7 +344,9 @@ def test_board_clock_is_independent_of_sequence_and_transport():
     assert [f.seq for f in parser.feed(packet(65535, 4) + packet(0, 100))] == [65535, 65536]
 
 
-@pytest.mark.parametrize("n,us", [(1, 240), (2, 300), (3, 360), (4, 420), (5, 480), (6, 540), (6, 600), (6, 1000)])
+@pytest.mark.parametrize(
+    "n,us", [(1, 240), (2, 300), (3, 360), (4, 420), (5, 480), (6, 540), (6, 600), (6, 1000)]
+)
 def test_refuse_unsustainable_frame_rates(n, us):
     with pytest.raises(ValueError, match="Hz"):
         stream_period_us(us / 1e6, n)
@@ -345,6 +354,7 @@ def test_refuse_unsustainable_frame_rates(n, us):
 
 def test_poll_rejects_old_request_and_ambiguous_pause(arduino, monkeypatch):
     from pydaq.utils import arduino_protocol as protocol
+
     parser = protocol.negotiate_timing(arduino, [0])
     first, frames = protocol.poll(arduino, parser, encode_poll([0]))
     assert frames[0].seq == 0
@@ -370,9 +380,9 @@ def test_admission_uses_each_profile_and_the_negotiated_target(n):
         for profile in ("acquisition", "step", "prbs"):
             us = min_stream_period_us(n, profile, target)
             with pytest.raises(ValueError, match="too short"):
-                stream_period_us((us-1)/1e6, n, profile, target)
+                stream_period_us((us - 1) / 1e6, n, profile, target)
             for extra in (0, 1):
-                assert stream_period_us((us+extra)/1e6, n, profile, target) == us+extra
+                assert stream_period_us((us + extra) / 1e6, n, profile, target) == us + extra
 
 
 def test_step_period_keeps_the_margin_at_the_negotiated_baud():
@@ -383,6 +393,7 @@ def test_step_period_keeps_the_margin_at_the_negotiated_baud():
 
 def test_inputs_above_a5_share_the_six_channels_of_the_frame():
     from pydaq.utils.arduino_protocol import encode_analog_map
+
     # Up to A5 the channel bit is the input, as every firmware expects
     assert channels_to_mask(["A0", "A5"]) == 0b100001
     assert encode_analog_map(["A0", "A5"]) is None
@@ -414,6 +425,7 @@ class _Board:
 
 def test_session_maps_inputs_above_a5_and_learns_the_board():
     from pydaq.utils.arduino_protocol import negotiate_timing
+
     board = _Board("PYDAQ3,{},MEGA2560,16,70")
     parser = negotiate_timing(board, ["A12", "A3"], pins=["D44"])
     assert (parser.board, parser.analog_inputs, parser.digital_pins) == ("MEGA2560", 16, 70)
@@ -423,17 +435,22 @@ def test_session_maps_inputs_above_a5_and_learns_the_board():
 
 def test_session_without_extra_inputs_sends_no_map():
     from pydaq.utils.arduino_protocol import negotiate_timing
+
     board = _Board("PYDAQ3,{},UNO,6,20")
     negotiate_timing(board, ["A0", "A4"], pins=["D19"])
     assert not any(command.startswith(b"A:") for command in board.sent)
 
 
-@pytest.mark.parametrize("channels,pins,message", [
-    (["A6"], [], "UNO has A0 to A5"),
-    (["A0"], ["D20"], "UNO has D2 to D19"),
-])
+@pytest.mark.parametrize(
+    "channels,pins,message",
+    [
+        (["A6"], [], "UNO has A0 to A5"),
+        (["A0"], ["D20"], "UNO has D2 to D19"),
+    ],
+)
 def test_session_refuses_inputs_and_pins_the_board_lacks(channels, pins, message):
     from pydaq.utils.arduino_protocol import negotiate_timing
+
     with pytest.raises(ValueError, match=message):
         negotiate_timing(_Board("PYDAQ3,{},UNO,6,20"), channels, pins=pins)
 
@@ -441,6 +458,7 @@ def test_session_refuses_inputs_and_pins_the_board_lacks(channels, pins, message
 @pytest.mark.parametrize("channels,pins", [(["A6"], []), (["A0"], ["D14"])])
 def test_older_firmware_asks_for_an_update_instead_of_reading_the_wrong_input(channels, pins):
     from pydaq.utils.arduino_protocol import negotiate_timing
+
     board = _Board("PYDAQ3,{},MEGA2560")
     with pytest.raises(ValueError, match="Upload the current firmware"):
         negotiate_timing(board, channels, pins=pins)
@@ -470,10 +488,13 @@ class _FlakyBoard(_Board):
         return super().readline()
 
 
-@pytest.mark.parametrize("reply", [b"", b"PYDAQ3,", b"PYDAQ3,1234,MEGA2560,16,70\r\n", b"\xaaU\x13PYD\r\n"])
+@pytest.mark.parametrize(
+    "reply", [b"", b"PYDAQ3,", b"PYDAQ3,1234,MEGA2560,16,70\r\n", b"\xaaU\x13PYD\r\n"]
+)
 def test_a_lost_reply_from_current_firmware_points_to_the_link_not_the_firmware(reply, monkeypatch):
     from pydaq.utils.arduino_protocol import LinkError, negotiate_timing
-    monkeypatch.setattr("pydaq.utils.arduino_blocks.calibrate_clock", lambda ser, session: 1.)
+
+    monkeypatch.setattr("pydaq.utils.arduino_blocks.calibrate_clock", lambda ser, session: 1.0)
     board = _FlakyBoard(reply)
     with pytest.raises(LinkError, match="USB cable") as raised:
         negotiate_timing(board, ["A0"])
@@ -484,6 +505,7 @@ def test_a_lost_reply_from_current_firmware_points_to_the_link_not_the_firmware(
 
 def test_older_firmware_without_sessions_still_asks_for_an_upload():
     from pydaq.utils.arduino_protocol import LinkError, negotiate_timing
+
     board = _Board("")
     with pytest.raises(RuntimeError, match="Upload firmware") as raised:
         negotiate_timing(board, ["A0"])
@@ -491,8 +513,11 @@ def test_older_firmware_without_sessions_still_asks_for_an_upload():
 
 
 @pytest.mark.parametrize("clock_error", [False, True])
-def test_benchmark_reports_link_or_clock_errors_without_asking_for_firmware(monkeypatch, clock_error):
+def test_benchmark_reports_link_or_clock_errors_without_asking_for_firmware(
+    monkeypatch, clock_error
+):
     import threading
+
     from pydaq.utils import benchmark_boards
     from pydaq.utils.arduino_protocol import LinkError
 
@@ -519,10 +544,15 @@ def test_benchmark_reports_link_or_clock_errors_without_asking_for_firmware(monk
     assert not isinstance(raised.value, benchmark_boards.FirmwareRequired)
 
 
-@pytest.mark.parametrize("board,channel,pin", [
-    ("UNO,6,20", "A0", "D14"), ("NANO,8,22", "A5", "D19"),
-    ("LEONARDO,12,30", "A9", "D9"), ("LEONARDO,12,30", "A9", "D27"),
-])
+@pytest.mark.parametrize(
+    "board,channel,pin",
+    [
+        ("UNO,6,20", "A0", "D14"),
+        ("NANO,8,22", "A5", "D19"),
+        ("LEONARDO,12,30", "A9", "D9"),
+        ("LEONARDO,12,30", "A9", "D27"),
+    ],
+)
 def test_session_rejects_input_and_output_on_same_pad(board, channel, pin):
     from pydaq.utils.arduino_protocol import negotiate_timing
 
@@ -535,8 +565,10 @@ def test_output_pin_check_does_not_require_clock_calibration(monkeypatch):
 
     uno = _Board("PYDAQ3,{},UNO,6,20")
     uno.pydaq4 = True
-    monkeypatch.setattr("pydaq.utils.arduino_blocks.calibrate_clock",
-                        lambda *_: pytest.fail("Host-paced PWM does not use the board clock"))
+    monkeypatch.setattr(
+        "pydaq.utils.arduino_blocks.calibrate_clock",
+        lambda *_: pytest.fail("Host-paced PWM does not use the board clock"),
+    )
     negotiate_timing(uno, [0], pins=["D2", "D9"], output_only=True, pwm_pins=["D9"])
 
 
@@ -552,17 +584,20 @@ def test_session_checks_pwm_only_when_needed_on_known_boards():
         negotiate_timing(uno, [0], pins=["D2"], pwm=True)
 
 
-@pytest.mark.parametrize("board, ai_last, digital_last, pwm", [
-    ("UNO", "A5", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
-    ("NANO", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
-    ("NANO_OLD", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
-    ("NANO_NEW", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
-    ("MEGA2560", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
-    ("MEGA1280", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
-    ("LEONARDO", "A11", "D13", ["D3", "D5", "D6", "D9", "D10", "D11", "D13"]),
-    (None, "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
-    ("UNKNOWN", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
-])
+@pytest.mark.parametrize(
+    "board, ai_last, digital_last, pwm",
+    [
+        ("UNO", "A5", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+        ("NANO", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+        ("NANO_OLD", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+        ("NANO_NEW", "A7", "D13", ["D3", "D5", "D6", "D9", "D10", "D11"]),
+        ("MEGA2560", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+        ("MEGA1280", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+        ("LEONARDO", "A11", "D13", ["D3", "D5", "D6", "D9", "D10", "D11", "D13"]),
+        (None, "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+        ("UNKNOWN", "A15", "D53", [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]),
+    ],
+)
 def test_board_pins_matches_each_supported_arduino(board, ai_last, digital_last, pwm):
     from pydaq.utils.arduino_boards import board_pins
 

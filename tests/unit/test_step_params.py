@@ -27,7 +27,9 @@ def tune_with_limits(low, high):
 
 
 def tune(kind, amplitude):
-    return OpenLoopExperiment().get_parameters(TIME, fopdt(amplitude), STEP, kind, 0, amplitude, "a0")
+    return OpenLoopExperiment().get_parameters(
+        TIME, fopdt(amplitude), STEP, kind, 0, amplitude, "a0"
+    )
 
 
 @pytest.mark.parametrize("kind", [0, 1, 2])
@@ -113,16 +115,16 @@ def test_warns_when_reaction_curve_ratio_is_outside_ziegler_nichols_range(delay)
 def test_a_sparse_step_keeps_the_previous_approximation_and_warns():
     time = np.arange(7.0)
     applied_at = 3.002
-    response = 5 * -np.expm1(-np.maximum(time - applied_at, 0) / .044)
+    response = 5 * -np.expm1(-np.maximum(time - applied_at, 0) / 0.044)
     step = OpenLoopExperiment()
     with pytest.warns(UserWarning, match="too few samples through the step transient"):
         kp, ki, kd, _ = step.get_parameters(time, response, applied_at, "PID", 0, 5, "ai0")
-    assert (kp, ki, kd) == pytest.approx((1.20080053, .20026693, 1.8))
+    assert (kp, ki, kd) == pytest.approx((1.20080053, 0.20026693, 1.8))
 
 
 @pytest.mark.parametrize("perturbation", [0, 1e-9])
 def test_tangent_uses_the_previous_post_step_baseline(perturbation):
-    time = np.arange(0., 6., .1)
+    time = np.arange(0.0, 6.0, 0.1)
     applied_at, response_onset = 1.03, 1.05
     response = 2 + np.clip(2 * (time - response_onset), 0, 3)
     response[24] += perturbation  # Selects the other maximum slope in the near tie.
@@ -137,9 +139,11 @@ def test_tangent_uses_the_previous_post_step_baseline(perturbation):
 
 def test_three_point_step_cannot_infer_a_delay_from_falling_post_step_samples():
     step = OpenLoopExperiment()
-    kp, ki, kd, tangent = step.get_parameters([0., 1., 2.], [0., 3., 2.], 1.5, "PID", 0., 1., "ai0")
-    assert (kp, ki, kd) == (0., 0., 0.)
-    np.testing.assert_allclose(tangent, [2., 2., 2.])
+    kp, ki, kd, tangent = step.get_parameters(
+        [0.0, 1.0, 2.0], [0.0, 3.0, 2.0], 1.5, "PID", 0.0, 1.0, "ai0"
+    )
+    assert (kp, ki, kd) == (0.0, 0.0, 0.0)
+    np.testing.assert_allclose(tangent, [2.0, 2.0, 2.0])
 
 
 def test_plot_tuning_tangent_clamps_start_to_step_time():

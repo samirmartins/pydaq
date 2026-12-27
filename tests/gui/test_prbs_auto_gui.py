@@ -1,15 +1,16 @@
 import pytest
 
-from pydaq.system_identification import SystemIdentification
 from pydaq.guis.prbs_config_widget import PRBSConfig_W
 from pydaq.guis.prbs_designer import _PRBSDesignDialog
 from pydaq.pydaq_global import PYDAQ_Global_GUI
+from pydaq.system_identification import SystemIdentification
 from pydaq.utils.prbs_design import design_prbs
 
 
 @pytest.mark.parametrize("board", [0, 1])
 def test_identification_sets_up_the_step_in_the_prbs_dialog(qtbot, monkeypatch, board):
     from PySide6.QtWidgets import QCheckBox
+
     from pydaq.guis.gui_helpers import apply_identification_prbs
 
     window = PYDAQ_Global_GUI()
@@ -39,7 +40,9 @@ def test_identification_sets_up_the_step_in_the_prbs_dialog(qtbot, monkeypatch, 
         dialog.accept()
         return dialog.result()
 
-    monkeypatch.setattr(_PRBSDesignDialog, "exec", lambda dialog: pytest.fail("A nested designer opened"))
+    monkeypatch.setattr(
+        _PRBSDesignDialog, "exec", lambda dialog: pytest.fail("A nested designer opened")
+    )
     monkeypatch.setattr(PRBSConfig_W, "exec", apply)
     form.open_sig_config()
     assert form.automatic_prbs and (form.prbs_low, form.prbs_high) == (1, 4)
@@ -112,13 +115,19 @@ def test_manual_prbs_preview_fits_a_compact_window(qtbot):
 
 def test_prbs_preview_blocks_invalid_timing_and_indistinct_pwm_levels(qtbot):
     from types import SimpleNamespace
+
     from PySide6.QtWidgets import QPushButton
+
     from pydaq.guis.gui_helpers import open_prbs_config_dialog
 
     form = SimpleNamespace(
         excitation_combo=SimpleNamespace(currentData=lambda: "prbs"),
-        signal_bits=5, signal_seed=101, signal_var_tb=1,
-        Ts_in=SimpleNamespace(value=lambda: 0.), sesh_dur_in=SimpleNamespace(value=lambda: 1.))
+        signal_bits=5,
+        signal_seed=101,
+        signal_var_tb=1,
+        Ts_in=SimpleNamespace(value=lambda: 0.0),
+        sesh_dur_in=SimpleNamespace(value=lambda: 1.0),
+    )
 
     class InvalidPreview(PRBSConfig_W):
         def exec(self):
@@ -127,9 +136,9 @@ def test_prbs_preview_blocks_invalid_timing_and_indistinct_pwm_levels(qtbot):
             assert "positive sample period" in self.context.text()
             self.auto_design.setChecked(True)
             assert not apply.isEnabled() and "duration" in self.context.text()
-            self.high_in.setValue(.01)
+            self.high_in.setValue(0.01)
             assert not apply.isEnabled() and "distinct applied levels" in self.context.text()
-            self.high_in.setValue(1.)
+            self.high_in.setValue(1.0)
             assert not apply.isEnabled() and "duration" in self.context.text()
             return 0
 
@@ -139,11 +148,15 @@ def test_prbs_preview_blocks_invalid_timing_and_indistinct_pwm_levels(qtbot):
 
 def test_identification_needs_a_configured_signal_and_isolates_the_parameters():
     from types import SimpleNamespace
+
     from pydaq.guis.gui_helpers import apply_identification_prbs
 
-    form = SimpleNamespace(multiobjective=SimpleNamespace(isChecked=lambda: True), pareto_setup=None,
-                           excitation_combo=SimpleNamespace(currentData=lambda: "aprbs"),
-                           excitation_settings={})
+    form = SimpleNamespace(
+        multiobjective=SimpleNamespace(isChecked=lambda: True),
+        pareto_setup=None,
+        excitation_combo=SimpleNamespace(currentData=lambda: "aprbs"),
+        excitation_settings={},
+    )
     experiment = SystemIdentification()
     with pytest.raises(ValueError, match="static curve"):
         apply_identification_prbs(form, experiment)
@@ -160,6 +173,7 @@ def test_identification_needs_a_configured_signal_and_isolates_the_parameters():
 
 def test_auto_prbs_progress_dialog_updates_stage_curves_and_cancellation(qtbot):
     import numpy as np
+
     from pydaq.guis.prbs_designer import AutoPRBSProgressDialog
 
     dialog = AutoPRBSProgressDialog()
@@ -180,6 +194,7 @@ def test_auto_prbs_progress_dialog_updates_stage_curves_and_cancellation(qtbot):
 
 def test_auto_prbs_progress_dialog_aligns_step_edge_to_preceding_sample(qtbot):
     import numpy as np
+
     from pydaq.guis.prbs_designer import AutoPRBSProgressDialog
 
     dialog = AutoPRBSProgressDialog()
@@ -248,4 +263,3 @@ def test_arduino_pwm_axis_enabled_on_auto_prbs_progress_and_pid_control_dialogs(
     qtbot.addWidget(pid_sim)
     pid_sim.check_board("arduino", "COM3", ["D9"], ["A0"], None, True)
     assert not pid_sim.plot_widget.panel("control").getAxis("right").isVisible()
-

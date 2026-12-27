@@ -11,9 +11,9 @@ from pydaq.utils.timing import compute_chunk_size, precise_sleep_until
 
 def test_sample_count_includes_exact_endpoints_only():
     assert timing.sample_count(10, 1 / 12345) == 123451
-    assert timing.sample_count(.3, .1) == 4
-    assert timing.sample_count(.299999, .1) == 3
-    assert timing.sample_count(0, .1) == 1
+    assert timing.sample_count(0.3, 0.1) == 4
+    assert timing.sample_count(0.299999, 0.1) == 3
+    assert timing.sample_count(0, 0.1) == 1
 
 
 def test_compute_chunk_size_scales_with_rate_and_respects_bounds():
@@ -105,7 +105,9 @@ def test_precise_sleep_until_real_clock_accuracy():
     assert (end - target) < 0.05
 
 
-@pytest.mark.skipif(timing._SLEEP_ERROR_S > 0, reason="this sleep is coarse, so the wait ends in a polite loop")
+@pytest.mark.skipif(
+    timing._SLEEP_ERROR_S > 0, reason="this sleep is coarse, so the wait ends in a polite loop"
+)
 @pytest.mark.parametrize("period", [0.001, 0.002, 0.01])
 def test_short_waits_leave_the_processor_to_the_window(period):
     """Busy-waiting held the interpreter and froze the window with Ts <= 2 ms."""

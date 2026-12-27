@@ -3,9 +3,9 @@
 import threading
 import time
 
+import fakes
 import pytest
 
-import fakes
 from pydaq.utils.arduino_protocol import min_stream_period_us
 from pydaq.utils.benchmark_boards import BenchmarkError, benchmark_arduino, benchmark_nidaq
 
@@ -13,7 +13,9 @@ FAST = dict(stream_s=0.2, probe_s=0.2, check_s=0.2)
 
 
 def run_arduino(n_inputs=1, stop=None, log=None):
-    return benchmark_arduino("COM1", n_inputs, stop or threading.Event(), log or (lambda message: None), **FAST)
+    return benchmark_arduino(
+        "COM1", n_inputs, stop or threading.Event(), log or (lambda message: None), **FAST
+    )
 
 
 def test_arduino_stream_starts_at_what_the_serial_link_carries(arduino):
@@ -61,7 +63,9 @@ def test_busy_port_is_reported(arduino):
 def test_arduino_that_is_still_booting_is_waited_for(arduino, monkeypatch):
     write = arduino.write
     pending = iter([True] * 4)
-    monkeypatch.setattr(arduino, "write", lambda cmd: None if cmd == b"V\n" and next(pending, False) else write(cmd))
+    monkeypatch.setattr(
+        arduino, "write", lambda cmd: None if cmd == b"V\n" and next(pending, False) else write(cmd)
+    )
     assert run_arduino().stream.ts is not None
 
 
@@ -72,16 +76,18 @@ def test_cancelling_gives_no_result_and_frees_the_port(arduino):
 
 
 def test_clock_check_retries_when_first_period_is_unsafe():
-    from pydaq.utils.benchmark_boards import verify_feedback
     from pydaq.utils.benchmark import ControlResult, PeriodCheck, summarize_round_trip
+    from pydaq.utils.benchmark_boards import verify_feedback
 
-    base = ControlResult(summarize_round_trip([.001]), (PeriodCheck(.002, 10, 0., 0.),))
+    base = ControlResult(summarize_round_trip([0.001]), (PeriodCheck(0.002, 10, 0.0, 0.0),))
+
     def trial(ts):
-        if ts < .005:
+        if ts < 0.005:
             raise RuntimeError("stale command")
-        return "B", [0., ts, ts * 2]
+        return "B", [0.0, ts, ts * 2]
+
     result, mode = verify_feedback(base, trial, threading.Event())
-    assert result.ts == .005 and mode == "B" and not result.checks[0].ok
+    assert result.ts == 0.005 and mode == "B" and not result.checks[0].ok
 
 
 def run_nidaq(n_inputs=1, channel="Dev1/ai0"):
@@ -106,7 +112,9 @@ def test_nidaq_inputs_share_the_multichannel_rate(nidaq):
 
 def test_nidaq_without_a_reported_rate_starts_at_a_safe_guess(nidaq):
     result = run_nidaq()
-    assert result.stream.ts == pytest.approx(1 / 50000) and result.stream.limit == "fastest rate tried"
+    assert (
+        result.stream.ts == pytest.approx(1 / 50000) and result.stream.limit == "fastest rate tried"
+    )
 
 
 def test_nidaq_rate_that_overflows_moves_to_a_lower_one(nidaq, monkeypatch):
@@ -117,7 +125,9 @@ def test_nidaq_rate_that_overflows_moves_to_a_lower_one(nidaq, monkeypatch):
 
     def read(self, *args, **kwargs):
         if self.timing.rate == 20000:
-            raise DaqError("The application is not able to keep up with the hardware acquisition.", -200279)
+            raise DaqError(
+                "The application is not able to keep up with the hardware acquisition.", -200279
+            )
         return real(self, *args, **kwargs)
 
     monkeypatch.setattr(fakes.FakeTask, "read", read)
@@ -156,7 +166,9 @@ def test_nidaq_task_is_closed_when_the_channel_fails(nidaq, monkeypatch):
 
     def init(self, *args):
         real(self, *args)
-        self.ai_channels.add_ai_voltage_chan = lambda *a, **k: (_ for _ in ()).throw(OSError("bad channel"))
+        self.ai_channels.add_ai_voltage_chan = lambda *a, **k: (_ for _ in ()).throw(
+            OSError("bad channel")
+        )
 
     monkeypatch.setattr(fakes.FakeTask, "__init__", init)
     with pytest.raises(OSError, match="bad channel"):
@@ -202,8 +214,8 @@ def test_benchmark_rejects_slow_board_even_if_usb_is_fast(arduino):
 
 
 def test_ni_benchmark_uses_effective_rate_and_rejects_skipped_scans(nidaq, monkeypatch):
-    monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", 19500.)
-    nidaq.devices[0].ai_max_single_chan_rate = 20000.
+    monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", 19500.0)
+    nidaq.devices[0].ai_max_single_chan_rate = 20000.0
     result = run_nidaq()
     assert result.stream.ts == pytest.approx(1 / 19500)
     assert "simulated" in result.board.lower()

@@ -1,5 +1,5 @@
-import re
 import importlib.resources
+import re
 import shutil
 import subprocess
 import sys
@@ -60,7 +60,11 @@ def test_upload_sequence(cli, installed):
 
 @pytest.mark.parametrize(
     "step, message",
-    [("core install", "Core installation"), ("compile", "Compilation"), ("upload", "Upload failed")],
+    [
+        ("core install", "Core installation"),
+        ("compile", "Compilation"),
+        ("upload", "Upload failed"),
+    ],
 )
 def test_failed_step(cli, step, message):
     cli.fail = step
@@ -134,6 +138,7 @@ def test_on_demand_download_extracts_cli_and_reuses_cache(cli, monkeypatch, tmp_
     class FakeResp(io.BytesIO):
         def __enter__(self):
             return self
+
         def __exit__(self, *a):
             pass
 
@@ -190,14 +195,17 @@ def test_upload_falls_back_to_package_dir_when_files_resolves_namespace(cli, mon
 def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino, clock):
     """arduino_code.ino must call Serial.setTimeout and Python warm-ups must send b'0\\n' (B41)."""
     from fakes import Plant
-    from pydaq.open_loop_experiment import OpenLoopExperiment
-    from pydaq.system_identification import SystemIdentification
+
     from pydaq.guis.data_driven_control_window_dialog import ExperimentWorker
     from pydaq.lqr_control import LQRControl
+    from pydaq.open_loop_experiment import OpenLoopExperiment
+    from pydaq.system_identification import SystemIdentification
 
     arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=1)
 
-    sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
+    sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(
+        encoding="utf-8"
+    )
     assert "Serial.setTimeout(" in sketch
 
     raw_writes = []
@@ -214,8 +222,15 @@ def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino
 
     raw_writes.clear()
     gm = SystemIdentification(
-        com="COM1", ts=0.1, session_duration=2.0, start_save_time=0,
-        save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1,
+        com="COM1",
+        ts=0.1,
+        session_duration=2.0,
+        start_save_time=0,
+        save=False,
+        plot_mode="no",
+        degree=1,
+        out_lag=1,
+        inp_lag=1,
     )
     gm.system_identification_arduino()
     assert b"0\n" in raw_writes and b"0" not in raw_writes
@@ -227,17 +242,22 @@ def test_firmware_sets_short_serial_timeout_and_warmup_ends_with_newline(arduino
     assert b"0\n" in raw_writes and b"0" not in raw_writes
 
     raw_writes.clear()
-    ExperimentWorker({"simulate": False, "port": "COM1", "baud": 115200, "Ts": 0.1, "setpoint": 0.0})._open()
+    ExperimentWorker(
+        {"simulate": False, "port": "COM1", "baud": 115200, "Ts": 0.1, "setpoint": 0.0}
+    )._open()
     assert raw_writes == [b"0\n", b"V\n"]
 
 
 def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
     """Firmware must skip D0/D1, validate pin in [2..last pin of the board], constrain PWM [0..255], and Python must clamp duty (B40, B42)."""
     from fakes import Plant
+
     from pydaq.open_loop_experiment import OpenLoopExperiment
     from pydaq.system_identification import SystemIdentification
 
-    sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
+    sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(
+        encoding="utf-8"
+    )
     assert "for (int i = 2; i <= 13; i++)" in sketch or "for(int i = 2; i <= 13; i++)" in sketch
     assert "pin >= 2 && pin < NUM_DIGITAL_PINS" in sketch
     assert "constrain(val, 0, 255)" in sketch
@@ -245,8 +265,14 @@ def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
     arduino.plant = Plant(0.8, 0.2, inputs=(9,), delay=1)
     arduino.sent.clear()
     sr = OpenLoopExperiment(
-        com="COM1", ts=0.1, session_duration=0.2, step_time=0.1,
-        step_min=-2.0, step_max=8.0, save=False, plot_mode="no",
+        com="COM1",
+        ts=0.1,
+        session_duration=0.2,
+        step_time=0.1,
+        step_min=-2.0,
+        step_max=8.0,
+        save=False,
+        plot_mode="no",
     )
     sr.open_loop_experiment_arduino()
     duties = [int(m.split(":")[-1]) for m in arduino.sent if m.startswith("Q:")]
@@ -254,17 +280,30 @@ def test_firmware_protects_uart_pins_and_clamps_pwm(arduino, clock):
 
     arduino.sent.clear()
     gm = SystemIdentification(
-        com="COM1", ts=0.1, session_duration=2.0, start_save_time=0,
-        ao_min=-2.0, ao_max=8.0, save=False, plot_mode="no", degree=1, out_lag=1, inp_lag=1,
+        com="COM1",
+        ts=0.1,
+        session_duration=2.0,
+        start_save_time=0,
+        ao_min=-2.0,
+        ao_max=8.0,
+        save=False,
+        plot_mode="no",
+        degree=1,
+        out_lag=1,
+        inp_lag=1,
     )
     gm.system_identification_arduino()
     duties_gm = [int(m.split(":")[-1]) for m in arduino.sent if m.startswith("Q:")]
-    assert duties_gm and all(0 <= d <= 255 for d in duties_gm) and 0 in duties_gm and 255 in duties_gm
+    assert (
+        duties_gm and all(0 <= d <= 255 for d in duties_gm) and 0 in duties_gm and 255 in duties_gm
+    )
 
 
 def test_firmware_v2_spec_no_string_500k_baud_prescaler_64_and_micros_timing():
     """Firmware v2 must run at 500000 baud, use ADC prescaler 64, avoid String, and preserve PWM timers."""
-    sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
+    sketch = (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(
+        encoding="utf-8"
+    )
     assert "Serial.begin(500000)" in sketch
     assert f'F("{HANDSHAKE_REPLY.decode()}")' in sketch
     assert f"OUTPUT_QUEUE_SIZE = {OUTPUT_QUEUE_SIZE};" in sketch
@@ -284,6 +323,7 @@ def test_firmware_v2_spec_no_string_500k_baud_prescaler_64_and_micros_timing():
 def test_fake_arduino_v2_binary_streaming_and_poll(arduino):
     """FakeArduino v2 must support V handshake, S binary streaming, W actuation, and P round-trip."""
     from fakes import constant
+
     from pydaq.utils.arduino_protocol import (
         BinaryFrameParser,
         encode_actuate,
@@ -329,15 +369,17 @@ def test_fake_arduino_v2_binary_streaming_and_poll(arduino):
 def test_fake_task_hardware_timed_chunks_and_usb6008_fallback(nidaq):
     """FakeTask must support hardware-timed chunked reads and simulate USB-6008 AO error."""
     import nidaqmx
+    from fakes import constant
     from nidaqmx.constants import AcquisitionType
     from nidaqmx.errors import DaqError
-    from fakes import constant
 
     nidaq.plant = constant(ch0=1.5, ch1=3.0)
 
     with nidaqmx.Task() as task:
         task.ai_channels.add_ai_voltage_chan("Dev1/ai0,Dev1/ai1")
-        task.timing.cfg_samp_clk_timing(rate=10000.0, sample_mode=AcquisitionType.CONTINUOUS, samps_per_chan=2000)
+        task.timing.cfg_samp_clk_timing(
+            rate=10000.0, sample_mode=AcquisitionType.CONTINUOUS, samps_per_chan=2000
+        )
         task.start()
         chunk = task.read(number_of_samples_per_channel=10)
         assert len(chunk) == 2
@@ -351,11 +393,15 @@ def test_fake_task_hardware_timed_chunks_and_usb6008_fallback(nidaq):
     with nidaqmx.Task() as ao_task:
         ao_task.ao_channels.add_ao_voltage_chan("Dev1/ao0")
         with pytest.raises(DaqError):
-            ao_task.timing.cfg_samp_clk_timing(rate=1000.0, sample_mode=AcquisitionType.FINITE, samps_per_chan=100)
+            ao_task.timing.cfg_samp_clk_timing(
+                rate=1000.0, sample_mode=AcquisitionType.FINITE, samps_per_chan=100
+            )
 
 
 def _sketch():
-    return (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(encoding="utf-8")
+    return (importlib.resources.files("pydaq") / "arduino_code" / "arduino_code.ino").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_firmware_counts_the_samples_it_had_to_skip():
@@ -372,6 +418,7 @@ def test_firmware_accepts_a_command_for_twelve_pins():
 
 def test_old_board_cannot_supply_measurement_time(arduino):
     from pydaq.utils.arduino_protocol import negotiate_timing, verify_firmware_v2
+
     arduino.timing_supported = False
     assert verify_firmware_v2(arduino)
     with pytest.raises(RuntimeError, match="PYDAQ3"):
@@ -387,7 +434,9 @@ def test_timing_reply_identifies_the_supported_avr_targets():
 
 def test_firmware_reads_any_input_and_drives_any_pin_of_its_board():
     sketch = _sketch()
-    assert "Serial.print(NUM_ANALOG_INPUTS)" in sketch and "Serial.println(NUM_DIGITAL_PINS)" in sketch
+    assert (
+        "Serial.print(NUM_ANALOG_INPUTS)" in sketch and "Serial.println(NUM_DIGITAL_PINS)" in sketch
+    )
     assert "cmd[0] == 'A' && cmd[1] == ':'" in sketch
     assert "analogRead(A0 + analogInputs[ch])" in sketch and "ANALOG_PINS" not in sketch
     assert "pin >= 2 && pin < NUM_DIGITAL_PINS" in sketch

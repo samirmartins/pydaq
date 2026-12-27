@@ -184,7 +184,11 @@ def test_acquisition_session_stops_immediately_on_plot_close_and_pumps_during_sl
         events_pumped += 1
 
     session = AcquisitionSession(
-        slow_worker, plot_mode="realtime", on_plot=on_plot, process_events=pump, plot_interval_s=0.033
+        slow_worker,
+        plot_mode="realtime",
+        on_plot=on_plot,
+        process_events=pump,
+        plot_interval_s=0.033,
     )
     t0 = time.monotonic()
     session.run(buf)
@@ -222,16 +226,18 @@ def test_stop_event_sleep_keeps_the_time_and_wakes_up_when_set():
 
 def test_channel_time_retains_origin_across_blocks(tmp_path):
     import json
+
+    from pydaq.utils.arduino_protocol import Measurement, MeasurementParser
     from pydaq.utils.streaming import BoardTime
-    from pydaq.utils.arduino_protocol import MeasurementParser, Measurement
+
     parser = MeasurementParser(33, [2, 0])
     parser.board = "UNO"
     parser.origin = 9000
     recorder = BoardTime(parser, ["A2", "A0"], 0.0010004, 1000)
     for i, tick in zip([0, 1, 3], [0, 1008, 3012]):
         recorder.extend([Measurement(i, {}, (tick + 60, tick), None, None)])
-    assert recorder.columns(3)["A0"] == [0, .001008, .003012]
-    assert recorder.columns(3)["A2"] == [.000060, .001068, .003072]
+    assert recorder.columns(3)["A0"] == [0, 0.001008, 0.003012]
+    assert recorder.columns(3)["A2"] == [0.000060, 0.001068, 0.003072]
     assert not recorder.valid
     recorder.save(tmp_path)
     assert json.loads((tmp_path / "timing.json").read_text())["origin_us"] == 9000
@@ -243,7 +249,8 @@ def test_plot_selection_preserves_latest_sample_and_full_record():
     seen = []
     session = AcquisitionSession(
         worker_fn=lambda buf, _: buf.append_chunk(x, {"A0": x * 2}),
-        plot_mode="realtime", plot_limit=4096,
+        plot_mode="realtime",
+        plot_limit=4096,
         on_plot=lambda t, y: seen.append((t, y["A0"])),
     )
     session.run(buffer)
@@ -262,7 +269,7 @@ def test_acquisition_pumps_event_loop_without_copying_the_history():
     session = None
 
     def worker(buf, stop):
-        buf.append_sample(0., {"ai0": 0.})
+        buf.append_sample(0.0, {"ai0": 0.0})
         stop.wait(timeout=1)
 
     def events():
@@ -291,16 +298,17 @@ def test_realtime_event_failure_stops_and_joins_the_acquisition():
 
 
 def test_scalar_gain_preserves_chunk_boundaries_without_state():
-    filt = StatefulDigitalFilter(([3.], [2.]))
-    for chunk in ([0., 2.], [], [1., -1.]):
+    filt = StatefulDigitalFilter(([3.0], [2.0]))
+    for chunk in ([0.0, 2.0], [], [1.0, -1.0]):
         np.testing.assert_allclose(filt.filter_chunk("A0", chunk), np.array(chunk) * 1.5)
 
 
 def test_board_time_requires_complete_monotonic_channel_clocks():
     from types import SimpleNamespace
+
     from pydaq.utils.streaming import BoardTime
 
-    clock = BoardTime(None, ["A0", "A1"], .01)
+    clock = BoardTime(None, ["A0", "A1"], 0.01)
     with pytest.raises(ValueError, match="Missing ADC timestamp"):
         clock.extend([SimpleNamespace(times=[10])])
     clock.extend([SimpleNamespace(times=[10, 14], applied=None)])
@@ -314,15 +322,16 @@ def test_board_time_requires_complete_monotonic_channel_clocks():
 def test_stale_applied_output_invalidates_only_the_affected_phase(tmp_path):
     import json
     from types import SimpleNamespace
+
     from pydaq.utils.arduino_protocol import MeasurementParser
     from pydaq.utils.streaming import BoardTime
 
     parser = MeasurementParser(42, [0])
     parser.board = "Mega"
-    clock = BoardTime(parser, ["A0"], .01)
+    clock = BoardTime(parser, ["A0"], 0.01)
     clock.save(tmp_path, phase="collection")
     frame = SimpleNamespace(seq=2, applied=0, times=[20000], applied_us=500)
-    clock.excitation([frame], np.array([1., 2.]), {0, 1})
+    clock.excitation([frame], np.array([1.0, 2.0]), {0, 1})
     clock.save(tmp_path, phase="control")
     report = json.loads((tmp_path / "timing.json").read_text())
     assert report["collection"]["confirmed"] and report["collection"]["valid"]
@@ -334,8 +343,8 @@ def test_actuation_after_last_channel_belongs_to_next_scan_across_chunks(confirm
     from pydaq.utils.arduino_protocol import Measurement, MeasurementParser
     from pydaq.utils.streaming import BoardTime
 
-    clock = BoardTime(MeasurementParser(7, [1, 0]), ["A1", "A0"], .0002, 200)
-    signal = np.array([0., 5., 5., 5.])
+    clock = BoardTime(MeasurementParser(7, [1, 0]), ["A1", "A0"], 0.0002, 200)
+    signal = np.array([0.0, 5.0, 5.0, 5.0])
     frames = [
         Measurement(0, {}, (100, 0), None, None),
         Measurement(1, {}, (300, 200), 0, 120),
@@ -347,6 +356,6 @@ def test_actuation_after_last_channel_belongs_to_next_scan_across_chunks(confirm
     assert clock.valid is confirmed
     if confirmed:
         values, times = clock.pairs(4)
-        assert values == [0., 5., 5.]
+        assert values == [0.0, 5.0, 5.0]
         np.testing.assert_allclose(times, [120e-6, 320e-6, 320e-6])
         assert clock.events == [(0, 120), (1, 320)]

@@ -3,11 +3,15 @@
 import threading
 import time
 
-import pytest
-
 import fakes
+import pytest
 from fakes import first_order
-from pydaq.data_driven_control import DataDrivenController, DataDrivenControl, create_default_ncbt_basis
+
+from pydaq.data_driven_control import (
+    DataDrivenControl,
+    DataDrivenController,
+    create_default_ncbt_basis,
+)
 from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 from pydaq.pid_control import PIDControl
 
@@ -118,7 +122,9 @@ def test_nidaq_maps_default_string_terminal_config(nidaq):
 
 
 @pytest.mark.parametrize("problem", ["Firmware", "port busy", "NI-DAQmx"])
-def test_failed_start_stops_the_pid_dialog(qtbot, arduino, nidaq, no_nidaq, errors, tmp_path, problem):
+def test_failed_start_stops_the_pid_dialog(
+    qtbot, arduino, nidaq, no_nidaq, errors, tmp_path, problem
+):
     """The dialog must report the failure, not run the loop and not save fake samples (B60)."""
     arduino.frame = b"wrong\n" if problem == "Firmware" else None
     arduino.fail_open = problem == "port busy"
@@ -140,7 +146,9 @@ def test_board_unplugged_during_the_pid_dialog(qtbot, monkeypatch, arduino, nida
     """The loop stops, the output is turned off, the user is told and nothing stays open (B34, B45)."""
     dialog = PID_Control_Window_Dialog()
     qtbot.addWidget(dialog)
-    ids = ("COM1", ["D9"], ["A0"], None) if board == "arduino" else ("Dev1", ["ao0"], ["ai0"], "Diff")
+    ids = (
+        ("COM1", ["D9"], ["A0"], None) if board == "arduino" else ("Dev1", ["ao0"], ["ai0"], "Diff")
+    )
     dialog.check_board(board, *ids, False)
     dialog.set_parameters(1, 0, 0, 0, "1", "s+1", 2.0, "V", "", "", 0.01, "", False)
     qtbot.waitUntil(lambda: dialog.buffer.count > 2)
@@ -237,7 +245,9 @@ def test_pid_releases_the_board_only_after_the_loop_ends(slow_pid, monkeypatch):
     running = []
     release = slow_pid._release_hardware
     monkeypatch.setattr(
-        slow_pid, "_release_hardware", lambda: (running.append(slow_pid.control_thread.is_alive()), release())
+        slow_pid,
+        "_release_hardware",
+        lambda: (running.append(slow_pid.control_thread.is_alive()), release()),
     )
     slow_pid.stopstart()
     assert reading.wait(1)
@@ -287,7 +297,7 @@ def test_pid_distinguishes_stale_feedback_from_measurements(arduino, clock):
     assert control.measurement_time is None
     arduino.frame = None
     control.update_plot_arduino()
-    assert control.measurement_time == .002036
+    assert control.measurement_time == 0.002036
 
 
 def test_periodic_ni_feedback_preserves_control_law(loop, monkeypatch):
@@ -299,19 +309,23 @@ def test_periodic_ni_feedback_preserves_control_law(loop, monkeypatch):
         controller, step = loop("nidaq")
         rows = []
         for k in range(120):
-            controller.setpoint = 20. if k < 5 else 2.
-            rows.append((*step(), getattr(controller, "integral", 0.)))
+            controller.setpoint = 20.0 if k < 5 else 2.0
+            rows.append((*step(), getattr(controller, "integral", 0.0)))
         return controller, np.array(rows)
 
     host, reference = response()
     assert host.ni_timing.strategy == "C"
     original = fakes.FakeTask.read
+
     def read(task):
         task._read_pos += 1
         return original(task)
+
     monkeypatch.setattr(fakes.FakeTask, "read", read)
     monkeypatch.setattr(fakes.FakeTask, "avail_samp_per_chan", 0, raising=False)
-    monkeypatch.setattr(fakes.FakeDevice, "ai_samp_modes", [AcquisitionType.CONTINUOUS], raising=False)
+    monkeypatch.setattr(
+        fakes.FakeDevice, "ai_samp_modes", [AcquisitionType.CONTINUOUS], raising=False
+    )
     periodic, result = response()
     assert periodic.ni_timing.strategy == "B"
     np.testing.assert_allclose(result, reference, rtol=1e-12, atol=1e-12)

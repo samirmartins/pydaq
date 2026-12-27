@@ -85,8 +85,19 @@ def test_noise_does_not_cost_a_sample_in_lqr(board, clock, tmp_path, monkeypatch
 
 def test_noise_does_not_abort_the_data_driven_dialog(board, clock):
     worker = ExperimentWorker(
-        dict(simulate=False, port="COM1", baud=500000, Ts=0.1, setpoint=1, u_min=0, u_max=5,
-             ai_index=0, pwm_pin=9, adc_min=0.0, adc_max=5.0)
+        dict(
+            simulate=False,
+            port="COM1",
+            baud=500000,
+            Ts=0.1,
+            setpoint=1,
+            u_min=0,
+            u_max=5,
+            ai_index=0,
+            pwm_pin=9,
+            adc_min=0.0,
+            adc_max=5.0,
+        )
     )
     worker._open()
     board._rx_buf.extend(b"\x00")

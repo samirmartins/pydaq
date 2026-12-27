@@ -23,11 +23,15 @@ def test_refresh_never_substitutes_another_port(qtbot, monkeypatch):
 def test_ni_refresh_uses_device_identity(qtbot, monkeypatch):
     combo = QtWidgets.QComboBox()
     qtbot.addWidget(combo)
-    devices = [SimpleNamespace(name=name, product_type="USB", product_category="DAQ")
-               for name in ("Dev1", "Dev2")]
+    devices = [
+        SimpleNamespace(name=name, product_type="USB", product_category="DAQ")
+        for name in ("Dev1", "Dev2")
+    ]
     system = SimpleNamespace(System=SimpleNamespace(local=lambda: SimpleNamespace(devices=devices)))
     form = SimpleNamespace(device_combo=combo, update_channels=lambda: None)
-    form._nidaq_info = lambda: helpers.populate_nidaq_info(form, True, SimpleNamespace(system=system))
+    form._nidaq_info = lambda: helpers.populate_nidaq_info(
+        form, True, SimpleNamespace(system=system)
+    )
     combo.currentIndexChanged.connect(form.update_channels)
     helpers.reload_nidaq_devices(form)
     assert combo.itemText(0) != combo.itemText(1)
@@ -41,7 +45,7 @@ def test_ni_refresh_uses_device_identity(qtbot, monkeypatch):
 
 
 def test_capabilities_do_not_depend_on_the_board_name():
-    from pydaq.guis.workbench import Operation, OPERATIONS
+    from pydaq.guis.workbench import OPERATIONS, Operation
 
     inputs_only = {"inputs": ("ai0", "ai1")}
     get, send = OPERATIONS[:2]
@@ -115,6 +119,7 @@ def desk(qtbot, monkeypatch):
 
 def test_dropdown_backgrounds_under_dark_system_palette(qapp, qtbot):
     from PySide6.QtGui import QColor, QPalette
+
     from pydaq.pydaq_global import PYDAQ_Global_GUI
 
     original = qapp.palette()
@@ -160,11 +165,19 @@ def test_all_routes_keep_their_original_controls(desk, qtbot):
     from pydaq.guis.workbench import OPERATIONS
 
     assert [op.title for op in OPERATIONS] == [
-        "Data Acquisition", "Signal Generation", "Open-Loop Experiment", "System Identification",
-        "PID Control", "LQR Control", "Data-Driven Control",
+        "Data Acquisition",
+        "Signal Generation",
+        "Open-Loop Experiment",
+        "System Identification",
+        "PID Control",
+        "LQR Control",
+        "Data-Driven Control",
     ]
-    tools = [button.text() for button in desk.rail.widget().findChildren(QtWidgets.QPushButton)
-             if button not in desk.buttons.buttons() and button.text()]
+    tools = [
+        button.text()
+        for button in desk.rail.widget().findChildren(QtWidgets.QPushButton)
+        if button not in desk.buttons.buttons() and button.text()
+    ]
     assert tools == ["Performance Benchmark", "Hardware Setup", "Documentation"]
     for width in (1049, 1050):
         desk.window.resize(width, 740)
@@ -180,9 +193,14 @@ def test_all_routes_keep_their_original_controls(desk, qtbot):
             if op.key in ("get", "send", "step", "model"):
                 expected = "Start acquisition" if op.key == "get" else op.title
                 assert desk.actions.currentWidget().text() == expected
-            assert not any(label.isVisible() and label.text() == "Device:"
-                           for label in f.findChildren(QtWidgets.QLabel))
-            ready = op.key not in ("lqr", "send")  # LQR waits for matrices, Signal Generation for its file
+            assert not any(
+                label.isVisible() and label.text() == "Device:"
+                for label in f.findChildren(QtWidgets.QLabel)
+            )
+            ready = op.key not in (
+                "lqr",
+                "send",
+            )  # LQR waits for matrices, Signal Generation for its file
             if hasattr(f, "yes_simulate_radio"):
                 f.yes_simulate_radio.click()
                 assert desk.actions.isEnabled() == ready
@@ -284,10 +302,16 @@ def test_pid_actions_remain_outside_scroll_area(qtbot, monkeypatch):
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_cycle_blocks_restart_until_thread_finishes(qtbot, monkeypatch, board):
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
-    cls = Data_Driven_Control_Window_Dialog if board == "arduino" else Data_Driven_Control_NIDAQ_Window_Dialog
+    cls = (
+        Data_Driven_Control_Window_Dialog
+        if board == "arduino"
+        else Data_Driven_Control_NIDAQ_Window_Dialog
+    )
     dialog = cls()
     qtbot.addWidget(dialog)
     dialog.thread = SimpleNamespace(wait=lambda: True, isRunning=lambda: False)
@@ -336,8 +360,9 @@ def test_ddc_refresh_clears_disconnected_port(desk, monkeypatch):
     desk.buttons.button(6).click()
     combo = desk.form.comboBox_arduino
     assert combo.currentData()
-    monkeypatch.setattr(ddc, "list_serial_ports",
-                        lambda: [SimpleNamespace(device="COM20", description="Uno")])
+    monkeypatch.setattr(
+        ddc, "list_serial_ports", lambda: [SimpleNamespace(device="COM20", description="Uno")]
+    )
     desk.form.reload_devices.click()
     assert combo.currentIndex() == -1
     assert not desk.actions.isEnabled()
@@ -375,15 +400,18 @@ def test_benchmark_waits_for_worker_before_closing(desk, qtbot, board):
 
 
 def test_live_selectors_do_not_follow_a_replacement_device(monkeypatch, qtbot, nidaq):
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 
     ar = Data_Driven_Control_Window_Dialog()
     ni = Data_Driven_Control_NIDAQ_Window_Dialog()
     qtbot.addWidget(ar)
     qtbot.addWidget(ni)
-    monkeypatch.setattr(helpers, "list_serial_ports",
-                        lambda: [SimpleNamespace(device="COM8", description="Uno")])
+    monkeypatch.setattr(
+        helpers, "list_serial_ports", lambda: [SimpleNamespace(device="COM8", description="Uno")]
+    )
     nidaq.devices[:] = [type(nidaq.devices[0])("Dev8")]
     for _ in range(2):
         ar.refresh_ports()
@@ -424,7 +452,9 @@ def test_board_setup_displays_the_actual_target(desk, qtbot):
     qtbot.addWidget(editor)
     editor.board_combo.setCurrentIndex(3)
     assert "Old Bootloader" in editor.context.text()
-    qtbot.waitUntil(lambda: editor.board_combo.palette().window().color().name() == "#ffffff", timeout=1000)
+    qtbot.waitUntil(
+        lambda: editor.board_combo.palette().window().color().name() == "#ffffff", timeout=1000
+    )
     assert editor.device_combo.currentData() in editor.context.text()
 
 
@@ -568,7 +598,9 @@ def test_control_sections_and_active_pid_terms(desk, board):
     desk.family.setCurrentIndex(board)
     for index, section in [(5, "System and reference"), (6, "Session"), (4, "Controller gains")]:
         desk.buttons.button(index).click()
-        assert section in [label.text() for label in desk.form.findChildren(QtWidgets.QLabel, "section")]
+        assert section in [
+            label.text() for label in desk.form.findChildren(QtWidgets.QLabel, "section")
+        ]
     f = desk.form
     f.comboBox_type.setCurrentText("PI")
     f.doubleSpinBox_ki.setValue(0.72)
@@ -578,11 +610,15 @@ def test_control_sections_and_active_pid_terms(desk, board):
 
 
 def test_cycle_navigation_identifies_board_and_current_stage(qtbot, desk):
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
-    for cls, board in [(Data_Driven_Control_Window_Dialog, "Arduino"),
-                       (Data_Driven_Control_NIDAQ_Window_Dialog, "NI-DAQ")]:
+    for cls, board in [
+        (Data_Driven_Control_Window_Dialog, "Arduino"),
+        (Data_Driven_Control_NIDAQ_Window_Dialog, "NI-DAQ"),
+    ]:
         dialog = cls()
         qtbot.addWidget(dialog)
         assert board in dialog.cycle_heading.text()
@@ -694,8 +730,9 @@ def test_short_spectrum_explains_recovery_in_the_gui(desk, errors):
     f = desk.form
     f.fr = True
     f.filter = "FIR"
-    result = SimpleNamespace(channels=["A0"], time_var={"A0": [0.0]}, data={"A0": [1]},
-                             data_filtered={"A0": [1]})
+    result = SimpleNamespace(
+        channels=["A0"], time_var={"A0": [0.0]}, data={"A0": [1]}, data_filtered={"A0": [1]}
+    )
     helpers.plot_frequency_response(f, data_acquisition_obj=result)
     assert errors and "two samples" in errors[-1]
 
@@ -749,7 +786,10 @@ def test_reference_preview_aligns_series_and_clears_on_edit(qtbot, tmp_path):
     editor = Select_LQR_Reference_Widget(2, 1)
     qtbot.addWidget(editor)
     editor.tabWidget_refs.setCurrentIndex(1)
-    for name, field, data in [("x", editor.path_x_ref, "1 2\n3 4"), ("u", editor.path_u_eq, "5\n6")]:
+    for name, field, data in [
+        ("x", editor.path_x_ref, "1 2\n3 4"),
+        ("u", editor.path_u_eq, "5\n6"),
+    ]:
         p = tmp_path / name
         p.write_text(data)
         field.setText(str(p))
@@ -773,8 +813,10 @@ def test_no_physical_output_is_not_treated_as_a_channel_name(desk):
 def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tmp_path):
     import numpy as np
 
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
     for cls in (Data_Driven_Control_Window_Dialog, Data_Driven_Control_NIDAQ_Window_Dialog):
         dialog = cls()
@@ -783,11 +825,22 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
         folder = tmp_path / cls.__name__
         dialog.edit_path.setText(str(folder))
         dialog.check_save.setChecked(False)
-        assert all(widget.isHidden() for widget in (dialog.check_save, dialog.edit_path, dialog.button_browse))
+        assert all(
+            widget.isHidden()
+            for widget in (dialog.check_save, dialog.edit_path, dialog.button_browse)
+        )
         assert dialog.cycle_recording.text() == "Save data off"
-        result = {"data": {"collection_time": [0, 1, 2], "collection_input": [1, 3, 1],
-                           "collection_output": [0, 1, 2], "control_time": [0.01],
-                           "reference": [2.5], "measurement": [2], "control_action": [3]}}
+        result = {
+            "data": {
+                "collection_time": [0, 1, 2],
+                "collection_input": [1, 3, 1],
+                "collection_output": [0, 1, 2],
+                "control_time": [0.01],
+                "reference": [2.5],
+                "measurement": [2],
+                "control_action": [3],
+            }
+        }
         finish(result)
         assert "Collection 3" in dialog.cycle_summary.text()
         assert "Control 1" in dialog.cycle_summary.text()
@@ -797,8 +850,12 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
         assert str(folder) in dialog.cycle_recording.text()
         finish(result)
         assert "Saved" in dialog.cycle_summary.text()
-        saved = next(p for p in folder.iterdir() if p.is_dir() and p.name.startswith("data_driven_control_"))
-        np.testing.assert_array_equal(np.loadtxt(saved / "prbs.dat"), [[0, 1, 0], [1, 3, 1], [2, 1, 2]])
+        saved = next(
+            p for p in folder.iterdir() if p.is_dir() and p.name.startswith("data_driven_control_")
+        )
+        np.testing.assert_array_equal(
+            np.loadtxt(saved / "prbs.dat"), [[0, 1, 0], [1, 3, 1], [2, 1, 2]]
+        )
         np.testing.assert_array_equal(np.loadtxt(saved / "measurement.dat"), [2.5, 2])
         assert np.loadtxt(saved / "time.dat") == 0.01
         assert np.loadtxt(saved / "control_action.dat") == 3
@@ -807,8 +864,10 @@ def test_cycle_summary_counts_each_phase_and_only_reports_actual_saves(qtbot, tm
 def test_decimal_point_in_all_routes_and_dialogs_under_portuguese_locale(qtbot):
     from PySide6.QtCore import QLocale
 
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
     from pydaq.guis.realtime_plot import RealtimePlotWidget
     from pydaq.pydaq_global import PYDAQ_Global_GUI
@@ -834,8 +893,12 @@ def test_decimal_point_in_all_routes_and_dialogs_under_portuguese_locale(qtbot):
             period.setValue(0.125)
             assert "0.125" in period.text()
             assert period.valueFromText("0.125") == 0.125
-        for cls in (PID_Control_Window_Dialog, Data_Driven_Control_Window_Dialog,
-                    Data_Driven_Control_NIDAQ_Window_Dialog, RealtimePlotWidget):
+        for cls in (
+            PID_Control_Window_Dialog,
+            Data_Driven_Control_Window_Dialog,
+            Data_Driven_Control_NIDAQ_Window_Dialog,
+            RealtimePlotWidget,
+        ):
             widget = cls()
             qtbot.addWidget(widget)
             assert widget.locale().decimalPoint() == "."
@@ -861,7 +924,12 @@ def test_decimal_point_in_numeric_cells_and_filters(desk, qtbot):
     qtbot.addWidget(reference)
     desk.buttons.button(6).click()
     f = desk.form
-    for table in (matrices.tableA, reference.tableX, f.lineEdit_num_M.table, f.plainTextEdit_beta.num_table):
+    for table in (
+        matrices.tableA,
+        reference.tableX,
+        f.lineEdit_num_M.table,
+        f.plainTextEdit_beta.num_table,
+    ):
         table.item(0, 0).setText("-0,25")
         assert table.item(0, 0).text() == "-0.25"
     f.lineEdit_num_M.setText("[1.25, 0.5]")
@@ -906,9 +974,12 @@ def test_filter_magnitude_stays_above_grid_in_unscaled_hertz(desk, board):
     editor.cancel_button.click()
 
 
-def test_firmware_precheck_applies_to_all_arduino_screens_and_the_selected_port(desk, qtbot, monkeypatch):
-    from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
+def test_firmware_precheck_applies_to_all_arduino_screens_and_the_selected_port(
+    desk, qtbot, monkeypatch
+):
     from threading import Event
+
+    from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
 
     ports = [SimpleNamespace(device=p, description="Arduino") for p in ("COM1", "COM2")]
     monkeypatch.setattr(helpers, "list_serial_ports", lambda: ports)
@@ -945,7 +1016,9 @@ def test_firmware_precheck_applies_to_all_arduino_screens_and_the_selected_port(
     assert probes == ["COM1", "COM2"]
 
 
-def test_startup_verification_follows_selected_arduino_across_windows(equal_boards, desk, qtbot, monkeypatch):
+def test_startup_verification_follows_selected_arduino_across_windows(
+    equal_boards, desk, qtbot, monkeypatch
+):
     from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
 
     probes = []
@@ -992,7 +1065,9 @@ def test_refresh_on_ni_keeps_arduino_precheck(desk, qtbot, monkeypatch):
     assert "Verified" in desk.board_setup.text()
 
 
-def test_verified_board_connected_after_startup_is_not_replaced_when_unplugged(equal_boards, desk, qtbot):
+def test_verified_board_connected_after_startup_is_not_replaced_when_unplugged(
+    equal_boards, desk, qtbot
+):
     port = "/dev/ttyACM3"
     equal_boards.append(SimpleNamespace(device=port, description="Arduino Uno"))
     desk.form.reload_devices.click()
@@ -1041,8 +1116,13 @@ def test_summary_opens_setup_on_exact_port_and_expires_verification(desk, qtbot,
     assert "Check firmware" in desk.board_setup.text()
 
 
-@pytest.mark.parametrize("target, responding", [("Arduino Uno", True), ("Arduino Mega 2560", True), ("Arduino Uno", False)])
-def test_successful_upload_verifies_the_active_port_automatically(desk, qtbot, arduino, target, responding):
+@pytest.mark.parametrize(
+    "target, responding",
+    [("Arduino Uno", True), ("Arduino Mega 2560", True), ("Arduino Uno", False)],
+)
+def test_successful_upload_verifies_the_active_port_automatically(
+    desk, qtbot, arduino, target, responding
+):
     desk.setup()
     editor = desk.window.firmware_upload
     qtbot.addWidget(editor)
@@ -1073,7 +1153,9 @@ def test_missing_session_port_requires_explicit_choice(desk, qtbot, monkeypatch)
 
 
 def test_setup_selects_the_only_available_port(desk, qtbot, monkeypatch):
-    monkeypatch.setattr(helpers, "list_serial_ports", lambda: [SimpleNamespace(device="COM9", description="Uno")])
+    monkeypatch.setattr(
+        helpers, "list_serial_ports", lambda: [SimpleNamespace(device="COM9", description="Uno")]
+    )
     desk.setup()
     editor = desk.window.firmware_upload
     qtbot.addWidget(editor)
@@ -1114,11 +1196,11 @@ def test_verified_port_fills_an_empty_session_only(desk, qtbot, monkeypatch):
 def contrast(foreground, background):
     def luminance(brush):
         rgb = brush.color().getRgbF()[:3]
-        linear = [c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in rgb]
-        return sum(c * weight for c, weight in zip(linear, (.2126, .7152, .0722)))
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return sum(c * weight for c, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
 
     dark, light = sorted(map(luminance, (foreground, background)))
-    return (light + .05) / (dark + .05)
+    return (light + 0.05) / (dark + 0.05)
 
 
 def test_desktop_separates_canvas_inputs_and_summary(desk, qtbot):
@@ -1127,28 +1209,33 @@ def test_desktop_separates_canvas_inputs_and_summary(desk, qtbot):
         for index in range(7):
             desk.buttons.button(index).click()
             palette = desk.forms.currentWidget().palette()
-            assert palette.window().color().lightnessF() < .93
+            assert palette.window().color().lightnessF() < 0.93
             assert contrast(palette.windowText(), palette.window()) >= 7
-            assert desk.family.palette().base().color().lightnessF() > .97
-            assert desk.summary.palette().window().color().lightnessF() < .88
+            assert desk.family.palette().base().color().lightnessF() > 0.97
+            assert desk.summary.palette().window().color().lightnessF() < 0.88
             action = desk.board_setup.palette()
             assert contrast(action.buttonText(), action.button()) >= 4.5
     desk.family.setCurrentIndex(0)
     desk.setup()
     editor = desk.window.firmware_upload
     qtbot.addWidget(editor)
-    assert editor.palette().window().color().lightnessF() < .93
-    assert editor.context.palette().window().color().lightnessF() < .88
-    assert editor.board_combo.palette().base().color().lightnessF() > .97
+    assert editor.palette().window().color().lightnessF() < 0.93
+    assert editor.context.palette().window().color().lightnessF() < 0.88
+    assert editor.board_combo.palette().base().color().lightnessF() > 0.97
 
 
 def test_help_opens_the_guide_of_the_current_route(desk, monkeypatch):
     import webbrowser
+
     from pydaq.guis.workbench import OPERATIONS
 
     guides = {
-        "get": "data_acquisition", "send": "signal_generation", "step": "open_loop_experiment",
-        "model": "system_identification", "pid": "pid_control", "lqr": "lqr_control",
+        "get": "data_acquisition",
+        "send": "signal_generation",
+        "step": "open_loop_experiment",
+        "model": "system_identification",
+        "pid": "pid_control",
+        "lqr": "lqr_control",
         "ddc": "data_driven_control",
     }
     opened = []
@@ -1163,23 +1250,35 @@ def test_help_opens_the_guide_of_the_current_route(desk, monkeypatch):
 
 
 def test_every_serial_list_labels_ports_alike(qtbot, monkeypatch):
-    from pydaq.guis import benchmarking_widget, data_driven_control_arduino_widget as ddc
+    from pydaq.guis import benchmarking_widget
+    from pydaq.guis import data_driven_control_arduino_widget as ddc
     from pydaq.guis.benchmarking_widget import BenchmarkingWidget
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 
-    ports = [SimpleNamespace(device="/dev/ttyACM0", description="ttyACM0"),
-             SimpleNamespace(device="COM3", description="Arduino Uno (COM3)"),
-             SimpleNamespace(device="COM4", description="")]
+    ports = [
+        SimpleNamespace(device="/dev/ttyACM0", description="ttyACM0"),
+        SimpleNamespace(device="COM3", description="Arduino Uno (COM3)"),
+        SimpleNamespace(device="COM4", description=""),
+    ]
     for module in (helpers, benchmarking_widget, ddc):
         monkeypatch.setattr(module, "list_serial_ports", lambda: ports)
     expected = ["ttyACM0 (/dev/ttyACM0)", "Arduino Uno (COM3)", "COM4"]
     reference = QtWidgets.QComboBox()
     qtbot.addWidget(reference)
     helpers.update_com_ports_combo(reference)
-    widgets = [BenchmarkingWidget(), ddc.Data_Driven_Control_Arduino_Widget(), Data_Driven_Control_Window_Dialog()]
+    widgets = [
+        BenchmarkingWidget(),
+        ddc.Data_Driven_Control_Arduino_Widget(),
+        Data_Driven_Control_Window_Dialog(),
+    ]
     for widget in widgets:
         qtbot.addWidget(widget)
-    combos = [reference, widgets[0].device_box, widgets[1].comboBox_arduino, widgets[2].combo_serial]
+    combos = [
+        reference,
+        widgets[0].device_box,
+        widgets[1].comboBox_arduino,
+        widgets[2].combo_serial,
+    ]
     for combo in combos:
         assert [combo.itemText(i) for i in range(combo.count())] == expected
         assert [combo.itemData(i) for i in range(combo.count())] == [p.device for p in ports]
@@ -1187,6 +1286,7 @@ def test_every_serial_list_labels_ports_alike(qtbot, monkeypatch):
 
 def test_numbers_show_only_the_decimals_they_need(desk, qtbot):
     import re
+
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 
     padded = re.compile(r"\.\d*0$")
@@ -1210,26 +1310,53 @@ def test_numbers_show_only_the_decimals_they_need(desk, qtbot):
 
 
 def test_control_forms_use_the_experiment_vocabulary(desk):
-    old = {"AI channels", "AO channels", "Sampling period (s)", "Terminal config.", "Terminal Config.",
-           "Real Time", "num_M", "den_M", "Simulation?", "State Error (e)", "Control Effort (u)"}
+    old = {
+        "AI channels",
+        "AO channels",
+        "Sampling period (s)",
+        "Terminal config.",
+        "Terminal Config.",
+        "Real Time",
+        "num_M",
+        "den_M",
+        "Simulation?",
+        "State Error (e)",
+        "Control Effort (u)",
+    }
     for board in range(2):
         desk.family.setCurrentIndex(board)
         for index in range(4):
             desk.buttons.button(index).click()
-            plots = (desk.form.yes_rt_plot_radio, desk.form.yes_ate_plot_radio, desk.form.no_plot_radio)
+            plots = (
+                desk.form.yes_rt_plot_radio,
+                desk.form.yes_ate_plot_radio,
+                desk.form.no_plot_radio,
+            )
             assert [b.text() for b in plots] == ["Real time", "At the end", "Off"]
         for index in (4, 5, 6):
             desk.buttons.button(index).click()
             f = desk.form
             widgets = f.findChildren(QtWidgets.QLabel) + f.findChildren(QtWidgets.QAbstractButton)
-            texts = [w.text().strip() for w in widgets
-                     if w.isVisible() and w.text().strip() and not w.text().startswith("<")]
-            assert not [t for t in texts if t.endswith((":", "?")) or t in old], (board, desk.op.key, texts)
+            texts = [
+                w.text().strip()
+                for w in widgets
+                if w.isVisible() and w.text().strip() and not w.text().startswith("<")
+            ]
+            assert not [t for t in texts if t.endswith((":", "?")) or t in old], (
+                board,
+                desk.op.key,
+                texts,
+            )
             assert {"Input channels", "Output channels", "Mode"} <= set(texts), (board, desk.op.key)
             assert f.label_simulate.text() == "Mode"
-            assert (f.no_simulate_radio.text(), f.yes_simulate_radio.text()) == ("Hardware", "Simulation")
+            assert (f.no_simulate_radio.text(), f.yes_simulate_radio.text()) == (
+                "Hardware",
+                "Simulation",
+            )
             assert f.no_simulate_radio.x() < f.yes_simulate_radio.x()
-            assert f.no_simulate_radio.property("segment") and f.yes_simulate_radio.property("segment")
+            assert f.no_simulate_radio.property("segment") and f.yes_simulate_radio.property(
+                "segment"
+            )
             if desk.op.key == "lqr":
                 plots = (f.yes_rt_plot_radio, f.yes_ate_plot_radio, f.no_plot_radio)
                 assert [b.text() for b in plots] == ["Real time", "At the end", "Off"]
@@ -1239,7 +1366,7 @@ def test_control_forms_use_the_experiment_vocabulary(desk):
 
 def test_high_rate_acquisition_requires_explicit_performance_selection(desk):
     form = desk.form
-    form.Ts_in.setValue(.000018)
+    form.Ts_in.setValue(0.000018)
     assert form.adc_profile.currentData() == "precision"
     assert "precision" in desk.status.text().lower() and not desk.actions.isEnabled()
     form.adc_profile.setCurrentIndex(1)
@@ -1253,7 +1380,8 @@ def test_arduino_experiments_offer_the_same_adc_choices(desk, index):
     desk.buttons.button(index).click()
     selector = desk.form.adc_profile
     assert [selector.itemText(i) for i in range(selector.count())] == [
-        "Maximum precision", "Maximum performance",
+        "Maximum precision",
+        "Maximum performance",
     ]
     assert selector.currentData() == "precision"
     selector.setCurrentIndex(1)
@@ -1273,10 +1401,14 @@ def test_save_data_defaults_to_yes_on_every_recording_form(desk, board):
 
 @pytest.mark.parametrize("board", [0, 1])
 def test_ddc_cycle_saves_by_default_and_respects_no(desk, board, monkeypatch, qtbot):
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
-    dialog_type = (Data_Driven_Control_Window_Dialog, Data_Driven_Control_NIDAQ_Window_Dialog)[board]
+    dialog_type = (Data_Driven_Control_Window_Dialog, Data_Driven_Control_NIDAQ_Window_Dialog)[
+        board
+    ]
     direct = dialog_type()
     qtbot.addWidget(direct)
     assert direct.check_save.isChecked() and direct.edit_path.text()
@@ -1295,11 +1427,17 @@ def test_ddc_cycle_saves_by_default_and_respects_no(desk, board, monkeypatch, qt
 
 @pytest.mark.parametrize("board", [0, 1], ids=["arduino", "ni-daq"])
 @pytest.mark.parametrize("simulation", [False, True], ids=["hardware", "simulation"])
-def test_ddc_session_opens_with_the_parameters_shown_in_the_workbench(desk, board, simulation, monkeypatch, tmp_path):
+def test_ddc_session_opens_with_the_parameters_shown_in_the_workbench(
+    desk, board, simulation, monkeypatch, tmp_path
+):
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 
-    dialog_type = (Data_Driven_Control_Window_Dialog, Data_Driven_Control_NIDAQ_Window_Dialog)[board]
+    dialog_type = (Data_Driven_Control_Window_Dialog, Data_Driven_Control_NIDAQ_Window_Dialog)[
+        board
+    ]
     opened = []
     monkeypatch.setattr(dialog_type, "exec", lambda self: opened.append(self))
     desk.family.setCurrentIndex(board)
@@ -1311,7 +1449,7 @@ def test_ddc_session_opens_with_the_parameters_shown_in_the_workbench(desk, boar
         desk._firmware_checks[form.device_combo.currentData()] = True
         desk.sync()
     form.doubleSpinBox_setpoint.setValue(2.75)
-    form.doubleSpinBox_period.setValue(.02)
+    form.doubleSpinBox_period.setValue(0.02)
     form.spinBox_l.setValue(17)
     form.path_line_edit.setText(str(tmp_path))
 
@@ -1319,7 +1457,7 @@ def test_ddc_session_opens_with_the_parameters_shown_in_the_workbench(desk, boar
     desk.actions.currentWidget().click()
     (dialog,) = opened
     assert dialog.spin_setpoint.value() == 2.75
-    assert dialog.spin_ts.value() == .02
+    assert dialog.spin_ts.value() == 0.02
     assert dialog.spin_l.value() == 17
     assert dialog.edit_beta.beta() == form.plainTextEdit_beta.beta()
     assert dialog.edit_num_M.values() == form.lineEdit_num_M.values()
@@ -1370,8 +1508,14 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
 
     def assert_primary_fields_fit():
         viewport = page.viewport()
-        for field in (form.yes_simulate_radio, form.doubleSpinBox_period, form.doubleSpinBox_setpoint,
-                      form.yes_save_radio, form.path_line_edit, form.path_folder_browse):
+        for field in (
+            form.yes_simulate_radio,
+            form.doubleSpinBox_period,
+            form.doubleSpinBox_setpoint,
+            form.yes_save_radio,
+            form.path_line_edit,
+            form.path_folder_browse,
+        ):
             bounds = QRect(field.mapTo(viewport, field.rect().topLeft()), field.size())
             assert viewport.rect().contains(bounds), field.objectName()
         assert page.horizontalScrollBar().maximum() == 0
@@ -1391,10 +1535,20 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
 
     design.click()
     files.click()
-    assert all(field.isVisible() for field in (form.lineEdit_num_M, form.plainTextEdit_beta, form.spinBox_l,
-                                               form.lineEdit_u_data_path, form.lineEdit_y_data_path,
-                                               form.lineEdit_r_data_path, form.lineEdit_t_data_path,
-                                               form.pushButton_confirm, form.plainTextEdit_rho))
+    assert all(
+        field.isVisible()
+        for field in (
+            form.lineEdit_num_M,
+            form.plainTextEdit_beta,
+            form.spinBox_l,
+            form.lineEdit_u_data_path,
+            form.lineEdit_y_data_path,
+            form.lineEdit_r_data_path,
+            form.lineEdit_t_data_path,
+            form.pushButton_confirm,
+            form.plainTextEdit_rho,
+        )
+    )
     # Enter compact mode first. Qt's minimum window width depends on the platform.
     desk.window.resize(desk.window.width(), 540)
     qtbot.waitUntil(desk.session.isHidden)
@@ -1411,9 +1565,13 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
     qtbot.waitUntil(assert_compact_layout)
     assert desk.actions.currentWidget().isVisible()
     form.no_simulate_radio.click()
-    assert not plant.isVisible() and form.ai_channel_combo.isVisible() and form.ao_channel_combo.isVisible()
+    assert (
+        not plant.isVisible()
+        and form.ai_channel_combo.isVisible()
+        and form.ao_channel_combo.isVisible()
+    )
     form.yes_simulate_radio.click()
-    assert form.lineEdit_numerator.values() == [0, .23]
+    assert form.lineEdit_numerator.values() == [0, 0.23]
 
 
 def test_ddc_links_validation_to_the_collapsed_editor(desk):
@@ -1440,13 +1598,19 @@ def test_ni_signal_generation_summary_reports_hardware_timing_with_fallback(desk
     assert "Software timing" not in text
 
 
-@pytest.mark.parametrize("cells, reason", [
-    ({"R": [(1, 1, "-1")]}, "R must be positive definite"),
-    ({"R": [(1, 1, "0")]}, "R must be positive definite"),
-    ({"Q": [(0, 1, "1")]}, "Q must be symmetric"),
-    ({"Q": [(0, 0, "-1")]}, "Q must be positive semidefinite"),
-    ({"A": [(0, 0, "2"), (0, 1, "0"), (1, 0, "0")], "B": [(0, 0, "0"), (0, 1, "0")]}, "No LQR solution"),
-])
+@pytest.mark.parametrize(
+    "cells, reason",
+    [
+        ({"R": [(1, 1, "-1")]}, "R must be positive definite"),
+        ({"R": [(1, 1, "0")]}, "R must be positive definite"),
+        ({"Q": [(0, 1, "1")]}, "Q must be symmetric"),
+        ({"Q": [(0, 0, "-1")]}, "Q must be positive semidefinite"),
+        (
+            {"A": [(0, 0, "2"), (0, 1, "0"), (1, 0, "0")], "B": [(0, 0, "0"), (0, 1, "0")]},
+            "No LQR solution",
+        ),
+    ],
+)
 def test_matrix_editor_blocks_apply_when_lqr_has_no_valid_solution(qtbot, cells, reason):
     from pydaq.guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
 
@@ -1484,13 +1648,18 @@ def open_signal_generation(desk, board, path):
 
 
 @pytest.mark.parametrize("board", [0, 1])
-@pytest.mark.parametrize("content, reason", [
-    (None, "Signal file not found."),
-    ("1 a\n", "Signal file cannot be read"),
-    ("", "Signal file is empty."),
-    ("1 2\n3 4\n", "The signal file has 2 columns but 1 output channel is selected."),
-])
-def test_invalid_signal_file_blocks_generation_with_the_reason(desk, tmp_path, board, content, reason):
+@pytest.mark.parametrize(
+    "content, reason",
+    [
+        (None, "Signal file not found."),
+        ("1 a\n", "Signal file cannot be read"),
+        ("", "Signal file is empty."),
+        ("1 2\n3 4\n", "The signal file has 2 columns but 1 output channel is selected."),
+    ],
+)
+def test_invalid_signal_file_blocks_generation_with_the_reason(
+    desk, tmp_path, board, content, reason
+):
     path = tmp_path / "signal.dat"
     if content is not None:
         path.write_text(content)
@@ -1509,15 +1678,26 @@ def test_signal_file_with_one_column_per_selected_output_is_accepted(desk, tmp_p
     assert "3 samples × 2 columns" in desk.summary.text()
 
 
-@pytest.mark.parametrize("generated, heading, error, save", [
-    (0, "Generation failed", "Device disconnected", True),
-    (0, "Generation failed", "Waveform rejected", True),
-    (2, "Generation incomplete", "generation stopped before the final sample", True),
-    (3, "Session complete", None, True),
-    (3, "Session complete", None, False),
-])
+@pytest.mark.parametrize(
+    "generated, heading, error, save",
+    [
+        (0, "Generation failed", "Device disconnected", True),
+        (0, "Generation failed", "Waveform rejected", True),
+        (2, "Generation incomplete", "generation stopped before the final sample", True),
+        (3, "Session complete", None, True),
+        (3, "Session complete", None, False),
+    ],
+)
 def test_ni_generation_reports_the_confirmed_sample_count(
-    desk, tmp_path, clock, nidaq, monkeypatch, generated, heading, error, save,
+    desk,
+    tmp_path,
+    clock,
+    nidaq,
+    monkeypatch,
+    generated,
+    heading,
+    error,
+    save,
 ):
     from fakes import FakeTask
 
@@ -1530,6 +1710,7 @@ def test_ni_generation_reports_the_confirmed_sample_count(
     form.save_timestamps.setChecked(save)
 
     if error == "Device disconnected":
+
         def fail_to_open(task, *args):
             raise OSError(error)
 
@@ -1560,12 +1741,15 @@ def test_ni_generation_reports_the_confirmed_sample_count(
     if error:
         assert error in desk.notice.text()
     assert desk.window.fetched_object.sent_data_history == {
-        "ao0": [0., 2., 4.][:generated], "ao1": [1., 3., 5.][:generated],
+        "ao0": [0.0, 2.0, 4.0][:generated],
+        "ao1": [1.0, 3.0, 5.0][:generated],
     }
     times = desk.window.fetched_object.saved_time_file
     if save and generated > 0:
         assert times is not None and times.is_file()
-        assert times.parent.parent == tmp_path and times.parent.name.startswith("signal_generation_")
+        assert times.parent.parent == tmp_path and times.parent.name.startswith(
+            "signal_generation_"
+        )
         assert (times.parent / "timing.json").is_file()
         assert str(times) in desk.notice.text()
     else:
@@ -1574,14 +1758,24 @@ def test_ni_generation_reports_the_confirmed_sample_count(
     assert not any(nidaq.ao_now.values()) and nidaq.closed == len(nidaq.tasks)
 
 
-@pytest.mark.parametrize(("sent", "reason", "heading"), [
-    (0, "Arduino disconnected", "Generation failed"),
-    (5000, "Arduino deadline missed", "Generation incomplete"),
-    (49889, "Missing Arduino confirmation", "Generation incomplete"),
-    (49889, None, "Session complete"),
-])
+@pytest.mark.parametrize(
+    ("sent", "reason", "heading"),
+    [
+        (0, "Arduino disconnected", "Generation failed"),
+        (5000, "Arduino deadline missed", "Generation incomplete"),
+        (49889, "Missing Arduino confirmation", "Generation incomplete"),
+        (49889, None, "Session complete"),
+    ],
+)
 def test_arduino_generation_reports_the_actual_outcome(
-    desk, tmp_path, clock, arduino, monkeypatch, sent, reason, heading,
+    desk,
+    tmp_path,
+    clock,
+    arduino,
+    monkeypatch,
+    sent,
+    reason,
+    heading,
 ):
     from pydaq.utils import arduino_schedule
 
@@ -1590,7 +1784,7 @@ def test_arduino_generation_reports_the_actual_outcome(
     form = open_signal_generation(desk, 0, path)
     form.Ts_in.setValue(0.001)
     form.no_plot_radio.click()
-    channel, = form.get_selected_channels()
+    (channel,) = form.get_selected_channels()
     monkeypatch.setattr(arduino_schedule, "supported", lambda *_: True)
 
     def generate(port, channels, data, ts, buffer, stopped):
@@ -1738,8 +1932,14 @@ def test_previews_are_drawn_at_the_screen_pixel_ratio(desk, tmp_path, monkeypatc
     drawn = {}
     set_pixmap = QtWidgets.QLabel.setPixmap
     # The label rescales to its own screen, which is 1:1 offscreen, so keep what the preview hands it.
-    monkeypatch.setattr(QtWidgets.QLabel, "setPixmap",
-                        lambda self, pixmap: (drawn.__setitem__(self.objectName(), pixmap), set_pixmap(self, pixmap)))
+    monkeypatch.setattr(
+        QtWidgets.QLabel,
+        "setPixmap",
+        lambda self, pixmap: (
+            drawn.__setitem__(self.objectName(), pixmap),
+            set_pixmap(self, pixmap),
+        ),
+    )
     path = tmp_path / "signal.dat"
     path.write_text("0\n5\n")
     desk.family.setCurrentIndex(1)
@@ -1759,13 +1959,21 @@ ARDUINO_OUTPUTS = [f"D{i}" for i in range(2, 54)]
 ARDUINO_PWM = [f"D{i}" for i in (*range(2, 14), 44, 45, 46)]
 
 
-@pytest.mark.parametrize("index,inputs,outputs", [
-    (0, ARDUINO_INPUTS, None), (1, None, ARDUINO_PWM), (2, ARDUINO_INPUTS, ARDUINO_OUTPUTS),
-    (3, ARDUINO_INPUTS, ARDUINO_PWM), (4, ARDUINO_INPUTS, ARDUINO_PWM),
-    (5, ARDUINO_INPUTS, ARDUINO_PWM), (6, ARDUINO_INPUTS, ARDUINO_PWM),
-])
+@pytest.mark.parametrize(
+    "index,inputs,outputs",
+    [
+        (0, ARDUINO_INPUTS, None),
+        (1, None, ARDUINO_PWM),
+        (2, ARDUINO_INPUTS, ARDUINO_OUTPUTS),
+        (3, ARDUINO_INPUTS, ARDUINO_PWM),
+        (4, ARDUINO_INPUTS, ARDUINO_PWM),
+        (5, ARDUINO_INPUTS, ARDUINO_PWM),
+        (6, ARDUINO_INPUTS, ARDUINO_PWM),
+    ],
+)
 def test_arduino_forms_offer_the_pins_of_every_supported_board(desk, index, inputs, outputs):
     from pydaq.guis.workbench import OPERATIONS
+
     f = getattr(desk.window, OPERATIONS[index].forms[0])
     offered = getattr(f, "available_channels", None)
     if inputs:
@@ -1790,7 +1998,11 @@ def test_arduino_multi_outputs_use_one_scrollable_menu(desk, qtbot, index, last_
         assert scroll is not None
         assert scroll.verticalScrollBar().maximum() > 0
         for pin in ("D9", last_pin):
-            box = next(widget for widget in scroll.findChildren(QtWidgets.QCheckBox) if widget.text() == pin)
+            box = next(
+                widget
+                for widget in scroll.findChildren(QtWidgets.QCheckBox)
+                if widget.text() == pin
+            )
             scroll.ensureWidgetVisible(box)
             qtbot.mouseClick(box, Qt.LeftButton, pos=QPoint(7, box.height() // 2))
             assert pin in selected()
@@ -1801,7 +2013,9 @@ def test_arduino_multi_outputs_use_one_scrollable_menu(desk, qtbot, index, last_
 
 
 @pytest.mark.parametrize("index,last_pin", [(3, "D46"), (4, "D46"), (6, "D46")])
-def test_arduino_single_output_list_scrolls_and_accepts_keyboard_selection(desk, qtbot, index, last_pin):
+def test_arduino_single_output_list_scrolls_and_accepts_keyboard_selection(
+    desk, qtbot, index, last_pin
+):
     from PySide6.QtCore import Qt
 
     desk.buttons.button(index).click()
@@ -1813,6 +2027,7 @@ def test_arduino_single_output_list_scrolls_and_accepts_keyboard_selection(desk,
     combo.showPopup()
     try:
         view = combo.view()
+
         # Wait for the native popup and its scroll range before sending keys.
         def popup_ready():
             handle = view.window().windowHandle()
@@ -1825,7 +2040,9 @@ def test_arduino_single_output_list_scrolls_and_accepts_keyboard_selection(desk,
         qtbot.keyClick(view, Qt.Key_Home)
         qtbot.waitUntil(lambda: view.currentIndex().row() == 0 and bar.value() == bar.minimum())
         qtbot.keyClick(view, Qt.Key_End)
-        qtbot.waitUntil(lambda: bar.value() > bar.minimum() and view.currentIndex().data() == last_pin)
+        qtbot.waitUntil(
+            lambda: bar.value() > bar.minimum() and view.currentIndex().data() == last_pin
+        )
         assert view.viewport().rect().intersects(view.visualRect(view.currentIndex()))
         qtbot.keyClick(view, Qt.Key_Return)
         assert combo.currentText() == last_pin
@@ -1843,14 +2060,35 @@ def test_arduino_step_allows_selecting_every_mega_output(desk):
     assert desk.actions.isEnabled(), desk.status.text()
 
 
-@pytest.mark.parametrize(("ts", "cutoff", "heading", "received", "expected", "elapsed", "reason"), [
-    (0.01, None, "Session complete", 1001, 1001, "10", None),
-    (0.01, 60, "Session incomplete", 60, 1001, "0.59", "Timeout waiting for binary data frames"),
-    (0.01, 0, "Session failed", 0, 1001, "0", "Timeout waiting for binary data frames"),
-    (0.001, None, "Configuration rejected", 0, 10001, "0", "use ts >= 0.00109 s"),
-])
+@pytest.mark.parametrize(
+    ("ts", "cutoff", "heading", "received", "expected", "elapsed", "reason"),
+    [
+        (0.01, None, "Session complete", 1001, 1001, "10", None),
+        (
+            0.01,
+            60,
+            "Session incomplete",
+            60,
+            1001,
+            "0.59",
+            "Timeout waiting for binary data frames",
+        ),
+        (0.01, 0, "Session failed", 0, 1001, "0", "Timeout waiting for binary data frames"),
+        (0.001, None, "Configuration rejected", 0, 10001, "0", "use ts >= 0.00109 s"),
+    ],
+)
 def test_arduino_step_reports_duration_and_actual_outcome(
-    desk, arduino, clock, monkeypatch, ts, cutoff, heading, received, expected, elapsed, reason,
+    desk,
+    arduino,
+    clock,
+    monkeypatch,
+    ts,
+    cutoff,
+    heading,
+    received,
+    expected,
+    elapsed,
+    reason,
 ):
     arduino.board = "MEGA2560,16,70"
     desk.buttons.button(2).click()
@@ -1896,8 +2134,11 @@ def test_arduino_step_reports_duration_and_actual_outcome(
 
 
 @pytest.mark.parametrize("outcome", ["saved", "rejected", "write_error"])
-def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path, monkeypatch, outcome):
+def test_arduino_step_reports_actual_save_outcome(
+    desk, arduino, clock, tmp_path, monkeypatch, outcome
+):
     from pathlib import Path
+
     from pydaq.open_loop_experiment import OpenLoopExperiment
 
     arduino.board = "MEGA2560,16,70"
@@ -1938,7 +2179,12 @@ def test_arduino_step_reports_actual_save_outcome(desk, arduino, clock, tmp_path
         saved_dir = Path(desk.window.fetched_object.path)
         assert saved_dir.parent == target and saved_dir.name.startswith("step_response_")
         assert f"Saved to {saved_dir}" in notice
-        assert {item.name for item in saved_dir.iterdir()} == {"timing.json", "time.dat", "input.dat", "output.dat"}
+        assert {item.name for item in saved_dir.iterdir()} == {
+            "timing.json",
+            "time.dat",
+            "input.dat",
+            "output.dat",
+        }
     elif outcome == "rejected":
         assert "No data saved" in notice and "Saved to" not in notice
         assert sorted(item.name for item in target.iterdir()) == ["time.dat"]
@@ -1962,6 +2208,7 @@ def test_arduino_reads_at_most_six_inputs_at_once(desk):
 def test_matrix_editor_shows_the_gain_and_closed_loop_poles_live(qtbot):
     import numpy as np
     from scipy.linalg import solve_discrete_are
+
     from pydaq.guis.lqr_matrices_widget import Select_LQR_Matrices_Widget
 
     editor = Select_LQR_Matrices_Widget()
@@ -1999,7 +2246,9 @@ def define_lqr(desk, qtbot, board, simulate=False):
 
 @pytest.mark.parametrize("board", [0, 1])
 def test_lqr_channels_must_match_the_matrices(desk, qtbot, monkeypatch, board):
-    monkeypatch.setattr(helpers, "list_serial_ports", lambda: [SimpleNamespace(device="COM1", description="Uno")])
+    monkeypatch.setattr(
+        helpers, "list_serial_ports", lambda: [SimpleNamespace(device="COM1", description="Uno")]
+    )
     f = define_lqr(desk, qtbot, board)
     f.reload_devices.click()
     assert "select 2 analog inputs and 2 outputs" in desk.status.text()
@@ -2064,11 +2313,14 @@ def test_filter_summary_names_the_fir_design(desk, qtbot):
 
 
 @pytest.mark.parametrize("board", [0, 1])
-@pytest.mark.parametrize("num, den, expected", [
-    ("[0, 0, 0, 0.2]", "[1, -1.2, 0.4]", "Stable, M(1) = 1<"),
-    ("[0, 0.5]", "[1, -1.5]", "Unstable M(q): a pole lies outside the unit circle"),
-    ("[0, 0.4]", "[1, -0.5]", "M(1) = 0.8: the output settles away from the reference"),
-])
+@pytest.mark.parametrize(
+    "num, den, expected",
+    [
+        ("[0, 0, 0, 0.2]", "[1, -1.2, 0.4]", "Stable, M(1) = 1<"),
+        ("[0, 0.5]", "[1, -1.5]", "Unstable M(q): a pole lies outside the unit circle"),
+        ("[0, 0.4]", "[1, -0.5]", "M(1) = 0.8: the output settles away from the reference"),
+    ],
+)
 def test_ddc_summary_checks_the_reference_model(desk, board, num, den, expected):
     desk.family.setCurrentIndex(board)
     desk.buttons.button(6).click()
@@ -2092,29 +2344,66 @@ def test_ddc_summary_names_the_offline_method(desk, board):
 
 
 def board_time(valid=True, **counters):
-    parser = SimpleNamespace(dropped_frames=0, checksum_errors=0, rejected=0, late_outputs=0, overflow=0, timeouts=0)
+    parser = SimpleNamespace(
+        dropped_frames=0, checksum_errors=0, rejected=0, late_outputs=0, overflow=0, timeouts=0
+    )
     vars(parser).update({k: v for k, v in counters.items() if hasattr(parser, k)})
-    return SimpleNamespace(valid=valid, parser=parser, complete=counters.get("complete", True),
-                           regular=counters.get("regular", True), overruns=counters.get("overruns", 0))
+    return SimpleNamespace(
+        valid=valid,
+        parser=parser,
+        complete=counters.get("complete", True),
+        regular=counters.get("regular", True),
+        overruns=counters.get("overruns", 0),
+    )
 
 
 def ni_time(**fields):
-    return SimpleNamespace(**dict(dict(dropped=0, host_overruns=0, error=None, paired=True), **fields))
+    return SimpleNamespace(
+        **dict(dict(dropped=0, host_overruns=0, error=None, paired=True), **fields)
+    )
 
 
-@pytest.mark.parametrize("result, lines", [
-    (SimpleNamespace(path="/data/run", save=True, timing=board_time()), ["Saved to /data/run", "Timing   Valid"]),
-    (SimpleNamespace(path="/data/run", save=False, timing=board_time(False, dropped_frames=3, late_outputs=1,
-                                                                    overruns=2, complete=False)),
-     ["Data in memory only", "Timing   3 dropped · 1 late output · 2 host overruns · incomplete"]),
-    (SimpleNamespace(timing=None, ni_timing=ni_time()), ["Timing   Valid"]),
-    (SimpleNamespace(timing=None, ni_timing=ni_time(dropped=4, error="device unplugged")),
-     ["Timing   4 dropped · error: device unplugged"]),
-    (SimpleNamespace(save=True, path="/s", timing=None, ni_timing=None, pid_parameters={"A0": [1.2, 0.5, 0.1]}),
-     ["Saved to /s", "Ziegler–Nichols A0   Kp 1.2 · Ki 0.5 · Kd 0.1"]),
-    (SimpleNamespace(pid_parameters={"A0": [0, 0, 0]}),
-     ["Ziegler–Nichols A0   Tuning result unavailable"]),
-])
+@pytest.mark.parametrize(
+    "result, lines",
+    [
+        (
+            SimpleNamespace(path="/data/run", save=True, timing=board_time()),
+            ["Saved to /data/run", "Timing   Valid"],
+        ),
+        (
+            SimpleNamespace(
+                path="/data/run",
+                save=False,
+                timing=board_time(
+                    False, dropped_frames=3, late_outputs=1, overruns=2, complete=False
+                ),
+            ),
+            [
+                "Data in memory only",
+                "Timing   3 dropped · 1 late output · 2 host overruns · incomplete",
+            ],
+        ),
+        (SimpleNamespace(timing=None, ni_timing=ni_time()), ["Timing   Valid"]),
+        (
+            SimpleNamespace(timing=None, ni_timing=ni_time(dropped=4, error="device unplugged")),
+            ["Timing   4 dropped · error: device unplugged"],
+        ),
+        (
+            SimpleNamespace(
+                save=True,
+                path="/s",
+                timing=None,
+                ni_timing=None,
+                pid_parameters={"A0": [1.2, 0.5, 0.1]},
+            ),
+            ["Saved to /s", "Ziegler–Nichols A0   Kp 1.2 · Ki 0.5 · Kd 0.1"],
+        ),
+        (
+            SimpleNamespace(pid_parameters={"A0": [0, 0, 0]}),
+            ["Ziegler–Nichols A0   Tuning result unavailable"],
+        ),
+    ],
+)
 def test_session_end_notice_reports_where_and_how_well(desk, result, lines):
     desk.family.setCurrentIndex(1)
     desk.execute(lambda: setattr(desk.window, "fetched_object", result))
@@ -2131,17 +2420,27 @@ def test_no_notice_when_the_session_returns_nothing(desk):
     assert desk.notice is None or not desk.notice.isVisible()
 
 
-@pytest.mark.parametrize("state, heading, icon", [
-    ("STOPPED", "Session cancelled", QtWidgets.QMessageBox.Warning),
-    ("FAILED", "Session failed", QtWidgets.QMessageBox.Critical),
-    ("FINISHED", "Session complete", QtWidgets.QMessageBox.Information),
-])
-def test_ni_ncbt_reports_outcome_and_partial_samples(desk, monkeypatch, state, heading, icon, qtbot):
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+@pytest.mark.parametrize(
+    "state, heading, icon",
+    [
+        ("STOPPED", "Session cancelled", QtWidgets.QMessageBox.Warning),
+        ("FAILED", "Session failed", QtWidgets.QMessageBox.Critical),
+        ("FINISHED", "Session complete", QtWidgets.QMessageBox.Information),
+    ],
+)
+def test_ni_ncbt_reports_outcome_and_partial_samples(
+    desk, monkeypatch, state, heading, icon, qtbot
+):
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
 
     error = "Input read failed" if state == "FAILED" else None
-    result = {"state": state, "error": error,
-              "data": {"collection_time": [0, 1], "control_time": [0]}}
+    result = {
+        "state": state,
+        "error": error,
+        "data": {"collection_time": [0, 1], "control_time": [0]},
+    }
 
     def return_result(dialog):
         qtbot.addWidget(dialog)
@@ -2201,7 +2500,7 @@ def test_identification_summary_shows_the_method_and_planned_split(desk, board):
     desk.buttons.button(3).click()
     form = desk.form
     form.automatic_prbs = False
-    form.Ts_in.setValue(.1)
+    form.Ts_in.setValue(0.1)
     form.sesh_dur_in.setValue(10)
     form.save_time_in.setValue(0)
     form.perc_value = 30
@@ -2238,6 +2537,7 @@ def test_identification_waits_until_training_and_validation_fit(desk, board, qtb
 @pytest.mark.parametrize("board", [0, 1])
 def test_excitation_dialog_previews_the_prbs(desk, monkeypatch, board):
     import numpy as np
+
     from pydaq.guis.prbs_config_widget import PRBSConfig_W
     from pydaq.utils.signals import Signal
 
@@ -2271,7 +2571,7 @@ def test_offline_preflight_requires_three_usable_periods(desk, board):
     form = desk.form
     form.automatic_prbs = False
     form.signal_bits, form.signal_var_tb = 6, 1
-    form.Ts_in.setValue(.01)
+    form.Ts_in.setValue(0.01)
     form.save_time_in.setValue(0)
     form.offline_selection.setChecked(True)
     form.sesh_dur_in.setValue(1.26)

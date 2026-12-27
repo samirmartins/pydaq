@@ -26,7 +26,8 @@ def run(widget, qtbot, **durations):
 
 
 @pytest.mark.parametrize(
-    "seconds, text", [(0.00024, "0.24 ms"), (0.002, "2 ms"), (5e-5, "50 µs"), (1.5, "1.5 s"), (0.0125, "12.5 ms")]
+    "seconds, text",
+    [(0.00024, "0.24 ms"), (0.002, "2 ms"), (5e-5, "50 µs"), (1.5, "1.5 s"), (0.0125, "12.5 ms")],
 )
 def test_periods_are_written_in_the_unit_that_reads_best(seconds, text):
     assert format_period(seconds) == text
@@ -72,7 +73,11 @@ def test_the_inputs_chosen_are_the_inputs_measured(widget, qtbot, arduino, nidaq
 
 
 def test_the_output_written_is_announced(widget):
-    expected = "D9" if isinstance(widget, benchmarking_widget.BenchmarkingWidget) else "first analog output"
+    expected = (
+        "D9"
+        if isinstance(widget, benchmarking_widget.BenchmarkingWidget)
+        else "first analog output"
+    )
     assert expected in widget.notice.text()
 
 
@@ -80,7 +85,11 @@ def test_cancel_button_stops_the_benchmark(widget, qtbot, monkeypatch):
     import fakes
 
     # Pause at the first real chunk request so an unpaced fake cannot starve Qt.
-    driver = fakes.FakeArduino if isinstance(widget, benchmarking_widget.BenchmarkingWidget) else fakes.FakeTask
+    driver = (
+        fakes.FakeArduino
+        if isinstance(widget, benchmarking_widget.BenchmarkingWidget)
+        else fakes.FakeTask
+    )
     read = driver.read
     reading, release = threading.Event(), threading.Event()
 
@@ -114,7 +123,9 @@ def test_benchmark_thread_does_not_read_the_interface(widget, qtbot, monkeypatch
     threads = []
     current_data = widget.device_box.currentData
     monkeypatch.setattr(
-        widget.device_box, "currentData", lambda: (threads.append(threading.current_thread()), current_data())[1]
+        widget.device_box,
+        "currentData",
+        lambda: (threads.append(threading.current_thread()), current_data())[1],
     )
     run(widget, qtbot)
     assert threads == [threading.main_thread()]
@@ -137,7 +148,8 @@ def test_without_a_device_nothing_starts(widget, arduino, nidaq):
 
 @pytest.mark.parametrize("response", ["accept", "decline", "unplug"])
 def test_missing_firmware_offers_setup_for_the_tested_port(
-        qtbot, arduino, equal_boards, monkeypatch, response):
+    qtbot, arduino, equal_boards, monkeypatch, response
+):
     window = benchmarking_widget.BenchmarkingWidget()
     qtbot.addWidget(window)
     window.show()
@@ -159,6 +171,7 @@ def test_missing_firmware_offers_setup_for_the_tested_port(
     message, busy = prompts[0]
     assert port in message and "firmware" in message and not busy
     from pydaq.guis.firmware_arduino_widget import FirmwareUploadWidget
+
     setup = window.findChild(FirmwareUploadWidget)
     if response == "accept":
         assert setup.isVisible() and setup.device_combo.currentData() == port

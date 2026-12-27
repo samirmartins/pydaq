@@ -33,7 +33,10 @@ def upload(widget, qtbot):
 
 
 def test_successful_upload_with_the_chosen_board(widget, qtbot, monkeypatch, errors):
-    monkeypatch.setattr("pydaq.utils.arduino_protocol.negotiate_timing", lambda *_: SimpleNamespace(board="MEGA2560"))
+    monkeypatch.setattr(
+        "pydaq.utils.arduino_protocol.negotiate_timing",
+        lambda *_: SimpleNamespace(board="MEGA2560"),
+    )
     calls = fake_cli(monkeypatch)
     widget.board_combo.setCurrentText("Arduino Mega 2560")
     upload(widget, qtbot)
@@ -46,28 +49,41 @@ def test_successful_upload_with_the_chosen_board(widget, qtbot, monkeypatch, err
 
 
 def test_usb_model_tracks_selected_port_and_refresh(widget, monkeypatch):
-    ports = [SimpleNamespace(device="COM1", description="USB", vid=0x2341, pid=0x0043),
-             SimpleNamespace(device="COM2", description="USB", vid=0x2A03, pid=0x0042)]
+    ports = [
+        SimpleNamespace(device="COM1", description="USB", vid=0x2341, pid=0x0043),
+        SimpleNamespace(device="COM2", description="USB", vid=0x2A03, pid=0x0042),
+    ]
     monkeypatch.setattr("pydaq.guis.gui_helpers.list_serial_ports", lambda: ports)
     widget.update_com_ports()
     assert widget.board_combo.count() == 1 and widget.board_combo.currentText() == "Arduino Uno"
     widget.select_port("COM2")
-    assert widget.board_combo.count() == 1 and widget.board_combo.currentText() == "Arduino Mega 2560"
+    assert (
+        widget.board_combo.count() == 1 and widget.board_combo.currentText() == "Arduino Mega 2560"
+    )
     ports[1].pid = 0x8036
     widget.update_com_ports()
-    assert widget.board_combo.count() == 1 and widget.board_combo.currentText() == "Arduino Leonardo"
+    assert (
+        widget.board_combo.count() == 1 and widget.board_combo.currentText() == "Arduino Leonardo"
+    )
 
 
-@pytest.mark.parametrize("chip, baud, target", [
-    ("atmega2560", "115200", "arduino:avr:mega:cpu=atmega2560"),
-    ("atmega1280", "57600", "arduino:avr:mega:cpu=atmega1280"),
-    ("atmega328p", "57600", "arduino:avr:nano:cpu=atmega328old"),
-    ("atmega328p", "115200", None),
-    (None, None, None),
-])
-def test_generic_usb_requires_unique_signature_or_user_choice(widget, qtbot, monkeypatch, chip, baud, target):
+@pytest.mark.parametrize(
+    "chip, baud, target",
+    [
+        ("atmega2560", "115200", "arduino:avr:mega:cpu=atmega2560"),
+        ("atmega1280", "57600", "arduino:avr:mega:cpu=atmega1280"),
+        ("atmega328p", "57600", "arduino:avr:nano:cpu=atmega328old"),
+        ("atmega328p", "115200", None),
+        (None, None, None),
+    ],
+)
+def test_generic_usb_requires_unique_signature_or_user_choice(
+    widget, qtbot, monkeypatch, chip, baud, target
+):
     board = {"atmega2560": "MEGA2560", "atmega1280": "MEGA1280"}.get(chip, "NANO")
-    monkeypatch.setattr("pydaq.utils.arduino_protocol.negotiate_timing", lambda *_: SimpleNamespace(board=board))
+    monkeypatch.setattr(
+        "pydaq.utils.arduino_protocol.negotiate_timing", lambda *_: SimpleNamespace(board=board)
+    )
     calls = []
 
     def run(command, **kwargs):
@@ -76,7 +92,9 @@ def test_generic_usb_requires_unique_signature_or_user_choice(widget, qtbot, mon
             assert "-U" not in command and "-F" not in command
             probe = command[command.index("-p") + 1], command[command.index("-b") + 1]
             return SimpleNamespace(returncode=int(probe != (chip, baud)))
-        return SimpleNamespace(returncode=0, stdout="runtime.tools.avrdude.path=/tools/avr", stderr=b"")
+        return SimpleNamespace(
+            returncode=0, stdout="runtime.tools.avrdude.path=/tools/avr", stderr=b""
+        )
 
     monkeypatch.setattr(subprocess, "run", run)
     assert widget.board_combo.currentIndex() == -1
@@ -159,6 +177,7 @@ def test_firmware_widget_timer_parent_and_close_event_guards_running_worker(widg
     class FakeWorker:
         def __init__(self, running):
             self._running = running
+
         def isRunning(self):
             return self._running
 
@@ -197,9 +216,14 @@ def test_single_port_after_refresh_is_ready_and_label_fits(widget, qtbot, monkey
     assert calls[-1][2:4] == ["-p", "COM9"]
 
 
-@pytest.mark.parametrize("reply, ready", [(b"PYDAQ2.1\n", True), (b"old\n", False), (b"PYDAQ2.1\n", False)])
-def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, monkeypatch, reply, ready):
+@pytest.mark.parametrize(
+    "reply, ready", [(b"PYDAQ2.1\n", True), (b"old\n", False), (b"PYDAQ2.1\n", False)]
+)
+def test_explicit_firmware_check_releases_port_without_upload(
+    widget, qtbot, monkeypatch, reply, ready
+):
     from unittest.mock import MagicMock
+
     from pydaq.utils.arduino_protocol import BAUD_RATE_V2, HANDSHAKE_CMD
 
     port = MagicMock()
@@ -220,7 +244,9 @@ def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, mon
     connect.assert_called_once_with("COM1", BAUD_RATE_V2, timeout=1, write_timeout=1)
     port.write.assert_called_with(b"T:123\n" if reply.startswith(b"PYDAQ") else HANDSHAKE_CMD)
     port.close.assert_called_once()
-    assert ("verified" if ready else "PYDAQ3" if reply.startswith(b"PYDAQ") else "not detected") in widget.context.text()
+    assert (
+        "verified" if ready else "PYDAQ3" if reply.startswith(b"PYDAQ") else "not detected"
+    ) in widget.context.text()
     if ready:
         assert "PYDAQ3 · UNO" in widget.context.text()
     elif not reply.startswith(b"PYDAQ"):
@@ -229,18 +255,24 @@ def test_explicit_firmware_check_releases_port_without_upload(widget, qtbot, mon
     qtbot.waitUntil(lambda: not widget._checker.isRunning(), timeout=3000)
 
 
-@pytest.mark.parametrize(("traffic", "replies", "ready", "commands"), [
-    (b"", [b"PYDAQ2.1,PYDAQ4.1\n"], True, [b"V\n"]),
-    (b"", [b"", b"PYDAQ2.1,PYDAQ4.1\n"], True, [b"V\n", b"V\n"]),
-    (b"", [b"", b"", b"PYDAQ2.1,PYDAQ4.1\r\n"], True, [b"V\n"] * 3),
-    (b"", [b"", b"", b""], False, [b"V\n"] * 3),
-    (b"", [b"PYDAQ2.1\n", b"PYDAQ3-S1\n"], True, [b"V\n", b"H\n"]),
-    (b"", [b"PYDAQ2.1\n", b""], False, [b"V\n", b"H\n"]),
-    (b"", [b"other firmware\n"], False, [b"V\n"]),
-    (b"\xaa", [], False, []),
-])
-def test_startup_probe_uses_version_queries_on_an_idle_port(monkeypatch, traffic, replies, ready, commands):
+@pytest.mark.parametrize(
+    ("traffic", "replies", "ready", "commands"),
+    [
+        (b"", [b"PYDAQ2.1,PYDAQ4.1\n"], True, [b"V\n"]),
+        (b"", [b"", b"PYDAQ2.1,PYDAQ4.1\n"], True, [b"V\n", b"V\n"]),
+        (b"", [b"", b"", b"PYDAQ2.1,PYDAQ4.1\r\n"], True, [b"V\n"] * 3),
+        (b"", [b"", b"", b""], False, [b"V\n"] * 3),
+        (b"", [b"PYDAQ2.1\n", b"PYDAQ3-S1\n"], True, [b"V\n", b"H\n"]),
+        (b"", [b"PYDAQ2.1\n", b""], False, [b"V\n", b"H\n"]),
+        (b"", [b"other firmware\n"], False, [b"V\n"]),
+        (b"\xaa", [], False, []),
+    ],
+)
+def test_startup_probe_uses_version_queries_on_an_idle_port(
+    monkeypatch, traffic, replies, ready, commands
+):
     from unittest.mock import MagicMock
+
     from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
 
     connection = MagicMock()
@@ -263,6 +295,7 @@ def test_startup_probe_uses_version_queries_on_an_idle_port(monkeypatch, traffic
 
 def test_startup_probe_leaves_a_busy_port_unverified(monkeypatch):
     from unittest.mock import MagicMock
+
     from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
 
     connection = MagicMock()
@@ -308,6 +341,7 @@ def test_firmware_guidance_tracks_target_and_progress(widget, qtbot, monkeypatch
 @pytest.mark.parametrize("stop_at", ["before retry", "during reply"])
 def test_cancelled_firmware_probe_discards_late_replies(monkeypatch, stop_at):
     from unittest.mock import MagicMock
+
     from pydaq.guis.firmware_arduino_widget import FirmwareCheckWorker
 
     connection = MagicMock()

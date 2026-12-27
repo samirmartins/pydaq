@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
-
 from fakes import Plant, first_order
+
 from pydaq.open_loop_experiment import OpenLoopExperiment
 
 
@@ -12,7 +12,9 @@ def step(tmp_path, arduino, nidaq, clock):
         plant = plant or first_order(K=0.8, a=0.7, pin=pins[0], ch=pins[1])
         arduino.plant = nidaq.plant = plant
         names = (["A0"], ["D9"]) if board == "arduino" else (["ai0"], ["ao0"])
-        options = dict(ai_channels=names[0], ao_channels=names[1], ts=0.1, session_duration=5, step_time=1)
+        options = dict(
+            ai_channels=names[0], ao_channels=names[1], ts=0.1, session_duration=5, step_time=1
+        )
         obj = OpenLoopExperiment(**{**options, **kwargs})
         obj.path = str(tmp_path)
         return obj
@@ -34,8 +36,11 @@ def test_prbs_design_baseline_from_a_confirmed_step(step, board):
     plant = first_order(K=0.7, a=np.exp(-period / tau), pin=pin)
     experiment = step(board, plant, ts=period, session_duration=6, step_time=1.2, step_max=4)
     run(experiment, board)
-    target = ("arduino", experiment.com_port, "A0", "D9", "") if board == "arduino" else (
-        "nidaq", experiment.device, "ai0", "ao0", "Diff")
+    target = (
+        ("arduino", experiment.com_port, "A0", "D9", "")
+        if board == "arduino"
+        else ("nidaq", experiment.device, "ai0", "ao0", "Diff")
+    )
     data, edge = session_step_recording(experiment, target)
     estimate = estimate_step(*data, transition_time=edge)
     assert estimate.transition == pytest.approx(1.2, abs=period)
@@ -59,6 +64,7 @@ def test_open_loop_experiment(step, load, tmp_path, board, mode):
     assert len(load("output.dat")) == (50 if board == "arduino" else 51)
     assert len(load("input.dat")) == len(load("time.dat")) == len(load("output.dat"))
     from pathlib import Path
+
     folder = Path(obj.path)
     assert folder.parent == tmp_path and folder.name.startswith("step_response_")
     assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
@@ -67,7 +73,9 @@ def test_open_loop_experiment(step, load, tmp_path, board, mode):
         import json
 
         timing = json.loads((folder / "timing.json").read_text())
-        edge = timing["output_events_us"][-1][1] / 1e6 if board == "arduino" else timing["step_time_s"]
+        edge = (
+            timing["output_events_us"][-1][1] / 1e6 if board == "arduino" else timing["step_time_s"]
+        )
         _assert_step_plot(obj, load("time.dat"), edge)
         assert obj.ax.getAxis("right").isVisible() == (board == "arduino")
 
@@ -82,7 +90,9 @@ def _assert_step_plot(obj, times, edge):
     assert excitation.opts["stepMode"] == "right"
     assert measured.opts["stepMode"] is None
     t_arr = np.asarray(times, dtype=np.float64)
-    expected_edge = t_arr[np.clip(np.searchsorted(t_arr, edge, side="right") - 1, 0, t_arr.size - 1)]
+    expected_edge = t_arr[
+        np.clip(np.searchsorted(t_arr, edge, side="right") - 1, 0, t_arr.size - 1)
+    ]
     assert x[changes] == pytest.approx([expected_edge])
     np.testing.assert_allclose(measured.getOriginalDataset()[0], times)
 
@@ -107,11 +117,12 @@ def test_pid_tuning_from_step(step, board, mode):
         plot = obj.fig.plot_widget
         assert plot.curve("tan").getData()[0].size > 0
         obj.fig._show_stats()
-        assert obj.fig.stats.text().startswith(f"Samples {len(plot.curve('y1:' + obj.channels[0]).getOriginalDataset()[0])}  ")
+        assert obj.fig.stats.text().startswith(
+            f"Samples {len(plot.curve('y1:' + obj.channels[0]).getOriginalDataset()[0])}  "
+        )
         assert "Period 50 ms" in obj.fig.stats.text()
         heading = plot.panel("main").titleLabel.text
-        assert all(f"{name} {gain:.6g}" in heading
-                   for name, gain in zip(("Kp", "Ki", "Kd"), gains))
+        assert all(f"{name} {gain:.6g}" in heading for name, gain in zip(("Kp", "Ki", "Kd"), gains))
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -161,10 +172,13 @@ def test_tuning_requires_one_input_and_output(step, board):
         run(obj, board)
 
 
-@pytest.mark.parametrize("board, ai, ao, pins", [
-    ("arduino", ["A0", "A1"], ["D9", "D10"], (9, 10)),
-    ("nidaq", ["ai0", "ai1"], ["ao0", "ao1"], (0, 1)),
-])
+@pytest.mark.parametrize(
+    "board, ai, ao, pins",
+    [
+        ("arduino", ["A0", "A1"], ["D9", "D10"], (9, 10)),
+        ("nidaq", ["ai0", "ai1"], ["ao0", "ao1"], (0, 1)),
+    ],
+)
 def test_multichannel(step, arduino, nidaq, load, board, ai, ao, pins):
     plant = Plant(A=np.diag([0.5, 0.5]), B=np.diag([0.5, 0.2]), inputs=pins, outputs=(0, 1))
     obj = step(board, plant=plant, ai_channels=ai, ao_channels=ao, plot_mode="realtime")
@@ -196,19 +210,31 @@ def test_arduino_step_schedules_all_mega_outputs_at_the_same_sample(step, arduin
     assert arduino.sent[-1] == "0" and not any(arduino.duty.values()) and not arduino.is_open
 
 
-@pytest.mark.parametrize(("board", "baud", "tick_us", "ts", "minimum"), [
-    ("MEGA2560,16,70", 1000000, 1.0, 0.001, None),
-    ("MEGA2560,16,70", 500000, 1.0, 0.001, "0.00109 s"),
-    ("MEGA2560,16,70", 500000, 1.01, 0.00109, "0.0011009 s"),
-    ("LEONARDO,12,30", None, 1.0, 0.001, None),
-])
+@pytest.mark.parametrize(
+    ("board", "baud", "tick_us", "ts", "minimum"),
+    [
+        ("MEGA2560,16,70", 1000000, 1.0, 0.001, None),
+        ("MEGA2560,16,70", 500000, 1.0, 0.001, "0.00109 s"),
+        ("MEGA2560,16,70", 500000, 1.01, 0.00109, "0.0011009 s"),
+        ("LEONARDO,12,30", None, 1.0, 0.001, None),
+    ],
+)
 def test_arduino_step_admission_uses_link_and_programmed_period(
-    step, arduino, monkeypatch, board, baud, tick_us, ts, minimum,
+    step,
+    arduino,
+    monkeypatch,
+    board,
+    baud,
+    tick_us,
+    ts,
+    minimum,
 ):
     arduino.board = board
     arduino.pydaq4 = True
     arduino.tick_us = tick_us
-    obj = step("arduino", ao_channels=["D9", "D12"], ts=ts, session_duration=10, step_time=3, save=False)
+    obj = step(
+        "arduino", ao_channels=["D9", "D12"], ts=ts, session_duration=10, step_time=3, save=False
+    )
     monkeypatch.setattr(obj, "_verify_arduino_firmware", lambda: True)
     monkeypatch.setattr("pydaq.utils.arduino_blocks.negotiate_link", lambda *_: baud)
 
@@ -232,12 +258,19 @@ def test_step_performance_profile_keeps_multichannel_timing(step, arduino, monke
 
     arduino.pydaq4 = True
     arduino.tick_us = 1.0
-    obj = step("arduino", ai_channels=["A0", "A1"], ts=.0011, session_duration=.1,
-               step_time=.02, adc_profile="performance")
+    obj = step(
+        "arduino",
+        ai_channels=["A0", "A1"],
+        ts=0.0011,
+        session_duration=0.1,
+        step_time=0.02,
+        adc_profile="performance",
+    )
     monkeypatch.setattr(obj, "_verify_arduino_firmware", lambda: True)
     monkeypatch.setattr("pydaq.utils.arduino_blocks.negotiate_link", lambda *_: 1_000_000)
     run(obj, "arduino")
     from pathlib import Path
+
     assert "S:1100,3,4" in arduino.sent and obj.timing.valid
     assert json.loads((Path(obj.path) / "timing.json").read_text())["adc_profile"] == "performance"
 
@@ -251,7 +284,7 @@ def test_outputs_are_turned_off(step, arduino, nidaq, board):
         def corrupt(mask):
             frame = bytearray(build(mask))
             if arduino._seq == 5:
-                frame[-1] ^= 0xff
+                frame[-1] ^= 0xFF
             return frame
 
         arduino._make_v2_frame = corrupt
@@ -264,11 +297,15 @@ def test_outputs_are_turned_off(step, arduino, nidaq, board):
 
 
 @pytest.mark.parametrize("unsupported", ["ao-clock", "ai-clock", "start-trigger"])
-def test_ni_step_falls_back_to_software_for_both_directions(step, nidaq, clock, monkeypatch, tmp_path, unsupported):
+def test_ni_step_falls_back_to_software_for_both_directions(
+    step, nidaq, clock, monkeypatch, tmp_path, unsupported
+):
     import json
+
     from fakes import FakeTask, _FakeStartTrigger
     from nidaqmx.constants import SampleTimingType
     from nidaqmx.errors import DaqError
+
     from pydaq.guis.workbench import session_report
 
     write, read = FakeTask.write, FakeTask.read
@@ -278,12 +315,12 @@ def test_ni_step_falls_back_to_software_for_both_directions(step, nidaq, clock, 
         if task.timing.configured:
             pytest.fail("A hardware-timed output was armed after synchronization failed")
         if value == 5:
-            clock.now += .012
+            clock.now += 0.012
         return write(task, value, **kwargs)
 
     def read_with_latency(task, *args, **kwargs):
         reads.append((getattr(task.timing, "samp_timing_type", None), args, kwargs))
-        clock.now += .001
+        clock.now += 0.001
         return read(task, *args, **kwargs)
 
     def reject_trigger(*args, **kwargs):
@@ -292,7 +329,9 @@ def test_ni_step_falls_back_to_software_for_both_directions(step, nidaq, clock, 
     if unsupported == "ao-clock":
         nidaq.ao_hw_timed = False
     elif unsupported == "ai-clock":
-        monkeypatch.setattr("pydaq.open_loop_experiment.configure_ai_continuous", lambda *a, **k: False)
+        monkeypatch.setattr(
+            "pydaq.open_loop_experiment.configure_ai_continuous", lambda *a, **k: False
+        )
     else:
         monkeypatch.setattr(_FakeStartTrigger, "cfg_dig_edge_start_trig", reject_trigger)
     monkeypatch.setattr(FakeTask, "write", write_with_latency)
@@ -300,6 +339,7 @@ def test_ni_step_falls_back_to_software_for_both_directions(step, nidaq, clock, 
     obj = step("nidaq", ts=1, plot_mode="end")
     run(obj, "nidaq")
     from pathlib import Path
+
     assert reads == [(SampleTimingType.ON_DEMAND, (), {})] * 6
     assert nidaq.written == [0, 5, 0]
     timing = json.loads((Path(obj.path) / "timing.json").read_text())
@@ -353,9 +393,12 @@ def test_default_channels():
 def test_data_is_saved_before_the_final_plot(monkeypatch, step, tmp_path, board):
     """The final plot blocks, so closing the program there must not lose the experiment."""
     from pathlib import Path
+
     obj = step(board, plot_mode="end")
     saved = []
-    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((Path(obj.path) / "output.dat").is_file()))
+    monkeypatch.setattr(
+        obj, "_show_final_plot", lambda: saved.append((Path(obj.path) / "output.dat").is_file())
+    )
     run(obj, board)
     assert saved == [True]
 
@@ -364,11 +407,15 @@ def test_data_is_saved_before_the_final_plot(monkeypatch, step, tmp_path, board)
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_falling_step(step, nidaq, board, ao_hw_timed):
     nidaq.ao_hw_timed = ao_hw_timed
-    obj = step(board, plant=first_order(a=0, pin=9 if board == "arduino" else 0), step_min=5, step_max=0)
+    obj = step(
+        board, plant=first_order(a=0, pin=9 if board == "arduino" else 0), step_min=5, step_max=0
+    )
     run(obj, board)
     applied, measured = obj.input[obj.channels[0]], obj.output[obj.channels[0]]
     assert applied == [5] * 10 + [0] * 41
-    if board == "nidaq" and not ao_hw_timed:  # the simulated plant only moves when the output is written
+    if (
+        board == "nidaq" and not ao_hw_timed
+    ):  # the simulated plant only moves when the output is written
         assert nidaq.written[:2] == [5, 0]
     else:
         assert measured[5] == pytest.approx(5) and measured[-1] == pytest.approx(0)
@@ -378,12 +425,14 @@ def test_falling_step(step, nidaq, board, ao_hw_timed):
 
 def test_step_uses_actual_shared_scan_clock(step, monkeypatch, tmp_path, nidaq):
     import json
+
     import fakes
 
     monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", 10.4)
     obj = step("nidaq")
     run(obj, "nidaq")
     from pathlib import Path
+
     times = np.arange(51) / 10.4
     folder = Path(obj.path)
     np.testing.assert_array_equal(np.loadtxt(folder / "time.dat"), times)
@@ -397,12 +446,13 @@ def test_step_uses_actual_shared_scan_clock(step, monkeypatch, tmp_path, nidaq):
 @pytest.mark.parametrize("late", [False, True], ids=["valid-step", "missed-deadline"])
 def test_ni_pid_tuning_with_software_step_timing(step, nidaq, tmp_path, monkeypatch, clock, late):
     import json
+
     from fakes import FakeTask
     from nidaqmx.constants import SampleTimingType
 
     nidaq.ao_hw_timed = False
     plant = Plant(A=0.9, B=0.08, inputs=(0,), delay=6)
-    obj = step("nidaq", plant=plant, ts=.05, plot_mode="no" if late else "end")
+    obj = step("nidaq", plant=plant, ts=0.05, plot_mode="no" if late else "end")
     obj.calculate_pid, obj.sintony_type = True, "PID"
     write = FakeTask.write
     read = FakeTask.read
@@ -411,21 +461,22 @@ def test_ni_pid_tuning_with_software_step_timing(step, nidaq, tmp_path, monkeypa
 
     def read_on_demand(task, *args, **kwargs):
         read_modes.append(getattr(task.timing, "samp_timing_type", None))
-        clock.now += .001
+        clock.now += 0.001
         advance_plant({0: nidaq.ao_now["Dev1/ao0"]})
         return read(task, *args, **kwargs)
 
     def write_with_delay(task, value, **kwargs):
         if nidaq.written and value == nidaq.written[-1]:
-            clock.now += .06
+            clock.now += 0.06
         elif value == 5:
-            clock.now += .06 if late else .002
+            clock.now += 0.06 if late else 0.002
         return write(task, value, **kwargs)
 
     monkeypatch.setattr(plant, "latch", lambda volts: None)
     monkeypatch.setattr(FakeTask, "read", read_on_demand)
     monkeypatch.setattr(FakeTask, "write", write_with_delay)
     from pathlib import Path
+
     run(obj, "nidaq")
     timing = json.loads((Path(obj.path) / "timing.json").read_text())
     assert read_modes and all(mode is SampleTimingType.ON_DEMAND for mode in read_modes)
@@ -454,7 +505,9 @@ def test_final_notice_explains_skipped_tuning_on_incomplete_record(step, arduino
     with pytest.warns(UserWarning, match="dropped"):
         run(obj, "arduino")
     assert not obj.pid_parameters
-    assert any("PID tuning skipped" in line and "incomplete" in line for line in session_report(obj))
+    assert any(
+        "PID tuning skipped" in line and "incomplete" in line for line in session_report(obj)
+    )
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
@@ -492,8 +545,8 @@ def test_invalid_arduino_timer_cannot_open_the_port(step, arduino):
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_too_few_aligned_step_samples_cannot_produce_pid_gains(step, board):
     # The first Arduino scan precedes confirmation of the first applied command.
-    duration = .2 if board == "arduino" else .1
-    obj = step(board, save=False, ts=.1, session_duration=duration, step_time=.1)
+    duration = 0.2 if board == "arduino" else 0.1
+    obj = step(board, save=False, ts=0.1, session_duration=duration, step_time=0.1)
     obj.calculate_pid = True
     with pytest.warns(UserWarning, match="PID tuning skipped"):
         run(obj, board)
@@ -502,7 +555,9 @@ def test_too_few_aligned_step_samples_cannot_produce_pid_gains(step, board):
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_open_loop_experiment_runs_arbitrary_stimulus_and_saves_folder(step, arduino, nidaq, tmp_path, board):
+def test_open_loop_experiment_runs_arbitrary_stimulus_and_saves_folder(
+    step, arduino, nidaq, tmp_path, board
+):
     import json
 
     t = np.arange(20) * 0.05
@@ -539,7 +594,7 @@ def test_open_loop_records_and_plots_sent_pwm(step, arduino, mode):
     expected = np.array([128, 76, 128, 76]) * 5 / 255
     np.testing.assert_allclose(np.loadtxt(obj.saved_path / "input.dat"), expected, atol=5e-7)
     _, plotted = obj.fig.plot_widget.curve("y2:A0").getOriginalDataset()
-    np.testing.assert_allclose(plotted[:len(expected)], expected)
+    np.testing.assert_allclose(plotted[: len(expected)], expected)
 
 
 def test_open_loop_arduino_rejects_out_of_range_stimulus(step, arduino):
@@ -550,6 +605,7 @@ def test_open_loop_arduino_rejects_out_of_range_stimulus(step, arduino):
 
 def test_open_loop_nidaq_software_paced_arbitrary_stimulus(step, nidaq, clock, monkeypatch):
     import json
+
     from fakes import FakeTask
 
     write = FakeTask.write
@@ -568,7 +624,9 @@ def test_open_loop_nidaq_software_paced_arbitrary_stimulus(step, nidaq, clock, m
     np.testing.assert_allclose(np.loadtxt(obj.saved_path / "time.dat"), np.arange(5) * 0.1)
     np.testing.assert_allclose(np.loadtxt(obj.saved_path / "input.dat"), wave)
     timing = json.loads((obj.saved_path / "timing.json").read_text())
-    np.testing.assert_allclose(timing["output_events_s"], [[0, 0], [1, .112], [3, .312], [4, .412]])
+    np.testing.assert_allclose(
+        timing["output_events_s"], [[0, 0], [1, 0.112], [3, 0.312], [4, 0.412]]
+    )
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])

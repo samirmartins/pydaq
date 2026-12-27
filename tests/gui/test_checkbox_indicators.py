@@ -1,12 +1,15 @@
 import pytest
-from PySide6 import QtCore as C, QtWidgets as W
+from PySide6 import QtCore as C
+from PySide6 import QtWidgets as W
 
-from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
+from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+    Data_Driven_Control_NIDAQ_Window_Dialog,
+)
 from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
-from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
 from pydaq.guis.gui_helpers import open_prbs_config_dialog
 from pydaq.guis.multiobjective_identification import ParetoConfigDialog
 from pydaq.guis.prbs_config_widget import PRBSConfig_W
+from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
 from pydaq.pydaq_global import PYDAQ_Global_GUI
 
 
@@ -27,7 +30,16 @@ def _assert_checkbox_states(qtbot, checkbox, *, test_keyboard=True):
     checkbox.setChecked(False)
     qtbot.wait(5)
     unchecked = _indicator_image(checkbox)
-    assert len({unchecked.pixel(x, y) for x in range(unchecked.width()) for y in range(unchecked.height())}) >= 2
+    assert (
+        len(
+            {
+                unchecked.pixel(x, y)
+                for x in range(unchecked.width())
+                for y in range(unchecked.height())
+            }
+        )
+        >= 2
+    )
 
     if test_keyboard:
         checkbox.setFocus()
@@ -188,11 +200,12 @@ def test_dialog_checkbox_indicators_are_visible(qtbot, monkeypatch, arduino, nid
 def test_buttons_define_pressed_visual_feedback(qtbot):
     import numpy as np
     from PySide6.QtWidgets import QPushButton
+
     from pydaq.guis import presentation, workbench
     from pydaq.guis.error_window_gui import Error_window
-    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
     from pydaq.guis.realtime_plot import show_identification_comparison
+    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
 
     assert "QPushButton:pressed" in presentation.DESKTOP_STYLE
     assert "#footer QPushButton:pressed" in workbench.STYLE
@@ -234,6 +247,8 @@ def test_buttons_define_pressed_visual_feedback(qtbot):
     assert ":pressed" in main.workbench.board_setup.styleSheet()
 
     t = np.array([0.0, 0.1])
-    cmp_win = show_identification_comparison(t, t, (t, t), [("A", 1, 0.0), ("B", 1, 0.0)], lambda _: None, None)
+    cmp_win = show_identification_comparison(
+        t, t, (t, t), [("A", 1, 0.0), ("B", 1, 0.0)], lambda _: None, None
+    )
     qtbot.addWidget(cmp_win)
     assert "QPushButton:pressed" in cmp_win.centralWidget().styleSheet()

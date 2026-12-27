@@ -101,4 +101,5 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-select = ["F", "B008", "B018", "B023", "B904", "E402", "E712"]
+select = ["E", "W", "F", "I", "UP", "B007", "B008", "B018", "B023", "B028", "B904"]
+ignore = ["E501", "E741", "UP038"]

@@ -4,13 +4,13 @@ import pytest
 
 
 def test_core_api_default_values():
-    from pydaq.data_driven_control import DataDrivenControl
     from pydaq.data_acquisition import DataAcquisition
-    from pydaq.system_identification import SystemIdentification
+    from pydaq.data_driven_control import DataDrivenControl
     from pydaq.lqr_control import LQRControl
+    from pydaq.open_loop_experiment import OpenLoopExperiment
     from pydaq.pid_control import PIDControl
     from pydaq.signal_generation import SignalGeneration
-    from pydaq.open_loop_experiment import OpenLoopExperiment
+    from pydaq.system_identification import SystemIdentification
     from pydaq.utils.static_identification import StaticSweepSettings
 
     gd = DataAcquisition()
@@ -49,13 +49,15 @@ def test_core_api_default_values():
 
 
 def test_gui_default_values(qtbot):
+    from pydaq.guis.data_driven_control_nidaq_window_dialog import (
+        Data_Driven_Control_NIDAQ_Window_Dialog,
+    )
     from pydaq.guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
-    from pydaq.guis.data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
-    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
     from pydaq.guis.live_identification import LiveIdentificationWindow
     from pydaq.guis.multiobjective_identification import ParetoConfigDialog
-    from pydaq.system_identification import SystemIdentification
+    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
     from pydaq.pydaq_global import PYDAQ_Global_GUI
+    from pydaq.system_identification import SystemIdentification
     from pydaq.utils.live_identification import LiveHistory
 
     window = PYDAQ_Global_GUI()

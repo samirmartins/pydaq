@@ -8,16 +8,17 @@ from pydaq.utils.static_identification import StaticCurve
 
 def test_incompatible_sysidentpy_stops_pareto_before_acquisition(qtbot, monkeypatch):
     import sysidentpy
-    from pydaq.pydaq_global import PYDAQ_Global_GUI
+
     from pydaq.guis.multiobjective_identification import ParetoSetup
     from pydaq.guis.workbench import identification_split_problem
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
 
     monkeypatch.setattr(sysidentpy, "__version__", "0.9.1")
     window = PYDAQ_Global_GUI()
     qtbot.addWidget(window)
     window.workbench.buttons.button(3).click()
     form = window.workbench.form
-    form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0., .5], 0., 5., 25))
+    form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0.0, 0.5], 0.0, 5.0, 25))
     form.multiobjective.setChecked(True)
     issue = identification_split_problem(form)
     assert issue and "0.9.1" in issue and "sysidentpy==0.9.2" in issue
@@ -44,17 +45,25 @@ def test_pareto_configuration_builds_a_theoretical_curve(qtbot):
 
 def test_pareto_table_selection_updates_the_curves_and_locks_one_test(qtbot):
     from types import SimpleNamespace
+
     from PySide6.QtWidgets import QLabel
+
     from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
 
     rng = np.random.default_rng(4)
-    x = rng.uniform(1., 4., 120)
-    y = np.r_[0., .45*x[:-1] + .002*rng.normal(size=len(x)-1)]
-    record = IdentificationRecord(x, y, np.arange(len(x))*.04, 0, 90, len(x), (.04, "simulation"), None)
-    curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 25)
-    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
+    x = rng.uniform(1.0, 4.0, 120)
+    y = np.r_[0.0, 0.45 * x[:-1] + 0.002 * rng.normal(size=len(x) - 1)]
+    record = IdentificationRecord(
+        x, y, np.arange(len(x)) * 0.04, 0, 90, len(x), (0.04, "simulation"), None
+    )
+    curve = StaticCurve.from_polynomial([0.0, 0.4, 0.035], 1.0, 4.0, 25)
+    experiment = SystemIdentification(
+        degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3
+    )
     experiment.ni_timing = SimpleNamespace(simulated=True)
-    window = ParetoAnalysisWindow(experiment, record, ParetoSetup(curve=curve, count=5), previously_seen=False)
+    window = ParetoAnalysisWindow(
+        experiment, record, ParetoSetup(curve=curve, count=5), previously_seen=False
+    )
     qtbot.addWidget(window)
     window.show()
     assert any("Simulated NI-DAQ" in label.text() for label in window.findChildren(QLabel))
@@ -73,7 +82,9 @@ def test_pareto_table_selection_updates_the_curves_and_locks_one_test(qtbot):
     assert window.test_plot.isHidden()
     assert window.test_diagnostics.isHidden()
     window.test_button.click()
-    qtbot.waitUntil(lambda: window.tested_index is not None and not window.timer.isActive(), timeout=15000)
+    qtbot.waitUntil(
+        lambda: window.tested_index is not None and not window.timer.isActive(), timeout=15000
+    )
     assert "Reserved test RRSE" in window.test_label.text()
     assert "RMSE" in window.test_label.text() and "MAE" in window.test_label.text()
     assert not window.test_plot.isHidden()
@@ -98,7 +109,7 @@ def test_workbench_passes_the_configured_family_to_identification(qtbot):
         window.workbench.family.setCurrentIndex(board)
         window.workbench.buttons.button(3).click()
         form = window.workbench.form
-        curve = StaticCurve.from_polynomial([0., .5], 0., 5., 12)
+        curve = StaticCurve.from_polynomial([0.0, 0.5], 0.0, 5.0, 12)
         form.pareto_setup = ParetoSetup(curve=curve)
         form.multiobjective.setChecked(True)
         experiment = SystemIdentification()
@@ -117,7 +128,7 @@ def test_pareto_settings_override_single_model_options_only_for_acquisition(qtbo
     window.workbench.buttons.button(3).click()
     form = window.workbench.form
     form.identification_options = dict(selection_method="merr", merr_static_curve="missing.dat")
-    form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0., .5], 0., 5., 12))
+    form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0.0, 0.5], 0.0, 5.0, 12))
     form.multiobjective.setChecked(True)
     settings = identification_model_arguments(form)
     SystemIdentification(**settings)._validate_identification_options()
@@ -141,13 +152,15 @@ def test_pareto_settings_can_defer_an_automatic_curve_until_start(qtbot):
     assert prepared.sweep.branch == "descending"
 
 
-def test_imported_curve_preview_preserves_path_order_and_checks_excitation_coverage(qtbot, tmp_path):
+def test_imported_curve_preview_preserves_path_order_and_checks_excitation_coverage(
+    qtbot, tmp_path
+):
     from pydaq.guis.multiobjective_identification import ParetoConfigDialog
 
-    samples = np.array([[4., 2.], [3., 1.5], [2., 1.], [1., .5]])
+    samples = np.array([[4.0, 2.0], [3.0, 1.5], [2.0, 1.0], [1.0, 0.5]])
     path = tmp_path / "descending.dat"
     np.savetxt(path, samples)
-    dialog = ParetoConfigDialog(excitation_range=(0., 5.))
+    dialog = ParetoConfigDialog(excitation_range=(0.0, 5.0))
     qtbot.addWidget(dialog)
     assert dialog.source.currentData() == "sweep"
     dialog.source.setCurrentIndex(dialog.source.findData("imported"))
@@ -155,9 +168,12 @@ def test_imported_curve_preview_preserves_path_order_and_checks_excitation_cover
     dialog.file.editingFinished.emit()
 
     assert dialog.curve_preview.rowCount() == 4
-    assert [float(dialog.curve_preview.item(i, 1).text()) for i in range(4)] == [4., 3., 2., 1.]
+    assert [float(dialog.curve_preview.item(i, 1).text()) for i in range(4)] == [4.0, 3.0, 2.0, 1.0]
     assert [dialog.curve_preview.item(i, 3).text() for i in range(4)] == [
-        "Training", "Validation", "Validation", "Training",
+        "Training",
+        "Validation",
+        "Validation",
+        "Training",
     ]
     assert "1–4 V" in dialog.coverage.text()
     assert "0–5 V" in dialog.coverage.text()
@@ -194,6 +210,7 @@ def test_pareto_config_dialog_hides_advanced_options_by_default_and_toggles_clea
 
 def test_resolve_sweep_settings_auto_tunes_hold_from_prbs_or_step_probe():
     from types import SimpleNamespace
+
     from pydaq.guis.multiobjective_identification import _resolve_sweep_settings
     from pydaq.utils.static_identification import StaticSweepSettings
 
@@ -221,6 +238,7 @@ def test_resolve_sweep_settings_auto_tunes_hold_from_prbs_or_step_probe():
 @pytest.mark.parametrize("reuse_selection", [True, False])
 def test_resolve_sweep_settings_auto_tunes_for_the_actual_sample_period(board, reuse_selection):
     from types import SimpleNamespace
+
     from pydaq.guis.multiobjective_identification import _resolve_sweep_settings
     from pydaq.utils.static_identification import StaticSweepSettings
 
@@ -229,6 +247,7 @@ def test_resolve_sweep_settings_auto_tunes_for_the_actual_sample_period(board, r
     if reuse_selection:
         experiment = SimpleNamespace(ts=1.0, prbs_selection=SimpleNamespace(settling_time=0.05))
     else:
+
         def probe(period, **kwargs):
             probed.append((period, kwargs))
             return 0.05
@@ -246,6 +265,7 @@ def test_resolve_sweep_settings_auto_tunes_for_the_actual_sample_period(board, r
 
 def test_resolve_sweep_settings_keeps_an_unprobed_automatic_sweep_plannable():
     from types import SimpleNamespace
+
     from pydaq.guis.multiobjective_identification import _resolve_sweep_settings
     from pydaq.utils.static_identification import StaticSweepSettings
 
@@ -265,6 +285,7 @@ def test_resolve_sweep_settings_keeps_an_unprobed_automatic_sweep_plannable():
 
 def test_static_sweep_only_forwards_the_configured_session_duration(monkeypatch):
     from types import SimpleNamespace
+
     from pydaq.guis import multiobjective_identification as module
 
     captured = {}
@@ -304,7 +325,7 @@ def test_workbench_rejects_a_curve_that_misses_the_configured_excitation_range(q
     qtbot.addWidget(window)
     window.workbench.buttons.button(3).click()
     form = window.workbench.form
-    form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0., 1.], 0., 4., 12))
+    form.pareto_setup = ParetoSetup(StaticCurve.from_polynomial([0.0, 1.0], 0.0, 4.0, 12))
     form.multiobjective.setChecked(True)
     assert "does not cover" in identification_split_problem(form)
 
@@ -313,8 +334,8 @@ def test_theoretical_static_curve_reports_agreement_on_optional_experimental_dat
     from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoConfigDialog
 
     path = tmp_path / "check.dat"
-    levels = np.array([1., 1.4, 2.7, 3.2, 4.])
-    np.savetxt(path, np.column_stack((levels, .6 * levels + .1)))
+    levels = np.array([1.0, 1.4, 2.7, 3.2, 4.0])
+    np.savetxt(path, np.column_stack((levels, 0.6 * levels + 0.1)))
     config = ParetoConfigDialog()
     qtbot.addWidget(config)
     config.source.setCurrentIndex(config.source.findData("theoretical"))
@@ -322,11 +343,15 @@ def test_theoretical_static_curve_reports_agreement_on_optional_experimental_dat
     config.experimental_file.setText(str(path))
     setup = config.settings()
     assert setup.experimental_curve.source == "Imported"
-    assert setup.theory_agreement.rmse == pytest.approx(.1)
-    u = np.random.default_rng(4).uniform(1., 4., 120)
-    y = np.r_[0., .45 * u[:-1]]
-    record = IdentificationRecord(u, y, np.arange(len(u))*.04, 0, 90, len(u), (.04, "simulation"), None)
-    window = ParetoAnalysisWindow(SystemIdentification(degree=1), record, setup, previously_seen=False)
+    assert setup.theory_agreement.rmse == pytest.approx(0.1)
+    u = np.random.default_rng(4).uniform(1.0, 4.0, 120)
+    y = np.r_[0.0, 0.45 * u[:-1]]
+    record = IdentificationRecord(
+        u, y, np.arange(len(u)) * 0.04, 0, 90, len(u), (0.04, "simulation"), None
+    )
+    window = ParetoAnalysisWindow(
+        SystemIdentification(degree=1), record, setup, previously_seen=False
+    )
     qtbot.addWidget(window)
     assert "0.1 V" in window.theory_check.text()
     assert "5 measured" in window.theory_check.text()
@@ -334,6 +359,7 @@ def test_theoretical_static_curve_reports_agreement_on_optional_experimental_dat
 
 def test_pareto_plot_splits_front_and_model_fit_into_two_tabs(qtbot):
     from PySide6.QtWidgets import QTabWidget
+
     from pydaq.guis.multiobjective_identification import ParetoPlot
 
     full = ParetoPlot()
@@ -360,12 +386,18 @@ def test_pareto_analysis_window_keeps_selection_across_tabs_and_readable_heights
     from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
 
     rng = np.random.default_rng(4)
-    x = rng.uniform(1., 4., 120)
-    y = np.r_[0., .45 * x[:-1] + .002 * rng.normal(size=len(x) - 1)]
-    record = IdentificationRecord(x, y, np.arange(len(x)) * .04, 0, 90, len(x), (.04, "simulation"), None)
-    curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 25)
-    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3)
-    window = ParetoAnalysisWindow(experiment, record, ParetoSetup(curve=curve, count=5), previously_seen=False)
+    x = rng.uniform(1.0, 4.0, 120)
+    y = np.r_[0.0, 0.45 * x[:-1] + 0.002 * rng.normal(size=len(x) - 1)]
+    record = IdentificationRecord(
+        x, y, np.arange(len(x)) * 0.04, 0, 90, len(x), (0.04, "simulation"), None
+    )
+    curve = StaticCurve.from_polynomial([0.0, 0.4, 0.035], 1.0, 4.0, 25)
+    experiment = SystemIdentification(
+        degree=1, inp_lag=1, out_lag=1, ext_lsq=False, num_info_values=3
+    )
+    window = ParetoAnalysisWindow(
+        experiment, record, ParetoSetup(curve=curve, count=5), previously_seen=False
+    )
     qtbot.addWidget(window)
     window.show()
     qtbot.waitExposed(window)
@@ -384,32 +416,43 @@ def test_pareto_analysis_window_keeps_selection_across_tabs_and_readable_heights
     assert window.plot.selected == 0
     assert window.plot.summary.text() == selected_summary
     assert window.plot.details.height() >= 300
-    np.testing.assert_allclose(window.plot.static_curve.getData()[1], window.result.points[0].static_prediction)
+    np.testing.assert_allclose(
+        window.plot.static_curve.getData()[1], window.result.points[0].static_prediction
+    )
 
 
 def test_pareto_window_hides_inapplicable_actions_and_groups_exports(qtbot):
     from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
 
     rng = np.random.default_rng(4)
-    x = rng.uniform(1., 4., 120)
-    y = np.r_[0., .45 * x[:-1] + .002 * rng.normal(size=len(x) - 1)]
-    record = IdentificationRecord(x, y, np.arange(len(x)) * .04, 0, 90, len(x), (.04, "simulation"), None)
-    curve = StaticCurve.from_polynomial([0., .4, .035], 1., 4., 25)
+    x = rng.uniform(1.0, 4.0, 120)
+    y = np.r_[0.0, 0.45 * x[:-1] + 0.002 * rng.normal(size=len(x) - 1)]
+    record = IdentificationRecord(
+        x, y, np.arange(len(x)) * 0.04, 0, 90, len(x), (0.04, "simulation"), None
+    )
+    curve = StaticCurve.from_polynomial([0.0, 0.4, 0.035], 1.0, 4.0, 25)
 
     ails_exploratory = ParetoAnalysisWindow(
-        SystemIdentification(degree=1), record, ParetoSetup(curve=curve, method="ails", count=5), previously_seen=True
+        SystemIdentification(degree=1),
+        record,
+        ParetoSetup(curve=curve, method="ails", count=5),
+        previously_seen=True,
     )
     qtbot.addWidget(ails_exploratory)
     assert ails_exploratory.refine.isHidden()
     assert ails_exploratory.test_button.isHidden()
     assert ails_exploratory.export_button.menu() is not None
     assert [a.text() for a in ails_exploratory.export_button.menu().actions()] == [
-        "Save model (.syspy)…", "Export Pareto report (.json)…",
+        "Save model (.syspy)…",
+        "Export Pareto report (.json)…",
     ]
     assert not ails_exploratory.export_button.isEnabled()
 
     merr_reserved = ParetoAnalysisWindow(
-        SystemIdentification(degree=1), record, ParetoSetup(curve=curve, method="merr", count=5), previously_seen=False
+        SystemIdentification(degree=1),
+        record,
+        ParetoSetup(curve=curve, method="merr", count=5),
+        previously_seen=False,
     )
     qtbot.addWidget(merr_reserved)
     assert not merr_reserved.refine.isHidden()
@@ -435,7 +478,9 @@ def test_workbench_hides_pareto_buttons_until_needed_and_labels_model_settings(q
     assert form.pareto_setup is not None and form.pareto_setup.sweep is not None
     assert not form.run_static_sweep.isHidden()
 
-    form.pareto_setup = ParetoSetup(sweep=StaticSweepSettings(0., 5., 10, .5, 4., .02, False, "ascending"))
+    form.pareto_setup = ParetoSetup(
+        sweep=StaticSweepSettings(0.0, 5.0, 10, 0.5, 4.0, 0.02, False, "ascending")
+    )
     window.workbench.sync()
     assert not form.run_static_sweep.isHidden()
 
@@ -448,9 +493,18 @@ def test_pareto_dialog_preserves_sweep_points_when_reopened_with_measured_curve(
     from pydaq.guis.multiobjective_identification import ParetoConfigDialog, ParetoSetup
     from pydaq.utils.static_identification import StaticSweepSettings
 
-    measured = StaticCurve.from_polynomial([0., .5], 1., 4., 8)
-    sweep = StaticSweepSettings(1., 4., points=8, min_hold=.6, max_hold=5., tolerance=.03,
-                                return_sweep=True, branch="descending", auto_hold=True)
+    measured = StaticCurve.from_polynomial([0.0, 0.5], 1.0, 4.0, 8)
+    sweep = StaticSweepSettings(
+        1.0,
+        4.0,
+        points=8,
+        min_hold=0.6,
+        max_hold=5.0,
+        tolerance=0.03,
+        return_sweep=True,
+        branch="descending",
+        auto_hold=True,
+    )
     dialog = ParetoConfigDialog(ParetoSetup(curve=measured, sweep=sweep))
     qtbot.addWidget(dialog)
     assert dialog.source.currentData() == "stored"
@@ -458,9 +512,9 @@ def test_pareto_dialog_preserves_sweep_points_when_reopened_with_measured_curve(
     # Switching back to automatic sweep must retain the previous sweep parameters instead of resetting to 25.
     dialog.source.setCurrentIndex(dialog.source.findData("sweep"))
     assert dialog.points.value() == 8
-    assert dialog.low.value() == pytest.approx(1.)
-    assert dialog.high.value() == pytest.approx(4.)
-    assert dialog.tolerance.value() == pytest.approx(.03)
+    assert dialog.low.value() == pytest.approx(1.0)
+    assert dialog.high.value() == pytest.approx(4.0)
+    assert dialog.tolerance.value() == pytest.approx(0.03)
     assert dialog.return_sweep.isChecked()
     assert dialog.branch.currentData() == "descending"
     assert dialog.settings().sweep.points == 8
@@ -508,13 +562,13 @@ def test_pareto_dialog_sweep_points_reach_static_sweep_levels(qtbot, monkeypatch
     dialog = ParetoConfigDialog()
     qtbot.addWidget(dialog)
     dialog.source.setCurrentIndex(dialog.source.findData("sweep"))
-    dialog.low.setValue(1.)
-    dialog.high.setValue(4.)
+    dialog.low.setValue(1.0)
+    dialog.high.setValue(4.0)
     dialog.points.setValue(7)
     setup = dialog.settings()
 
     seen_levels = []
-    experiment = SystemIdentification(device="Dev1", ts=.04, save=False)
+    experiment = SystemIdentification(device="Dev1", ts=0.04, save=False)
 
     def fake_run(board, sweep, history, update):
         seen_levels.append(len(sweep.levels))
@@ -524,7 +578,3 @@ def test_pareto_dialog_sweep_points_reach_static_sweep_levels(qtbot, monkeypatch
     monkeypatch.setattr(experiment, "_probe_step_settling_time", lambda *a, **kw: None)
     mod.measure_static_curve(experiment, "nidaq", setup, standalone=False)
     assert seen_levels == [7]
-
-
-
-

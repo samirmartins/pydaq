@@ -1,6 +1,6 @@
 import pytest
 
-from pydaq.guis.excitation_editor import _ExcitationEditor, EXCITATION_LABELS
+from pydaq.guis.excitation_editor import EXCITATION_LABELS, _ExcitationEditor
 from pydaq.pydaq_global import PYDAQ_Global_GUI
 
 
@@ -18,16 +18,22 @@ def test_both_experiments_offer_the_same_excitation_menu(qtbot, board):
     assert not hasattr(desk.form, "excitation_combo")
 
 
-@pytest.mark.parametrize("kind, fields", [
-    ("aprbs", {"low", "high", "base", "min_hold", "max_hold", "seed"}),
-    ("multisine", {"period", "frequencies", "amplitudes", "phases", "bias", "seed"}),
-    ("chirp", {"start", "end", "sweep", "duration", "amplitude", "bias"}),
-    ("band_limited_noise", {"low_frequency", "high_frequency", "rms", "bias", "seed"}),
-    ("ternary", {"low", "middle", "high", "hold", "seed"}),
-    ("double_pulse", {"base", "first_level", "second_level", "lead", "first", "gap", "second", "tail"}),
-])
+@pytest.mark.parametrize(
+    "kind, fields",
+    [
+        ("aprbs", {"low", "high", "base", "min_hold", "max_hold", "seed"}),
+        ("multisine", {"period", "frequencies", "amplitudes", "phases", "bias", "seed"}),
+        ("chirp", {"start", "end", "sweep", "duration", "amplitude", "bias"}),
+        ("band_limited_noise", {"low_frequency", "high_frequency", "rms", "bias", "seed"}),
+        ("ternary", {"low", "middle", "high", "hold", "seed"}),
+        (
+            "double_pulse",
+            {"base", "first_level", "second_level", "lead", "first", "gap", "second", "tail"},
+        ),
+    ],
+)
 def test_settings_show_only_fields_of_the_selected_signal(qtbot, kind, fields):
-    editor = _ExcitationEditor(kind, .04, 10, (0, 5))
+    editor = _ExcitationEditor(kind, 0.04, 10, (0, 5))
     qtbot.addWidget(editor)
     assert set(editor.fields) == fields
     assert editor.apply.isEnabled() and len(editor.waveform.values) <= 250
@@ -44,11 +50,13 @@ def test_live_preview_allows_one_repeating_block_with_warmup(qtbot, monkeypatch,
     desk.buttons.button(3).click()
     form = desk.form
     form.identification_mode.setCurrentIndex(form.identification_mode.findData("live"))
-    form.Ts_in.setValue(.04)
-    form.sesh_dur_in.setValue(2.)
-    form.save_time_in.setValue(.4)
+    form.Ts_in.setValue(0.04)
+    form.sesh_dur_in.setValue(2.0)
+    form.save_time_in.setValue(0.4)
     form.excitation_combo.setCurrentIndex(form.excitation_combo.findData("chirp"))
-    form.excitation_settings["chirp"] = dict(start=1, end=4, sweep="linear", duration=2, amplitude=1, bias=2.5)
+    form.excitation_settings["chirp"] = dict(
+        start=1, end=4, sweep="linear", duration=2, amplitude=1, bias=2.5
+    )
 
     def inspect(editor):
         assert editor.waveform is not None
@@ -67,7 +75,7 @@ def test_identification_keeps_separate_settings_and_discards_cancel(qtbot, monke
     desk = window.workbench
     desk.buttons.button(3).click()
     form = desk.form
-    form.Ts_in.setValue(.04)
+    form.Ts_in.setValue(0.04)
     form.sesh_dur_in.setValue(10)
 
     def apply(editor):
@@ -99,7 +107,7 @@ def test_identification_keeps_separate_settings_and_discards_cancel(qtbot, monke
 def test_frequency_preview_shows_the_selected_band_and_clears_invalid_settings(qtbot, kind):
     import numpy as np
 
-    editor = _ExcitationEditor(kind, .04, 10, (0, 5))
+    editor = _ExcitationEditor(kind, 0.04, 10, (0, 5))
     qtbot.addWidget(editor)
     curve = editor.preview.curve("spectrum")
     frequency, amplitude = curve.getData()

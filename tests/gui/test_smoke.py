@@ -8,32 +8,37 @@ import pytest
 from PySide6.QtWidgets import QWidget
 
 import pydaq.guis
-from pydaq.pydaq_global import PYDAQ_Global_GUI
-from pydaq.utils import base
-from pydaq.system_identification import SystemIdentification
 from pydaq.guis.live_identification import LiveIdentificationWindow
 from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
 from pydaq.guis.offline_identification import OfflineIdentificationWindow
 from pydaq.guis.prbs_designer import PRBSTimingSuggestionDialog
+from pydaq.pydaq_global import PYDAQ_Global_GUI
+from pydaq.system_identification import SystemIdentification
+from pydaq.utils import base
 from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.live_identification import LiveHistory
 from pydaq.utils.prbs_design import suggest_prbs_timing
 from pydaq.utils.static_identification import StaticCurve
 
 MODULES = [
-    importlib.import_module(f"pydaq.guis.{m.name}") for m in pkgutil.iter_modules(pydaq.guis.__path__)
+    importlib.import_module(f"pydaq.guis.{m.name}")
+    for m in pkgutil.iter_modules(pydaq.guis.__path__)
 ]
 WINDOWS = [
     value
     for module in MODULES
     for value in vars(module).values()
-    if isinstance(value, type) and issubclass(value, QWidget) and value.__module__ == module.__name__
+    if isinstance(value, type)
+    and issubclass(value, QWidget)
+    and value.__module__ == module.__name__
     and not value.__name__.startswith("_")  # private classes are parts of a window, not windows
 ] + [PYDAQ_Global_GUI]
 
 
 @pytest.mark.parametrize("driver", ["nidaq", "no-nidaq", "no-driver"])
-@pytest.mark.parametrize("cls", WINDOWS, ids=lambda c: f"{c.__module__.split('.')[-1]}.{c.__name__}")
+@pytest.mark.parametrize(
+    "cls", WINDOWS, ids=lambda c: f"{c.__module__.split('.')[-1]}.{c.__name__}"
+)
 def test_window_opens(request, qtbot, monkeypatch, cls, driver):
     if driver == "no-driver":
         request.getfixturevalue("no_driver")
@@ -51,11 +56,13 @@ def test_window_opens(request, qtbot, monkeypatch, cls, driver):
             request.addfinalizer(history.close)
             window = cls(model, history, settings, 30)
         else:
-            time = np.arange(60) * .1
+            time = np.arange(60) * 0.1
             command = 2 + np.sin(time * 4)
-            record = IdentificationRecord(command, command * .5, time, 0, 0, len(time), (.1, "simulation"), None)
+            record = IdentificationRecord(
+                command, command * 0.5, time, 0, 0, len(time), (0.1, "simulation"), None
+            )
             if cls is ParetoAnalysisWindow:
-                setup = ParetoSetup(StaticCurve.from_polynomial([0, .5], 1, 3, 12))
+                setup = ParetoSetup(StaticCurve.from_polynomial([0, 0.5], 1, 3, 12))
                 window = cls(model, record, setup, previously_seen=False, settings=settings)
             else:
                 window = cls(model, record, settings, previously_seen=False)

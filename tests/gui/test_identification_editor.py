@@ -35,7 +35,9 @@ def test_editor_loads_o2s_as_a_single_oos_choice(qtbot):
 
     editor = SysIdentConfig_W()
     qtbot.addWidget(editor)
-    model = SystemIdentification(selection_method="o2s", method_options={"max_search_depth": 5}, ext_lsq=False)
+    model = SystemIdentification(
+        selection_method="o2s", method_options={"max_search_depth": 5}, ext_lsq=False
+    )
     editor.load(model._comparison_settings(None), ESTIMATORS)
     assert editor.method.findData("o2s") == -1
     assert editor.method.currentText() == "OOS (O2S)"
@@ -45,14 +47,19 @@ def test_editor_loads_o2s_as_a_single_oos_choice(qtbot):
 
 def test_editor_changes_method_without_applying_inactive_values(qtbot, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QFileDialog
+
     from pydaq.system_identification import ESTIMATORS, SystemIdentification
 
     editor = SysIdentConfig_W()
     qtbot.addWidget(editor)
-    model = SystemIdentification(degree=1, ext_lsq=False, selection_method="uofr",
-                     method_options={"modulating_function": "gaussian", "gaussian_sigma": .8})
+    model = SystemIdentification(
+        degree=1,
+        ext_lsq=False,
+        selection_method="uofr",
+        method_options={"modulating_function": "gaussian", "gaussian_sigma": 0.8},
+    )
     editor.load(model._comparison_settings(None), ESTIMATORS)
-    assert editor.settings()["method_options"]["gaussian_sigma"] == .8
+    assert editor.settings()["method_options"]["gaussian_sigma"] == 0.8
     editor.method_fields["gaussian_sigma"][1].setText("bad")
     assert not editor.apply.isEnabled()
     editor.method.setCurrentIndex(editor.method.findData("merr"))
@@ -88,13 +95,15 @@ def test_editor_changes_method_without_applying_inactive_values(qtbot, tmp_path,
     editor.estimator_fields["alpha"].setText("bad")
     assert not editor.apply.isEnabled()
     editor.estimator_fields["alpha"].setText(".03")
-    assert editor.settings()["estimator_options"]["alpha"] == .03
+    assert editor.settings()["estimator_options"]["alpha"] == 0.03
 
 
 def test_workbench_checks_effective_pwm_envelope_and_model_budget(qtbot, monkeypatch):
     from PySide6.QtCore import QSignalBlocker
     from PySide6.QtWidgets import QPushButton
-    from pydaq.guis import workbench as wb, multiobjective_identification as pareto
+
+    from pydaq.guis import multiobjective_identification as pareto
+    from pydaq.guis import workbench as wb
     from pydaq.pydaq_global import PYDAQ_Global_GUI
     from pydaq.utils.static_identification import StaticCurve
 
@@ -103,7 +112,7 @@ def test_workbench_checks_effective_pwm_envelope_and_model_budget(qtbot, monkeyp
     desk = host.workbench
     desk.buttons.button(3).click()
     form = desk.form
-    form.Ts_in.setValue(.04)
+    form.Ts_in.setValue(0.04)
     form.sesh_dur_in.setValue(1)
     form.automatic_prbs = True
     assert "50 sample" in wb.identification_split_problem(form)
@@ -123,7 +132,7 @@ def test_workbench_checks_effective_pwm_envelope_and_model_budget(qtbot, monkeyp
         form.excitation_combo.setCurrentIndex(form.excitation_combo.findData("ternary"))
     form.excitation_settings.pop("ternary", None)
     form.multiobjective.setChecked(True)
-    setup = pareto.ParetoSetup(StaticCurve.from_polynomial([0., .5], 0, 5, 12))
+    setup = pareto.ParetoSetup(StaticCurve.from_polynomial([0.0, 0.5], 0, 5, 12))
     ranges = []
 
     def configure(*args, excitation_range, **kwargs):
@@ -137,31 +146,32 @@ def test_workbench_checks_effective_pwm_envelope_and_model_budget(qtbot, monkeyp
     configure_button.click()
     assert ranges == [None] and form.pareto_setup is setup
     assert "Configure" in wb.identification_split_problem(form)
-    form.excitation_settings["ternary"] = dict(low=.15, middle=1., high=4.1, hold=.4, seed=1)
+    form.excitation_settings["ternary"] = dict(low=0.15, middle=1.0, high=4.1, hold=0.4, seed=1)
     configure_button.click()
     assert ranges[-1] == pytest.approx((7 * 5 / 255, 209 * 5 / 255))
     assert wb.identification_split_problem(form) is None
-    form.excitation_settings["ternary"]["high"] = 6.
+    form.excitation_settings["ternary"]["high"] = 6.0
     assert "output limits" in wb._identification_samples(form)[1]
 
 
 def test_workbench_distinguishes_timer_rejection_from_an_invalid_validation_split():
     from types import SimpleNamespace
+
     from pydaq.guis import workbench as wb
 
     form = SimpleNamespace(
         Ts_in=SimpleNamespace(value=lambda: 1e-8),
-        sesh_dur_in=SimpleNamespace(value=lambda: 4.),
-        save_time_in=SimpleNamespace(value=lambda: 0.),
+        sesh_dur_in=SimpleNamespace(value=lambda: 4.0),
+        save_time_in=SimpleNamespace(value=lambda: 0.0),
         identification_mode=SimpleNamespace(currentData=lambda: "fixed"),
         excitation_combo=SimpleNamespace(currentData=lambda: "ternary"),
-        excitation_settings={"ternary": dict(low=1., middle=2., high=3., hold=.4, seed=5)},
+        excitation_settings={"ternary": dict(low=1.0, middle=2.0, high=3.0, hold=0.4, seed=5)},
         perc_value=1,
     )
     assert "Arduino timer" in wb._identification_samples(form)[1]
     with pytest.raises(ValueError, match="period"):
         wb.identification_excitation_range(form)
-    form.Ts_in.value = lambda: .1
+    form.Ts_in.value = lambda: 0.1
     split, error, notice = wb._identification_samples(form)
     assert split is None and notice is None and "vary in both" in error
     form.perc_value = 50

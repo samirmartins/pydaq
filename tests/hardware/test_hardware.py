@@ -13,9 +13,9 @@ from nidaqmx.constants import TerminalConfiguration
 
 from pydaq.data_acquisition import DataAcquisition
 from pydaq.guis.realtime_plot import close_all_plot_windows
+from pydaq.open_loop_experiment import OpenLoopExperiment
 from pydaq.pid_control import PIDControl
 from pydaq.signal_generation import SignalGeneration
-from pydaq.open_loop_experiment import OpenLoopExperiment
 from pydaq.utils.base import Base
 
 pytestmark = pytest.mark.hardware
@@ -80,14 +80,22 @@ def test_arduino_streams_at_1_khz_without_losses():
     values, times = _acquire("arduino", 0.001, 2, com=COM, channels=["A0"])
     assert len(values) == 2001
     assert times[0] == 0 and np.all(np.diff(times) > 0)
-    assert times[-1] == pytest.approx(2, rel=.01)
+    assert times[-1] == pytest.approx(2, rel=0.01)
     assert np.ptp(np.diff(np.rint(np.array(times) * 1e6))) > 0
 
 
 def test_arduino_falling_step(tmp_path):
     step = OpenLoopExperiment(
-        com=COM, ao_channels=["D9"], ai_channels=["A0"], step_min=5, step_max=0, step_time=1, ts=0.02,
-        session_duration=2, plot_mode="no", save=False,
+        com=COM,
+        ao_channels=["D9"],
+        ai_channels=["A0"],
+        step_min=5,
+        step_max=0,
+        step_time=1,
+        ts=0.02,
+        session_duration=2,
+        plot_mode="no",
+        save=False,
     )
     step.open_loop_experiment_arduino()
     assert step.output["A0"][40] == pytest.approx(5, abs=0.25)
@@ -97,8 +105,14 @@ def test_arduino_falling_step(tmp_path):
 def test_arduino_step_lands_on_its_sample():
     """Even through a slow USB adapter. The RC filter may delay the first visible change by a few samples."""
     step = OpenLoopExperiment(
-        com=COM, ao_channels=["D9"], ai_channels=["A0"], step_time=0.5, ts=0.001, session_duration=1,
-        plot_mode="no", save=False,
+        com=COM,
+        ao_channels=["D9"],
+        ai_channels=["A0"],
+        step_time=0.5,
+        ts=0.001,
+        session_duration=1,
+        plot_mode="no",
+        save=False,
     )
     _no_warnings(step.open_loop_experiment_arduino)
     first = int(np.argmax(np.array(step.output["A0"]) > 0.05))
@@ -130,9 +144,10 @@ def test_nidaq_output_returns_to_zero(tmp_path):
 
 
 def test_nidaq_sends_the_whole_signal(tmp_path):
-    sender = SignalGeneration(data=np.full(200, 3.0), device=DEVICE, channels=["ao0"], ts=0.005, plot_mode="no")
+    sender = SignalGeneration(
+        data=np.full(200, 3.0), device=DEVICE, channels=["ao0"], ts=0.005, plot_mode="no"
+    )
     sender.path = str(tmp_path)
     sender.signal_generation_nidaq()
     assert len(sender.sent_data_history["ao0"]) == 200
     np.testing.assert_array_equal(np.loadtxt(sender.saved_time_file), sender.time_var["ao0"])
-

@@ -2,8 +2,8 @@
 
 import numpy as np
 import pytest
-
 from fakes import Plant, first_order
+
 from pydaq.guis import (
     lqr_control_nidaq_widget,
     lrq_control_arduino_widget,
@@ -76,23 +76,38 @@ def test_pid_session(pid, errors, load, board, simulate, tmp_path):
     dialog = widget.opened[0]
     assert not errors and (dialog.kp, dialog.ki, dialog.index) == (0.4, 0.2, 3)
     from pydaq.pid_control import PIDControl
+
     (result,) = widget.received
     assert isinstance(result, PIDControl) and result is dialog.pid
     assert set(result.data) == {"output", "error", "setpoint", "control"}
     assert len(result.time_var) == len(result.data["control"]) == dialog.buffer.count
     assert dialog.buffer.count >= 6
     np.testing.assert_allclose(load("time.dat"), result.time_var)
-    for name, key in (("measurement", "output"), ("control_action", "control"),
-                      ("tracking_error", "error"), ("setpoint", "setpoint")):
+    for name, key in (
+        ("measurement", "output"),
+        ("control_action", "control"),
+        ("tracking_error", "error"),
+        ("setpoint", "setpoint"),
+    ):
         np.testing.assert_allclose(load(f"{name}.dat"), result.data[key])
     from pathlib import Path
+
     folder = Path(result.path)
     assert folder.parent == tmp_path and folder.name.startswith("pid_control_")
     assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
-    assert not any((folder / name).exists() for name in
-                   ("output.dat", "controls.dat", "error.dat", "control_time.dat", "measurement_time.dat"))
+    assert not any(
+        (folder / name).exists()
+        for name in (
+            "output.dat",
+            "controls.dat",
+            "error.dat",
+            "control_time.dat",
+            "measurement_time.dat",
+        )
+    )
     if simulate:
         import json
+
         assert json.loads((folder / "timing.json").read_text())["source"] == "simulation"
     assert widget.doubleSpinBox_setpoint.value() == 2
 
@@ -111,7 +126,9 @@ def test_dialog_applies_new_parameters_and_pauses(pid, qtbot):
         dialog.stopstart()
         samples = dialog.buffer.count
         qtbot.waitUntil(lambda: dialog.buffer.count > samples)
-        assert dialog.control_thread.is_alive() and not previous.is_alive()  # only one loop uses the board
+        assert (
+            dialog.control_thread.is_alive() and not previous.is_alive()
+        )  # only one loop uses the board
         for kind in (0, 1, 2):
             dialog.comboBox_TypeDialog.setCurrentIndex(kind)
             dialog.apply_parameters()
@@ -164,14 +181,17 @@ def test_pid_nidaq_without_driver(pid, no_driver, qtbot, errors):
 
 
 @pytest.mark.parametrize("board", PID)
-def test_pid_rejected_sample_period_reports_error_without_opening_session(pid, board, arduino, nidaq, errors, monkeypatch):
+def test_pid_rejected_sample_period_reports_error_without_opening_session(
+    pid, board, arduino, nidaq, errors, monkeypatch
+):
     from pydaq import pid_control
 
     widget = pid(board)
-    widget.doubleSpinBox_period.setValue(.00005)
+    widget.doubleSpinBox_period.setValue(0.00005)
     if board == "arduino":
         monkeypatch.setattr("pydaq.utils.arduino_schedule.supported", lambda *args: True)
     else:
+
         def reject(*args, **kwargs):
             raise ValueError("NI-DAQ rejected this sample period")
 
@@ -233,8 +253,14 @@ def test_pid_form_follows_the_options(qtbot, tmp_path, board):
 # --- LQR ---------------------------------------------------------------------
 
 SCALAR = {
-    "A": np.array([[0.9]]), "B": np.array([[0.5]]), "C": np.array([[1.0]]), "D": np.array([[0.0]]),
-    "Q": np.eye(1), "R": np.eye(1), "n": 1, "m": 1,
+    "A": np.array([[0.9]]),
+    "B": np.array([[0.5]]),
+    "C": np.array([[1.0]]),
+    "D": np.array([[0.0]]),
+    "Q": np.eye(1),
+    "R": np.eye(1),
+    "n": 1,
+    "m": 1,
 }
 REFERENCE = {"X": np.array([[2.0]]), "U": np.array([[0.4]])}
 
@@ -285,7 +311,7 @@ def test_arduino_lqr_reports_worker_period_rejection(lqr, errors, arduino, monke
 
     monkeypatch.setattr(LQRControl, "_board_time", reject)
     widget = lqr("arduino")
-    widget.Ts_in.setValue(.00005)
+    widget.Ts_in.setValue(0.00005)
     with pytest.warns(UserWarning, match="rejected the requested sample period"):
         start(widget)
     assert "rejected the requested sample period" in errors[0]
@@ -390,7 +416,11 @@ def test_matrices_window_round_trip(lqr, board):
     window.tableB.item(2, 0).setText("abc")  # anything else reads as zero
     window.select_button.click()
     assert widget.A.shape == (3, 3) and widget.B.shape == (3, 1) and widget.R.shape == (1, 1)
-    assert widget.A[0, 0] == 0.5 and widget.B[2, 0] == 0 and (widget.n_states, widget.n_inputs) == (3, 1)
+    assert (
+        widget.A[0, 0] == 0.5
+        and widget.B[2, 0] == 0
+        and (widget.n_states, widget.n_inputs) == (3, 1)
+    )
     widget.insert_matrices.released.emit()
     assert widget.Matrices.tableA.item(0, 0).text() == "0.5"
 
@@ -456,10 +486,14 @@ def test_lqr_form_follows_the_options(lqr, board, monkeypatch):
     widget = lqr(board)
     widget.show()
     press(widget, "simulate_radio_group")
-    assert not widget.ai_channel_combo.isVisibleTo(widget) and widget.widget_axes.isVisibleTo(widget)
+    assert not widget.ai_channel_combo.isVisibleTo(widget) and widget.widget_axes.isVisibleTo(
+        widget
+    )
     press(widget, "simulate_radio_group", -3)
     widget.no_reference_radio.setChecked(True)
-    assert widget.ai_channel_combo.isVisibleTo(widget) and not widget.widget_axes.isVisibleTo(widget)
+    assert widget.ai_channel_combo.isVisibleTo(widget) and not widget.widget_axes.isVisibleTo(
+        widget
+    )
     widget.yes_rt_plot_radio.setChecked(True)
     assert widget.label_warning.isVisibleTo(widget) and widget.widget_axes.isVisibleTo(widget)
     widget.path_folder_browse.released.emit()
@@ -497,7 +531,9 @@ def test_pid_dialog_apply_parameters_guards_none_pid_and_joins_threads(qtbot):
     dialog.apply_parameters()
 
     dialog.check_board("arduino", "COM1", ["D9"], ["A0"], None, True)
-    dialog.set_parameters(1.0, 0.5, 0.0, 1, "1", "s+1", 2.0, "Voltage (V)", "1*x", "1*x", 0.05, "", False)
+    dialog.set_parameters(
+        1.0, 0.5, 0.0, 1, "1", "s+1", 2.0, "Voltage (V)", "1*x", "1*x", 0.05, "", False
+    )
     assert not hasattr(dialog, "plot_thread") and not hasattr(dialog, "save_thread")
     assert dialog.plot_timer.isActive()
     thread = dialog.control_thread
@@ -549,7 +585,7 @@ def test_ni_pid_keeps_pause_in_read_clock(pid, qtbot, tmp_path, load):
     widget = pid("nidaq", during=pause)
     widget.pushButton_start.clicked.emit()
     times = load("time.dat")
-    assert np.all(np.diff(times) > 0) and max(np.diff(times)) >= .08
+    assert np.all(np.diff(times) > 0) and max(np.diff(times)) >= 0.08
     assert np.all(load("control_write_time.dat") >= times)
     folder = next(p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("pid_control_"))
     assert json.loads((folder / "timing.json").read_text())["pauses"] == 1
@@ -575,6 +611,7 @@ def test_arduino_pid_saves_confirmed_write_times_once(pid, tmp_path):
 @pytest.fixture
 def tuning(qtbot):
     from types import SimpleNamespace
+
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 
     dialog = PID_Control_Window_Dialog()
@@ -628,7 +665,9 @@ def test_pid_dialog_plots_the_control_action_and_flags_saturation(qtbot):
     qtbot.addWidget(dialog)
     dialog.simulate, dialog.board = False, "arduino"
     for k, u in enumerate([1.0, 5.0]):
-        dialog.buffer.append_sample(k * 0.1, {"output": 0.0, "error": 1.0, "setpoint": 1.0, "control": u})
+        dialog.buffer.append_sample(
+            k * 0.1, {"output": 0.0, "error": 1.0, "setpoint": 1.0, "control": u}
+        )
     dialog._update_plot_gui_safe()
     assert list(dialog.plot_widget.curve("control").getData()[1]) == [1.0, 5.0]
     assert "at the upper limit" in dialog.saturation.text() and "50%" in dialog.saturation.text()
@@ -641,12 +680,16 @@ def test_pid_dialog_plots_the_control_action_and_flags_saturation(qtbot):
     assert dialog.saturation.isHidden()
 
 
-@pytest.mark.parametrize("board, port, outputs, inputs", [
-    ("arduino", "COM1", ["D9"], ["A0"]),
-    ("nidaq", "Dev1", ["ao0"], ["ai0"]),
-])
+@pytest.mark.parametrize(
+    "board, port, outputs, inputs",
+    [
+        ("arduino", "COM1", ["D9"], ["A0"]),
+        ("nidaq", "Dev1", ["ao0"], ["ai0"]),
+    ],
+)
 def test_pid_actions_align_with_fields_without_moving_plot(qtbot, board, port, outputs, inputs):
     from PySide6.QtCore import QPoint
+
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 
     dialog = PID_Control_Window_Dialog()
@@ -668,7 +711,10 @@ def test_pid_actions_align_with_fields_without_moving_plot(qtbot, board, port, o
         assert dialog.doubleSpinBox_DisturbeDialog.mapTo(dialog, QPoint()).x() == left
         assert button_origin.x() == label_origin.x() == left
         assert label_origin.y() >= button_origin.y() + dialog.pushButton_apply.height()
-        assert (dialog.plot_widget.mapTo(dialog, QPoint()), dialog.plot_widget.size()) == plot_geometry
+        assert (
+            dialog.plot_widget.mapTo(dialog, QPoint()),
+            dialog.plot_widget.size(),
+        ) == plot_geometry
 
 
 def test_pid_refuses_invalid_period_and_ignores_failure_after_close(qtbot, errors):
@@ -689,26 +735,33 @@ def test_pid_refuses_invalid_period_and_ignores_failure_after_close(qtbot, error
 def test_ni_pid_records_overruns_only_for_late_host_cycles(qtbot, clock, hardware, capsys):
     from types import SimpleNamespace
     from unittest.mock import Mock
+
     from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
 
     dialog = PID_Control_Window_Dialog()
     qtbot.addWidget(dialog)
     dialog.simulate = False
     dialog.board = "nidaq"
-    dialog.ts = .01
+    dialog.ts = 0.01
     dialog.ao_channels = ["ao0", "ao1"]
     dialog.ni_timing = SimpleNamespace(host_overruns=0)
     dialog.control_times = []
     dialog.control_running = True
 
     def cycle():
-        clock.now += .02
+        clock.now += 0.02
         dialog.control_running = False
-        return 1., 2., 3., 4.
+        return 1.0, 2.0, 3.0, 4.0
 
     io = SimpleNamespace(hardware=hardware, pause=Mock())
-    pid = dialog.pid = SimpleNamespace(_io=io, update_plot_nidaq=cycle, measurement_time=.001,
-                                       control_time=.002, task_ao=Mock(), _close_nidaq_tasks=Mock())
+    pid = dialog.pid = SimpleNamespace(
+        _io=io,
+        update_plot_nidaq=cycle,
+        measurement_time=0.001,
+        control_time=0.002,
+        task_ao=Mock(),
+        _close_nidaq_tasks=Mock(),
+    )
     if hardware:
         dialog.control_loop_task()
         io.pause.assert_called_once()
@@ -717,10 +770,10 @@ def test_ni_pid_records_overruns_only_for_late_host_cycles(qtbot, clock, hardwar
             dialog.control_loop_task()
         io.pause.assert_not_called()
     assert dialog.ni_timing.host_overruns == int(not hardware)
-    assert dialog.control_times == [.002] and dialog.buffer.count == 1
+    assert dialog.control_times == [0.002] and dialog.buffer.count == 1
     pid.task_ao.write.side_effect = OSError("lost output")
     dialog.go_back()
-    pid.task_ao.write.assert_called_once_with([0., 0.])
+    pid.task_ao.write.assert_called_once_with([0.0, 0.0])
     pid._close_nidaq_tasks.assert_called_once()
     assert "lost output" in capsys.readouterr().out
 
@@ -730,17 +783,19 @@ def test_lqr_legacy_column_references_and_decimal_comma_edits(qtbot):
 
     editor = Select_LQR_Reference_Widget(3, 1)
     qtbot.addWidget(editor)
-    editor.default_matrices = {"X": np.array([[1.], [2.], [3.]])}
+    editor.default_matrices = {"X": np.array([[1.0], [2.0], [3.0]])}
     editor.update_sizes()
-    np.testing.assert_array_equal(editor.read_matrix(editor.tableX), [[1., 2., 3.]])
+    np.testing.assert_array_equal(editor.read_matrix(editor.tableX), [[1.0, 2.0, 3.0]])
     for index, text in enumerate(["1,5", "", "unfinished"]):
         editor.tableX.item(index, 0).setText(text)
-    np.testing.assert_array_equal(editor.read_matrix(editor.tableX), [[1.5, 0., 0.]])
+    np.testing.assert_array_equal(editor.read_matrix(editor.tableX), [[1.5, 0.0, 0.0]])
 
 
 def test_lqr_reference_preview_limits_columns_without_truncating_the_trajectory(
-        qtbot, tmp_path, monkeypatch, errors):
+    qtbot, tmp_path, monkeypatch, errors
+):
     from PySide6.QtWidgets import QFileDialog
+
     from pydaq.guis.lqr_reference_widget import Select_LQR_Reference_Widget
 
     editor = Select_LQR_Reference_Widget(4, 1)
@@ -770,6 +825,7 @@ def test_lqr_reference_preview_limits_columns_without_truncating_the_trajectory(
 @pytest.mark.parametrize("problem", ["path", "channel", "disconnected"])
 def test_ni_pid_invalid_setup_does_not_create_tasks(pid, nidaq, errors, monkeypatch, problem):
     if problem == "disconnected":
+
         def unplugged(*args):
             raise OSError("Board disconnected")
 
@@ -792,11 +848,18 @@ def test_ni_pid_invalid_setup_does_not_create_tasks(pid, nidaq, errors, monkeypa
     assert not widget.opened and not widget.received and not nidaq.tasks
 
 
-@pytest.mark.parametrize("problem,reason", [
-    ("matrix", "Matrix B"), ("input", "Reference U_eq"), ("port", "COM port"),
-    ("handshake", "Firmware not detected"),
-])
-def test_arduino_lqr_preflight_never_drives_unverified_outputs(lqr, arduino, monkeypatch, errors, problem, reason):
+@pytest.mark.parametrize(
+    "problem,reason",
+    [
+        ("matrix", "Matrix B"),
+        ("input", "Reference U_eq"),
+        ("port", "COM port"),
+        ("handshake", "Firmware not detected"),
+    ],
+)
+def test_arduino_lqr_preflight_never_drives_unverified_outputs(
+    lqr, arduino, monkeypatch, errors, problem, reason
+):
     from pydaq.lqr_control import LQRControl
 
     widget = lqr("arduino")
@@ -807,6 +870,7 @@ def test_arduino_lqr_preflight_never_drives_unverified_outputs(lqr, arduino, mon
     elif problem == "port":
         widget.device_combo.clear()
     else:
+
         def disconnected(controller):
             assert controller.ser.is_open
             raise OSError("lost communication")

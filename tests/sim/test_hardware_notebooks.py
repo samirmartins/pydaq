@@ -4,10 +4,9 @@ import json
 import time
 from pathlib import Path
 
+import fakes
 import matplotlib.pyplot as plt
 import pytest
-
-import fakes
 
 HARDWARE = sorted((Path(__file__).resolve().parents[2] / "examples" / "hardware").glob("*.ipynb"))
 # Every notebook runs on both boards, chosen by `board = "arduino"`.
@@ -18,7 +17,9 @@ NIDAQ_LOOPS = [p for p in HARDWARE if "update_plot_nidaq" in p.read_text(encodin
 
 def test_every_hardware_notebook_lets_the_user_choose_the_board():
     def code(path):
-        return "".join("".join(c["source"]) for c in json.loads(path.read_text(encoding="utf-8"))["cells"])
+        return "".join(
+            "".join(c["source"]) for c in json.loads(path.read_text(encoding="utf-8"))["cells"]
+        )
 
     assert [p.name for p in HARDWARE if 'board = "arduino"' not in code(p)] == []
 
@@ -71,8 +72,12 @@ def test_nidaq_loops_stop_without_the_driver(path, run, no_driver):
 def test_identification_notebook_designs_prbs_from_step(board, run, arduino, nidaq, tmp_path):
     source = next(p for p in HARDWARE if p.stem == "example_system_identification")
     automatic = tmp_path / source.name
-    automatic.write_text(source.read_text(encoding="utf-8").replace(
-        "automatic_prbs = False", "automatic_prbs = True"), encoding="utf-8")
+    automatic.write_text(
+        source.read_text(encoding="utf-8").replace(
+            "automatic_prbs = False", "automatic_prbs = True"
+        ),
+        encoding="utf-8",
+    )
     arduino.plant = fakes.first_order(pin=3)
     nidaq.plant = fakes.first_order(pin=0)
     result = run(automatic, board)

@@ -75,4 +75,6 @@ def test_control_load_does_the_work_of_one_lqr_cycle_and_writes_zero():
     assert load([2.5, 1.0]) == [0.0]
     assert load([2.4, 1.1]) == [0.0]
     times, values = load.buffer.to_dict_lists()
-    assert values["x:0"] == [2.5, 2.4] and values["e:1"] == [1.0, 1.1] and values["u:0"] == [0.0, 0.0]
+    assert (
+        values["x:0"] == [2.5, 2.4] and values["e:1"] == [1.0, 1.1] and values["u:0"] == [0.0, 0.0]
+    )

@@ -1,7 +1,7 @@
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -15,8 +15,11 @@ from pydaq import desktop, pydaq_global
 
 
 def visible_splashes():
-    return [widget for widget in QApplication.topLevelWidgets()
-            if isinstance(widget, QSplashScreen) and widget.isVisible()]
+    return [
+        widget
+        for widget in QApplication.topLevelWidgets()
+        if isinstance(widget, QSplashScreen) and widget.isVisible()
+    ]
 
 
 def test_desktop_shows_splash_until_the_window_is_ready(monkeypatch, qapp):
@@ -24,7 +27,7 @@ def test_desktop_shows_splash_until_the_window_is_ready(monkeypatch, qapp):
     windows = []
 
     def build_window(self):
-        splash, = visible_splashes()
+        (splash,) = visible_splashes()
         assert splash.message() == "Starting PYDAQ…"
         # The packaged wordmark uses white lettering.
         pixmap = splash.pixmap()
@@ -35,7 +38,7 @@ def test_desktop_shows_splash_until_the_window_is_ready(monkeypatch, qapp):
         windows.append(self)
 
     def run(*args):
-        window, = windows
+        (window,) = windows
         assert window.isVisible()
         assert window.workbench._precheck_enabled
         assert not visible_splashes()
@@ -79,9 +82,7 @@ def test_python_gui_has_no_splash(monkeypatch):
 
 
 @pytest.mark.parametrize("during_startup", [True, False])
-def test_repeated_launch_notifies_primary_and_recovers_after_crash(
-    qtbot, tmp_path, during_startup
-):
+def test_repeated_launch_notifies_primary_and_recovers_after_crash(qtbot, tmp_path, during_startup):
     env = dict(os.environ, XDG_RUNTIME_DIR=str(tmp_path), PYTHONDONTWRITEBYTECODE="1")
     child = """
 import sys
@@ -172,8 +173,13 @@ for form in (window.getm_arduino_placeholder, window.getm_nidaq_placeholder):
 assert 'sysidentpy' in sys.modules
 """
     root = Path(pydaq.__file__).resolve().parent.parent
-    with subprocess.Popen([sys.executable, "-c", code], cwd=root,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
+    with subprocess.Popen(
+        [sys.executable, "-c", code],
+        cwd=root,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ) as process:
         try:
             _, error = process.communicate(timeout=75)
         finally:
@@ -204,13 +210,16 @@ def test_desktop_opens_if_local_ipc_is_unavailable(monkeypatch):
 def test_secondary_launch_respects_the_session_lock(monkeypatch, outcome):
     lock = Mock()
     lock.tryLock.return_value = False
-    lock.error.return_value = ("denied" if outcome == "permission" else "locked")
-    monkeypatch.setattr(desktop.QtCore, "QLockFile", Mock(return_value=lock, LockFailedError="locked"))
+    lock.error.return_value = "denied" if outcome == "permission" else "locked"
+    monkeypatch.setattr(
+        desktop.QtCore, "QLockFile", Mock(return_value=lock, LockFailedError="locked")
+    )
     client = Mock()
     client.waitForConnected.side_effect = [False, outcome == "connected"]
     monkeypatch.setattr(desktop.QtNetwork, "QLocalSocket", Mock(return_value=client))
-    monkeypatch.setattr(desktop, "time", SimpleNamespace(
-        monotonic=iter([0., .1, 2.1]).__next__, sleep=Mock()))
+    monkeypatch.setattr(
+        desktop, "time", SimpleNamespace(monotonic=iter([0.0, 0.1, 2.1]).__next__, sleep=Mock())
+    )
     server = Mock()
     if outcome == "permission":
         with pytest.raises(OSError, match="Could not lock"):

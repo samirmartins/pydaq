@@ -4,7 +4,11 @@ import numpy as np
 import pytest
 from scipy.signal import lfilter
 
-from pydaq.system_identification import SystemIdentification, display_formated_results, plot_combined_results_with_metrics
+from pydaq.system_identification import (
+    SystemIdentification,
+    display_formated_results,
+    plot_combined_results_with_metrics,
+)
 from pydaq.utils.signals import Signal
 
 
@@ -13,12 +17,20 @@ def test_identify_and_export_the_fitted_model(quadratic, tmp_path, monkeypatch):
     from sysidentpy.utils.save_load import load_model
 
     results = {}
-    monkeypatch.setattr("pydaq.system_identification.plot_combined_results_with_metrics",
-                        lambda **kwargs: results.update(kwargs))
+    monkeypatch.setattr(
+        "pydaq.system_identification.plot_combined_results_with_metrics",
+        lambda **kwargs: results.update(kwargs),
+    )
     u = np.random.default_rng(4).uniform(-1, 1, 200)
     y = lfilter([0, 1], [1, -0.5], 0.3 * u + quadratic * u**2)
-    model = SystemIdentification(ts=0.1, degree=2 if quadratic else 1, out_lag=2, inp_lag=2,
-                     num_info_values=4, start_save_time=0)
+    model = SystemIdentification(
+        ts=0.1,
+        degree=2 if quadratic else 1,
+        out_lag=2,
+        inp_lag=2,
+        num_info_values=4,
+        start_save_time=0,
+    )
     model._identify(list(u), list(y))
     theta = dict(zip(map(tuple, model.final_model), model.theta.ravel()))
     assert theta[(1001, 0) if quadratic else (1001,)] == pytest.approx(0.5, rel=0.01)
@@ -34,7 +46,9 @@ def test_identify_and_export_the_fitted_model(quadratic, tmp_path, monkeypatch):
     np.testing.assert_array_equal(loaded.final_model, fitted.final_model)
     np.testing.assert_array_equal(loaded.theta, fitted.theta)
     x_valid, y_valid = u[-35:, None], y[-35:, None]
-    np.testing.assert_array_equal(loaded.predict(X=x_valid, y=y_valid), fitted.predict(X=x_valid, y=y_valid))
+    np.testing.assert_array_equal(
+        loaded.predict(X=x_valid, y=y_valid), fitted.predict(X=x_valid, y=y_valid)
+    )
 
 
 def test_model_export_keeps_previous_file_if_serialization_fails(tmp_path, monkeypatch):
@@ -67,7 +81,9 @@ def test_identify_handles_zero_residual_cross_correlation(monkeypatch):
         "compute_cross_correlation",
         lambda *a, **k: (_ for _ in ()).throw(ZeroDivisionError("float division by zero")),
     )
-    model = SystemIdentification(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+    model = SystemIdentification(
+        ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0
+    )
     model._identify(list(u), list(y))
     assert model.final_model is not None
 
@@ -140,7 +156,9 @@ def test_transfer_function_draws_its_fraction_bars():
         theta=np.array([0.5, 0.3]).reshape(-1, 1),
         n_terms=2,
     )
-    win = model.show_results([["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0"], ["x1(k-1)", "0.3", "0"]])
+    win = model.show_results(
+        [["Regressors", "Parameters", "ERR"], ["y(k-1)", "0.5", "0"], ["x1(k-1)", "0.3", "0"]]
+    )
     label = next(lbl for lbl in win.findChildren(QtWidgets.QLabel) if "H</i>(z)" in lbl.text())
     win.show()
     QtWidgets.QApplication.processEvents()
@@ -153,7 +171,14 @@ def test_transfer_function_draws_its_fraction_bars():
             run = 0
             for x in range(image.width()):
                 c = image.pixelColor(x, y)
-                close = max(abs(c.red() - ink.red()), abs(c.green() - ink.green()), abs(c.blue() - ink.blue())) < 40
+                close = (
+                    max(
+                        abs(c.red() - ink.red()),
+                        abs(c.green() - ink.green()),
+                        abs(c.blue() - ink.blue()),
+                    )
+                    < 40
+                )
                 run = run + 1 if close else 0
                 if run >= 30:
                     yield y
@@ -170,7 +195,9 @@ def test_diverging_model_is_flagged(monkeypatch):
     u = np.array(Signal(6, 101).prbs_final(cycles=200, ao_max=5), float)
     y = lfilter([0, 0.3], [1, -0.5], u)
     monkeypatch.setattr(FROLS, "predict", lambda self, X, y: np.full((len(y), 1), np.inf))
-    model = SystemIdentification(ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0)
+    model = SystemIdentification(
+        ts=0.1, degree=1, out_lag=2, inp_lag=2, num_info_values=4, start_save_time=0
+    )
     model._identify(list(u), list(y))
     assert "diverges" in model.results_window.warning.text()
     assert not model.results_window.warning.isHidden()

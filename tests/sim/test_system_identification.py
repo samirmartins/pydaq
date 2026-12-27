@@ -1,8 +1,8 @@
+import fakes
 import numpy as np
 import pytest
-
-import fakes
 from fakes import Plant, constant
+
 from pydaq import system_identification
 from pydaq.system_identification import SystemIdentification
 from pydaq.utils.signals import Signal
@@ -21,8 +21,14 @@ def model(tmp_path, arduino, nidaq, clock):
             nidaq.plant = Plant(A, B, inputs=(0,))
             names = dict(ai_channels=["ai0"], ao_channels=["ao0"])
         options = dict(
-            ts=0.1, session_duration=20, degree=1, out_lag=2, inp_lag=2,
-            num_info_values=4, start_save_time=0, ext_lsq=False,
+            ts=0.1,
+            session_duration=20,
+            degree=1,
+            out_lag=2,
+            inp_lag=2,
+            num_info_values=4,
+            start_save_time=0,
+            ext_lsq=False,
         )
         obj = SystemIdentification(**{**names, **options, **kwargs})
         obj.path = str(tmp_path)
@@ -82,15 +88,16 @@ def _assert_excitation_plot(obj, load):
     expected_edges = saved_time[
         np.clip(np.searchsorted(saved_time, write_edges, side="right") - 1, 0, saved_time.size - 1)
     ]
-    np.testing.assert_allclose(x[edges][-len(changes):], expected_edges)
-    np.testing.assert_allclose(u[edges][-len(changes):], saved_input[changes])
+    np.testing.assert_allclose(x[edges][-len(changes) :], expected_edges)
+    np.testing.assert_allclose(u[edges][-len(changes) :], saved_input[changes])
     np.testing.assert_allclose(plot.curve("y1:single").getOriginalDataset()[0], saved_time)
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 @pytest.mark.parametrize("degree", [1, 2])
 def test_default_frols_matches_the_reference_fit_on_recorded_data(
-        model, board, degree, arduino, nidaq, load, monkeypatch):
+    model, board, degree, arduino, nidaq, load, monkeypatch
+):
     from sysidentpy.basis_function import Polynomial
     from sysidentpy.metrics import root_relative_squared_error
     from sysidentpy.model_structure_selection import FROLS
@@ -98,6 +105,7 @@ def test_default_frols_matches_the_reference_fit_on_recorded_data(
 
     obj = model(board, degree=degree)
     if degree == 2:
+
         class NonlinearPlant(Plant):
             def latch(self, volts):
                 super().latch({pin: 0.12 * u + 0.03 * u**2 for pin, u in volts.items()})
@@ -105,10 +113,16 @@ def test_default_frols_matches_the_reference_fit_on_recorded_data(
         device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
         device.plant = NonlinearPlant(A, 1, inputs=(pin,))
         obj.excitation_kind = "aprbs"
-        obj.excitation_parameters = dict(low=0.5, high=4.5, base=2.5, min_hold=0.1, max_hold=0.4, seed=19)
+        obj.excitation_parameters = dict(
+            low=0.5, high=4.5, base=2.5, min_hold=0.1, max_hold=0.4, seed=19
+        )
 
     plotted = {}
-    monkeypatch.setattr(system_identification, "plot_combined_results_with_metrics", lambda **data: plotted.update(data))
+    monkeypatch.setattr(
+        system_identification,
+        "plot_combined_results_with_metrics",
+        lambda **data: plotted.update(data),
+    )
     run(obj, board)
     assert obj.identification_error is None
 
@@ -118,8 +132,15 @@ def test_default_frols_matches_the_reference_fit_on_recorded_data(
         u, y = u[1:], y[:-1]
     u, y = u.reshape(-1, 1), y.reshape(-1, 1)
     split = int(np.floor(len(u) * 0.7))
-    reference = FROLS(order_selection=True, n_info_values=4, ylag=[1, 2], xlag=[1, 2],
-                      info_criteria="aic", estimator=LeastSquares(), basis_function=Polynomial(degree=degree))
+    reference = FROLS(
+        order_selection=True,
+        n_info_values=4,
+        ylag=[1, 2],
+        xlag=[1, 2],
+        info_criteria="aic",
+        estimator=LeastSquares(),
+        basis_function=Polynomial(degree=degree),
+    )
     reference.fit(X=u[:split], y=y[:split])
     expected = reference.predict(X=u[split:], y=y[split:])
 
@@ -129,9 +150,9 @@ def test_default_frols_matches_the_reference_fit_on_recorded_data(
     assert type(fitted.estimator) is LeastSquares and not fitted.estimator.unbiased
     np.testing.assert_array_equal(fitted.final_model, reference.final_model)
     np.testing.assert_allclose(fitted.theta, reference.theta, atol=1e-8)
-    measured = y[split + reference.max_lag:]
+    measured = y[split + reference.max_lag :]
     np.testing.assert_allclose(plotted["y"], measured, atol=1e-8)
-    np.testing.assert_allclose(plotted["yhat"], expected[reference.max_lag:], atol=1e-8)
+    np.testing.assert_allclose(plotted["yhat"], expected[reference.max_lag :], atol=1e-8)
     assert root_relative_squared_error(measured, plotted["yhat"]) < 0.05
 
 
@@ -144,7 +165,9 @@ def test_excitation_is_the_prbs(model, arduino, nidaq, board):
         # One scheduled change per PRBS transition, and the output is turned off at the end
         duty = [int(v / 5 * 255) for v in prbs]
         changes = [k for k in range(201) if k == 0 or duty[k] != duty[k - 1]]
-        assert [m for m in arduino.sent if m.startswith("Q:")] == [f"Q:{k},9:{duty[k]}" for k in changes]
+        assert [m for m in arduino.sent if m.startswith("Q:")] == [
+            f"Q:{k},9:{duty[k]}" for k in changes
+        ]
         assert arduino.sent[-1] == "9:0"
         np.testing.assert_allclose(obj.inp_read, prbs)
     else:
@@ -196,9 +219,15 @@ def test_refits_the_aligned_record_without_another_acquisition(model, board, loa
     np.testing.assert_allclose(record.response, y)
     np.testing.assert_allclose(record.time, t)
     assert not any(data.flags.writeable for data in (record.command, record.response, record.time))
-    assert (record.start, record.split, record.end) == (np.searchsorted(t, 1), int(len(t) * .7), len(t))
+    assert (record.start, record.split, record.end) == (
+        np.searchsorted(t, 1),
+        int(len(t) * 0.7),
+        len(t),
+    )
 
-    monkeypatch.setattr(obj, "_orchestrate_acquisition", lambda *args: pytest.fail("refit collected data"))
+    monkeypatch.setattr(
+        obj, "_orchestrate_acquisition", lambda *args: pytest.fail("refit collected data")
+    )
     fitted = obj._fit_record(record, LeastSquares())
     assert obj.acquired_model is original and fitted.model is not original
     np.testing.assert_array_equal(fitted.model.final_model, original.final_model)
@@ -208,9 +237,10 @@ def test_refits_the_aligned_record_without_another_acquisition(model, board, loa
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_compare_models_reuses_the_record_and_the_same_prediction_start(
-        model, board, arduino, nidaq, qtbot, monkeypatch, errors):
-    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
+    model, board, arduino, nidaq, qtbot, monkeypatch, errors
+):
     from pydaq.guis.realtime_plot import get_open_plot_windows
+    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
 
     experiment = model(board, out_lag=1, inp_lag=1)
     run(experiment, board)
@@ -240,13 +270,17 @@ def test_compare_models_reuses_the_record_and_the_same_prediction_start(
     [comparison] = [win for win in get_open_plot_windows() if win not in before]
     qtbot.addWidget(comparison)
     assert comparison.table.rowCount() == 2
-    assert "AIC" in comparison.table.item(0, 0).text() and "BIC" in comparison.table.item(1, 0).text()
+    assert (
+        "AIC" in comparison.table.item(0, 0).text() and "BIC" in comparison.table.item(1, 0).text()
+    )
     time, measured = comparison.plot.curve("measured").getData()
-    np.testing.assert_allclose(time, record.time[record.split + 3:record.end])
-    np.testing.assert_allclose(measured, record.response[record.split + 3:record.end])
-    x = record.command[record.split + 2:record.end].reshape(-1, 1)
-    y = record.response[record.split + 2:record.end].reshape(-1, 1)
-    np.testing.assert_allclose(comparison.plot.curve("original").getData()[1], original.predict(X=x, y=y).ravel()[1:])
+    np.testing.assert_allclose(time, record.time[record.split + 3 : record.end])
+    np.testing.assert_allclose(measured, record.response[record.split + 3 : record.end])
+    x = record.command[record.split + 2 : record.end].reshape(-1, 1)
+    y = record.response[record.split + 2 : record.end].reshape(-1, 1)
+    np.testing.assert_allclose(
+        comparison.plot.curve("original").getData()[1], original.predict(X=x, y=y).ravel()[1:]
+    )
     assert experiment.acquired_model is original and experiment.identification_record is record
     np.testing.assert_array_equal(record.response, samples)
     assert (len(arduino.sent), len(nidaq.tasks)) == traffic
@@ -257,8 +291,9 @@ def test_compare_models_accepts_a_saved_syspy_model(model, qtbot, tmp_path, monk
     from sysidentpy.basis_function import Polynomial
     from sysidentpy.model_structure_selection import FROLS
     from sysidentpy.utils.save_load import save_model
-    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
+
     from pydaq.guis.realtime_plot import get_open_plot_windows
+    from pydaq.guis.system_identification_settings_widget import SysIdentConfig_W
 
     experiment = model("nidaq", out_lag=1, inp_lag=1)
     run(experiment, "nidaq")
@@ -266,7 +301,7 @@ def test_compare_models_accepts_a_saved_syspy_model(model, qtbot, tmp_path, monk
     record = experiment.identification_record
 
     saved = FROLS(ylag=2, xlag=2, basis_function=Polynomial(degree=1), info_criteria="aic")
-    saved.fit(X=record.command[:record.split, None], y=record.response[:record.split, None])
+    saved.fit(X=record.command[: record.split, None], y=record.response[: record.split, None])
     syspy_path = tmp_path / "saved_ref.syspy"
     save_model(model=saved, file_name=str(syspy_path))
 
@@ -293,7 +328,7 @@ def test_compare_models_accepts_a_saved_syspy_model(model, qtbot, tmp_path, monk
     candidate_label = comparison.table.item(1, 0).text()
     assert "Saved .syspy" in candidate_label and "saved_ref.syspy" in candidate_label
     time, _ = comparison.plot.curve("measured").getData()
-    np.testing.assert_allclose(time, record.time[record.split + 2:record.end])
+    np.testing.assert_allclose(time, record.time[record.split + 2 : record.end])
 
 
 def test_output_and_input_lags(model, monkeypatch):
@@ -317,10 +352,10 @@ def test_gui_channel_lists_take_precedence(model, arduino):
     assert "S:100000,1" in arduino.sent and any(m.startswith("Q:0,9:") for m in arduino.sent)
 
 
-@pytest.mark.parametrize("ts", [.1, .001])
+@pytest.mark.parametrize("ts", [0.1, 0.001])
 def test_bad_frame_is_skipped(model, arduino, monkeypatch, ts):
     obj = model("arduino", ts=ts, session_duration=2)
-    if ts == .001:
+    if ts == 0.001:
         arduino.pydaq4 = True
         arduino.tick_us = 1.0
         monkeypatch.setattr(obj, "_verify_arduino_firmware", lambda: True)
@@ -330,7 +365,7 @@ def test_bad_frame_is_skipped(model, arduino, monkeypatch, ts):
     def corrupt(mask):
         frame = bytearray(build(mask))
         if arduino._seq == 10:
-            frame[-1] ^= 0xff
+            frame[-1] ^= 0xFF
         return frame
 
     arduino._make_v2_frame = corrupt
@@ -355,8 +390,12 @@ def test_failed_acquisition_does_not_raise(model, arduino, nidaq, monkeypatch, l
         monkeypatch.setattr(system_identification.FROLS, "fit", lambda *a, **k: 1 / 0)
     with pytest.warns(UserWarning):
         run(obj, board)
-    reason = {"unplugged": "sample record is incomplete", "estimator": "division by zero",
-              "wrong firmware": "Firmware not detected", "busy port": "port busy"}[failure]
+    reason = {
+        "unplugged": "sample record is incomplete",
+        "estimator": "division by zero",
+        "wrong firmware": "Firmware not detected",
+        "busy port": "port busy",
+    }[failure]
     assert obj.final_model is None and reason in obj.identification_error
     if failure in ("unplugged", "estimator"):  # what was collected is still saved
         assert len(load("output.dat")) == (5 if failure == "unplugged" else 200)
@@ -390,8 +429,14 @@ def test_prbs_uses_ao_min(model, nidaq):
 @pytest.mark.parametrize("fault", [None, "deadline", "irregular"])
 def test_nidaq_usb6008_fallback_identifies_plant(model, nidaq, clock, monkeypatch, load, fault):
     nidaq.ao_hw_timed = False
-    obj = model("nidaq", plot_mode="no" if fault else "realtime", ao_min=.5,
-                inp_lag=1, out_lag=1, num_info_values=2)
+    obj = model(
+        "nidaq",
+        plot_mode="no" if fault else "realtime",
+        ao_min=0.5,
+        inp_lag=1,
+        out_lag=1,
+        num_info_values=2,
+    )
     plant = nidaq.plant
     read = fakes.FakeTask.read
     write = fakes.FakeTask.write
@@ -400,12 +445,16 @@ def test_nidaq_usb6008_fallback_identifies_plant(model, nidaq, clock, monkeypatc
         plant.x[:] = A * plant.x + B * volts.get(0, 0)
 
     def read_with_delay(task, *args, **kwargs):
-        clock.now += .016 if fault == "irregular" and len(nidaq.written) == 3 else .001
+        clock.now += 0.016 if fault == "irregular" and len(nidaq.written) == 3 else 0.001
         return read(task, *args, **kwargs)
 
     def write_with_delay(task, value, **kwargs):
         # The initial level is set before the sampling loop begins.
-        clock.now += .12 if not nidaq.written or (fault == "deadline" and len(nidaq.written) == 3) else .002
+        clock.now += (
+            0.12
+            if not nidaq.written or (fault == "deadline" and len(nidaq.written) == 3)
+            else 0.002
+        )
         return write(task, value, **kwargs)
 
     monkeypatch.setattr(plant, "latch", advance)
@@ -413,7 +462,7 @@ def test_nidaq_usb6008_fallback_identifies_plant(model, nidaq, clock, monkeypatc
     monkeypatch.setattr(fakes.FakeTask, "write", write_with_delay)
     run(obj, "nidaq")
     reads, writes = load("time.dat"), load("input_time.dat")
-    assert reads[0] == pytest.approx(.001)
+    assert reads[0] == pytest.approx(0.001)
     assert np.all(writes > reads)
     if fault:
         assert obj.acquired_model is None
@@ -421,8 +470,9 @@ def test_nidaq_usb6008_fallback_identifies_plant(model, nidaq, clock, monkeypatc
         return
     assert np.all(writes[:-1] < reads[1:])
     _assert_excitation_plot(obj, load)
-    np.testing.assert_allclose(load("output.dat")[1:], A * load("output.dat")[:-1] + B * load("input.dat")[:-1],
-                               atol=1e-6)
+    np.testing.assert_allclose(
+        load("output.dat")[1:], A * load("output.dat")[:-1] + B * load("input.dat")[:-1], atol=1e-6
+    )
     theta = parameters(obj)
     assert theta[1001] == pytest.approx(A, abs=0.02) and theta[2001] == pytest.approx(B, abs=0.02)
 
@@ -444,7 +494,9 @@ def test_data_is_saved_before_the_final_plot(monkeypatch, model, tmp_path, board
 
     obj = model(board, plot_mode="end")
     saved = []
-    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((Path(obj.path) / "output.dat").is_file()))
+    monkeypatch.setattr(
+        obj, "_show_final_plot", lambda: saved.append((Path(obj.path) / "output.dat").is_file())
+    )
     run(obj, board)
     assert saved == [True]
 
@@ -459,7 +511,7 @@ def test_prbs_limits_uart_bursts_and_keeps_commands_whole(model, arduino, monkey
         write(data)
 
     monkeypatch.setattr(arduino, "write", capture)
-    obj = model("arduino", var_tb=1, session_duration=4, ts=.003, save=False)
+    obj = model("arduino", var_tb=1, session_duration=4, ts=0.003, save=False)
     monkeypatch.setattr(obj, "_try_identify", lambda *args: None)
     run(obj, "arduino")
     assert bursts and all(len(batch) <= 48 and batch.endswith(b"\n") for batch in bursts)
@@ -467,7 +519,7 @@ def test_prbs_limits_uart_bursts_and_keeps_commands_whole(model, arduino, monkey
 
 
 def test_arduino_identification_preserves_the_worker_error(model, monkeypatch):
-    obj = model("arduino", ts=.003, plot_mode="realtime")
+    obj = model("arduino", ts=0.003, plot_mode="realtime")
 
     def reject(*args, **kwargs):
         raise ValueError("Period rejected by the selected board.")
@@ -480,26 +532,34 @@ def test_arduino_identification_preserves_the_worker_error(model, monkeypatch):
     assert not obj.fig.isVisible()
 
 
-@pytest.mark.parametrize("period", [.00001, .0001])
+@pytest.mark.parametrize("period", [0.00001, 0.0001])
 def test_reject_prbs_below_adc_floor_before_opening_port(model, arduino, period):
     with pytest.raises(ValueError, match="too short"):
         model("arduino", ts=period).system_identification_arduino()
     assert not arduino.sent
 
 
-@pytest.mark.parametrize("baud,ts,profile,divider", [
-    (1_000_000, .001, "precision", 7), (2_000_000, .0015, "performance", 4),
-    (2_000_000, .002, "precision", 7), (500_000, .001, "precision", 7),
-    (500_000, .003, "precision", 7), (None, .001, "performance", 4),
-])
-def test_prbs_uses_confirmed_transport_limits(model, arduino, monkeypatch, load, baud, ts, profile, divider):
+@pytest.mark.parametrize(
+    "baud,ts,profile,divider",
+    [
+        (1_000_000, 0.001, "precision", 7),
+        (2_000_000, 0.0015, "performance", 4),
+        (2_000_000, 0.002, "precision", 7),
+        (500_000, 0.001, "precision", 7),
+        (500_000, 0.003, "precision", 7),
+        (None, 0.001, "performance", 4),
+    ],
+)
+def test_prbs_uses_confirmed_transport_limits(
+    model, arduino, monkeypatch, load, baud, ts, profile, divider
+):
     arduino.board = "LEONARDO,12,30" if baud is None else "MEGA2560,16,70"
     arduino.pydaq4 = True
     arduino.tick_us = 1.01
     obj = model("arduino", ts=ts, var_tb=1, plot_mode="no", session_duration=3, adc_profile=profile)
     monkeypatch.setattr(obj, "_verify_arduino_firmware", lambda: True)
     monkeypatch.setattr("pydaq.utils.arduino_blocks.negotiate_link", lambda *_: baud)
-    if baud == 500_000 and ts < .003:
+    if baud == 500_000 and ts < 0.003:
         with pytest.warns(UserWarning, match="using 500000 baud"):
             run(obj, "arduino")
         assert "use ts >= 0.003 s" in obj.identification_error
@@ -532,13 +592,17 @@ def test_ni_prbs_gap_blocks_identification(model, tmp_path, monkeypatch):
     obj = model("nidaq")
     monkeypatch.setattr(obj, "_try_identify", lambda *args: pytest.fail("invalid identification"))
     from pathlib import Path
+
     run(obj, "nidaq")
     assert not json.loads((Path(obj.path) / "timing.json").read_text())["valid"]
     assert obj.identification_error
 
 
-def test_arduino_excitation_reports_failed_output_release_before_fitting(model, monkeypatch, arduino, tmp_path):
+def test_arduino_excitation_reports_failed_output_release_before_fitting(
+    model, monkeypatch, arduino, tmp_path
+):
     from pathlib import Path
+
     original = arduino.write
 
     def failed_release(message):
@@ -547,9 +611,11 @@ def test_arduino_excitation_reports_failed_output_release_before_fitting(model, 
         return original(message)
 
     monkeypatch.setattr(arduino, "write", failed_release)
-    obj = model("arduino", ts=.04, session_duration=8)
+    obj = model("arduino", ts=0.04, session_duration=8)
     obj.excitation_kind = "chirp"
-    obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
+    obj.excitation_parameters = dict(
+        start=0.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5
+    )
     run(obj, "arduino")
     assert "safe Arduino output" in (obj.identification_error or "")
     assert obj.acquired_model is None and not arduino.is_open
@@ -567,9 +633,11 @@ def test_ni_excitation_reports_failed_output_release_before_fitting(model, monke
         return False
 
     monkeypatch.setattr(system_identification, "release_ao", failed_release)
-    obj = model("nidaq", ts=.04, session_duration=8)
+    obj = model("nidaq", ts=0.04, session_duration=8)
     obj.excitation_kind = "chirp"
-    obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
+    obj.excitation_parameters = dict(
+        start=0.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5
+    )
     run(obj, "nidaq")
     folder = Path(obj.path)
     assert "safe NI-DAQ output" in (obj.identification_error or "")
@@ -583,6 +651,7 @@ def test_ni_excitation_reports_failed_output_release_before_fitting(model, monke
 
 def test_ni_software_prbs_uses_on_demand_input(model, nidaq, tmp_path):
     from pathlib import Path
+
     nidaq.ao_hw_timed = False
     obj = model("nidaq")
     run(obj, "nidaq")
@@ -597,17 +666,22 @@ def test_ni_software_prbs_uses_on_demand_input(model, nidaq, tmp_path):
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_identification_opens_one_results_window(model, monkeypatch, board, tmp_path):
     from PySide6.QtWidgets import QPushButton
+
     from pydaq.guis import realtime_plot
 
-    monkeypatch.setattr(realtime_plot, "show_equation_window", lambda *a, **k: pytest.fail("second window"))
+    monkeypatch.setattr(
+        realtime_plot, "show_equation_window", lambda *a, **k: pytest.fail("second window")
+    )
     obj = model(board, plot_mode="no", save=False, ts=0.1000004)
     if board == "nidaq":
         monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", property(lambda _: 9.75))
     run(obj, board)
     assert obj.results_window.err_table.rowCount() == obj.n_terms
     assert obj.results_window.warning.isHidden()
-    assert any(button.text() == "Save model…" and button.isEnabled()
-               for button in obj.results_window.findChildren(QPushButton))
+    assert any(
+        button.text() == "Save model…" and button.isEnabled()
+        for button in obj.results_window.findChildren(QPushButton)
+    )
     assert not list(tmp_path.glob("*.syspy"))
     period, source = obj._model_sampling
     assert period != obj.ts
@@ -618,7 +692,8 @@ def test_identification_opens_one_results_window(model, monkeypatch, board, tmp_
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_automatic_prbs_recovers_known_plant_with_complete_periods(
-        model, board, arduino, nidaq, tmp_path):
+    model, board, arduino, nidaq, tmp_path
+):
     import json
 
     from pydaq.utils.prbs_design import design_prbs
@@ -648,18 +723,24 @@ def test_automatic_prbs_recovers_known_plant_with_complete_periods(
         return obj, abs(coefficients.get(1001, 0) - pole) + abs(coefficients.get(2001, 0) - gain)
 
     from pathlib import Path
+
     auto, auto_error = measure(True)
     extra = 2 if board == "arduino" else 0
     assert auto.cycles == plan.samples + extra
     auto_folder = Path(auto.path)
     assert auto_folder.parent == tmp_path and auto_folder.name.startswith("system_identification_")
     assert [f.name for f in auto_folder.glob("*.json")] == ["timing.json"]
-    assert json.loads((auto_folder / "timing.json").read_text())["prbs_design"]["expected_samples"] == auto.cycles
+    assert (
+        json.loads((auto_folder / "timing.json").read_text())["prbs_design"]["expected_samples"]
+        == auto.cycles
+    )
 
     manual, manual_error = measure(False)
     assert auto.cycles <= manual.cycles
     assert auto_error < 0.04 and auto_error <= manual_error + 0.02
-    assert json.loads((auto_folder / "timing.json").read_text())["prbs_design"]["mode"] == "automatic"
+    assert (
+        json.loads((auto_folder / "timing.json").read_text())["prbs_design"]["mode"] == "automatic"
+    )
     manual_folder = Path(manual.path)
     assert manual_folder.parent == tmp_path and manual_folder != auto_folder
     assert (manual_folder / "input.dat").exists()
@@ -667,38 +748,60 @@ def test_automatic_prbs_recovers_known_plant_with_complete_periods(
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-@pytest.mark.parametrize("warmup", [0, .4])
+@pytest.mark.parametrize("warmup", [0, 0.4])
 def test_fixed_identification_uses_whole_chirp_blocks_after_warmup(model, board, warmup):
     from pydaq.utils.excitation import prepare_excitation
 
-    obj = model(board, ts=.04, session_duration=6, start_save_time=warmup, plot_mode="no", save=False)
+    obj = model(
+        board, ts=0.04, session_duration=6, start_save_time=warmup, plot_mode="no", save=False
+    )
     obj.excitation_kind = "chirp"
-    obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
+    obj.excitation_parameters = dict(
+        start=0.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5
+    )
     run(obj, board)
     record = obj.identification_record
-    block = prepare_excitation("chirp", .04, 1.6, obj.excitation_parameters, (0, 5),
-                               pwm="floor" if board == "arduino" else None)
+    block = prepare_excitation(
+        "chirp",
+        0.04,
+        1.6,
+        obj.excitation_parameters,
+        (0, 5),
+        pwm="floor" if board == "arduino" else None,
+    )
     assert record.end - record.start == 3 * block.block_samples
-    np.testing.assert_allclose(record.command[record.start:record.end], np.tile(block.applied, 3))
+    np.testing.assert_allclose(record.command[record.start : record.end], np.tile(block.applied, 3))
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_excitation_identifies_the_same_plant_within_a_common_budget(model, board, excitation_case,
-                                                                     tmp_path, capsys):
+def test_excitation_identifies_the_same_plant_within_a_common_budget(
+    model, board, excitation_case, tmp_path, capsys
+):
     import json
 
     kind, settings = excitation_case
-    obj = model(board, ts=.04, session_duration=8, ao_min=.5, ao_max=4.5, perc_value=30,
-                plot_mode="no", prbs_bits=5, var_tb=2, prbs_seed=101)
+    obj = model(
+        board,
+        ts=0.04,
+        session_duration=8,
+        ao_min=0.5,
+        ao_max=4.5,
+        perc_value=30,
+        plot_mode="no",
+        prbs_bits=5,
+        var_tb=2,
+        prbs_seed=101,
+    )
     obj.excitation_kind = kind
     obj.excitation_parameters = settings
     run(obj, board)
     assert obj.identification_error is None
     assert obj.acquired_model is not None
     rrse = float(capsys.readouterr().out.split("Root relative squared error: ")[-1].splitlines()[0])
-    assert rrse < .10
+    assert rrse < 0.10
     if kind != "prbs":
         from pathlib import Path
+
         folder = Path(obj.path)
         assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
         metadata = json.loads((folder / "timing.json").read_text())["excitation"]
@@ -707,8 +810,8 @@ def test_excitation_identifies_the_same_plant_within_a_common_budget(model, boar
         shift = metadata["command_offset_samples"]
         assert shift == int(board == "arduino")
         np.testing.assert_allclose(applied[shift:], obj.identification_record.command)
-        assert len(time) <= 8 / .04
-        assert np.all((.5 <= requested) & (requested <= 4.5))
+        assert len(time) <= 8 / 0.04
+        assert np.all((0.5 <= requested) & (requested <= 4.5))
         np.testing.assert_allclose(response, np.loadtxt(folder / "output.dat"))
         tolerance = 5 / 255 if board == "arduino" else 1e-9
         np.testing.assert_allclose(applied, requested, atol=tolerance)
@@ -717,18 +820,22 @@ def test_excitation_identifies_the_same_plant_within_a_common_budget(model, boar
 
 @pytest.mark.parametrize("board, clocked", [("arduino", True), ("nidaq", True), ("nidaq", False)])
 def test_automatic_prbs_measures_a_step_before_identification(
-        model, board, clocked, arduino, nidaq, tmp_path, load, monkeypatch):
+    model, board, clocked, arduino, nidaq, tmp_path, load, monkeypatch
+):
     import json
     import time
 
     from nidaqmx.constants import AcquisitionType
 
     device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
-    obj = model(board, ao_min=1, ao_max=4, session_duration=22, out_lag=1, inp_lag=1,
-                automatic_prbs=True)
+    obj = model(
+        board, ao_min=1, ao_max=4, session_duration=22, out_lag=1, inp_lag=1, automatic_prbs=True
+    )
     device.plant = Plant(0.9, 0.08, inputs=(pin,), x0=0.8)
     if board == "nidaq" and clocked:
-        monkeypatch.setattr(fakes.FakeDevice, "ai_samp_modes", [AcquisitionType.CONTINUOUS], raising=False)
+        monkeypatch.setattr(
+            fakes.FakeDevice, "ai_samp_modes", [AcquisitionType.CONTINUOUS], raising=False
+        )
         monkeypatch.setattr(fakes.FakeTask, "avail_samp_per_chan", 0, raising=False)
         original_read = fakes.FakeReader.read_one_sample
 
@@ -741,6 +848,7 @@ def test_automatic_prbs_measures_a_step_before_identification(
 
         monkeypatch.setattr(fakes.FakeReader, "read_one_sample", clocked_read)
     from pathlib import Path
+
     run(obj, board)
     assert obj.identification_error is None
     assert obj.acquired_model is not None
@@ -767,13 +875,16 @@ def test_automatic_prbs_measures_a_step_before_identification(
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_automatic_prbs_refuses_no_response_and_releases_output(model, board, arduino, nidaq, tmp_path):
+def test_automatic_prbs_refuses_no_response_and_releases_output(
+    model, board, arduino, nidaq, tmp_path
+):
     import json
 
     device = arduino if board == "arduino" else nidaq
     obj = model(board, ao_min=1, ao_max=4, session_duration=10, automatic_prbs=True)
     device.plant = constant(ch0=1)
     from pathlib import Path
+
     run(obj, board)
     assert "noise" in obj.identification_error
     assert obj.acquired_model is None
@@ -791,13 +902,23 @@ def test_automatic_prbs_refuses_no_response_and_releases_output(model, board, ar
 
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
-def test_automatic_prbs_reserves_three_periods_for_offline_search(model, board, arduino, nidaq, monkeypatch):
+def test_automatic_prbs_reserves_three_periods_for_offline_search(
+    model, board, arduino, nidaq, monkeypatch
+):
     from pydaq.utils.offline_identification import offline_partition
 
-    obj = model(board, ao_min=1, ao_max=4, session_duration=30, out_lag=1, inp_lag=1,
-                automatic_prbs=True, save=False)
+    obj = model(
+        board,
+        ao_min=1,
+        ao_max=4,
+        session_duration=30,
+        out_lag=1,
+        inp_lag=1,
+        automatic_prbs=True,
+        save=False,
+    )
     device, pin = (arduino, 9) if board == "arduino" else (nidaq, 0)
-    device.plant = Plant(0.9, 0.08, inputs=(pin,), x0=.8)
+    device.plant = Plant(0.9, 0.08, inputs=(pin,), x0=0.8)
     obj.offline_search = True
 
     def search(record, settings, previously_seen):
@@ -813,12 +934,15 @@ def test_automatic_prbs_reserves_three_periods_for_offline_search(model, board, 
     assert obj.identification_record is not None
 
 
-@pytest.mark.parametrize("field, value, message", [
-    ("ts", 0., "positive period"),
-    ("ts", .000001, "Arduino sampling"),
-    ("var_tb", 0, "positive hold"),
-    ("prbs_bits", 23, "planning limit"),
-])
+@pytest.mark.parametrize(
+    "field, value, message",
+    [
+        ("ts", 0.0, "positive period"),
+        ("ts", 0.000001, "Arduino sampling"),
+        ("var_tb", 0, "positive hold"),
+        ("prbs_bits", 23, "planning limit"),
+    ],
+)
 def test_invalid_live_signal_is_refused_before_connecting(model, arduino, field, value, message):
     experiment = model("arduino")
     setattr(experiment, field, value)
@@ -827,17 +951,20 @@ def test_invalid_live_signal_is_refused_before_connecting(model, arduino, field,
     assert not arduino.sent
 
 
-@pytest.mark.parametrize("field, value, reason", [
-    ("excitation_kind", "chirp", "Select PRBS"),
-    ("prbs_seed", None, "integer seed"),
-    ("ao_max", .001, "distinct step levels"),
-    ("session_duration", 1., "duration"),
-])
+@pytest.mark.parametrize(
+    "field, value, reason",
+    [
+        ("excitation_kind", "chirp", "Select PRBS"),
+        ("prbs_seed", None, "integer seed"),
+        ("ao_max", 0.001, "distinct step levels"),
+        ("session_duration", 1.0, "duration"),
+    ],
+)
 def test_invalid_auto_step_never_drives_the_output(model, arduino, field, value, reason):
     experiment = model("arduino", automatic_prbs=True, save=False)
     setattr(experiment, field, value)
     with pytest.warns(UserWarning, match=reason):
-        assert not experiment._automatic_prbs_preflight(.1, arduino=True)
+        assert not experiment._automatic_prbs_preflight(0.1, arduino=True)
     assert not arduino.sent and experiment.prbs_design is None
 
 
@@ -854,7 +981,7 @@ def test_preflight_stops_after_a_cancelled_or_unconfirmed_step(model, monkeypatc
     for closed, reason in [(True, "cancelled"), (False, "unconfirmed")]:
         experiment.plot_closed_by_user = closed
         with pytest.warns(UserWarning, match=reason):
-            assert not experiment._automatic_prbs_preflight(.1, arduino=True)
+            assert not experiment._automatic_prbs_preflight(0.1, arduino=True)
         assert experiment.plot_mode == "no"
         assert experiment.prbs_design is None
 
@@ -863,19 +990,19 @@ def test_design_invalidated_by_clock_seed_length_or_register_change(model):
     from pydaq.utils.prbs_design import design_prbs
 
     obj = model("nidaq")
-    plan = obj.prbs_design = design_prbs(1., 4., .1, 20)
+    plan = obj.prbs_design = design_prbs(1.0, 4.0, 0.1, 20)
     with pytest.raises(ValueError, match="clock changed"):
-        obj._check_design_clock(.11)
+        obj._check_design_clock(0.11)
     obj.prbs_bits = plan.bits + 1
     with pytest.raises(ValueError, match="settings changed"):
-        obj._prbs_sample_count(.1)
+        obj._prbs_sample_count(0.1)
     obj.prbs_bits, obj.var_tb = plan.bits, plan.samples_per_bit
     obj.prbs_seed = None
     with pytest.raises(ValueError, match="integer seed"):
-        obj._prbs_sample_count(.1)
-    obj.prbs_seed, obj.session_duration = 1, .5
+        obj._prbs_sample_count(0.1)
+    obj.prbs_seed, obj.session_duration = 1, 0.5
     with pytest.raises(ValueError, match="exceed"):
-        obj._prbs_sample_count(.1)
+        obj._prbs_sample_count(0.1)
 
 
 def test_unwritable_experiment_directory_reports_each_failed_export(model, tmp_path):
@@ -884,35 +1011,44 @@ def test_unwritable_experiment_directory_reports_each_failed_export(model, tmp_p
     target.write_bytes(b"original")
     obj.path = str(target)
     obj.excitation_kind = "ternary"
-    obj.excitation_parameters = dict(low=1., middle=2., high=3., hold=.2, seed=3)
-    values = obj._excitation(.1, arduino=True)
+    obj.excitation_parameters = dict(low=1.0, middle=2.0, high=3.0, hold=0.2, seed=3)
+    values = obj._excitation(0.1, arduino=True)
     with pytest.warns(UserWarning, match="excitation recording"), pytest.raises(OSError):
-        obj._save_excitation_record(values, values, values, values, .1)
+        obj._save_excitation_record(values, values, values, values, 0.1)
     obj.excitation_kind = "prbs"
     from pydaq.utils.prbs_design import design_prbs
 
-    obj.prbs_design = design_prbs(1., 4., .1, 20.)
+    obj.prbs_design = design_prbs(1.0, 4.0, 0.1, 20.0)
     obj.cycles = obj.prbs_design.samples
     obj.prbs_seed = 1
     with pytest.warns(UserWarning, match="Could not save the PRBS design"), pytest.raises(OSError):
         obj._save_prbs_record(obj.cycles)
     obj.prbs_seed = None
     with pytest.warns(UserWarning) as caught:
-        obj._automatic_prbs_preflight(.1, arduino=True)
+        obj._automatic_prbs_preflight(0.1, arduino=True)
     assert any("Could not save" in str(w.message) for w in caught)
     assert target.read_bytes() == b"original"
 
 
-@pytest.mark.parametrize("failure, reason", [
-    ("clock", "live input and output clocks"), ("trigger", "start trigger"),
-    ("deadline", "sampling deadline"), ("release", "confirm safe"),
-    ("software", "at least 1 ms"), ("jitter", "irregular"),
-    ("changed_rate", "clock changed"), ("slow_write", "live sampling deadline"),
-])
-def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, clock, monkeypatch, failure, reason):
+@pytest.mark.parametrize(
+    "failure, reason",
+    [
+        ("clock", "live input and output clocks"),
+        ("trigger", "start trigger"),
+        ("deadline", "sampling deadline"),
+        ("release", "confirm safe"),
+        ("software", "at least 1 ms"),
+        ("jitter", "irregular"),
+        ("changed_rate", "clock changed"),
+        ("slow_write", "live sampling deadline"),
+    ],
+)
+def test_live_ni_faults_stop_the_session_and_close_the_tasks(
+    model, nidaq, clock, monkeypatch, failure, reason
+):
     from pydaq.utils.live_identification import LiveHistory
 
-    obj = model("nidaq", ts=.04, prbs_bits=3)
+    obj = model("nidaq", ts=0.04, prbs_bits=3)
     signal = obj._live_excitation("nidaq")
     if failure == "clock":
         monkeypatch.setattr(system_identification, "configure_ai_continuous", lambda *a, **k: False)
@@ -920,11 +1056,13 @@ def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, clock
         from pydaq.utils.prbs_design import design_prbs
 
         obj.automatic_prbs = True
-        obj.prbs_design = design_prbs(1., 4., .05, 20.)
+        obj.prbs_design = design_prbs(1.0, 4.0, 0.05, 20.0)
     elif failure == "trigger":
         monkeypatch.setattr(system_identification.NITiming, "start_pair", lambda *a, **k: None)
     elif failure == "deadline":
-        monkeypatch.setattr(obj, "_pace_chunks", lambda *a, **k: setattr(obj.ni_timing, "host_overruns", 1))
+        monkeypatch.setattr(
+            obj, "_pace_chunks", lambda *a, **k: setattr(obj.ni_timing, "host_overruns", 1)
+        )
     elif failure == "release":
         release = system_identification.release_ao
 
@@ -936,12 +1074,12 @@ def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, clock
     else:
         nidaq.ao_hw_timed = False
         if failure == "software":
-            signal.period = .0005
+            signal.period = 0.0005
         elif failure == "slow_write":
             write = fakes.FakeTask.write
 
             def delayed_write(task, value, **kwargs):
-                clock.now += .1
+                clock.now += 0.1
                 return write(task, value, **kwargs)
 
             monkeypatch.setattr(fakes.FakeTask, "write", delayed_write)
@@ -949,6 +1087,7 @@ def test_live_ni_faults_stop_the_session_and_close_the_tasks(model, nidaq, clock
             monkeypatch.setattr(system_identification, "precise_sleep_until", lambda *a, **k: None)
 
     with LiveHistory() as history:
+
         def update(session):
             if history.count >= 5:
                 session.request_stop()
@@ -970,24 +1109,26 @@ def test_arduino_rejects_invalid_timer_and_quantized_design_before_writing(model
     obj = model("arduino", ts=np.inf, save=False)
     with pytest.raises(ValueError, match="timer range"):
         obj.system_identification_arduino()
-    obj.ts = .1
-    plan = obj.prbs_design = design_prbs(1., 4., .1, 20.)
+    obj.ts = 0.1
+    plan = obj.prbs_design = design_prbs(1.0, 4.0, 0.1, 20.0)
     obj.prbs_bits, obj.var_tb, obj.prbs_seed = plan.bits, plan.samples_per_bit, 1
-    obj.ao_min, obj.ao_max = 1., 1.001
+    obj.ao_min, obj.ao_max = 1.0, 1.001
     with pytest.raises(ValueError, match="distinct Arduino PWM"):
         obj.system_identification_arduino()
     assert not arduino.sent
 
 
-def test_fixed_offline_search_exposes_the_selected_model_and_clears_it_if_cancelled(model, monkeypatch):
+def test_fixed_offline_search_exposes_the_selected_model_and_clears_it_if_cancelled(
+    model, monkeypatch
+):
     from types import SimpleNamespace
 
     obj = model("nidaq", save=False)
     obj.offline_search = True
-    obj.time_var = np.arange(200) * .1
+    obj.time_var = np.arange(200) * 0.1
     u = np.sin(obj.time_var)
-    y = obj.out_read = .2 * u
-    winner = SimpleNamespace(final_model=[[2001]], theta=[[.2]], n_terms=1)
+    y = obj.out_read = 0.2 * u
+    winner = SimpleNamespace(final_model=[[2001]], theta=[[0.2]], n_terms=1)
     results = iter([SimpleNamespace(ranked=[SimpleNamespace(model=winner)]), None])
 
     def search(record, settings, exploratory):
@@ -998,7 +1139,7 @@ def test_fixed_offline_search_exposes_the_selected_model_and_clears_it_if_cancel
     monkeypatch.setattr(obj, "_open_offline_search", search)
     obj._identify(u, y)
     assert obj.acquired_model is winner
-    assert (obj.final_model, obj.theta, obj.n_terms) == ([[2001]], [[.2]], 1)
+    assert (obj.final_model, obj.theta, obj.n_terms) == ([[2001]], [[0.2]], 1)
     obj._identify(u, y)
     assert obj.acquired_model is obj.final_model is obj.theta is obj.n_terms is None
 
@@ -1006,11 +1147,13 @@ def test_fixed_offline_search_exposes_the_selected_model_and_clears_it_if_cancel
 @pytest.mark.parametrize("phase", ["step", "static"])
 @pytest.mark.parametrize("fault", ["delayed", "release"])
 def test_ni_preliminary_measurements_report_deadlines_and_unconfirmed_release(
-        model, nidaq, clock, monkeypatch, phase, fault):
+    model, nidaq, clock, monkeypatch, phase, fault
+):
     import threading
     from types import SimpleNamespace
-    from pydaq.utils.streaming import GrowableChannelBuffer
+
     from pydaq.utils.static_identification import StaticSweepSettings
+    from pydaq.utils.streaming import GrowableChannelBuffer
 
     obj = model("nidaq", save=False)
     stop = threading.Event()
@@ -1024,9 +1167,11 @@ def test_ni_preliminary_measurements_report_deadlines_and_unconfirmed_release(
             stop.set()
         else:
             clock.now += 2 * obj.ts
-        return [.5]
+        return [0.5]
 
-    io = SimpleNamespace(hardware=False, read_time=0., write_time=.001, read=read, write=lambda v: None)
+    io = SimpleNamespace(
+        hardware=False, read_time=0.0, write_time=0.001, read=read, write=lambda v: None
+    )
     monkeypatch.setattr(system_identification, "SingleSampleIO", lambda *a, **kw: io)
     release = system_identification.release_ao
 
@@ -1051,16 +1196,19 @@ def test_ni_preliminary_measurements_report_deadlines_and_unconfirmed_release(
     assert nidaq.written[-1] == 0 and all(not task.started for task in nidaq.tasks)
 
 
-@pytest.mark.parametrize("period,error", [(.0005, "at least 1 ms"), (.01, "irregular")])
+@pytest.mark.parametrize("period,error", [(0.0005, "at least 1 ms"), (0.01, "irregular")])
 def test_static_fallback_rejects_unreliable_ni_timing(model, monkeypatch, nidaq, period, error):
     import threading
     from types import SimpleNamespace
-    from pydaq.utils.streaming import GrowableChannelBuffer
+
     from pydaq.utils.static_identification import StaticSweepSettings
+    from pydaq.utils.streaming import GrowableChannelBuffer
 
     obj = model("nidaq", ts=period)
     sweep = StaticSweepSettings(points=5).plan(period, arduino=False)
-    io = SimpleNamespace(hardware=False, read_time=0., write_time=.001, read=lambda: [.5], write=lambda v: None)
+    io = SimpleNamespace(
+        hardware=False, read_time=0.0, write_time=0.001, read=lambda: [0.5], write=lambda v: None
+    )
     monkeypatch.setattr(system_identification, "SingleSampleIO", lambda *a, **kw: io)
     monkeypatch.setattr(system_identification, "precise_sleep_until", lambda *a, **kw: None)
     buf = GrowableChannelBuffer(["inp", "out"])
@@ -1073,22 +1221,22 @@ def test_static_fallback_rejects_unreliable_ni_timing(model, monkeypatch, nidaq,
 def test_cancelling_after_the_step_stops_before_prbs_generation(model, monkeypatch, nidaq):
     from unittest.mock import Mock
 
-    obj = model("nidaq", save=False, automatic_prbs=True, ao_min=1., ao_max=4.)
+    obj = model("nidaq", save=False, automatic_prbs=True, ao_min=1.0, ao_max=4.0)
     obj.show_step_progress = True
     progress = obj.fig = Mock()
 
     def recorded_step(worker, args):
-        obj.time_var = [0., .1, .2]
-        obj.input_time = [0., .01, .11]
-        obj.out_read = [0., .1, .4]
-        obj.inp_read = [1., 1., 4.]
-        obj.ni_timing = system_identification.NITiming(obj.device, .1, obj.channels)
+        obj.time_var = [0.0, 0.1, 0.2]
+        obj.input_time = [0.0, 0.01, 0.11]
+        obj.out_read = [0.0, 0.1, 0.4]
+        obj.inp_read = [1.0, 1.0, 4.0]
+        obj.ni_timing = system_identification.NITiming(obj.device, 0.1, obj.channels)
         obj._step_plateau = 0
 
     monkeypatch.setattr(obj, "_orchestrate_acquisition", recorded_step)
     progress.process_events.side_effect = lambda: setattr(obj, "plot_closed_by_user", True)
     with pytest.warns(UserWarning, match="design cancelled"):
-        assert not obj._automatic_prbs_preflight(.1, arduino=False)
+        assert not obj._automatic_prbs_preflight(0.1, arduino=False)
     progress.setWindowTitle.assert_called_once_with("Automatic PRBS — Designing excitation")
     progress.close.assert_called_once()
     assert obj.prbs_design is None and not nidaq.written
@@ -1096,11 +1244,11 @@ def test_cancelling_after_the_step_stops_before_prbs_generation(model, monkeypat
 
 @pytest.mark.parametrize("board", ["arduino", "nidaq"])
 def test_offline_short_record_rejected_before_output(model, board, arduino, nidaq):
-    obj = model(board, ts=.01, session_duration=1.26, prbs_bits=6, var_tb=1, save=False)
+    obj = model(board, ts=0.01, session_duration=1.26, prbs_bits=6, var_tb=1, save=False)
     obj.offline_search = True
     obj.cycles = 127
     with pytest.raises(ValueError, match="at least 3"):
-        obj._excitation(.01, arduino=board == "arduino")
+        obj._excitation(0.01, arduino=board == "arduino")
 
 
 @pytest.mark.parametrize("failure", ["clock", "trigger", "communication"])
@@ -1127,6 +1275,7 @@ def test_fixed_ni_pair_restarts_only_before_output(model, nidaq, monkeypatch, fa
 
 def test_incomplete_excitation_export_is_not_published(model, monkeypatch, tmp_path):
     from pathlib import Path
+
     from pydaq.utils import base as base_mod
 
     original = base_mod.save_timing_json
@@ -1136,9 +1285,11 @@ def test_incomplete_excitation_export_is_not_published(model, monkeypatch, tmp_p
             raise OSError("disk full")
         return original(directory, payload, section=section)
 
-    obj = model("nidaq", ts=.04, session_duration=8)
+    obj = model("nidaq", ts=0.04, session_duration=8)
     obj.excitation_kind = "chirp"
-    obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
+    obj.excitation_parameters = dict(
+        start=0.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5
+    )
     monkeypatch.setattr(base_mod, "save_timing_json", fail_metadata)
     with pytest.warns(UserWarning, match="disk full"), pytest.raises(OSError, match="disk full"):
         run(obj, "nidaq")
@@ -1147,24 +1298,30 @@ def test_incomplete_excitation_export_is_not_published(model, monkeypatch, tmp_p
 
 def test_requested_voltage_tracks_each_sample_even_when_pwm_does_not_change(model, tmp_path):
     from pathlib import Path
-    obj = model("arduino", ts=.04, session_duration=8)
+
+    obj = model("arduino", ts=0.04, session_duration=8)
     obj.excitation_kind = "multisine"
-    obj.excitation_parameters = dict(period=2, frequencies=[.5], amplitudes=[.12], phases=[0], bias=2.5, seed=1)
+    obj.excitation_parameters = dict(
+        period=2, frequencies=[0.5], amplitudes=[0.12], phases=[0], bias=2.5, seed=1
+    )
     run(obj, "arduino")
     time, requested, applied, _ = np.loadtxt(Path(obj.path) / "excitation.dat").T
-    np.testing.assert_allclose(requested, obj.excitation_waveform.values[:len(time)])
-    np.testing.assert_allclose(applied, obj.excitation_waveform.applied[:len(time)])
+    np.testing.assert_allclose(requested, obj.excitation_waveform.values[: len(time)])
+    np.testing.assert_allclose(applied, obj.excitation_waveform.applied[: len(time)])
 
 
 def test_fixed_ni_excitation_uses_actual_clock_for_ddc_replay(model, monkeypatch, tmp_path):
     import json
     from pathlib import Path
+
     from pydaq.utils.excitation import recording_offset
 
     monkeypatch.setattr(fakes._FakeTiming, "samp_clk_rate", property(lambda _: 24.75))
-    obj = model("nidaq", ts=.04, session_duration=8)
+    obj = model("nidaq", ts=0.04, session_duration=8)
     obj.excitation_kind = "multisine"
-    obj.excitation_parameters = dict(period=2, frequencies=[.5], amplitudes=[.12], phases=[0], bias=2.5, seed=1)
+    obj.excitation_parameters = dict(
+        period=2, frequencies=[0.5], amplitudes=[0.12], phases=[0], bias=2.5, seed=1
+    )
     run(obj, "nidaq")
     folder = Path(obj.path)
     assert [f.name for f in folder.glob("*.json")] == ["timing.json"]
@@ -1172,53 +1329,70 @@ def test_fixed_ni_excitation_uses_actual_clock_for_ddc_replay(model, monkeypatch
     time = np.loadtxt(folder / "excitation.dat")[:, 0]
     period = np.median(np.diff(time))
     assert info["sample_period_s"] == pytest.approx(period)
-    assert info["requested_sample_period_s"] == .04
+    assert info["requested_sample_period_s"] == 0.04
     assert info["effective_parameters"]["period"] == pytest.approx(50 * period)
     assert recording_offset(info, len(time), period) == 0
 
 
 def test_arduino_rejects_multilevel_excitation_on_digital_only_pin(model):
-    obj = model("arduino", ts=.04, session_duration=8, ao_channels=["D2"])
+    obj = model("arduino", ts=0.04, session_duration=8, ao_channels=["D2"])
     obj.excitation_kind = "chirp"
-    obj.excitation_parameters = dict(start=.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5)
+    obj.excitation_parameters = dict(
+        start=0.8, end=8, sweep="linear", duration=1.6, amplitude=2, bias=2.5
+    )
     with pytest.warns(UserWarning, match="D2.*PWM"):
         obj.system_identification_arduino()
-    assert obj.identification_error and "D2" in obj.identification_error and "PWM" in obj.identification_error
+    assert (
+        obj.identification_error
+        and "D2" in obj.identification_error
+        and "PWM" in obj.identification_error
+    )
     assert obj.acquired_model is None
 
 
 @pytest.mark.parametrize("choice", ["suggested", "keep", "cancel"])
-def test_automatic_prbs_preflight_offers_timing_suggestion_and_honors_choice(model, monkeypatch, choice):
+def test_automatic_prbs_preflight_offers_timing_suggestion_and_honors_choice(
+    model, monkeypatch, choice
+):
     from types import SimpleNamespace
+
     from pydaq.guis import prbs_designer
 
-    obj = model("nidaq", ts=.05, session_duration=3.0, save=False, automatic_prbs=True)
+    obj = model("nidaq", ts=0.05, session_duration=3.0, save=False, automatic_prbs=True)
     obj.show_step_progress = True
 
     def fake_orchestrate(worker, args):
-        obj.time_var = np.arange(200) * .05
-        obj.inp_read = np.where(obj.time_var >= .5, 5.0, 0.0)
-        obj.out_read = np.where(obj.time_var >= .5, 3.0 * (1 - np.exp(-(obj.time_var - .5) / 1.2)), 0.0)
-        obj.input_time = obj.time_var - .001
+        obj.time_var = np.arange(200) * 0.05
+        obj.inp_read = np.where(obj.time_var >= 0.5, 5.0, 0.0)
+        obj.out_read = np.where(
+            obj.time_var >= 0.5, 3.0 * (1 - np.exp(-(obj.time_var - 0.5) / 1.2)), 0.0
+        )
+        obj.input_time = obj.time_var - 0.001
         obj.ni_timing = SimpleNamespace(rate_hz=20.0, paired=True, analysis_issue=lambda *a: None)
         obj._step_plateau = 0
-        obj._applied_step_time = .5
+        obj._applied_step_time = 0.5
 
     monkeypatch.setattr(obj, "_orchestrate_acquisition", fake_orchestrate)
     asked = []
-    monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: (asked.append(a), choice)[1])
+    monkeypatch.setattr(
+        prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: (asked.append(a), choice)[1]
+    )
     progress_shown = []
     real_show = prbs_designer.AutoPRBSProgressDialog.show
-    monkeypatch.setattr(prbs_designer.AutoPRBSProgressDialog, "show", lambda self: (progress_shown.append(self), real_show(self))[1])
+    monkeypatch.setattr(
+        prbs_designer.AutoPRBSProgressDialog,
+        "show",
+        lambda self: (progress_shown.append(self), real_show(self))[1],
+    )
 
     if choice == "cancel":
         with pytest.warns(UserWarning, match="cancelled"):
-            ok = obj._automatic_prbs_preflight(.05, arduino=False)
+            ok = obj._automatic_prbs_preflight(0.05, arduino=False)
         assert not ok
         assert len(progress_shown) == 1
         assert "cancelled" in obj.identification_error.lower()
     else:
-        ok = obj._automatic_prbs_preflight(.05, arduino=False)
+        ok = obj._automatic_prbs_preflight(0.05, arduino=False)
         assert ok
         assert len(progress_shown) == 1
         assert len(asked) == 1
@@ -1227,12 +1401,15 @@ def test_automatic_prbs_preflight_offers_timing_suggestion_and_honors_choice(mod
             assert obj.session_duration > 3.0
         else:
             assert obj.session_duration == pytest.approx(3.0)
-            count = obj._prbs_sample_count(.05, arduino=False)
-            assert (count - 1) * .05 <= 3.0 + 1e-6
+            count = obj._prbs_sample_count(0.05, arduino=False)
+            assert (count - 1) * 0.05 <= 3.0 + 1e-6
 
 
-def test_automatic_prbs_preflight_probes_at_fast_ts_and_retries_faster_for_fast_plant(model, monkeypatch):
+def test_automatic_prbs_preflight_probes_at_fast_ts_and_retries_faster_for_fast_plant(
+    model, monkeypatch
+):
     from types import SimpleNamespace
+
     from pydaq.guis import prbs_designer
 
     # User configured a very coarse Ts = 1.0 s for a fast plant (tau = 0.015 s).
@@ -1250,13 +1427,19 @@ def test_automatic_prbs_preflight_probes_at_fast_ts_and_retries_faster_for_fast_
         obj.inp_read = np.where(t >= step_t, 5.0, 0.0)
         obj.out_read = np.where(t >= step_t, 3.0 * (1 - np.exp(-(t - step_t) / 0.015)), 0.0)
         obj.input_time = t - min(0.0005, ts * 0.1)
-        obj.ni_timing = SimpleNamespace(rate_hz=1.0 / ts, paired=True, analysis_issue=lambda *a: None)
+        obj.ni_timing = SimpleNamespace(
+            rate_hz=1.0 / ts, paired=True, analysis_issue=lambda *a: None
+        )
         obj._step_plateau = 0
         obj._applied_step_time = step_t
 
     monkeypatch.setattr(obj, "_orchestrate_acquisition", fake_orchestrate)
     asked = []
-    monkeypatch.setattr(prbs_designer, "ask_prbs_timing_suggestion", lambda *a, **k: (asked.append(a), "suggested")[1])
+    monkeypatch.setattr(
+        prbs_designer,
+        "ask_prbs_timing_suggestion",
+        lambda *a, **k: (asked.append(a), "suggested")[1],
+    )
 
     ok = obj._automatic_prbs_preflight(1.0, arduino=False)
     assert ok
@@ -1267,30 +1450,41 @@ def test_automatic_prbs_preflight_probes_at_fast_ts_and_retries_faster_for_fast_
     assert obj.prbs_design is not None
 
 
-def test_automatic_prbs_keeps_step_probe_and_recording_in_same_subfolder_on_repeated_runs(model, nidaq, tmp_path):
+def test_automatic_prbs_keeps_step_probe_and_recording_in_same_subfolder_on_repeated_runs(
+    model, nidaq, tmp_path
+):
     # Pre-populate the target folder with a prior recording (like Desktop on a 2nd run).
     (tmp_path / "time.dat").write_text("0.0\n", encoding="utf-8")
     (tmp_path / "prbs_step.json").write_text('{"previous": true}\n', encoding="utf-8")
 
-    obj = model("nidaq", ao_min=1, ao_max=4, session_duration=12, out_lag=1, inp_lag=1,
-                automatic_prbs=True, save=True)
+    obj = model(
+        "nidaq",
+        ao_min=1,
+        ao_max=4,
+        session_duration=12,
+        out_lag=1,
+        inp_lag=1,
+        automatic_prbs=True,
+        save=True,
+    )
     obj.path = str(tmp_path)
     nidaq.plant = Plant(0.9, 0.08, inputs=(0,), x0=0.8)
     run(obj, "nidaq")
     assert obj.identification_error is None
     import json
+
     # Previous root files must NOT be overwritten.
     assert '"previous": true' in (tmp_path / "prbs_step.json").read_text(encoding="utf-8")
     # New prbs_step.* and time.dat/timing.json must live together in one system_identification_* subfolder.
-    subfolders = [p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("system_identification_")]
+    subfolders = [
+        p for p in tmp_path.iterdir() if p.is_dir() and p.name.startswith("system_identification_")
+    ]
     assert len(subfolders) == 1
     sub = subfolders[0]
     assert (sub / "time.dat").exists()
     assert [f.name for f in sub.glob("*.json")] == ["timing.json"]
     timing = json.loads((sub / "timing.json").read_text(encoding="utf-8"))
     assert "prbs_step" in timing and "prbs_design" in timing
-
-
 
 
 def test_probe_step_settling_time_measures_plant_and_restores_state(model, monkeypatch):
@@ -1306,15 +1500,24 @@ def test_probe_step_settling_time_measures_plant_and_restores_state(model, monke
         obj.inp_read = np.where(t >= step_t, 4.0, 1.0)
         obj.out_read = np.where(t >= step_t, 1.0 + 3.0 * (1 - np.exp(-(t - step_t) / 0.05)), 1.0)
         obj.input_time = t - 0.0005
-        obj.ni_timing = SimpleNamespace(rate_hz=1.0 / ts, paired=True, analysis_issue=lambda *a: None)
+        obj.ni_timing = SimpleNamespace(
+            rate_hz=1.0 / ts, paired=True, analysis_issue=lambda *a: None
+        )
         obj._step_plateau = 0
         obj._applied_step_time = step_t
 
     monkeypatch.setattr(obj, "_orchestrate_acquisition", fake_orchestrate)
 
     def state():
-        return (obj.ao_min, obj.ao_max, obj.excitation_kind, obj.save, obj.ts,
-                getattr(obj, "prbs_selection", None), getattr(obj, "prbs_design", None))
+        return (
+            obj.ao_min,
+            obj.ao_max,
+            obj.excitation_kind,
+            obj.save,
+            obj.ts,
+            getattr(obj, "prbs_selection", None),
+            getattr(obj, "prbs_design", None),
+        )
 
     before = state()
     settling = obj._probe_step_settling_time(0.1, arduino=False, low=1.0, high=4.0)

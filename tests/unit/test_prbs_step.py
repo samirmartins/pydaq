@@ -28,12 +28,15 @@ def test_rejects_a_response_without_a_settled_tail():
         estimate_step(*trace(stop=2.8))
 
 
-@pytest.mark.parametrize("kind, message", [
-    ("no change", "too small"),
-    ("two steps", "one input step"),
-    ("gap", "gap"),
-    ("constant input", "one input step"),
-])
+@pytest.mark.parametrize(
+    "kind, message",
+    [
+        ("no change", "too small"),
+        ("two steps", "one input step"),
+        ("gap", "gap"),
+        ("constant input", "one input step"),
+    ],
+)
 def test_rejects_unusable_step_recordings(kind, message):
     time, command, response = trace()
     if kind == "no change":
@@ -65,12 +68,24 @@ def test_only_a_matching_completed_session_can_be_used():
 
     time, command, response = trace()
     # BoardTime stores events in calibrated microseconds even for a non-unit tick.
-    clock = SimpleNamespace(first_pair=0, valid=True, complete=True, tick_us=1.004,
-                            events=[(0, 0), (30, 1_200_000)],
-                            pairs=lambda n: (command[:n], time[:n]))
-    result = SimpleNamespace(com_port="COM1", timing=clock, ni_timing=None,
-                             channels=["A0"], ao_channels=["D9"], step_time=1.2,
-                             time_var={"A0": time}, output={"A0": response})
+    clock = SimpleNamespace(
+        first_pair=0,
+        valid=True,
+        complete=True,
+        tick_us=1.004,
+        events=[(0, 0), (30, 1_200_000)],
+        pairs=lambda n: (command[:n], time[:n]),
+    )
+    result = SimpleNamespace(
+        com_port="COM1",
+        timing=clock,
+        ni_timing=None,
+        channels=["A0"],
+        ao_channels=["D9"],
+        step_time=1.2,
+        time_var={"A0": time},
+        output={"A0": response},
+    )
     target = ("arduino", "COM1", "A0", "D9", "")
     recording, transition = session_step_recording(result, target)
     np.testing.assert_allclose(recording, (time, command, response))
@@ -124,14 +139,14 @@ def test_preflight_rejects_saturation_and_unstable_initial_level():
 def test_preflight_waits_for_dynamic_settling_without_multiplying_dead_time():
     from pydaq.utils.prbs_step import SettledStep
 
-    time = np.arange(0, 9, .04)
+    time = np.arange(0, 9, 0.04)
     command = 1 + (time >= 1.2)
-    response = 1 + 2 * (-np.expm1(-np.maximum(time - 1.2 - 4, 0) / .6))
-    detector = SettledStep(window=8, resolution=.005)
+    response = 1 + 2 * (-np.expm1(-np.maximum(time - 1.2 - 4, 0) / 0.6))
+    detector = SettledStep(window=8, resolution=0.005)
     assert detector.assess(time[:130], command[:130], response[:130]) is None
     estimate = detector.assess(time, command, response)
-    assert estimate.delay == pytest.approx(4, abs=.04)
-    assert estimate.tau == pytest.approx(.6, rel=.05)
+    assert estimate.delay == pytest.approx(4, abs=0.04)
+    assert estimate.tau == pytest.approx(0.6, rel=0.05)
 
 
 def test_missing_misaligned_and_unresolved_step_transitions():
@@ -143,14 +158,14 @@ def test_missing_misaligned_and_unresolved_step_transitions():
     with pytest.raises(ValueError, match="20 finite"):
         estimate_step(t[:10], u[:10], y[:10])
     with pytest.raises(ValueError, match="applied step time"):
-        estimate_step(t, u, y, transition_time=3.)
+        estimate_step(t, u, y, transition_time=3.0)
     with pytest.raises(ValueError, match="stable input"):
         estimate_step(t, np.where(t == t[35], 1.8, u), y)
     step = SettledStep()
     assert step.assess(t[:20], u[:20], y[:20]) is None
     assert "confirmation" in step.reason
     with pytest.raises(ValueError, match="one confirmed"):
-        step.assess(t, np.where(t > 4., 0., u), y)
+        step.assess(t, np.where(t > 4.0, 0.0, u), y)
     assert step.assess(t, u, u.astype(float)) is None
     assert "first-order" in step.reason
     y[-2] -= 1
@@ -160,13 +175,25 @@ def test_missing_misaligned_and_unresolved_step_transitions():
 
 def test_ni_recording_requires_a_confirmed_transition_and_valid_timing():
     from types import SimpleNamespace
+
     from pydaq.utils.prbs_step import session_step_recording
 
     t, u, y = trace()
     timing = SimpleNamespace(analysis_issue=lambda *args: "Missing sample")
-    result = SimpleNamespace(channels=["ai0"], ao_channels=["ao0"], device="Dev1", ni_timing=timing,
-                             term_map={"RSE": 1}, terminal=1, cycles=len(t), time_var={"ai0": t},
-                             input={"ai0": u}, input_time=t, output={"ai0": y}, step_max=4.)
+    result = SimpleNamespace(
+        channels=["ai0"],
+        ao_channels=["ao0"],
+        device="Dev1",
+        ni_timing=timing,
+        term_map={"RSE": 1},
+        terminal=1,
+        cycles=len(t),
+        time_var={"ai0": t},
+        input={"ai0": u},
+        input_time=t,
+        output={"ai0": y},
+        step_max=4.0,
+    )
     target = ("nidaq", "Dev1", "ai0", "ao0", "RSE")
     with pytest.raises(ValueError, match="Missing sample"):
         session_step_recording(result, target)
@@ -178,9 +205,9 @@ def test_ni_recording_requires_a_confirmed_transition_and_valid_timing():
 def test_settled_step_distinguishes_lower_and_upper_input_saturation():
     from pydaq.utils.prbs_step import SettledStep
 
-    time = np.arange(0, 2, .05)
-    command = np.where(time >= .5, 5., 0.)
-    detector = SettledStep(window=5, resolution=5 / 1023, limits=(0., 5.))
+    time = np.arange(0, 2, 0.05)
+    command = np.where(time >= 0.5, 5.0, 0.0)
+    detector = SettledStep(window=5, resolution=5 / 1023, limits=(0.0, 5.0))
     with pytest.raises(ValueError, match="lower input limit.*wiring"):
         detector.plateau_start(time, command, np.zeros_like(time))
     with pytest.raises(ValueError, match="upper input limit"):

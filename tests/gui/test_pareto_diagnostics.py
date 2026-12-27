@@ -3,8 +3,8 @@ import json
 import numpy as np
 from PySide6.QtWidgets import QDialog, QFileDialog
 
-from pydaq.system_identification import SystemIdentification
 from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow, ParetoSetup
+from pydaq.system_identification import SystemIdentification
 from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.static_identification import StaticCurve
 
@@ -12,41 +12,71 @@ from pydaq.utils.static_identification import StaticCurve
 def test_inspect_ails_identifies_the_selected_merr_structure(qtbot, monkeypatch):
     from pydaq.utils.multiobjective_identification import fit_family, pareto_weights
 
-    u = np.random.default_rng(23).uniform(.7, 3.8, 180)
+    u = np.random.default_rng(23).uniform(0.7, 3.8, 180)
     y = np.zeros_like(u)
     for k in range(1, len(y)):
-        y[k] = .25 * y[k - 1] + .4 * u[k - 1] + .002 * np.sin(k)
-    record = IdentificationRecord(u, y, np.arange(len(u)) * .04, 0, 108, 180, (.04, "simulation"), None)
-    curve = StaticCurve.from_polynomial([0., .51, .013], .7, 3.8, 16)
-    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, num_info_values=3, information_criterion="bic")
-    window = ParetoAnalysisWindow(experiment, record, ParetoSetup(curve, count=5), previously_seen=False)
+        y[k] = 0.25 * y[k - 1] + 0.4 * u[k - 1] + 0.002 * np.sin(k)
+    record = IdentificationRecord(
+        u, y, np.arange(len(u)) * 0.04, 0, 108, 180, (0.04, "simulation"), None
+    )
+    curve = StaticCurve.from_polynomial([0.0, 0.51, 0.013], 0.7, 3.8, 16)
+    experiment = SystemIdentification(
+        degree=1, inp_lag=1, out_lag=1, num_info_values=3, information_criterion="bic"
+    )
+    window = ParetoAnalysisWindow(
+        experiment, record, ParetoSetup(curve, count=5), previously_seen=False
+    )
     qtbot.addWidget(window)
-    family, _ = fit_family(experiment, record, window.partitions.training, curve, "merr", pareto_weights(5))
+    family, _ = fit_family(
+        experiment, record, window.partitions.training, curve, "merr", pareto_weights(5)
+    )
     window.structure = next(entry.model for entry in family if entry.method == "merr")
     window.run.click()
     qtbot.waitUntil(lambda: window.result is not None, timeout=15_000)
-    row = next(i for i, point in enumerate(window.result.points) if point.candidate.method == "ails")
+    row = next(
+        i for i, point in enumerate(window.result.points) if point.candidate.method == "ails"
+    )
     window.plot.select(row)
     labels = []
     with monkeypatch.context() as patch:
-        patch.setattr(SystemIdentification, "_show_identification", lambda self, record, fit: labels.append(self._fit_label(fit)))
+        patch.setattr(
+            SystemIdentification,
+            "_show_identification",
+            lambda self, record, fit: labels.append(self._fit_label(fit)),
+        )
         window.inspect.click()
     assert labels == ["AILS · Polynomial · MERR · BIC structure"]
     panels = []
-    monkeypatch.setattr("pydaq.system_identification.plot_combined_results_with_metrics",
-                        lambda **kwargs: panels.append(kwargs["model_panel"]))
+    monkeypatch.setattr(
+        "pydaq.system_identification.plot_combined_results_with_metrics",
+        lambda **kwargs: panels.append(kwargs["model_panel"]),
+    )
     window.inspect.click()
     assert panels[0]["err_rows"][0][-1] == "ERR (MERR structure)"
 
 
 def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkeypatch, tmp_path):
     u = np.random.default_rng(14).uniform(1, 4, 120)
-    y = np.r_[0., .4 * u[:-1] + .003 * np.sin(np.arange(len(u) - 1))]
-    record = IdentificationRecord(u, y, np.arange(len(u)) * .04, 0, 90, len(u), (.04, "simulation"), None)
-    experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, ext_lsq=True, num_info_values=3,
-                          estimator="RidgeRegression", information_criterion="bic", basis="fourier")
-    measured = StaticCurve([[1., .5], [2., 1.1], [3., 1.7], [4., 2.3]], "Imported", "bench.dat")
-    setup = ParetoSetup(StaticCurve.from_polynomial([0., .6], 1., 4., 12), count=5, experimental_curve=measured)
+    y = np.r_[0.0, 0.4 * u[:-1] + 0.003 * np.sin(np.arange(len(u) - 1))]
+    record = IdentificationRecord(
+        u, y, np.arange(len(u)) * 0.04, 0, 90, len(u), (0.04, "simulation"), None
+    )
+    experiment = SystemIdentification(
+        degree=1,
+        inp_lag=1,
+        out_lag=1,
+        ext_lsq=True,
+        num_info_values=3,
+        estimator="RidgeRegression",
+        information_criterion="bic",
+        basis="fourier",
+    )
+    measured = StaticCurve(
+        [[1.0, 0.5], [2.0, 1.1], [3.0, 1.7], [4.0, 2.3]], "Imported", "bench.dat"
+    )
+    setup = ParetoSetup(
+        StaticCurve.from_polynomial([0.0, 0.6], 1.0, 4.0, 12), count=5, experimental_curve=measured
+    )
     window = ParetoAnalysisWindow(experiment, record, setup, previously_seen=False)
     qtbot.addWidget(window)
     window.show()
@@ -81,7 +111,7 @@ def test_pareto_extremes_training_diagnostics_and_branch_stability(qtbot, monkey
     assert report["method"] == "ails"
     comparison = report["theory_check"]
     assert comparison["source"] == "bench.dat" and comparison["points"] == measured.samples.tolist()
-    np.testing.assert_allclose([comparison["bias"], comparison["rmse"]], [.1, .1])
+    np.testing.assert_allclose([comparison["bias"], comparison["rmse"]], [0.1, 0.1])
 
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: ("", ""))
     previous = window.status.text()
@@ -102,7 +132,7 @@ def test_reopen_pareto_sources_and_validate_gain_and_hold(qtbot, tmp_path, monke
     from pydaq.guis.multiobjective_identification import ParetoConfigDialog
     from pydaq.utils.static_identification import StaticSweepSettings
 
-    sweep = StaticSweepSettings(1., 4., 8, .5, 2., .01, True, "descending")
+    sweep = StaticSweepSettings(1.0, 4.0, 8, 0.5, 2.0, 0.01, True, "descending")
     dialog = ParetoConfigDialog(ParetoSetup(sweep=sweep, method="merr"))
     qtbot.addWidget(dialog)
     assert dialog.settings().sweep == sweep
@@ -111,11 +141,13 @@ def test_reopen_pareto_sources_and_validate_gain_and_hold(qtbot, tmp_path, monke
     assert not dialog.result() and "maximum hold" in dialog.note.text()
 
     path = tmp_path / "curve.dat"
-    levels = np.linspace(1., 4., 12)
-    np.savetxt(path, np.column_stack((levels, .6 * levels)))
-    setup = ParetoSetup(StaticCurve.from_polynomial([0., .6], 1., 4., 12),
-                        experimental_curve=StaticCurve.from_file(str(path)))
-    dialog = ParetoConfigDialog(setup, excitation_range=(1.5, 3.))
+    levels = np.linspace(1.0, 4.0, 12)
+    np.savetxt(path, np.column_stack((levels, 0.6 * levels)))
+    setup = ParetoSetup(
+        StaticCurve.from_polynomial([0.0, 0.6], 1.0, 4.0, 12),
+        experimental_curve=StaticCurve.from_file(str(path)),
+    )
+    dialog = ParetoConfigDialog(setup, excitation_range=(1.5, 3.0))
     qtbot.addWidget(dialog)
     assert "covers" in dialog.coverage.text()
     assert dialog.settings().theory_agreement.rmse < 1e-10
@@ -134,15 +166,19 @@ def test_reopen_pareto_sources_and_validate_gain_and_hold(qtbot, tmp_path, monke
 
 def test_pareto_retains_tested_model_when_selection_changes(qtbot, tmp_path, monkeypatch):
     from sysidentpy.utils.save_load import load_model
+
     from pydaq.guis.multiobjective_identification import ParetoConfigDialog
 
     u = np.random.default_rng(14).uniform(1, 4, 120)
-    y = np.r_[0., .4 * u[:-1] + .003 * np.sin(np.arange(len(u) - 1))]
-    record = IdentificationRecord(u, y, np.arange(len(u)) * .04, 0, 90, len(u), (.04, "simulation"), None)
+    y = np.r_[0.0, 0.4 * u[:-1] + 0.003 * np.sin(np.arange(len(u) - 1))]
+    record = IdentificationRecord(
+        u, y, np.arange(len(u)) * 0.04, 0, 90, len(u), (0.04, "simulation"), None
+    )
     experiment = SystemIdentification(degree=1, inp_lag=1, out_lag=1, num_info_values=3)
-    curve = StaticCurve.from_polynomial([0., .6], 1., 4., 12)
+    curve = StaticCurve.from_polynomial([0.0, 0.6], 1.0, 4.0, 12)
     experiment.pareto_setup = ParetoSetup(curve, count=6, gain=True)
     experiment._offline_source = lambda: record
+
     def configure(dialog):
         dialog.accept()
         return dialog.result()
@@ -179,8 +215,10 @@ def test_cancelled_refinement_keeps_the_previous_front(qtbot, monkeypatch):
     from concurrent.futures import Future
     from types import SimpleNamespace
 
-    record = IdentificationRecord(np.arange(100), np.arange(100), np.arange(100), 0, 60, 100, (1., ""), None)
-    setup = ParetoSetup(StaticCurve.from_polynomial([0., 1.], 0., 100., 12), method="merr")
+    record = IdentificationRecord(
+        np.arange(100), np.arange(100), np.arange(100), 0, 60, 100, (1.0, ""), None
+    )
+    setup = ParetoSetup(StaticCurve.from_polynomial([0.0, 1.0], 0.0, 100.0, 12), method="merr")
     window = ParetoAnalysisWindow(SystemIdentification(), record, setup, previously_seen=False)
     qtbot.addWidget(window)
     point = SimpleNamespace(candidate=SimpleNamespace(model=object()))

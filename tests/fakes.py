@@ -40,8 +40,10 @@ def constant(**volts):
     """Plant that only returns fixed voltages: constant(ch0=2.5, ch2=1.0)."""
     n = len(volts)
     return Plant(
-        A=np.eye(n), B=np.zeros((n, 1)),
-        outputs=tuple(int(k[2:]) for k in volts), x0=list(volts.values()),
+        A=np.eye(n),
+        B=np.zeros((n, 1)),
+        outputs=tuple(int(k[2:]) for k in volts),
+        x0=list(volts.values()),
     )
 
 
@@ -54,16 +56,18 @@ class FakeArduino:
 
     def __init__(self, plant=None):
         self.plant = plant
-        self.frame = None       # forces every reading (e.g. wrong firmware)
-        self.bad = {}           # {reading number: bytes} to corrupt frames
-        self.lost = ()          # numbers of the stream frames that never reach the computer
+        self.frame = None  # forces every reading (e.g. wrong firmware)
+        self.bad = {}  # {reading number: bytes} to corrupt frames
+        self.lost = ()  # numbers of the stream frames that never reach the computer
         self.command_delay = 0  # samples that a command takes to reach a board that is streaming
         self.late_output = False
         self.fail_open = False
         self.legacy_firmware = False
         self.timing_supported = True
-        self.board = "UNO,6,20"  # name, analog inputs and digital pins it reports; "UNO" for older firmware
-        self.inputs = None      # inputs read into the channels of the frame, set by A:
+        self.board = (
+            "UNO,6,20"  # name, analog inputs and digital pins it reports; "UNO" for older firmware
+        )
+        self.inputs = None  # inputs read into the channels of the frame, set by A:
         self.session = self.event = None
         self.jitter = {}
         self.sent, self.duty, self.reads = [], {}, 0
@@ -74,8 +78,8 @@ class FakeArduino:
         self._stream_period_us = 1000
         self._seq = 0
         self._pending_lines = deque()
-        self._queue = deque()   # (sample, pin, value) applied by the board itself
-        self._cable = deque()   # (sample of arrival, command)
+        self._queue = deque()  # (sample, pin, value) applied by the board itself
+        self._cable = deque()  # (sample of arrival, command)
 
     def __call__(self, *args, **kwargs):
         if args:
@@ -133,14 +137,22 @@ class FakeArduino:
         chs = mask_to_channels(mask)
         frame = build_binary_frame(mask, self._seq, [counts[c] for c in chs], self.late_output)
         if self.session is not None:
-            import struct
             import binascii
+            import struct
+
             tick = 10000 + self._seq * self._stream_period_us + self.jitter.get(self._seq, 0)
             index, stamp = event or (0, 0)
-            payload = struct.pack("<BHIIIBI", mask | 128 | (64 if self.late_output else 0),
-                                  self._seq & 65535, self.session, tick & 0xffffffff, index,
-                                  int(event is not None), stamp & 0xffffffff)
-            payload += b"".join(struct.pack("<H", 60*i) for i in range(1, len(chs)))
+            payload = struct.pack(
+                "<BHIIIBI",
+                mask | 128 | (64 if self.late_output else 0),
+                self._seq & 65535,
+                self.session,
+                tick & 0xFFFFFFFF,
+                index,
+                int(event is not None),
+                stamp & 0xFFFFFFFF,
+            )
+            payload += b"".join(struct.pack("<H", 60 * i) for i in range(1, len(chs)))
             payload += frame[5:-1]
             frame = b"\xaa\x55" + payload + struct.pack(">H", binascii.crc_hqx(payload, 65535))
         self._seq += 1
@@ -274,8 +286,12 @@ class _Channels:
 
     def __iter__(self):
         for name in self.names:
-            yield SimpleNamespace(name=name, ai_term_cfg=self.config.get("terminal_config"),
-                                  ai_min=self.config.get("min_val", -10.), ai_max=self.config.get("max_val", 10.))
+            yield SimpleNamespace(
+                name=name,
+                ai_term_cfg=self.config.get("terminal_config"),
+                ai_min=self.config.get("min_val", -10.0),
+                ai_max=self.config.get("max_val", 10.0),
+            )
 
 
 def _index(name):
@@ -294,7 +310,9 @@ class _FakeTiming:
         self.samps_per_chan = None
         self.configured = False
 
-    def cfg_samp_clk_timing(self, rate, source="", active_edge=None, sample_mode=None, samps_per_chan=1000):
+    def cfg_samp_clk_timing(
+        self, rate, source="", active_edge=None, sample_mode=None, samps_per_chan=1000
+    ):
         if self._task.ao_channels.names and not board.ao_hw_timed:
             from nidaqmx.errors import DaqError
 
@@ -382,7 +400,10 @@ class FakeTask:
                             board.plant.latch({_index(ao_names[0]): float(ao_wave[cur])})
                         else:
                             board.plant.latch(
-                                {_index(name): float(ao_wave[i, cur]) for i, name in enumerate(ao_names)}
+                                {
+                                    _index(name): float(ao_wave[i, cur])
+                                    for i, name in enumerate(ao_names)
+                                }
                             )
                 state = board.plant.read() if board.plant else {}
                 out.append(float(state.get(ch_idx, 0.0)))
@@ -399,7 +420,10 @@ class FakeTask:
                         board.plant.latch({_index(ao_names[0]): float(ao_wave[cur])})
                     else:
                         board.plant.latch(
-                            {_index(name): float(ao_wave[i, cur]) for i, name in enumerate(ao_names)}
+                            {
+                                _index(name): float(ao_wave[i, cur])
+                                for i, name in enumerate(ao_names)
+                            }
                         )
             state = board.plant.read() if board.plant else {}
             for i, ci in enumerate(ch_indices):
@@ -408,19 +432,28 @@ class FakeTask:
 
     def write(self, value, **kwargs):
         arr = np.asarray(value, dtype=float)
-        per_channel = arr.shape[-1] if arr.ndim == 2 or len(self.ao_channels.names) == 1 and arr.ndim else 1
+        per_channel = (
+            arr.shape[-1] if arr.ndim == 2 or len(self.ao_channels.names) == 1 and arr.ndim else 1
+        )
         if self.timing.configured and per_channel < 2:
             from nidaqmx.errors import DaqError
 
-            raise DaqError("Generation cannot be started because the selected buffer size is too small.", -200609)
+            raise DaqError(
+                "Generation cannot be started because the selected buffer size is too small.",
+                -200609,
+            )
         board.written.append(value)
-        if self.timing.configured and (arr.ndim == 2 or (arr.ndim == 1 and len(self.ao_channels.names) == 1 and arr.size > 1)):
+        if self.timing.configured and (
+            arr.ndim == 2 or (arr.ndim == 1 and len(self.ao_channels.names) == 1 and arr.size > 1)
+        ):
             # Buffered hardware-timed AO write
             self._ao_buffer = arr
             board._active_ao_wave = arr
             board._active_ao_names = list(self.ao_channels.names)
             board._active_ao_cursor = 0
-            board._active_ao_repeats = getattr(self.timing.sample_mode, "name", None) == "CONTINUOUS"
+            board._active_ao_repeats = (
+                getattr(self.timing.sample_mode, "name", None) == "CONTINUOUS"
+            )
             board.ao_now.update(zip(self.ao_channels.names, np.atleast_2d(arr)[:, -1].tolist()))
             return arr.shape[-1]
         values = np.atleast_1d(arr)
@@ -431,7 +464,10 @@ class FakeTask:
 
     def close(self):
         self.started = False
-        if self._ao_buffer is not None and getattr(board, "_active_ao_wave", None) is self._ao_buffer:
+        if (
+            self._ao_buffer is not None
+            and getattr(board, "_active_ao_wave", None) is self._ao_buffer
+        ):
             board._active_ao_wave = None
             board._active_ao_names = None
             board._active_ao_cursor = 0
@@ -485,7 +521,9 @@ class FakeDevice:
         self.name = name
         self.ai_physical_chans = _PhysicalChannels(f"{name}/ai{i}" for i in range(4))
         for channel in self.ai_physical_chans:
-            channel.ai_term_cfgs = board.ai_term_cfgs.get(channel.name, [Terminal.DIFF, Terminal.RSE, Terminal.NRSE])
+            channel.ai_term_cfgs = board.ai_term_cfgs.get(
+                channel.name, [Terminal.DIFF, Terminal.RSE, Terminal.NRSE]
+            )
         self.ao_physical_chans = _PhysicalChannels(f"{name}/ao{i}" for i in range(2))
 
 

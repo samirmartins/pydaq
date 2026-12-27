@@ -7,12 +7,15 @@ import warnings
 import pytest
 
 
-@pytest.mark.parametrize("old,legacy,new,current", [
-    ("get_data", "GetData", "data_acquisition", "DataAcquisition"),
-    ("send_data", "SendData", "signal_generation", "SignalGeneration"),
-    ("step_response", "StepResponse", "open_loop_experiment", "OpenLoopExperiment"),
-    ("get_model", "GetModel", "system_identification", "SystemIdentification"),
-])
+@pytest.mark.parametrize(
+    "old,legacy,new,current",
+    [
+        ("get_data", "GetData", "data_acquisition", "DataAcquisition"),
+        ("send_data", "SendData", "signal_generation", "SignalGeneration"),
+        ("step_response", "StepResponse", "open_loop_experiment", "OpenLoopExperiment"),
+        ("get_model", "GetModel", "system_identification", "SystemIdentification"),
+    ],
+)
 def test_experiment_aliases(old, legacy, new, current, monkeypatch):
     with warnings.catch_warnings():
         warnings.simplefilter("error", DeprecationWarning)
@@ -37,7 +40,9 @@ def test_experiment_aliases(old, legacy, new, current, monkeypatch):
         target = f"{new}_{board}"
         assert inspect.signature(method) == inspect.signature(getattr(obj, target))
         marker = object()
-        monkeypatch.setattr(experiment, target, lambda self, filter_coefs=None: (self, filter_coefs))
+        monkeypatch.setattr(
+            experiment, target, lambda self, filter_coefs=None: (self, filter_coefs)
+        )
         kwargs = {"filter_coefs": marker} if old == "get_data" else {}
         with pytest.warns(DeprecationWarning, match=target) as notices:
             assert method(**kwargs) == (obj, kwargs.get("filter_coefs"))

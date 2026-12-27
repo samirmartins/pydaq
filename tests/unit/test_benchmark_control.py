@@ -24,7 +24,9 @@ def test_a_one_millisecond_cycle_gets_a_period_that_it_keeps():
 
 def test_the_probe_stops_after_enough_cycles():
     started = time.perf_counter()
-    result = benchmark_control(lambda: None, threading.Event(), probe_s=60, check_s=0.05, max_cycles=500)
+    result = benchmark_control(
+        lambda: None, threading.Event(), probe_s=60, check_s=0.05, max_cycles=500
+    )
     assert result.round_trip.cycles == 500
     assert time.perf_counter() - started < 5
 
@@ -64,9 +66,11 @@ def test_a_board_that_stops_answering_ends_the_benchmark():
 
 def passes_from(shortest, seconds=0.0):
     """A stand-in for the check at each period: it passes only from ``shortest`` up."""
+
     def check(cycle, ts, duration_s, stop_event):
         time.sleep(seconds)
         return PeriodCheck(ts=ts, cycles=10, late=0.0 if ts >= shortest else 1.0, jitter=0.0)
+
     return check
 
 
@@ -80,7 +84,9 @@ def test_periods_climb_as_many_steps_as_the_computer_needs(monkeypatch):
 def test_the_search_gives_up_after_its_time_budget(monkeypatch):
     monkeypatch.setattr(benchmark, "run_at_period", passes_from(10.0, seconds=0.1))
     started = time.perf_counter()
-    result = benchmark_control(lambda: None, threading.Event(), probe_s=0.05, check_s=0.05, budget_s=0.5)
+    result = benchmark_control(
+        lambda: None, threading.Event(), probe_s=0.05, check_s=0.05, budget_s=0.5
+    )
     assert result.ts is None and 3 <= len(result.checks) <= 7
     assert time.perf_counter() - started < 2
 

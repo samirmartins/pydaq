@@ -3,8 +3,8 @@ import inspect
 import sys
 
 import numpy as np
-import pytest
 import pyncbt
+import pytest
 from scipy.signal import lfilter
 
 from pydaq import data_driven_control as ddc
@@ -21,9 +21,7 @@ def plant_data(n=600):
     return u, lfilter([0, 0.2], [1, -0.8], u)
 
 
-@pytest.mark.parametrize(
-    "num, den", [([1, 2, 3], [1]), ([0.5], [1, -0.9]), ([2, 1], [2, -1, 0.5])]
-)
+@pytest.mark.parametrize("num, den", [([1, 2, 3], [1]), ([0.5], [1, -0.9]), ([2, 1], [2, -1, 0.5])])
 def test_filter_matches_lfilter(num, den):
     f = ddc.DiscreteFilter(num, den)
     expected = lfilter(num, den, NOISE)
@@ -177,7 +175,7 @@ def test_tune_open_loop_passes_arguments(monkeypatch):
     monkeypatch.setattr(ddc, "NCbT_open", fake)
     control = ddc.DataDrivenControl(period=0.5)
     _assert_tuned(control, control.tune_ncbt_open_loop(U * 3, Y * 3, [1], [1], l=4, beta=BETA))
-    np.testing.assert_allclose(fake.args["tempo"], np.arange(9) * .5)
+    np.testing.assert_allclose(fake.args["tempo"], np.arange(9) * 0.5)
     np.testing.assert_allclose(fake.args["y_t"], Y * 3)
     assert fake.args["Ts"] == 0.5 and fake.args["beta"] == BETA
 
@@ -242,7 +240,14 @@ def _estimator(**changes):
 
 @pytest.mark.parametrize(
     "changes",
-    [{"y": [1]}, {"r": [1]}, {"t": [1]}, {"Ts": 0}, {"l": 0}, {"u": [1], "y": [1], "r": [1], "t": [0]}],
+    [
+        {"y": [1]},
+        {"r": [1]},
+        {"t": [1]},
+        {"Ts": 0},
+        {"l": 0},
+        {"u": [1], "y": [1], "r": [1], "t": [0]},
+    ],
 )
 def test_estimator_validates_data(changes):
     with pytest.raises(ValueError):
@@ -280,7 +285,9 @@ def test_closed_loop_tuning_with_real_pyncbt():
     u, y = plant_data()
     num, den = ddc.create_default_reference_model(TS)
     control = ddc.DataDrivenControl(period=TS)
-    rho = control.tune_ncbt_closed_loop(u, y, u + y, num, den, beta=ddc.create_default_ncbt_basis(6))
+    rho = control.tune_ncbt_closed_loop(
+        u, y, u + y, num, den, beta=ddc.create_default_ncbt_basis(6)
+    )
     assert len(rho) == 6 and np.all(np.isfinite(rho))
 
 
@@ -348,8 +355,11 @@ def test_discrete_simulation_follows_the_reference_model_exactly():
     """With the ideal rho, the simulated loop is M: the action computed from y(k) drives y(k+1), not y(k+2)."""
     a, b, p = 0.8, 0.2, 0.7
     control = ddc.DataDrivenControl(
-        rho=[(1 - p) / b, -a * (1 - p) / b], beta=ddc.create_default_ncbt_basis(2),
-        setpoint=1, numerator=[0, b], denominator=[1, -a],
+        rho=[(1 - p) / b, -a * (1 - p) / b],
+        beta=ddc.create_default_ncbt_basis(2),
+        setpoint=1,
+        numerator=[0, b],
+        denominator=[1, -a],
     )
     control.simulate_system()
     feedback = [control.update_simulated_system()[0] for _ in range(30)]
@@ -364,5 +374,5 @@ def test_open_loop_rejects_deficient_prbs_before_control(size):
     if size == 200:
         basis[-1] = basis[0]
     with pytest.raises(ValueError, match="instrument|rank"):
-        control.tune_ncbt_open_loop(u[:size], y[:size], [0, .2], [1, -.8], l=15, beta=basis)
+        control.tune_ncbt_open_loop(u[:size], y[:size], [0, 0.2], [1, -0.8], l=15, beta=basis)
     assert control.controller is None

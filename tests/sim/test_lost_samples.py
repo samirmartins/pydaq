@@ -3,13 +3,13 @@
 import json
 import warnings
 
+import fakes
 import numpy as np
 import pytest
 
-import fakes
 from pydaq.data_acquisition import DataAcquisition
-from pydaq.system_identification import SystemIdentification
 from pydaq.open_loop_experiment import OpenLoopExperiment
+from pydaq.system_identification import SystemIdentification
 
 
 def experiment(kind, board, ts=0.1, duration=5.0):
@@ -22,7 +22,15 @@ def experiment(kind, board, ts=0.1, duration=5.0):
         obj = OpenLoopExperiment(ai_channels=ai, ao_channels=ao, step_time=duration / 2, **common)
         run, times = getattr(obj, f"open_loop_experiment_{board}"), lambda: obj.time_var[ai[0]]
     else:
-        obj = SystemIdentification(ai_channels=ai, ao_channels=ao, start_save_time=0, degree=1, out_lag=1, inp_lag=1, **common)
+        obj = SystemIdentification(
+            ai_channels=ai,
+            ao_channels=ao,
+            start_save_time=0,
+            degree=1,
+            out_lag=1,
+            inp_lag=1,
+            **common,
+        )
         run, times = getattr(obj, f"system_identification_{board}"), lambda: obj.time_var
     obj.com_port = "COM1"
     return obj, run, times
@@ -83,8 +91,8 @@ def follow_input(arduino, monkeypatch):
 def test_slow_usb_does_not_shift_the_input(arduino, clock, monkeypatch, kind, ts):
     """Commands take 16 ms to arrive, so the board itself must apply each change at its sample."""
     follow_input(arduino, monkeypatch)
-    if kind == "model" and ts == .001:
-        ts = .003
+    if kind == "model" and ts == 0.001:
+        ts = 0.003
     arduino.command_delay = round(0.016 / ts)
     obj, run, _ = experiment(kind, "arduino", ts=ts, duration=600 * ts)
     run()
@@ -125,7 +133,7 @@ def test_output_applied_late_is_reported(arduino, clock, monkeypatch, kind):
 def test_transport_delay_is_not_a_timing_error(arduino, nidaq, clock, monkeypatch, kind, board):
     """USB delivers the samples about 16 ms later, but the board timed them correctly."""
     arduino.plant = nidaq.plant = fakes.first_order(pin=9 if board == "arduino" else 0)
-    period = .003 if kind == "model" and board == "arduino" else .001
+    period = 0.003 if kind == "model" and board == "arduino" else 0.001
     obj, run, _ = experiment(kind, board, ts=period, duration=200 * period)
     target = arduino if board == "arduino" else fakes.FakeTask
     real, state = target.read, dict(samples=0, start=None)
@@ -154,21 +162,23 @@ def step_event(path, sample):
 @pytest.mark.parametrize("kind", ["step", "model"])
 def test_output_and_confirmed_input_clocks(kind, arduino, clock, tmp_path, monkeypatch):
     from pathlib import Path
+
     follow_input(arduino, monkeypatch)
     obj, run, _ = experiment(kind, "arduino")
     obj.path, obj.save = str(tmp_path), True
     arduino.jitter = {1: 8}
     run()
     folder = Path(obj.path)
-    assert np.loadtxt(folder / "time.dat")[0] == .100008
+    assert np.loadtxt(folder / "time.dat")[0] == 0.100008
     if kind == "step":
-        assert step_event(folder, 0) == .0001
+        assert step_event(folder, 0) == 0.0001
     else:
-        assert np.loadtxt(folder / "input_time.dat")[0] == .0001
+        assert np.loadtxt(folder / "input_time.dat")[0] == 0.0001
 
 
 def test_step_keeps_actuation_across_lost_transition(arduino, clock, tmp_path, monkeypatch):
     from pathlib import Path
+
     follow_input(arduino, monkeypatch)
     obj, run, _ = experiment("step", "arduino")
     obj.path, obj.save = str(tmp_path), True
@@ -182,8 +192,11 @@ def test_step_keeps_actuation_across_lost_transition(arduino, clock, tmp_path, m
     assert np.loadtxt(folder / "output.dat")[19] == 5
 
 
-def test_step_exports_applied_duty_instead_of_unreachable_command(arduino, clock, tmp_path, monkeypatch):
+def test_step_exports_applied_duty_instead_of_unreachable_command(
+    arduino, clock, tmp_path, monkeypatch
+):
     from pathlib import Path
+
     follow_input(arduino, monkeypatch)
     obj, run, _ = experiment("step", "arduino")
     obj.path, obj.save, obj.step_min, obj.step_max = str(tmp_path), True, -1, 8
@@ -192,8 +205,11 @@ def test_step_exports_applied_duty_instead_of_unreachable_command(arduino, clock
 
 
 @pytest.mark.parametrize("kind", ["step", "model"])
-def test_first_received_frame_already_has_a_confirmed_input(kind, arduino, clock, tmp_path, monkeypatch):
+def test_first_received_frame_already_has_a_confirmed_input(
+    kind, arduino, clock, tmp_path, monkeypatch
+):
     from pathlib import Path
+
     follow_input(arduino, monkeypatch)
     arduino.lost = [0]
     obj, run, _ = experiment(kind, "arduino")
@@ -204,16 +220,20 @@ def test_first_received_frame_already_has_a_confirmed_input(kind, arduino, clock
     assert len(np.loadtxt(folder / "output.dat")) == 50
     assert np.loadtxt(folder / "time.dat")[0] == 0
     if kind == "step":
-        assert step_event(folder, 0) == pytest.approx(-.0999)
+        assert step_event(folder, 0) == pytest.approx(-0.0999)
     else:
-        assert np.loadtxt(folder / "input_time.dat")[0] == pytest.approx(-.0999)
+        assert np.loadtxt(folder / "input_time.dat")[0] == pytest.approx(-0.0999)
 
 
 @pytest.mark.parametrize("kind", ["get", "step", "model"])
-def test_disconnect_preserves_partial_record_without_automatic_analysis(arduino, clock, tmp_path, monkeypatch, kind):
+def test_disconnect_preserves_partial_record_without_automatic_analysis(
+    arduino, clock, tmp_path, monkeypatch, kind
+):
     import json
     from pathlib import Path
+
     import serial
+
     obj, run, _ = experiment(kind, "arduino")
     obj.path, obj.save = str(tmp_path), True
     read = arduino.read

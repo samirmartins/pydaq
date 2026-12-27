@@ -119,8 +119,16 @@ def test_foreign_qt_binding_launches_in_a_separate_process(monkeypatch):
 
 
 def test_each_experiment_returns_to_main_window(window):
-    for name in ("get_ino", "get_nidaq", "send_ino", "send_nidaq",
-                 "step_ino", "step_nidaq", "lqr_arduino", "lqr_nidaq"):
+    for name in (
+        "get_ino",
+        "get_nidaq",
+        "send_ino",
+        "send_nidaq",
+        "step_ino",
+        "step_nidaq",
+        "lqr_arduino",
+        "lqr_nidaq",
+    ):
         form = getattr(window, name + "_placeholder")
         result = object()
         form.signals.returned.emit(result)

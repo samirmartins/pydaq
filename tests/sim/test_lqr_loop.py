@@ -2,8 +2,8 @@ import threading
 
 import numpy as np
 import pytest
-
 from fakes import Plant
+
 from pydaq.lqr_control import LQRControl
 
 PINS = {"arduino": (["A0"], ["D9"], 9), "nidaq": (["ai0"], ["ao0"], 0)}
@@ -64,9 +64,13 @@ def test_nidaq_saves_error(lqr, tmp_path):
 def test_two_states_with_trajectory(lqr, load, nidaq, board):
     pins = (9, 10) if board == "arduino" else (0, 1)
     plant = Plant(np.eye(2) * 0.9, np.eye(2) * 0.5, inputs=pins, outputs=(0, 1))
-    names = (["A0", "A1"], ["D9", "D10"]) if board == "arduino" else (["ai0", "ai1"], ["ao0", "ao1"])
+    names = (
+        (["A0", "A1"], ["D9", "D10"]) if board == "arduino" else (["ai0", "ai1"], ["ao0", "ao1"])
+    )
     control = lqr(
-        board, plant, *names,
+        board,
+        plant,
+        *names,
         x_ref=[[1.0, 2.0]] * 30 + [[2.0, 1.0]] * 2,
         u_eq=[[0.2, 0.4]] * 30 + [[0.4, 0.2]] * 2,
         C=[[1, 0], [0, 1], [1, 1]],
@@ -77,7 +81,7 @@ def test_two_states_with_trajectory(lqr, load, nidaq, board):
     if board == "arduino":
         times = load("states_time.dat")
         np.testing.assert_allclose(times[:, 0], load("time.dat"))
-        np.testing.assert_allclose(times[:, 1] - times[:, 0], .000060)
+        np.testing.assert_allclose(times[:, 1] - times[:, 0], 0.000060)
     np.testing.assert_allclose(load("output.dat")[-1], [2, 1, 3], atol=0.2)
 
 
@@ -215,18 +219,26 @@ def test_end_plot_preserves_arduino_pwm_axis(lqr, monkeypatch):
 def test_data_is_saved_before_the_final_plot(monkeypatch, lqr, tmp_path, board):
     """The final plot blocks, so closing the program there must not lose the experiment."""
     from pathlib import Path
+
     obj = lqr(board, plot_mode="end")
     saved = []
-    monkeypatch.setattr(obj, "_show_final_plot", lambda: saved.append((Path(obj.path) / "output.dat").is_file()))
+    monkeypatch.setattr(
+        obj, "_show_final_plot", lambda: saved.append((Path(obj.path) / "output.dat").is_file())
+    )
     run(obj, board)
     assert saved == [True]
 
 
 def test_simulation_is_saved_before_the_final_plot(monkeypatch, lqr, tmp_path):
     from pathlib import Path
+
     control = lqr("arduino")
     saved = []
-    monkeypatch.setattr(control, "_show_final_plot", lambda: saved.append((Path(control.path) / "output.dat").is_file()))
+    monkeypatch.setattr(
+        control,
+        "_show_final_plot",
+        lambda: saved.append((Path(control.path) / "output.dat").is_file()),
+    )
     control.simulate_lqr()
     first = control.saved_path
     control.simulate_lqr()
@@ -237,6 +249,7 @@ def test_simulation_is_saved_before_the_final_plot(monkeypatch, lqr, tmp_path):
 def test_lqr_tracks_confirmed_outputs_separately(lqr, tmp_path):
     import json
     from pathlib import Path
+
     control = lqr("arduino")
     run(control, "arduino")
     meta = json.loads((Path(control.path) / "timing.json").read_text())
@@ -251,13 +264,13 @@ def test_ni_lqr_uses_read_completion_before_slow_write(lqr, clock, monkeypatch, 
     write = fakes.FakeWriter.write_one_sample
 
     def delayed(*args):
-        clock.now += .025
+        clock.now += 0.025
         return write(*args)
 
     monkeypatch.setattr(fakes.FakeWriter, "write_one_sample", delayed)
     run(lqr("nidaq"), "nidaq")
-    np.testing.assert_allclose(load("time.dat"), np.arange(51) * .1, atol=1e-10)
-    np.testing.assert_allclose(load("control_time.dat"), np.arange(51) * .1 + .025)
+    np.testing.assert_allclose(load("time.dat"), np.arange(51) * 0.1, atol=1e-10)
+    np.testing.assert_allclose(load("control_time.dat"), np.arange(51) * 0.1 + 0.025)
 
 
 def test_dimension_check_prints_nothing(capsys):

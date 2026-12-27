@@ -27,7 +27,9 @@ def test_prbs_design_edge_cases():
     # prbs_record records live model_interval when a window slice is provided.
     plan = design_prbs(0.05, 0.15, 0.01, 2.0, periods=1, min_period_samples=7)
     window = SimpleNamespace(offset=5, end=20)
-    record = prbs_record(plan, seed=7, low=0.0, high=5.0, acquired=40, expected=40, live=(0, 0, window))
+    record = prbs_record(
+        plan, seed=7, low=0.0, high=5.0, acquired=40, expected=40, live=(0, 0, window)
+    )
     assert record["model_interval"] == [5, 25]
 
     # suggest_prbs_timing reports multi-period duration suggestion cleanly.
@@ -38,10 +40,20 @@ def test_prbs_design_edge_cases():
 def test_arduino_calibration_save_cleanup_and_write_error(tmp_path, monkeypatch):
     from pydaq.utils import arduino_calibration as cal
 
-    fake_port = SimpleNamespace(device="COM9", serial_number="SN-123", vid=0x2341, pid=0x0043, location="1-1")
+    fake_port = SimpleNamespace(
+        device="COM9", serial_number="SN-123", vid=0x2341, pid=0x0043, location="1-1"
+    )
     monkeypatch.setattr(cal.serial.tools.list_ports, "comports", lambda: [fake_port])
     monkeypatch.setattr(cal, "directory", lambda: tmp_path)
-    cfg = {"port": "COM9", "board": "UNO", "inputs": [0], "outputs": [], "baud": 500000, "profile": "precision", "load": "get"}
+    cfg = {
+        "port": "COM9",
+        "board": "UNO",
+        "inputs": [0],
+        "outputs": [],
+        "baud": 500000,
+        "profile": "precision",
+        "load": "get",
+    }
 
     assert cal.save(cfg, 100.0, 120.0) is True
     assert cal.read(cfg)["recommended_us"] == 120.0
@@ -75,9 +87,9 @@ def test_static_identification_edge_validations():
     with pytest.raises(ValueError, match="Settling time"):
         StaticSweepSettings(auto_hold=True).with_settling_time(0.0, 0.05)
 
-    sweep = StaticSweepSettings(low=1.0, high=4.0, points=4, min_hold=0.2, max_hold=1.0, return_sweep=False).plan(
-        0.05, arduino=False
-    )
+    sweep = StaticSweepSettings(
+        low=1.0, high=4.0, points=4, min_hold=0.2, max_hold=1.0, return_sweep=False
+    ).plan(0.05, arduino=False)
     t = 0.0
     while not sweep.done:
         level = float(sweep.current)

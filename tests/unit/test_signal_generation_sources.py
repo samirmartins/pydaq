@@ -7,7 +7,17 @@ from pydaq.guis import signal_generation_sources as sgs
 
 @pytest.mark.parametrize(
     "kind",
-    ["prbs", "aprbs", "multisine", "chirp", "band_limited_noise", "ternary", "double_pulse", "sine", "square"],
+    [
+        "prbs",
+        "aprbs",
+        "multisine",
+        "chirp",
+        "band_limited_noise",
+        "ternary",
+        "double_pulse",
+        "sine",
+        "square",
+    ],
 )
 @pytest.mark.parametrize("arduino", [True, False], ids=["arduino", "nidaq"])
 def test_builtin_waveforms_generate_valid_samples_within_bounds(kind, arduino):
@@ -30,7 +40,11 @@ def test_generated_signal_counts_complete_periods(kind, duration, expected):
 @pytest.mark.parametrize("frequency, duty", [(50, 50), (50, 25), (70, 30)])
 def test_square_edges_follow_sample_indices(frequency, duty):
     samples, _ = sgs.generate_source_waveform(
-        "square", 0.001, 10.0, (0.0, 5.0), {"frequency": frequency, "duty": duty},
+        "square",
+        0.001,
+        10.0,
+        (0.0, 5.0),
+        {"frequency": frequency, "duty": duty},
     )
     # Integer arithmetic gives the exact phase in thousandths of a cycle at 1 kHz.
     phase = (np.arange(10_000) * frequency) % 1000
@@ -39,7 +53,10 @@ def test_square_edges_follow_sample_indices(frequency, duty):
 
 def test_sine_and_square_respect_parameters_and_validate_bounds():
     sine, summary = sgs.generate_source_waveform(
-        "sine", 0.01, 2.0, (0.0, 5.0),
+        "sine",
+        0.01,
+        2.0,
+        (0.0, 5.0),
         params={"frequency": 1.0, "amplitude": 2.0, "bias": 2.5, "phase": 0.0},
         arduino=True,
     )
@@ -49,7 +66,10 @@ def test_sine_and_square_respect_parameters_and_validate_bounds():
     assert "1 Hz" in summary
 
     square, sq_summary = sgs.generate_source_waveform(
-        "square", 0.01, 1.0, (0.0, 5.0),
+        "square",
+        0.01,
+        1.0,
+        (0.0, 5.0),
         params={"frequency": 2.0, "duty": 25.0, "low": 0.0, "high": 5.0},
         arduino=True,
     )
@@ -60,14 +80,20 @@ def test_sine_and_square_respect_parameters_and_validate_bounds():
 
     with pytest.raises(ValueError, match="within"):
         sgs.generate_source_waveform(
-            "sine", 0.01, 1.0, (0.0, 5.0),
+            "sine",
+            0.01,
+            1.0,
+            (0.0, 5.0),
             params={"frequency": 1.0, "amplitude": 4.0, "bias": 2.5, "phase": 0.0},
             arduino=True,
         )
 
     with pytest.raises(ValueError, match="Duty cycle"):
         sgs.generate_source_waveform(
-            "square", 0.01, 1.0, (0.0, 5.0),
+            "square",
+            0.01,
+            1.0,
+            (0.0, 5.0),
             params={"frequency": 1.0, "duty": 120.0, "low": 0.0, "high": 5.0},
             arduino=True,
         )
@@ -129,7 +155,9 @@ def test_simple_waveform_editor_updates_parameters_on_accept(qtbot, monkeypatch)
     assert owner.signal_source_settings["sine"]["frequency"] == pytest.approx(2.5)
 
 
-def test_workbench_signal_generation_switches_between_file_and_builtin_sources(qtbot, arduino, nidaq, clock, tmp_path):
+def test_workbench_signal_generation_switches_between_file_and_builtin_sources(
+    qtbot, arduino, nidaq, clock, tmp_path
+):
     from pydaq.pydaq_global import PYDAQ_Global_GUI
 
     app_win = PYDAQ_Global_GUI()
@@ -164,7 +192,9 @@ def test_workbench_signal_generation_switches_between_file_and_builtin_sources(q
     assert len(emitted) == 1
     sent_obj = emitted[0]
     assert sent_obj.data.shape[0] == 5
-    assert any(":" in cmd and not cmd.endswith(":0") and not cmd.endswith(":255") for cmd in arduino.sent)
+    assert any(
+        ":" in cmd and not cmd.endswith(":0") and not cmd.endswith(":255") for cmd in arduino.sent
+    )
 
     # Switch to NI-DAQ and run built-in Chirp
     desk.family.setCurrentIndex(1)

@@ -95,7 +95,11 @@ def test_firmware_check_without_port(base):
 def test_open_serial_uses_pydaq_settings(base, arduino):
     base.com_port = "COM7"
     base._open_serial()
-    assert arduino.is_open and (arduino.port, arduino.baudrate, arduino.dtr) == ("COM7", 500000, True)
+    assert arduino.is_open and (arduino.port, arduino.baudrate, arduino.dtr) == (
+        "COM7",
+        500000,
+        True,
+    )
     assert arduino.timeout == 1.0 and arduino.write_timeout == 1.0
 
 
@@ -122,13 +126,18 @@ def test_update_plot_multichannel_labels(base):
     x = {"a": [0, 1], "b": [0, 1], "c": []}
     base._update_plot(x, x, x, channel_names=["A", "B", "C"])
     assert _labels(base) == [
-        "Original Data - (A)", "Filtered Data - (A)", "Original Data - (B)", "Filtered Data - (B)",
+        "Original Data - (A)",
+        "Filtered Data - (A)",
+        "Original Data - (B)",
+        "Filtered Data - (B)",
     ]
     base._update_plot(x, x, x, y1_label="Out", y2_label="In", y2_channel_names=["D9"])
     assert _labels(base)[:2] == ["Out - (a)", "In - (D9)"]
 
 
-@pytest.mark.parametrize("prefs", [None, {"y": True, "x": False, "e": False, "u": True}, {"u": True}])
+@pytest.mark.parametrize(
+    "prefs", [None, {"y": True, "x": False, "e": False, "u": True}, {"u": True}]
+)
 def test_lqr_plot_follows_preferences(base, prefs):
     if prefs:
         base.plot_prefs = prefs
@@ -182,7 +191,9 @@ def test_clickable_line_edit(qtbot):
 def test_locate_helpers_use_platform_separators(qtbot, monkeypatch, tmp_path):
     """Browse helpers must normalize paths for the current OS instead of forcing backslashes (B18)."""
     import os
+
     from PySide6.QtWidgets import QFileDialog, QLineEdit
+
     from pydaq.guis.gui_helpers import locate_dat_file, locate_directory
 
     line_edit = QLineEdit()
@@ -271,7 +282,9 @@ def test_get_default_desktop_path(monkeypatch, tmp_path):
     pt_desktop.mkdir()
     cfg_dir = home / ".config"
     cfg_dir.mkdir()
-    (cfg_dir / "user-dirs.dirs").write_text('XDG_DESKTOP_DIR="$HOME/Área de trabalho"\n', encoding="utf-8")
+    (cfg_dir / "user-dirs.dirs").write_text(
+        'XDG_DESKTOP_DIR="$HOME/Área de trabalho"\n', encoding="utf-8"
+    )
     assert base_module.get_default_desktop_path() == str(pt_desktop)
 
     # 3. Standard ~/Desktop takes precedence when present
@@ -289,9 +302,9 @@ def test_timestamp_export_does_not_pad_incomplete_channels_or_replace_existing_f
 
 
 def test_calibration_accepts_signed_expressions_but_preserves_input_on_invalid_terms(base, capsys):
-    assert base._eval_calibration_equation(2., "-x + (+0.5)", "sensor") == -1.5
+    assert base._eval_calibration_equation(2.0, "-x + (+0.5)", "sensor") == -1.5
     for expression, detail in (("True", "constant"), ("x + y", "variable")):
-        assert base._eval_calibration_equation(2., expression, "sensor") == 2.
+        assert base._eval_calibration_equation(2.0, expression, "sensor") == 2.0
         assert f"Unsupported {detail}" in capsys.readouterr().out
 
 
@@ -337,7 +350,9 @@ def test_update_plot_never_places_step_edge_after_output_sample(qtbot, base):
     u_in = np.array([0.0, 0.0, 5.0, 5.0])
     t_write = np.array([0.00017, 0.00017, 1.50017, 1.50017])
 
-    base._update_plot(t_read, y_out, y2_values=u_in, y2_times=t_write, y1_label="Output", y2_label="Input")
+    base._update_plot(
+        t_read, y_out, y2_values=u_in, y2_times=t_write, y1_label="Output", y2_label="Input"
+    )
     x_in, y_in = base.fig.plot_widget.curve("y2:single").getData()
     step_x = x_in[np.argmax(y_in > 0)]
     assert step_x == pytest.approx(1.50003)
@@ -373,6 +388,7 @@ def test_update_plot_does_not_duplicate_input_curve_for_extra_ai_channels(qtbot,
 
 def test_experiment_folder_creates_unique_timestamped_subfolders(tmp_path):
     from datetime import datetime
+
     from pydaq.utils.base import experiment_folder
 
     stamp = datetime(2026, 12, 25, 11, 15, 0)
@@ -388,6 +404,7 @@ def test_experiment_folder_creates_unique_timestamped_subfolders(tmp_path):
 
 def test_save_timing_json_merges_sections_into_single_json_file(tmp_path):
     import json
+
     from pydaq.utils.base import build_timing_summary, save_timing_json
 
     summary = build_timing_summary([0.0, 0.05, 0.10, 0.15], 0.05, source="simulation", expected=4)
@@ -407,4 +424,3 @@ def test_save_timing_json_merges_sections_into_single_json_file(tmp_path):
     assert saved["source"] == "simulation"
     assert saved["prbs_design"] == {"bits": 5}
     assert saved["static_sweep"] == {"points": []}
-

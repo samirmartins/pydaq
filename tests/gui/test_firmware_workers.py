@@ -1,8 +1,8 @@
 """Run the firmware workers synchronously with simulated ports and CLI responses."""
 
+import subprocess
 from io import BytesIO
 from pathlib import Path
-import subprocess
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -12,11 +12,18 @@ from pydaq.guis import firmware_arduino_widget as firmware
 from pydaq.utils import arduino_protocol
 
 
-@pytest.mark.parametrize("platform, machine, archive", [
-    ("darwin", "arm64", "macOS_ARM64.tar.gz"), ("darwin", "x86_64", "macOS_64bit.tar.gz"),
-    ("linux", "aarch64", "Linux_ARM64.tar.gz"), ("win32", "AMD64", "Windows_64bit.zip"),
-])
-def test_cli_platform_and_cache_are_selected_together(monkeypatch, tmp_path, platform, machine, archive):
+@pytest.mark.parametrize(
+    "platform, machine, archive",
+    [
+        ("darwin", "arm64", "macOS_ARM64.tar.gz"),
+        ("darwin", "x86_64", "macOS_64bit.tar.gz"),
+        ("linux", "aarch64", "Linux_ARM64.tar.gz"),
+        ("win32", "AMD64", "Windows_64bit.zip"),
+    ],
+)
+def test_cli_platform_and_cache_are_selected_together(
+    monkeypatch, tmp_path, platform, machine, archive
+):
     monkeypatch.setattr(firmware, "sys", SimpleNamespace(platform=platform))
     monkeypatch.setattr(firmware.platform, "machine", lambda: machine)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
@@ -32,7 +39,9 @@ def test_windows_archive_extracts_only_the_expected_executable(monkeypatch, tmp_
     archive = BytesIO()
     with ZipFile(archive, "w") as bundle:
         bundle.writestr("README", b"notes")
-    monkeypatch.setattr(firmware.urllib.request, "urlopen", lambda *a, **kw: BytesIO(archive.getvalue()))
+    monkeypatch.setattr(
+        firmware.urllib.request, "urlopen", lambda *a, **kw: BytesIO(archive.getvalue())
+    )
     with pytest.raises(FileNotFoundError, match="arduino-cli.exe"):
         firmware._download_arduino_cli(tmp_path)
     with ZipFile(archive, "a") as bundle:
@@ -42,10 +51,17 @@ def test_windows_archive_extracts_only_the_expected_executable(monkeypatch, tmp_
     assert list(tmp_path.glob("README")) == []
 
 
-@pytest.mark.parametrize("response, expected", [
-    ("nano", ("NANO_OLD",)), ("ambiguous", ("UNO", "NANO_NEW")), ("timeout", ()),
-    ("not_found", ()), ("no_tool", ()), ("unrecognized", ()),
-])
+@pytest.mark.parametrize(
+    "response, expected",
+    [
+        ("nano", ("NANO_OLD",)),
+        ("ambiguous", ("UNO", "NANO_NEW")),
+        ("timeout", ()),
+        ("not_found", ()),
+        ("no_tool", ()),
+        ("unrecognized", ()),
+    ],
+)
 def test_cli_only_uploads_after_unique_read_only_probe(monkeypatch, native_cli, response, expected):
     commands = []
 
@@ -58,7 +74,10 @@ def test_cli_only_uploads_after_unique_read_only_probe(monkeypatch, native_cli, 
                 raise FileNotFoundError()
             assert "-U" not in args and "-F" not in args
             baud = args[args.index("-b") + 1]
-            match = "atmega328p" in args and (response, baud) in {("nano", "57600"), ("ambiguous", "115200")}
+            match = "atmega328p" in args and (response, baud) in {
+                ("nano", "57600"),
+                ("ambiguous", "115200"),
+            }
             return SimpleNamespace(returncode=int(not match))
         path = "" if response == "no_tool" else "runtime.tools.avrdude.path=/fake"
         return SimpleNamespace(returncode=0, stdout="arduino:avr\n" + path, stderr=b"")
@@ -76,10 +95,17 @@ def test_cli_only_uploads_after_unique_read_only_probe(monkeypatch, native_cli, 
         assert not uploads
 
 
-@pytest.mark.parametrize("error, message", [
-    (None, "verified"), (OSError("busy"), "busy"), (RuntimeError("bad negotiation"), "bad negotiation"),
-])
-def test_firmware_check_reports_connection_and_protocol_errors(arduino, monkeypatch, error, message):
+@pytest.mark.parametrize(
+    "error, message",
+    [
+        (None, "verified"),
+        (OSError("busy"), "busy"),
+        (RuntimeError("bad negotiation"), "bad negotiation"),
+    ],
+)
+def test_firmware_check_reports_connection_and_protocol_errors(
+    arduino, monkeypatch, error, message
+):
     def negotiate(*args):
         if error:
             raise error
@@ -96,6 +122,7 @@ def test_firmware_check_reports_connection_and_protocol_errors(arduino, monkeypa
 @pytest.mark.parametrize("action", ["close", "invalidate"])
 def test_workbench_interrupts_a_pending_probe_and_discards_its_result(qtbot, monkeypatch, action):
     from unittest.mock import Mock
+
     from pydaq.pydaq_global import PYDAQ_Global_GUI
 
     window = PYDAQ_Global_GUI()
@@ -129,10 +156,13 @@ def test_workbench_interrupts_a_pending_probe_and_discards_its_result(qtbot, mon
 def test_identity_probe_warms_clock_cache_for_unique_pydaq4_board(monkeypatch):
     import serial
     import serial.tools.list_ports
+
     from pydaq.utils import arduino_blocks
 
     arduino_blocks.clear_board_cache()
-    device = SimpleNamespace(device="COM9", serial_number="UNO-PRECHECK-1", vid=0x2341, pid=0x0043, location="1-4")
+    device = SimpleNamespace(
+        device="COM9", serial_number="UNO-PRECHECK-1", vid=0x2341, pid=0x0043, location="1-4"
+    )
     monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: [device])
 
     class FakePort:
@@ -177,6 +207,16 @@ def test_identity_probe_warms_clock_cache_for_unique_pydaq4_board(monkeypatch):
     worker.run()
     assert worker.ready is True and worker.board == "UNO"
     assert calibrated == [("COM9", "PYDAQ4.1", True)]
-    assert real_calibrate(SimpleNamespace(port="COM9", pydaq_version="PYDAQ4.1"), 99, stopped=lambda: True) == 1.0012
+    assert (
+        real_calibrate(
+            SimpleNamespace(port="COM9", pydaq_version="PYDAQ4.1"), 99, stopped=lambda: True
+        )
+        == 1.0012
+    )
     arduino_blocks.clear_board_cache()
-    assert real_calibrate(SimpleNamespace(port="COM9", pydaq_version="PYDAQ4.1"), 99, stopped=lambda: True) is None
+    assert (
+        real_calibrate(
+            SimpleNamespace(port="COM9", pydaq_version="PYDAQ4.1"), 99, stopped=lambda: True
+        )
+        is None
+    )

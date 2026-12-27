@@ -1,14 +1,22 @@
 """Failures at clock and output boundaries must not produce plausible sample times."""
 
-from binascii import crc_hqx
 import struct
+from binascii import crc_hqx
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
 
-from pydaq.utils import arduino_blocks as blocks, arduino_protocol as protocol, arduino_schedule as schedule
+from pydaq.utils import (
+    arduino_blocks as blocks,
+)
+from pydaq.utils import (
+    arduino_protocol as protocol,
+)
+from pydaq.utils import (
+    arduino_schedule as schedule,
+)
 from pydaq.utils import nidaq_engine as engine
 from pydaq.utils.nidaq_timing import NITiming
 
@@ -21,7 +29,10 @@ def test_partial_block_waits_but_invalid_block_is_rejected():
     assert not parser.feed(wire[:-1])
     with pytest.raises(RuntimeError, match="ADC code"):
         parser.feed(wire[-1:])
-    for packet, reason in [(b"!" + wire[1:], "synchronization"), (wire[:17] + b"\x00" + wire[18:], "length")]:
+    for packet, reason in [
+        (b"!" + wire[1:], "synchronization"),
+        (wire[:17] + b"\x00" + wire[18:], "length"),
+    ]:
         parser = blocks.BlockParser(42, [0, 2], 40)
         with pytest.raises(RuntimeError, match=reason):
             parser.feed(packet)
@@ -34,7 +45,9 @@ def test_adc_timing_constraints_and_unreliable_clock_calibration():
     with pytest.raises(ValueError, match="profile"):
         blocks.adc_scan_floor("unknown", 1)
     with pytest.raises(ValueError, match="short"):
-        blocks.profiled_stream_command(SimpleNamespace(pydaq4=True), SimpleNamespace(period=5, tick_us=1), [0], "precision")
+        blocks.profiled_stream_command(
+            SimpleNamespace(pydaq4=True), SimpleNamespace(period=5, tick_us=1), [0], "precision"
+        )
     with pytest.raises(ValueError, match="channels"):
         protocol.min_stream_period_us(7)
     with pytest.raises(ValueError, match="timer range"):
@@ -42,7 +55,7 @@ def test_adc_timing_constraints_and_unreliable_clock_calibration():
     with pytest.raises(RuntimeError, match="Insufficient"):
         blocks.clock_scale([(0, 3, 6), (10, 12, 16)])
     with pytest.raises(RuntimeError, match="Unstable"):
-        blocks.clock_scale([(2*t, t, 2*t+100) for t in range(0, 500000, 50000)])
+        blocks.clock_scale([(2 * t, t, 2 * t + 100) for t in range(0, 500000, 50000)])
 
 
 def test_reject_wrong_mask_simultaneous_conversions_and_backwards_ticks():
@@ -76,29 +89,35 @@ def test_confirmation_must_match_the_session_and_sample():
 
 
 def test_scheduled_waveform_handles_cancel_and_nonadvancing_clock(monkeypatch):
-    port = SimpleNamespace(write=Mock(), timeout=.1)
+    port = SimpleNamespace(write=Mock(), timeout=0.1)
     buffer = Mock()
-    data = np.array([0., 5.])
+    data = np.array([0.0, 5.0])
     with pytest.raises(ValueError, match="distinct"):
-        schedule.generate(port, ["D3", "D3"], data, .01, buffer, None)
+        schedule.generate(port, ["D3", "D3"], data, 0.01, buffer, None)
     with pytest.raises(ValueError, match="length"):
-        schedule.generate(port, ["D3"], data[:0], .01, buffer, None)
+        schedule.generate(port, ["D3"], data[:0], 0.01, buffer, None)
     assert not port.write.called
     parser = SimpleNamespace(session=1, tick_us=1)
     monkeypatch.setattr(schedule, "negotiate_timing", lambda *a: parser)
-    assert not schedule.generate(port, ["D3"], data, .01, buffer, lambda: True)
+    assert not schedule.generate(port, ["D3"], data, 0.01, buffer, lambda: True)
     port.write.assert_called_with(b"0\n")
     monkeypatch.setattr(schedule, "confirm", lambda *a, **kw: 100)
     with pytest.raises(RuntimeError, match="output clock"):
-        schedule.generate(port, ["D3"], data, .01, buffer, lambda: False)
+        schedule.generate(port, ["D3"], data, 0.01, buffer, lambda: False)
     buffer.append_sample.assert_called_once()
 
 
 @pytest.mark.parametrize("cancel", [True, False])
 def test_stale_or_cancelled_feedback_disarms_the_scheduler(cancel, monkeypatch):
     parser = protocol.MeasurementParser(123, [0])
-    clock = SimpleNamespace(parser=parser, active=True, requested=.1, stopped=lambda: cancel,
-                            confirmed=True, complete=True)
+    clock = SimpleNamespace(
+        parser=parser,
+        active=True,
+        requested=0.1,
+        stopped=lambda: cancel,
+        confirmed=True,
+        complete=True,
+    )
     port = SimpleNamespace(write=Mock())
     monkeypatch.setattr(schedule, "_read", lambda *a: None if cancel else b"")
     with pytest.raises(InterruptedError if cancel else RuntimeError):
@@ -109,19 +128,23 @@ def test_stale_or_cancelled_feedback_disarms_the_scheduler(cancel, monkeypatch):
 
 
 def test_ni_invalid_clock_position_and_partial_write_do_not_start_output(nidaq, monkeypatch):
-    timing = NITiming("Dev1", .01, ["ai0", "ai1"])
-    ai = SimpleNamespace(timing=SimpleNamespace(samp_clk_rate=np.nan), in_stream=SimpleNamespace(curr_read_pos=1))
+    timing = NITiming("Dev1", 0.01, ["ai0", "ai1"])
+    ai = SimpleNamespace(
+        timing=SimpleNamespace(samp_clk_rate=np.nan), in_stream=SimpleNamespace(curr_read_pos=1)
+    )
     with pytest.raises(ValueError, match="rate"):
         timing.start_clock(ai)
     ai.timing.samp_clk_rate = 100
-    monkeypatch.setattr("nidaqmx.system.Device", lambda name: SimpleNamespace(
-        ai_simultaneous_sampling_supported=False))
+    monkeypatch.setattr(
+        "nidaqmx.system.Device",
+        lambda name: SimpleNamespace(ai_simultaneous_sampling_supported=False),
+    )
     with pytest.warns(UserWarning, match="conversion"):
         timing.start_clock(ai)
     assert timing.channel_interval_s is None
     with pytest.raises(ValueError, match="Empty"):
         timing.scans(ai, 0)
-    assert timing.scans(ai, 1)[0] == 0.
+    assert timing.scans(ai, 1)[0] == 0.0
     with pytest.raises(ValueError, match="backwards"):
         timing.scans(ai, 1)
     ao = Mock()
@@ -133,10 +156,10 @@ def test_ni_invalid_clock_position_and_partial_write_do_not_start_output(nidaq, 
 
 def test_ni_reader_fallback_and_one_scan_shape(monkeypatch):
     task = Mock()
-    task.read.return_value = [1., 2.]
-    np.testing.assert_array_equal(engine.read_ai_chunk(task, 1, 2), [[1.], [2.]])
+    task.read.return_value = [1.0, 2.0]
+    np.testing.assert_array_equal(engine.read_ai_chunk(task, 1, 2), [[1.0], [2.0]])
     task.timing.cfg_samp_clk_timing.side_effect = engine.DaqError("unsupported", -1)
-    assert not engine.configure_ai_continuous(task, 100.)
+    assert not engine.configure_ai_continuous(task, 100.0)
     monkeypatch.setattr(engine, "AcquisitionType", None)
-    assert not engine.configure_ai_continuous(task, 100.)
+    assert not engine.configure_ai_continuous(task, 100.0)
     task.timing.cfg_samp_clk_timing.assert_called_once()

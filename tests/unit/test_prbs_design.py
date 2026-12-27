@@ -9,7 +9,12 @@ from pydaq.utils.timing import sample_count
 
 def test_design_fits_two_complete_periods_to_the_sampling_grid():
     design = design_prbs(1.2, 4.8, 0.04, 20, periods=2)
-    assert (design.bits, design.samples_per_bit, design.period_samples, design.samples) == (5, 6, 186, 372)
+    assert (design.bits, design.samples_per_bit, design.period_samples, design.samples) == (
+        5,
+        6,
+        186,
+        372,
+    )
     assert design.bit_duration == pytest.approx(0.24)
     assert design.duration == pytest.approx(14.88)
     assert sample_count(design.last_sample_time, design.sample_period) == design.samples
@@ -40,12 +45,15 @@ def test_short_budget_reports_the_minimum_viable_collection():
         design_prbs(1.2, 4.8, 0.04, 2, periods=2)
 
 
-@pytest.mark.parametrize("parameters", [
-    (math.nan, 4.8, 0.04, 20),
-    (1.2, 4.8, 0, 20),
-    (1.2, 4.8, 0.04, math.inf),
-    (1.2, -1, 0.04, 20),
-])
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        (math.nan, 4.8, 0.04, 20),
+        (1.2, 4.8, 0, 20),
+        (1.2, 4.8, 0.04, math.inf),
+        (1.2, -1, 0.04, 20),
+    ],
+)
 def test_design_rejects_invalid_times(parameters):
     with pytest.raises(ValueError, match="finite and positive"):
         design_prbs(*parameters)
@@ -58,9 +66,9 @@ def test_design_limits_memory_before_generating_a_sequence():
 
 def test_unattainable_periods_are_rejected_before_generation():
     with pytest.raises(ValueError, match="positive integers"):
-        design_prbs(1., 4., .04, 10., periods=1.5)
+        design_prbs(1.0, 4.0, 0.04, 10.0, periods=1.5)
     with pytest.raises(ValueError, match="No supported"):
-        design_prbs(1., 1e8, .04, 1e9)
+        design_prbs(1.0, 1e8, 0.04, 1e9)
 
 
 def test_suggest_prbs_timing_returns_no_suggestion_when_user_settings_match_plan():
@@ -100,7 +108,6 @@ def test_suggest_prbs_timing_uses_larger_bits_to_fill_long_duration_and_reports_
     assert "duration" in result.reason.lower()
 
 
-
 def test_suggest_prbs_timing_recommends_longer_duration_when_session_is_too_short():
     from pydaq.utils.prbs_design import suggest_prbs_timing
 
@@ -137,4 +144,3 @@ def test_suggest_prbs_timing_uses_singular_grammar_and_uppercase_prbs():
     assert "PRBS" in combined.reason
     assert "prbs" not in combined.reason
     assert "period(s)" not in combined.reason
-
