@@ -6,9 +6,9 @@ import numpy as np
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 
 from pydaq.utils.base import NIDAQ_AVAILABLE, get_default_desktop_path, is_nidaq_available, nidaqmx
+from pydaq.utils.ddc_io import estimate_rho_from_files
 
 from ..uis.ui_PyDAQ_data_driven_control_NIDAQ_widget import Ui_NIDAQ_Data_Driven_Control
-from .data_driven_control_arduino_widget import estimate_rho_from_files
 from .data_driven_control_nidaq_window_dialog import Data_Driven_Control_NIDAQ_Window_Dialog
 from .ddc_matrix_inputs import install_matrix_inputs
 from .gui_helpers import (
