@@ -169,7 +169,7 @@ class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
 
     def _prepare_data_matrix(self, path, selected_channels):
         return prepare_signal_matrix(
-            path, selected_channels, low=0.0, high=5.0, unit_suffix=" V"
+            path, selected_channels, low=0, high=5, unit_suffix=" V"
         ).tolist()
 
     def _setup_channel_selector(self):
