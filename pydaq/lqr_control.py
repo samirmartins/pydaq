@@ -174,14 +174,61 @@ class LQRControl(Base):
                 stacklevel=2,
             )
 
+    def _prepare_lqr_references(self, n_ai, n_ao):
+        if self.use_reference:
+            x_ref_mat, traj_x = self._prepare_reference(self.x_ref, n_ai)
+            u_eq_mat, traj_u = self._prepare_reference(self.u_eq, n_ao)
+            return x_ref_mat, traj_x, u_eq_mat, traj_u
+        return np.zeros((1, n_ai)), False, np.zeros((1, n_ao)), False
+
+    def _compute_lqr_step(self, x, k, x_ref_mat, traj_x, u_eq_mat, traj_u, C_mat, D_mat):
+        n_ai, n_ao = len(self.channels), len(self.ao_channels)
+        x_ref_vec = (
+            x_ref_mat[min(k, x_ref_mat.shape[0] - 1), :].reshape(n_ai, 1)
+            if traj_x
+            else x_ref_mat.reshape(n_ai, 1)
+        )
+        u_eq_vec = (
+            u_eq_mat[min(k, u_eq_mat.shape[0] - 1), :].reshape(n_ao, 1)
+            if traj_u
+            else u_eq_mat.reshape(n_ao, 1)
+        )
+        e = x - x_ref_vec
+        u = np.clip(-self.K @ e + u_eq_vec, 0, 5)
+        y = C_mat @ x + D_mat @ u
+        return e, u, y
+
+    def _build_lqr_sample(self, x, e, u_values, y):
+        sample = {}
+        for i, ch in enumerate(self.channels):
+            sample[f"x:{ch}"] = float(x[i][0])
+            sample[f"e:{ch}"] = float(e[i][0])
+        for i, ch in enumerate(self.ao_channels):
+            sample[f"u:{ch}"] = float(u_values[i])
+        for i in range(y.shape[0]):
+            sample[f"y:y{i + 1}"] = float(y[i][0])
+        return sample
+
+    @staticmethod
+    def _log_lqr_worker_summary(st_worker, num_cycles_performed):
+        if st_worker is not None:
+            total_duration = time.perf_counter() - st_worker
+            if num_cycles_performed > 0:
+                avg = total_duration / num_cycles_performed
+                print(
+                    f"\n[PYDAQ] Thread finished. Total time: {total_duration:.5f}s | Cycles: {num_cycles_performed} | Avg: {avg:.5f}s"
+                )
+            else:
+                print("\n[PYDAQ] Thread finished. No data cycles acquired.")
+        else:
+            print("\n[PYDAQ] Thread finished before acquisition started.")
+
     def _lqr_control_worker_arduino(self, buffer, stop_event):
         n_ai = len(self.channels)
         n_ao = len(self.ao_channels)
 
-        # Safely define C and D matrices (Fallback for command line usage)
         C_mat = np.array(self.C) if self.C is not None else np.eye(n_ai)
-        n_outputs = C_mat.shape[0]
-        D_mat = np.array(self.D) if self.D is not None else np.zeros((n_outputs, n_ao))
+        D_mat = np.array(self.D) if self.D is not None else np.zeros((C_mat.shape[0], n_ao))
 
         st_worker = None
         num_cycles_performed = 0
@@ -194,23 +241,13 @@ class LQRControl(Base):
                 warnings.warn(FIRMWARE_MISSING, stacklevel=2)
                 return
 
-            # Prepare Reference Logic (Fixed or Trajectory)
-            if self.use_reference:
-                x_ref_mat, traj_x = self._prepare_reference(self.x_ref, n_ai)
-                u_eq_mat, traj_u = self._prepare_reference(self.u_eq, n_ao)
-            else:
-                x_ref_mat = np.zeros((1, n_ai))
-                u_eq_mat = np.zeros((1, n_ao))
-                traj_x = False
-                traj_u = False
+            x_ref_mat, traj_x, u_eq_mat, traj_u = self._prepare_lqr_references(n_ai, n_ao)
 
-            # Wake up the Arduino and prepare timed binary poll
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
             poll_cmd = encode_poll(ch_indices)
             parser = self._board_time(self.channels, pwm=True)
             self.timing.stopped = stop_event.is_set
 
-            num_cycles_performed = 0
             st_worker = time.perf_counter()
 
             for k in range(self.cycles):
@@ -231,54 +268,20 @@ class LQRControl(Base):
                     x = np.array([volts[idx] for idx in ch_indices], dtype=np.float64).reshape(
                         -1, 1
                     )
+                    e, u, y = self._compute_lqr_step(
+                        x, k, x_ref_mat, traj_x, u_eq_mat, traj_u, C_mat, D_mat
+                    )
 
-                    # Update Reference Vectors for the current step
-                    if traj_x:
-                        idx_x = min(k, x_ref_mat.shape[0] - 1)
-                        x_ref_vec = x_ref_mat[idx_x, :].reshape(n_ai, 1)
-                    else:
-                        x_ref_vec = x_ref_mat.reshape(n_ai, 1)
-
-                    if traj_u:
-                        idx_u = min(k, u_eq_mat.shape[0] - 1)
-                        u_eq_vec = u_eq_mat[idx_u, :].reshape(n_ao, 1)
-                    else:
-                        u_eq_vec = u_eq_mat.reshape(n_ao, 1)
-
-                    # LQR Control Law
-                    e = x - x_ref_vec  # State Error
-                    u = -self.K @ e + u_eq_vec  # Control Effort
-                    u = np.clip(u, 0, 5)
-
-                    # Output equation y = Cx + Du (using saturated u)
-                    y = C_mat @ x + D_mat @ u
-
-                    # Saturation & Universal Write
                     u_to_plot = []
                     msg_parts = []
-
                     for i, ch in enumerate(self.ao_channels):
                         u_val = np.clip(float(u.flat[i]), 0, 5)
                         u_to_plot.append(u_val)
-
                         duty = int((u_val / 5.0) * 255)
-                        pin_num = ch.replace("D", "")
-                        msg_parts.append(f"{pin_num}:{duty}")
+                        msg_parts.append(f"{ch.replace('D', '')}:{duty}")
 
-                    # CSV Multichannel write
-                    msg = "W:" + ",".join(msg_parts) + "\n"
-                    actuate(self.ser, self.timing, msg)
-
-                    # Package data dynamically mapping channel names
-                    sample = {}
-                    for i, ch in enumerate(self.channels):
-                        sample[f"x:{ch}"] = float(x[i][0])
-                        sample[f"e:{ch}"] = float(e[i][0])
-                    for i, ch in enumerate(self.ao_channels):
-                        sample[f"u:{ch}"] = float(u_to_plot[i])
-                    for i in range(n_outputs):
-                        sample[f"y:y{i + 1}"] = float(y[i][0])
-                    buffer.append_sample(time_now, sample)
+                    actuate(self.ser, self.timing, "W:" + ",".join(msg_parts) + "\n")
+                    buffer.append_sample(time_now, self._build_lqr_sample(x, e, u_to_plot, y))
 
                 except InterruptedError:
                     break
@@ -304,25 +307,12 @@ class LQRControl(Base):
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
                     suspend(self.ser, self.timing)
-                    stop_parts = []
-                    for ch in self.ao_channels:
-                        pin_num = ch.replace("D", "")
-                        stop_parts.append(f"{pin_num}:0")
+                    stop_parts = [f"{ch.replace('D', '')}:0" for ch in self.ao_channels]
                     self.ser.write((",".join(stop_parts) + "\n").encode())
                 except Exception:
                     pass
                 self.ser.close()
-            if st_worker is not None:
-                total_duration = time.perf_counter() - st_worker
-                if num_cycles_performed > 0:
-                    avg = total_duration / num_cycles_performed
-                    print(
-                        f"\n[PYDAQ] Thread finished. Total time: {total_duration:.5f}s | Cycles: {num_cycles_performed} | Avg: {avg:.5f}s"
-                    )
-                else:
-                    print("\n[PYDAQ] Thread finished. No data cycles acquired.")
-            else:
-                print("\n[PYDAQ] Thread finished before acquisition started.")
+            self._log_lqr_worker_summary(st_worker, num_cycles_performed)
 
     def _run_lqr_control(
         self, worker, realtime_title, final_title, show_pwm_axis=False, save_error=True
@@ -484,61 +474,23 @@ class LQRControl(Base):
             io = SingleSampleIO(task_ai, n_ai, task_ao, n_ao, clock=self.ni_timing)
 
             C_mat = np.array(self.C) if self.C is not None else np.eye(n_ai)
-            n_outputs = C_mat.shape[0]
-            D_mat = np.array(self.D) if self.D is not None else np.zeros((n_outputs, n_ao))
-
-            if self.use_reference:
-                x_ref_mat, traj_x = self._prepare_reference(self.x_ref, n_ai)
-                u_eq_mat, traj_u = self._prepare_reference(self.u_eq, n_ao)
-            else:
-                x_ref_mat = np.zeros((1, n_ai))
-                u_eq_mat = np.zeros((1, n_ao))
-                traj_x = False
-                traj_u = False
+            D_mat = np.array(self.D) if self.D is not None else np.zeros((C_mat.shape[0], n_ao))
+            x_ref_mat, traj_x, u_eq_mat, traj_u = self._prepare_lqr_references(n_ai, n_ao)
 
             st_worker = time.perf_counter()
             for k in range(self.cycles):
                 if not self.acquisition_running:
                     break
 
-                # Multichannel Read
                 x = io.read().reshape(-1, 1)
-
-                if traj_x:
-                    idx_x = min(k, x_ref_mat.shape[0] - 1)
-                    x_ref_vec = x_ref_mat[idx_x, :].reshape(n_ai, 1)
-                else:
-                    x_ref_vec = x_ref_mat.reshape(n_ai, 1)
-
-                if traj_u:
-                    idx_u = min(k, u_eq_mat.shape[0] - 1)
-                    u_eq_vec = u_eq_mat[idx_u, :].reshape(n_ao, 1)
-                else:
-                    u_eq_vec = u_eq_mat.reshape(n_ao, 1)
-
-                # LQR Control Law
-                e = x - x_ref_vec  # State Error
-                u = -self.K @ e + u_eq_vec  # Control Effort
-                u = np.clip(u, 0, 5)
-
-                y = C_mat @ x + D_mat @ u
-
+                e, u, y = self._compute_lqr_step(
+                    x, k, x_ref_mat, traj_x, u_eq_mat, traj_u, C_mat, D_mat
+                )
                 u_out = [np.clip(float(u.flat[i]), 0, 5) for i in range(n_ao)]
                 io.write(u_out)
 
-                time_now = io.read_time
                 self.control_times.append(io.write_time)
-
-                # Package data
-                sample = {}
-                for i, ch in enumerate(self.channels):
-                    sample[f"x:{ch}"] = float(x[i][0])
-                    sample[f"e:{ch}"] = float(e[i][0])
-                for i, ch in enumerate(self.ao_channels):
-                    sample[f"u:{ch}"] = float(u_out[i])
-                for i in range(n_outputs):
-                    sample[f"y:y{i + 1}"] = float(y[i][0])
-                buffer.append_sample(time_now, sample)
+                buffer.append_sample(io.read_time, self._build_lqr_sample(x, e, u_out, y))
 
                 num_cycles_performed += 1
                 if not io.hardware:
@@ -554,10 +506,7 @@ class LQRControl(Base):
                 try:
                     if io and io.clock.strategy == "A":
                         io.pause()
-                    if n_ao == 1:
-                        task_ao.write(0)
-                    else:
-                        task_ao.write([0] * n_ao)
+                    task_ao.write(0 if n_ao == 1 else [0] * n_ao)
                 except Exception:
                     pass
                 try:
@@ -570,17 +519,7 @@ class LQRControl(Base):
                     task_ai.close()
                 except Exception:
                     pass
-            if st_worker is not None:
-                total_duration = time.perf_counter() - st_worker
-                if num_cycles_performed > 0:
-                    avg = total_duration / num_cycles_performed
-                    print(
-                        f"\n[PYDAQ] Thread finished. Total time: {total_duration:.5f}s | Cycles: {num_cycles_performed} | Avg: {avg:.5f}s"
-                    )
-                else:
-                    print("\n[PYDAQ] Thread finished. No data cycles acquired.")
-            else:
-                print("\n[PYDAQ] Thread finished before acquisition started.")
+            self._log_lqr_worker_summary(st_worker, num_cycles_performed)
 
     def lqr_control_nidaq(self):
         """

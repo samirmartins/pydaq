@@ -415,6 +415,53 @@ class DataAcquisition(Base):
                     "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
                 )
 
+    def _collect_acquisition_results(self, buffer, filt_buffer, has_filter):
+        self.time_var, self.data = buffer.to_dict_lists()
+        if self.timing:
+            self.time_var = self.timing.columns(buffer.count)
+            if has_filter and not self.timing.valid:
+                warnings.warn(
+                    "Irregular Arduino data. Uniform filtering disabled for this recording.",
+                    stacklevel=2,
+                )
+                filt_buffer = None
+        if self.ni_timing and self.ni_timing.channel_interval_s:
+            columns = self.ni_timing.columns(self.time_var[self.channels[0]])
+            self.time_var = {ch: values.tolist() for ch, values in columns.items()}
+        if self.ni_timing and (
+            self.ni_timing.dropped
+            or self.ni_timing.error
+            or (has_filter and not self.ni_timing.regular(self.time_var[self.channels[0]]))
+        ):
+            warnings.warn(
+                "Incomplete or irregular NI-DAQ stream. Check the recorded intervals before analysis.",
+                stacklevel=2,
+            )
+            filt_buffer = None
+        if filt_buffer is not None and filt_buffer.count > 0:
+            _, self.data_filtered = filt_buffer.to_dict_lists()
+
+    def _save_acquisition_results(self):
+        print("\n[PYDAQ] Saving data ...")
+        self._new_run_folder("data_acquisition")
+        self._save_data(self.time_var, "time.dat")
+        if self.timing:
+            self.timing.save(self.path)
+        if self.ni_timing:
+            self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)
+        self._save_data(self.data, "data.dat")
+        if any(self.data_filtered.values()):
+            self._save_data(self.data_filtered, "data_filtered.dat")
+        if len(self.coeffs) > 0:
+            if isinstance(self.coeffs, tuple) and len(self.coeffs) == 2:
+                b, a = (np.asarray(v).ravel().tolist() for v in self.coeffs)
+                b.extend([0.0] * (len(a) - len(b)))
+                self._save_data({"b_coeffs": b, "a_coeffs": a}, "filter_coeffs.dat")
+            else:
+                self._save_data({"coeffs": np.array(self.coeffs).tolist()}, "filter_coeffs.dat")
+        if not self.save_errors:
+            print(f"\n[PYDAQ] Data saved to {self.path} ...")
+
     def _run_acquisition(self, worker_method, realtime_title, end_title, filter_coefs=None):
         """Shared orchestrator for NI-DAQ and Arduino acquisition sessions."""
         self.acquisition_error = None
@@ -501,54 +548,9 @@ class DataAcquisition(Base):
             self.acquisition_running = False
         self.acquisition_error = session.worker_error
 
-        self.time_var, self.data = buffer.to_dict_lists()
-        if self.timing:
-            self.time_var = self.timing.columns(buffer.count)
-            if has_filter and not self.timing.valid:
-                warnings.warn(
-                    "Irregular Arduino data. Uniform filtering disabled for this recording.",
-                    stacklevel=2,
-                )
-                filt_buffer = None
-        if self.ni_timing and self.ni_timing.channel_interval_s:
-            columns = self.ni_timing.columns(self.time_var[self.channels[0]])
-            self.time_var = {ch: values.tolist() for ch, values in columns.items()}
-        if self.ni_timing and (
-            self.ni_timing.dropped
-            or self.ni_timing.error
-            or (has_filter and not self.ni_timing.regular(self.time_var[self.channels[0]]))
-        ):
-            warnings.warn(
-                "Incomplete or irregular NI-DAQ stream. Check the recorded intervals before analysis.",
-                stacklevel=2,
-            )
-            filt_buffer = None
-        if filt_buffer is not None and filt_buffer.count > 0:
-            _, self.data_filtered = filt_buffer.to_dict_lists()
-
+        self._collect_acquisition_results(buffer, filt_buffer, has_filter)
         if self.save and any(self.time_var.values()):
-            print("\n[PYDAQ] Saving data ...")
-            self._new_run_folder("data_acquisition")
-            self._save_data(self.time_var, "time.dat")
-            if self.timing:
-                self.timing.save(self.path)
-            if self.ni_timing:
-                self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)
-            self._save_data(self.data, "data.dat")
-            if any(self.data_filtered.values()):
-                self._save_data(self.data_filtered, "data_filtered.dat")
-            if len(self.coeffs) > 0:
-                if isinstance(self.coeffs, tuple) and len(self.coeffs) == 2:
-                    b, a = (np.asarray(v).ravel().tolist() for v in self.coeffs)
-                    b.extend([0.0] * (len(a) - len(b)))
-                    self._save_data(
-                        {"b_coeffs": b, "a_coeffs": a},
-                        "filter_coeffs.dat",
-                    )
-                else:
-                    self._save_data({"coeffs": np.array(self.coeffs).tolist()}, "filter_coeffs.dat")
-            if not self.save_errors:
-                print(f"\n[PYDAQ] Data saved to {self.path} ...")
+            self._save_acquisition_results()
 
         if self.plot_mode == "realtime" and self.acquisition_error and not buffer.count:
             self._close_plot_window()
