@@ -14,10 +14,12 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
-import pyqtgraph as pg
 
 # PySide6 must come first: pyqtgraph uses the Qt binding already imported, and would pick PyQt6 if installed
 from PySide6 import QtCore, QtGui, QtWidgets
+
+# isort: split
+import pyqtgraph as pg
 
 # Safe cross-platform defaults (Linux, Windows, and offscreen CI)
 pg.setConfigOptions(useOpenGL=False, antialias=False)
