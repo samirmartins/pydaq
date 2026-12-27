@@ -535,7 +535,7 @@ def test_arduino_controllers_offer_only_pwm_outputs(qtbot, arduino):
     """PWM-capable widgets list only board PWM pins and pre-select the first available one."""
     from pydaq.guis.data_driven_control_arduino_widget import Data_Driven_Control_Arduino_Widget
     from pydaq.guis.gui_helpers import apply_arduino_board_pins
-    from pydaq.guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
+    from pydaq.guis.lqr_control_arduino_widget import LQRControl_Arduino_Widget
     from pydaq.guis.pid_control_arduino_widget import PID_Control_Arduino_Widget
     from pydaq.guis.system_identification_arduino_widget import SystemIdentification_Arduino_Widget
 

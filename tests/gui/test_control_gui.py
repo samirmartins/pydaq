@@ -5,8 +5,8 @@ import pytest
 from fakes import Plant, first_order
 
 from pydaq.guis import (
+    lqr_control_arduino_widget,
     lqr_control_nidaq_widget,
-    lrq_control_arduino_widget,
     pid_control_arduino_widget,
     pid_control_nidaq_widget,
 )
@@ -16,7 +16,7 @@ PID = {
     "nidaq": (pid_control_nidaq_widget, "PID_Control_NIDAQ_Widget"),
 }
 LQR = {
-    "arduino": (lrq_control_arduino_widget, "LQRControl_Arduino_Widget"),
+    "arduino": (lqr_control_arduino_widget, "LQRControl_Arduino_Widget"),
     "nidaq": (lqr_control_nidaq_widget, "LQRControl_NIDAQ_Widget"),
 }
 
