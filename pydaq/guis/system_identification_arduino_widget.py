@@ -25,7 +25,7 @@ from .system_identification_settings_widget import SysIdentConfig_W
 
 class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentification_W):
     def __init__(self, *args):
-        super(SystemIdentification_Arduino_Widget, self).__init__(*args)
+        super().__init__(*args)
         self.setupUi(self)
         self.signals = GuiSignals()
 
@@ -175,7 +175,7 @@ class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentificati
 
             err_msg = str(e)
             if err_msg:
-                warnings.warn(err_msg)
+                warnings.warn(err_msg, stacklevel=2)
 
             error_w = Error_window()
 

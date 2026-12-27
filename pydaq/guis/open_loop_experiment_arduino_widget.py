@@ -27,7 +27,7 @@ from .signal_generation_sources import (
 
 class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W):
     def __init__(self, *args):
-        super(OpenLoopExperiment_Arduino_Widget, self).__init__(*args)
+        super().__init__(*args)
         self.setupUi(self)
 
         # Connecting Signals
@@ -193,7 +193,7 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
 
             err_msg = str(e)
             if err_msg:
-                warnings.warn(err_msg)
+                warnings.warn(err_msg, stacklevel=2)
 
             error_w = Error_window()
 

@@ -416,7 +416,7 @@ class SystemIdentification(Base):
             if not self._verify_arduino_firmware():
                 self.ser.close()
                 self.identification_error = FIRMWARE_MISSING
-                warnings.warn(FIRMWARE_MISSING)
+                warnings.warn(FIRMWARE_MISSING, stacklevel=2)
                 return
 
             fs = 1.0 / self.ts
@@ -515,7 +515,8 @@ class SystemIdentification(Base):
                 if parser.checksum_errors > 0 and not warned_checksum:
                     warned_checksum = True
                     warnings.warn(
-                        "[PYDAQ] Data parsing error: Corrupted binary frame received from Arduino (checksum mismatch)."
+                        "[PYDAQ] Data parsing error: Corrupted binary frame received from Arduino (checksum mismatch).",
+                        stacklevel=2,
                     )
 
                 if not frames:
@@ -525,7 +526,7 @@ class SystemIdentification(Base):
                         self.identification_error = (
                             "Timeout waiting for binary data frames from Arduino."
                         )
-                        warnings.warn(f"[PYDAQ] {self.identification_error}")
+                        warnings.warn(f"[PYDAQ] {self.identification_error}", stacklevel=2)
                         break
                     continue
                 empty_reads = 0
@@ -608,7 +609,7 @@ class SystemIdentification(Base):
             self._warn_stream_problems(parser)
         except serial.SerialException as e:
             self.identification_error = f"Serial communication failed on {self.com_port}: {e}"
-            warnings.warn(f"[PYDAQ] {self.identification_error}")
+            warnings.warn(f"[PYDAQ] {self.identification_error}", stacklevel=2)
         finally:
             if self.timing:
                 self.timing.complete = (
@@ -624,7 +625,7 @@ class SystemIdentification(Base):
                     self.identification_error = " ".join(
                         filter(None, (self.identification_error, reason))
                     )
-                    warnings.warn(self.identification_error)
+                    warnings.warn(self.identification_error, stacklevel=2)
                 self.ser.close()
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
@@ -937,14 +938,17 @@ class SystemIdentification(Base):
                         if time.perf_counter() > target:
                             clock.host_overruns += 1
                             warnings.warn(
-                                "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals."
+                                "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.",
+                                stacklevel=2,
                             )
                         else:
                             precise_sleep_until(target, stop_event=stop_event)
                     clock.check_host_pairing(buffer.snapshot()[0], self.input_time)
         except Exception as err:
             clock.error = str(err)
-            warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
+            warnings.warn(
+                f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}", stacklevel=2
+            )
         finally:
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
@@ -1120,11 +1124,18 @@ class SystemIdentification(Base):
         self.identification_error = None
         self.acquisition_running = True
         if board == "arduino":
-            worker = lambda buf, stop: self._acquisition_worker_arduino(buf, stop, excitation, None)
+
+            def worker(buf, stop):
+                return self._acquisition_worker_arduino(buf, stop, excitation, None)
         elif isinstance(excitation, StaticSweep):
-            worker = lambda buf, stop: self._static_worker_nidaq(buf, stop, excitation)
+
+            def worker(buf, stop):
+                return self._static_worker_nidaq(buf, stop, excitation)
         else:
-            worker = lambda buf, stop: self._live_worker_nidaq(buf, stop, excitation)
+
+            def worker(buf, stop):
+                return self._live_worker_nidaq(buf, stop, excitation)
+
         session = AcquisitionSession(
             worker, plot_mode="realtime", process_events=lambda: update(session)
         )
@@ -1439,9 +1450,11 @@ class SystemIdentification(Base):
                             self._save_data(data, f"prbs_step_{name}.dat")
                     save_timing_json(target, diagnostic, section="prbs_step")
                 except OSError as exc:
-                    warnings.warn(f"[PYDAQ] Could not save the automatic PRBS step: {exc}")
+                    warnings.warn(
+                        f"[PYDAQ] Could not save the automatic PRBS step: {exc}", stacklevel=2
+                    )
         if self.identification_error:
-            warnings.warn(f"[PYDAQ] Automatic PRBS: {self.identification_error}")
+            warnings.warn(f"[PYDAQ] Automatic PRBS: {self.identification_error}", stacklevel=2)
         return self.prbs_design is not None
 
     def _excitation(self, period, *, arduino=False):
@@ -1540,7 +1553,7 @@ class SystemIdentification(Base):
         try:
             save_timing_json(self.path, record, section="prbs_design")
         except OSError as exc:
-            warnings.warn(f"[PYDAQ] Could not save the PRBS design: {exc}")
+            warnings.warn(f"[PYDAQ] Could not save the PRBS design: {exc}", stacklevel=2)
             raise
 
     def _save_excitation_record(self, time, requested, applied, response, period):
@@ -1569,7 +1582,7 @@ class SystemIdentification(Base):
         try:
             save_excitation_record(self.path, metadata, time, requested, applied, response)
         except (OSError, ValueError) as exc:
-            warnings.warn(f"[PYDAQ] Could not save the excitation recording: {exc}")
+            warnings.warn(f"[PYDAQ] Could not save the excitation recording: {exc}", stacklevel=2)
             raise
 
     def _identification_endpoints(self, count, start):
@@ -1692,7 +1705,7 @@ class SystemIdentification(Base):
             self.identification_error = (
                 "Irregular Arduino sampling or unconfirmed excitation. Identification skipped."
             )
-            warnings.warn(self.identification_error)
+            warnings.warn(self.identification_error, stacklevel=2)
             return
         # input.dat row k is the command in force at scan k, so it already drives output k. The model
         # regresses y(k) on u(k-1), u(k-2)...: pair each output with the command applied after it.
@@ -1704,7 +1717,7 @@ class SystemIdentification(Base):
             self._identify(inp, out)
         except Exception as e:
             self.identification_error = str(e)
-            warnings.warn(f"[PYDAQ] The model could not be identified: {e}")
+            warnings.warn(f"[PYDAQ] The model could not be identified: {e}", stacklevel=2)
 
     def _identify(self, inp, out):
         """Identify a polynomial NARX model from already-aligned input/output sequences."""
@@ -2494,7 +2507,7 @@ class SystemIdentification(Base):
         issue = self.ni_timing.analysis_issue(self.time_var, self.cycles)
         if issue:
             self.identification_error = issue
-            warnings.warn(self.identification_error)
+            warnings.warn(self.identification_error, stacklevel=2)
             return
         self._try_identify(self.inp_read, self.out_read)
 

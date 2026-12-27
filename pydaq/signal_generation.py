@@ -85,7 +85,9 @@ class SignalGeneration(Base):
             # If data is already 2D, we assume it is (Samples, Channels).
             # If the shape doesn't match, we warn but proceed (might crash later if mismatch)
             if self.data.ndim == 2 and self.data.shape[1] != n_channels:
-                warnings.warn("[PYDAQ] Missing configuration: You must define data to be sent.")
+                warnings.warn(
+                    "[PYDAQ] Missing configuration: You must define data to be sent.", stacklevel=2
+                )
 
         else:
             self.data = np.array([])
@@ -181,7 +183,8 @@ class SignalGeneration(Base):
             else:
                 if cycles >= 2:
                     warnings.warn(
-                        "[PYDAQ] Hardware-timed AO is not supported on this NI-DAQ device (e.g. USB-6008). Falling back to software-paced AO."
+                        "[PYDAQ] Hardware-timed AO is not supported on this NI-DAQ device (e.g. USB-6008). Falling back to software-paced AO.",
+                        stacklevel=2,
                     )
                 for k in range(cycles):
                     if stop_event.is_set() or not self.sending_running:
@@ -205,11 +208,14 @@ class SignalGeneration(Base):
                         precise_sleep_until(target, stop_event=stop_event)
                     else:
                         warnings.warn(
-                            "[PYDAQ] Host missed an output deadline. Check the send intervals."
+                            "[PYDAQ] Host missed an output deadline. Check the send intervals.",
+                            stacklevel=2,
                         )
         except Exception as err:
             self.ni_generation_error = str(err) or type(err).__name__
-            warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
+            warnings.warn(
+                f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}", stacklevel=2
+            )
         finally:
             if task is not None:
                 release_ao(
@@ -235,16 +241,20 @@ class SignalGeneration(Base):
     def _validate_and_prepare_data(self):
         """Validate self.data shape/emptiness and broadcast 1D or (N, 1) payloads for multi-channel output."""
         if self.data is None:
-            warnings.warn("[PYDAQ] Missing configuration: You must define data to be sent.")
+            warnings.warn(
+                "[PYDAQ] Missing configuration: You must define data to be sent.", stacklevel=2
+            )
             return False
 
         arr = np.asarray(self.data)
         if arr.size == 0:
-            warnings.warn("[PYDAQ] Missing configuration: You must define data to be sent.")
+            warnings.warn(
+                "[PYDAQ] Missing configuration: You must define data to be sent.", stacklevel=2
+            )
             return False
 
         if arr.ndim not in (1, 2):
-            warnings.warn("[PYDAQ] Invalid data shape: Data must be 1D or 2D.")
+            warnings.warn("[PYDAQ] Invalid data shape: Data must be 1D or 2D.", stacklevel=2)
             return False
 
         n_cols = arr.shape[1] if arr.ndim == 2 else 1
@@ -335,7 +345,7 @@ class SignalGeneration(Base):
                 )
             except OSError as exc:
                 self.time_save_error = str(exc)
-                warnings.warn(f"[PYDAQ] Could not save generation times: {exc}")
+                warnings.warn(f"[PYDAQ] Could not save generation times: {exc}", stacklevel=2)
             else:
                 self.saved_time_file = target
                 self.saved_path = target_dir
@@ -395,7 +405,7 @@ class SignalGeneration(Base):
             if not self._verify_arduino_firmware():
                 self.ser.close()
                 self.arduino_generation_error = FIRMWARE_MISSING
-                warnings.warn(FIRMWARE_MISSING)
+                warnings.warn(FIRMWARE_MISSING, stacklevel=2)
                 return
             values = np.asarray(self.data, dtype=np.float64).reshape(cycles, n_channels)
             intermediate = np.any((values > 0.0) & (values < 5.0), axis=0)
@@ -410,7 +420,7 @@ class SignalGeneration(Base):
                 except (ValueError, RuntimeError) as e:
                     self.ser.close()
                     self.arduino_generation_error = str(e)
-                    warnings.warn(str(e))
+                    warnings.warn(str(e), stacklevel=2)
                     return
                 self.ser.write(b"0\n")
             time.sleep(0.5)
@@ -465,7 +475,8 @@ class SignalGeneration(Base):
                     precise_sleep_until(target, stop_event=stop_event)
                 else:
                     warnings.warn(
-                        "[PYDAQ] Host missed an output deadline. Check the send intervals."
+                        "[PYDAQ] Host missed an output deadline. Check the send intervals.",
+                        stacklevel=2,
                     )
             self.arduino_generation_complete = (
                 num_cycles_performed == cycles and not stop_event.is_set() and self.sending_running
@@ -473,7 +484,8 @@ class SignalGeneration(Base):
         except serial.SerialException as e:
             self.arduino_generation_error = str(e) or type(e).__name__
             warnings.warn(
-                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}"
+                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}",
+                stacklevel=2,
             )
             self.sending_running = False
         except Exception as e:
@@ -527,7 +539,9 @@ class SignalGeneration(Base):
 
         arr = np.asarray(self.data, dtype=np.float64)
         if np.any(arr < 0.0) or np.any(arr > 5.0):
-            warnings.warn("[PYDAQ] Arduino Signal Generation values must be within [0, 5] V.")
+            warnings.warn(
+                "[PYDAQ] Arduino Signal Generation values must be within [0, 5] V.", stacklevel=2
+            )
             return
 
         self.arduino_generation_expected = self.data.shape[0]

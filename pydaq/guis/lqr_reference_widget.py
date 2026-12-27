@@ -13,7 +13,7 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
     dataEntered = Signal(dict)
 
     def __init__(self, n_states=2, n_inputs=2, *args):
-        super(Select_LQR_Reference_Widget, self).__init__()
+        super().__init__()
         self.setupUi(self)
         from .presentation import editor_layout, style_dialog
 
@@ -228,7 +228,7 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
 
             err_msg = str(e)
 
-            warnings.warn(f"[PYDAQ] Reference Configuration Error: {err_msg}")
+            warnings.warn(f"[PYDAQ] Reference Configuration Error: {err_msg}", stacklevel=2)
 
             error_w = Error_window()
 

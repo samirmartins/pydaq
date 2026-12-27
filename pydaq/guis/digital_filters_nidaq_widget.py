@@ -22,7 +22,7 @@ class Digital_Filters_NIDAQ_Widget(QWidget, Ui_Digitalfilters_NIDAQ_widget):
     dataEntered = Signal(dict)
 
     def __init__(self, *args):
-        super(Digital_Filters_NIDAQ_Widget, self).__init__()
+        super().__init__()
         self.setupUi(self)
         from .presentation import editor_layout, style_dialog
 

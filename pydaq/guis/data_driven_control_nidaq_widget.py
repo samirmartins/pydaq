@@ -212,7 +212,7 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
             self.plainTextEdit_rho.setPlainText(text)
         except Exception as exc:
             message = f"[PYDAQ] Error estimating data-driven controller:\n{exc}"
-            warnings.warn(message)
+            warnings.warn(message, stacklevel=2)
             show_error(message)
 
     def show_graph_window(self):

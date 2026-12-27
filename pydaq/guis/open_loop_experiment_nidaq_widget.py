@@ -33,7 +33,7 @@ from .signal_generation_sources import (
 
 class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
     def __init__(self, *args):
-        super(OpenLoopExperiment_NIDAQ_Widget, self).__init__(*args)
+        super().__init__(*args)
         self.setupUi(self)
 
         # Gathering nidaq info
@@ -122,7 +122,9 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
     def start_func_open_loop_experiment(self):
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not is_nidaq_available():
-            warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
+            warnings.warn(
+                "[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.", stacklevel=2
+            )
             show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return
 
@@ -218,7 +220,7 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
             # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg:
-                warnings.warn(err_msg)
+                warnings.warn(err_msg, stacklevel=2)
 
             error_w = Error_window()
 

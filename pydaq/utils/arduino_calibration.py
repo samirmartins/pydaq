@@ -53,7 +53,7 @@ def save(config, peak_us, recommended_us):
         os.replace(out.name, path)
         return True
     except OSError as exc:
-        warnings.warn(f"Could not save Arduino calibration: {exc}")
+        warnings.warn(f"Could not save Arduino calibration: {exc}", stacklevel=2)
         return False
 
 
@@ -95,5 +95,6 @@ def warn_if_fast(config, period):
     if record and period < record["recommended_us"]:
         warnings.warn(
             f"Arduino {config['load']} benchmark recommends at least {record['recommended_us']} µs "
-            f"for this configuration. Requested {period} µs."
+            f"for this configuration. Requested {period} µs.",
+            stacklevel=2,
         )

@@ -30,7 +30,7 @@ from .gui_helpers import (
 
 class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
     def __init__(self, *args):
-        super(LQRControl_Arduino_Widget, self).__init__()
+        super().__init__()
         self.setupUi(self)
 
         # Connecting Signals
@@ -251,7 +251,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
 
             err_msg = str(e)
             if err_msg:
-                warnings.warn(err_msg)
+                warnings.warn(err_msg, stacklevel=2)
 
             error_w = Error_window()
 

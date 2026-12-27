@@ -176,12 +176,15 @@ class DataAcquisition(Base):
                     else:
                         self.ni_timing.host_overruns += 1
                         warnings.warn(
-                            "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals."
+                            "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.",
+                            stacklevel=2,
                         )
         except Exception as err:
             if self.ni_timing:
                 self.ni_timing.error = str(err)
-            warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
+            warnings.warn(
+                f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}", stacklevel=2
+            )
         finally:
             if task is not None:
                 try:
@@ -229,7 +232,7 @@ class DataAcquisition(Base):
         if plain:
             ceiling = min(ceiling, preferred_link(config))
         for note in verify_stream_link(self.ser, self.channels[0], stop_event.is_set, ceiling):
-            warnings.warn(note)
+            warnings.warn(note, stacklevel=2)
         if stop_event.is_set():
             return
         session = negotiate_timing(self.ser, self.channels)
@@ -276,7 +279,7 @@ class DataAcquisition(Base):
             self._open_serial()
             if not self._verify_arduino_firmware():
                 self.ser.close()
-                warnings.warn(FIRMWARE_MISSING)
+                warnings.warn(FIRMWARE_MISSING, stacklevel=2)
                 return
 
             fs = 1.0 / self.ts
@@ -306,7 +309,8 @@ class DataAcquisition(Base):
                     programmed = actual * session.tick_us
                     if abs(programmed - self.ts * 1e6) >= 0.5:
                         warnings.warn(
-                            f"PYDAQ4 programmed {programmed:.6g} µs to use equal ADC slots."
+                            f"PYDAQ4 programmed {programmed:.6g} µs to use equal ADC slots.",
+                            stacklevel=2,
                         )
                     self._continuous_blocks(session, actual, buffer, stop_event, filt, filt_buffer)
                     st_worker = self.st_worker
@@ -345,7 +349,8 @@ class DataAcquisition(Base):
                 if parser.checksum_errors > 0 and not warned_checksum:
                     warned_checksum = True
                     warnings.warn(
-                        "[PYDAQ] Data parsing error: Corrupted binary frame received from Arduino (checksum mismatch)."
+                        "[PYDAQ] Data parsing error: Corrupted binary frame received from Arduino (checksum mismatch).",
+                        stacklevel=2,
                     )
 
                 if not frames:
@@ -353,7 +358,8 @@ class DataAcquisition(Base):
                     if empty_reads >= 5:
                         parser.timeouts += 1
                         warnings.warn(
-                            "[PYDAQ] Timeout waiting for binary data frames from Arduino."
+                            "[PYDAQ] Timeout waiting for binary data frames from Arduino.",
+                            stacklevel=2,
                         )
                         break
                     continue
@@ -377,7 +383,8 @@ class DataAcquisition(Base):
             self._warn_stream_problems(parser)
         except serial.SerialException as e:
             warnings.warn(
-                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}"
+                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}",
+                stacklevel=2,
             )
             self.acquisition_running = False
         finally:
@@ -499,7 +506,8 @@ class DataAcquisition(Base):
             self.time_var = self.timing.columns(buffer.count)
             if has_filter and not self.timing.valid:
                 warnings.warn(
-                    "Irregular Arduino data. Uniform filtering disabled for this recording."
+                    "Irregular Arduino data. Uniform filtering disabled for this recording.",
+                    stacklevel=2,
                 )
                 filt_buffer = None
         if self.ni_timing and self.ni_timing.channel_interval_s:
@@ -511,7 +519,8 @@ class DataAcquisition(Base):
             or (has_filter and not self.ni_timing.regular(self.time_var[self.channels[0]]))
         ):
             warnings.warn(
-                "Incomplete or irregular NI-DAQ stream. Check the recorded intervals before analysis."
+                "Incomplete or irregular NI-DAQ stream. Check the recorded intervals before analysis.",
+                stacklevel=2,
             )
             filt_buffer = None
         if filt_buffer is not None and filt_buffer.count > 0:

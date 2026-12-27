@@ -27,7 +27,7 @@ from .system_identification_settings_widget import SysIdentConfig_W
 
 class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W):
     def __init__(self, *args):
-        super(SystemIdentification_NIDAQ_Widget, self).__init__(*args)
+        super().__init__(*args)
         self.setupUi(self)
         self.signals = GuiSignals()
 
@@ -112,7 +112,10 @@ class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W
     def start_func_system_identification(self):  # Start getting model
         if not is_nidaq_available():
             error_w = Error_window()
-            warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware acquisition.")
+            warnings.warn(
+                "[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware acquisition.",
+                stacklevel=2,
+            )
             error_w.ui.confirm.setText(
                 "NI-DAQmx drivers not found! Cannot start hardware acquisition."
             )
@@ -175,7 +178,7 @@ class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W
             # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg:
-                warnings.warn(err_msg)
+                warnings.warn(err_msg, stacklevel=2)
             error_w = Error_window()
 
             # Dynamic GUI Message routing

@@ -28,7 +28,7 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
     uses_input_channels = True
 
     def __init__(self, *args):
-        super(DataAcquisition_Arduino_Widget, self).__init__(*args)
+        super().__init__(*args)
         self.setupUi(self)
 
         # Connecting Signals
@@ -132,7 +132,7 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
             # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg:
-                warnings.warn(err_msg)
+                warnings.warn(err_msg, stacklevel=2)
 
             error_w = Error_window()
             # Dynamic GUI Message routing based on the error type
@@ -171,7 +171,7 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
                         self.b, self.a = filter_coefs
             except ValueError as e:
                 g._close_serial()
-                warnings.warn(f"[PYDAQ] Invalid filter settings: {e}")
+                warnings.warn(f"[PYDAQ] Invalid filter settings: {e}", stacklevel=2)
                 show_error(
                     f"Invalid filter settings: {e}\n\nWith this sample period, cutoff frequencies must be "
                     f"increasing, above 0 and below {0.5 / self.Ts_in.value():g} Hz."

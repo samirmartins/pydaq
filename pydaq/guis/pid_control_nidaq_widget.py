@@ -26,7 +26,7 @@ from .gui_helpers import (
 
 class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
     def __init__(self, *args):
-        super(PID_Control_NIDAQ_Widget, self).__init__()
+        super().__init__()
         self.setupUi(self)  # Calling the functions
         self.reload_devices.clicked.connect(self.reload_devices_handler)
         self.device_combo.currentIndexChanged.connect(self.update_channels)
@@ -121,7 +121,9 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
     def show_graph_window(self):
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not self.simulate and not is_nidaq_available():
-            warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
+            warnings.warn(
+                "[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.", stacklevel=2
+            )
             show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return
 
@@ -209,7 +211,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg:
-                warnings.warn(err_msg)
+                warnings.warn(err_msg, stacklevel=2)
 
             show_error(
                 with_details(

@@ -40,7 +40,9 @@ class NITiming:
                 else:
                     self.channel_interval_s = 1.0 / task.timing.ai_conv_rate
             except (AttributeError, DaqError):
-                warnings.warn("Channel conversion timing unavailable. Reporting scan times.")
+                warnings.warn(
+                    "Channel conversion timing unavailable. Reporting scan times.", stacklevel=2
+                )
         return rate
 
     def columns(self, times):
@@ -76,7 +78,10 @@ class NITiming:
                     raise
                 return None
             self.paired = False
-            warnings.warn(f"[PYDAQ] The input and the output are not synchronized. Details: {err}")
+            warnings.warn(
+                f"[PYDAQ] The input and the output are not synchronized. Details: {err}",
+                stacklevel=2,
+            )
         if ao.write(waveform, auto_start=False) != waveform.shape[-1]:
             raise ValueError("Incomplete DAQmx waveform write")
         ao.start()

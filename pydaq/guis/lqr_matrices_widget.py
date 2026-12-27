@@ -13,7 +13,7 @@ class Select_LQR_Matrices_Widget(QWidget, Ui_Select_LQR_Matrices_Widget):
     dataEntered = Signal(dict)
 
     def __init__(self, simulate=False, *args):
-        super(Select_LQR_Matrices_Widget, self).__init__()
+        super().__init__()
         self.setupUi(self)
         from .presentation import editor_layout, style_dialog
 

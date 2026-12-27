@@ -270,7 +270,8 @@ class AcquisitionSession:
         if self.worker_error is not None:
             warnings.warn(
                 "[PYDAQ] The session stopped because of an unexpected error. "
-                f"Details: {type(self.worker_error).__name__}: {self.worker_error}"
+                f"Details: {type(self.worker_error).__name__}: {self.worker_error}",
+                stacklevel=2,
             )
 
         if (

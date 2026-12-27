@@ -28,7 +28,7 @@ from .uis import resources_1_rc  # noqa: F401
 
 class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
     def __init__(self):
-        super(PYDAQ_Global_GUI, self).__init__()
+        super().__init__()
         self.setObjectName("PydaqGlobal")
         self.setWindowTitle("PYDAQ")
         self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))

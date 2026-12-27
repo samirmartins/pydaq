@@ -124,7 +124,7 @@ class LQRControl(Base):
 
             print(f"\n[PYDAQ] LQR Gain K calculated: {self.K}")
         except Exception as e:
-            warnings.warn(f"[PYDAQ] Failed to calculate LQR gain: {e}")
+            warnings.warn(f"[PYDAQ] Failed to calculate LQR gain: {e}", stacklevel=2)
             try:
                 A_arr = np.asarray(self.A)
                 B_arr = np.asarray(self.B)
@@ -170,7 +170,8 @@ class LQRControl(Base):
             else:
                 self.ni_timing.host_overruns += 1
             warnings.warn(
-                "[PYDAQ] Host missed an LQR deadline. Check the measured cycle intervals."
+                "[PYDAQ] Host missed an LQR deadline. Check the measured cycle intervals.",
+                stacklevel=2,
             )
 
     def _lqr_control_worker_arduino(self, buffer, stop_event):
@@ -190,7 +191,7 @@ class LQRControl(Base):
 
             if not self._verify_arduino_firmware():
                 self.ser.close()
-                warnings.warn(FIRMWARE_MISSING)
+                warnings.warn(FIRMWARE_MISSING, stacklevel=2)
                 return
 
             # Prepare Reference Logic (Fixed or Trajectory)
@@ -219,7 +220,8 @@ class LQRControl(Base):
                     raw, frames = poll(self.ser, parser, poll_cmd)
                     if not frames:
                         warnings.warn(
-                            f"[PYDAQ] Data parsing error: Invalid binary frame from Arduino: {raw}"
+                            f"[PYDAQ] Data parsing error: Invalid binary frame from Arduino: {raw}",
+                            stacklevel=2,
                         )
                         self._wait_for_next_cycle(st_worker, k, stop_event)
                         continue
@@ -282,7 +284,8 @@ class LQRControl(Base):
                     break
                 except (ValueError, UnicodeDecodeError, IndexError):
                     warnings.warn(
-                        f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}"
+                        f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}",
+                        stacklevel=2,
                     )
                     self._wait_for_next_cycle(st_worker, k, stop_event)
                     continue
@@ -292,7 +295,8 @@ class LQRControl(Base):
 
         except serial.SerialException as err:
             warnings.warn(
-                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {err}"
+                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {err}",
+                stacklevel=2,
             )
         finally:
             if self.timing:
@@ -542,7 +546,9 @@ class LQRControl(Base):
         except Exception as err:
             if self.ni_timing:
                 self.ni_timing.error = str(err)
-            warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
+            warnings.warn(
+                f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}", stacklevel=2
+            )
         finally:
             if task_ao is not None:
                 try:
@@ -599,7 +605,7 @@ class LQRControl(Base):
     def simulate_lqr(self):
         """Executes a pure mathematical simulation of the discrete LQR."""
         if self.A is None or self.B is None or self.Q is None or self.R is None:
-            warnings.warn("[PYDAQ] Matrices are not defined: Cannot simulate.")
+            warnings.warn("[PYDAQ] Matrices are not defined: Cannot simulate.", stacklevel=2)
             return
 
         self._calculate_lqr_gain()

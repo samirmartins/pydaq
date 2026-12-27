@@ -26,7 +26,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
     control_warning = Signal(str)
 
     def __init__(self, *args):
-        super(PID_Control_Window_Dialog, self).__init__()
+        super().__init__()
         self.setupUi(self)
         style_dialog(self)
         self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))
@@ -224,7 +224,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.pushButton_startstop.setEnabled(False)
         self._join_threads()
         self._release_hardware()
-        warnings.warn(f"[PYDAQ] PID control stopped: {message}")
+        warnings.warn(f"[PYDAQ] PID control stopped: {message}", stacklevel=2)
         self.pause_hint.setText(message)
         show_error(f"PID control stopped: {message}")
 
@@ -380,7 +380,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         except Exception as e:
             started = False
             self._release_hardware()
-            warnings.warn(f"[PYDAQ] Error starting control: {e}")
+            warnings.warn(f"[PYDAQ] Error starting control: {e}", stacklevel=2)
             show_error(f"Could not start PID control at Ts = {self.period:g} s: {e}")
 
         if started:
@@ -429,7 +429,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                                 f"Ts = {self.ts:g} s. Increase the sample period."
                             ) from exc
                         message = "Control deadline missed. The cycle was skipped."
-                        warnings.warn(f"[PYDAQ] {message}")
+                        warnings.warn(f"[PYDAQ] {message}", stacklevel=2)
                         if missed_deadlines == 1:
                             self.control_warning.emit(message)
                         self.k += 1
@@ -470,7 +470,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                         self.pid.timing.overruns += 1
                     if self.ni_timing:
                         self.ni_timing.host_overruns += 1
-                    warnings.warn("[PYDAQ] Control cycle exceeded the requested period.")
+                    warnings.warn(
+                        "[PYDAQ] Control cycle exceeded the requested period.", stacklevel=2
+                    )
 
                 self.k += 1
 

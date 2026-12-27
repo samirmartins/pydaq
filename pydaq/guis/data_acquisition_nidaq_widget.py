@@ -29,7 +29,7 @@ from .gui_helpers import (
 
 class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
     def __init__(self, *args):
-        super(DataAcquisition_NIDAQ_Widget, self).__init__(*args)
+        super().__init__(*args)
         self.setupUi(self)
 
         # Gathering nidaq info
@@ -117,7 +117,9 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
     def start_func_data_acquisition(self):  # Start getting data
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not is_nidaq_available():
-            warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
+            warnings.warn(
+                "[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.", stacklevel=2
+            )
             show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return
 
@@ -163,7 +165,7 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
         except Exception as e:
             # Standardized GUI Error Window
             if str(e):  # Only warn if there is a specific message
-                warnings.warn(str(e))
+                warnings.warn(str(e), stacklevel=2)
 
             show_error(
                 with_details(
@@ -190,7 +192,7 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
                     else:
                         self.b, self.a = filter_coefs
             except ValueError as e:
-                warnings.warn(f"[PYDAQ] Invalid filter settings: {e}")
+                warnings.warn(f"[PYDAQ] Invalid filter settings: {e}", stacklevel=2)
                 show_error(
                     f"Invalid filter settings: {e}\n\nWith this sample period, cutoff frequencies must be "
                     f"increasing, above 0 and below {0.5 / self.Ts_in.value():g} Hz."

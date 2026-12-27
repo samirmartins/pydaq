@@ -585,7 +585,7 @@ class DataDrivenControl(Base):
 
         if hasattr(self, "_verify_arduino_firmware") and not self._verify_arduino_firmware():
             self.ser.close()
-            warnings.warn(FIRMWARE_MISSING)
+            warnings.warn(FIRMWARE_MISSING, stacklevel=2)
             self.plot_running = False
             self.control_running = False
             return False
@@ -616,7 +616,8 @@ class DataDrivenControl(Base):
             self.feedback_value = frames[-1][1][idx]
         else:
             warnings.warn(
-                f"[PYDAQ] Invalid frame from Arduino: {raw}. Keeping the last valid reading."
+                f"[PYDAQ] Invalid frame from Arduino: {raw}. Keeping the last valid reading.",
+                stacklevel=2,
             )
 
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)

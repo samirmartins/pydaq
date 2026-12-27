@@ -355,7 +355,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
     target_invalidated = Signal()
 
     def __init__(self, *args):
-        super(FirmwareUploadWidget, self).__init__(*args)
+        super().__init__(*args)
         self.setupUi(self)
         from .presentation import editor_layout, style_dialog
 

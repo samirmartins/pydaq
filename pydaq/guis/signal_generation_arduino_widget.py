@@ -29,7 +29,7 @@ class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
     uses_input_channels = False
 
     def __init__(self, *args):
-        super(SignalGeneration_Arduino_Widget, self).__init__(*args)
+        super().__init__(*args)
         self.setupUi(self)
 
         # Connecting Signals
@@ -146,7 +146,7 @@ class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
 
             err_msg = str(e)
             if err_msg:
-                warnings.warn(err_msg)
+                warnings.warn(err_msg, stacklevel=2)
 
             error_w = Error_window()
 

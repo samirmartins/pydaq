@@ -283,7 +283,8 @@ class Base:
         # Check if able to save data in defined path
         if not os.path.exists(self.path):
             warnings.warn(
-                "[PYDAQ] Defined path does not exist! Please redefine the path and run the code again."
+                "[PYDAQ] Defined path does not exist! Please redefine the path and run the code again.",
+                stacklevel=2,
             )
             return
 
@@ -331,27 +332,33 @@ class Base:
             if timing:
                 timing.overruns += 1
                 warnings.warn(
-                    "[PYDAQ] Host is behind the Arduino stream. Check losses in timing.json."
+                    "[PYDAQ] Host is behind the Arduino stream. Check losses in timing.json.",
+                    stacklevel=2,
                 )
                 return
             if getattr(self, "ni_timing", None):
                 self.ni_timing.host_overruns += 1
             warnings.warn(
-                "[PYDAQ] Host is behind the NI sample clock. Check the driver sample counts."
+                "[PYDAQ] Host is behind the NI sample clock. Check the driver sample counts.",
+                stacklevel=2,
             )
 
     @staticmethod
     def _warn_stream_problems(parser):
         if parser.dropped_frames > 0:
             warnings.warn(
-                f"[PYDAQ] {parser.dropped_frames} Arduino frame(s) dropped during acquisition. Consider increasing ts."
+                f"[PYDAQ] {parser.dropped_frames} Arduino frame(s) dropped during acquisition. Consider increasing ts.",
+                stacklevel=2,
             )
         if getattr(parser, "overflow", False):
-            warnings.warn("[PYDAQ] Arduino output queue overflow. Input history is incomplete.")
+            warnings.warn(
+                "[PYDAQ] Arduino output queue overflow. Input history is incomplete.", stacklevel=2
+            )
         if parser.late_outputs:
             warnings.warn(
                 "[PYDAQ] The Arduino received an output change too late, so the saved input may be "
-                "shifted in time. Consider increasing ts."
+                "shifted in time. Consider increasing ts.",
+                stacklevel=2,
             )
 
     def _start_updatable_plot(self, title_str="Data Acquisition", *, show_pwm_axis=False):
@@ -399,7 +406,7 @@ class Base:
     ):
         """Update the pyqtgraph plot window in place (zero axes clear/redraw)."""
         if self.fig is None or self.ax is None:
-            warnings.warn("Plot not initialized. Call _start_updatable_plot first.")
+            warnings.warn("Plot not initialized. Call _start_updatable_plot first.", stacklevel=2)
             return
 
         title = self.title if hasattr(self, "title") and self.title else "Data Acquisition"
@@ -535,7 +542,7 @@ class Base:
                 raise
             if hasattr(self, "save_errors"):
                 self.save_errors.append(f"{name}: {e}")
-            warnings.warn(f"Error saving data to {full_path}: {e}")
+            warnings.warn(f"Error saving data to {full_path}: {e}", stacklevel=2)
 
     def _nidaq_info(self):
         """Gathering NIDAQ info"""

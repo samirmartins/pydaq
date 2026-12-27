@@ -43,7 +43,8 @@ class Signal:
 
         if self.prbs_bits != asked_bits:
             warnings.warn(
-                f"[PYDAQ] prbs_bits={asked_bits} is not available, using {self.prbs_bits}."
+                f"[PYDAQ] prbs_bits={asked_bits} is not available, using {self.prbs_bits}.",
+                stacklevel=2,
             )
 
         size = (2**self.prbs_bits) - 1

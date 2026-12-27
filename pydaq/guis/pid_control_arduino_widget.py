@@ -23,7 +23,7 @@ from .gui_helpers import (
 
 class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     def __init__(self, *args):
-        super(PID_Control_Arduino_Widget, self).__init__()
+        super().__init__()
         self.setupUi(self)
         self.signals = GuiSignals()
 
@@ -193,7 +193,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
 
             err_msg = str(e)
             if err_msg:
-                warnings.warn(err_msg)
+                warnings.warn(err_msg, stacklevel=2)
 
             error_w = Error_window()
 

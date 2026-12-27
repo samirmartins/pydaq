@@ -165,7 +165,7 @@ class OpenLoopExperiment(Base):
             if not self._verify_arduino_firmware():
                 self.ser.close()
                 self.arduino_step_error = FIRMWARE_MISSING
-                warnings.warn(FIRMWARE_MISSING)
+                warnings.warn(FIRMWARE_MISSING, stacklevel=2)
                 return
 
             fs = 1.0 / self.ts
@@ -283,7 +283,8 @@ class OpenLoopExperiment(Base):
                 if parser.checksum_errors > 0 and not warned_checksum:
                     warned_checksum = True
                     warnings.warn(
-                        "[PYDAQ] Data parsing error: Corrupted binary frame received from Arduino (checksum mismatch)."
+                        "[PYDAQ] Data parsing error: Corrupted binary frame received from Arduino (checksum mismatch).",
+                        stacklevel=2,
                     )
 
                 if not frames:
@@ -293,7 +294,7 @@ class OpenLoopExperiment(Base):
                         self.arduino_step_error = (
                             "Timeout waiting for binary data frames from Arduino."
                         )
-                        warnings.warn(f"[PYDAQ] {self.arduino_step_error}")
+                        warnings.warn(f"[PYDAQ] {self.arduino_step_error}", stacklevel=2)
                         break
                     continue
                 empty_reads = 0
@@ -314,7 +315,8 @@ class OpenLoopExperiment(Base):
         except serial.SerialException as e:
             self.arduino_step_error = str(e) or type(e).__name__
             warnings.warn(
-                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}"
+                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}",
+                stacklevel=2,
             )
         except Exception as e:
             self.arduino_step_error = str(e) or type(e).__name__
@@ -561,7 +563,10 @@ class OpenLoopExperiment(Base):
                 self._save_data(output_save, "output.dat", raise_on_error=True)
             except OSError as error:
                 self.arduino_step_save_error = str(error)
-                warnings.warn(f"[PYDAQ] Could not save Arduino Open-Loop Experiment data: {error}")
+                warnings.warn(
+                    f"[PYDAQ] Could not save Arduino Open-Loop Experiment data: {error}",
+                    stacklevel=2,
+                )
             else:
                 self.arduino_step_saved = True
                 print(f"\n[PYDAQ] Data saved to {self.path} ...")
@@ -764,7 +769,8 @@ class OpenLoopExperiment(Base):
                     if time.perf_counter() > target:
                         clock.host_overruns += 1
                         warnings.warn(
-                            "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals."
+                            "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.",
+                            stacklevel=2,
                         )
                     else:
                         precise_sleep_until(target, stop_event=stop_event)
@@ -782,7 +788,9 @@ class OpenLoopExperiment(Base):
                     )
         except Exception as err:
             clock.error = str(err)
-            warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
+            warnings.warn(
+                f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}", stacklevel=2
+            )
         finally:
             if task_ao is not None:
                 release_ao(

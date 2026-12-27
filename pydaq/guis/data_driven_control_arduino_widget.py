@@ -214,7 +214,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
     """
 
     def __init__(self, *args):
-        super(Data_Driven_Control_Arduino_Widget, self).__init__()
+        super().__init__()
         self.setupUi(self)
         self.signals = GuiSignals()
         install_matrix_inputs(
@@ -453,7 +453,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
         except Exception as e:
             err_msg = f"[PYDAQ] Error estimating data-driven controller:\n{str(e)}"
-            warnings.warn(err_msg)
+            warnings.warn(err_msg, stacklevel=2)
             show_error(err_msg)
 
     def show_graph_window(self):
@@ -543,7 +543,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                 self.signals.returned.emit(payload)
         except Exception as e:
             err_msg = f"[PYDAQ] Error starting data-driven control:\n{str(e)}"
-            warnings.warn(err_msg)
+            warnings.warn(err_msg, stacklevel=2)
             show_error(err_msg)
 
     def locate_path(self):

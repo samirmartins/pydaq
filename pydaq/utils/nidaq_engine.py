@@ -118,7 +118,8 @@ def release_ao(task, channels, min_val: float, max_val: float) -> bool:
     except Exception as err:
         warnings.warn(
             f"[PYDAQ] Hardware error: could not set {', '.join(channels)} to {safe:g} V, "
-            f"so the output may still be on. Details: {err}"
+            f"so the output may still be on. Details: {err}",
+            stacklevel=2,
         )
         return False
     return True
