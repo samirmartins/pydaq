@@ -128,4 +128,4 @@ max-complexity = 20
 python_version = "3.10"
 ignore_missing_imports = true
 follow_imports = "silent"
-files = ["pydaq/utils", "pydaq/backends"]
+files = ["pydaq/utils", "pydaq/backends", "pydaq/industrial_sim"]
