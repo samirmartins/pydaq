@@ -13,6 +13,8 @@ nav:
           - Quickstart: getting_started/quickstart.md
           - Arduino setup: getting_started/arduino.md
           - NI-DAQ setup: getting_started/nidaq.md
+          - OPC UA setup: getting_started/opcua.md
+          - Modbus setup: getting_started/modbus.md
           - Simulation: getting_started/simulation.md
       - User guide:
           - Data Acquisition:
@@ -46,6 +48,7 @@ nav:
       - Experiment output files: experiment_output_files.md
       - Reference:
           - Core Python API: reference/index.md
+          - Industrial safety: industrial_safety.md
           - Performance Benchmark: performance_benchmark.md
           - Arduino firmware: arduino_firmware.md
           - Troubleshooting: error_dictionary.md
@@ -70,6 +73,8 @@ nav:
           - PID Control Simulation: notebooks/example_pid_control_simulation.md
           - LQR Control Simulation: notebooks/example_lqr_control_simulation.md
           - Data-Driven Control Simulation: notebooks/example_data_driven_control_simulation.md
+          - OPC UA Industrial Simulation: notebooks/example_opcua_industrial_simulation.md
+          - Modbus TCP Industrial Simulation: notebooks/example_modbus_industrial_simulation.md
   - Research:
       - Publications and citation: research/publications.md
   - Project:
