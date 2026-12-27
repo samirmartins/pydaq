@@ -13,6 +13,7 @@ from PySide6 import QtGui as G
 from PySide6 import QtWidgets as W
 from PySide6.QtSvg import QSvgRenderer
 
+from pydaq.backends.registry import default_registry
 from pydaq.open_loop_experiment import format_pid_gains
 
 from .presentation import DESKTOP_STYLE, numeric_format
@@ -183,7 +184,8 @@ def step_preview(form):
             label.setText("Requested step outside session duration")
             label.setAccessibleName(label.text())
             return
-        title = f"Requested step: {start:g} → {end:g} V at {moment:g} s"
+        unit = getattr(form, "engineering_unit", "V") or "V"
+        title = f"Requested step: {start:g} → {end:g} {unit} at {moment:g} s"
         label.setAccessibleName(title + (" · PWM 0–255" if arduino else ""))
         image = preview_canvas(label)
         painter = G.QPainter(image)
@@ -1226,8 +1228,11 @@ class Workbench(C.QObject):
         layout.addWidget(self.rail, 0, 0, 3, 1)
         self.heading = W.QLabel(objectName="heading")
         self.family = W.QComboBox()
-        self.family.addItems(["Arduino", "NI-DAQ"])
+        self._families = tuple(default_registry.families(include_industrial=False))
+        for fam in self._families:
+            self.family.addItem(fam.label, fam.key)
         self.family.setAccessibleName("Device family")
+        self._stack_index = {}
         self.devices = W.QStackedWidget()
         self.actions = W.QStackedWidget()
         self.forms = W.QStackedWidget()
@@ -1281,17 +1286,26 @@ class Workbench(C.QObject):
         bottom.addWidget(self.actions)
         layout.addWidget(footer, 2, 1)
         for op in OPERATIONS:
-            for name in op.forms:
+            for fam, name in zip(self._families, op.forms):
+                self._stack_index[(op.key, fam.key)] = self.forms.count()
                 self.add_form(op, getattr(window, name))
         self.buttons.button(0).setChecked(True)
         self.buttons.idClicked.connect(self.navigate)
         self.family.currentIndexChanged.connect(self.navigate)
         self.family.currentIndexChanged.connect(
-            lambda board: board and window.check_nidaq_drivers()
+            lambda _idx: self.family_key == "nidaq" and window.check_nidaq_drivers()
         )
         self.navigate()
         self.body.installEventFilter(self)
         self.window.installEventFilter(self)
+
+    @property
+    def family_key(self) -> str:
+        data = self.family.currentData()
+        if data:
+            return str(data)
+        idx = self.family.currentIndex()
+        return self._families[idx].key if 0 <= idx < len(self._families) else "arduino"
 
     def add_form(self, op, form):
         for control in [form] + form.findChildren(W.QWidget):
@@ -1390,7 +1404,7 @@ class Workbench(C.QObject):
         if not (self.actions if standalone is None else standalone).isEnabled():
             return
         previous = self.window.fetched_object
-        arduino_acquisition = self.op.key == "get" and not self.family.currentIndex()
+        arduino_acquisition = self.op.key == "get" and self.family_key == "arduino"
         if arduino_acquisition:
             self.verified_port = None
         for area in (self.rail, self.family, self.devices, self.actions, self.board_setup):
@@ -1414,11 +1428,11 @@ class Workbench(C.QObject):
             if arduino_acquisition and result is not previous:
                 self.verified_port = result.com_port
             self.sync()
-        ni_generation = self.op.key == "send" and self.family.currentIndex() == 1
+        ni_generation = self.op.key == "send" and self.family_key == "nidaq"
         if result is not previous and result is not None:
             heading = "Session complete"
             icon = W.QMessageBox.Information
-            arduino_step = self.op.key == "step" and self.family.currentIndex() == 0
+            arduino_step = self.op.key == "step" and self.family_key == "arduino"
             lines = session_report(result, arduino_step=arduino_step)
             if getattr(result, "save", False) and getattr(result, "save_errors", None):
                 heading, icon = "Session complete with save errors", W.QMessageBox.Warning
@@ -1469,7 +1483,7 @@ class Workbench(C.QObject):
                 ]
                 if result.arduino_step_error:
                     lines.append(result.arduino_step_error)
-            if self.op.key == "ddc" and self.family.currentIndex() == 1:
+            if self.op.key == "ddc" and self.family_key == "nidaq":
                 state = result.get("state")
                 if state == "STOPPED":
                     heading, icon = "Session cancelled", W.QMessageBox.Warning
@@ -1559,30 +1573,37 @@ class Workbench(C.QObject):
         return False
 
     def benchmark(self):
-        if self._firmware_worker is not None and not self.family.currentIndex():
+        if self._firmware_worker is not None and self.family_key == "arduino":
             return
         if self.reopen("benchmarking"):
             return
-        (self.window.open_benchmarking_arduino, self.window.open_benchmarking_nidaq)[
-            self.family.currentIndex()
-        ]()
+        handlers = {
+            "arduino": self.window.open_benchmarking_arduino,
+            "nidaq": self.window.open_benchmarking_nidaq,
+        }
+        handler = handlers.get(self.family_key)
+        if handler is not None:
+            handler()
 
     def help(self):
-        board = ("arduino", "nidaq")[self.family.currentIndex()]
-        webbrowser.open(f"https://pydaq.org/{GUIDES[self.op.key]}_{board}/")
+        webbrowser.open(f"https://pydaq.org/{GUIDES[self.op.key]}_{self.family_key}/")
 
     def setup(self):
-        if self._firmware_worker is not None and not self.family.currentIndex():
+        if self._firmware_worker is not None and self.family_key == "arduino":
             return
-        if not self.family.currentIndex() and self.reopen("firmware_upload"):
+        if self.family_key == "arduino" and self.reopen("firmware_upload"):
             return
-        (self.window.open_firmware_upload_arduino, self.window.open_nidaq_drivers_website)[
-            self.family.currentIndex()
-        ]()
+        handlers = {
+            "arduino": self.window.open_firmware_upload_arduino,
+            "nidaq": self.window.open_nidaq_drivers_website,
+        }
+        handler = handlers.get(self.family_key)
+        if handler is not None:
+            handler()
 
     def bind_firmware(self, editor):
         editor.setWindowModality(C.Qt.ApplicationModal)
-        if self.family.currentIndex():
+        if self.family_key != "arduino":
             return
         port = self.form.device_combo.currentData()
         editor.select_port(port)
@@ -1604,7 +1625,7 @@ class Workbench(C.QObject):
             not self._precheck_enabled
             or not self.window.isVisible()
             or not self.family.isEnabled()
-            or self.family.currentIndex()
+            or self.family_key != "arduino"
             or self._firmware_worker is not None
             or (simulation is not None and simulation.isChecked())
         ):
@@ -1671,7 +1692,7 @@ class Workbench(C.QObject):
     def _sync_arduino_pins(self):
         from .gui_helpers import apply_arduino_board_pins
 
-        combo = self.form.device_combo if not self.family.currentIndex() else self._arduino_combo
+        combo = self.form.device_combo if self.family_key == "arduino" else self._arduino_combo
         board = self._detected_arduino_board(combo.currentData())
         if board == self._applied_arduino_board:
             return
@@ -1698,7 +1719,8 @@ class Workbench(C.QObject):
 
     def update_board_action(self, simulation):
         self.board_setup.setHidden(simulation)
-        if self.family.currentIndex():
+        is_arduino = self.family_key == "arduino"
+        if not is_arduino:
             text, background = "NI-DAQmx drivers ↗", "#234969"
             hint = "Open the NI-DAQmx driver download page"
         else:
@@ -1718,9 +1740,7 @@ class Workbench(C.QObject):
             background = "#116448" if ready else "#864309"
             hint = "Check or upload Arduino firmware. Verified refers to the last successful check."
         if self.family.isEnabled():
-            self.board_setup.setEnabled(
-                bool(self.family.currentIndex()) or self._firmware_worker is None
-            )
+            self.board_setup.setEnabled((not is_arduino) or self._firmware_worker is None)
         if text != self.board_setup.text():
             self.board_setup.setText(text)
             self.board_setup.setToolTip(hint)
@@ -1733,10 +1753,11 @@ class Workbench(C.QObject):
 
     def navigate(self):
         board = self.family.currentIndex()
+        fam_key = self.family_key
         index = self.buttons.checkedId()
         self.op = OPERATIONS[index]
         self.form = getattr(self.window, self.op.forms[board])
-        if not board and self.form.device_combo is not self._arduino_combo:
+        if fam_key == "arduino" and self.form.device_combo is not self._arduino_combo:
             port = self._arduino_combo.currentData()
             self._arduino_combo = combo = self.form.device_combo
             # Follow the session port even if the forms enumerated USB devices in different orders.
@@ -1745,8 +1766,9 @@ class Workbench(C.QObject):
                     self.form.update_com_ports()
                 combo.setCurrentIndex(combo.findData(port) if port else -1)
         self.heading.setText(self.op.title)
+        stack_idx = self._stack_index.get((self.op.key, fam_key), index * 2 + board)
         for stack in (self.forms, self.devices, self.actions):
-            stack.setCurrentIndex(index * 2 + board)
+            stack.setCurrentIndex(stack_idx)
         self.sync()
 
     def sync(self):
@@ -1771,7 +1793,7 @@ class Workbench(C.QObject):
                 label.hide()
         simulation = hasattr(f, "yes_simulate_radio") and f.yes_simulate_radio.isChecked()
         self.devices.setHidden(simulation)
-        if not self.family.currentIndex():
+        if self.family_key == "arduino":
             self._sync_arduino_pins()
         self.update_board_action(simulation)
         if self.op.group == "Control":
@@ -1793,7 +1815,7 @@ class Workbench(C.QObject):
             if device
             else "Select a device or refresh the list."
         )
-        if not error and not self.family.currentIndex():
+        if not error and self.family_key == "arduino":
             if len(channels.get("inputs", "").split(",")) > 6:
                 error = "Arduino reads at most 6 analog inputs at once."
             elif self.op.key != "step" and len(channels.get("outputs", "").split(",")) > 12:
@@ -1850,7 +1872,7 @@ class Workbench(C.QObject):
         if (
             not error
             and not simulation
-            and not self.family.currentIndex()
+            and self.family_key == "arduino"
             and self._firmware_worker is not None
         ):
             error = "Checking Arduino firmware…"

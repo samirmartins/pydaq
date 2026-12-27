@@ -84,9 +84,10 @@ def _load_open_loop_preview_file(form, *, is_arduino: bool, read_signal_file):
     if not is_arduino:
         low_v, high_v = sorted((form.step_range_min_in.value(), form.step_range_max_in.value()))
         if stim_sig.min() < low_v or stim_sig.max() > high_v:
+            unit = getattr(form, "engineering_unit", "V") or "V"
             return (
                 stim_sig,
-                f"Signal values from {stim_sig.min():.3g} to {stim_sig.max():.3g} V "
+                f"Signal values from {stim_sig.min():.3g} to {stim_sig.max():.3g} {unit} "
                 "are outside the output range.",
             )
     return stim_sig, stim_problem
@@ -216,8 +217,9 @@ def sync_signal_generation_form(form, error: str, *, read_signal_file, update_si
             signal.min() < form.out_range_min_in.value()
             or signal.max() > form.out_range_max_in.value()
         ):
+            unit = getattr(form, "engineering_unit", "V") or "V"
             problem = (
-                f"Signal values from {signal.min():.3g} to {signal.max():.3g} V are outside "
+                f"Signal values from {signal.min():.3g} to {signal.max():.3g} {unit} are outside "
                 "the output range."
             )
         elif is_arduino and (signal.min() < 0.0 or signal.max() > 5.0):
@@ -238,7 +240,7 @@ def sync_identification_sweep(workbench, form, error: str, *, identification_spl
             bool(
                 workbench.family.isEnabled()
                 and show_sweep
-                and (workbench.family.currentIndex() or workbench._firmware_worker is None)
+                and (workbench.family_key != "arduino" or workbench._firmware_worker is None)
             )
         )
         return identification_split_problem(form)
