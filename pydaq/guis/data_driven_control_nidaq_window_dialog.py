@@ -4,16 +4,14 @@ import time
 import traceback
 
 import numpy as np
-from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
-    QDialog,
     QDoubleSpinBox,
     QFileDialog,
     QMessageBox,
     QSpinBox,
 )
-from scipy import signal as ss
 
 from pydaq.utils.base import (
     NIDAQ_AVAILABLE,
@@ -32,9 +30,14 @@ from ..data_driven_control import DataDrivenControl, DataDrivenController, valid
 from ..uis.ui_PyDAQ_data_driven_control_nidaq_window_dialog import (
     Ui_Dialog_Plot_Data_Driven_NIDAQ_Window,
 )
+from .ddc_cycle_base import (
+    _BaseDDCCycleDialog,
+    make_discrete_plant_simulator,
+    sim_plant_output,
+    sim_plant_step,
+)
 from .ddc_matrix_inputs import install_matrix_inputs
 from .presentation import prepare_cycle, show_cycle_configuration, show_cycle_stage
-from .realtime_plot import RealtimePlotWidget
 
 SAFE = 0.0
 
@@ -131,41 +134,15 @@ class Worker(QObject):
         io.begin(clock, shared_clock=False)
 
     def sim(self):
-        # Plant coefficients are discrete-time q^-1 vectors, matching the GUI.
-        b = np.asarray(self.c["pn"], dtype=float).reshape(-1)
-        a = np.asarray(self.c["pd"], dtype=float).reshape(-1)
-        if not np.all(np.isfinite(b)) or not np.all(np.isfinite(a)):
-            raise ValueError("Simulated plant coefficients must be finite numbers.")
-        b = np.trim_zeros(b, "b")
-        a = np.trim_zeros(a, "b")
-        if b.size == 0 or np.all(b == 0) or a.size == 0 or a[0] == 0:
-            raise ValueError(
-                "Invalid simulated plant: numerator and denominator must be non-zero q^-1 coefficient vectors."
-            )
-        a0 = a[0]
-        a = a / a0
-        b = b / a0
-        poles = np.roots(a) if len(a) > 1 else np.array([])
-        if poles.size and np.any(np.abs(poles) >= 1.0):
-            raise ValueError(
-                "The selected discrete-time simulated plant is unstable (a pole is on or outside the unit circle). Check the denominator coefficients."
-            )
-        return [b, a, np.zeros(max(len(a), len(b)) - 1, dtype=float)]
+        return make_discrete_plant_simulator(self.c["pn"], self.c["pd"])
 
     @staticmethod
     def simoutput(u, s):
         """Output the next sample reads while u is held, without advancing the plant."""
-        b, a, zi = s
-        return float(b[0] * u + (zi[0] if zi.size else 0.0))
+        return sim_plant_output(u, s)
 
     def simstep(self, u, s):
-        b, a, zi = s
-        o, zf = ss.lfilter(b, a, [float(u)], zi=zi)
-        s[2][:] = zf
-        value = float(o[0])
-        if not np.isfinite(value):
-            raise FloatingPointError("The simulated plant produced a non-finite output.")
-        return value
+        return sim_plant_step(u, s)
 
     def wait(self, t):
         if self.phase_clock and self.phase_clock.rate_hz:
@@ -350,7 +327,9 @@ class Worker(QObject):
         self.finished.emit(self.result(rho, state, error))
 
 
-class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog, Ui_Dialog_Plot_Data_Driven_NIDAQ_Window):
+class Data_Driven_Control_NIDAQ_Window_Dialog(
+    _BaseDDCCycleDialog, Ui_Dialog_Plot_Data_Driven_NIDAQ_Window
+):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
@@ -449,19 +428,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog, Ui_Dialog_Plot_Data_Drive
 
     def makeplots(self):
         # NI-DAQ: measured analog output and control voltage; no PWM plot.
-        self.plot_prbs = RealtimePlotWidget(parent=self)
-        self.plot_prbs.add_panel("prbs", ylabel="Voltage (V)", xlabel="Time (s)")
-        self.plot_prbs.add_curve("prbs", "u", label="Input u", color="#33aaff", step_mode=True)
-        self.plot_prbs.add_curve("prbs", "y", label="Output y", color="#ff5555")
-        self.prbs_plot_layout.addWidget(self.plot_prbs)
-
-        self.plot_ctl = RealtimePlotWidget(parent=self)
-        self.plot_ctl.add_panel("y", ylabel="Voltage (V)")
-        self.plot_ctl.add_panel("u", ylabel="Control u (V)", xlabel="Time (s)", link_x_to="y")
-        self.plot_ctl.add_curve("y", "r", label="Reference", color="#66ff66", dashed=True)
-        self.plot_ctl.add_curve("y", "y", label="Measurement", color="#ff5555")
-        self.plot_ctl.add_curve("u", "u", label="Control u", color="#33aaff", step_mode=True)
-        self.control_plot_layout.addWidget(self.plot_ctl)
+        self._build_ddc_plots(pwm_axis=False)
 
     def refresh(self):
         from .gui_helpers import restore_device
@@ -619,29 +586,18 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog, Ui_Dialog_Plot_Data_Drive
             if c.get("excitation_kind")
             else "Collecting PRBS data..."
         )
-        self.worker = Worker(c)
-        self.prbs_buffer = self.worker.prbs_buffer
-        self.control_buffer = self.worker.control_buffer
-        self._dirty = True
-        self.thread = QThread(self)
-        self.worker.moveToThread(self.thread)
-        self.thread.started.connect(self.worker.run)
-        self.worker.state.connect(self.state)
-        self.worker.status.connect(self.label_status.setText)
-        self.worker.progress.connect(self.progressBar.setValue)
-        self.worker.sample.connect(self.sample)
-        self.worker.ctl.connect(self.control)
-        self.worker.designed.connect(self.show_rho)
-        self.worker.error.connect(self.worker_error)
-        self.worker.finished.connect(self._finished)
-        self.worker.finished.connect(self.thread.quit)
-        self.worker.finished.connect(self.worker.deleteLater)
-        self.thread.finished.connect(self._thread_finished)
-        self.thread.finished.connect(self.thread.deleteLater)
-        self.button_start.setEnabled(False)
-        self.button_stop.setEnabled(True)
-        self.button_refresh.setEnabled(False)
-        self.thread.start()
+        worker = Worker(c)
+        self._wire_worker_thread(
+            worker,
+            on_state=self.state,
+            on_collection=self.sample,
+            on_control=self.control,
+            on_designed=self.show_rho,
+            on_error=self.worker_error,
+            on_finished=self._finished,
+            collection_signal=worker.sample,
+            control_signal=worker.ctl,
+        )
 
     @Slot(str)
     def worker_error(self, e):
@@ -651,10 +607,7 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog, Ui_Dialog_Plot_Data_Drive
     @Slot(object)
     def show_rho(self, estimate):
         rho, samples, elapsed = estimate
-        self.edit_rho.setPlainText(np.array2string(rho, precision=10, max_line_width=10000))
-        self.label_samples_used.setText(str(samples))
-        self.label_estimation_time.setText(f"{elapsed:.5f} s")
-        self.label_design_status.setText("Valid")
+        self._show_rho_estimate(rho, samples, elapsed)
 
     @Slot(str)
     def state(self, state):
@@ -690,34 +643,18 @@ class Data_Driven_Control_NIDAQ_Window_Dialog(QDialog, Ui_Dialog_Plot_Data_Drive
             self.label_status.setText(f"NI-DAQ • {state.title()}")
 
     def save_data(self, path):
-        from .presentation import save_ddc_recording
-
-        return save_ddc_recording(path, self.result, self.edit_beta.toPlainText())
+        return self._save_ddc_result(path, self.result)
 
     def browse(self):
         p = QFileDialog.getExistingDirectory(self, "Output directory")
         self.edit_path.setText(p) if p else None
 
     def draw(self):
-        if not self._dirty:
-            return
-        self._dirty = False
-        tc, prbs = self.prbs_buffer.snapshot()
-        for name in ("u", "y"):
-            self.plot_prbs.update_curve(name, tc, prbs[name])
-        tt, ctl = self.control_buffer.snapshot()
-        for name in ("r", "y", "u"):
-            self.plot_ctl.update_curve(name, tt, ctl[name])
+        self._draw_cycle_plots()
 
     @Slot()
     def _thread_finished(self):
-        self.thread.wait()  # finished is emitted before the thread deletes the worker
-        self.worker = None
-        self.thread = None
-        self.button_start.setEnabled(not self._close_requested)
-        self.button_refresh.setEnabled(True)
-        if self._close_requested:
-            QTimer.singleShot(0, self.close)
+        self._on_cycle_thread_finished()
 
     def reject(self):
         if self.thread is not None:
