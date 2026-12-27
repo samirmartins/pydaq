@@ -398,12 +398,195 @@ class SystemIdentification(Base):
         # Number of necessary cycles
         self.cycles = None
 
+    def _setup_arduino_acquisition_stream(
+        self, pin_num, idx, signal_to_send, sent_data_bytes, live, sweep, probe
+    ):
+        """Open Arduino serial, verify firmware, negotiate timing, and start the stream."""
+        self._open_serial()
+        if not self._verify_arduino_firmware():
+            self.ser.close()
+            self.identification_error = FIRMWARE_MISSING
+            warnings.warn(FIRMWARE_MISSING, stacklevel=2)
+            return None
+
+        fs = 1.0 / self.ts
+        period_us = round(self.ts * 1e6)
+        if live:
+            duty_arr = signal_to_send.duty
+        else:
+            duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
+        pwm = bool(np.any((duty_arr != 0) & (duty_arr != 255)))
+        if probe is not None:
+            pwm |= self.ao_max not in (0, 5)
+        parser = self._board_time(
+            self.channels[:1],
+            period_us,
+            pwm=pwm,
+            vref=self.ard_ai_max - self.ard_ai_min,
+            adc_max=(2**self.arduino_ai_bits) - 1,
+        )
+
+        baud = getattr(parser, "baud", BAUD_RATE_V2)
+        blocks = excited_blocks(self.ser, self.timing, [pin_num], self.adc_profile, pwm=pwm)
+        minimum_us = min_stream_period_us(1, "prbs", parser.board, baud=baud)
+        if not blocks and self.timing.period < round(minimum_us / self.timing.tick_us):
+            transport = "native USB CDC" if baud is None else f"{baud} baud"
+            raise ValueError(
+                f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS using {transport}: "
+                f"use ts >= {minimum_us * 1e-6:g} s (at most {1e6 / minimum_us:.2f} Hz)."
+                + getattr(self.timing, "pwm_hint", "")
+            )
+        if probe is None and sweep is None and self.automatic_prbs:
+            self._check_design_clock(self.timing.period * self.timing.tick_us / 1e6)
+        command = (
+            None
+            if blocks
+            else profiled_stream_command(self.ser, self.timing, [idx], self.adc_profile)
+        )
+        parser = self.timing.parser
+        self.ser.reset_input_buffer()
+
+        live_changes = None
+        schedule = None
+        if sweep is not None:
+            transitions = u_arr = sweep
+            schedule = OutputSchedule(((0, sweep.schedule(0, pin_num)),))
+        elif live:
+            signal_to_send.period = self.timing.period * self.timing.tick_us / 1e6
+            set_read_timeout(self.ser, max(0.10, 2 * self.ts))
+            transitions = u_arr = signal_to_send
+            live_changes = u_arr.scheduled_changes(pin_num)
+            schedule = OutputSchedule(())
+        else:
+            u_arr = np.asarray(signal_to_send, dtype=np.float64)
+            changes = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
+            transitions = set(changes)
+            if not blocks:
+                schedule = OutputSchedule((k, {pin_num: int(duty_arr[k])}) for k in changes)
+
+        def enqueue(next_sample):
+            if live and sweep is None:
+                schedule.replenish(live_changes)
+            # Keep whole commands below the AVR RX buffer size, leaving
+            # time for the ADC scan and USB bridge between bursts.
+            batch = bytearray()
+            for line in schedule.next_commands(next_sample).splitlines(keepends=True):
+                if batch and len(batch) + len(line) > 48:
+                    self.ser.write(bytes(batch))
+                    time.sleep(0.002)
+                    batch.clear()
+                batch.extend(line)
+            if batch:
+                self.ser.write(bytes(batch))
+
+        if blocks:
+            if sweep is not None or probe is not None:
+                blocks.start(self.ser, duty_arr[0], 0, 0)
+            else:
+                blocks.start(self.ser, 0, 0, 0xFFFFFFFF if live else len(duty_arr), duties=duty_arr)
+        else:
+            enqueue(0)
+            self.ser.write(command)
+
+        return fs, parser, blocks, u_arr, transitions, schedule, enqueue
+
+    def _read_arduino_stream_frames(self, blocks, parser, fs, live, num_cycles_performed):
+        if blocks:
+            return blocks.read(self.ser)
+        remaining = 256 if live else self.cycles - num_cycles_performed
+        chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
+        waiting = getattr(self.ser, "in_waiting", 0) or 0
+        frame_len = parser.size
+        want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
+        return parser.feed(self.ser.read(want_bytes))
+
+    def _advance_arduino_step_probe(
+        self,
+        probe,
+        step_index,
+        buffer,
+        frames,
+        num_cycles_performed,
+        u_arr,
+        transitions,
+        blocks,
+        schedule,
+        pin_num,
+    ):
+        if not self.timing.valid or self.timing.overruns:
+            raise ValueError(
+                "Arduino timing or applied output could not be confirmed during the step."
+            )
+        if step_index is None:
+            start = max(self.timing.first_pair, buffer.count - 3 * probe.window)
+            _, tail = buffer.snapshot(slice(start, None))
+            if probe.baseline_ready(tail["out"]):
+                period = self.timing.period * self.timing.tick_us / 1e6
+                step_index = num_cycles_performed + max(2, int(np.ceil(0.06 / period)))
+                if step_index >= self.cycles:
+                    return step_index, True
+                self.title = "Automatic PRBS — Applying step"
+                transitions.add(step_index)
+                u_arr[step_index:] = self.ao_max
+                duty = int(self.ao_max / 5 * 255)
+                if blocks:
+                    blocks.edge(self.ser, step_index, duty)
+                else:
+                    schedule.append(step_index, {pin_num: duty})
+        elif num_cycles_performed > step_index + 3 * probe.window:
+            if not (self.timing.events and self.timing.events[-1][0] == step_index):
+                raise ValueError("Arduino did not confirm the scheduled step.")
+            self.title = "Automatic PRBS — Verifying steady state"
+            if (num_cycles_performed - step_index) % probe.window < len(frames):
+                t, data = buffer.snapshot(slice(self.timing.first_pair, None))
+                command, _ = self.timing.pairs(buffer.count)
+                self._step_plateau = probe.plateau_start(t, command, data["out"])
+                self._applied_step_time = self.timing.events[-1][1] / 1e6
+                if self._step_plateau is not None:
+                    return step_index, True
+        return step_index, False
+
+    def _finalize_arduino_acquisition(
+        self, pin_num, live, probe, stop_event, buffer, st_worker, num_cycles_performed
+    ):
+        if self.timing:
+            self.timing.complete = (
+                stop_event.is_set() if live else buffer.count == self.cycles
+            ) or (probe is not None and self._step_plateau is not None)
+        if hasattr(self, "ser") and self.ser.is_open:
+            try:
+                self.ser.write(encode_stop())
+                stop_msg = f"{pin_num}:0\n"
+                self.ser.write(stop_msg.encode())
+            except Exception as exc:
+                reason = f"Could not confirm safe Arduino output: {exc}"
+                self.identification_error = " ".join(
+                    filter(None, (self.identification_error, reason))
+                )
+                warnings.warn(self.identification_error, stacklevel=2)
+            self.ser.close()
+        if st_worker is not None:
+            total_acquisition_duration = time.perf_counter() - st_worker
+            if num_cycles_performed > 0:
+                avg = total_acquisition_duration / num_cycles_performed
+                print(
+                    f"\n[PYDAQ] Thread finished. "
+                    f"Total time: {total_acquisition_duration:.5f}s | "
+                    f"Cycles processed: {num_cycles_performed} | "
+                    f"Avg per cycle: {avg:.5f}s"
+                )
+            else:
+                print("\n[PYDAQ] Thread finished. No data cycles acquired.")
+        else:
+            print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+
     def _acquisition_worker_arduino(self, buffer, stop_event, signal_to_send, sent_data_bytes):
         """Worker to send PRBS signal and acquire hardware-timed binary data with PYDAQ3."""
         st_worker = None
         num_cycles_performed = 0
         warned_checksum = False
         pin_num = self.ao_channels[0].replace("D", "")
+        idx = int(self.channels[0].replace("A", ""))
         probe = self._step_probe
         step_index = None
         sweep = signal_to_send if isinstance(signal_to_send, StaticSweep) else None
@@ -411,90 +594,12 @@ class SystemIdentification(Base):
         previous_sample = None
 
         try:
-            self._open_serial()
-
-            if not self._verify_arduino_firmware():
-                self.ser.close()
-                self.identification_error = FIRMWARE_MISSING
-                warnings.warn(FIRMWARE_MISSING, stacklevel=2)
-                return
-
-            fs = 1.0 / self.ts
-            period_us = round(self.ts * 1e6)
-            idx = int(self.channels[0].replace("A", ""))
-            if live:
-                duty_arr = signal_to_send.duty
-            else:
-                duty_arr = np.asarray(sent_data_bytes, dtype=int)[: self.cycles]
-            pwm = bool(np.any((duty_arr != 0) & (duty_arr != 255)))
-            if probe is not None:
-                pwm |= self.ao_max not in (0, 5)
-            parser = self._board_time(
-                self.channels[:1],
-                period_us,
-                pwm=pwm,
-                vref=self.ard_ai_max - self.ard_ai_min,
-                adc_max=(2**self.arduino_ai_bits) - 1,
+            setup = self._setup_arduino_acquisition_stream(
+                pin_num, idx, signal_to_send, sent_data_bytes, live, sweep, probe
             )
-
-            baud = getattr(parser, "baud", BAUD_RATE_V2)
-            blocks = excited_blocks(self.ser, self.timing, [pin_num], self.adc_profile, pwm=pwm)
-            minimum_us = min_stream_period_us(1, "prbs", parser.board, baud=baud)
-            if not blocks and self.timing.period < round(minimum_us / self.timing.tick_us):
-                transport = "native USB CDC" if baud is None else f"{baud} baud"
-                raise ValueError(
-                    f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS using {transport}: "
-                    f"use ts >= {minimum_us * 1e-6:g} s (at most {1e6 / minimum_us:.2f} Hz)."
-                    + getattr(self.timing, "pwm_hint", "")
-                )
-            if probe is None and sweep is None and self.automatic_prbs:
-                self._check_design_clock(self.timing.period * self.timing.tick_us / 1e6)
-            if not blocks:
-                command = profiled_stream_command(self.ser, self.timing, [idx], self.adc_profile)
-            parser = self.timing.parser
-            frame_len = parser.size
-            self.ser.reset_input_buffer()
-            if sweep is not None:
-                transitions = u_arr = sweep
-                schedule = OutputSchedule(((0, sweep.schedule(0, pin_num)),))
-            elif live:
-                signal_to_send.period = self.timing.period * self.timing.tick_us / 1e6
-                set_read_timeout(self.ser, max(0.10, 2 * self.ts))
-                transitions = u_arr = signal_to_send
-                live_changes = u_arr.scheduled_changes(pin_num)
-                schedule = OutputSchedule(())
-            else:
-                u_arr = np.asarray(signal_to_send, dtype=np.float64)
-                changes = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
-                transitions = set(changes)
-                if not blocks:
-                    schedule = OutputSchedule((k, {pin_num: int(duty_arr[k])}) for k in changes)
-
-            def enqueue(next_sample):
-                if live and sweep is None:
-                    schedule.replenish(live_changes)
-                # Keep whole commands below the AVR RX buffer size, leaving
-                # time for the ADC scan and USB bridge between bursts.
-                batch = bytearray()
-                for line in schedule.next_commands(next_sample).splitlines(keepends=True):
-                    if batch and len(batch) + len(line) > 48:
-                        self.ser.write(bytes(batch))
-                        time.sleep(0.002)
-                        batch.clear()
-                    batch.extend(line)
-                if batch:
-                    self.ser.write(bytes(batch))
-
-            if blocks:
-                if sweep is not None or probe is not None:
-                    blocks.start(self.ser, duty_arr[0], 0, 0)
-                else:
-                    blocks.start(
-                        self.ser, 0, 0, 0xFFFFFFFF if live else len(duty_arr), duties=duty_arr
-                    )
-            else:
-                enqueue(0)
-                self.ser.write(command)
+            if setup is None:
+                return
+            fs, parser, blocks, u_arr, transitions, schedule, enqueue = setup
 
             st_worker = time.perf_counter()
             empty_reads = 0
@@ -503,15 +608,9 @@ class SystemIdentification(Base):
                 if stop_event.is_set() or not self.acquisition_running:
                     break
 
-                if blocks:
-                    frames = blocks.read(self.ser)
-                else:
-                    remaining = 256 if live else self.cycles - num_cycles_performed
-                    chunk_target = compute_chunk_size(fs, chunk_s=0.03, remaining=remaining)
-                    waiting = getattr(self.ser, "in_waiting", 0) or 0
-                    want_bytes = min(remaining * frame_len, max(chunk_target * frame_len, waiting))
-                    raw = self.ser.read(want_bytes)
-                    frames = parser.feed(raw)
+                frames = self._read_arduino_stream_frames(
+                    blocks, parser, fs, live, num_cycles_performed
+                )
                 if parser.checksum_errors > 0 and not warned_checksum:
                     warned_checksum = True
                     warnings.warn(
@@ -572,37 +671,20 @@ class SystemIdentification(Base):
                     buffer.append_chunk(timestamps, {"inp": requested, "out": out_chunk})
                     num_cycles_performed = min(last + 1, self.cycles)
                 if probe is not None:
-                    if not self.timing.valid or self.timing.overruns:
-                        raise ValueError(
-                            "Arduino timing or applied output could not be confirmed during the step."
-                        )
-                    if step_index is None:
-                        start = max(self.timing.first_pair, buffer.count - 3 * probe.window)
-                        _, tail = buffer.snapshot(slice(start, None))
-                        if probe.baseline_ready(tail["out"]):
-                            period = self.timing.period * self.timing.tick_us / 1e6
-                            step_index = num_cycles_performed + max(2, int(np.ceil(0.06 / period)))
-                            if step_index >= self.cycles:
-                                break
-                            self.title = "Automatic PRBS — Applying step"
-                            transitions.add(step_index)
-                            u_arr[step_index:] = self.ao_max
-                            duty = int(self.ao_max / 5 * 255)
-                            if blocks:
-                                blocks.edge(self.ser, step_index, duty)
-                            else:
-                                schedule.append(step_index, {pin_num: duty})
-                    elif num_cycles_performed > step_index + 3 * probe.window:
-                        if not (self.timing.events and self.timing.events[-1][0] == step_index):
-                            raise ValueError("Arduino did not confirm the scheduled step.")
-                        self.title = "Automatic PRBS — Verifying steady state"
-                        if (num_cycles_performed - step_index) % probe.window < len(frames):
-                            t, data = buffer.snapshot(slice(self.timing.first_pair, None))
-                            command, _ = self.timing.pairs(buffer.count)
-                            self._step_plateau = probe.plateau_start(t, command, data["out"])
-                            self._applied_step_time = self.timing.events[-1][1] / 1e6
-                            if self._step_plateau is not None:
-                                break
+                    step_index, done = self._advance_arduino_step_probe(
+                        probe,
+                        step_index,
+                        buffer,
+                        frames,
+                        num_cycles_performed,
+                        u_arr,
+                        transitions,
+                        blocks,
+                        schedule,
+                        pin_num,
+                    )
+                    if done:
+                        break
                 if not blocks:
                     enqueue(num_cycles_performed)
                 self._pace_chunks(st_worker, num_cycles_performed, stop_event)
@@ -611,38 +693,9 @@ class SystemIdentification(Base):
             self.identification_error = f"Serial communication failed on {self.com_port}: {e}"
             warnings.warn(f"[PYDAQ] {self.identification_error}", stacklevel=2)
         finally:
-            if self.timing:
-                self.timing.complete = (
-                    stop_event.is_set() if live else buffer.count == self.cycles
-                ) or (probe is not None and self._step_plateau is not None)
-            if hasattr(self, "ser") and self.ser.is_open:
-                try:
-                    self.ser.write(encode_stop())
-                    stop_msg = f"{pin_num}:0\n"
-                    self.ser.write(stop_msg.encode())
-                except Exception as exc:
-                    reason = f"Could not confirm safe Arduino output: {exc}"
-                    self.identification_error = " ".join(
-                        filter(None, (self.identification_error, reason))
-                    )
-                    warnings.warn(self.identification_error, stacklevel=2)
-                self.ser.close()
-            if st_worker is not None:
-                total_acquisition_duration = time.perf_counter() - st_worker
-                if num_cycles_performed > 0:
-                    avg = total_acquisition_duration / num_cycles_performed
-                    print(
-                        f"\n[PYDAQ] Thread finished. "
-                        f"Total time: {total_acquisition_duration:.5f}s | "
-                        f"Cycles processed: {num_cycles_performed} | "
-                        f"Avg per cycle: {avg:.5f}s"
-                    )
-                else:
-                    print("\n[PYDAQ] Thread finished. No data cycles acquired.")
-            else:
-                print(
-                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
-                )
+            self._finalize_arduino_acquisition(
+                pin_num, live, probe, stop_event, buffer, st_worker, num_cycles_performed
+            )
 
     def _store_live_arduino_chunk(self, buffer, times, response, previous):
         clock = self.timing
@@ -1192,6 +1245,110 @@ class SystemIdentification(Base):
             for key, value in saved.items():
                 setattr(self, key, value)
 
+    def _run_prbs_step_attempt(self, probe_ts, low, arduino, progress_dialog, attempt):
+        if progress_dialog is not None:
+            prefix = f"Step 1 of 3 · Applying step response ({low:g} → {self.ao_max:g} V, Ts = {probe_ts:g} s)…"
+            if attempt > 0:
+                prefix = f"Step 1 of 3 · Retrying step response at Ts = {probe_ts:g} s…"
+            progress_dialog.set_stage(prefix, 20 + attempt * 10)
+        if arduino:
+            self._orchestrate_acquisition(
+                self._acquisition_worker_arduino,
+                (np.full(self.cycles, low), np.full(self.cycles, int(low / 5 * 255))),
+            )
+            first = self.timing.first_pair if self.timing else 0
+            command = self.timing.pairs(len(self.time_var))[0] if len(self.time_var) > first else []
+            recording = self.time_var[first:], command, self.out_read[first:]
+            clock = self.timing
+            measured_period = clock.period * clock.tick_us / 1e6 if clock else probe_ts
+            issue = (
+                "Arduino step timestamps or output are unconfirmed."
+                if not clock or not clock.valid
+                else None
+            )
+            return recording, measured_period, issue
+        self._orchestrate_acquisition(self._step_worker_nidaq, ())
+        recording = self.time_var, self.inp_read, self.out_read
+        clock = self.ni_timing
+        reads, writes = np.asarray(self.time_var), np.asarray(self.input_time)
+        clock.paired = (
+            reads.size > 1
+            and reads.shape == writes.shape
+            and bool(np.all((reads[:-1] <= writes[1:]) & (writes[1:] < reads[1:])))
+        )
+        measured_period = 1 / clock.rate_hz if clock.rate_hz else probe_ts
+        issue = clock.analysis_issue(self.time_var, len(self.time_var))
+        return recording, measured_period, issue
+
+    def _select_prbs_plan(self, estimate, period, arduino, owned_progress):
+        reserve = identification_reserve(self.start_save_time, period, arduino=arduino)
+        periods = 1
+        min_period = max(30, 6 * (max(self.inp_lag, self.out_lag) + 1))
+        self._prbs_allow_partial = False
+        if not self.show_step_progress:
+            plan = design_prbs(
+                estimate.tau,
+                estimate.settling_time,
+                period,
+                self.session_duration - reserve * period,
+                periods=periods,
+                min_period_samples=min_period,
+                max_samples=1_000_000 - reserve,
+                prefer_longest=True,
+            )
+            return plan, period, owned_progress
+
+        from .guis.prbs_designer import ask_prbs_timing_suggestion
+        from .utils.arduino_blocks import adc_scan_floor
+        from .utils.prbs_design import suggest_prbs_timing
+
+        min_ts = adc_scan_floor(self.adc_profile, 1) / 1e6 if arduino else 1e-4
+        suggestion = suggest_prbs_timing(
+            estimate.tau,
+            estimate.settling_time,
+            period,
+            self.session_duration,
+            periods=periods,
+            reserve_time=reserve * period,
+            min_period_samples=min_period,
+            max_samples=1_000_000 - reserve,
+            min_sample_period=min_ts,
+        )
+        if not suggestion.needs_suggestion:
+            return suggestion.plan, period, owned_progress
+        if owned_progress is not None:
+            owned_progress.close()
+            owned_progress.deleteLater()
+            owned_progress = None
+        elif self.plot_mode == "realtime":
+            self._close_plot_window()
+        choice = ask_prbs_timing_suggestion(
+            estimate.tau,
+            estimate.settling_time,
+            period,
+            self.session_duration,
+            suggestion,
+        )
+        if choice == "suggested":
+            self.ts = suggestion.suggested_period
+            self.session_duration = suggestion.suggested_duration
+            return suggestion.suggested_plan, suggestion.suggested_period, owned_progress
+        if choice == "keep":
+            self._prbs_allow_partial = True
+            return suggestion.fallback_plan, period, owned_progress
+        raise ValueError("Automatic PRBS design cancelled.")
+
+    def _save_prbs_preflight_artifacts(self, recording, diagnostic):
+        try:
+            target = self._ensure_run_folder()
+            if recording is not None:
+                diagnostic["samples"] = len(recording[0])
+                for name, data in zip(("time", "input", "output"), recording):
+                    self._save_data(data, f"prbs_step_{name}.dat")
+            save_timing_json(target, diagnostic, section="prbs_step")
+        except OSError as exc:
+            warnings.warn(f"[PYDAQ] Could not save the automatic PRBS step: {exc}", stacklevel=2)
+
     def _automatic_prbs_preflight(self, nominal_period, *, arduino=False, progress_dialog=None):
         """Measure one step, release the device, then fit the dynamics and plan the PRBS."""
         from dataclasses import asdict
@@ -1240,8 +1397,7 @@ class SystemIdentification(Base):
                 floor_ts = adc_scan_floor(self.adc_profile, 1) / 1e6 if arduino else 1e-3
                 probe_ts = max(floor_ts, min(nominal_period, 0.01))
             else:
-                floor_ts = nominal_period
-                probe_ts = nominal_period
+                floor_ts = probe_ts = nominal_period
 
             estimate = None
             period = nominal_period
@@ -1265,42 +1421,9 @@ class SystemIdentification(Base):
                             raise ValueError(
                                 "Increase the duration to collect enough samples for the step."
                             )
-                    if progress_dialog is not None:
-                        prefix = f"Step 1 of 3 · Applying step response ({low:g} → {high:g} V, Ts = {probe_ts:g} s)…"
-                        if attempt > 0:
-                            prefix = f"Step 1 of 3 · Retrying step response at Ts = {probe_ts:g} s…"
-                        progress_dialog.set_stage(prefix, 20 + attempt * 10)
-                    if arduino:
-                        self._orchestrate_acquisition(
-                            self._acquisition_worker_arduino,
-                            (np.full(self.cycles, low), np.full(self.cycles, int(low / 5 * 255))),
-                        )
-                        first = self.timing.first_pair if self.timing else 0
-                        command = (
-                            self.timing.pairs(len(self.time_var))[0]
-                            if len(self.time_var) > first
-                            else []
-                        )
-                        recording = self.time_var[first:], command, self.out_read[first:]
-                        clock = self.timing
-                        measured_period = clock.period * clock.tick_us / 1e6 if clock else probe_ts
-                        issue = (
-                            "Arduino step timestamps or output are unconfirmed."
-                            if not clock or not clock.valid
-                            else None
-                        )
-                    else:
-                        self._orchestrate_acquisition(self._step_worker_nidaq, ())
-                        recording = self.time_var, self.inp_read, self.out_read
-                        clock = self.ni_timing
-                        reads, writes = np.asarray(self.time_var), np.asarray(self.input_time)
-                        clock.paired = (
-                            reads.size > 1
-                            and reads.shape == writes.shape
-                            and bool(np.all((reads[:-1] <= writes[1:]) & (writes[1:] < reads[1:])))
-                        )
-                        measured_period = 1 / clock.rate_hz if clock.rate_hz else probe_ts
-                        issue = clock.analysis_issue(self.time_var, len(self.time_var))
+                    recording, measured_period, issue = self._run_prbs_step_attempt(
+                        probe_ts, low, arduino, progress_dialog, attempt
+                    )
                     if self.plot_closed_by_user or (
                         progress_dialog is not None and progress_dialog.cancelled
                     ):
@@ -1359,64 +1482,9 @@ class SystemIdentification(Base):
                 progress_dialog.set_stage("Step 3 of 3 · Designing PRBS…", 90)
                 if progress_dialog.cancelled:
                     raise ValueError("Automatic PRBS design cancelled.")
-            reserve = identification_reserve(self.start_save_time, period, arduino=arduino)
-            periods = 1
-            min_period = max(30, 6 * (max(self.inp_lag, self.out_lag) + 1))
-            self._prbs_allow_partial = False
-            if self.show_step_progress:
-                from .guis.prbs_designer import ask_prbs_timing_suggestion
-                from .utils.arduino_blocks import adc_scan_floor
-                from .utils.prbs_design import suggest_prbs_timing
-
-                min_ts = adc_scan_floor(self.adc_profile, 1) / 1e6 if arduino else 1e-4
-                suggestion = suggest_prbs_timing(
-                    estimate.tau,
-                    estimate.settling_time,
-                    period,
-                    self.session_duration,
-                    periods=periods,
-                    reserve_time=reserve * period,
-                    min_period_samples=min_period,
-                    max_samples=1_000_000 - reserve,
-                    min_sample_period=min_ts,
-                )
-                if not suggestion.needs_suggestion:
-                    plan = suggestion.plan
-                else:
-                    if owned_progress is not None:
-                        owned_progress.close()
-                        owned_progress.deleteLater()
-                        owned_progress = None
-                    elif self.plot_mode == "realtime":
-                        self._close_plot_window()
-                    choice = ask_prbs_timing_suggestion(
-                        estimate.tau,
-                        estimate.settling_time,
-                        period,
-                        self.session_duration,
-                        suggestion,
-                    )
-                    if choice == "suggested":
-                        plan = suggestion.suggested_plan
-                        self.ts = suggestion.suggested_period
-                        self.session_duration = suggestion.suggested_duration
-                        period = suggestion.suggested_period
-                    elif choice == "keep":
-                        plan = suggestion.fallback_plan
-                        self._prbs_allow_partial = True
-                    else:
-                        raise ValueError("Automatic PRBS design cancelled.")
-            else:
-                plan = design_prbs(
-                    estimate.tau,
-                    estimate.settling_time,
-                    period,
-                    self.session_duration - reserve * period,
-                    periods=periods,
-                    min_period_samples=min_period,
-                    max_samples=1_000_000 - reserve,
-                    prefer_longest=True,
-                )
+            plan, period, owned_progress = self._select_prbs_plan(
+                estimate, period, arduino, owned_progress
+            )
             self.prbs_design = plan
             self.prbs_selection = PRBSSelection(
                 plan, estimate.tau, estimate.settling_time, "Automatic step", estimate
@@ -1442,17 +1510,7 @@ class SystemIdentification(Base):
                 self._close_plot_window()
             self.plot_mode = plot_mode
             if self.save:
-                try:
-                    target = self._ensure_run_folder()
-                    if recording is not None:
-                        diagnostic["samples"] = len(recording[0])
-                        for name, data in zip(("time", "input", "output"), recording):
-                            self._save_data(data, f"prbs_step_{name}.dat")
-                    save_timing_json(target, diagnostic, section="prbs_step")
-                except OSError as exc:
-                    warnings.warn(
-                        f"[PYDAQ] Could not save the automatic PRBS step: {exc}", stacklevel=2
-                    )
+                self._save_prbs_preflight_artifacts(recording, diagnostic)
         if self.identification_error:
             warnings.warn(f"[PYDAQ] Automatic PRBS: {self.identification_error}", stacklevel=2)
         return self.prbs_design is not None
@@ -1594,10 +1652,7 @@ class SystemIdentification(Base):
             raise ValueError("The recording does not contain the planned complete PRBS periods.")
         return end - plan.period_samples, end
 
-    def system_identification_arduino(self):
-        if not self.automatic_prbs:
-            self.identification_record = None
-        self._validate_identification_options()
+    def _normalize_arduino_channels_and_period(self):
         if self.input_channels:
             self.channels = self.input_channels
         elif self._default_ai_channels and self.channels == ["ai0"]:
@@ -1616,6 +1671,13 @@ class SystemIdentification(Base):
                 f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS: "
                 f"use ts >= {shortest * 1e-6:g} s."
             )
+        return period_us
+
+    def system_identification_arduino(self):
+        if not self.automatic_prbs:
+            self.identification_record = None
+        self._validate_identification_options()
+        period_us = self._normalize_arduino_channels_and_period()
 
         self._run_folder = None
         self._check_path()
