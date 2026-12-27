@@ -25,6 +25,7 @@ from .gui_helpers import (
     update_channel_selector_text,
     with_details,
 )
+from .widget_common import read_plot_mode, validate_save_path
 
 
 class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
@@ -130,11 +131,7 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
             # Separating variables
             selected = self.get_selected_channels()
 
-            # Checking if a path was set
-            if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
-                raise ValueError("[PYDAQ] Missing configuration: Empty save path.")
-
-            g.path = self.path_line_edit.text()
+            g.path = validate_save_path(self)
 
             if selected:
                 g.device = selected[0].split("/")[0]
@@ -149,13 +146,8 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
             g.terminal = g.term_map[self.terminal_config_combo.currentText()]
             g.ts = self.Ts_in.value()
             g.session_duration = self.sesh_dur_in.value()
-            if self.yes_rt_plot_radio.isChecked():  # Real-time plotting mode
-                g.plot_mode = "realtime"
-            elif self.yes_ate_plot_radio.isChecked():
-                g.plot_mode = "end"
-            else:  # self.No_radio.isChecked()
-                g.plot_mode = "no"
-            g.save = True if self.save_radio_group.checkedId() == -2 else False
+            g.plot_mode = read_plot_mode(self)
+            g.save = self.save_radio_group.checkedId() == -2
 
             # Restarting variables
             g.data = []

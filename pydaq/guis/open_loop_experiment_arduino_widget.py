@@ -16,12 +16,16 @@ from .gui_helpers import (
     show_channel_menu,
     update_channel_selector_text,
     update_com_ports_combo,
-    with_details,
 )
 from .signal_generation_sources import (
     SIGNAL_SOURCE_LABELS,
     generate_source_waveform,
     open_source_editor,
+)
+from .widget_common import (
+    read_plot_mode,
+    show_widget_start_error,
+    verify_arduino_firmware,
 )
 
 
@@ -146,20 +150,7 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
             if not s.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
 
-            # 4. GUI-Level Firmware Verification (Fail Fast)
-            try:
-                s._open_serial()
-                firmware_ok = s._verify_timed_firmware()
-                if not firmware_ok:
-                    s._close_serial()
-            except Exception:
-                firmware_ok = False
-                s._close_serial()
-
-            if not firmware_ok:
-                raise ValueError(
-                    "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
-                )
+            verify_arduino_firmware(s)
 
             # 5. Remaining Parameters
             s.ts = self.Ts_in.value()
@@ -167,13 +158,8 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
                 s.adc_profile = self.adc_profile.currentData()
             s.session_duration = self.sesh_dur_in.value()
             s.step_time = self.step_on_s_in.value()
-            if self.yes_rt_plot_radio.isChecked():
-                s.plot_mode = "realtime"
-            elif self.yes_ate_plot_radio.isChecked():
-                s.plot_mode = "end"
-            else:  # self.No_radio.isChecked()
-                s.plot_mode = "no"
-            s.save = True if self.save_radio_group.checkedId() == -2 else False
+            s.plot_mode = read_plot_mode(self)
+            s.save = self.save_radio_group.checkedId() == -2
 
             s.sintony_type = self.sintony_type
 
@@ -188,39 +174,13 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
             self.signals.returned.emit(s)
 
         except Exception as e:
-            # Standardized GUI Error Window
-            import warnings
-
-            err_msg = str(e)
-            if err_msg:
-                warnings.warn(err_msg, stacklevel=2)
-
-            error_w = Error_window()
-
-            # Dynamic GUI Message routing
-            if "Dimension mismatch" in err_msg:
-                error_w.ui.confirm.setText(
-                    "Dimension mismatch: Number of selected channels incorrect."
-                )
-            elif "Firmware" in err_msg:
-                error_w.ui.confirm.setText(
-                    "Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware."
-                )
-            else:
-                error_w.ui.confirm.setText(
-                    with_details(
-                        "Missing configuration: Please ensure device, channels, and save path are properly defined.",
-                        e,
-                    )
-                )
-
-            error_w.exec()
+            show_widget_start_error(e, Error_window, include_dimension=True, include_firmware=True)
 
             # Use locals() check in case 's' failed to instantiate
             if "s" in locals():
                 s._close_serial()
                 s.error_path = True
-            return  # Exit function to prevent execution
+            return
 
     def pidshow(self):
         self.enabled = True if self.pid_radio_group.checkedId() == -2 else False

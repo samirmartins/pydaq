@@ -22,6 +22,11 @@ from .gui_helpers import (
     update_com_ports_combo,
     with_details,
 )
+from .widget_common import (
+    read_plot_mode,
+    show_widget_start_error,
+    verify_arduino_firmware,
+)
 
 
 class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
@@ -87,31 +92,14 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
             if not g.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
 
-            try:
-                g._open_serial()
-                firmware_ok = g._verify_timed_firmware()
-                if not firmware_ok:
-                    g._close_serial()
-            except Exception:
-                firmware_ok = False
-                g._close_serial()
-
-            if not firmware_ok:
-                raise ValueError(
-                    "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
-                )
+            verify_arduino_firmware(g)
 
             if hasattr(self, "adc_profile"):
                 g.adc_profile = self.adc_profile.currentData()
             g.ts = self.Ts_in.value()
             g.session_duration = self.sesh_dur_in.value()
-            if self.yes_rt_plot_radio.isChecked():  # Real-time plotting mode
-                g.plot_mode = "realtime"
-            elif self.yes_ate_plot_radio.isChecked():
-                g.plot_mode = "end"
-            else:  # self.No_radio.isChecked()
-                g.plot_mode = "no"
-            g.save = True if self.save_radio_group.checkedId() == -2 else False
+            g.plot_mode = read_plot_mode(self)
+            g.save = self.save_radio_group.checkedId() == -2
 
             # Restarting variables
             g.data = []
@@ -129,25 +117,7 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
                     fs = 1e6 / (actual * tick)
 
         except Exception as e:
-            # Standardized GUI Error Window
-            err_msg = str(e)
-            if err_msg:
-                warnings.warn(err_msg, stacklevel=2)
-
-            error_w = Error_window()
-            # Dynamic GUI Message routing based on the error type
-            if "Firmware" in err_msg:
-                error_w.ui.confirm.setText(
-                    "Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware."
-                )
-            else:
-                error_w.ui.confirm.setText(
-                    with_details(
-                        "Missing configuration: Please ensure device, channel, and path are properly defined.",
-                        e,
-                    )
-                )
-            error_w.exec()
+            show_widget_start_error(e, Error_window, include_dimension=False, include_firmware=True)
 
             # Use locals() check in case 'g' failed to instantiate
             if "g" in locals():

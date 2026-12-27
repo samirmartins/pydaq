@@ -22,6 +22,7 @@ from .gui_helpers import (
     update_pid_unit_visibility,
     with_details,
 )
+from .widget_common import launch_pid_dialog, refresh_nidaq_single_channels, validate_save_path
 
 
 class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
@@ -128,20 +129,11 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             return
 
         try:
-            self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
+            self.simulate = self.simulate_radio_group.checkedId() == -2
+            self.path = validate_save_path(self)
 
-            # 1. Config Validation: Path
-            if (
-                hasattr(self, "yes_save_radio")
-                and self.yes_save_radio.isChecked()
-                and self.path_line_edit.text() == ""
-            ):
-                raise ValueError("[PYDAQ] Missing configuration: Empty save path.")
-            self.path = self.path_line_edit.text()
-
-            # 2. Simulate vs Real Mode Config
             if self.simulate:
-                self.channels = [" "]  # --- MOD --- simulation uses single virtual channel
+                self.channels = [" "]
                 self.ao_channels = [" "]
                 self.device = None
             else:
@@ -152,63 +144,20 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
                     raise ValueError("[PYDAQ] Dimension mismatch: Invalid channel format selected.")
                 check_ni_inputs([ai_ch], self.terminal_config_combo.currentText())
 
-                # Formatting channels for the core module
                 self.channels = [ai_ch.split("/")[1]]
                 self.ao_channels = [ao_ch.split("/")[1]]
                 self.device = ao_ch.split("/")[0]
 
-            # 4. Remaining Parameters
-            self.kp = self.doubleSpinBox_kp.value() if self.doubleSpinBox_kp.isEnabled() else None
-            self.ki = self.doubleSpinBox_ki.value() if self.doubleSpinBox_ki.isEnabled() else None
-            self.kd = self.doubleSpinBox_kd.value() if self.doubleSpinBox_kd.isEnabled() else None
-            self.numerator = self.lineEdit_numerator.text()
-            self.denominator = self.lineEdit_denominator.text()
-            self.index = self.comboBox_type.currentIndex()
-            self.setpoint = self.doubleSpinBox_setpoint.value()
-            self.getunit()
-            self.equationvu = self.lineEdit_equationvu.text()
-            self.equationuv = self.lineEdit_equationuv.text()
-            self.period = self.doubleSpinBox_period.value()
-            self.save = True if self.save_radio_group.checkedId() == -2 else False
-            self.board = "nidaq"
             self.terminal = self.terminal_config_combo.currentText()
-
-            print("\n[PYDAQ] Opening PID Control Dialog ...")
-            plot_window = PID_Control_Window_Dialog()
-            plot_window.check_board(
-                self.board,
-                self.device,
-                self.ao_channels,
-                self.channels,
-                self.terminal,
-                self.simulate,
+            launch_pid_dialog(
+                self,
+                PID_Control_Window_Dialog,
+                board="nidaq",
+                hardware_id=self.device,
+                terminal=self.terminal,
             )
-            if (
-                plot_window.set_parameters(
-                    self.kp,
-                    self.ki,
-                    self.kd,
-                    self.index,
-                    self.numerator,
-                    self.denominator,
-                    self.setpoint,
-                    self.unit,
-                    self.equationvu,
-                    self.equationuv,
-                    self.period,
-                    self.path,
-                    self.save,
-                )
-                is False
-            ):
-                return
-            plot_window.send_values.connect(self.update_values)
-            plot_window.exec()
-            if plot_window.pid is not None and not plot_window.control_error:
-                self.signals.returned.emit(plot_window.pid)
 
         except Exception as e:
-            # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg:
                 warnings.warn(err_msg, stacklevel=2)
@@ -236,35 +185,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
         populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
-        try:
-            dev_name = self.device_names[self.device_type.index(self.device_combo.currentText())]
-            if NIDAQ_AVAILABLE:
-                new_ao = nidaqmx.system.device.Device(dev_name).ao_physical_chans.channel_names
-            else:
-                new_ao = []
-
-            if NIDAQ_AVAILABLE:
-                new_ai = nidaqmx.system.device.Device(dev_name).ai_physical_chans.channel_names
-            else:
-                new_ai = []
-        except Exception:
-            new_ao = []
-            new_ai = []
-
-        self.available_ao_channels = new_ao
-        self.available_ai_channels = new_ai
-
-        # Updating combo boxes for single channel selection
-        self.ao_channel_combo.clear()
-        self.ai_channel_combo.clear()
-        self.ao_channel_combo.addItems(self.available_ao_channels)
-        self.ai_channel_combo.addItems(self.available_ai_channels)
-
-        if self.available_ao_channels:
-            self.ao_channel_combo.setCurrentIndex(0)
-        if self.available_ai_channels:
-            self.ai_channel_combo.setCurrentIndex(0)
-        offer_ni_inputs(self)
+        refresh_nidaq_single_channels(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def reload_devices_handler(self):
         reload_nidaq_devices(self)

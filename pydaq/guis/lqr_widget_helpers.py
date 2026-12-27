@@ -5,6 +5,7 @@ import warnings
 import numpy as np
 
 from .gui_helpers import show_error, with_details
+from .widget_common import read_plot_mode, validate_save_path
 
 
 def build_lqr_controller(widget, lqr_cls):
@@ -16,10 +17,7 @@ def build_lqr_controller(widget, lqr_cls):
             "[PYDAQ] Missing configuration: Matrices are not defined. Cannot simulate or run control."
         )
 
-    if widget.yes_save_radio.isChecked() and widget.path_line_edit.text() == "":
-        raise ValueError("[PYDAQ] Missing configuration: Empty save path.")
-
-    controller.path = widget.path_line_edit.text()
+    controller.path = validate_save_path(widget)
     controller.A, controller.B, controller.C, controller.D = widget.A, widget.B, widget.C, widget.D
     controller.Q, controller.R = widget.Q, widget.R
 
@@ -60,12 +58,7 @@ def build_lqr_controller(widget, lqr_cls):
     controller.session_duration = widget.sesh_dur_in.value()
     controller.save = widget.save_radio_group.checkedId() == -2
 
-    if widget.yes_rt_plot_radio.isChecked():
-        controller.plot_mode = "realtime"
-    elif widget.yes_ate_plot_radio.isChecked():
-        controller.plot_mode = "end"
-    else:
-        controller.plot_mode = "no"
+    controller.plot_mode = read_plot_mode(widget)
 
     return controller
 

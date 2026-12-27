@@ -17,7 +17,12 @@ from .gui_helpers import (
     update_com_ports_combo,
     update_pid_type_fields,
     update_pid_unit_visibility,
-    with_details,
+)
+from .widget_common import (
+    launch_pid_dialog,
+    show_widget_start_error,
+    validate_save_path,
+    verify_arduino_firmware,
 )
 
 
@@ -101,18 +106,14 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     # Create the pid control window
     def show_graph_window(self):
         try:
-            self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
-            # 1. Config Validation: Path
-            if self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
-                raise ValueError("[PYDAQ] Missing configuration: Empty save path.")
-            self.path = self.path_line_edit.text()
+            self.simulate = self.simulate_radio_group.checkedId() == -2
+            self.path = validate_save_path(self)
 
             if self.simulate:
-                self.channels = [" "]  # --- MOD --- simulation uses single virtual channel
+                self.channels = [" "]
                 self.ao_channels = [" "]
                 self.com_port = None
             else:
-                # Single Channel Acquisition logic
                 self.channels = [self.ai_channel_combo.currentText()]
                 self.ao_channels = [self.ao_channel_combo.currentText()]
 
@@ -121,95 +122,24 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
                         "[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined."
                     )
 
-                # 3. Config Validation: COM Port
                 self.com_port = self.comboBox_arduino.currentData()
                 if not self.com_port:
                     raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
 
-                # 4. GUI-Level Firmware Verification (Fail Fast)
                 tester = Base()
                 tester.com_port = self.com_port
-                try:
-                    tester._open_serial()
-                    firmware_ok = tester._verify_timed_firmware()
-                    tester.ser.close()
-                except Exception:
-                    firmware_ok = False
-                    if hasattr(tester, "ser") and tester.ser.is_open:
-                        tester.ser.close()
+                verify_arduino_firmware(tester, close_after=True)
 
-                if not firmware_ok:
-                    raise ValueError(
-                        "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
-                    )
-
-            # 5. Remaining Parameters
-            self.kp = self.doubleSpinBox_kp.value() if self.doubleSpinBox_kp.isEnabled() else None
-            self.ki = self.doubleSpinBox_ki.value() if self.doubleSpinBox_ki.isEnabled() else None
-            self.kd = self.doubleSpinBox_kd.value() if self.doubleSpinBox_kd.isEnabled() else None
-            self.numerator = self.lineEdit_numerator.text()
-            self.denominator = self.lineEdit_denominator.text()
-            self.setpoint = self.doubleSpinBox_setpoint.value()
-            self.getunit()
-            self.equationvu = self.lineEdit_equationvu.text()
-            self.equationuv = self.lineEdit_equationuv.text()
-            self.period = self.doubleSpinBox_period.value()
-            self.index = self.comboBox_type.currentIndex()
-            self.save = True if self.save_radio_group.checkedId() == -2 else False
-            self.board = "arduino"
-
-            print("\n[PYDAQ] Opening PID Control Dialog ...")
-            plot_window = PID_Control_Window_Dialog()
-            plot_window.check_board(
-                self.board, self.com_port, self.ao_channels, self.channels, None, self.simulate
+            launch_pid_dialog(
+                self,
+                PID_Control_Window_Dialog,
+                board="arduino",
+                hardware_id=self.com_port,
+                terminal=None,
             )
-            if (
-                plot_window.set_parameters(
-                    self.kp,
-                    self.ki,
-                    self.kd,
-                    self.index,
-                    self.numerator,
-                    self.denominator,
-                    self.setpoint,
-                    self.unit,
-                    self.equationvu,
-                    self.equationuv,
-                    self.period,
-                    self.path,
-                    self.save,
-                )
-                is False
-            ):
-                return
-            plot_window.send_values.connect(self.update_values)
-            plot_window.exec()
-            if plot_window.pid is not None and not plot_window.control_error:
-                self.signals.returned.emit(plot_window.pid)
 
         except Exception as e:
-            # Standardized GUI Error Window
-            import warnings
-
-            err_msg = str(e)
-            if err_msg:
-                warnings.warn(err_msg, stacklevel=2)
-
-            error_w = Error_window()
-
-            # Dynamic GUI Message routing
-            if "Firmware" in err_msg:
-                error_w.ui.confirm.setText(
-                    "Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware."
-                )
-            else:
-                error_w.ui.confirm.setText(
-                    with_details(
-                        "Missing configuration: Please ensure device, channels, and save path are properly defined.",
-                        e,
-                    )
-                )
-            error_w.exec()
+            show_widget_start_error(e, Error_window, include_dimension=False, include_firmware=True)
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)

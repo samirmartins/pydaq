@@ -32,6 +32,7 @@ from .lqr_widget_helpers import (
     open_lqr_reference_window,
     validate_lqr_dimensions,
 )
+from .widget_common import verify_arduino_firmware
 
 
 class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
@@ -124,19 +125,7 @@ class LQRControl_Arduino_Widget(QWidget, Ui_Arduino_LQR_Control):
             if not l.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
 
-            try:
-                l._open_serial()
-                firmware_ok = l._verify_timed_firmware()
-                if not firmware_ok:
-                    l._close_serial()
-            except Exception:
-                firmware_ok = False
-                l._close_serial()
-
-            if not firmware_ok:
-                raise ValueError(
-                    "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
-                )
+            verify_arduino_firmware(l)
 
             try:
                 l.lqr_control_arduino()

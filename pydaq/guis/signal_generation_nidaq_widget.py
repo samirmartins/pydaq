@@ -26,6 +26,7 @@ from .signal_generation_sources import (
     install_signal_source_menu,
     open_source_editor,
 )
+from .widget_common import prepare_signal_matrix
 
 
 class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
@@ -228,44 +229,7 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
         reload_nidaq_devices(self)
 
     def _prepare_data_matrix_nidaq(self, path, selected_channels, ao_min, ao_max):
-        """
-        Reads file and prepares a matrix for NIDAQ AO output.
-
-        - 1D file → replicate to all selected channels
-        - 2D file → columns must match number of selected channels
-        - Validates range against ao_min and ao_max
-        """
-
-        raw_data = np.loadtxt(path)
-        n_channels = len(selected_channels)
-
-        # -----------------------------
-        # Case 1: 1D
-        # -----------------------------
-        if raw_data.ndim == 1:
-            data_matrix = np.tile(raw_data.reshape(-1, 1), (1, n_channels))
-
-        # -----------------------------
-        # Case 2: 2D
-        # -----------------------------
-        elif raw_data.ndim == 2:
-            if raw_data.shape[1] != n_channels:
-                raise ValueError(
-                    f"[PYDAQ] Dimension mismatch: Number of selected channels incorrect. "
-                    f"File has {raw_data.shape[1]} columns, but {n_channels} channels were selected."
-                )
-            data_matrix = raw_data
-
-        else:
-            raise ValueError("[PYDAQ] Missing configuration: Unsupported file format.")
-
-        # -----------------------------
-        # Range validation
-        # -----------------------------
-        if np.max(data_matrix) > ao_max or np.min(data_matrix) < ao_min:
-            raise ValueError(f"Data out of range [{ao_min}, {ao_max}]")
-
-        return data_matrix
+        return prepare_signal_matrix(path, selected_channels, low=ao_min, high=ao_max)
 
     def _setup_channel_selector(self):
         setup_channel_selector(

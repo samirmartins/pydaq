@@ -23,6 +23,7 @@ from .signal_generation_sources import (
     install_signal_source_menu,
     open_source_editor,
 )
+from .widget_common import prepare_signal_matrix, read_plot_mode, verify_arduino_firmware
 
 
 class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
@@ -117,27 +118,10 @@ class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
             if not s.com_port:
                 raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
 
-            try:
-                s._open_serial()
-                firmware_ok = s._verify_arduino_firmware()
-                if not firmware_ok:
-                    s._close_serial()
-            except Exception:
-                firmware_ok = False
-                s._close_serial()
-
-            if not firmware_ok:
-                raise ValueError(
-                    "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
-                )
+            verify_arduino_firmware(s, timed=False)
 
             s.ts = self.Ts_in.value()
-            if self.yes_rt_plot_radio.isChecked():
-                s.plot_mode = "realtime"
-            elif self.yes_ate_plot_radio.isChecked():
-                s.plot_mode = "end"
-            else:  # self.No_radio.isChecked()
-                s.plot_mode = "no"
+            s.plot_mode = read_plot_mode(self)
             s.error_path = False
 
         except Exception as e:
@@ -184,32 +168,9 @@ class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
             self.signals.returned.emit(s)
 
     def _prepare_data_matrix(self, path, selected_channels):
-        """
-        Reads file and prepares a 2D matrix:
-        - If file is 1D -> replicate column to all channels
-        - If file is 2D -> each column must match a channel
-        - Validates voltages within [0, 5] V (digital 0/5 V or PWM 0-255)
-        """
-
-        raw_data = np.loadtxt(path, dtype=float)
-        n_channels = len(selected_channels)
-
-        if raw_data.ndim == 1:
-            data_matrix = np.tile(raw_data.reshape(-1, 1), (1, n_channels))
-        elif raw_data.ndim == 2:
-            if raw_data.shape[1] != n_channels:
-                raise ValueError(
-                    f"[PYDAQ] Dimension mismatch: Number of selected channels incorrect. "
-                    f"File has {raw_data.shape[1]} columns, but {n_channels} channels were selected."
-                )
-            data_matrix = raw_data
-        else:
-            raise ValueError("[PYDAQ] Missing configuration: Unsupported file format.")
-
-        if np.any(data_matrix < 0.0) or np.any(data_matrix > 5.0):
-            raise ValueError("Data out of range [0, 5] V")
-
-        return data_matrix.tolist()
+        return prepare_signal_matrix(
+            path, selected_channels, low=0.0, high=5.0, unit_suffix=" V"
+        ).tolist()
 
     def _setup_channel_selector(self):
         setup_channel_selector(

@@ -1,6 +1,5 @@
 import warnings
 
-import numpy as np
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton, QWidget
 
 from pydaq.utils.base import NIDAQ_AVAILABLE, get_default_desktop_path, is_nidaq_available, nidaqmx
@@ -22,12 +21,16 @@ from .gui_helpers import (
     show_channel_menu,
     show_error,
     update_channel_selector_text,
-    with_details,
 )
 from .signal_generation_sources import (
     SIGNAL_SOURCE_LABELS,
     generate_source_waveform,
     open_source_editor,
+)
+from .widget_common import (
+    load_open_loop_stimulus_file,
+    read_plot_mode,
+    show_widget_start_error,
 )
 
 
@@ -171,20 +174,10 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
             s.step_time = self.step_on_s_in.value()
 
             if source_kind == "file":
-                stim_path = self.stimulus_file_edit.text().strip()
-                if not stim_path:
-                    raise ValueError("[PYDAQ] Missing configuration: Select a stimulus file.")
-                raw = np.loadtxt(stim_path, dtype=float)
-                if raw.ndim == 2 and raw.shape[1] == 1:
-                    raw = raw.ravel()
-                if raw.ndim != 1 or raw.size < 2:
-                    raise ValueError(
-                        "[PYDAQ] Stimulus file must contain a 1D waveform with at least 2 samples."
-                    )
                 low, high = sorted((s.step_min, s.step_max))
-                if raw.min() < low or raw.max() > high:
-                    raise ValueError(f"Data out of range [{low:g}, {high:g}] V")
-                s.input_signal = raw
+                s.input_signal = load_open_loop_stimulus_file(
+                    self.stimulus_file_edit.text(), low, high
+                )
             elif source_kind != "step":
                 low, high = sorted((s.step_min, s.step_max))
                 if low >= high:
@@ -199,14 +192,8 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
                 )
                 s.input_signal = samples
 
-            if self.yes_rt_plot_radio.isChecked():
-                s.plot_mode = "realtime"
-            elif self.yes_ate_plot_radio.isChecked():
-                s.plot_mode = "end"
-            else:  # self.No_radio.isChecked()
-                s.plot_mode = "no"
-
-            s.save = True if self.save_radio_group.checkedId() == -2 else False
+            s.plot_mode = read_plot_mode(self)
+            s.save = self.save_radio_group.checkedId() == -2
             s.sintony_type = self.sintony_type
 
             # Restarting variables
@@ -217,32 +204,12 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
             self.signals.returned.emit(s)
 
         except Exception as e:
-            # Standardized GUI Error Window
-            err_msg = str(e)
-            if err_msg:
-                warnings.warn(err_msg, stacklevel=2)
-
-            error_w = Error_window()
-
-            # Dynamic GUI Message routing
-            if "Dimension mismatch" in err_msg:
-                error_w.ui.confirm.setText(
-                    "Dimension mismatch: Number of selected channels incorrect."
-                )
-            else:
-                error_w.ui.confirm.setText(
-                    with_details(
-                        "Missing configuration: Please ensure device, channels, and save path are properly defined.",
-                        e,
-                    )
-                )
-
-            error_w.exec()
+            show_widget_start_error(e, Error_window, include_dimension=True, include_firmware=False)
 
             # Use locals() check in case 's' failed to instantiate
             if "s" in locals():
                 s.error_path = True
-            return  # Exit function to prevent execution
+            return
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
