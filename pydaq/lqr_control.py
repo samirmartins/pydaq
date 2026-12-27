@@ -650,6 +650,91 @@ class LQRControl(Base):
             )
             self._show_final_plot()
 
+    def lqr_control_backend(
+        self, backend, ai_tags, ao_tags, *, x_eq=None, u_eq=None, interlock=None
+    ):
+        """Run MIMO LQR control over any ``DeviceBackend`` around operating point ``(x_eq, u_eq)``."""
+        from pydaq.backends.runner import (
+            BackendSessionContext,
+            _pace_next,
+            save_industrial_session,
+        )
+
+        ai_list, ao_list = list(ai_tags), list(ao_tags)
+        self.channels = [t.name for t in ai_list]
+        self.ao_channels = [t.name for t in ao_list]
+        if not self._check_lqr_dimensions():
+            return False
+        self._calculate_lqr_gain()
+        if self.K is None:
+            return False
+
+        n_states, n_inputs = len(ai_list), len(ao_list)
+        x_eq_vec = (
+            np.zeros((n_states, 1))
+            if x_eq is None
+            else np.asarray(x_eq, dtype=np.float64).reshape(n_states, 1)
+        )
+        u_eq_vec = (
+            np.zeros((n_inputs, 1))
+            if u_eq is None
+            else np.asarray(u_eq, dtype=np.float64).reshape(n_inputs, 1)
+        )
+        n_cycles = sample_count(self.session_duration, self.ts)
+        all_ch = self.channels + self.ao_channels
+        buffer = GrowableChannelBuffer(all_ch)
+        timing_holder = []
+
+        def _worker(buf, stop_ev):
+            with BackendSessionContext(
+                backend, ai_list, ao_list, ts=self.ts, interlock=interlock
+            ) as ctx:
+                t0 = time.perf_counter()
+                for k in range(n_cycles):
+                    if stop_ev.is_set():
+                        break
+                    reading, _ = ctx.read_step()
+                    x_k = np.array([[reading.values[t.name]] for t in ai_list], dtype=np.float64)
+                    u_k = u_eq_vec - self.K @ (x_k - x_eq_vec)
+                    req = {t.name: float(u_k[i, 0]) for i, t in enumerate(ao_list)}
+                    ctx.write_step(req, dt_s=self.ts)
+                    sent = ctx.guard.last_values if ctx.guard is not None else req
+                    row = {t.name: reading.values[t.name] for t in ai_list}
+                    row.update({t.name: sent[t.name] for t in ao_list})
+                    buf.append_sample(time.perf_counter() - t0, row)
+                    if k + 1 < n_cycles:
+                        _pace_next(t0, k, self.ts, stop_ev, ctx.timing)
+                timing_holder.append(ctx.timing)
+
+        session = AcquisitionSession(_worker, plot_mode="no")
+        session.run(buffer)
+        if session.worker_error is not None:
+            raise session.worker_error
+
+        t_arr, d_map = buffer.snapshot()
+        self.time_var = {ch: t_arr.tolist() for ch in all_ch}
+        self.output_data = {t.name: d_map[t.name].tolist() for t in ai_list}
+        self.input_data = {t.name: d_map[t.name].tolist() for t in ao_list}
+        self.industrial_timing = timing_holder[0] if timing_holder else None
+        if self.save:
+            summary = (
+                self.industrial_timing.to_timing_summary(t_arr, expected=n_cycles)
+                if self.industrial_timing is not None
+                else None
+            )
+            save_industrial_session(
+                self.path,
+                "lqr_control",
+                t_arr,
+                inputs=self.input_data,
+                outputs=self.output_data,
+                timing_summary=summary,
+            )
+        return True
+
+    lqr_control_opcua = lqr_control_backend
+    lqr_control_modbus = lqr_control_backend
+
     def _check_lqr_dimensions(self):
         """
         Verifies if the dimensions of matrices A and B match the selected AI and AO channels.

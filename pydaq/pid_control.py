@@ -230,6 +230,68 @@ class PIDControl(Base):
 
         return (self.feedback_calibrated, self.error, self.setpoint, self.control)
 
+    def pid_control_backend(self, backend, ai_tag, ao_tag, *, bumpless=True, interlock=None):
+        """Initialize PID closed-loop control on any ``DeviceBackend`` with optional bumpless start."""
+        from pydaq.backends.runner import BackendSessionContext
+
+        self._backend_ai = ai_tag
+        self._backend_ao = ao_tag
+        self._backend_ctx = BackendSessionContext(
+            backend, [ai_tag], [ao_tag], ts=self.period, interlock=interlock
+        )
+        self._backend_ctx.__enter__()
+        self.feedback_value = 0.0
+        self.feedback_calibrated = 0.0
+        self.control = 0.0
+        self.control_voltage = 0.0
+        self.control_unit = 0.0
+        self.error = 0.0
+        self.integral = 0.0
+        self.previous_error = 0.0
+        self.previous_feedback = None
+        self.previous_output = 0.0
+        self.output = 0.0
+
+        if bumpless and self.Ki != 0.0:
+            reading, _ = self._backend_ctx.read_step()
+            y0 = self.calibrationuv(reading.values[ai_tag.name])
+            u0 = self._backend_ctx.initial_outputs.get(ao_tag.name, 0.0)
+            self.previous_feedback = y0
+            self.integral = (u0 - self.Kp * (self.setpoint - y0)) / self.Ki
+        return True
+
+    def update_plot_backend(self):
+        """Execute one synchronous PID control step over the active ``DeviceBackend``."""
+        ctx = getattr(self, "_backend_ctx", None)
+        if ctx is None:
+            return (0.0, 0.0, self.setpoint, 0.0)
+        reading, hold = ctx.read_step()
+        self.measurement_time = reading.host_time_s
+        if not hold:
+            self.feedback_value = reading.values[self._backend_ai.name]
+        self.feedback_calibrated = self.calibrationuv(self.feedback_value)
+        prev_integral = self.integral
+        self.control_unit, self.error = self.update(self.feedback_calibrated)
+        if hold:
+            self.integral = prev_integral
+        self.control = self.calibrationvu(self.control_unit)
+        self._clamp_control_with_anti_windup(self._backend_ao.min_eng, self._backend_ao.max_eng)
+        ctx.write_step({self._backend_ao.name: self.control}, dt_s=self.period)
+        if ctx.guard is not None:
+            self.control = ctx.guard.last_values[self._backend_ao.name]
+        self.control_voltage = self.control
+        return (self.feedback_calibrated, self.error, self.setpoint, self.control)
+
+    def close_backend(self):
+        """Execute safe_stop and release the active ``DeviceBackend`` context."""
+        ctx = getattr(self, "_backend_ctx", None)
+        if ctx is None:
+            return {}
+        self._backend_ctx = None
+        ctx.__exit__(None, None, None)
+        self.industrial_timing = ctx.timing
+        return ctx.safe_stop_outcomes
+
     def simulate_system(self):
         self.feedback_voltages = []
         self.controls_voltages = []

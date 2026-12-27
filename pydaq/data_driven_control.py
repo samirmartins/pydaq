@@ -644,6 +644,60 @@ class DataDrivenControl(Base):
 
         return (self.feedback_calibrated, self.error, self.setpoint, self.control)
 
+    def data_driven_control_backend(
+        self, backend, ai_tag, ao_tag, *, u0=0.0, y0=0.0, interlock=None
+    ):
+        """Initialize Data-Driven Control (NCbT) on any ``DeviceBackend`` around ``(u0, y0)``."""
+        from pydaq.backends.runner import BackendSessionContext
+
+        self._backend_ai = ai_tag
+        self._backend_ao = ao_tag
+        self._backend_u0 = float(u0)
+        self._backend_y0 = float(y0)
+        self._backend_ctx = BackendSessionContext(
+            backend, [ai_tag], [ao_tag], ts=self.period, interlock=interlock
+        )
+        self._backend_ctx.__enter__()
+        self.feedback_value = 0.0
+        self.feedback_calibrated = 0.0
+        self.control_voltage = 0.0
+        self.control_unit = 0.0
+        self.control = 0.0
+        self.error = 0.0
+        self.output = 0.0
+        self.previous_output = 0.0
+        self.reset_controller()
+        return True
+
+    def update_plot_backend(self):
+        """Execute one synchronous DDC control step over the active ``DeviceBackend``."""
+        ctx = getattr(self, "_backend_ctx", None)
+        if ctx is None:
+            return (0.0, 0.0, self.setpoint, 0.0)
+        reading, hold = ctx.read_step()
+        self.measurement_time = reading.host_time_s
+        if not hold:
+            self.feedback_value = reading.values[self._backend_ai.name]
+        self.feedback_calibrated = self.calibrationuv(self.feedback_value)
+        du, self.error = self.update(self.feedback_calibrated - self._backend_y0)
+        self.control_unit = self._backend_u0 + du
+        self.control = self.calibrationvu(self.control_unit)
+        ctx.write_step({self._backend_ao.name: self.control}, dt_s=self.period)
+        if ctx.guard is not None:
+            self.control = ctx.guard.last_values[self._backend_ao.name]
+        self.control_voltage = self.control
+        return (self.feedback_calibrated, self.error, self.setpoint, self.control)
+
+    def close_backend(self):
+        """Execute safe_stop and release the active ``DeviceBackend`` context."""
+        ctx = getattr(self, "_backend_ctx", None)
+        if ctx is None:
+            return {}
+        self._backend_ctx = None
+        ctx.__exit__(None, None, None)
+        self.industrial_timing = ctx.timing
+        return ctx.safe_stop_outcomes
+
     def simulate_system(self):
         """
         Prepare the simulation of a discrete plant.

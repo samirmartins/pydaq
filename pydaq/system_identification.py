@@ -2757,6 +2757,85 @@ class SystemIdentification(Base):
         equation_texts = ["Mathematical Model", *(rf"${line}$" for line in string_list)]
         return equation_texts, [_term_to_html(line) for line in string_list]
 
+    def system_identification_backend(self, backend, ai_tags, ao_tags, *, interlock=None):
+        """Run excitation + system identification over any ``DeviceBackend``."""
+        from pydaq.backends.runner import run_polling_io_experiment, save_industrial_session
+
+        ai_list, ao_list = list(ai_tags), list(ao_tags)
+        n_cycles = sample_count(self.session_duration, self.ts)
+        wf = generate_excitation(
+            "prbs",
+            n_cycles,
+            self.ts,
+            bits=self.prbs_bits,
+            samples_per_bit=self.var_tb,
+            low=float(self.ao_min),
+            high=float(self.ao_max),
+            seed=self.prbs_seed,
+        )
+        stim_1d = np.asarray(wf.values, dtype=np.float64).ravel()
+        wave_2d = np.tile(stim_1d[:, np.newaxis], (1, len(ao_list)))
+
+        all_ch = [t.name for t in ai_list] + [t.name for t in ao_list]
+        buffer = GrowableChannelBuffer(all_ch)
+        timing_holder = []
+
+        def _worker(buf, stop_ev):
+            timing = run_polling_io_experiment(
+                backend,
+                ai_list,
+                ao_list,
+                wave_2d,
+                ts=self.ts,
+                buffer=buf,
+                stop_event=stop_ev,
+                interlock=interlock,
+            )
+            timing_holder.append(timing)
+
+        session = AcquisitionSession(_worker, plot_mode="no")
+        session.run(buffer)
+        if session.worker_error is not None:
+            raise session.worker_error
+
+        t_arr, d_map = buffer.snapshot()
+        self.time_var = {ch: t_arr.tolist() for ch in all_ch}
+        self.input_data = {t.name: d_map[t.name].tolist() for t in ao_list}
+        self.output_data = {t.name: d_map[t.name].tolist() for t in ai_list}
+        self.industrial_timing = timing_holder[0] if timing_holder else None
+        if self.industrial_timing is not None:
+            issue = self.industrial_timing.analysis_issue()
+            if issue:
+                warnings.warn(f"[PYDAQ] Industrial identification note: {issue}", stacklevel=2)
+
+        if self.save:
+            summary = (
+                self.industrial_timing.to_timing_summary(t_arr, expected=wave_2d.shape[0])
+                if self.industrial_timing is not None
+                else None
+            )
+            save_industrial_session(
+                self.path,
+                "system_identification",
+                t_arr,
+                inputs=self.input_data,
+                outputs=self.output_data,
+                timing_summary=summary,
+            )
+
+        if (
+            len(ai_list) == 1
+            and len(ao_list) == 1
+            and t_arr.size > max(self.out_lag, self.inp_lag) + 4
+        ):
+            u_col = np.asarray(self.input_data[ao_list[0].name], dtype=np.float64).reshape(-1, 1)
+            y_col = np.asarray(self.output_data[ai_list[0].name], dtype=np.float64).reshape(-1, 1)
+            self._try_identify(u_col[1:], y_col[:-1])
+        return True
+
+    system_identification_opcua = system_identification_backend
+    system_identification_modbus = system_identification_backend
+
     def get_model_arduino(self):
         from ._compat import deprecated
 

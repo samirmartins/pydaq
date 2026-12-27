@@ -605,6 +605,65 @@ class DataAcquisition(Base):
             filter_coefs=filter_coefs,
         )
 
+    def data_acquisition_backend(self, backend, tags, *, filter_coefs=None, interlock=None):
+        """Acquire data from any ``DeviceBackend`` (OPC UA, Modbus, or plugin)."""
+        from pydaq.backends.runner import run_polling_acquisition, save_industrial_session
+
+        tag_list = list(tags)
+        self.channels = [t.name for t in tag_list]
+        buffer = GrowableChannelBuffer(self.channels)
+        filt = StatefulDigitalFilter(filter_coefs) if filter_coefs is not None else None
+        filt_buffer = GrowableChannelBuffer(self.channels) if filt is not None else None
+        timing_holder = []
+
+        def _worker(buf, stop_ev):
+            timing = run_polling_acquisition(
+                backend,
+                tag_list,
+                ts=self.ts,
+                duration=self.session_duration,
+                buffer=buf,
+                stop_event=stop_ev,
+                filt=filt,
+                filt_buffer=filt_buffer,
+                interlock=interlock,
+            )
+            timing_holder.append(timing)
+
+        session = AcquisitionSession(_worker, plot_mode="no")
+        session.run(buffer)
+        if session.worker_error is not None:
+            raise session.worker_error
+
+        t_arr, d_map = buffer.snapshot()
+        self.time_var = {ch: t_arr.tolist() for ch in self.channels}
+        self.data = {ch: d_map[ch].tolist() for ch in self.channels}
+        self.data_filtered = {}
+        if filt_buffer is not None:
+            _, f_map = filt_buffer.snapshot()
+            self.data_filtered = {ch: f_map[ch].tolist() for ch in self.channels}
+
+        self.industrial_timing = timing_holder[0] if timing_holder else None
+        if self.save:
+            expected = sample_count(self.session_duration, self.ts)
+            summary = (
+                self.industrial_timing.to_timing_summary(t_arr, expected=expected)
+                if self.industrial_timing is not None
+                else None
+            )
+            save_industrial_session(
+                self.path,
+                "data_acquisition",
+                t_arr,
+                data=self.data,
+                filtered=self.data_filtered or None,
+                timing_summary=summary,
+            )
+        return True
+
+    data_acquisition_opcua = data_acquisition_backend
+    data_acquisition_modbus = data_acquisition_backend
+
     def get_data_arduino(self, filter_coefs=None):
         from ._compat import deprecated
 

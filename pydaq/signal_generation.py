@@ -553,6 +553,59 @@ class SignalGeneration(Base):
             show_pwm_axis=True,
         )
 
+    def signal_generation_backend(self, backend, tags, *, interlock=None):
+        """Generate a waveform on any ``DeviceBackend`` (OPC UA, Modbus, or plugin)."""
+        from pydaq.backends.runner import run_polling_generation, save_industrial_session
+
+        tag_list = list(tags)
+        self.channels = [t.name for t in tag_list]
+        arr = np.asarray(self.data, dtype=np.float64)
+        if arr.size == 0:
+            raise ValueError("[PYDAQ] SignalGeneration data must not be empty.")
+        if arr.ndim == 1:
+            arr = np.tile(arr[:, np.newaxis], (1, len(tag_list)))
+        buffer = GrowableChannelBuffer(self.channels)
+        timing_holder = []
+
+        def _worker(buf, stop_ev):
+            timing = run_polling_generation(
+                backend,
+                tag_list,
+                arr,
+                ts=self.ts,
+                buffer=buf,
+                stop_event=stop_ev,
+                interlock=interlock,
+            )
+            timing_holder.append(timing)
+
+        session = AcquisitionSession(_worker, plot_mode="no")
+        session.run(buffer)
+        if session.worker_error is not None:
+            raise session.worker_error
+
+        t_arr, d_map = buffer.snapshot()
+        self.time_var = t_arr.tolist()
+        self.sent_data_history = {ch: d_map[ch].tolist() for ch in self.channels}
+        self.industrial_timing = timing_holder[0] if timing_holder else None
+        if self.save:
+            summary = (
+                self.industrial_timing.to_timing_summary(t_arr, expected=arr.shape[0])
+                if self.industrial_timing is not None
+                else None
+            )
+            save_industrial_session(
+                self.path,
+                "signal_generation",
+                t_arr,
+                inputs=self.sent_data_history,
+                timing_summary=summary,
+            )
+        return True
+
+    signal_generation_opcua = signal_generation_backend
+    signal_generation_modbus = signal_generation_backend
+
     def send_data_arduino(self):
         from ._compat import deprecated
 

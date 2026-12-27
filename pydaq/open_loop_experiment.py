@@ -1125,6 +1125,65 @@ class OpenLoopExperiment(Base):
 
         return max_derivative_idx, derivative
 
+    def open_loop_experiment_backend(self, backend, ai_tags, ao_tags, *, interlock=None):
+        """Run an open-loop step or custom stimulus experiment over any ``DeviceBackend``."""
+        from pydaq.backends.runner import run_polling_io_experiment, save_industrial_session
+
+        ai_list, ao_list = list(ai_tags), list(ao_tags)
+        n_cycles = sample_count(self.session_duration, self.ts)
+        if self.input_signal is not None and self.input_signal.size > 0:
+            stim_1d = np.asarray(self.input_signal, dtype=np.float64).ravel()
+        else:
+            times_nom = np.arange(n_cycles, dtype=np.float64) * self.ts
+            stim_1d = np.where(times_nom >= self.step_time, self.step_max, self.step_min)
+        wave_2d = np.tile(stim_1d[:, np.newaxis], (1, len(ao_list)))
+
+        all_ch = [t.name for t in ai_list] + [t.name for t in ao_list]
+        buffer = GrowableChannelBuffer(all_ch)
+        timing_holder = []
+
+        def _worker(buf, stop_ev):
+            timing = run_polling_io_experiment(
+                backend,
+                ai_list,
+                ao_list,
+                wave_2d,
+                ts=self.ts,
+                buffer=buf,
+                stop_event=stop_ev,
+                interlock=interlock,
+            )
+            timing_holder.append(timing)
+
+        session = AcquisitionSession(_worker, plot_mode="no")
+        session.run(buffer)
+        if session.worker_error is not None:
+            raise session.worker_error
+
+        t_arr, d_map = buffer.snapshot()
+        self.time_var = {ch: t_arr.tolist() for ch in all_ch}
+        self.input = {t.name: d_map[t.name].tolist() for t in ao_list}
+        self.output = {t.name: d_map[t.name].tolist() for t in ai_list}
+        self.industrial_timing = timing_holder[0] if timing_holder else None
+        if self.save:
+            summary = (
+                self.industrial_timing.to_timing_summary(t_arr, expected=wave_2d.shape[0])
+                if self.industrial_timing is not None
+                else None
+            )
+            save_industrial_session(
+                self.path,
+                "open_loop_experiment",
+                t_arr,
+                inputs=self.input,
+                outputs=self.output,
+                timing_summary=summary,
+            )
+        return True
+
+    open_loop_experiment_opcua = open_loop_experiment_backend
+    open_loop_experiment_modbus = open_loop_experiment_backend
+
     def step_response_arduino(self):
         from ._compat import deprecated
 
