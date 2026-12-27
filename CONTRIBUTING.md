@@ -109,6 +109,22 @@ but you can also use the **Qt Designer** that comes with `PySide6` (recommended)
 - Keep the generated module in `pydaq/uis/` using the name `ui_<OriginalFileName>.py`. Keep behavior in the corresponding widget in `pydaq/guis/`.
 - For a new experiment, register the board widgets in `pydaq/pydaq_global.py` and the route in `pydaq/guis/workbench.py`.
 
+### Policy for `pydaq/uis/`
+
+- **Generated files** (`ui_*.py` compiled via `pyside6-uic` from `.ui` files and `resources_1_rc.py` compiled via `pyside6-rcc`) are excluded from Ruff formatting/linting and coverage in `pyproject.toml`. Edit the source `.ui`/`.qrc` file and regenerate instead of hand-editing generated code.
+- **Hand-maintained UI modules** (`ui_PyDAQ_data_driven_control_window_dialog.py` and `ui_PyDAQ_data_driven_control_nidaq_window_dialog.py`) have no backing `.ui` file; keep any new dialog layout logic inside `pydaq/guis/` rather than adding new manual `ui_*.py` files.
+
+### Local Quality Checks
+
+Before opening a pull request, run the same checks enforced by CI:
+
+```bash
+ruff check pydaq tests
+ruff format --check pydaq tests
+mypy
+pytest --cov
+```
+
 ---
 
 ## Where to Start When Contributing

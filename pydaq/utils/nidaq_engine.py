@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import time
 import warnings
+from typing import Any
 
 import numpy as np
 
@@ -150,9 +151,9 @@ class SingleSampleIO:
         self.ai, self.ao = task_ai, task_ao
         self._reader = stream_readers.AnalogMultiChannelReader(task_ai.in_stream)
         self._inputs = np.zeros(n_ai, dtype=np.float64)
-        self.clock = None
+        self.clock: Any = None
         self.hardware = self.started = False
-        self.deadline = None
+        self.deadline: Any = None
         self.safe_output = safe_output
         if task_ao is not None:
             self._writer = stream_writers.AnalogMultiChannelWriter(task_ao.out_stream)

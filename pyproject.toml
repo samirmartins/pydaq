@@ -101,5 +101,29 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "UP", "B007", "B008", "B018", "B023", "B028", "B904"]
+select = ["E", "W", "F", "I", "UP", "C901", "B007", "B008", "B018", "B023", "B028", "B904"]
 ignore = ["E501", "E741", "UP038"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 20
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["C901"]
+# Legacy hotspots tracked for future decomposition (do not add new entries).
+"pydaq/guis/data_driven_control_nidaq_window_dialog.py" = ["C901"]
+"pydaq/guis/live_identification.py" = ["C901"]
+"pydaq/guis/pid_control_window_dialog.py" = ["C901"]
+"pydaq/guis/signal_generation_sources.py" = ["C901"]
+"pydaq/guis/system_identification_settings_widget.py" = ["C901"]
+"pydaq/guis/workbench.py" = ["C901"]
+"pydaq/system_identification.py" = ["C901"]
+"pydaq/utils/arduino_benchmark.py" = ["C901"]
+"pydaq/utils/arduino_blocks.py" = ["C901"]
+"pydaq/utils/arduino_schedule.py" = ["C901"]
+"pydaq/utils/benchmark_boards.py" = ["C901"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+follow_imports = "silent"
+files = ["pydaq/utils"]

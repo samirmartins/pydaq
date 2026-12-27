@@ -228,7 +228,7 @@ except (ImportError, OSError, Exception):
     System = None
     NIDAQ_AVAILABLE = False
 
-    class TerminalConfiguration:
+    class TerminalConfiguration:  # type: ignore[no-redef]
         DIFF = "Diff"
         RSE = "RSE"
         NRSE = "NRSE"
