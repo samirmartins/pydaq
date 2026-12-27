@@ -178,7 +178,12 @@ def test_all_routes_keep_their_original_controls(desk, qtbot):
         for button in desk.rail.widget().findChildren(QtWidgets.QPushButton)
         if button not in desk.buttons.buttons() and button.text()
     ]
-    assert tools == ["Performance Benchmark", "Hardware Setup", "Documentation"]
+    assert tools == [
+        "Performance Benchmark",
+        "Hardware Setup",
+        "Industrial Simulators",
+        "Documentation",
+    ]
     for width in (1049, 1050):
         desk.window.resize(width, 740)
         assert desk.rail.horizontalScrollBar().maximum() == 0

@@ -140,7 +140,7 @@ def test_workbench_is_the_only_shell(qtbot):
     qtbot.addWidget(main)
     assert main.centralWidget() is main.workbench.body
     assert not main.findChildren(QtWidgets.QTabWidget)
-    assert main.workbench.forms.count() == 14
+    assert main.workbench.forms.count() == 28
     assert main.windowTitle() == "PYDAQ"
     assert not hasattr(main, "radioButton_2")
     assert not main.actions()

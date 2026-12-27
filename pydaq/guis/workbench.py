@@ -1215,9 +1215,11 @@ class Workbench(C.QObject):
         tools = (
             ("Performance Benchmark", self.benchmark),
             ("Hardware Setup", self.setup),
+            ("Industrial Simulators", self.open_industrial_simulators),
             ("Documentation", window.open_pydaq_website),
         )
-        for icon, (title, callback) in zip(ICONS[7:], tools):
+        tool_icons = (ICONS[7], ICONS[8], ICONS[6], ICONS[9])
+        for icon, (title, callback) in zip(tool_icons, tools):
             button = W.QPushButton(symbol(icon), title)
             button.clicked.connect(callback)
             nav.addWidget(button)
@@ -1228,11 +1230,15 @@ class Workbench(C.QObject):
         layout.addWidget(self.rail, 0, 0, 3, 1)
         self.heading = W.QLabel(objectName="heading")
         self.family = W.QComboBox()
-        self._families = tuple(default_registry.families(include_industrial=False))
+        self._families = tuple(default_registry.families(include_industrial=True))
         for fam in self._families:
             self.family.addItem(fam.label, fam.key)
         self.family.setAccessibleName("Device family")
         self._stack_index = {}
+        self._device_stack_index = {}
+        self._industrial_forms = {}
+        self.industrial_states = {}
+        self.industrial_bars = {}
         self.devices = W.QStackedWidget()
         self.actions = W.QStackedWidget()
         self.forms = W.QStackedWidget()
@@ -1285,10 +1291,14 @@ class Workbench(C.QObject):
         bottom.addWidget(self.status, 1)
         bottom.addWidget(self.actions)
         layout.addWidget(footer, 2, 1)
+        legacy_families = tuple(f for f in self._families if not f.is_industrial)
         for op in OPERATIONS:
-            for fam, name in zip(self._families, op.forms):
-                self._stack_index[(op.key, fam.key)] = self.forms.count()
+            for fam, name in zip(legacy_families, op.forms):
+                idx = self.forms.count()
+                self._stack_index[(op.key, fam.key)] = idx
+                self._device_stack_index[(op.key, fam.key)] = self.devices.count()
                 self.add_form(op, getattr(window, name))
+        self._init_industrial_families()
         self.buttons.button(0).setChecked(True)
         self.buttons.idClicked.connect(self.navigate)
         self.family.currentIndexChanged.connect(self.navigate)
@@ -1306,6 +1316,47 @@ class Workbench(C.QObject):
             return str(data)
         idx = self.family.currentIndex()
         return self._families[idx].key if 0 <= idx < len(self._families) else "arduino"
+
+    @property
+    def is_industrial(self) -> bool:
+        return self.family_key in self.industrial_states
+
+    def _init_industrial_families(self) -> None:
+        from .industrial_dialogs import IndustrialConnectionState, IndustrialDeviceBar
+        from .industrial_forms import IndustrialOperationForm
+
+        for fam in self._families:
+            if not fam.is_industrial:
+                continue
+            state = IndustrialConnectionState(protocol=fam.key)
+            bar = IndustrialDeviceBar(state)
+            bar.state_changed.connect(self.sync)
+            dev_idx = self.devices.addWidget(bar)
+            self.industrial_states[fam.key] = state
+            self.industrial_bars[fam.key] = bar
+            for op in OPERATIONS:
+                form = IndustrialOperationForm(op.key, state, self.window)
+                form.changed.connect(self.sync)
+                scroll = W.QScrollArea()
+                scroll.setWidgetResizable(True)
+                scroll.setWidget(form)
+                numeric_format(scroll)
+                idx = self.forms.addWidget(scroll)
+                action = W.QPushButton("Start acquisition" if op.key == "get" else op.title)
+                action.clicked.connect(lambda _=False, f=form: self.execute(f.run_operation))
+                self.actions.addWidget(action)
+                self._stack_index[(op.key, fam.key)] = idx
+                self._device_stack_index[(op.key, fam.key)] = dev_idx
+                self._industrial_forms[(op.key, fam.key)] = form
+
+    def open_industrial_simulators(self) -> None:
+        from .industrial_dialogs import IndustrialSimulatorsDialog
+
+        if self.reopen("industrial_simulators"):
+            return
+        dlg = IndustrialSimulatorsDialog(self, parent=self.window)
+        self.window.industrial_simulators = dlg
+        dlg.show()
 
     def add_form(self, op, form):
         for control in [form] + form.findChildren(W.QWidget):
@@ -1534,12 +1585,17 @@ class Workbench(C.QObject):
                 self._firmware_worker.requestInterruption()
                 event.ignore()
                 return True
-            for name in ("benchmarking", "firmware_upload"):
+            for name in ("benchmarking", "firmware_upload", "industrial_simulators"):
                 tool = getattr(self.window, name, None)
                 if tool is not None and tool.isVisible() and not tool.close():
                     event.ignore()
                     tool.raise_()
                     return True
+            sim_dlg = getattr(self.window, "industrial_simulators", None)
+            if sim_dlg is not None:
+                sim_dlg.stop_all()
+            for st in self.industrial_states.values():
+                st.disconnect()
         if event.type() == C.QEvent.Resize and obj is self.body:
             compact = obj.width() < 1150 or obj.height() < 650
             self.session.setHidden(compact)
@@ -1575,6 +1631,15 @@ class Workbench(C.QObject):
     def benchmark(self):
         if self._firmware_worker is not None and self.family_key == "arduino":
             return
+        if self.is_industrial:
+            from .industrial_forms import IndustrialBenchmarkDialog
+
+            dlg = IndustrialBenchmarkDialog(
+                self.industrial_states[self.family_key], parent=self.window
+            )
+            self.window.benchmarking = dlg
+            dlg.show()
+            return
         if self.reopen("benchmarking"):
             return
         handlers = {
@@ -1590,6 +1655,9 @@ class Workbench(C.QObject):
 
     def setup(self):
         if self._firmware_worker is not None and self.family_key == "arduino":
+            return
+        if self.is_industrial:
+            self.industrial_bars[self.family_key].open_connection_dialog()
             return
         if self.family_key == "arduino" and self.reopen("firmware_upload"):
             return
@@ -1719,6 +1787,20 @@ class Workbench(C.QObject):
 
     def update_board_action(self, simulation):
         self.board_setup.setHidden(simulation)
+        if self.is_industrial:
+            state = self.industrial_states[self.family_key]
+            label = "OPC UA" if self.family_key == "opcua" else "Modbus"
+            text = f"{label} Setup   ·   Connected" if state.is_connected else f"Configure {label}…"
+            background = "#116448" if state.is_connected else "#234969"
+            hint = f"Configure {label} connection, tag mapping, and safety limits."
+            if text != self.board_setup.text():
+                self.board_setup.setText(text)
+                self.board_setup.setToolTip(hint)
+                self.board_setup.setStyleSheet(
+                    f"QPushButton {{ background: {background}; color: white; border: 2px solid {background}; }}"
+                    "QPushButton:hover, QPushButton:focus { border-color: #102338; }"
+                )
+            return
         is_arduino = self.family_key == "arduino"
         if not is_arduino:
             text, background = "NI-DAQmx drivers ↗", "#234969"
@@ -1756,7 +1838,10 @@ class Workbench(C.QObject):
         fam_key = self.family_key
         index = self.buttons.checkedId()
         self.op = OPERATIONS[index]
-        self.form = getattr(self.window, self.op.forms[board])
+        if fam_key in self.industrial_states:
+            self.form = self._industrial_forms[(self.op.key, fam_key)]
+        else:
+            self.form = getattr(self.window, self.op.forms[board])
         if fam_key == "arduino" and self.form.device_combo is not self._arduino_combo:
             port = self._arduino_combo.currentData()
             self._arduino_combo = combo = self.form.device_combo
@@ -1766,12 +1851,66 @@ class Workbench(C.QObject):
                     self.form.update_com_ports()
                 combo.setCurrentIndex(combo.findData(port) if port else -1)
         self.heading.setText(self.op.title)
-        stack_idx = self._stack_index.get((self.op.key, fam_key), index * 2 + board)
-        for stack in (self.forms, self.devices, self.actions):
-            stack.setCurrentIndex(stack_idx)
+        stack_idx = self._stack_index[(self.op.key, fam_key)]
+        dev_idx = self._device_stack_index[(self.op.key, fam_key)]
+        self.forms.setCurrentIndex(stack_idx)
+        self.actions.setCurrentIndex(stack_idx)
+        self.devices.setCurrentIndex(dev_idx)
         self.sync()
 
+    def _sync_industrial(self) -> None:
+        from .workbench_sync import render_session_summary
+
+        f = self.form
+        state = self.industrial_states[self.family_key]
+        bar = self.industrial_bars[self.family_key]
+        bar.refresh_status()
+        f.refresh_tags()
+        self.devices.setHidden(False)
+        self.update_board_action(False)
+
+        channels = {
+            "inputs": ", ".join(t.name for t in state.input_tags),
+            "outputs": ", ".join(t.name for t in state.output_tags),
+        }
+        error = ""
+        if not state.is_connected:
+            error = f"Connect to an {self.family.currentText()} endpoint first."
+        else:
+            error = self.op.blocked(channels)
+        if not error and f.yes_save_radio.isChecked() and not f.path_line_edit.text().strip():
+            error = "Select a save folder or turn off saving."
+        if not error and f.Ts_in.value() <= 0:
+            error = "Sample period must be greater than 0 s."
+        if not error and self.op.key == "step":
+            if f.step_on_s_in.value() >= f.sesh_dur_in.value():
+                error = "Step time must be shorter than the session duration."
+            elif f.step_range_min_in.value() == f.step_range_max_in.value():
+                error = "Initial and final values are equal, so there is no step."
+        if not self.family.isEnabled():
+            return
+        self.actions.setEnabled(not error)
+        device = state.endpoint_label or "Disconnected"
+        self.status.setText(error or f"{self.family.currentText()}   /   {device}")
+        lines = [
+            f"Inputs   {channels['inputs'] or 'None'}",
+            f"Outputs   {channels['outputs'] or 'None'}",
+            f"Requested rate   {1 / f.Ts_in.value():g} Hz",
+            f"Sample spacing   {f.Ts_in.value() * 1000:g} ms",
+            f"Duration   {f.sesh_dur_in.value():g} s",
+            f"Unit   {state.primary_unit}",
+            (
+                "Save to   " + f.path_line_edit.text()
+                if f.yes_save_radio.isChecked()
+                else "Save data   Off"
+            ),
+        ]
+        self.summary.setText(render_session_summary(device, lines, self.op.key, f.Ts_in))
+
     def sync(self):
+        if self.is_industrial:
+            self._sync_industrial()
+            return
         from .workbench_sync import (
             render_session_summary,
             summary_lines_ddc,
