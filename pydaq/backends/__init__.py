@@ -21,6 +21,12 @@ from pydaq.backends.registry import (
     is_modbus_available,
     is_opcua_available,
 )
+from pydaq.backends.runner import (
+    BackendSessionContext,
+    benchmark_industrial,
+    benchmark_modbus,
+    benchmark_opcua,
+)
 from pydaq.backends.safety import ActuatorGuard, CommunicationWatchdog, InterlockChecker
 from pydaq.backends.types import (
     DeviceCapabilities,
@@ -35,6 +41,7 @@ __all__ = [
     "ActuatorGuard",
     "BUILTIN_FAMILIES",
     "BackendRegistry",
+    "BackendSessionContext",
     "CommunicationWatchdog",
     "ConnectionProfile",
     "DeviceBackend",
@@ -49,6 +56,9 @@ __all__ = [
     "SafeStopPolicy",
     "SampleReading",
     "TagSpec",
+    "benchmark_industrial",
+    "benchmark_modbus",
+    "benchmark_opcua",
     "default_profiles_dir",
     "default_registry",
     "delete_profile",

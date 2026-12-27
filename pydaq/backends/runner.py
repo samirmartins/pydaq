@@ -1,0 +1,318 @@
+"""Shared synchronous polling loops, session lifecycle, and benchmarking for ``DeviceBackend``."""
+
+from __future__ import annotations
+
+import time
+import warnings
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from pydaq.backends.protocol import DeviceBackend, IndustrialTiming
+from pydaq.backends.safety import ActuatorGuard, CommunicationWatchdog, InterlockChecker
+from pydaq.backends.types import SampleReading, TagSpec
+from pydaq.utils.base import experiment_folder, save_timing_json
+from pydaq.utils.streaming import GrowableChannelBuffer, StatefulDigitalFilter, StopEvent
+from pydaq.utils.timing import precise_sleep_until, sample_count
+
+
+class BackendSessionContext:
+    """Manages connection, pre-flight interlock, ActuatorGuard, watchdog, and guaranteed safe_stop."""
+
+    def __init__(
+        self,
+        backend: DeviceBackend,
+        inputs: Sequence[TagSpec],
+        outputs: Sequence[TagSpec],
+        *,
+        ts: float,
+        interlock: InterlockChecker | None = None,
+        max_consecutive_bad: int = 3,
+    ) -> None:
+        self.backend = backend
+        self.inputs = list(inputs)
+        self.outputs = list(outputs)
+        self.ts = float(ts)
+        self.interlock = interlock
+        self._owns_connection = False
+        self.initial_outputs: dict[str, float] = {}
+        self.guard: ActuatorGuard | None = None
+        self.watchdog = CommunicationWatchdog(max_consecutive_bad=max_consecutive_bad)
+        self.timing: IndustrialTiming | None = None
+        self.safe_stop_outcomes: dict[str, str] = {}
+
+    def _read_inputs_list(self) -> list[TagSpec]:
+        tags = list(self.inputs)
+        if self.interlock is not None and all(t.name != self.interlock.tag.name for t in tags):
+            tags.append(self.interlock.tag)
+        return tags
+
+    def __enter__(self) -> BackendSessionContext:
+        if not self.backend.is_connected:
+            self.backend.connect()
+            self._owns_connection = True
+        try:
+            caps = self.backend.capabilities()
+            self.timing = IndustrialTiming(
+                protocol=caps.protocol,
+                endpoint=caps.endpoint,
+                requested_s=self.ts,
+                channels=[t.name for t in self.inputs],
+            )
+            read_tags = self._read_inputs_list()
+            self.initial_outputs = self.backend.pre_experiment(read_tags, self.outputs)
+            if self.outputs:
+                self.guard = ActuatorGuard(self.outputs, initial_values=self.initial_outputs)
+            if self.interlock is not None:
+                first_read = self.backend.read_sync([self.interlock.tag])
+                self.interlock.verify(first_read)
+        except Exception:
+            if self._owns_connection:
+                self.backend.disconnect()
+            raise
+        return self
+
+    def read_step(self) -> tuple[SampleReading, bool]:
+        """Read inputs (+ optional interlock), update timing/watchdog, return ``(reading, hold)``."""
+        assert self.timing is not None
+        read_tags = self._read_inputs_list()
+        reading = self.backend.read_sync(read_tags)
+        self.timing.record_reading(reading)
+        if self.interlock is not None:
+            self.interlock.verify(reading)
+        hold = self.watchdog.evaluate(reading, [t.name for t in self.inputs])
+        return reading, hold
+
+    def write_step(self, requested: Mapping[str, float], *, dt_s: float | None = None) -> float:
+        """Sanitize through ``ActuatorGuard`` and write to outputs."""
+        if not self.outputs or self.guard is None:
+            return 0.0
+        safe_vals = self.guard.sanitize(requested, dt_s=dt_s)
+        rtt = self.backend.write_sync(self.outputs, safe_vals)
+        if self.timing is not None:
+            self.timing.saturated_writes = self.guard.saturated_writes
+            self.timing.slew_limited_writes = self.guard.slew_limited_writes
+        return rtt
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        if exc is not None and self.timing is not None:
+            self.timing.error = str(exc)
+        if self.outputs:
+            last_vals = self.guard.last_values if self.guard is not None else self.initial_outputs
+            try:
+                self.safe_stop_outcomes = self.backend.safe_stop(self.outputs, last_vals)
+            except Exception as stop_exc:
+                self.safe_stop_outcomes = {t.name: f"failed:{stop_exc}" for t in self.outputs}
+            if self.timing is not None:
+                self.timing.safe_stop_results = dict(self.safe_stop_outcomes)
+        if self._owns_connection:
+            self.backend.disconnect()
+
+
+def _pace_next(
+    t_start: float,
+    cycle: int,
+    ts: float,
+    stop_event: StopEvent,
+    timing: IndustrialTiming | None,
+) -> None:
+    target = t_start + (cycle + 1) * ts
+    if target > time.perf_counter():
+        precise_sleep_until(target, stop_event=stop_event)
+    elif timing is not None:
+        timing.host_overruns += 1
+
+
+def run_polling_acquisition(
+    backend: DeviceBackend,
+    tags: Sequence[TagSpec],
+    *,
+    ts: float,
+    duration: float,
+    buffer: GrowableChannelBuffer,
+    stop_event: StopEvent,
+    filt: StatefulDigitalFilter | None = None,
+    filt_buffer: GrowableChannelBuffer | None = None,
+    interlock: InterlockChecker | None = None,
+) -> IndustrialTiming:
+    """Acquire ``tags`` synchronously at period ``ts`` for ``duration`` seconds."""
+    n_cycles = sample_count(duration, ts)
+    with BackendSessionContext(backend, tags, [], ts=ts, interlock=interlock) as ctx:
+        t0 = time.perf_counter()
+        for k in range(n_cycles):
+            if stop_event.is_set():
+                break
+            reading, _ = ctx.read_step()
+            t_rel = time.perf_counter() - t0
+            vals = {t.name: reading.values[t.name] for t in tags}
+            buffer.append_sample(t_rel, vals)
+            if filt is not None and filt_buffer is not None:
+                f_vals = {t.name: float(filt.filter_chunk(t.name, [vals[t.name]])[0]) for t in tags}
+                filt_buffer.append_sample(t_rel, f_vals)
+            if k + 1 < n_cycles:
+                _pace_next(t0, k, ts, stop_event, ctx.timing)
+        assert ctx.timing is not None
+        return ctx.timing
+
+
+def run_polling_generation(
+    backend: DeviceBackend,
+    tags: Sequence[TagSpec],
+    wave_2d: np.ndarray,
+    *,
+    ts: float,
+    buffer: GrowableChannelBuffer,
+    stop_event: StopEvent,
+    interlock: InterlockChecker | None = None,
+) -> IndustrialTiming:
+    """Stream a 2D waveform ``(n_samples, n_outputs)`` through ``ActuatorGuard``."""
+    arr = np.asarray(wave_2d, dtype=np.float64)
+    if arr.ndim == 1:
+        arr = arr[:, np.newaxis]
+    n_samples = arr.shape[0]
+    with BackendSessionContext(backend, [], tags, ts=ts, interlock=interlock) as ctx:
+        t0 = time.perf_counter()
+        for k in range(n_samples):
+            if stop_event.is_set():
+                break
+            if interlock is not None:
+                interlock.verify(backend.read_sync([interlock.tag]))
+            req = {tag.name: float(arr[k, idx]) for idx, tag in enumerate(tags)}
+            ctx.write_step(req, dt_s=ts)
+            t_rel = time.perf_counter() - t0
+            sent = ctx.guard.last_values if ctx.guard is not None else req
+            buffer.append_sample(t_rel, sent)
+            if k + 1 < n_samples:
+                _pace_next(t0, k, ts, stop_event, ctx.timing)
+        assert ctx.timing is not None
+        return ctx.timing
+
+
+def run_polling_io_experiment(
+    backend: DeviceBackend,
+    ai_tags: Sequence[TagSpec],
+    ao_tags: Sequence[TagSpec],
+    wave_2d: np.ndarray,
+    *,
+    ts: float,
+    buffer: GrowableChannelBuffer,
+    stop_event: StopEvent,
+    interlock: InterlockChecker | None = None,
+) -> IndustrialTiming:
+    """Simultaneous open-loop stimulus + measurement loop for OpenLoop and SysId."""
+    arr = np.asarray(wave_2d, dtype=np.float64)
+    if arr.ndim == 1:
+        arr = arr[:, np.newaxis]
+    n_samples = arr.shape[0]
+    with BackendSessionContext(backend, ai_tags, ao_tags, ts=ts, interlock=interlock) as ctx:
+        t0 = time.perf_counter()
+        for k in range(n_samples):
+            if stop_event.is_set():
+                break
+            req = {tag.name: float(arr[k, idx]) for idx, tag in enumerate(ao_tags)}
+            ctx.write_step(req, dt_s=ts)
+            reading, _ = ctx.read_step()
+            t_rel = time.perf_counter() - t0
+            sent = ctx.guard.last_values if ctx.guard is not None else req
+            row = {t.name: reading.values[t.name] for t in ai_tags}
+            row.update({t.name: sent[t.name] for t in ao_tags})
+            buffer.append_sample(t_rel, row)
+            if k + 1 < n_samples:
+                _pace_next(t0, k, ts, stop_event, ctx.timing)
+        assert ctx.timing is not None
+        return ctx.timing
+
+
+def save_industrial_session(
+    base_path: str | Path,
+    prefix: str,
+    times: Sequence[float] | np.ndarray,
+    *,
+    data: Mapping[str, Sequence[float]] | None = None,
+    filtered: Mapping[str, Sequence[float]] | None = None,
+    inputs: Mapping[str, Sequence[float]] | None = None,
+    outputs: Mapping[str, Sequence[float]] | None = None,
+    timing_summary: dict[str, Any] | None = None,
+) -> Path:
+    """Save standard PYDAQ ``.dat`` files and ``timing.json`` into a timestamped session folder."""
+    folder = experiment_folder(base_path, prefix)
+    t_arr = np.asarray(times, dtype=np.float64).ravel()
+    np.savetxt(folder / "time.dat", t_arr)
+    for label, mapping in (
+        ("data", data),
+        ("filtered_data", filtered),
+        ("input", inputs),
+        ("output", outputs),
+    ):
+        if not mapping:
+            continue
+        cols = [np.asarray(v, dtype=np.float64).ravel() for v in mapping.values()]
+        mat = np.column_stack(cols) if len(cols) > 1 else cols[0]
+        np.savetxt(folder / f"{label}.dat", mat)
+    if timing_summary is not None:
+        save_timing_json(folder, timing_summary)
+    return folder
+
+
+def benchmark_industrial(
+    backend: DeviceBackend,
+    inputs: Sequence[TagSpec],
+    outputs: Sequence[TagSpec] = (),
+    *,
+    duration_s: float = 1.0,
+    period_s: float = 0.05,
+    test_write: bool = True,
+) -> dict[str, Any]:
+    """Measure read RTT, control-cycle RTT, and Fieldbus/PLC source macrocycle period."""
+    period_s = max(0.005, float(period_s))
+    n_cycles = max(5, int(round(duration_s / period_s)))
+    control_rtts_s: list[float] = []
+    out_list = list(outputs) if test_write else []
+    stop = StopEvent()
+
+    with BackendSessionContext(backend, inputs, out_list, ts=period_s) as ctx:
+        t0 = time.perf_counter()
+        for k in range(n_cycles):
+            c_start = time.perf_counter()
+            ctx.read_step()
+            if out_list:
+                hold_cmd = {
+                    t.name: ctx.initial_outputs.get(t.name, t.min_eng or 0.0) for t in out_list
+                }
+                ctx.write_step(hold_cmd, dt_s=period_s)
+            control_rtts_s.append(time.perf_counter() - c_start)
+            if k + 1 < n_cycles:
+                _pace_next(t0, k, period_s, stop, ctx.timing)
+        assert ctx.timing is not None
+        timing = ctx.timing
+
+    read_rtt = timing.rtt_summary_ms()
+    ctrl_arr = np.asarray(control_rtts_s, dtype=np.float64) * 1000.0
+    ctrl_rtt = {
+        "min": float(ctrl_arr.min()),
+        "p50": float(np.percentile(ctrl_arr, 50)),
+        "p99": float(np.percentile(ctrl_arr, 99)),
+        "max": float(ctrl_arr.max()),
+    }
+    macrocycle = timing.estimated_source_period_s
+    p99_s = ctrl_rtt["p99"] / 1000.0
+    rec_ts = max(backend.capabilities().recommended_min_ts_s, p99_s * 2.5, macrocycle or 0.0)
+    issue = timing.analysis_issue()
+    if issue:
+        warnings.warn(f"[PYDAQ] Industrial benchmark note: {issue}", stacklevel=2)
+    return {
+        "protocol": backend.capabilities().protocol,
+        "endpoint": backend.capabilities().endpoint,
+        "samples": timing.total_reads,
+        "read_rtt_ms": read_rtt,
+        "control_rtt_ms": ctrl_rtt,
+        "stale_ratio": round(timing.stale_ratio, 4),
+        "estimated_macrocycle_s": macrocycle,
+        "recommended_min_ts_s": round(rec_ts, 4),
+    }
+
+
+benchmark_opcua = benchmark_industrial
+benchmark_modbus = benchmark_industrial
