@@ -53,7 +53,9 @@ def test_registry_loads_external_entry_points(monkeypatch):
         reg.create("nonexistent")
 
 
-def test_lazy_imports_do_not_load_asyncua_or_pymodbus_at_startup():
+def test_lazy_imports_do_not_load_asyncua_or_pymodbus_at_startup(monkeypatch):
+    monkeypatch.delitem(sys.modules, "asyncua", raising=False)
+    monkeypatch.delitem(sys.modules, "pymodbus", raising=False)
     assert is_opcua_available() is True
     assert is_modbus_available() is True
     assert "asyncua" not in sys.modules
