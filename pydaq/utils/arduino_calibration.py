@@ -3,10 +3,10 @@
 import hashlib
 import json
 import os
-from pathlib import Path
 import platform
 import tempfile
 import warnings
+from pathlib import Path
 
 import serial.tools.list_ports
 
@@ -21,9 +21,22 @@ def _path(config):
     identity = getattr(device, "serial_number", None)
     if not identity or sum(getattr(p, "serial_number", None) == identity for p in ports) != 1:
         return None
-    key = [platform.node(), platform.system(), platform.release(), platform.machine(), platform.python_version(), serial.VERSION,
-           identity, device.vid, device.pid, device.location, {k: v for k, v in config.items() if k != "baud"}]
-    return directory() / (hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".json")
+    key = [
+        platform.node(),
+        platform.system(),
+        platform.release(),
+        platform.machine(),
+        platform.python_version(),
+        serial.VERSION,
+        identity,
+        device.vid,
+        device.pid,
+        device.location,
+        {k: v for k, v in config.items() if k != "baud"},
+    ]
+    return directory() / (
+        hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".json"
+    )
 
 
 def save(config, peak_us, recommended_us):
@@ -65,12 +78,22 @@ def preferred_link(config):
 
 
 def settings(port, board, inputs, outputs, baud, profile, load):
-    return dict(port=getattr(port, "port", None), board=board, firmware=port.pydaq_version, inputs=list(inputs),
-                outputs=list(outputs), baud=baud, profile=profile, load=load)
+    return dict(
+        port=getattr(port, "port", None),
+        board=board,
+        firmware=port.pydaq_version,
+        inputs=list(inputs),
+        outputs=list(outputs),
+        baud=baud,
+        profile=profile,
+        load=load,
+    )
 
 
 def warn_if_fast(config, period):
     record = read(config)
     if record and period < record["recommended_us"]:
-        warnings.warn(f"Arduino {config['load']} benchmark recommends at least {record['recommended_us']} µs "
-                      f"for this configuration. Requested {period} µs.")
+        warnings.warn(
+            f"Arduino {config['load']} benchmark recommends at least {record['recommended_us']} µs "
+            f"for this configuration. Requested {period} µs."
+        )

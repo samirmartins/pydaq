@@ -1,9 +1,9 @@
 """Continuous, timer-triggered PYDAQ4 scans. All wire times are in microseconds."""
 
-from binascii import crc_hqx
-from collections import deque
 import struct
 import time
+from binascii import crc_hqx
+from collections import deque
 
 import numpy as np
 
@@ -41,9 +41,15 @@ class BlockParser(MeasurementParser):
         for start, data in self.decode(chunk):
             offsets = tuple(self.order.index(c) * self.spacing for c in self.channels)
             for seq, row in enumerate(data.tolist(), start):
-                frames.append(Measurement(seq, dict(zip(self.order, row)),
-                                          tuple(seq * self.period + t for t in offsets),
-                                          self.event, self.event_time))
+                frames.append(
+                    Measurement(
+                        seq,
+                        dict(zip(self.order, row)),
+                        tuple(seq * self.period + t for t in offsets),
+                        self.event,
+                        self.event_time,
+                    )
+                )
                 # A write belongs to the next scan, even across a USB read boundary.
                 if self.write_offsets is not None:
                     stamp = self.write_offsets.popleft()
@@ -74,7 +80,7 @@ class BlockParser(MeasurementParser):
             size = OVERHEAD + payload + self.edge_bytes
             if len(buf) < size:
                 break
-            if crc_hqx(buf[2:size-2], 65535) != int.from_bytes(buf[size-2:size], "big"):
+            if crc_hqx(buf[2 : size - 2], 65535) != int.from_bytes(buf[size - 2 : size], "big"):
                 self.checksum_errors += 1
                 self._reject("CRC mismatch")
             if (session, mask, period) != (self.session, self.mask, self.period):
@@ -85,8 +91,8 @@ class BlockParser(MeasurementParser):
                     self._reject("output queue underrun" if status == 4 else "late output")
                 self.overflow = bool(status & 1)
                 self._reject("buffer overflow" if self.overflow else "missed ADC trigger")
-            if seq != self.frames_received & 0xffffffff:
-                self.dropped_frames += max(0, seq - (self.frames_received & 0xffffffff))
+            if seq != self.frames_received & 0xFFFFFFFF:
+                self.dropped_frames += max(0, seq - (self.frames_received & 0xFFFFFFFF))
                 self._reject("lost or repeated scan")
             if self.origin is None:
                 self.origin = tick
@@ -101,7 +107,7 @@ class BlockParser(MeasurementParser):
                 groups = np.frombuffer(buf, "u1", payload, 2 + HEADER.size).reshape(-1, 5)
                 counts = groups[:, :4].astype(float)
                 for i in range(4):
-                    counts[:, i] += ((groups[:, 4] >> (2 * i)) & 3) * 256.
+                    counts[:, i] += ((groups[:, 4] >> (2 * i)) & 3) * 256.0
                 del groups
             else:
                 counts = np.frombuffer(buf, "<u2", words, 2 + HEADER.size).astype(float)
@@ -109,22 +115,22 @@ class BlockParser(MeasurementParser):
                 self._reject("out-of-range ADC code")
             if self.sparse:
                 offsets = bytearray(count)
-                for i in (size-6, size-4):
-                    index, stamp = buf[i:i+2]
+                for i in (size - 6, size - 4):
+                    index, stamp = buf[i : i + 2]
                     if index >= count or (stamp and offsets[index]):
                         self._reject("invalid step confirmation")
                     if stamp:
                         offsets[index] = stamp
                 self.write_offsets.extend(offsets)
             elif self.write_offsets is not None:
-                self.write_offsets.extend(buf[size-2-count:size-2])
+                self.write_offsets.extend(buf[size - 2 - count : size - 2])
             del buf[:size]
             counts *= self.scale
             blocks.append((self.frames_received, counts.reshape(count, width)))
             self.frames_received += count
             self.elapsed = (self.frames_received - 1) * period
             self.last_seq = self.frames_received - 1
-            self.tick = (self.origin + self.elapsed) & 0xffffffff
+            self.tick = (self.origin + self.elapsed) & 0xFFFFFFFF
             self.last_host = now
         return blocks
 
@@ -135,11 +141,11 @@ def clock_scale(observations):
     latency = received - sent
     keep = latency <= np.percentile(latency, 75)
     x = ((tick - tick[0]) % 2**32)[keep]
-    y = ((sent + received) * .5)[keep]
+    y = ((sent + received) * 0.5)[keep]
     if len(x) < 8 or np.ptp(x) < 300000:
         raise RuntimeError("Insufficient Arduino clock observations")
     slope, intercept = np.polyfit(x, y, 1)
-    if not .95 < slope < 1.05 or np.std(y - x * slope - intercept) > .001 * np.ptp(x):
+    if not 0.95 < slope < 1.05 or np.std(y - x * slope - intercept) > 0.001 * np.ptp(x):
         raise RuntimeError("Unstable Arduino clock reference. Check the USB connection.")
     return float(slope)
 
@@ -153,6 +159,7 @@ def _board_cache_key(port):
         return None
     try:
         import serial.tools.list_ports
+
         ports = serial.tools.list_ports.comports()
     except Exception:
         return None
@@ -180,7 +187,7 @@ def clear_board_cache(port=None):
 
 
 def calibrate_clock(port, session, *, stopped=None):
-    from .arduino_schedule import packet, confirm
+    from .arduino_schedule import confirm, packet
 
     if not hasattr(port, "tick_us"):
         key = _board_cache_key(port)
@@ -198,20 +205,20 @@ def calibrate_clock(port, session, *, stopped=None):
             port.write(command)
             tick = confirm(port, session, i + 1)
             observations.append((sent, tick, time.perf_counter_ns() / 1000))
-            time.sleep(.02)
+            time.sleep(0.02)
         port.tick_us = clock_scale(observations)
         if key is not None:
             _BOARD_CACHE.setdefault(key, {})["tick_us"] = port.tick_us
     return port.tick_us
 
 
-CLOCK_TOLERANCE_2M = .01  # board clock deviation above which 2 Mbaud is not used
+CLOCK_TOLERANCE_2M = 0.01  # board clock deviation above which 2 Mbaud is not used
 
 
 def negotiate_link(port, parser, ceiling=2000000):
     """Prove both directions before using a faster UART. CDC has no UART divider."""
-    from .arduino_schedule import packet, confirm
     from .arduino_protocol import BAUD_RATE_V2
+    from .arduino_schedule import confirm, packet
 
     if parser.board == "LEONARDO":
         return None
@@ -220,20 +227,20 @@ def negotiate_link(port, parser, ceiling=2000000):
     if cached_ceiling is not None and not hasattr(port, "link_ceiling"):
         ceiling = min(ceiling, cached_ceiling)
     ceiling = min(ceiling, getattr(port, "link_ceiling", ceiling))
-    if abs(getattr(port, "tick_us", 1.) - 1) > CLOCK_TOLERANCE_2M:
+    if abs(getattr(port, "tick_us", 1.0) - 1) > CLOCK_TOLERANCE_2M:
         # The board clock alone uses most of the UART timing margin. Short echoes still pass at
         # 2 Mbaud, but long streams with outputs had CRC errors on a Mega 1.24 % slow.
         ceiling = min(ceiling, 1000000)
     original = port.timeout
     try:
-        set_read_timeout(port, .12)
+        set_read_timeout(port, 0.12)
         for speed in (2000000, 1000000, BAUD_RATE_V2):
             if speed > ceiling:
                 continue
             try:
                 port.write(packet("U", parser.session, speed))
                 port.flush()
-                time.sleep(.01)
+                time.sleep(0.01)
                 set_link_speed(port, speed)
                 for challenge in range(1, 4):
                     port.write(packet("E", parser.session, challenge))
@@ -289,21 +296,25 @@ def profiled_stream_command(port, timing, channels, profile):
 
     minimum = adc_scan_floor(profile, len(channels))
     if timing.period < minimum:
-        raise ValueError(f"Sample period too short for the {profile} ADC profile. "
-                         f"Choose at least {minimum * timing.tick_us:.6g} µs.")
+        raise ValueError(
+            f"Sample period too short for the {profile} ADC profile. "
+            f"Choose at least {minimum * timing.tick_us:.6g} µs."
+        )
     timing.parser.profile = profile
     return encode_start_stream(timing.period, channels, adc_divider=ADC_PROFILES[profile])
 
 
-def scan_period(period, width, tick_us=1., profile="precision"):
+def scan_period(period, width, tick_us=1.0, profile="precision"):
     """Convert host microseconds to equal ADC slots in calibrated board ticks."""
     slot = max(conversion_floor(ADC_PROFILES[profile]), round(period / width / tick_us))
     ticks = slot * width
     if ticks > 65535 or slot > 32768:
         return None
     actual = ticks * tick_us
-    if abs(actual - period) > max(.5, period * .01):
-        raise ValueError(f"The {profile} period must be a multiple of {width * tick_us:.4g} µs. Try {actual:.2f} µs.")
+    if abs(actual - period) > max(0.5, period * 0.01):
+        raise ValueError(
+            f"The {profile} period must be a multiple of {width * tick_us:.4g} µs. Try {actual:.2f} µs."
+        )
     return ticks
 
 
@@ -333,14 +344,16 @@ def begin_blocks(port, session, channels, period, profile, baud, *, divider=None
         divider = ADC_PROFILES[profile]
     p = BlockParser(session.session, channels, period, **scale)
     p.board, p.profile, p.baud = session.board, profile, baud
-    p.tick_us = getattr(session, "tick_us", 1.)
+    p.tick_us = getattr(session, "tick_us", 1.0)
     width = len(p.order)
     if p.spacing < conversion_floor(divider) or p.spacing > 32768:
-        raise ValueError(f"Unsupported {profile} ADC spacing. Choose at least {conversion_floor(divider)} µs per channel.")
+        raise ValueError(
+            f"Unsupported {profile} ADC spacing. Choose at least {conversion_floor(divider)} µs per channel."
+        )
     p.scans = block_count(p.board, width, period)
     encoding = ""
     if profile == "performance" and p.scans >= 4 and port is not None:
-        set_read_timeout(port, .05)
+        set_read_timeout(port, 0.05)
         port.write(b"HADC\n")
         if port.readline().strip() == b"PYDAQ4-ADC10":
             p.wire_bits = 10
@@ -348,9 +361,13 @@ def begin_blocks(port, session, channels, period, profile, baud, *, divider=None
             encoding = f"{p.wire_bits:02X}"
     p.size = OVERHEAD + p.scans * width * p.wire_bits // 8
     if baud and p.size * 10000000 > baud * period * p.scans:
-        raise ValueError("The negotiated serial rate cannot carry this stream. Increase the sample period.")
-    set_read_timeout(port, .05)
-    port.write(packet("F", p.session, 0, f"{period:04X}{p.mask:02X}{divider:02X}{p.scans:02X}{encoding}"))
+        raise ValueError(
+            "The negotiated serial rate cannot carry this stream. Increase the sample period."
+        )
+    set_read_timeout(port, 0.05)
+    port.write(
+        packet("F", p.session, 0, f"{period:04X}{p.mask:02X}{divider:02X}{p.scans:02X}{encoding}")
+    )
     return p
 
 
@@ -364,29 +381,34 @@ def read_blocks(port, parser, stopped):
             missing += 1
             if missing >= 5:
                 parser.timeouts += 1
-                raise TimeoutError("No PYDAQ4 block received. Check the connection and sampling rate.")
+                raise TimeoutError(
+                    "No PYDAQ4 block received. Check the connection and sampling rate."
+                )
             continue
         missing = 0
         blocks = parser.decode(chunk)
         if blocks:
-            yield blocks[0][0], np.concatenate([v for _, v in blocks]) if len(blocks) > 1 else blocks[0][1]
+            yield (
+                blocks[0][0],
+                np.concatenate([v for _, v in blocks]) if len(blocks) > 1 else blocks[0][1],
+            )
 
 
 def stop_trial(port):
-    from .arduino_protocol import encode_stop, BAUD_RATE_V2
+    from .arduino_protocol import BAUD_RATE_V2, encode_stop
 
     port.write(encode_stop())
     port.flush()
     if port.baudrate != BAUD_RATE_V2:
-        time.sleep(.01)
+        time.sleep(0.01)
         set_link_speed(port, BAUD_RATE_V2)
-    time.sleep(.03)
+    time.sleep(0.03)
     port.reset_input_buffer()
 
 
 def verify_stream_link(port, channel, stopped, ceiling=2000000):
     """Validate sustained reception before recording. Echoes alone miss burst errors."""
-    from .arduino_protocol import negotiate_timing, BAUD_RATE_V2
+    from .arduino_protocol import BAUD_RATE_V2, negotiate_timing
 
     notes = []
     key = _board_cache_key(port)
@@ -430,7 +452,7 @@ def supports_excitation(port):
         return False
     previous = port.timeout
     try:
-        set_read_timeout(port, .1)
+        set_read_timeout(port, 0.1)
         port.write(b"HX\n")
         return port.readline().strip() == b"PYDAQ4-X1"
     finally:
@@ -463,7 +485,7 @@ def excited_blocks(port, clock, pins, profile, *, pwm):
     p.size = OVERHEAD + p.scans * width * p.wire_bits // 8
     p.write_offsets = deque()
     clock.parser, clock.period = p, period
-    set_read_timeout(port, .05)
+    set_read_timeout(port, 0.05)
     return p
 
 
@@ -477,23 +499,37 @@ class ExcitedBlocks(BlockParser):
         self.edge_bytes = 4 if self.sparse else self.scans
         self.size += self.edge_bytes
         if self.baud and self.size * 10000000 > self.baud * self.period * self.scans:
-            raise ValueError("The negotiated serial rate cannot carry this stream. Increase the sample period.")
+            raise ValueError(
+                "The negotiated serial rate cannot carry this stream. Increase the sample period."
+            )
         self.duties = duties
         self.sent = 0
         self.total = index
-        self.binary = (not np.any((duties != 0) & (duties != 255)) if duties is not None
-                       else index > 0 and initial in (0, 255) and final in (0, 255))
-        if (self.binary and not benchmark and (not self.sparse or initial != final)
-                and getattr(port, "pydaq_version", None)):
+        self.binary = (
+            not np.any((duties != 0) & (duties != 255))
+            if duties is not None
+            else index > 0 and initial in (0, 255) and final in (0, 255)
+        )
+        if (
+            self.binary
+            and not benchmark
+            and (not self.sparse or initial != final)
+            and getattr(port, "pydaq_version", None)
+        ):
             from .arduino_calibration import settings, warn_if_fast
+
             workload = "X1 digital step" if self.sparse else "X1 binary identification"
-            config = settings(port, self.board, self.order, self.pins, self.baud, self.profile, workload)
+            config = settings(
+                port, self.board, self.order, self.pins, self.baud, self.profile, workload
+            )
             warn_if_fast(config, round(self.period * self.tick_us))
         kind = 7 if benchmark else int(duties is not None) + 2 * self.binary
         pins = "".join(f"{pin:02X}" for pin in self.pins)
-        config = (f"{self.period:04X}{self.mask:02X}{ADC_PROFILES[self.profile]:02X}"
-                  f"{self.scans:02X}{self.wire_bits:02X}{initial:02X}{final:02X}"
-                  f"{kind:02X}{pins}")
+        config = (
+            f"{self.period:04X}{self.mask:02X}{ADC_PROFILES[self.profile]:02X}"
+            f"{self.scans:02X}{self.wire_bits:02X}{initial:02X}{final:02X}"
+            f"{kind:02X}{pins}"
+        )
         port.write(packet("X", self.session, index, config))
         self.refill(port)
         port.write(packet("R", self.session, 0))
@@ -509,8 +545,9 @@ class ExcitedBlocks(BlockParser):
         if self.duties is None:
             return
         # A binary FIFO slot stays occupied until all eight scans have run.
-        available = (self.frames_received // 8 * 8 + 1024 if self.binary
-                     else self.frames_received + 128)
+        available = (
+            self.frames_received // 8 * 8 + 1024 if self.binary else self.frames_received + 128
+        )
         limit = min(self.total, available)
         if self.binary and limit < self.total and limit - self.sent < 96:
             return
@@ -520,15 +557,26 @@ class ExcitedBlocks(BlockParser):
             values = self.duties[np.arange(self.sent, end) % len(self.duties)]
             # Leave room for the AVR to consume each packet from its 64-byte UART buffer.
             if not self.frames_received or self.sent != first:
-                time.sleep(.002 if not self.frames_received else .0018)
+                time.sleep(0.002 if not self.frames_received else 0.0018)
             if self.binary:
                 bits = np.packbits(values, bitorder="little")
-                port.write(packet("P", self.session, self.sent, f"{len(values):02X}" + bits.tobytes().hex().upper()))
+                port.write(
+                    packet(
+                        "P",
+                        self.session,
+                        self.sent,
+                        f"{len(values):02X}" + bits.tobytes().hex().upper(),
+                    )
+                )
             else:
-                port.write(packet("L", self.session, self.sent, values.astype("u1").tobytes().hex().upper()))
+                port.write(
+                    packet(
+                        "L", self.session, self.sent, values.astype("u1").tobytes().hex().upper()
+                    )
+                )
             self.sent = end
         if not self.frames_received:
-            time.sleep(.002)
+            time.sleep(0.002)
 
     def read(self, port):
         frames = self.feed(port.read(max(self.size, min(getattr(port, "in_waiting", 0), 8192))))

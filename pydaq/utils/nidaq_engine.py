@@ -32,7 +32,8 @@ def configure_ai_continuous(
     fs: float,
     buffer_seconds: float = 2.0,
     min_buffer_samples: int = 1000,
-    *, strict=False,
+    *,
+    strict=False,
 ) -> bool:
     """Configure continuous hardware-timed sample clock on an AI task.
 
@@ -60,7 +61,8 @@ def configure_ao_finite(
     fs: float,
     n_samples: int,
     source: str = "",
-    *, strict=False,
+    *,
+    strict=False,
 ) -> bool:
     """Configure finite hardware-timed sample clock on an AO task.
 
@@ -86,8 +88,9 @@ def configure_ao_finite(
 def configure_ao_continuous(task, rate, samples, source, *, strict=False):
     """Configure repeating, hardware-clocked output where the device supports it."""
     try:
-        task.timing.cfg_samp_clk_timing(rate, source=source, sample_mode=AcquisitionType.CONTINUOUS,
-                                       samps_per_chan=samples)
+        task.timing.cfg_samp_clk_timing(
+            rate, source=source, sample_mode=AcquisitionType.CONTINUOUS, samps_per_chan=samples
+        )
     except DaqError as exc:
         if strict and not unsupported_clock(exc):
             raise
@@ -140,7 +143,9 @@ def read_ai_chunk(
 class SingleSampleIO:
     """Closed-loop I/O. Select a clock before feedback begins, never mid-cycle."""
 
-    def __init__(self, task_ai, n_ai: int, task_ao=None, n_ao: int = 1, *, clock=None, safe_output=0.):
+    def __init__(
+        self, task_ai, n_ai: int, task_ao=None, n_ao: int = 1, *, clock=None, safe_output=0.0
+    ):
         self.ai, self.ao = task_ai, task_ao
         self._reader = stream_readers.AnalogMultiChannelReader(task_ai.in_stream)
         self._inputs = np.zeros(n_ai, dtype=np.float64)
@@ -156,42 +161,63 @@ class SingleSampleIO:
 
     def begin(self, clock, *, shared_clock=True):
         from nidaqmx.system import Device
+
         previous = self.clock
         if self.started:
             self.ai.stop()
         self.started = False
         self.clock = clock
         self.deadline = None
-        self.offset = 0.
+        self.offset = 0.0
         self.hardware = False
         if clock:
             device = Device(clock.device)
             clock.strategy = "C"
             clock.output_source = "host write completion"
             clock.host_events = []
-            clock.host_fields = ["read_start", "received", "calculation_start", "command", "write_end"]
+            clock.host_fields = [
+                "read_start",
+                "received",
+                "calculation_start",
+                "command",
+                "write_end",
+            ]
             clock.host_clock = "perf_counter seconds, independent of DAQmx"
             clock.capabilities = {}
-            for key in ("ai_samp_modes", "ao_samp_modes", "ai_trig_usage", "ao_trig_usage",
-                        "ai_simultaneous_sampling_supported", "ci_physical_chans"):
+            for key in (
+                "ai_samp_modes",
+                "ao_samp_modes",
+                "ai_trig_usage",
+                "ao_trig_usage",
+                "ai_simultaneous_sampling_supported",
+                "ci_physical_chans",
+            ):
                 try:
                     value = getattr(device, key)
                     if key == "ci_physical_chans":
                         value = len(value)
-                    clock.capabilities[key] = [v.name for v in value] if isinstance(value, list) else value
+                    clock.capabilities[key] = (
+                        [v.name for v in value] if isinstance(value, list) else value
+                    )
                 except (AttributeError, DaqError):
                     clock.capabilities[key] = None
             modes = clock.capabilities["ai_samp_modes"] or []
             point = "HW_TIMED_SINGLE_POINT"
-            if (self.ao is not None and shared_clock and point in modes
-                    and point in (clock.capabilities["ao_samp_modes"] or [])):
+            if (
+                self.ao is not None
+                and shared_clock
+                and point in modes
+                and point in (clock.capabilities["ao_samp_modes"] or [])
+            ):
                 self._probe_shared_clock()
             if not self.hardware and "CONTINUOUS" in modes:
                 self._configure(previous)
             if not self.hardware:
                 clock.fallback = getattr(clock, "fallback", "No continuous input clock")
-            print(f"[PYDAQ] {clock.device} {'[simulated]' if clock.simulated else ''} "
-                  f"control {clock.strategy}: {clock.source}, {clock.output_source}")
+            print(
+                f"[PYDAQ] {clock.device} {'[simulated]' if clock.simulated else ''} "
+                f"control {clock.strategy}: {clock.source}, {clock.output_source}"
+            )
         if not self.hardware:
             self.ai.start()
             self.started = True
@@ -200,6 +226,7 @@ class SingleSampleIO:
     def _probe_shared_clock(self):
         """Require three successful safe-output cycles before using a shared clock."""
         from nidaqmx.constants import Edge, RegenerationMode
+
         clock = self.clock
         self.ao.stop()
         origin = getattr(self, "origin", None)
@@ -210,8 +237,12 @@ class SingleSampleIO:
             rate = 1 / clock.requested_s
             mode = AcquisitionType.HW_TIMED_SINGLE_POINT
             self.ai.timing.cfg_samp_clk_timing(rate, sample_mode=mode)
-            self.ao.timing.cfg_samp_clk_timing(rate, source=f"/{clock.device}/ai/SampleClock",
-                                              active_edge=Edge.FALLING, sample_mode=mode)
+            self.ao.timing.cfg_samp_clk_timing(
+                rate,
+                source=f"/{clock.device}/ai/SampleClock",
+                active_edge=Edge.FALLING,
+                sample_mode=mode,
+            )
             self.ao.out_stream.regen_mode = RegenerationMode.DONT_ALLOW_REGENERATION
             self._regen_disabled = True
             self.period = 1 / clock.start_clock(self.ai)
@@ -241,6 +272,7 @@ class SingleSampleIO:
 
     def _on_demand(self):
         from nidaqmx.constants import SampleTimingType
+
         self.ai.stop()
         self.ao.stop()
         self.ai.timing.samp_timing_type = SampleTimingType.ON_DEMAND
@@ -261,15 +293,17 @@ class SingleSampleIO:
             if count != expected - 1 or expected < self.clock.position:
                 self.clock.error = "Unexpected NI-DAQ generation index"
                 raise RuntimeError(self.clock.error)
-            time.sleep(min(.0001, self.period / 50))
+            time.sleep(min(0.0001, self.period / 50))
 
     def _probe_continuous(self, rate):
         # Some drivers reject restarting a previously clocked task on demand (-88700).
         with nidaqmx.Task() as probe:
             for channel in self.ai.ai_channels:
                 probe.ai_channels.add_ai_voltage_chan(
-                    channel.name, terminal_config=channel.ai_term_cfg,
-                    min_val=channel.ai_min, max_val=channel.ai_max,
+                    channel.name,
+                    terminal_config=channel.ai_term_cfg,
+                    min_val=channel.ai_min,
+                    max_val=channel.ai_max,
                 )
             if not configure_ai_continuous(probe, rate):
                 return False
@@ -277,19 +311,24 @@ class SingleSampleIO:
             probe.start()
             if probe.timing.samp_clk_rate > 10:
                 for _ in range(3):
-                    reader.read_one_sample(self._inputs, timeout=.25)
+                    reader.read_one_sample(self._inputs, timeout=0.25)
                     if probe.in_stream.avail_samp_per_chan:
                         raise ValueError("Driver delivers groups of scans")
             return True
 
     def _configure(self, previous):
         from nidaqmx.constants import SampleTimingType
+
         clock = self.clock
         try:
             rate = 1 / clock.requested_s
             # DDC restarts the same AI task after collection with a fresh timing record.
-            reuse = previous and previous.strategy == "B" and previous.requested_s == clock.requested_s
-            if not reuse and (not self._probe_continuous(rate) or not configure_ai_continuous(self.ai, rate)):
+            reuse = (
+                previous and previous.strategy == "B" and previous.requested_s == clock.requested_s
+            )
+            if not reuse and (
+                not self._probe_continuous(rate) or not configure_ai_continuous(self.ai, rate)
+            ):
                 clock.fallback = "Continuous AI configuration rejected"
                 return
             self.period = 1 / clock.start_clock(self.ai)
@@ -339,10 +378,10 @@ class SingleSampleIO:
             self.ai.start()
             self.started = True
             self.clock.position = 0
-            self.offset = time.perf_counter() - self.origin if self.clock.host_events else 0.
+            self.offset = time.perf_counter() - self.origin if self.clock.host_events else 0.0
         start = time.perf_counter()
         if self.hardware:
-            self._reader.read_one_sample(self._inputs, timeout=self.period + .25)
+            self._reader.read_one_sample(self._inputs, timeout=self.period + 0.25)
         else:
             self._reader.read_one_sample(self._inputs)
         self.received = time.perf_counter()
@@ -367,7 +406,7 @@ class SingleSampleIO:
             self._generated(self.clock.position - 1)
         start = time.perf_counter()
         if synchronized:
-            self._writer.write_one_sample(self._outputs, timeout=max(0., self.deadline - start))
+            self._writer.write_one_sample(self._outputs, timeout=max(0.0, self.deadline - start))
             self._generated(self.clock.position)
         else:
             self._writer.write_one_sample(self._outputs)

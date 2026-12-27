@@ -1,5 +1,6 @@
 import time
 import warnings
+
 import numpy as np
 import serial
 import serial.tools.list_ports
@@ -14,16 +15,20 @@ from pydaq.utils.arduino_protocol import (
     min_stream_period_us,
 )
 from pydaq.utils.base import (
-    get_default_desktop_path,
-    Base,
-    nidaqmx,
     FIRMWARE_MISSING,
+    Base,
+    get_default_desktop_path,
+    nidaqmx,
+)
+from pydaq.utils.nidaq_engine import (
+    configure_ai_continuous,
+    configure_ao_finite,
+    read_ai_chunk,
+    release_ao,
 )
 from pydaq.utils.nidaq_timing import NITiming
-from pydaq.utils.nidaq_engine import configure_ai_continuous, configure_ao_finite, read_ai_chunk, release_ao
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
-from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
-
+from pydaq.utils.timing import compute_chunk_size, precise_sleep_until, sample_count
 
 # Controller types by name; the position is the numeric code sent by the GUI
 SINTONY_TYPES = ("P", "PI", "PID")
@@ -71,12 +76,11 @@ class OpenLoopExperiment(Base):
         step_max=5,
         terminal="Diff",
         com="COM1",
-        plot_mode="no", # Options: "realtime", "end", "no"
+        plot_mode="no",  # Options: "realtime", "end", "no"
         save=True,
         adc_profile="precision",
         input_signal=None,
     ):
-
         super().__init__()
         self.ts = ts
         self.adc_profile = adc_profile
@@ -87,7 +91,9 @@ class OpenLoopExperiment(Base):
         self.step_min = step_min
         self.step_max = step_max
         self.save = save
-        self.input_signal = None if input_signal is None else np.asarray(input_signal, dtype=np.float64).ravel()
+        self.input_signal = (
+            None if input_signal is None else np.asarray(input_signal, dtype=np.float64).ravel()
+        )
 
         # Terminal configuration
         self.terminal = self.term_map[terminal]
@@ -115,7 +121,7 @@ class OpenLoopExperiment(Base):
 
         self.calculate_pid = False  # Flag to enable calculation
         self.sintony_type = 0  # Tuning type: 'P', 'PI' or 'PID' (or 0, 1 or 2)
-        self.pid_parameters = []    # To store the results [Kp, Ki, Kd]
+        self.pid_parameters = []  # To store the results [Kp, Ki, Kd]
 
         # Threading control flags and events
         self.acquisition_running = False
@@ -125,13 +131,13 @@ class OpenLoopExperiment(Base):
         # --- Channels (MIMO) ---
         self._default_ai_channels = ai_channels is None
         if ai_channels is None:
-            self.channels = ['A0'] if device == 'Arduino' else ['ai0']
+            self.channels = ["A0"] if device == "Arduino" else ["ai0"]
         else:
             self.channels = ai_channels
 
         self._default_ao_channels = ao_channels is None
         if ao_channels is None:
-            self.ao_channels = ['D9'] if device == 'Arduino' else ['ao0']
+            self.ao_channels = ["D9"] if device == "Arduino" else ["ao0"]
         else:
             self.ao_channels = ao_channels
 
@@ -150,8 +156,10 @@ class OpenLoopExperiment(Base):
         num_cycles_performed = 0
         st_worker = None
         warned_checksum = False
-        output_groups = [self.ao_channels[start:start + MAX_PINS_PER_COMMAND]
-                         for start in range(0, len(self.ao_channels), MAX_PINS_PER_COMMAND)]
+        output_groups = [
+            self.ao_channels[start : start + MAX_PINS_PER_COMMAND]
+            for start in range(0, len(self.ao_channels), MAX_PINS_PER_COMMAND)
+        ]
         try:
             self._open_serial()
             if not self._verify_arduino_firmware():
@@ -165,21 +173,26 @@ class OpenLoopExperiment(Base):
             ch_indices = [int(ch.replace("A", "")) for ch in channels]
             custom_stimulus = self.input_signal is not None
             if custom_stimulus:
-                u_wave = np.asarray(self.input_signal, dtype=np.float64).ravel()[:self.cycles]
+                u_wave = np.asarray(self.input_signal, dtype=np.float64).ravel()[: self.cycles]
                 if np.any(u_wave < 0.0) or np.any(u_wave > 5.0):
                     self.arduino_step_state = "rejected"
                     raise ValueError("[PYDAQ] Arduino stimulus values must be within [0, 5] V.")
                 duty_arr = np.round(np.clip(u_wave / 5.0, 0.0, 1.0) * 255.0).astype(int)
                 pwm = bool(np.any((duty_arr != 0) & (duty_arr != 255)))
             else:
-                after_step = np.arange(self.cycles, dtype=np.float64) * period_us >= float(self.step_time) * 1e6
+                after_step = (
+                    np.arange(self.cycles, dtype=np.float64) * period_us
+                    >= float(self.step_time) * 1e6
+                )
                 u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
                 duty_arr = None
                 pwm = any(v not in (0, 5) for v in (self.step_min, self.step_max))
             try:
                 parser = self._board_time(channels, period_us, pwm=pwm)
                 baud = getattr(parser, "baud", BAUD_RATE_V2)
-                blocks = excited_blocks(self.ser, self.timing, self.ao_channels, self.adc_profile, pwm=pwm)
+                blocks = excited_blocks(
+                    self.ser, self.timing, self.ao_channels, self.adc_profile, pwm=pwm
+                )
                 minimum_ticks = min_stream_period_us(
                     len(channels), "prbs" if custom_stimulus else "step", parser.board, baud=baud
                 )
@@ -192,7 +205,9 @@ class OpenLoopExperiment(Base):
                         + getattr(self.timing, "pwm_hint", "")
                     )
                 if not blocks:
-                    command = profiled_stream_command(self.ser, self.timing, ch_indices, self.adc_profile)
+                    command = profiled_stream_command(
+                        self.ser, self.timing, ch_indices, self.adc_profile
+                    )
             except ValueError:
                 self.arduino_step_state = "rejected"
                 raise
@@ -201,7 +216,10 @@ class OpenLoopExperiment(Base):
 
             if custom_stimulus:
                 edge_indices = np.flatnonzero(np.diff(duty_arr, prepend=-1)).tolist()
-                changes = [(int(idx), {ch: int(duty_arr[idx]) for ch in self.ao_channels}) for idx in edge_indices]
+                changes = [
+                    (int(idx), {ch: int(duty_arr[idx]) for ch in self.ao_channels})
+                    for idx in edge_indices
+                ]
             else:
                 step_idx = int(np.count_nonzero(~after_step))
 
@@ -235,8 +253,12 @@ class OpenLoopExperiment(Base):
                 if custom_stimulus:
                     blocks.start(self.ser, 0, 0, len(duty_arr), duties=duty_arr)
                 else:
-                    blocks.start(self.ser, changes[0][1][self.ao_channels[0]],
-                                 changes[-1][1][self.ao_channels[0]], changes[-1][0])
+                    blocks.start(
+                        self.ser,
+                        changes[0][1][self.ao_channels[0]],
+                        changes[-1][1][self.ao_channels[0]],
+                        changes[-1][0],
+                    )
             else:
                 _enqueue(0)
                 self.ser.write(command)
@@ -268,7 +290,9 @@ class OpenLoopExperiment(Base):
                     empty_reads += 1
                     if empty_reads >= 5:
                         parser.timeouts += 1
-                        self.arduino_step_error = "Timeout waiting for binary data frames from Arduino."
+                        self.arduino_step_error = (
+                            "Timeout waiting for binary data frames from Arduino."
+                        )
                         warnings.warn(f"[PYDAQ] {self.arduino_step_error}")
                         break
                     continue
@@ -289,7 +313,9 @@ class OpenLoopExperiment(Base):
             self._warn_stream_problems(parser)
         except serial.SerialException as e:
             self.arduino_step_error = str(e) or type(e).__name__
-            warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
+            warnings.warn(
+                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}"
+            )
         except Exception as e:
             self.arduino_step_error = str(e) or type(e).__name__
             raise
@@ -322,7 +348,9 @@ class OpenLoopExperiment(Base):
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+                print(
+                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
+                )
 
     def _run_step_session(self, worker_method, realtime_title, align_arduino=False):
         """Run a step response worker through AcquisitionSession and populate dicts."""
@@ -367,15 +395,15 @@ class OpenLoopExperiment(Base):
                 applied, input_times = self.timing.pairs(len(t_arr))
             else:
                 clocks = self.ni_timing.columns(t_arr)
-                input_times = self.input_time[:len(t_arr)]
+                input_times = self.input_time[: len(t_arr)]
                 if self.ni_timing.rate_hz is None:
                     initial = self.step_min
             for ch in self.channels:
                 out_arr = d_map[ch]
                 if align_arduino:
-                    time_rt[ch] = clocks[ch][self.timing.first_pair:]
+                    time_rt[ch] = clocks[ch][self.timing.first_pair :]
                     input_rt[ch] = applied
-                    output_rt[ch] = out_arr[self.timing.first_pair:]
+                    output_rt[ch] = out_arr[self.timing.first_pair :]
                 else:
                     time_rt[ch] = clocks[ch]
                     input_rt[ch] = inp_arr
@@ -431,7 +459,9 @@ class OpenLoopExperiment(Base):
             plot = self.fig.plot_widget
             plot.set_panel_title("main", title)
             if self._tuning_curve is not None:
-                plot.add_curve("main", "tan", label="Ziegler–Nichols tangent", color="#9a6718", dashed=True)
+                plot.add_curve(
+                    "main", "tan", label="Ziegler–Nichols tangent", color="#9a6718", dashed=True
+                )
                 self._plot_tuning_tangent(plot, *self._tuning_curve)
         super()._show_final_plot()
 
@@ -457,14 +487,20 @@ class OpenLoopExperiment(Base):
 
         """
 
-        if self._default_ai_channels and self.channels == ['ai0']:
-            self.channels = ['A0']
-        if self._default_ao_channels and self.ao_channels == ['ao0']:
-            self.ao_channels = ['D9']
+        if self._default_ai_channels and self.channels == ["ai0"]:
+            self.channels = ["A0"]
+        if self._default_ao_channels and self.ao_channels == ["ao0"]:
+            self.ao_channels = ["D9"]
 
         # --- SISO SAFETY LOCK FOR PID TUNING ---
-        if self.calculate_pid and self.input_signal is None and (len(self.channels) != 1 or len(self.ao_channels) != 1):
-            raise ValueError("[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO).")
+        if (
+            self.calculate_pid
+            and self.input_signal is None
+            and (len(self.channels) != 1 or len(self.ao_channels) != 1)
+        ):
+            raise ValueError(
+                "[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO)."
+            )
 
         if self.input_signal is not None:
             sig = np.asarray(self.input_signal, dtype=np.float64).ravel()
@@ -472,14 +508,24 @@ class OpenLoopExperiment(Base):
                 raise ValueError("[PYDAQ] Input signal must contain at least 2 finite samples.")
             if np.any(sig < 0.0) or np.any(sig > 5.0):
                 raise ValueError("[PYDAQ] Arduino stimulus values must be within [0, 5] V.")
-        if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
-            raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
+        if (
+            self.calculate_pid
+            and isinstance(self.sintony_type, str)
+            and self.sintony_type not in SINTONY_TYPES
+        ):
+            raise ValueError(
+                f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'."
+            )
         if not np.isfinite(self.ts) or not 0 < round(self.ts * 1e6) < 2**30:
-            raise ValueError("[PYDAQ] Arduino Open-Loop Experiment sample period is outside the timer range.")
+            raise ValueError(
+                "[PYDAQ] Arduino Open-Loop Experiment sample period is outside the timer range."
+            )
         # Check the transport only after negotiating the firmware protocol.
         fastest_ticks = adc_scan_floor(self.adc_profile, len(self.channels))
-        if round(round(self.ts * 1e6) / .95) < fastest_ticks:
-            raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino Open-Loop Experiment.")
+        if round(round(self.ts * 1e6) / 0.95) < fastest_ticks:
+            raise ValueError(
+                f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino Open-Loop Experiment."
+            )
 
         self.arduino_step_state = "failed"
         self.arduino_step_error = None
@@ -500,12 +546,14 @@ class OpenLoopExperiment(Base):
                 self._report_tuning_issue("PID tuning skipped: no usable step measurements.")
             return
         applied, input_times = self.timing.pairs(count)
-        time_save = {ch: self.time_var[ch][self.timing.first_pair:] for ch in self.channels}
+        time_save = {ch: self.time_var[ch][self.timing.first_pair :] for ch in self.channels}
         input_save = {ch: applied for ch in self.channels}
-        output_save = {ch: self.output[ch][self.timing.first_pair:] for ch in self.channels}
+        output_save = {ch: self.output[ch][self.timing.first_pair :] for ch in self.channels}
         if self.save:
             try:
-                folder_prefix = "open_loop_experiment" if self.input_signal is not None else "step_response"
+                folder_prefix = (
+                    "open_loop_experiment" if self.input_signal is not None else "step_response"
+                )
                 self._new_run_folder(folder_prefix)
                 self.timing.save(self.path)
                 self._save_data(time_save, "time.dat", raise_on_error=True)
@@ -519,43 +567,51 @@ class OpenLoopExperiment(Base):
                 print(f"\n[PYDAQ] Data saved to {self.path} ...")
 
         run_pid_tuning = self.calculate_pid and self.input_signal is None
-        transition = next((stamp for index, stamp in self.timing.events if index > 0 or self.step_time == 0), None)
+        transition = next(
+            (stamp for index, stamp in self.timing.events if index > 0 or self.step_time == 0), None
+        )
         if run_pid_tuning and not self.timing.valid:
-            self._report_tuning_issue("PID tuning skipped: the recording is incomplete, irregular or has timing errors.")
+            self._report_tuning_issue(
+                "PID tuning skipped: the recording is incomplete, irregular or has timing errors."
+            )
         elif run_pid_tuning and transition is None:
             self._report_tuning_issue("PID tuning skipped: the step transition was not confirmed.")
         elif run_pid_tuning:
-
             # === NEW: dict to store pid per channel ===
             self.pid_parameters = {}
 
             ch = self.channels[0]  # default to first channel for error messages if needed
 
-            for ch in self.channels:   # === NEW: loop per channel ===
-
+            for ch in self.channels:  # === NEW: loop per channel ===
                 if len(time_save[ch]) < 3:
-                    self._report_tuning_issue("PID tuning skipped: fewer than three aligned measurements.")
+                    self._report_tuning_issue(
+                        "PID tuning skipped: fewer than three aligned measurements."
+                    )
                     continue
 
-                channel_name=ch
+                channel_name = ch
 
                 Kp, Ki, Kd, tangent_plot = self.get_parameters(
-                    time_save[ch],     # === MODIFIED ===
+                    time_save[ch],  # === MODIFIED ===
                     output_save[ch],
                     transition / 1e6,
                     self.sintony_type,
                     applied[0] if self.step_time > 0 else self.step_min,
                     applied[-1],
-                    channel_name     # === NEW: pass channel name for better error messages ===
+                    channel_name,  # === NEW: pass channel name for better error messages ===
                 )
 
                 if Kp > 0:
                     self.pid_parameters[ch] = [Kp, Ki, Kd]
-                    if self.plot_mode != 'no':
-                        self._tuning_curve = (time_save[ch], tangent_plot, output_save[ch], transition / 1e6)
+                    if self.plot_mode != "no":
+                        self._tuning_curve = (
+                            time_save[ch],
+                            tangent_plot,
+                            output_save[ch],
+                            transition / 1e6,
+                        )
 
-        if self.plot_mode == 'end' and any(self.time_var.values()):
-
+        if self.plot_mode == "end" and any(self.time_var.values()):
             self.title = f"PYDAQ - Open-Loop Experiment: Arduino, Port: {self.com_port}"
             self._start_updatable_plot(title_str=self.title, show_pwm_axis=True)
             self._update_plot(
@@ -565,12 +621,12 @@ class OpenLoopExperiment(Base):
                 y2_times=input_times,
                 y1_label="Output",
                 y2_label="Input",
-                channel_names=self.channels,        # Ex: ["A0", "A1"]
-                y2_channel_names=self.ao_channels   # Ex: ["D8", "D9"]
+                channel_names=self.channels,  # Ex: ["A0", "A1"]
+                y2_channel_names=self.ao_channels,  # Ex: ["D8", "D9"]
             )
             self._show_final_plot()
 
-        if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
+        if self.plot_mode == "realtime" and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
             self._show_final_plot()
 
@@ -595,7 +651,7 @@ class OpenLoopExperiment(Base):
 
             custom_stimulus = self.input_signal is not None
             if custom_stimulus:
-                u_custom = np.asarray(self.input_signal, dtype=np.float64).ravel()[:self.cycles]
+                u_custom = np.asarray(self.input_signal, dtype=np.float64).ravel()[: self.cycles]
                 low = min(float(self.step_min), float(u_custom.min()))
                 high = max(float(self.step_max), float(u_custom.max()))
                 if low >= high:
@@ -622,7 +678,9 @@ class OpenLoopExperiment(Base):
                 if custom_stimulus:
                     u_wave = u_custom
                 else:
-                    after_step = np.arange(self.cycles, dtype=np.float64) / fs >= float(self.step_time)
+                    after_step = np.arange(self.cycles, dtype=np.float64) / fs >= float(
+                        self.step_time
+                    )
                     u_wave = np.where(after_step, float(self.step_max), float(self.step_min))
                 ao_payload = u_wave if n_ao == 1 else np.tile(u_wave, (n_ao, 1))
                 fs = clock.start_pair(task_ai, task_ao, ao_payload, require_trigger=True)
@@ -632,7 +690,9 @@ class OpenLoopExperiment(Base):
                     task_ao.close()
                     task_ao = None
                     task_ao = nidaqmx.Task()
-                    task_ao.ao_channels.add_ao_voltage_chan(ao_channel_str, min_val=low, max_val=high)
+                    task_ao.ao_channels.add_ao_voltage_chan(
+                        ao_channel_str, min_val=low, max_val=high
+                    )
 
             if ao_hw:
                 st_worker = time.perf_counter()
@@ -671,7 +731,7 @@ class OpenLoopExperiment(Base):
                 initial_val = float(u_custom[0]) if custom_stimulus else float(self.step_min)
                 _write_ao(initial_val)
                 st_worker = time.perf_counter()
-                sent_val, sent_time = initial_val, 0.
+                sent_val, sent_time = initial_val, 0.0
                 for k in range(self.cycles):
                     if stop_event.is_set() or not self.acquisition_running:
                         break
@@ -703,21 +763,34 @@ class OpenLoopExperiment(Base):
                     target = st_worker + (k + 1) * self.ts
                     if time.perf_counter() > target:
                         clock.host_overruns += 1
-                        warnings.warn("[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.")
+                        warnings.warn(
+                            "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals."
+                        )
                     else:
                         precise_sleep_until(target, stop_event=stop_event)
                 clock.paired = num_cycles_performed > 0
-                if not custom_stimulus and step_idx < num_cycles_performed and self.step_min != self.step_max:
+                if (
+                    not custom_stimulus
+                    and step_idx < num_cycles_performed
+                    and self.step_min != self.step_max
+                ):
                     reads = buffer.snapshot()[0]
                     edge = self.input_time[step_idx]
-                    clock.paired = bool(reads[step_idx] <= edge and
-                                        (step_idx + 1 == len(reads) or edge < reads[step_idx + 1]))
+                    clock.paired = bool(
+                        reads[step_idx] <= edge
+                        and (step_idx + 1 == len(reads) or edge < reads[step_idx + 1])
+                    )
         except Exception as err:
             clock.error = str(err)
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task_ao is not None:
-                release_ao(task_ao, [f"{self.device}/{ch}" for ch in self.ao_channels], self.step_min, self.step_max)
+                release_ao(
+                    task_ao,
+                    [f"{self.device}/{ch}" for ch in self.ao_channels],
+                    self.step_min,
+                    self.step_max,
+                )
 
             if task_ai is not None:
                 try:
@@ -741,8 +814,9 @@ class OpenLoopExperiment(Base):
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
-
+                print(
+                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
+                )
 
     def open_loop_experiment_nidaq(self):
         """
@@ -757,16 +831,28 @@ class OpenLoopExperiment(Base):
         if not self._check_nidaq_availability():
             return
 
-        if self._default_ai_channels and self.channels == ['A0']:
-            self.channels = ['ai0']
-        if self._default_ao_channels and self.ao_channels == ['D9']:
-            self.ao_channels = ['ao0']
+        if self._default_ai_channels and self.channels == ["A0"]:
+            self.channels = ["ai0"]
+        if self._default_ao_channels and self.ao_channels == ["D9"]:
+            self.ao_channels = ["ao0"]
 
         # --- SISO SAFETY LOCK FOR PID TUNING ---
-        if self.calculate_pid and self.input_signal is None and (len(self.channels) != 1 or len(self.ao_channels) != 1):
-            raise ValueError("[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO).")
-        if self.calculate_pid and isinstance(self.sintony_type, str) and self.sintony_type not in SINTONY_TYPES:
-            raise ValueError(f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'.")
+        if (
+            self.calculate_pid
+            and self.input_signal is None
+            and (len(self.channels) != 1 or len(self.ao_channels) != 1)
+        ):
+            raise ValueError(
+                "[PYDAQ] Dimension mismatch: PID tuning requires exactly 1 AI and 1 AO channel (SISO)."
+            )
+        if (
+            self.calculate_pid
+            and isinstance(self.sintony_type, str)
+            and self.sintony_type not in SINTONY_TYPES
+        ):
+            raise ValueError(
+                f"[PYDAQ] Unknown sintony_type {self.sintony_type!r}: use 'P', 'PI' or 'PID'."
+            )
 
         self._run_step_session(
             self._step_response_worker_nidaq,
@@ -774,18 +860,27 @@ class OpenLoopExperiment(Base):
             align_arduino=False,
         )
 
-        transition = next((stamp for value, stamp in zip(self.input[self.channels[0]], self.input_time)
-                           if value == self.step_max), None)
+        transition = next(
+            (
+                stamp
+                for value, stamp in zip(self.input[self.channels[0]], self.input_time)
+                if value == self.step_max
+            ),
+            None,
+        )
         if self.save and any(self.time_var.values()):
             print("\n[PYDAQ] Saving data ...")
-            folder_prefix = "open_loop_experiment" if self.input_signal is not None else "step_response"
+            folder_prefix = (
+                "open_loop_experiment" if self.input_signal is not None else "step_response"
+            )
             self._new_run_folder(folder_prefix)
             self._save_data(self.time_var, "time.dat")
             self.ni_timing.step_time_s = transition if self.input_signal is None else None
             if self.input_signal is not None and self.ni_timing.rate_hz is None:
                 levels = self.input[self.channels[0]]
                 self.ni_timing.output_events_s = [
-                    (i, stamp) for i, stamp in enumerate(self.input_time)
+                    (i, stamp)
+                    for i, stamp in enumerate(self.input_time)
                     if i == 0 or levels[i] != levels[i - 1]
                 ]
             self.ni_timing.save(self.path, self.time_var[self.channels[0]], self.cycles)
@@ -806,12 +901,13 @@ class OpenLoopExperiment(Base):
                 self._report_tuning_issue(f"PID tuning skipped: {issue}.")
 
             for ch in self.channels if not issue else []:
-
                 if len(self.time_var[ch]) < 3:
-                    self._report_tuning_issue("PID tuning skipped: fewer than three aligned measurements.")
+                    self._report_tuning_issue(
+                        "PID tuning skipped: fewer than three aligned measurements."
+                    )
                     continue
 
-                channel_name  = ch  # === NEW: for better error messages ===
+                channel_name = ch  # === NEW: for better error messages ===
 
                 Kp, Ki, Kd, tangent_plot = self.get_parameters(
                     self.time_var[ch],
@@ -820,15 +916,20 @@ class OpenLoopExperiment(Base):
                     self.sintony_type,
                     self.step_min,
                     self.step_max,
-                    channel_name              # === NEW: pass channel name for better error messages ===
+                    channel_name,  # === NEW: pass channel name for better error messages ===
                 )
 
                 if Kp > 0:
                     self.pid_parameters[ch] = [Kp, Ki, Kd]
-                    if self.plot_mode != 'no':
-                        self._tuning_curve = (self.time_var[ch], tangent_plot, self.output[ch], transition)
+                    if self.plot_mode != "no":
+                        self._tuning_curve = (
+                            self.time_var[ch],
+                            tangent_plot,
+                            self.output[ch],
+                            transition,
+                        )
 
-        if self.plot_mode == 'end' and any(self.time_var.values()):
+        if self.plot_mode == "end" and any(self.time_var.values()):
             self.title = "PYDAQ - Open-Loop Experiment (NIDAQ)"
             self._start_updatable_plot(title_str=self.title)
             self._update_plot(
@@ -839,31 +940,41 @@ class OpenLoopExperiment(Base):
                 y2_initial=self.step_min if self.ni_timing.rate_hz is None else None,
                 y1_label="Output",
                 y2_label="Input",
-                channel_names=self.channels,        # Ex: ["A0", "A1"]
-                y2_channel_names=self.ao_channels   # Ex: ["D8", "D9"]
+                channel_names=self.channels,  # Ex: ["A0", "A1"]
+                y2_channel_names=self.ao_channels,  # Ex: ["D8", "D9"]
             )
             self._show_final_plot()
 
-        if self.plot_mode == 'realtime' and not self.plot_closed_by_user:
+        if self.plot_mode == "realtime" and not self.plot_closed_by_user:
             print("\n[PYDAQ] Plot remains open. Close window manually to exit.")
             self._show_final_plot()
 
         return
 
-    def get_parameters(self, time, system_value, step_time, type_sintony, min_val, max_val, channel_name):
-
+    def get_parameters(
+        self, time, system_value, step_time, type_sintony, min_val, max_val, channel_name
+    ):
         time = np.array(time, dtype=float)
         system_value = np.array(system_value, dtype=float)
 
         n = len(system_value)
-        if (n < 3 or len(time) != n or not np.isfinite(time).all()
-                or not np.isfinite(system_value).all() or np.any(np.diff(time) <= 0)):
-            print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
+        if (
+            n < 3
+            or len(time) != n
+            or not np.isfinite(time).all()
+            or not np.isfinite(system_value).all()
+            or np.any(np.diff(time) <= 0)
+        ):
+            print(
+                f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly."
+            )
             return 0, 0, 0, np.zeros_like(system_value, dtype=float)
 
         after = time >= step_time
         if not np.any(after):
-            self._report_tuning_issue("PID tuning skipped: no samples were recorded after the step.")
+            self._report_tuning_issue(
+                "PID tuning skipped: no samples were recorded after the step."
+            )
             return 0, 0, 0, np.full_like(system_value, system_value[0])
 
         baseline = np.min(system_value[after])
@@ -891,7 +1002,9 @@ class OpenLoopExperiment(Base):
         # Fit tangent line at the inflection point
         slope = derivative[max_derivative_idx]
         if not np.isfinite(slope) or slope <= 0:
-            print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
+            print(
+                f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly."
+            )
             return 0, 0, 0, np.full_like(system_value, baseline, dtype=float)
 
         intercept = sys_inflection - slope * time_inflection
@@ -909,35 +1022,53 @@ class OpenLoopExperiment(Base):
         # L adjusted by the step time
         L_adjusted = L - step_time
 
-        if not np.isfinite(L_adjusted) or L_adjusted <= 0 or not np.isfinite(T) or T <= 0 or not np.isfinite(k) or k <= 0:
-            self._report_tuning_issue("PID tuning skipped: the tangent does not give a valid positive process delay.")
+        if (
+            not np.isfinite(L_adjusted)
+            or L_adjusted <= 0
+            or not np.isfinite(T)
+            or T <= 0
+            or not np.isfinite(k)
+            or k <= 0
+        ):
+            self._report_tuning_issue(
+                "PID tuning skipped: the tangent does not give a valid positive process delay."
+            )
             return 0, 0, 0, tangent_line_real
 
-        type_sintony_code = SINTONY_TYPES.index(type_sintony) if isinstance(type_sintony, str) else type_sintony
+        type_sintony_code = (
+            SINTONY_TYPES.index(type_sintony) if isinstance(type_sintony, str) else type_sintony
+        )
         if type_sintony_code == 0:  # P
             Kp = T / (k * L_adjusted)
             Ki = 0
             Kd = 0
-        elif type_sintony_code == 1: # PI
+        elif type_sintony_code == 1:  # PI
             Kp = 0.9 * (T / (k * L_adjusted))
             Ti = L_adjusted / 0.3
             Ki = Kp / Ti
             Kd = 0
-        else: # PID
+        else:  # PID
             Kp = 1.2 * (T / (k * L_adjusted))
             Ti = 2 * L_adjusted
             Ki = Kp / Ti
             Td = 0.5 * L_adjusted
             Kd = Kp * Td
 
-        if not (np.isfinite(Kp) and np.isfinite(Ki) and np.isfinite(Kd)) or Kp <= 0 or Ki < 0 or Kd < 0:
-            print(f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly.")
+        if (
+            not (np.isfinite(Kp) and np.isfinite(Ki) and np.isfinite(Kd))
+            or Kp <= 0
+            or Ki < 0
+            or Kd < 0
+        ):
+            print(
+                f"\n[PYDAQ] Invalid sample values for channel {channel_name}. Sintony cannot be calculated correctly."
+            )
             return 0, 0, 0, tangent_line_real
 
         ratio = L_adjusted / T
         progress = (system_value[after] - system_value[0]) / delta_y
-        first_near_final = np.flatnonzero(progress >= .9)[0]
-        if np.count_nonzero(progress[:first_near_final] >= .1) < 2:
+        first_near_final = np.flatnonzero(progress >= 0.9)[0]
+        if np.count_nonzero(progress[:first_near_final] >= 0.1) < 2:
             self._report_tuning_issue(
                 "Ziegler–Nichols estimate: too few samples through the step transient; reduce the sample period."
             )
@@ -976,11 +1107,15 @@ class OpenLoopExperiment(Base):
     def step_response_arduino(self):
         from ._compat import deprecated
 
-        deprecated("StepResponse.step_response_arduino", "OpenLoopExperiment.open_loop_experiment_arduino")
+        deprecated(
+            "StepResponse.step_response_arduino", "OpenLoopExperiment.open_loop_experiment_arduino"
+        )
         return self.open_loop_experiment_arduino()
 
     def step_response_nidaq(self):
         from ._compat import deprecated
 
-        deprecated("StepResponse.step_response_nidaq", "OpenLoopExperiment.open_loop_experiment_nidaq")
+        deprecated(
+            "StepResponse.step_response_nidaq", "OpenLoopExperiment.open_loop_experiment_nidaq"
+        )
         return self.open_loop_experiment_nidaq()

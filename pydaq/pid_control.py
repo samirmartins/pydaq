@@ -1,30 +1,31 @@
 import re
-import numpy as np
-import scipy.signal as signal
-from pydaq.utils.arduino_protocol import encode_poll, poll
-from pydaq.utils.nidaq_engine import SingleSampleIO
-from pydaq.utils.nidaq_timing import NITiming
-from pydaq.utils.arduino_schedule import actuate
-from pydaq.utils.base import Base, nidaqmx, FIRMWARE_MISSING
 import warnings
 
+import numpy as np
+import scipy.signal as signal
 
-class PIDControl(Base): 
-    def __init__( 
-        self, 
-        Kp, 
-        Ki, 
-        Kd, 
-        setpoint=2.5, 
-        numerator = '1', 
-        denominator = 's+0.2', 
-        calibration_equation_vu = None, 
-        calibration_equation_uv = None, 
-        unit='Voltage (V)', 
-        period=0.05 
-        ):
+from pydaq.utils.arduino_protocol import encode_poll, poll
+from pydaq.utils.arduino_schedule import actuate
+from pydaq.utils.base import FIRMWARE_MISSING, Base, nidaqmx
+from pydaq.utils.nidaq_engine import SingleSampleIO
+from pydaq.utils.nidaq_timing import NITiming
 
-        super().__init__() #Inicializating the matematical control
+
+class PIDControl(Base):
+    def __init__(
+        self,
+        Kp,
+        Ki,
+        Kd,
+        setpoint=2.5,
+        numerator="1",
+        denominator="s+0.2",
+        calibration_equation_vu=None,
+        calibration_equation_uv=None,
+        unit="Voltage (V)",
+        period=0.05,
+    ):
+        super().__init__()  # Inicializating the matematical control
         self.Kp = float(Kp)
         self.Ki = float(Ki)
         self.Kd = float(Kd)
@@ -35,15 +36,15 @@ class PIDControl(Base):
         self.calibration_equation_vu = calibration_equation_vu
         self.calibration_equation_uv = calibration_equation_uv
         self.period = period
-        self.device = "Dev1" # To nidaq
-        self.ao_channel="ao0"
-        self.ai_channel="ai0"
-        self.terminal="Diff"
-        self.com_port = 'COM1' # To arduino  # Default COM port
-        self.a = 0.2 # To simulate
-        
-        self.channels = [self.ai_channel]       # Default single AI channel
-        self.ao_channels = [self.ao_channel]    # Default single AO channel
+        self.device = "Dev1"  # To nidaq
+        self.ao_channel = "ao0"
+        self.ai_channel = "ai0"
+        self.terminal = "Diff"
+        self.com_port = "COM1"  # To arduino  # Default COM port
+        self.a = 0.2  # To simulate
+
+        self.channels = [self.ai_channel]  # Default single AI channel
+        self.ao_channels = [self.ao_channel]  # Default single AO channel
 
         # PID internal states
         self.integral = 0.0
@@ -92,30 +93,33 @@ class PIDControl(Base):
         self.previous_output = 0.0
         self.output = 0.0
 
-        self._open_serial() # Oppening ports
-        self.arduino_ai_bits = 10 # Arduino ADC resolution (in bits)
-        self.ard_ao_max, self.ard_ao_min = 5, 0 # Arduino analog input max and min
-        self.ard_vpb = (self.ard_ao_max - self.ard_ao_min) / ((2 ** self.arduino_ai_bits)-1) # Value per bit - Arduino
+        self._open_serial()  # Oppening ports
+        self.arduino_ai_bits = 10  # Arduino ADC resolution (in bits)
+        self.ard_ao_max, self.ard_ao_min = 5, 0  # Arduino analog input max and min
+        self.ard_vpb = (self.ard_ao_max - self.ard_ao_min) / (
+            (2**self.arduino_ai_bits) - 1
+        )  # Value per bit - Arduino
 
-        if hasattr(self, '_verify_arduino_firmware') and not self._verify_arduino_firmware():
+        if hasattr(self, "_verify_arduino_firmware") and not self._verify_arduino_firmware():
             self.ser.close()
             warnings.warn(FIRMWARE_MISSING)
             self.plot_running = False
             self.control_running = False
-            
-            return False # Return early to prevent further execution if firmware is not detected
-        
-        self._parser = self._board_time(self.channels[:1],
+
+            return False  # Return early to prevent further execution if firmware is not detected
+
+        self._parser = self._board_time(
+            self.channels[:1],
             pwm=True,
             vref=self.ard_ao_max - self.ard_ao_min,
             adc_max=(2**self.arduino_ai_bits) - 1,
         )
         self.ser.reset_input_buffer()
 
-        self.title = f"PYDAQ - PID Control (Arduino), Port: {self.com_port}" # Start updatable plot
+        self.title = f"PYDAQ - PID Control (Arduino), Port: {self.com_port}"  # Start updatable plot
         return True
 
-# Updating the Datas to plot
+    # Updating the Datas to plot
     def update_plot_arduino(self):
         if not hasattr(self, "ser") or not self.ser.is_open:
             return (0.0, 0.0, self.setpoint, 0.0)
@@ -126,14 +130,16 @@ class PIDControl(Base):
         if frames:
             self.feedback_value = frames[-1][1][idx]
         else:
-            warnings.warn(f"[PYDAQ] Invalid frame from Arduino: {raw}. Keeping the last valid reading.")
+            warnings.warn(
+                f"[PYDAQ] Invalid frame from Arduino: {raw}. Keeping the last valid reading."
+            )
 
         # --- PID Calculations ---
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)
         self.control_unit, self.error = self.update(self.feedback_calibrated)
         self.control_voltage = self.calibrationvu(self.control_unit)
         self.control = self.control_voltage
-        
+
         # Control Saturation (0 to 5V) with conditional anti-windup
         self._clamp_control_with_anti_windup(self.ard_ao_min, self.ard_ao_max)
 
@@ -148,15 +154,14 @@ class PIDControl(Base):
 
         return (self.feedback_calibrated, self.error, self.setpoint, self.control)
 
-    def pid_control_nidaq(self): #Inicializating the updating nidaq values
-
+    def pid_control_nidaq(self):  # Inicializating the updating nidaq values
         # --- NIDAQ SAFETY LOCK ---
         if not self._check_nidaq_availability():
             return False
-        
+
         self._use_default_channels_of("nidaq")
-        terminal_config = self.term_map.get(self.terminal, self.terminal) # Terminal configuration
-        self._nidaq_info() # Gathering nidaq info
+        terminal_config = self.term_map.get(self.terminal, self.terminal)  # Terminal configuration
+        self._nidaq_info()  # Gathering nidaq info
         self.task_ai = self.task_ao = None
         try:
             self.task_ai = nidaqmx.Task()
@@ -167,9 +172,7 @@ class PIDControl(Base):
             )
 
             self.task_ao.ao_channels.add_ao_voltage_chan(
-                self.device + "/" + self.ao_channels[0],
-                min_val=0.0,
-                max_val=5.0
+                self.device + "/" + self.ao_channels[0], min_val=0.0, max_val=5.0
             )
             self.ni_timing = NITiming(self.device, self.period, self.channels[:1])
             self._io = SingleSampleIO(self.task_ai, 1, self.task_ao, clock=self.ni_timing)
@@ -199,16 +202,17 @@ class PIDControl(Base):
                 try:
                     task.close()
                 except Exception as e:
-                    warnings.warn(f"[PYDAQ] Hardware error: failed to close a NI-DAQ task. Details: {e}")
+                    warnings.warn(
+                        f"[PYDAQ] Hardware error: failed to close a NI-DAQ task. Details: {e}"
+                    )
                 setattr(self, name, None)
 
     def update_plot_nidaq(self):
-
         # --- SAFETY FALLBACK ---
         # If the task was never created (missing drivers), return dummy data to keep the thread alive safely
-        if getattr(self, 'task_ai', None) is None:
+        if getattr(self, "task_ai", None) is None:
             return (0.0, 0.0, self.setpoint, 0.0)
-        
+
         self.feedback_value = float(self._io.read()[0])
         self.measurement_time = self._io.read_time
 
@@ -222,18 +226,12 @@ class PIDControl(Base):
         self._io.write(self.control)
         self.control_time = self._io.write_time
 
-        return (
-            self.feedback_calibrated,
-            self.error,
-            self.setpoint,
-            self.control
-        )
+        return (self.feedback_calibrated, self.error, self.setpoint, self.control)
 
     def simulate_system(self):
-
         self.feedback_voltages = []
         self.controls_voltages = []
-        
+
         self.feedback_value = 0.0
         self.control = 0.0
         self.control_voltage = 0.0
@@ -259,10 +257,10 @@ class PIDControl(Base):
         self.control_unit = self.control_unit - self.disturbe
         self.control_voltage = self.calibrationvu(self.control_unit)
         self.control = self.control_voltage
-        
+
         self.controls_voltages.append(self.control_voltage)
         self.feedback_voltages.append(self.feedback_value)
-        
+
         _, val = self.get_value_simulate_system(
             self.system_cont, self.period, self.control, self.sim_state
         )
@@ -280,70 +278,72 @@ class PIDControl(Base):
             output, self.calibration_equation_uv, "calibration_equation_uv"
         )
 
-    def parse_polynomial(self,poly_str):
+    def parse_polynomial(self, poly_str):
         """
         Parses a polynomial string (e.g., '2*s**2 + 3*s - 1') into a list of coefficients.
         """
-        poly_str = re.sub(r'(?<![eE])-', '+-', poly_str.replace(' ', ''))
-        if poly_str.startswith('+-'):
-            poly_str = poly_str[1:] # Correct for leading negative si   gn
-        
-        terms = re.split(r'(?<![eE])\+', poly_str)
-        
+        poly_str = re.sub(r"(?<![eE])-", "+-", poly_str.replace(" ", ""))
+        if poly_str.startswith("+-"):
+            poly_str = poly_str[1:]  # Correct for leading negative si   gn
+
+        terms = re.split(r"(?<![eE])\+", poly_str)
+
         # --- Find the highest degree of the polynomial ---
         max_degree = 0
         for term in terms:
-            if not term: continue
-            if 's' in term:
-                if '**' in term:
+            if not term:
+                continue
+            if "s" in term:
+                if "**" in term:
                     try:
-                        degree = int(term.split('**')[1])
+                        degree = int(term.split("**")[1])
                         if degree > max_degree:
                             max_degree = degree
                     except (ValueError, IndexError) as exc:
                         raise ValueError(f"[PYDAQ] Invalid term format: {term}") from exc
-                else: # s is present, but s** is not, so degree is 1
+                else:  # s is present, but s** is not, so degree is 1
                     if 1 > max_degree:
                         max_degree = 1
 
         # --- Initialize coefficient list with zeros ---
         # For a degree 'n' polynomial, we need n+1 coefficients (from s^n to s^0)
         coeffs = [0.0] * (max_degree + 1)
-        
+
         # --- Populate coefficients from each term ---
         for term in terms:
-            if not term: continue
-            
+            if not term:
+                continue
+
             # --- Case 1: Constant term (no 's') ---
-            if 's' not in term:
+            if "s" not in term:
                 coeffs[max_degree] += float(term)
                 continue
 
             # --- Case 2: Terms with 's' ---
-            if '**' in term:
-                parts = term.split('**')
+            if "**" in term:
+                parts = term.split("**")
                 degree = int(parts[1])
-                coeff_part = parts[0].replace('s', '').replace('*', '')
-            else: # Degree is 1
+                coeff_part = parts[0].replace("s", "").replace("*", "")
+            else:  # Degree is 1
                 degree = 1
-                coeff_part = term.replace('s', '').replace('*', '')
-            
+                coeff_part = term.replace("s", "").replace("*", "")
+
             # Determine the coefficient value
-            if coeff_part == '':
+            if coeff_part == "":
                 coeff_val = 1.0
-            elif coeff_part == '-':
+            elif coeff_part == "-":
                 coeff_val = -1.0
             else:
                 coeff_val = float(coeff_part)
-            
+
             # Place the coefficient in the correct position in the list
             # The position is (max_degree - current_degree)
             coeffs[max_degree - degree] += coeff_val
 
         return coeffs
-    def get_value_simulate_system(self, system, period, control, x0):
 
-        time_control = np.linspace(0, period, 100)  
+    def get_value_simulate_system(self, system, period, control, x0):
+        time_control = np.linspace(0, period, 100)
         input_control_signal = np.full_like(time_control, control)
         time_array_output, system_output, state_output = signal.lsim(
             system, input_control_signal, time_control, x0

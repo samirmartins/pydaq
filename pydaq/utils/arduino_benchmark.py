@@ -1,20 +1,30 @@
 """Bounded search over realizable timer slots, independent of board marketing rates."""
 
-from collections import namedtuple
-from dataclasses import dataclass
 import math
 import time
+from collections import namedtuple
+from dataclasses import dataclass
 
 import numpy as np
 
-from .arduino_blocks import (ADC_PROFILES, ExcitedBlocks, begin_blocks, conversion_floor, excited_blocks, negotiate_link,
-                             read_blocks, stop_trial, verify_stream_link)
+from .arduino_blocks import (
+    ADC_PROFILES,
+    ExcitedBlocks,
+    begin_blocks,
+    conversion_floor,
+    excited_blocks,
+    negotiate_link,
+    read_blocks,
+    stop_trial,
+    verify_stream_link,
+)
 from .arduino_protocol import BAUD_RATE_V2, negotiate_timing
 from .benchmark_boards import StreamCheck, StreamResult
 
 
 def qualify(trial, floor, start, *, control_margin=None):
     """Bracket and bisect integer periods, then independently confirm peak and margin."""
+
     def check(slot, full=False):
         for _ in range(3 if full else 1):
             passed = trial(slot, full)
@@ -67,7 +77,7 @@ def qualify(trial, floor, start, *, control_margin=None):
                 if hi > 10000:
                     return None, None
         # Preserve the verified peak even if the independent margin trials fail.
-        extra = control_margin() if control_margin is not None else math.ceil(hi * .1)
+        extra = control_margin() if control_margin is not None else math.ceil(hi * 0.1)
         for _ in range(5):
             if check(hi + extra, True):
                 return hi, hi + extra
@@ -118,7 +128,7 @@ def measure(port, parser, duration, stop):
     for _ in reader(port, parser, stop.is_set):
         now = time.perf_counter()
         arrivals.append((parser.frames_received, now - start))
-        if parser.frames_received >= expected or now - start > duration * 2 + .3:
+        if parser.frames_received >= expected or now - start > duration * 2 + 0.3:
             break
     if stop.is_set():
         return None
@@ -133,19 +143,31 @@ def measure(port, parser, duration, stop):
     counts, seconds = np.asarray(arrivals).T
     host = 1 / max(1e-12, np.polyfit(counts, seconds, 1)[0])
     error = ""
-    if abs(adc / rate - 1) > .01:
+    if abs(adc / rate - 1) > 0.01:
         error = "ADC rate outside 1% tolerance"
-    elif host < rate * .99:
+    elif host < rate * 0.99:
         error = "Host delivery below 99% of the requested rate"
     elif errors.max() > 8:
         error = "Trigger anchor jitter"
     elif parser.high_water >= (15 if parser.board.startswith("MEGA") else 3):
         error = "Ring saturated"
-    elif len(queue) >= 8 and np.mean(queue[-len(queue)//4:]) - np.mean(queue[:len(queue)//4]) > .5:
+    elif (
+        len(queue) >= 8
+        and np.mean(queue[-len(queue) // 4 :]) - np.mean(queue[: len(queue) // 4]) > 0.5
+    ):
         error = "Growing buffer backlog"
-    return StreamCheck(rate, expected, parser.frames_received, measured_hz=adc, host_hz=host,
-                       error=error, p99_us=float(np.percentile(errors, 99)), max_us=float(errors.max()),
-                       mean_us=float(errors.mean()), high_water=parser.high_water)
+    return StreamCheck(
+        rate,
+        expected,
+        parser.frames_received,
+        measured_hz=adc,
+        host_hz=host,
+        error=error,
+        p99_us=float(np.percentile(errors, 99)),
+        max_us=float(errors.max()),
+        mean_us=float(errors.mean()),
+        high_water=parser.high_water,
+    )
 
 
 ClockRow = namedtuple("ClockRow", "khz pin mean sd rails")
@@ -164,8 +186,16 @@ def compare_clocks(port, channels, stop):
         try:
             session = negotiate_timing(port, channels)
             baud = negotiate_link(port, session)
-            parser = begin_blocks(port, session, channels, 500 * len(channels), "comparison", baud,
-                                  divider=divider, vref=1023)
+            parser = begin_blocks(
+                port,
+                session,
+                channels,
+                500 * len(channels),
+                "comparison",
+                baud,
+                divider=divider,
+                vref=1023,
+            )
             chunks = []
             for _, values in read_blocks(port, parser, stop.is_set):
                 chunks.append(values)
@@ -202,9 +232,16 @@ def acquisition(port, channels, stop, log, duration, *, workload="Acquisition", 
             if stop.is_set():
                 return None
             period = slot * width
-            log(f"{workload} · {_name} · {1e6/(period*scale):.1f} Hz" + (" · confirming" if full else ""))
+            log(
+                f"{workload} · {_name} · {1e6 / (period * scale):.1f} Hz"
+                + (" · confirming" if full else "")
+            )
             try:
-                session = negotiate_timing(port, channels, pins=[pin]) if workload != "Acquisition" else negotiate_timing(port, channels)
+                session = (
+                    negotiate_timing(port, channels, pins=[pin])
+                    if workload != "Acquisition"
+                    else negotiate_timing(port, channels)
+                )
                 baud = negotiate_link(port, session)
                 if workload == "Acquisition":
                     parser = begin_blocks(port, session, channels, period, _name, baud)
@@ -217,8 +254,10 @@ def acquisition(port, channels, stop, log, duration, *, workload="Acquisition", 
                     if workload == "Step Response":
                         parser.start(port, 0, 0, parser.scans)
                     else:
-                        parser.start(port, 0, 0, 0xffffffff, duties=np.zeros(1, dtype=int), benchmark=True)
-                result = measure(port, parser, duration if full else min(.15, duration), stop)
+                        parser.start(
+                            port, 0, 0, 0xFFFFFFFF, duties=np.zeros(1, dtype=int), benchmark=True
+                        )
+                result = measure(port, parser, duration if full else min(0.15, duration), stop)
             except (RuntimeError, TimeoutError, ValueError) as exc:
                 result = StreamCheck(1e6 / (period * scale), 1, 0, error=str(exc))
             finally:
@@ -231,9 +270,14 @@ def acquisition(port, channels, stop, log, duration, *, workload="Acquisition", 
         peak, safe = qualify(trial, conversion_floor(divider), 500)
         if stop.is_set():
             return ()
-        stream = StreamResult(tuple(checks), peak * width * scale / 1e6 if peak else None,
-                              "highest tested" if peak == conversion_floor(divider) else "verified rate")
-        profiles.append(Profile(name, baud, stream, 1e6 / (safe * width * scale) if safe else None, duration))
+        stream = StreamResult(
+            tuple(checks),
+            peak * width * scale / 1e6 if peak else None,
+            "highest tested" if peak == conversion_floor(divider) else "verified rate",
+        )
+        profiles.append(
+            Profile(name, baud, stream, 1e6 / (safe * width * scale) if safe else None, duration)
+        )
     return tuple(profiles)
 
 
@@ -246,27 +290,32 @@ def feedback(port, channels, pin, base, stop, log, duration):
 
     def margin_ticks():
         # Reproduce the largest observed latency excursion plus scan jitter.
-        return max(1, math.ceil(max(
-            c.latency_spread_us + c.jitter * 1e6 for c in checks if c.ok
-        ) / 4))
+        return max(
+            1, math.ceil(max(c.latency_spread_us + c.jitter * 1e6 for c in checks if c.ok) / 4)
+        )
 
     def trial(period, full):
         if stop.is_set():
             return None
         log(f"Control · {period} µs" + (" · confirming" if full else ""))
         ts = period / 1e6
-        jitter = 0.
+        jitter = 0.0
         cycles = 0
         metrics = {}
         error = ""
         try:
-            _, times = _scheduled_trial(port, channels, pin, ts, duration if full else min(duration, .15), stop, metrics)
+            _, times = _scheduled_trial(
+                port, channels, pin, ts, duration if full else min(duration, 0.15), stop, metrics
+            )
             if stop.is_set():
                 return None
             cycles = len(times)
             errors = np.abs(np.diff(times) - ts)
             jitter = float(np.percentile(errors, 99))
-            ok = errors.max() <= max(16e-6, ts * .1) and abs(np.mean(np.diff(times)) / ts - 1) <= .01
+            ok = (
+                errors.max() <= max(16e-6, ts * 0.1)
+                and abs(np.mean(np.diff(times)) / ts - 1) <= 0.01
+            )
             metrics["measured_hz"] = 1 / np.mean(np.diff(times))
             if not ok:
                 error = "Irregular feedback clock"
@@ -275,12 +324,19 @@ def feedback(port, channels, pin, base, stop, log, duration):
             ok = False
         finally:
             stop_trial(port)
-        checks.append(PeriodCheck(ts, cycles, 0. if ok else 1., jitter, error=error, **metrics))
+        checks.append(PeriodCheck(ts, cycles, 0.0 if ok else 1.0, jitter, error=error, **metrics))
         return ok
 
     # Search timer ticks, with a 4 µs resolution on the 16 MHz AVR.
-    peak, safe = qualify(lambda ticks, full: trial(ticks * 4, full), 25, 1250, control_margin=margin_ticks)
+    peak, safe = qualify(
+        lambda ticks, full: trial(ticks * 4, full), 25, 1250, control_margin=margin_ticks
+    )
     if stop.is_set():
         return None
-    return ControlResult(base.round_trip, tuple(checks),
-                         safe * 4 / 1e6 if safe else None, peak * 4 / 1e6 if peak else None, adaptive=True)
+    return ControlResult(
+        base.round_trip,
+        tuple(checks),
+        safe * 4 / 1e6 if safe else None,
+        peak * 4 / 1e6 if peak else None,
+        adaptive=True,
+    )

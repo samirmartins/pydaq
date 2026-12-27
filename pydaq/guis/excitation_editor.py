@@ -3,12 +3,12 @@
 import math
 
 import numpy as np
-from PySide6 import QtCore as C, QtWidgets as W
+from PySide6 import QtCore as C
+from PySide6 import QtWidgets as W
 
 from ..utils.excitation import prepare_excitation
 from .presentation import editor_layout, style_dialog
 from .realtime_plot import RealtimePlotWidget
-
 
 EXCITATION_LABELS = {
     "prbs": "PRBS",
@@ -20,16 +20,33 @@ EXCITATION_LABELS = {
     "double_pulse": "Double pulse",
 }
 FIELD_LABELS = {
-    "low": "Low level (V)", "middle": "Middle level (V)", "high": "High level (V)",
-    "base": "Baseline (V)", "bias": "Operating level (V)", "seed": "Seed",
-    "min_hold": "Minimum hold (s)", "max_hold": "Maximum hold (s)", "hold": "Hold (s)",
-    "period": "Period (s)", "frequencies": "Tone frequencies (Hz)", "amplitudes": "Tone amplitudes (V)",
-    "phases": "Phases (degrees, blank for seeded phases)", "start": "Start frequency (Hz)",
-    "end": "End frequency (Hz)", "sweep": "Sweep", "duration": "Sweep duration (s)",
-    "amplitude": "Amplitude (V)", "low_frequency": "Lower cutoff (Hz)",
-    "high_frequency": "Upper cutoff (Hz)", "rms": "AC RMS (V)",
-    "first_level": "First pulse (V)", "second_level": "Second pulse (V)", "lead": "Lead time (s)",
-    "first": "First pulse duration (s)", "gap": "Gap (s)", "second": "Second pulse duration (s)",
+    "low": "Low level (V)",
+    "middle": "Middle level (V)",
+    "high": "High level (V)",
+    "base": "Baseline (V)",
+    "bias": "Operating level (V)",
+    "seed": "Seed",
+    "min_hold": "Minimum hold (s)",
+    "max_hold": "Maximum hold (s)",
+    "hold": "Hold (s)",
+    "period": "Period (s)",
+    "frequencies": "Tone frequencies (Hz)",
+    "amplitudes": "Tone amplitudes (V)",
+    "phases": "Phases (degrees, blank for seeded phases)",
+    "start": "Start frequency (Hz)",
+    "end": "End frequency (Hz)",
+    "sweep": "Sweep",
+    "duration": "Sweep duration (s)",
+    "amplitude": "Amplitude (V)",
+    "low_frequency": "Lower cutoff (Hz)",
+    "high_frequency": "Upper cutoff (Hz)",
+    "rms": "AC RMS (V)",
+    "first_level": "First pulse (V)",
+    "second_level": "Second pulse (V)",
+    "lead": "Lead time (s)",
+    "first": "First pulse duration (s)",
+    "gap": "Gap (s)",
+    "second": "Second pulse duration (s)",
     "tail": "Recovery time (s)",
 }
 
@@ -50,23 +67,67 @@ def _defaults(kind, sample_period, duration, bounds):
     block = max(8, ticks // 3) * max(sample_period, 1e-6)
     hold = max(1, ticks // 20) * max(sample_period, 1e-6)
     return {
-        "aprbs": dict(low=base - amplitude, high=base + amplitude, base=base,
-                      min_hold=hold, max_hold=2 * hold, seed=101),
-        "multisine": dict(period=block, frequencies=[1 / block, 2 / block],
-                          amplitudes=[amplitude / 2, amplitude / 2], phases=None, bias=base, seed=101),
-        "chirp": dict(start=1 / block, end=2 / block, sweep="linear",
-                      duration=block, amplitude=amplitude, bias=base),
-        "band_limited_noise": dict(low_frequency=1 / block, high_frequency=2 / block,
-                                   rms=amplitude / 4, bias=base, seed=101),
-        "ternary": dict(low=base - amplitude, middle=base, high=base + amplitude, hold=hold, seed=101),
-        "double_pulse": dict(base=base, first_level=base + amplitude, second_level=base - amplitude,
-                             lead=hold, first=hold, gap=hold, second=hold, tail=hold),
+        "aprbs": dict(
+            low=base - amplitude,
+            high=base + amplitude,
+            base=base,
+            min_hold=hold,
+            max_hold=2 * hold,
+            seed=101,
+        ),
+        "multisine": dict(
+            period=block,
+            frequencies=[1 / block, 2 / block],
+            amplitudes=[amplitude / 2, amplitude / 2],
+            phases=None,
+            bias=base,
+            seed=101,
+        ),
+        "chirp": dict(
+            start=1 / block,
+            end=2 / block,
+            sweep="linear",
+            duration=block,
+            amplitude=amplitude,
+            bias=base,
+        ),
+        "band_limited_noise": dict(
+            low_frequency=1 / block,
+            high_frequency=2 / block,
+            rms=amplitude / 4,
+            bias=base,
+            seed=101,
+        ),
+        "ternary": dict(
+            low=base - amplitude, middle=base, high=base + amplitude, hold=hold, seed=101
+        ),
+        "double_pulse": dict(
+            base=base,
+            first_level=base + amplitude,
+            second_level=base - amplitude,
+            lead=hold,
+            first=hold,
+            gap=hold,
+            second=hold,
+            tail=hold,
+        ),
     }[kind]
 
 
 class _ExcitationEditor(W.QDialog):
-    def __init__(self, kind, sample_period, duration, bounds, *, previous=None, prefix=0,
-                 suffix=0, pwm=None, parent=None):
+    def __init__(
+        self,
+        kind,
+        sample_period,
+        duration,
+        bounds,
+        *,
+        previous=None,
+        prefix=0,
+        suffix=0,
+        pwm=None,
+        parent=None,
+    ):
         super().__init__(parent)
         self.kind = kind
         self.sample_period = sample_period
@@ -149,8 +210,16 @@ class _ExcitationEditor(W.QDialog):
                     params[key] = field.currentText()
                 else:
                     params[key] = field.value()
-            wave = prepare_excitation(self.kind, self.sample_period, self.duration, params, self.bounds,
-                                      prefix=self.prefix, suffix=self.suffix, pwm=self.pwm)
+            wave = prepare_excitation(
+                self.kind,
+                self.sample_period,
+                self.duration,
+                params,
+                self.bounds,
+                prefix=self.prefix,
+                suffix=self.suffix,
+                pwm=self.pwm,
+            )
         except (ValueError, TypeError, OverflowError) as error:
             curve.clear()
             if self.spectrum is not None:
@@ -163,7 +232,7 @@ class _ExcitationEditor(W.QDialog):
             curve.setData(positions * self.sample_period, values[positions])
             if self.spectrum is not None:
                 count = wave.block_samples or len(values) - self.prefix - self.suffix
-                segment = values[self.prefix:self.prefix + count]
+                segment = values[self.prefix : self.prefix + count]
                 frequencies = np.fft.rfftfreq(count, self.sample_period)
                 amplitudes = 2 * np.abs(np.fft.rfft(segment - segment.mean())) / count
                 if count % 2 == 0:
@@ -172,9 +241,11 @@ class _ExcitationEditor(W.QDialog):
             ac = values - values.mean()
             rms = np.sqrt(np.mean(ac**2))
             crest = np.max(np.abs(ac)) / rms if rms else 0
-            text = (f"{len(values)} samples · {len(values) * self.sample_period:g} s\n"
-                    f"Output: {min(values):.6g} to {max(values):.6g} V\n"
-                    f"AC RMS: {rms:.6g} V · Crest factor: {crest:.4g}")
+            text = (
+                f"{len(values)} samples · {len(values) * self.sample_period:g} s\n"
+                f"Output: {min(values):.6g} to {max(values):.6g} V\n"
+                f"AC RMS: {rms:.6g} V · Crest factor: {crest:.4g}"
+            )
             if wave.block_samples:
                 text += f"\nBlock: {wave.block_samples * self.sample_period:g} s"
             for name, value in wave.effective.items():
@@ -190,8 +261,9 @@ class _ExcitationEditor(W.QDialog):
 
 def open_excitation_editor(owner, period, duration, bounds, **options):
     kind = owner.excitation_combo.currentData()
-    dialog = _ExcitationEditor(kind, period, duration, bounds,
-                              previous=owner.excitation_settings.get(kind), **options)
+    dialog = _ExcitationEditor(
+        kind, period, duration, bounds, previous=owner.excitation_settings.get(kind), **options
+    )
     if dialog.exec() and dialog.parameters is not None:
         owner.excitation_settings[kind] = dialog.parameters
 
@@ -217,8 +289,13 @@ def install_ddc_excitation_menu(dialog, *, arduino):
     dialog.auto_prbs.toggled.connect(auto_note.setVisible)
     prbs_layout.addWidget(auto_note)
     prbs_form = W.QFormLayout()
-    fields = (dialog.spin_prbs_bits, dialog.spin_prbs_seed, dialog.spin_var_tb,
-              dialog.spin_vmin, dialog.spin_vmax)
+    fields = (
+        dialog.spin_prbs_bits,
+        dialog.spin_prbs_seed,
+        dialog.spin_var_tb,
+        dialog.spin_vmin,
+        dialog.spin_vmax,
+    )
     for field in fields:
         row = form.takeRow(field)
         label = row.labelItem.widget() if row.labelItem is not None else None
@@ -256,9 +333,12 @@ def install_ddc_excitation_menu(dialog, *, arduino):
             return
         simulated = (dialog._incoming if arduino else dialog.cfg0).get("simulate", False)
         open_excitation_editor(
-            dialog, dialog.spin_ts.value(), dialog.spin_collection_time.value(),
+            dialog,
+            dialog.spin_ts.value(),
+            dialog.spin_collection_time.value(),
             (dialog.spin_umin.value(), dialog.spin_umax.value()),
-            pwm="round" if arduino and not simulated else None, parent=dialog,
+            pwm="round" if arduino and not simulated else None,
+            parent=dialog,
         )
 
     combo.currentIndexChanged.connect(refresh)
@@ -270,7 +350,9 @@ def copy_excitation_settings(source, target):
     """Transfer accepted settings between the Workbench and its cycle window."""
     if not hasattr(source, "excitation_combo") or not hasattr(target, "excitation_combo"):
         return
-    target.excitation_settings = {kind: values.copy() for kind, values in source.excitation_settings.items()}
+    target.excitation_settings = {
+        kind: values.copy() for kind, values in source.excitation_settings.items()
+    }
     target.excitation_combo.setCurrentIndex(
         target.excitation_combo.findData(source.excitation_combo.currentData())
     )
@@ -286,12 +368,19 @@ def configure_ddc_excitation(dialog, config, *, arduino):
         raise ValueError("Configure the selected excitation before starting.")
     params = dialog.excitation_settings[kind].copy()
     wave = prepare_excitation(
-        kind, config["Ts"], dialog.spin_collection_time.value(), params,
+        kind,
+        config["Ts"],
+        dialog.spin_collection_time.value(),
+        params,
         (dialog.spin_umin.value(), dialog.spin_umax.value()),
         pwm="round" if arduino and not config["simulate"] else None,
     )
-    config.update(excitation_kind=kind, excitation_parameters=params,
-                  excitation_waveform=wave, cycles=len(wave.values))
+    config.update(
+        excitation_kind=kind,
+        excitation_parameters=params,
+        excitation_waveform=wave,
+        cycles=len(wave.values),
+    )
     if arduino:
         config["collection_time"] = len(wave.values) * config["Ts"]
     return config

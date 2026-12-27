@@ -2,13 +2,12 @@ import ast
 import math
 import operator
 import os
-import serial
-import serial.tools.list_ports
 import time
 import warnings
 
 import numpy as np
-
+import serial
+import serial.tools.list_ports
 
 FIRMWARE_MISSING = "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
 
@@ -62,11 +61,16 @@ def experiment_folder(base_dir, prefix, *, now=None):
 
 def build_timing_summary(times, requested_s=None, *, source, expected=None, extra=None):
     """Build a DataAcquisition-compatible timing.json dictionary from recorded timestamps."""
-    arr = np.asarray(times, dtype=np.float64).ravel() if times is not None else np.empty(0, dtype=np.float64)
+    arr = (
+        np.asarray(times, dtype=np.float64).ravel()
+        if times is not None
+        else np.empty(0, dtype=np.float64)
+    )
     delta = np.diff(arr) if arr.size >= 2 else np.empty(0, dtype=np.float64)
     if requested_s is not None and delta.size:
         regular = bool(
-            np.all(delta > 0) and np.all(np.abs(delta - requested_s) <= max(16e-6, 0.1 * requested_s))
+            np.all(delta > 0)
+            and np.all(np.abs(delta - requested_s) <= max(16e-6, 0.1 * requested_s))
         )
     else:
         regular = bool(delta.size == 0 or np.all(delta > 0))
@@ -81,7 +85,11 @@ def build_timing_summary(times, requested_s=None, *, source, expected=None, extr
         "regular": regular,
         "valid": valid,
         "intervals_s": (
-            {"min": float(delta.min()), "max": float(delta.max()), "p99": float(np.percentile(delta, 99))}
+            {
+                "min": float(delta.min()),
+                "max": float(delta.max()),
+                "p99": float(np.percentile(delta, 99)),
+            }
             if delta.size
             else {}
         ),
@@ -123,6 +131,7 @@ def save_timing_json(directory, payload, *, section=None):
         temporary.unlink(missing_ok=True)
     return target
 
+
 def align_held_input_for_plot(times, values, input_times, *, initial=None):
     """Align zero-order-hold input transitions to the discrete sample clock for plotting.
 
@@ -147,7 +156,7 @@ def align_held_input_for_plot(times, values, input_times, *, initial=None):
         idx = np.searchsorted(t, x[in_range], side="right") - 1
         x[in_range] = t[np.clip(idx, 0, t.size - 1)]
     if initial is not None and x[0] > 0:
-        x, y = np.r_[0., x], np.r_[initial, y]
+        x, y = np.r_[0.0, x], np.r_[initial, y]
     changes = np.r_[True, y[1:] != y[:-1]]
     x, y = x[changes], y[changes]
     if x[-1] < t[-1]:
@@ -207,6 +216,7 @@ def _eval_calibration_node(node, x):
         return _CALIBRATION_FUNCS[node.func.id](_eval_calibration_node(node.args[0], x))
     raise ValueError(f"Unsupported expression element: {type(node).__name__}")
 
+
 try:
     import nidaqmx
     from nidaqmx.constants import TerminalConfiguration
@@ -217,6 +227,7 @@ except (ImportError, OSError, Exception):
     nidaqmx = None
     System = None
     NIDAQ_AVAILABLE = False
+
     class TerminalConfiguration:
         DIFF = "Diff"
         RSE = "RSE"
@@ -233,13 +244,13 @@ def is_nidaq_available():
     except (OSError, Exception):
         return False
 
+
 class Base:
     """
     Base class for data acquisition and to send data.
     """
 
     def __init__(self):
-
         # Terminal configuration Map
         self.term_map = {
             "Diff": TerminalConfiguration.DIFF,
@@ -281,7 +292,11 @@ class Base:
         from pydaq.utils.arduino_protocol import BAUD_RATE_V2
 
         existing = getattr(self, "ser", None)
-        if existing is not None and existing.isOpen() and getattr(existing, "port", None) == self.com_port:
+        if (
+            existing is not None
+            and existing.isOpen()
+            and getattr(existing, "port", None) == self.com_port
+        ):
             return
 
         self.ser = serial.Serial()
@@ -315,11 +330,15 @@ class Base:
         elif ahead < -max(period, 0.5):
             if timing:
                 timing.overruns += 1
-                warnings.warn("[PYDAQ] Host is behind the Arduino stream. Check losses in timing.json.")
+                warnings.warn(
+                    "[PYDAQ] Host is behind the Arduino stream. Check losses in timing.json."
+                )
                 return
             if getattr(self, "ni_timing", None):
                 self.ni_timing.host_overruns += 1
-            warnings.warn("[PYDAQ] Host is behind the NI sample clock. Check the driver sample counts.")
+            warnings.warn(
+                "[PYDAQ] Host is behind the NI sample clock. Check the driver sample counts."
+            )
 
     @staticmethod
     def _warn_stream_problems(parser):
@@ -341,7 +360,9 @@ class Base:
 
         self.fig = RealtimePlotWindow(title=title_str, live=True)
         self.fig._label = "iter_plot"
-        self.ax = self.fig.configure_standard(ylabel="Voltage (V)", xlabel="Time (s)", title=title_str)
+        self.ax = self.fig.configure_standard(
+            ylabel="Voltage (V)", xlabel="Time (s)", title=title_str
+        )
         if show_pwm_axis:
             self.fig.plot_widget.add_pwm_axis("main")
         self.fig.show()
@@ -362,15 +383,26 @@ class Base:
             except Exception:
                 pass
 
-    def _update_plot(self, x_values, y1_values, y2_values=None, y1_label="Original Data",
-                     y2_label="Filtered Data", channel_names=None, y2_channel_names=None, step=False,
-                     *, y2_times=None, y2_initial=None):
+    def _update_plot(
+        self,
+        x_values,
+        y1_values,
+        y2_values=None,
+        y1_label="Original Data",
+        y2_label="Filtered Data",
+        channel_names=None,
+        y2_channel_names=None,
+        step=False,
+        *,
+        y2_times=None,
+        y2_initial=None,
+    ):
         """Update the pyqtgraph plot window in place (zero axes clear/redraw)."""
         if self.fig is None or self.ax is None:
             warnings.warn("Plot not initialized. Call _start_updatable_plot first.")
             return
 
-        title = self.title if hasattr(self, 'title') and self.title else "Data Acquisition"
+        title = self.title if hasattr(self, "title") and self.title else "Data Acquisition"
         self.fig.setWindowTitle(title)
         self.fig.plot_widget.set_panel_title("main", title)
         pw = self.fig.plot_widget
@@ -408,17 +440,33 @@ class Base:
 
                 cid1 = f"y1:{ch}"
                 if cid1 not in pw._curves:
-                    pw.add_curve("main", cid1, label=lbl_y1, color="#4EA8DE" if idx == 0 else None, step_mode=step)
+                    pw.add_curve(
+                        "main",
+                        cid1,
+                        label=lbl_y1,
+                        color="#4EA8DE" if idx == 0 else None,
+                        step_mode=step,
+                    )
                 else:
                     pw.curve(cid1).opts["name"] = lbl_y1
                 pw.update_curve(cid1, x_values[ch], y1_values[ch])
 
-                if (y2_values is not None and ch in y2_values and len(y2_values[ch]) > 0
-                        and (not isinstance(y2_channel_names, list) or ch in ch_map_y2)):
+                if (
+                    y2_values is not None
+                    and ch in y2_values
+                    and len(y2_values[ch]) > 0
+                    and (not isinstance(y2_channel_names, list) or ch in ch_map_y2)
+                ):
                     cid2 = f"y2:{ch}"
                     if cid2 not in pw._curves:
-                        pw.add_curve("main", cid2, label=lbl_y2, color="#E71D36" if idx == 0 else None,
-                                     dashed=True, step_mode=held_input)
+                        pw.add_curve(
+                            "main",
+                            cid2,
+                            label=lbl_y2,
+                            color="#E71D36" if idx == 0 else None,
+                            dashed=True,
+                            step_mode=held_input,
+                        )
                     else:
                         pw.curve(cid2).opts["name"] = lbl_y2
                     update_secondary(cid2, x_values[ch], y2_values[ch])
@@ -429,7 +477,14 @@ class Base:
 
             if y2_values is not None:
                 if "y2:single" not in pw._curves:
-                    pw.add_curve("main", "y2:single", label=y2_label, color="#E71D36", dashed=True, step_mode=held_input)
+                    pw.add_curve(
+                        "main",
+                        "y2:single",
+                        label=y2_label,
+                        color="#E71D36",
+                        dashed=True,
+                        step_mode=held_input,
+                    )
                 update_secondary("y2:single", x_values, y2_values)
 
         self.fig.process_events()
@@ -441,29 +496,35 @@ class Base:
         Outputs a space-separated .dat file containing only numerical values.
         Set raise_on_error to propagate filesystem errors to the caller.
         """
-        if name.endswith("time.dat") and isinstance(data, dict) and len({len(v) for v in data.values()}) > 1:
+        if (
+            name.endswith("time.dat")
+            and isinstance(data, dict)
+            and len({len(v) for v in data.values()}) > 1
+        ):
             raise ValueError("Unequal timestamp column lengths")
         full_path = os.path.join(self.path, name)
         try:
             os.makedirs(self.path, exist_ok=True)
-            
+
             with open(full_path, "w") as file:
                 # Handle dictionaries (Matrices: multiple columns separated by space)
                 if isinstance(data, dict):
                     channels = list(data.keys())
                     if not channels:
                         return
-                    
+
                     ref_ch = channels[0]
                     n_samples = len(data[ref_ch])
-                    
+
                     for i in range(n_samples):
                         row_vals = []
                         for ch in channels:
                             val = data[ch][i] if i < len(data[ch]) else 0.0
-                            row_vals.append(str(float(val)) if name.endswith("time.dat") else f"{val:.6f}")
+                            row_vals.append(
+                                str(float(val)) if name.endswith("time.dat") else f"{val:.6f}"
+                            )
                         file.write(" ".join(row_vals) + "\n")
-                        
+
                 # Handle lists (1D Arrays: single column)
                 elif isinstance(data, list):
                     for d in data:
@@ -485,10 +546,10 @@ class Base:
         self.device_type = []
 
         if not is_nidaq_available():
-            return # Exit gracefully if drivers are missing
-        
+            return  # Exit gracefully if drivers are missing
+
         self.local_system = nidaqmx.system.System.local()
-        
+
         for device in self.local_system.devices:
             self.device_names.append(device.name)
             self.device_categories.append(device.product_category)
@@ -528,8 +589,8 @@ class Base:
         """Initialize stacked pyqtgraph subplots for LQR (y, x, e, u)."""
         from pydaq.guis.realtime_plot import RealtimePlotWindow
 
-        if not hasattr(self, 'plot_prefs'):
-            self.plot_prefs = {'y': True, 'x': True, 'e': True, 'u': True}
+        if not hasattr(self, "plot_prefs"):
+            self.plot_prefs = {"y": True, "x": True, "e": True, "u": True}
 
         self.active_plots = [key for key, is_active in self.plot_prefs.items() if is_active]
         if not self.active_plots:
@@ -537,17 +598,19 @@ class Base:
             return
 
         self.title = title_str
-        self.fig = RealtimePlotWindow(title=title_str, size=(960, max(360, 220 * len(self.active_plots))), live=True)
+        self.fig = RealtimePlotWindow(
+            title=title_str, size=(960, max(360, 220 * len(self.active_plots))), live=True
+        )
         self.fig.configure_lqr(active_plots=self.active_plots, show_pwm_axis=show_pwm_axis)
         self.ax_map = self.fig.plot_widget._panels
-        if show_pwm_axis and 'u' in self.fig.plot_widget._secondary_views:
-            self.ax_u_pwm = self.fig.plot_widget._secondary_views['u']
+        if show_pwm_axis and "u" in self.fig.plot_widget._secondary_views:
+            self.ax_u_pwm = self.fig.plot_widget._secondary_views["u"]
         self.fig.show()
         self.fig.process_events()
 
     def _update_plot_lqr(self, time_values, y_values, x_state_values, e_values, u_values):
         """Update only the dynamically selected LQR pyqtgraph subplots in place."""
-        if self.fig is None or not hasattr(self, 'ax_map'):
+        if self.fig is None or not hasattr(self, "ax_map"):
             return
 
         self.fig.update_lqr(time_values, y_values, x_state_values, e_values, u_values)
@@ -556,11 +619,17 @@ class Base:
     def _board_time(self, channels, period=None, **scale):
         from .arduino_protocol import negotiate_timing
         from .streaming import BoardTime
+
         try:
-            pins = [p for p in getattr(self, "ao_channels", None) or [] if str(p).upper().startswith("D")]
+            pins = [
+                p
+                for p in getattr(self, "ao_channels", None) or []
+                if str(p).upper().startswith("D")
+            ]
             parser = negotiate_timing(self.ser, channels, pins=pins, **scale)
             if period is not None and getattr(self.ser, "pydaq4", False):
                 from .arduino_blocks import negotiate_link
+
                 parser.baud = negotiate_link(self.ser, parser)
                 period = round(period / parser.tick_us)
         except Exception:
@@ -570,6 +639,7 @@ class Base:
         self.timing = BoardTime(parser, channels, requested, period)
         if period is None:
             from .arduino_schedule import enable
+
             try:
                 enable(self.ser, self.timing, self.ao_channels)
             except Exception:
@@ -580,6 +650,7 @@ class Base:
     def _verify_timed_firmware(self):
         """Check measurement capability before the GUI starts a hardware session."""
         from .arduino_protocol import negotiate_timing
+
         if not self._verify_arduino_firmware():
             return False
         negotiate_timing(self.ser, [0])
@@ -634,4 +705,3 @@ class Base:
             error_w.exec()
             return False
         return True
-    

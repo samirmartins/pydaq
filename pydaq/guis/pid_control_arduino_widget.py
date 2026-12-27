@@ -1,12 +1,25 @@
-
 from PySide6.QtWidgets import QWidget
 
-from pydaq.utils.base import get_default_desktop_path, Base
-from .error_window_gui import Error_window
+from pydaq.utils.base import Base, get_default_desktop_path
 
-from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
-from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, apply_pid_values, bind_pid_equation, locate_directory, set_pid_parameter_fields_enabled, update_com_ports_combo, update_pid_type_fields, update_pid_unit_visibility
+from ..uis.ui_PyDAQ_pid_control_Arduino_widget import Ui_Arduino_PID_Control
+from .error_window_gui import Error_window
+from .gui_helpers import (
+    ARDUINO_ANALOG_INPUTS,
+    ARDUINO_DEFAULT_PWM_PIN,
+    ARDUINO_PWM_PINS,
+    GuiSignals,
+    apply_pid_values,
+    bind_pid_equation,
+    locate_directory,
+    set_pid_parameter_fields_enabled,
+    update_com_ports_combo,
+    update_pid_type_fields,
+    update_pid_unit_visibility,
+    with_details,
+)
+
 
 class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     def __init__(self, *args):
@@ -28,9 +41,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         self.pushButton_start.clicked.connect(self.show_graph_window)
         self.path_folder_browse.released.connect(self.locate_path)
         # Setting the starting values for some widgets
-        self.path_line_edit.setText(
-            get_default_desktop_path()
-        )   
+        self.path_line_edit.setText(get_default_desktop_path())
         self.kp = 1.0
         self.ki = 0.0
         self.kd = 0.0
@@ -49,13 +60,13 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
     def update_com_ports(self):
         update_com_ports_combo(self.comboBox_arduino)
 
-# Condiction to show the line edit equation and unit
+    # Condiction to show the line edit equation and unit
     def on_unit_change(self):
         update_pid_unit_visibility(self)
 
     def on_simulate_change(self):
         self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
-        if self.simulate is False: #Simulate = False
+        if self.simulate is False:  # Simulate = False
             self.widget_arduino.show()
             self.label_arduino.show()
             self.widget_polynomial.hide()
@@ -67,7 +78,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             self.label_ao_channel.show()
             self.widget_ai_channel.show()
             self.widget_ao_channel.show()
-        elif self.simulate is True: #Simulate = True
+        elif self.simulate is True:  # Simulate = True
             self.widget_arduino.hide()
             self.label_arduino.hide()
             self.widget_polynomial.show()
@@ -80,14 +91,14 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             self.widget_ai_channel.hide()
             self.widget_ao_channel.hide()
 
-# Enable the pid parameters inputs 
+    # Enable the pid parameters inputs
     def on_type_combo_changed(self, index):
         update_pid_type_fields(self, index)
 
     def enable_pid_parameters(self, kp_enabled, ki_enabled, kd_enabled):
         set_pid_parameter_fields_enabled(self, kp_enabled, ki_enabled, kd_enabled)
 
-# Create the pid control window
+    # Create the pid control window
     def show_graph_window(self):
         try:
             self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
@@ -106,13 +117,15 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
                 self.ao_channels = [self.ao_channel_combo.currentText()]
 
                 if not self.channels[0] or not self.ao_channels[0]:
-                     raise ValueError("[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined.")
-                
+                    raise ValueError(
+                        "[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined."
+                    )
+
                 # 3. Config Validation: COM Port
                 self.com_port = self.comboBox_arduino.currentData()
                 if not self.com_port:
                     raise ValueError("[PYDAQ] Missing configuration: No valid COM port selected.")
-                
+
                 # 4. GUI-Level Firmware Verification (Fail Fast)
                 tester = Base()
                 tester.com_port = self.com_port
@@ -122,12 +135,14 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
                     tester.ser.close()
                 except Exception:
                     firmware_ok = False
-                    if hasattr(tester, 'ser') and tester.ser.is_open:
+                    if hasattr(tester, "ser") and tester.ser.is_open:
                         tester.ser.close()
 
                 if not firmware_ok:
-                    raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
-                
+                    raise ValueError(
+                        "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
+                    )
+
             # 5. Remaining Parameters
             self.kp = self.doubleSpinBox_kp.value() if self.doubleSpinBox_kp.isEnabled() else None
             self.ki = self.doubleSpinBox_ki.value() if self.doubleSpinBox_ki.isEnabled() else None
@@ -141,12 +156,31 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             self.period = self.doubleSpinBox_period.value()
             self.index = self.comboBox_type.currentIndex()
             self.save = True if self.save_radio_group.checkedId() == -2 else False
-            self.board = 'arduino'
+            self.board = "arduino"
 
             print("\n[PYDAQ] Opening PID Control Dialog ...")
             plot_window = PID_Control_Window_Dialog()
-            plot_window.check_board(self.board, self.com_port, self.ao_channels, self.channels, None, self.simulate)
-            if plot_window.set_parameters(self.kp, self.ki, self.kd, self.index, self.numerator, self.denominator, self.setpoint, self.unit, self.equationvu, self.equationuv, self.period, self.path, self.save) is False:
+            plot_window.check_board(
+                self.board, self.com_port, self.ao_channels, self.channels, None, self.simulate
+            )
+            if (
+                plot_window.set_parameters(
+                    self.kp,
+                    self.ki,
+                    self.kd,
+                    self.index,
+                    self.numerator,
+                    self.denominator,
+                    self.setpoint,
+                    self.unit,
+                    self.equationvu,
+                    self.equationuv,
+                    self.period,
+                    self.path,
+                    self.save,
+                )
+                is False
+            ):
                 return
             plot_window.send_values.connect(self.update_values)
             plot_window.exec()
@@ -156,17 +190,25 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
         except Exception as e:
             # Standardized GUI Error Window
             import warnings
+
             err_msg = str(e)
-            if err_msg: 
+            if err_msg:
                 warnings.warn(err_msg)
 
             error_w = Error_window()
 
             # Dynamic GUI Message routing
             if "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware.")
+                error_w.ui.confirm.setText(
+                    "Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware."
+                )
             else:
-                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
+                error_w.ui.confirm.setText(
+                    with_details(
+                        "Missing configuration: Please ensure device, channels, and save path are properly defined.",
+                        e,
+                    )
+                )
             error_w.exec()
 
     def locate_path(self):

@@ -6,13 +6,14 @@ from pathlib import Path
 import numpy as np
 import serial
 import serial.tools.list_ports
+
 from pydaq.utils.base import (
-    get_default_desktop_path,
-    Base,
-    nidaqmx,
     FIRMWARE_MISSING,
-    experiment_folder,
+    Base,
     build_timing_summary,
+    experiment_folder,
+    get_default_desktop_path,
+    nidaqmx,
     save_timing_json,
 )
 from pydaq.utils.nidaq_engine import configure_ao_finite, release_ao
@@ -52,14 +53,13 @@ class SignalGeneration(Base):
         plot_mode="no",  # Options: "realtime", "end", "no"
         save=True,
     ):
-
         super().__init__()
         self.device = device
         # Handling channels (default to single channel if not list)
         # Ensure channels is a list
         self._default_channels = channels is None
         if channels is None:
-            self.channels = ["D9"] if device == "Arduino" else ["ao0"] # Default
+            self.channels = ["D9"] if device == "Arduino" else ["ao0"]  # Default
         elif isinstance(channels, str) or isinstance(channels, int):
             self.channels = [channels]
         else:
@@ -204,13 +204,17 @@ class SignalGeneration(Base):
                     if target > time.perf_counter():
                         precise_sleep_until(target, stop_event=stop_event)
                     else:
-                        warnings.warn("[PYDAQ] Host missed an output deadline. Check the send intervals.")
+                        warnings.warn(
+                            "[PYDAQ] Host missed an output deadline. Check the send intervals."
+                        )
         except Exception as err:
             self.ni_generation_error = str(err) or type(err).__name__
             warnings.warn(f"[PYDAQ] Hardware error: NI-DAQ communication failed. Details: {err}")
         finally:
             if task is not None:
-                release_ao(task, [f"{self.device}/{ch}" for ch in self.channels], self.ao_min, self.ao_max)
+                release_ao(
+                    task, [f"{self.device}/{ch}" for ch in self.channels], self.ao_min, self.ao_max
+                )
             if st_worker is not None:
                 total_acquisition_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:
@@ -224,7 +228,9 @@ class SignalGeneration(Base):
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+                print(
+                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
+                )
 
     def _validate_and_prepare_data(self):
         """Validate self.data shape/emptiness and broadcast 1D or (N, 1) payloads for multi-channel output."""
@@ -245,7 +251,9 @@ class SignalGeneration(Base):
         n_channels = len(self.channels)
 
         if n_cols != 1 and n_cols != n_channels:
-            self._dim_error("Dimension mismatch: The number of selected channels does not match the data structure.")
+            self._dim_error(
+                "Dimension mismatch: The number of selected channels does not match the data structure."
+            )
             return False
 
         if n_channels > 1 and n_cols == 1:
@@ -310,7 +318,11 @@ class SignalGeneration(Base):
                 target = target_dir / "time.dat"
                 np.savetxt(target, times)
                 device = self.com_port if board == "Arduino" else self.device
-                expected = int(self.data.shape[0]) if self.data is not None and getattr(self.data, "size", 0) else None
+                expected = (
+                    int(self.data.shape[0])
+                    if self.data is not None and getattr(self.data, "size", 0)
+                    else None
+                )
                 save_timing_json(
                     target_dir,
                     build_timing_summary(
@@ -371,6 +383,7 @@ class SignalGeneration(Base):
     def _send_data_worker_arduino(self, buffer, stop_event):
         """Worker thread for Arduino data transmission."""
         from .utils.arduino_schedule import generate, supported
+
         scheduled = False
         n_channels = len(self.channels)
         cycles = self.data.shape[0]
@@ -389,8 +402,11 @@ class SignalGeneration(Base):
             pwm_channels = [ch for ch, needed in zip(self.channels, intermediate) if needed]
             if pwm_channels or any(int(ch.upper().lstrip("D")) > 13 for ch in self.channels):
                 from pydaq.utils.arduino_protocol import negotiate_timing
+
                 try:
-                    negotiate_timing(self.ser, [0], pins=self.channels, output_only=True, pwm_pins=pwm_channels)
+                    negotiate_timing(
+                        self.ser, [0], pins=self.channels, output_only=True, pwm_pins=pwm_channels
+                    )
                 except (ValueError, RuntimeError) as e:
                     self.ser.close()
                     self.arduino_generation_error = str(e)
@@ -399,12 +415,18 @@ class SignalGeneration(Base):
                 self.ser.write(b"0\n")
             time.sleep(0.5)
             scheduled = not pwm_channels and supported(self.ser, self.channels)
-            self.output_source = "Arduino confirmed output" if scheduled else "host write completion"
+            self.output_source = (
+                "Arduino confirmed output" if scheduled else "host write completion"
+            )
             st_worker = time.perf_counter()
             if scheduled:
                 try:
                     self.arduino_generation_complete = generate(
-                        self.ser, self.channels, self.data, self.ts, buffer,
+                        self.ser,
+                        self.channels,
+                        self.data,
+                        self.ts,
+                        buffer,
                         lambda: stop_event.is_set() or not self.sending_running,
                     )
                 finally:
@@ -422,37 +444,45 @@ class SignalGeneration(Base):
                     current_vals = self.data[k].tolist()
 
                 duty_vals = [int(round(np.clip(x / 5.0, 0.0, 1.0) * 255)) for x in current_vals]
-                msg = ",".join(f"{ch.replace('D', '')}:{duty_vals[i]}" for i, ch in enumerate(self.channels)) + "\n"
+                msg = (
+                    ",".join(
+                        f"{ch.replace('D', '')}:{duty_vals[i]}"
+                        for i, ch in enumerate(self.channels)
+                    )
+                    + "\n"
+                )
 
                 self.ser.reset_input_buffer()
                 self.ser.write(msg.encode())
 
                 num_cycles_performed += 1
                 time_now = time.perf_counter() - st_worker
-                plot_vals = {
-                    ch: duty_vals[i] * 5.0 / 255.0
-                    for i, ch in enumerate(self.channels)
-                }
+                plot_vals = {ch: duty_vals[i] * 5.0 / 255.0 for i, ch in enumerate(self.channels)}
                 buffer.append_sample(time_now, plot_vals)
 
                 target = st_worker + (k + 1) * self.ts
                 if target > time.perf_counter():
                     precise_sleep_until(target, stop_event=stop_event)
                 else:
-                    warnings.warn("[PYDAQ] Host missed an output deadline. Check the send intervals.")
+                    warnings.warn(
+                        "[PYDAQ] Host missed an output deadline. Check the send intervals."
+                    )
             self.arduino_generation_complete = (
                 num_cycles_performed == cycles and not stop_event.is_set() and self.sending_running
             )
         except serial.SerialException as e:
             self.arduino_generation_error = str(e) or type(e).__name__
-            warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
+            warnings.warn(
+                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}"
+            )
             self.sending_running = False
         except Exception as e:
             self.arduino_generation_error = str(e) or type(e).__name__
             raise
         finally:
             self.arduino_generation_cancelled = (
-                not self.arduino_generation_complete and not self.arduino_generation_error
+                not self.arduino_generation_complete
+                and not self.arduino_generation_error
                 and (stop_event.is_set() or not self.sending_running)
             )
             if hasattr(self, "ser") and self.ser.is_open:
@@ -477,7 +507,9 @@ class SignalGeneration(Base):
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+                print(
+                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
+                )
 
     def signal_generation_arduino(self):
         """Send experimental data using Python + Arduino boards (digital 0/5 V or PWM 0-255)."""

@@ -1,5 +1,6 @@
 import time
 import warnings
+
 import numpy as np
 import serial
 import serial.tools.list_ports
@@ -7,15 +8,15 @@ import serial.tools.list_ports
 from pydaq.utils.arduino_blocks import adc_scan_floor, profiled_stream_command, require_adc_profile
 from pydaq.utils.arduino_protocol import encode_stop, stream_period_us
 from pydaq.utils.base import (
-    get_default_desktop_path,
-    Base,
-    nidaqmx,
     FIRMWARE_MISSING,
+    Base,
+    get_default_desktop_path,
+    nidaqmx,
 )
-from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.nidaq_engine import configure_ai_continuous, read_ai_chunk
+from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer, StatefulDigitalFilter
-from pydaq.utils.timing import sample_count, compute_chunk_size
+from pydaq.utils.timing import compute_chunk_size, sample_count
 
 
 class DataAcquisition(Base):
@@ -204,16 +205,25 @@ class DataAcquisition(Base):
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+                print(
+                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
+                )
 
     def _continuous_blocks(self, session, period, buffer, stop_event, filt, filt_buffer):
-        from pydaq.utils.arduino_blocks import begin_blocks, negotiate_link, read_blocks, stream_ceiling, verify_stream_link
+        from pydaq.utils.arduino_blocks import (
+            begin_blocks,
+            negotiate_link,
+            read_blocks,
+            stream_ceiling,
+            verify_stream_link,
+        )
+        from pydaq.utils.arduino_calibration import preferred_link, settings, warn_if_fast
         from pydaq.utils.arduino_protocol import negotiate_timing
         from pydaq.utils.streaming import BoardTime
 
-        from pydaq.utils.arduino_calibration import preferred_link, settings, warn_if_fast
-
-        config = settings(self.ser, session.board, session.channels, [], None, self.adc_profile, "acquisition")
+        config = settings(
+            self.ser, session.board, session.channels, [], None, self.adc_profile, "acquisition"
+        )
         plain = filt is None and self.plot_mode != "realtime"
         ceiling = stream_ceiling(session.board, len(self.channels), period)
         if plain:
@@ -227,12 +237,20 @@ class DataAcquisition(Base):
         if plain:
             warn_if_fast(dict(config, baud=baud), period * session.tick_us)
         self.cycles = sample_count(self.session_duration, period * session.tick_us / 1e6)
-        parser = begin_blocks(self.ser, session, self.channels, period, self.adc_profile, baud,
-                              vref=self.ard_ai_max - self.ard_ai_min, adc_max=2**self.arduino_ai_bits - 1)
+        parser = begin_blocks(
+            self.ser,
+            session,
+            self.channels,
+            period,
+            self.adc_profile,
+            baud,
+            vref=self.ard_ai_max - self.ard_ai_min,
+            adc_max=2**self.arduino_ai_bits - 1,
+        )
         self.timing = BoardTime(parser, self.channels, self.ts, period)
         self.st_worker = time.perf_counter()
         for start, block in read_blocks(self.ser, parser, stop_event.is_set):
-            block = block[:self.cycles - start]
+            block = block[: self.cycles - start]
             ticks = np.arange(start, start + len(block), dtype=np.int64) * period
             values = {}
             for ch, pin in zip(self.channels, parser.channels):
@@ -241,7 +259,9 @@ class DataAcquisition(Base):
                 values[ch] = block[:, col]
             t = ticks * parser.tick_us / 1e6
             if filt is not None and filt_buffer is not None:
-                filt_buffer.append_chunk(t, {ch: filt.filter_chunk(ch, v) for ch, v in values.items()})
+                filt_buffer.append_chunk(
+                    t, {ch: filt.filter_chunk(ch, v) for ch, v in values.items()}
+                )
             buffer.append_chunk(t, values)
             if buffer.count >= self.cycles or not self.acquisition_running:
                 break
@@ -256,37 +276,47 @@ class DataAcquisition(Base):
             self._open_serial()
             if not self._verify_arduino_firmware():
                 self.ser.close()
-                warnings.warn(
-                    FIRMWARE_MISSING
-                )
+                warnings.warn(FIRMWARE_MISSING)
                 return
 
             fs = 1.0 / self.ts
             require_adc_profile(self.ser, self.adc_profile)
             if getattr(self.ser, "pydaq4", False):
                 from pydaq.utils.arduino_blocks import scan_period
-                from pydaq.utils.arduino_protocol import BAUD_RATE_V2, min_stream_period_us, negotiate_timing
+                from pydaq.utils.arduino_protocol import (
+                    BAUD_RATE_V2,
+                    min_stream_period_us,
+                    negotiate_timing,
+                )
+
                 session = negotiate_timing(self.ser, self.channels)
                 # Equal-slot blocks space channels by Ts / N; keep them for single-channel
                 # or sub-millisecond multi-channel streams that per-scan mode cannot sustain.
-                use_blocks = (
-                    len(self.channels) == 1
-                    or round(self.ts * 1e6) < min_stream_period_us(
-                        len(self.channels), "acquisition", session.board, baud=BAUD_RATE_V2
-                    )
+                use_blocks = len(self.channels) == 1 or round(self.ts * 1e6) < min_stream_period_us(
+                    len(self.channels), "acquisition", session.board, baud=BAUD_RATE_V2
                 )
-                actual = scan_period(self.ts * 1e6, len(self.channels), session.tick_us, self.adc_profile) if use_blocks else None
+                actual = (
+                    scan_period(
+                        self.ts * 1e6, len(self.channels), session.tick_us, self.adc_profile
+                    )
+                    if use_blocks
+                    else None
+                )
                 if actual is not None:
                     programmed = actual * session.tick_us
-                    if abs(programmed - self.ts * 1e6) >= .5:
-                        warnings.warn(f"PYDAQ4 programmed {programmed:.6g} µs to use equal ADC slots.")
+                    if abs(programmed - self.ts * 1e6) >= 0.5:
+                        warnings.warn(
+                            f"PYDAQ4 programmed {programmed:.6g} µs to use equal ADC slots."
+                        )
                     self._continuous_blocks(session, actual, buffer, stop_event, filt, filt_buffer)
                     st_worker = self.st_worker
                     num_cycles_performed = buffer.count
                     return
             period_us = stream_period_us(self.ts, len(self.channels))
             ch_indices = [int(ch.replace("A", "")) for ch in self.channels]
-            parser = self._board_time(self.channels, period_us,
+            parser = self._board_time(
+                self.channels,
+                period_us,
                 vref=self.ard_ai_max - self.ard_ai_min,
                 adc_max=(2**self.arduino_ai_bits) - 1,
             )
@@ -294,7 +324,9 @@ class DataAcquisition(Base):
             stream_period_us(self.ts, len(self.channels), "acquisition", parser.board)
             frame_len = parser.size
             self.ser.reset_input_buffer()
-            self.ser.write(profiled_stream_command(self.ser, self.timing, ch_indices, self.adc_profile))
+            self.ser.write(
+                profiled_stream_command(self.ser, self.timing, ch_indices, self.adc_profile)
+            )
 
             st_worker = time.perf_counter()
             self.st_worker = st_worker
@@ -320,7 +352,9 @@ class DataAcquisition(Base):
                     empty_reads += 1
                     if empty_reads >= 5:
                         parser.timeouts += 1
-                        warnings.warn("[PYDAQ] Timeout waiting for binary data frames from Arduino.")
+                        warnings.warn(
+                            "[PYDAQ] Timeout waiting for binary data frames from Arduino."
+                        )
                         break
                     continue
                 empty_reads = 0
@@ -342,7 +376,9 @@ class DataAcquisition(Base):
 
             self._warn_stream_problems(parser)
         except serial.SerialException as e:
-            warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}")
+            warnings.warn(
+                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {e}"
+            )
             self.acquisition_running = False
         finally:
             if self.timing:
@@ -368,7 +404,9 @@ class DataAcquisition(Base):
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+                print(
+                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
+                )
 
     def _run_acquisition(self, worker_method, realtime_title, end_title, filter_coefs=None):
         """Shared orchestrator for NI-DAQ and Arduino acquisition sessions."""
@@ -389,7 +427,11 @@ class DataAcquisition(Base):
         self._check_path()
         self.timing = None
         self.ni_timing = None
-        period = round(self.ts * 1e6) / 1e6 if worker_method == self._acquisition_worker_arduino else self.ts
+        period = (
+            round(self.ts * 1e6) / 1e6
+            if worker_method == self._acquisition_worker_arduino
+            else self.ts
+        )
         self.cycles = sample_count(self.session_duration, period)
 
         print("\n[PYDAQ] Running Data Acquisition...")
@@ -411,12 +453,18 @@ class DataAcquisition(Base):
             if self.ni_timing:
                 x_dict = self.ni_timing.columns(t_arr)
             else:
-                x_dict = self.timing.columns(len(t_arr), session.plot_slice) if self.timing else {ch: t_arr for ch in self.channels}
+                x_dict = (
+                    self.timing.columns(len(t_arr), session.plot_slice)
+                    if self.timing
+                    else {ch: t_arr for ch in self.channels}
+                )
             y2_dict = None
             if filt_buffer is not None and filt_buffer.count > 0:
                 _, f_map = filt_buffer.snapshot(session.plot_slice)
-                if (not self.timing or self.timing.valid) and not (self.ni_timing and self.ni_timing.dropped):
-                    y2_dict = {ch: values[:len(t_arr)] for ch, values in f_map.items()}
+                if (not self.timing or self.timing.valid) and not (
+                    self.ni_timing and self.ni_timing.dropped
+                ):
+                    y2_dict = {ch: values[: len(t_arr)] for ch, values in f_map.items()}
             self._update_plot(
                 x_dict,
                 d_map,
@@ -450,14 +498,21 @@ class DataAcquisition(Base):
         if self.timing:
             self.time_var = self.timing.columns(buffer.count)
             if has_filter and not self.timing.valid:
-                warnings.warn("Irregular Arduino data. Uniform filtering disabled for this recording.")
+                warnings.warn(
+                    "Irregular Arduino data. Uniform filtering disabled for this recording."
+                )
                 filt_buffer = None
         if self.ni_timing and self.ni_timing.channel_interval_s:
             columns = self.ni_timing.columns(self.time_var[self.channels[0]])
             self.time_var = {ch: values.tolist() for ch, values in columns.items()}
-        if self.ni_timing and (self.ni_timing.dropped or self.ni_timing.error or
-                               (has_filter and not self.ni_timing.regular(self.time_var[self.channels[0]]))):
-            warnings.warn("Incomplete or irregular NI-DAQ stream. Check the recorded intervals before analysis.")
+        if self.ni_timing and (
+            self.ni_timing.dropped
+            or self.ni_timing.error
+            or (has_filter and not self.ni_timing.regular(self.time_var[self.channels[0]]))
+        ):
+            warnings.warn(
+                "Incomplete or irregular NI-DAQ stream. Check the recorded intervals before analysis."
+            )
             filt_buffer = None
         if filt_buffer is not None and filt_buffer.count > 0:
             _, self.data_filtered = filt_buffer.to_dict_lists()
@@ -476,7 +531,7 @@ class DataAcquisition(Base):
             if len(self.coeffs) > 0:
                 if isinstance(self.coeffs, tuple) and len(self.coeffs) == 2:
                     b, a = (np.asarray(v).ravel().tolist() for v in self.coeffs)
-                    b.extend([0.] * (len(a) - len(b)))
+                    b.extend([0.0] * (len(a) - len(b)))
                     self._save_data(
                         {"b_coeffs": b, "a_coeffs": a},
                         "filter_coeffs.dat",

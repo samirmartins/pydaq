@@ -11,13 +11,13 @@ import math
 import os
 import sys
 import time
-from typing import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
-# PySide6 must come first: pyqtgraph uses the Qt binding already imported, and would pick PyQt6 if installed
-from PySide6 import QtCore, QtGui, QtWidgets
 import pyqtgraph as pg
 
+# PySide6 must come first: pyqtgraph uses the Qt binding already imported, and would pick PyQt6 if installed
+from PySide6 import QtCore, QtGui, QtWidgets
 
 # Safe cross-platform defaults (Linux, Windows, and offscreen CI)
 pg.setConfigOptions(useOpenGL=False, antialias=False)
@@ -40,6 +40,7 @@ def close_all_plot_windows() -> None:
             pass
     _OPEN_WINDOWS.clear()
 
+
 DEFAULT_PALETTE: tuple[str, ...] = (
     "#4EA8DE",  # sky blue
     "#FF9F1C",  # amber
@@ -54,14 +55,32 @@ DEFAULT_PALETTE: tuple[str, ...] = (
 )
 
 _TRACE_WIDTH = 2.5
-_INK = dict(zip(DEFAULT_PALETTE, (
-    "#005452", "#973909", "#214788", "#811C39", "#562E85",
-    "#36550E", "#822256", "#644800", "#004E72", "#742A1C",
-)))
-_INK.update({
-    "#33aaff": "#214788", "#ff5555": "#005452", "#66ff66": "#973909",
-    "#1f77b4": "#005452", "#ff7f0e": "#973909",
-})
+_INK = dict(
+    zip(
+        DEFAULT_PALETTE,
+        (
+            "#005452",
+            "#973909",
+            "#214788",
+            "#811C39",
+            "#562E85",
+            "#36550E",
+            "#822256",
+            "#644800",
+            "#004E72",
+            "#742A1C",
+        ),
+    )
+)
+_INK.update(
+    {
+        "#33aaff": "#214788",
+        "#ff5555": "#005452",
+        "#66ff66": "#973909",
+        "#1f77b4": "#005452",
+        "#ff7f0e": "#973909",
+    }
+)
 
 _STYLE = {
     "background": "#F1F5F8",
@@ -78,7 +97,9 @@ class _PWMAxis(pg.AxisItem):
         low, high = sorted((minVal, maxVal))
         minimum = (high - low) * self.scale * 24 / max(size, 1)
         step = next((n for n in (1, 3, 5, 15, 17, 51, 85) if n >= minimum), 255)
-        ticks = [code / self.scale for code in range(0, 256, step) if low <= code / self.scale <= high]
+        ticks = [
+            code / self.scale for code in range(0, 256, step) if low <= code / self.scale <= high
+        ]
         return [(step / self.scale, ticks)]
 
 
@@ -97,7 +118,11 @@ class _ReadableAxis(pg.AxisItem):
         edge = self.EDGE_PIXELS * (high - low) / size
 
         def shown(step, offset):
-            return math.floor((high - edge - offset) / step) - math.ceil((low + edge - offset) / step) + 1
+            return (
+                math.floor((high - edge - offset) / step)
+                - math.ceil((low + edge - offset) / step)
+                + 1
+            )
 
         if levels[0][0] >= needed and shown(*levels[0]) >= 2:
             return levels
@@ -106,7 +131,10 @@ class _ReadableAxis(pg.AxisItem):
         for step in (s * power for s in (1, 2, 2.5, 5, 10, 20, 25, 50, 100)):
             if step < levels[0][0]:
                 continue
-            for offset in (0, step / 2):  # round values first, then halfway values such as -2.5 and 2.5
+            for offset in (
+                0,
+                step / 2,
+            ):  # round values first, then halfway values such as -2.5 and 2.5
                 if shown(step, offset) >= 2:
                     if step >= needed:
                         return [(step, offset)]
@@ -195,7 +223,9 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         legend = pg.LegendItem(labelTextColor=fg, colCount=3, verSpacing=0)
         self.ci.addItem(legend, row=self._row_count, col=0)
         self._row_count += 1
-        plot_item = self.addPlot(row=self._row_count, col=0, axisItems={"left": _ReadableAxis("left")})
+        plot_item = self.addPlot(
+            row=self._row_count, col=0, axisItems={"left": _ReadableAxis("left")}
+        )
         plot_item.getAxis("left").setWidth(64)  # aligned panels, room for numbers and the label
         self._row_count += 1
 
@@ -218,7 +248,9 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         self._panel_color_idx[name] = 0
 
         if secondary_ylabel is not None and secondary_scale is not None:
-            self._attach_secondary_axis(name, plot_item, secondary_ylabel, float(secondary_scale), fg)
+            self._attach_secondary_axis(
+                name, plot_item, secondary_ylabel, float(secondary_scale), fg
+            )
 
         return plot_item
 
@@ -300,8 +332,11 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
 
         if color is None:
             # Skip the colors already in the panel, including the ones given explicitly
-            used = {c.opts["pen"].color().name() for cid, c in self._curves.items()
-                    if self._curve_panel[cid] == panel_name and c.opts.get("pen") is not None}
+            used = {
+                c.opts["pen"].color().name()
+                for cid, c in self._curves.items()
+                if self._curve_panel[cid] == panel_name and c.opts.get("pen") is not None
+            }
             idx = self._panel_color_idx[panel_name]
             for _ in range(len(DEFAULT_PALETTE)):
                 color = DEFAULT_PALETTE[idx % len(DEFAULT_PALETTE)]
@@ -326,8 +361,14 @@ class RealtimePlotWidget(pg.GraphicsLayoutWidget):
         self._curve_panel[curve_id] = panel_name
         return curve
 
-    def update_curve(self, curve_id: str, x: Sequence[float] | np.ndarray,
-                     y: Sequence[float] | np.ndarray, *, track_time: bool = True) -> None:
+    def update_curve(
+        self,
+        curve_id: str,
+        x: Sequence[float] | np.ndarray,
+        y: Sequence[float] | np.ndarray,
+        *,
+        track_time: bool = True,
+    ) -> None:
         """Update an existing curve in place without clearing axes or legends."""
         curve = self._curves[curve_id]
         x_arr = np.asarray(x, dtype=np.float64)
@@ -417,11 +458,15 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         self._crosshair.toggled.connect(self._toggle_crosshair)
         bar.addAction("Save PNG…", self.save_png)
         spacer = QtWidgets.QWidget()
-        spacer.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
+        spacer.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred
+        )
         bar.addWidget(spacer)
         self.readout = QtWidgets.QLabel()
         # Room for the widest reading, so the toolbar does not clip it after layout
-        self.readout.setMinimumWidth(self.readout.fontMetrics().horizontalAdvance("x -0.0000e-00   y -0.0000e-00  "))
+        self.readout.setMinimumWidth(
+            self.readout.fontMetrics().horizontalAdvance("x -0.0000e-00   y -0.0000e-00  ")
+        )
         bar.addWidget(self.readout)
         self._lines: dict[str, tuple[pg.InfiniteLine, pg.InfiniteLine]] = {}
         self.plot_widget.scene().sigMouseMoved.connect(self._move_crosshair)
@@ -441,7 +486,9 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         self.plot_widget.follow_last(self.plot_widget._time_window)
 
     def save_png(self) -> None:
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save plot", "plot.png", "PNG image (*.png)")
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Save plot", "plot.png", "PNG image (*.png)"
+        )
         if path:
             self.plot_widget.grab().save(path, "PNG")
 
@@ -449,7 +496,10 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         pen = pg.mkPen(_STYLE["foreground"], width=1, style=QtCore.Qt.PenStyle.DashLine)
         for name, panel in self.plot_widget._panels.items():
             if name not in self._lines:
-                self._lines[name] = (pg.InfiniteLine(angle=90, pen=pen), pg.InfiniteLine(angle=0, pen=pen))
+                self._lines[name] = (
+                    pg.InfiniteLine(angle=90, pen=pen),
+                    pg.InfiniteLine(angle=0, pen=pen),
+                )
                 for line in self._lines[name]:
                     panel.addItem(line, ignoreBounds=True)
             for line in self._lines[name]:
@@ -487,7 +537,9 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         period = float(np.median(steps))
         stride = self.plot_slice.step or 1
         if stride > 1:
-            self.stats.setText(f"Samples {self.plot_slice.stop}  ·  Period {period * 1e3 / stride:.3g} ms  ·  Display 1/{stride}")
+            self.stats.setText(
+                f"Samples {self.plot_slice.stop}  ·  Period {period * 1e3 / stride:.3g} ms  ·  Display 1/{stride}"
+            )
             return
         gaps = int(np.count_nonzero(steps > 1.5 * period))
         self.stats.setText(f"Samples {x.size}  ·  Period {period * 1e3:.3g} ms  ·  Gaps {gaps}")
@@ -585,7 +637,9 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
             if y2_values is not None and ch in y2_values and len(y2_values[ch]) > 0:
                 cid2 = f"y2:{ch}"
                 if cid2 not in self.plot_widget._curves:
-                    self.plot_widget.add_curve("main", cid2, label=f"{y2_label} ({ch})", dashed=True)
+                    self.plot_widget.add_curve(
+                        "main", cid2, label=f"{y2_label} ({ch})", dashed=True
+                    )
                 self.plot_widget.update_curve(cid2, x, y2_values[ch])
 
     def update_lqr(
@@ -706,9 +760,7 @@ def show_pid_equation_label(
     if kp is not None:
         parts.append(f"{kp:.2f} &middot; <i>e</i>(<i>t</i>)")
     if ki is not None:
-        parts.append(
-            f"{ki:.2f} &int;<sub>0</sub><sup><i>t</i></sup> <i>e</i>(&tau;) d&tau;"
-        )
+        parts.append(f"{ki:.2f} &int;<sub>0</sub><sup><i>t</i></sup> <i>e</i>(&tau;) d&tau;")
     if kd is not None:
         parts.append(f"{kd:.2f} (d/d<i>t</i>) <i>e</i>(<i>t</i>)")
     if not parts:
@@ -763,8 +815,9 @@ def show_model_results_window(
     ``model_panel`` adds the model equation, any ARX transfer functions, the ERR table,
     and actions to copy LaTeX, export a Markdown report or save the fitted model.
     """
-    win = _TrackedMainWindow("PYDAQ - System Identification Results",
-                             size=(1360, 720) if model_panel else (1120, 680))
+    win = _TrackedMainWindow(
+        "PYDAQ - System Identification Results", size=(1360, 720) if model_panel else (1120, 680)
+    )
     central = QtWidgets.QWidget(win)
     h_layout = QtWidgets.QHBoxLayout(central)
 
@@ -857,7 +910,9 @@ def show_model_results_window(
     table.setHorizontalHeaderLabels(["Metrics", "Values"])
     table.verticalHeader().setVisible(False)
     table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
-    table.setStyleSheet("QHeaderView::section { background: #C7D7E2; color: #16325F; padding: 5px; }")
+    table.setStyleSheet(
+        "QHeaderView::section { background: #C7D7E2; color: #16325F; padding: 5px; }"
+    )
     for row_idx, (m_name, m_val) in enumerate(zip(metrics_namelist, metrics_vallist)):
         table.setItem(row_idx, 0, QtWidgets.QTableWidgetItem(str(m_name)))
         table.setItem(row_idx, 1, QtWidgets.QTableWidgetItem(str(m_val)))
@@ -880,7 +935,9 @@ def _result_equation_label(html, parent, *, wrap=True):
     label = QtWidgets.QLabel(html, parent)
     label.setWordWrap(wrap)
     label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-    label.setStyleSheet("font-size: 15px; font-family: Georgia, 'Times New Roman', serif; padding: 2px;")
+    label.setStyleSheet(
+        "font-size: 15px; font-family: Georgia, 'Times New Roman', serif; padding: 2px;"
+    )
     return label
 
 
@@ -906,8 +963,10 @@ def _result_equation_page(blocks, note=None):
 def _validation_text(validation):
     rrse = validation["rrse"]
     score = f"{rrse:.4g}" if np.isfinite(rrse) else "Unavailable"
-    return (f"{validation['model']}\nValidation RRSE {score}\n"
-            f"{validation['training']} training samples · {validation['validation']} validation samples")
+    return (
+        f"{validation['model']}\nValidation RRSE {score}\n"
+        f"{validation['training']} training samples · {validation['validation']} validation samples"
+    )
 
 
 def _model_panel(win, parent, metrics_table, panel):
@@ -921,8 +980,12 @@ def _model_panel(win, parent, metrics_table, panel):
         win.validation_summary.setWordWrap(True)
         win.validation_summary.setAccessibleName("Validation summary")
         win.validation_summary.setTextFormat(QtCore.Qt.TextFormat.PlainText)
-        win.validation_summary.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-        win.validation_summary.setStyleSheet("background:#D0DFE9; color:#16325F; padding:10px; font-weight:bold;")
+        win.validation_summary.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        win.validation_summary.setStyleSheet(
+            "background:#D0DFE9; color:#16325F; padding:10px; font-weight:bold;"
+        )
         layout.addWidget(win.validation_summary)
     win.warning = QtWidgets.QLabel(panel.get("warning") or "", column)
     win.warning.setWordWrap(True)
@@ -960,7 +1023,9 @@ def _model_panel(win, parent, metrics_table, panel):
     if not validation:
         layout.addWidget(metrics_table, 1)
     win.equation_texts = list(panel["equation_texts"])
-    win.equation_texts.extend(section["latex"] for section in transfers.values() if "latex" in section)
+    win.equation_texts.extend(
+        section["latex"] for section in transfers.values() if "latex" in section
+    )
     latex = "\n".join(text.strip("$") for text in win.equation_texts[1:])
     copy = QtWidgets.QPushButton("Copy LaTeX", column)
     copy.clicked.connect(lambda: QtWidgets.QApplication.clipboard().setText(latex))
@@ -990,7 +1055,9 @@ def _model_panel(win, parent, metrics_table, panel):
 
 
 def show_identification_comparison(time, measured, predictions, rows, save_candidate, parent):
-    win = _TrackedMainWindow("PYDAQ - Compare identification models", size=(920, 620), parent=parent)
+    win = _TrackedMainWindow(
+        "PYDAQ - Compare identification models", size=(920, 620), parent=parent
+    )
     win.setWindowFlag(QtCore.Qt.WindowType.Window, True)
     win.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
     page = QtWidgets.QWidget(win)
@@ -1004,8 +1071,10 @@ def show_identification_comparison(time, measured, predictions, rows, save_candi
     layout.addWidget(summary)
     win.plot = RealtimePlotWidget(parent=page)
     win.plot.add_panel("comparison", ylabel="Output", xlabel="Experiment time (s)")
-    for (key, label), values in zip((("measured", "Measured"), ("original", "Original"),
-                                      ("candidate", "Candidate")), (measured, *predictions)):
+    for (key, label), values in zip(
+        (("measured", "Measured"), ("original", "Original"), ("candidate", "Candidate")),
+        (measured, *predictions),
+    ):
         win.plot.add_curve("comparison", key, label=label, dashed=key != "measured")
         win.plot.update_curve(key, time, values)
     layout.addWidget(win.plot, 1)
@@ -1046,20 +1115,34 @@ def _export_fitted_model(win, save_model):
 
 
 def _export_model_report(win, metrics_table, panel):
-    path, _ = QtWidgets.QFileDialog.getSaveFileName(win, "Export report", "model_report.md", "Markdown (*.md)")
+    path, _ = QtWidgets.QFileDialog.getSaveFileName(
+        win, "Export report", "model_report.md", "Markdown (*.md)"
+    )
     if not path:
         return
 
     def table(rows):
         rows = [[str(v).strip() for v in row] for row in rows]
-        return "\n".join(["| " + " | ".join(rows[0]) + " |", "|" + " --- |" * len(rows[0]),
-                          *("| " + " | ".join(row) + " |" for row in rows[1:])])
+        return "\n".join(
+            [
+                "| " + " | ".join(rows[0]) + " |",
+                "|" + " --- |" * len(rows[0]),
+                *("| " + " | ".join(row) + " |" for row in rows[1:]),
+            ]
+        )
 
-    metrics = [["Metric", "Value"]] + [[metrics_table.item(r, 0).text(), metrics_table.item(r, 1).text()]
-                                       for r in range(metrics_table.rowCount())]
+    metrics = [["Metric", "Value"]] + [
+        [metrics_table.item(r, 0).text(), metrics_table.item(r, 1).text()]
+        for r in range(metrics_table.rowCount())
+    ]
     parts = ["# PYDAQ identification report", ""]
     if panel.get("validation"):
-        parts += ["## Validation summary", "", *_validation_text(panel["validation"]).splitlines(), ""]
+        parts += [
+            "## Validation summary",
+            "",
+            *_validation_text(panel["validation"]).splitlines(),
+            "",
+        ]
     if panel.get("warning"):
         parts += [f"> {panel['warning']}", ""]
     parts += ["## Model", "", *(f"{text}\n" for text in panel["equation_texts"][1:])]
@@ -1068,7 +1151,16 @@ def _export_model_report(win, metrics_table, panel):
         if "latex" in section:
             parts += [section["latex"], ""]
         parts += [section["note"], ""]
-    parts += ["## Regressors", "", table(panel["err_rows"]), "", "## Validation metrics", "", table(metrics), ""]
+    parts += [
+        "## Regressors",
+        "",
+        table(panel["err_rows"]),
+        "",
+        "## Validation metrics",
+        "",
+        table(metrics),
+        "",
+    ]
     with open(path, "w", encoding="utf-8") as report:
         report.write("\n".join(parts))
 

@@ -1,14 +1,33 @@
 import warnings
+
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
-from ..uis.ui_PyDAQ_pid_control_NIDAQ_widget import Ui_NIDAQ_PID_Control
+
+from pydaq.utils.base import NIDAQ_AVAILABLE, get_default_desktop_path, is_nidaq_available, nidaqmx
+
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
-from .gui_helpers import with_details, GuiSignals, apply_pid_values, bind_pid_equation, locate_directory, populate_nidaq_info, reload_nidaq_devices, set_pid_parameter_fields_enabled, show_error, update_pid_type_fields, update_pid_unit_visibility, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
+from ..uis.ui_PyDAQ_pid_control_NIDAQ_widget import Ui_NIDAQ_PID_Control
+from .gui_helpers import (
+    GuiSignals,
+    apply_pid_values,
+    bind_pid_equation,
+    check_ni_inputs,
+    locate_directory,
+    offer_ni_inputs,
+    populate_nidaq_info,
+    reload_nidaq_devices,
+    selected_ni_inputs,
+    set_pid_parameter_fields_enabled,
+    show_error,
+    update_pid_type_fields,
+    update_pid_unit_visibility,
+    with_details,
+)
+
 
 class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
     def __init__(self, *args):
         super(PID_Control_NIDAQ_Widget, self).__init__()
-        self.setupUi(self) #Calling the functions
+        self.setupUi(self)  # Calling the functions
         self.reload_devices.clicked.connect(self.reload_devices_handler)
         self.device_combo.currentIndexChanged.connect(self.update_channels)
         self.reload_devices_handler()
@@ -21,14 +40,12 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
         bind_pid_equation(self)
         self.pushButton_start.clicked.connect(self.show_graph_window)
         self.path_folder_browse.released.connect(self.locate_path)
-        self.path_line_edit.setText(
-            get_default_desktop_path()
-        )
+        self.path_line_edit.setText(get_default_desktop_path())
         self.signals = GuiSignals()
         self.kp = 1.0
         self.ki = 0.0
         self.kd = 0.0
-        self._nidaq_info() # Gathering nidaq infos 
+        self._nidaq_info()  # Gathering nidaq infos
 
         # Discover AO channels
         try:
@@ -57,18 +74,19 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
         self.ai_channel_combo.clear()
         self.ao_channel_combo.addItems(self.available_ao_channels)
         self.ai_channel_combo.addItems(self.available_ai_channels)
-        
+
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
         offer_ni_inputs(self)
         self.terminal_config_combo.currentTextChanged.connect(
-            lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
+            lambda: offer_ni_inputs(self, selected_ni_inputs(self))
+        )
 
     def on_unit_change(self):
         update_pid_unit_visibility(self)
-            
+
     def on_simulate_change(self):
         self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
-        if self.simulate is False: #Simulate = False
+        if self.simulate is False:  # Simulate = False
             self.widget_ai_channel.show()
             self.widget_ao_channel.show()
             self.widget_nidaq.show()
@@ -80,7 +98,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             self.widget_polynomial.hide()
             self.label_system_equation.hide()
             self.label_i_polinomial.hide()
-        elif self.simulate is True: #Simulate = True
+        elif self.simulate is True:  # Simulate = True
             self.widget_ai_channel.hide()
             self.widget_ao_channel.hide()
             self.widget_nidaq.hide()
@@ -101,18 +119,21 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
 
     # Create the pid control window
     def show_graph_window(self):
-
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not self.simulate and not is_nidaq_available():
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
             show_error("NI-DAQmx drivers not found! Please install NI-MAX.")
             return
-            
+
         try:
             self.simulate = True if self.simulate_radio_group.checkedId() == -2 else False
-            
+
             # 1. Config Validation: Path
-            if hasattr(self, 'yes_save_radio') and self.yes_save_radio.isChecked() and self.path_line_edit.text() == "":
+            if (
+                hasattr(self, "yes_save_radio")
+                and self.yes_save_radio.isChecked()
+                and self.path_line_edit.text() == ""
+            ):
                 raise ValueError("[PYDAQ] Missing configuration: Empty save path.")
             self.path = self.path_line_edit.text()
 
@@ -124,11 +145,11 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             else:
                 ao_ch = self.ao_channel_combo.currentText()
                 ai_ch = self.ai_channel_combo.currentText()
-                
+
                 if not ao_ch or not ai_ch:
                     raise ValueError("[PYDAQ] Dimension mismatch: Invalid channel format selected.")
                 check_ni_inputs([ai_ch], self.terminal_config_combo.currentText())
-                
+
                 # Formatting channels for the core module
                 self.channels = [ai_ch.split("/")[1]]
                 self.ao_channels = [ao_ch.split("/")[1]]
@@ -147,13 +168,37 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             self.equationuv = self.lineEdit_equationuv.text()
             self.period = self.doubleSpinBox_period.value()
             self.save = True if self.save_radio_group.checkedId() == -2 else False
-            self.board = 'nidaq'
+            self.board = "nidaq"
             self.terminal = self.terminal_config_combo.currentText()
 
             print("\n[PYDAQ] Opening PID Control Dialog ...")
             plot_window = PID_Control_Window_Dialog()
-            plot_window.check_board(self.board, self.device, self.ao_channels, self.channels, self.terminal, self.simulate)
-            if plot_window.set_parameters(self.kp, self.ki, self.kd, self.index, self.numerator, self.denominator, self.setpoint, self.unit, self.equationvu, self.equationuv, self.period, self.path, self.save) is False:
+            plot_window.check_board(
+                self.board,
+                self.device,
+                self.ao_channels,
+                self.channels,
+                self.terminal,
+                self.simulate,
+            )
+            if (
+                plot_window.set_parameters(
+                    self.kp,
+                    self.ki,
+                    self.kd,
+                    self.index,
+                    self.numerator,
+                    self.denominator,
+                    self.setpoint,
+                    self.unit,
+                    self.equationvu,
+                    self.equationuv,
+                    self.period,
+                    self.path,
+                    self.save,
+                )
+                is False
+            ):
                 return
             plot_window.send_values.connect(self.update_values)
             plot_window.exec()
@@ -163,14 +208,19 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
         except Exception as e:
             # Standardized GUI Error Window
             err_msg = str(e)
-            if err_msg: 
+            if err_msg:
                 warnings.warn(err_msg)
 
-            show_error(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
+            show_error(
+                with_details(
+                    "Missing configuration: Please ensure device, channels, and save path are properly defined.",
+                    e,
+                )
+            )
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
-            
+
     def update_values(self, value1, value2, value3, value4, value5):
         apply_pid_values(self, value1, value2, value3, value4, value5)
 
@@ -179,16 +229,13 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             self.unit = self.comboBox_setpoint.currentText()
         else:
             self.unit = self.lineEdit_unit.text()
-    
+
     def _nidaq_info(self):
         populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
-
         try:
-            dev_name = self.device_names[
-                self.device_type.index(self.device_combo.currentText())
-            ]
+            dev_name = self.device_names[self.device_type.index(self.device_combo.currentText())]
             if NIDAQ_AVAILABLE:
                 new_ao = nidaqmx.system.device.Device(dev_name).ao_physical_chans.channel_names
             else:

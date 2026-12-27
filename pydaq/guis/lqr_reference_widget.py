@@ -1,23 +1,24 @@
 import numpy as np
-from PySide6.QtWidgets import QWidget, QTableWidgetItem, QHeaderView, QFileDialog
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QFileDialog, QHeaderView, QTableWidgetItem, QWidget
 
 # Ensure this matches your generated UI file name
 from ..uis.ui_PYDAQ_lqr_reference_state_widget import Ui_Select_LQR_References
 from .error_window_gui import Error_window
-from .gui_helpers import with_details, GuiSignals
+from .gui_helpers import GuiSignals, with_details
+
 
 class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
-
     dataEntered = Signal(dict)
 
     def __init__(self, n_states=2, n_inputs=2, *args):
         super(Select_LQR_Reference_Widget, self).__init__()
         self.setupUi(self)
         from .presentation import editor_layout, style_dialog
+
         style_dialog(self)
-        self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
+        self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))
 
         self.signals = GuiSignals()
 
@@ -25,36 +26,41 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
         self.n_states = n_states
         self.n_inputs = n_inputs
 
-        # Standard Reference Matrices formatted as row vectors (1 x n) 
+        # Standard Reference Matrices formatted as row vectors (1 x n)
         # to match the time-series trajectory format expected by the control loop
         self.default_matrices = {
-            'X': np.zeros((1, self.n_states)),
-            'U': np.zeros((1, self.n_inputs))
+            "X": np.zeros((1, self.n_states)),
+            "U": np.zeros((1, self.n_inputs)),
         }
 
         # UI Updates: Using labels with the new names provided
-        if hasattr(self, 'nl_states'):
+        if hasattr(self, "nl_states"):
             self.nl_states.setText(str(self.n_states))
-        
-        if hasattr(self, 'nl_inputs'):
+
+        if hasattr(self, "nl_inputs"):
             self.nl_inputs.setText(str(self.n_inputs))
 
         # Connections
         self.select_button.clicked.connect(self.send_data)
 
         # Connections for the Browse buttons
-        if hasattr(self, 'btn_browse_x'):
+        if hasattr(self, "btn_browse_x"):
             self.btn_browse_x.clicked.connect(lambda: self.browse_file(self.path_x_ref))
-        if hasattr(self, 'btn_browse_u'):
+        if hasattr(self, "btn_browse_u"):
             self.btn_browse_u.clicked.connect(lambda: self.browse_file(self.path_u_eq))
 
         # Initial table setup
         self.update_sizes()
         self.select_button.setText("Apply reference")
-        editor_layout(self, "LQR Control   /   Reference", [self.select_button],
-                      f"REFERENCE DATA\n\nX_ref     {n_states} columns\nU_eq     {n_inputs} columns\n\n"
-                      "One row defines a fixed reference. Multiple rows define a trajectory. "
-                      "Leave the U_eq file blank for zero input.", 1080)
+        editor_layout(
+            self,
+            "LQR Control   /   Reference",
+            [self.select_button],
+            f"REFERENCE DATA\n\nX_ref     {n_states} columns\nU_eq     {n_inputs} columns\n\n"
+            "One row defines a fixed reference. Multiple rows define a trajectory. "
+            "Leave the U_eq file blank for zero input.",
+            1080,
+        )
 
         self.reference_help = self.context.text()
         self.tabWidget_refs.currentChanged.connect(self.review_files)
@@ -69,8 +75,10 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
             return
         lines = ["REFERENCE DATA", ""]
         try:
-            for label, field, columns in (("X_ref", self.path_x_ref, self.n_states),
-                                          ("U_eq", self.path_u_eq, self.n_inputs)):
+            for label, field, columns in (
+                ("X_ref", self.path_x_ref, self.n_states),
+                ("U_eq", self.path_u_eq, self.n_inputs),
+            ):
                 values, trajectory, rows = self.process_file(field.text(), columns)
                 kind = f"{rows} rows" if trajectory else "Fixed" if field.text() else "Zero input"
                 lines.append(f"{label}     {kind}")
@@ -96,8 +104,8 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
         References (X_ref and U_eq) are always column vectors (n x 1 and m x 1).
         """
         # Resize for column vectors
-        self._resize_table(self.tableX, self.n_states, 1, 'X')
-        self._resize_table(self.tableU, self.n_inputs, 1, 'U')
+        self._resize_table(self.tableX, self.n_states, 1, "X")
+        self._resize_table(self.tableU, self.n_inputs, 1, "U")
 
     def _resize_table(self, table, rows, cols, matrix_key=None):
         table.setRowCount(rows)
@@ -107,11 +115,11 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
 
         for i in range(rows):
-            for j in range(cols): # j is always 0 visually
+            for j in range(cols):  # j is always 0 visually
                 val = "0.0"
                 if matrix_key in self.default_matrices:
                     m = self.default_matrices[matrix_key]
-                    
+
                     # Robust check: if m is (1, n) or (steps, n), we take the first step
                     if m.ndim == 2 and m.shape[1] == rows:
                         val = str(m[0, i])
@@ -126,8 +134,8 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
 
     def read_matrix(self, table):
         rows = table.rowCount()
-        
-        # The table visually has n rows and 1 column. 
+
+        # The table visually has n rows and 1 column.
         # We must return it transposed as (1, n_states) so shape[1] matches n_states
         # during the dimension validation in the main widget.
         M = np.zeros((1, rows))
@@ -138,18 +146,20 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
                 value = 0.0
             else:
                 # Robust reading for both decimal separators
-                raw_text = item.text().replace(',', '.')
+                raw_text = item.text().replace(",", ".")
                 try:
                     value = float(raw_text)
                 except ValueError:
-                    value = 0.0 
+                    value = 0.0
             M[0, i] = value
-            
+
         return M
 
     # --- NEW: Browse file method ---
     def browse_file(self, line_edit):
-        path, _ = QFileDialog.getOpenFileName(self, "Select Reference File", "", "Data Files (*.dat *.txt);;All Files (*)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select Reference File", "", "Data Files (*.dat *.txt);;All Files (*)"
+        )
         if path:
             line_edit.setText(path)
             self.review_files()
@@ -167,12 +177,14 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
         if raw_data.ndim == 1:
             # Fallback (though ndmin=2 usually prevents this)
             return raw_data.reshape(1, expected_cols), False, 1
-            
+
         elif raw_data.ndim == 2:
             # CASE 1: Single row (1, n) or CASE 2: Trajectory (steps, n)
             if raw_data.shape[1] != expected_cols:
-                raise ValueError(f"File has {raw_data.shape[1]} columns, expected {expected_cols} (states/inputs).")
-            
+                raise ValueError(
+                    f"File has {raw_data.shape[1]} columns, expected {expected_cols} (states/inputs)."
+                )
+
             # If it's just 1 row, we don't treat it as a trajectory to avoid messing with session duration
             is_trajectory = True if raw_data.shape[0] > 1 else False
             return raw_data, is_trajectory, raw_data.shape[0]
@@ -184,7 +196,7 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
         try:
             # CHECK WHICH TAB IS ACTIVE
             current_tab = 0
-            if hasattr(self, 'tabWidget_refs'):
+            if hasattr(self, "tabWidget_refs"):
                 current_tab = self.tabWidget_refs.currentIndex()
 
             if current_tab == 0:
@@ -193,7 +205,7 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
                 U = self.read_matrix(self.tableU)
                 is_trajectory = False
                 steps = 1
-            
+
             elif current_tab == 1:
                 # TAB 2: FILES
                 if not self.path_x_ref.text():
@@ -206,28 +218,33 @@ class Select_LQR_Reference_Widget(QWidget, Ui_Select_LQR_References):
                 steps = max(steps_x, steps_u)
 
             # Package into the dictionary
-            data = {
-                "X": X,
-                "U": U,
-                "is_trajectory": is_trajectory,
-                "steps": steps
-            }
+            data = {"X": X, "U": U, "is_trajectory": is_trajectory, "steps": steps}
 
             self.dataEntered.emit(data)
             self.close()
 
         except Exception as e:
             import warnings
+
             err_msg = str(e)
-            
+
             warnings.warn(f"[PYDAQ] Reference Configuration Error: {err_msg}")
-            
+
             error_w = Error_window()
-            
+
             if "columns, expected" in err_msg:
-                error_w.ui.confirm.setText("Dimension mismatch: The reference file columns do not match the system dimensions (n or m).")
+                error_w.ui.confirm.setText(
+                    "Dimension mismatch: The reference file columns do not match the system dimensions (n or m)."
+                )
             elif "mandatory" in err_msg:
-                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure the reference file path is properly defined.", e))
+                error_w.ui.confirm.setText(
+                    with_details(
+                        "Missing configuration: Please ensure the reference file path is properly defined.",
+                        e,
+                    )
+                )
             else:
-                error_w.ui.confirm.setText("Reference configuration error: Please check your input data.")
+                error_w.ui.confirm.setText(
+                    "Reference configuration error: Please check your input data."
+                )
             error_w.exec()

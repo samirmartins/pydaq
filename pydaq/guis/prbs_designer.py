@@ -1,15 +1,30 @@
 """Shared assisted PRBS configuration for hardware and simulation."""
 
-from PySide6 import QtCore as C, QtWidgets as W
+from PySide6 import QtCore as C
+from PySide6 import QtWidgets as W
 
 from ..utils.prbs_design import PRBSSelection, design_prbs, prbs_record
-from ..utils.prbs_step import estimate_step, read_step_recording, saved_step_transition, session_step_recording
+from ..utils.prbs_step import (
+    estimate_step,
+    read_step_recording,
+    saved_step_transition,
+    session_step_recording,
+)
 from .presentation import editor_layout, style_dialog
 
 
 class _PRBSDesignDialog(W.QDialog):
-    def __init__(self, sample_period, max_duration, *, periods, reserve=0,
-                 min_period_samples=1, previous=None, parent=None):
+    def __init__(
+        self,
+        sample_period,
+        max_duration,
+        *,
+        periods,
+        reserve=0,
+        min_period_samples=1,
+        previous=None,
+        parent=None,
+    ):
         super().__init__(parent)
         self.sample_period = sample_period
         self.max_duration = max_duration
@@ -62,20 +77,27 @@ class _PRBSDesignDialog(W.QDialog):
             text = "Load a Step Response recording or enter the estimated time constant and settling time."
         else:
             try:
-                plan = design_prbs(tau, settling, self.sample_period,
-                                   self.max_duration - self.reserve * self.sample_period,
-                                   periods=self.periods, min_period_samples=self.min_period_samples,
-                                   max_samples=1_000_000 - self.reserve)
+                plan = design_prbs(
+                    tau,
+                    settling,
+                    self.sample_period,
+                    self.max_duration - self.reserve * self.sample_period,
+                    periods=self.periods,
+                    min_period_samples=self.min_period_samples,
+                    max_samples=1_000_000 - self.reserve,
+                )
             except ValueError as error:
                 text = str(error)
             else:
                 self.selection = PRBSSelection(plan, tau, settling, self.source, self.estimate)
                 time = (plan.samples + self.reserve) * self.sample_period
-                text = (f"{self.source}\n\nBit range: {tau / 10:g}–{tau / 3:g} s\n"
-                        f"Selected bit: {plan.bit_duration:g} s ({plan.samples_per_bit} samples)\n"
-                        f"Register order: {plan.bits}\n"
-                        f"Periods: {plan.periods} × {plan.period_samples} samples\n"
-                        f"Collection: {plan.samples + self.reserve} samples ({time:g} s)")
+                text = (
+                    f"{self.source}\n\nBit range: {tau / 10:g}–{tau / 3:g} s\n"
+                    f"Selected bit: {plan.bit_duration:g} s ({plan.samples_per_bit} samples)\n"
+                    f"Register order: {plan.bits}\n"
+                    f"Periods: {plan.periods} × {plan.period_samples} samples\n"
+                    f"Collection: {plan.samples + self.reserve} samples ({time:g} s)"
+                )
                 if self.estimate:
                     text += f"\nStep delay: {self.estimate.delay:g} s"
         self.context.setText(text)
@@ -89,7 +111,9 @@ class _PRBSDesignDialog(W.QDialog):
                 edge = saved_step_transition(directory, len(recording[0]))
                 self.use_recording(*recording, source="Saved Step Response", transition_time=edge)
                 if edge is None:
-                    self.context.setText(self.context.text() + "\nStep time estimated from the first changed sample.")
+                    self.context.setText(
+                        self.context.text() + "\nStep time estimated from the first changed sample."
+                    )
             except (OSError, ValueError) as error:
                 W.QMessageBox.warning(self, "Step recording", str(error))
 
@@ -108,7 +132,9 @@ class _PRBSDesignDialog(W.QDialog):
         def use_recorded():
             try:
                 recording, transition = session_step_recording(host.prbs_step, target)
-                self.use_recording(*recording, source="Session Step Response", transition_time=transition)
+                self.use_recording(
+                    *recording, source="Session Step Response", transition_time=transition
+                )
             except ValueError as error:
                 W.QMessageBox.warning(self, "Step recording", str(error))
 
@@ -142,7 +168,6 @@ class _PRBSDesignDialog(W.QDialog):
         self.fit_slot.addWidget(plot)
 
 
-
 def open_workbench_step(host, target, period):
     """Prepare the Open-Loop Experiment form so the operator can review and start it."""
     board, device, ai, ao, terminal = target
@@ -162,8 +187,10 @@ def open_workbench_step(host, target, period):
             form.terminal_config_combo.setCurrentText(terminal)
         form.Ts_in.setValue(period)
         ready = device_index >= 0
-        for channel, actions, update in ((ai, form.ai_actions, form._update_ai_text),
-                                         (ao, form.ao_actions, form._update_ao_text)):
+        for channel, actions, update in (
+            (ai, form.ai_actions, form._update_ai_text),
+            (ao, form.ao_actions, form._update_ao_text),
+        ):
             selected = next((action for action in actions if action.text() == channel), None)
             if selected is None:
                 ready = False
@@ -182,14 +209,29 @@ def open_workbench_step(host, target, period):
 
 def _ddc_context(dialog):
     if dialog.prbs_arduino:
-        target = (dialog._incoming.get("simulate", False), dialog.combo_serial.currentData(),
-                  dialog.combo_ai.currentText(), dialog.combo_pwm.currentText())
+        target = (
+            dialog._incoming.get("simulate", False),
+            dialog.combo_serial.currentData(),
+            dialog.combo_ai.currentText(),
+            dialog.combo_pwm.currentText(),
+        )
     else:
-        target = (dialog.cfg0.get("simulate", False), dialog.combo_device.currentData(),
-                  dialog.combo_ai.currentText(), dialog.combo_ao.currentText(),
-                  dialog.combo_terminal.currentText())
-    fields = (dialog.spin_ts, dialog.spin_collection_time, dialog.spin_l, dialog.spin_vmin,
-              dialog.spin_vmax, dialog.spin_umin, dialog.spin_umax)
+        target = (
+            dialog.cfg0.get("simulate", False),
+            dialog.combo_device.currentData(),
+            dialog.combo_ai.currentText(),
+            dialog.combo_ao.currentText(),
+            dialog.combo_terminal.currentText(),
+        )
+    fields = (
+        dialog.spin_ts,
+        dialog.spin_collection_time,
+        dialog.spin_l,
+        dialog.spin_vmin,
+        dialog.spin_vmax,
+        dialog.spin_umin,
+        dialog.spin_umax,
+    )
     return target + tuple(field.value() for field in fields) + (dialog.edit_beta.toPlainText(),)
 
 
@@ -221,8 +263,15 @@ def install_ddc_prbs_designer(dialog, *, arduino):
             plan = selection.plan
             summary.setText(f"Auto PRBS · {plan.samples} samples · {plan.duration:g} s")
 
-    for field in (dialog.spin_ts, dialog.spin_collection_time, dialog.spin_l, dialog.spin_vmin,
-                  dialog.spin_vmax, dialog.spin_umin, dialog.spin_umax):
+    for field in (
+        dialog.spin_ts,
+        dialog.spin_collection_time,
+        dialog.spin_l,
+        dialog.spin_vmin,
+        dialog.spin_vmax,
+        dialog.spin_umin,
+        dialog.spin_umax,
+    ):
         field.valueChanged.connect(refresh)
     dialog.auto_prbs.toggled.connect(refresh)
     dialog._refresh_ddc_prbs = refresh
@@ -232,6 +281,7 @@ def install_ddc_prbs_designer(dialog, *, arduino):
 def _measure_ddc_step(dialog, config, progress, *, low, high):
     """Run a settled step test on the DDC simulated plant or hardware target."""
     import numpy as np
+
     from ..utils.prbs_step import SettledStep
 
     ts = float(config["Ts"])
@@ -249,7 +299,9 @@ def _measure_ddc_step(dialog, config, progress, *, low, high):
         b, a = b / a0, a / a0
         zi = np.zeros(max(len(a), len(b)) - 1, dtype=float)
         probe = SettledStep(resolution=0.001, limits=(min(low, high) - 10.0, max(low, high) + 10.0))
-        max_steps = min(20000, max(300, int(round(max(20.0, dialog.spin_collection_time.value() * 4) / ts))))
+        max_steps = min(
+            20000, max(300, int(round(max(20.0, dialog.spin_collection_time.value() * 4) / ts)))
+        )
         times, inputs, outputs = [], [], []
         plateau = step_time = None
         cmd = low
@@ -281,16 +333,29 @@ def _measure_ddc_step(dialog, config, progress, *, low, high):
     limit_s = max(10.0, dialog.spin_collection_time.value())
     if arduino:
         probe_model = SystemIdentification(
-            device="Arduino", com=config["port"], ts=ts, session_duration=limit_s,
-            ao_min=low, ao_max=high, ai_channels=[f"A{config['ai_index']}"],
-            ao_channels=[f"D{config['pwm_pin']}"], save=False, automatic_prbs=True,
+            device="Arduino",
+            com=config["port"],
+            ts=ts,
+            session_duration=limit_s,
+            ao_min=low,
+            ao_max=high,
+            ai_channels=[f"A{config['ai_index']}"],
+            ao_channels=[f"D{config['pwm_pin']}"],
+            save=False,
+            automatic_prbs=True,
         )
     else:
         probe_model = SystemIdentification(
-            device=config["device"], ts=ts, session_duration=limit_s,
-            ao_min=low, ao_max=high, ai_channels=[config["ai"].rsplit("/", 1)[-1]],
-            ao_channels=[config["ao"].rsplit("/", 1)[-1]], terminal=config["terminal"],
-            save=False, automatic_prbs=True,
+            device=config["device"],
+            ts=ts,
+            session_duration=limit_s,
+            ao_min=low,
+            ao_max=high,
+            ai_channels=[config["ai"].rsplit("/", 1)[-1]],
+            ao_channels=[config["ao"].rsplit("/", 1)[-1]],
+            terminal=config["terminal"],
+            save=False,
+            automatic_prbs=True,
         )
     probe_model.show_step_progress = False
     ok = probe_model._automatic_prbs_preflight(ts, arduino=arduino, progress_dialog=progress)
@@ -308,8 +373,10 @@ def configure_ddc_prbs(dialog, config):
     from ..utils.prbs_design import suggest_prbs_timing
     from ..utils.timing import sample_count
 
-    low, high, lower, upper = (box.value() for box in (dialog.spin_vmin, dialog.spin_vmax,
-                                                      dialog.spin_umin, dialog.spin_umax))
+    low, high, lower, upper = (
+        box.value()
+        for box in (dialog.spin_vmin, dialog.spin_vmax, dialog.spin_umin, dialog.spin_umax)
+    )
     if not lower <= low < high <= upper:
         raise ValueError("The two PRBS levels must be distinct and within the control limits.")
     if dialog.prbs_arduino and not config["simulate"]:
@@ -322,7 +389,9 @@ def configure_ddc_prbs(dialog, config):
     ts = float(config["Ts"])
     duration = float(dialog.spin_collection_time.value())
 
-    progress = AutoPRBSProgressDialog(dialog, show_pwm_axis=not config.get("simulate") and "port" in config)
+    progress = AutoPRBSProgressDialog(
+        dialog, show_pwm_axis=not config.get("simulate") and "port" in config
+    )
     progress.show()
     try:
         measured = _measure_ddc_step(dialog, config, progress, low=low, high=high)
@@ -333,10 +402,20 @@ def configure_ddc_prbs(dialog, config):
         else:
             estimate = measured
         progress.set_stage("Step 3 of 3 · Designing PRBS…", 90)
-        min_ts = adc_scan_floor("precision", 1) / 1e6 if dialog.prbs_arduino and not config["simulate"] else 1e-4
+        min_ts = (
+            adc_scan_floor("precision", 1) / 1e6
+            if dialog.prbs_arduino and not config["simulate"]
+            else 1e-4
+        )
         suggestion = suggest_prbs_timing(
-            estimate.tau, estimate.settling_time, ts, duration,
-            periods=1, min_period_samples=minimum, max_samples=1_000_000, min_sample_period=min_ts,
+            estimate.tau,
+            estimate.settling_time,
+            ts,
+            duration,
+            periods=1,
+            min_period_samples=minimum,
+            max_samples=1_000_000,
+            min_sample_period=min_ts,
         )
     finally:
         progress.close()
@@ -367,7 +446,9 @@ def configure_ddc_prbs(dialog, config):
     dialog.spin_prbs_bits.setValue(plan.bits)
     dialog.spin_var_tb.setMaximum(max(dialog.spin_var_tb.maximum(), plan.samples_per_bit))
     dialog.spin_var_tb.setValue(plan.samples_per_bit)
-    selection = PRBSSelection(plan, estimate.tau, estimate.settling_time, "Automatic step", estimate)
+    selection = PRBSSelection(
+        plan, estimate.tau, estimate.settling_time, "Automatic step", estimate
+    )
     dialog.prbs_selection = selection
     dialog.prbs_context = _ddc_context(dialog)
     dialog._refresh_ddc_prbs()
@@ -390,9 +471,16 @@ def ddc_prbs_record(config, recorded, *, arduino):
     selection = config.get("prbs_selection")
     if selection is None:
         return None
-    seed, low, high = (("prbs_seed", "v_min", "v_max") if arduino else ("seed", "vmin", "vmax"))
-    return prbs_record(selection.plan, seed=config[seed], low=config[low], high=config[high],
-                       expected=config["cycles"], acquired=recorded, selection=selection)
+    seed, low, high = ("prbs_seed", "v_min", "v_max") if arduino else ("seed", "vmin", "vmax")
+    return prbs_record(
+        selection.plan,
+        seed=config[seed],
+        low=config[low],
+        high=config[high],
+        expected=config["cycles"],
+        acquired=recorded,
+        selection=selection,
+    )
 
 
 class AutoPRBSProgressDialog(W.QDialog):
@@ -420,7 +508,9 @@ class AutoPRBSProgressDialog(W.QDialog):
         self.plot.add_curve("step", "out", label="Measured output")
         layout.addWidget(self.plot, 1)
         footer = W.QHBoxLayout()
-        footer.addWidget(W.QLabel("The experiment will start automatically once the PRBS design is ready."))
+        footer.addWidget(
+            W.QLabel("The experiment will start automatically once the PRBS design is ready.")
+        )
         footer.addStretch()
         self.cancel_button = W.QPushButton("Cancel")
         self.cancel_button.clicked.connect(self.reject)
@@ -443,6 +533,7 @@ class AutoPRBSProgressDialog(W.QDialog):
             t = time[::stride]
             if inp_times is not None:
                 from ..utils.base import align_held_input_for_plot
+
                 x_in, y_in = align_held_input_for_plot(time, inp, inp_times, initial=initial)
                 self.plot.update_curve("inp", x_in, y_in, track_time=False)
             else:
@@ -458,8 +549,17 @@ class AutoPRBSProgressDialog(W.QDialog):
 class PRBSTimingSuggestionDialog(W.QDialog):
     """Compare the user's timing settings with PYDAQ's suggestion after measuring the step."""
 
-    def __init__(self, tau, settling_time, current_period, current_duration, suggestion, *,
-                 show_duration=True, parent=None):
+    def __init__(
+        self,
+        tau,
+        settling_time,
+        current_period,
+        current_duration,
+        suggestion,
+        *,
+        show_duration=True,
+        parent=None,
+    ):
         super().__init__(parent)
         self.choice = "cancel"
         self.setWindowTitle("PYDAQ — PRBS timing suggestion")
@@ -478,22 +578,30 @@ class PRBSTimingSuggestionDialog(W.QDialog):
             (
                 "Sample period (Ts)",
                 f"{current_period:.4g} s",
-                f"{suggestion.suggested_period:.4g} s" if period_changed else f"{current_period:.4g} s (unchanged)",
+                f"{suggestion.suggested_period:.4g} s"
+                if period_changed
+                else f"{current_period:.4g} s (unchanged)",
             ),
         ]
         if show_duration:
             dur_changed = abs(suggestion.suggested_duration - current_duration) > 1e-8
-            rows.append((
-                "Session duration",
-                f"{current_duration:.4g} s",
-                f"{suggestion.suggested_duration:.4g} s" if dur_changed else f"{current_duration:.4g} s (unchanged)",
-            ))
+            rows.append(
+                (
+                    "Session duration",
+                    f"{current_duration:.4g} s",
+                    f"{suggestion.suggested_duration:.4g} s"
+                    if dur_changed
+                    else f"{current_duration:.4g} s (unchanged)",
+                )
+            )
         sample_unit = "sample" if plan.samples_per_bit == 1 else "samples"
-        rows.append((
-            "PRBS (Bits / Tb_var)",
-            "—",
-            f"{plan.bits} bits / {plan.samples_per_bit} {sample_unit} ({plan.bit_duration:.4g} s/bit)",
-        ))
+        rows.append(
+            (
+                "PRBS (Bits / Tb_var)",
+                "—",
+                f"{plan.bits} bits / {plan.samples_per_bit} {sample_unit} ({plan.bit_duration:.4g} s/bit)",
+            )
+        )
 
         self.table = W.QTableWidget(len(rows), 3)
         self.table.setHorizontalHeaderLabels(("Parameter", "Your setting", "Suggested by PYDAQ"))
@@ -527,11 +635,24 @@ class PRBSTimingSuggestionDialog(W.QDialog):
         self.accept()
 
 
-def ask_prbs_timing_suggestion(tau, settling_time, current_period, current_duration, suggestion, *,
-                               show_duration=True, parent=None):
+def ask_prbs_timing_suggestion(
+    tau,
+    settling_time,
+    current_period,
+    current_duration,
+    suggestion,
+    *,
+    show_duration=True,
+    parent=None,
+):
     """Show the timing suggestion dialog and return 'suggested', 'keep', or 'cancel'."""
     dialog = PRBSTimingSuggestionDialog(
-        tau, settling_time, current_period, current_duration, suggestion,
-        show_duration=show_duration, parent=parent,
+        tau,
+        settling_time,
+        current_period,
+        current_duration,
+        suggestion,
+        show_duration=show_duration,
+        parent=parent,
     )
     return dialog.choice if dialog.exec() else "cancel"

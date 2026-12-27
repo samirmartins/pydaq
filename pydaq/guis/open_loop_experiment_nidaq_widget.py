@@ -1,15 +1,34 @@
 import warnings
+
 import numpy as np
-
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton, QWidget
-from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 
-from ..uis.ui_PyDAQ_open_loop_experiment_NIDAQ_widget import Ui_NIDAQ_OpenLoopExperiment_W
-from .error_window_gui import Error_window
+from pydaq.utils.base import NIDAQ_AVAILABLE, get_default_desktop_path, is_nidaq_available, nidaqmx
 
 from ..open_loop_experiment import OpenLoopExperiment
-from .gui_helpers import with_details, GuiSignals, locate_dat_file, locate_directory, populate_nidaq_info, refresh_nidaq_dual_channels, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
-from .signal_generation_sources import SIGNAL_SOURCE_LABELS, generate_source_waveform, open_source_editor
+from ..uis.ui_PyDAQ_open_loop_experiment_NIDAQ_widget import Ui_NIDAQ_OpenLoopExperiment_W
+from .error_window_gui import Error_window
+from .gui_helpers import (
+    GuiSignals,
+    check_ni_inputs,
+    locate_dat_file,
+    locate_directory,
+    offer_ni_inputs,
+    populate_nidaq_info,
+    refresh_nidaq_dual_channels,
+    reload_nidaq_devices,
+    selected_ni_inputs,
+    setup_channel_selector,
+    show_channel_menu,
+    show_error,
+    update_channel_selector_text,
+    with_details,
+)
+from .signal_generation_sources import (
+    SIGNAL_SOURCE_LABELS,
+    generate_source_waveform,
+    open_source_editor,
+)
 
 
 class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
@@ -41,14 +60,13 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
         # ----------------------------
         self.device_combo.addItems(self.device_type)
 
-        self.path_line_edit.setText(
-            get_default_desktop_path()
-        )
+        self.path_line_edit.setText(get_default_desktop_path())
 
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
         offer_ni_inputs(self)
         self.terminal_config_combo.currentTextChanged.connect(
-            lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
+            lambda: offer_ni_inputs(self, selected_ni_inputs(self))
+        )
         # Setup multichannel selectors
         self._setup_ao_selector()
         self._setup_ai_selector()
@@ -63,7 +81,9 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
         self.stimulus_file_edit = QLineEdit(self)
         self.stimulus_file_edit.setPlaceholderText("Select stimulus file (.dat)")
         self.stimulus_file_browse = QPushButton("Browse", self)
-        self.stimulus_file_browse.clicked.connect(lambda: locate_dat_file(self, self.stimulus_file_edit))
+        self.stimulus_file_browse.clicked.connect(
+            lambda: locate_dat_file(self, self.stimulus_file_edit)
+        )
         self.signal_summary_label = QLabel(self)
         self.signal_summary_label.setWordWrap(True)
         self.signal_config_button = QPushButton("Configure…", self)
@@ -100,7 +120,6 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
             self.label_warning.hide()
 
     def start_func_open_loop_experiment(self):
-
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not is_nidaq_available():
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
@@ -137,7 +156,9 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
                 s.channels = [ch.split("/")[1] for ch in selected_ai]
                 s.ao_channels = [ch.split("/")[1] for ch in selected_ao]
             else:
-                raise ValueError("[PYDAQ] Missing configuration: Please ensure device and channel are properly defined.")
+                raise ValueError(
+                    "[PYDAQ] Missing configuration: Please ensure device and channel are properly defined."
+                )
 
             check_ni_inputs(selected_ai, self.terminal_config_combo.currentText())
             s.terminal = s.term_map[self.terminal_config_combo.currentText()]
@@ -155,7 +176,9 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
                 if raw.ndim == 2 and raw.shape[1] == 1:
                     raw = raw.ravel()
                 if raw.ndim != 1 or raw.size < 2:
-                    raise ValueError("[PYDAQ] Stimulus file must contain a 1D waveform with at least 2 samples.")
+                    raise ValueError(
+                        "[PYDAQ] Stimulus file must contain a 1D waveform with at least 2 samples."
+                    )
                 low, high = sorted((s.step_min, s.step_max))
                 if raw.min() < low or raw.max() > high:
                     raise ValueError(f"Data out of range [{low:g}, {high:g}] V")
@@ -175,14 +198,14 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
                 s.input_signal = samples
 
             if self.yes_rt_plot_radio.isChecked():
-                s.plot_mode = 'realtime'
+                s.plot_mode = "realtime"
             elif self.yes_ate_plot_radio.isChecked():
-                s.plot_mode = 'end'
-            else: # self.No_radio.isChecked()
-                s.plot_mode = 'no'
+                s.plot_mode = "end"
+            else:  # self.No_radio.isChecked()
+                s.plot_mode = "no"
 
             s.save = True if self.save_radio_group.checkedId() == -2 else False
-            s.sintony_type =  self.sintony_type
+            s.sintony_type = self.sintony_type
 
             # Restarting variables
             self.time_var, self.input, self.output = [], [], []
@@ -201,16 +224,23 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
 
             # Dynamic GUI Message routing
             if "Dimension mismatch" in err_msg:
-                error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
+                error_w.ui.confirm.setText(
+                    "Dimension mismatch: Number of selected channels incorrect."
+                )
             else:
-                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
+                error_w.ui.confirm.setText(
+                    with_details(
+                        "Missing configuration: Please ensure device, channels, and save path are properly defined.",
+                        e,
+                    )
+                )
 
             error_w.exec()
 
             # Use locals() check in case 's' failed to instantiate
-            if 's' in locals():
+            if "s" in locals():
                 s.error_path = True
-            return # Exit function to prevent execution
+            return  # Exit function to prevent execution
 
     def locate_path(self):
         locate_directory(self, self.path_line_edit)
@@ -227,55 +257,63 @@ class OpenLoopExperiment_NIDAQ_Widget(QWidget, Ui_NIDAQ_OpenLoopExperiment_W):
 
     def pidshow(self):
         self.enabled = True if self.pid_radio_group.checkedId() == -2 else False
-        if self.enabled is False: #Simulate = False
+        if self.enabled is False:  # Simulate = False
             self.PID_comboBox.setEnabled(False)
         else:
             self.PID_comboBox.setEnabled(True)
 
     def get_sintony_type(self):
         if self.PID_comboBox.isEnabled():
-            self.sintony_type = self.PID_comboBox.currentIndex() # Can be 0, 1 or 2
+            self.sintony_type = self.PID_comboBox.currentIndex()  # Can be 0, 1 or 2
         else:
-            self.sintony_type = None # None if desabled
+            self.sintony_type = None  # None if desabled
 
     def _setup_ao_selector(self):
         setup_channel_selector(
-            self, self.ao_channel_combo, self.available_ao_channels,
-            self._show_ao_menu, self._update_ao_text,
-            'ao_menu', 'ao_actions',
+            self,
+            self.ao_channel_combo,
+            self.available_ao_channels,
+            self._show_ao_menu,
+            self._update_ao_text,
+            "ao_menu",
+            "ao_actions",
         )
 
     def _show_ao_menu(self):
         show_channel_menu(self.ao_menu, self.ao_channel_combo)
 
-
     def _update_ao_text(self):
-        update_channel_selector_text(
-            self.ao_channel_combo, self.ao_actions, self.get_selected_ao()
-        )
-
+        update_channel_selector_text(self.ao_channel_combo, self.ao_actions, self.get_selected_ao())
 
     def get_selected_ao(self):
         selected = [a.text() for a in self.ao_actions if a.isChecked()]
-        return selected if selected else (self.available_ao_channels[:1] if self.available_ao_channels else [])
+        return (
+            selected
+            if selected
+            else (self.available_ao_channels[:1] if self.available_ao_channels else [])
+        )
 
     def _setup_ai_selector(self):
         setup_channel_selector(
-            self, self.ai_channel_combo, self.available_ai_channels,
-            self._show_ai_menu, self._update_ai_text,
-            'ai_menu', 'ai_actions',
+            self,
+            self.ai_channel_combo,
+            self.available_ai_channels,
+            self._show_ai_menu,
+            self._update_ai_text,
+            "ai_menu",
+            "ai_actions",
         )
 
     def _show_ai_menu(self):
         show_channel_menu(self.ai_menu, self.ai_channel_combo)
 
-
     def _update_ai_text(self):
-        update_channel_selector_text(
-            self.ai_channel_combo, self.ai_actions, self.get_selected_ai()
-        )
-
+        update_channel_selector_text(self.ai_channel_combo, self.ai_actions, self.get_selected_ai())
 
     def get_selected_ai(self):
         selected = [a.text() for a in self.ai_actions if a.isChecked()]
-        return selected if selected else (self.available_ai_channels[:1] if self.available_ai_channels else [])
+        return (
+            selected
+            if selected
+            else (self.available_ai_channels[:1] if self.available_ai_channels else [])
+        )

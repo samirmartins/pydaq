@@ -10,7 +10,7 @@ import math
 import sys
 import threading
 import time
-from typing import Callable
+from collections.abc import Callable
 
 _REAL_PERF_COUNTER = time.perf_counter
 _REAL_SLEEP = time.sleep

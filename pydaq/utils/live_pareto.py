@@ -43,20 +43,37 @@ class ParetoPreviewFit:
 
     def identification(self, record):
         """Record and fit for the results window, scored on the same validation samples."""
-        return (replace(record, validation_warmup=self.lag),
-                IdentificationFit(self.model, self.prediction, self.rrse, self.method,
-                                  self.point.candidate.method))
+        return (
+            replace(record, validation_warmup=self.lag),
+            IdentificationFit(
+                self.model, self.prediction, self.rrse, self.method, self.point.candidate.method
+            ),
+        )
 
 
 def fit_pareto_preview(experiment, record, settings, setup, *, cancelled=lambda: False):
     """Fit the live weight grid on the training part and score it on the validation part."""
     if setup.curve is None:
-        raise ValueError("Measure or import the static curve before live multiobjective identification.")
-    lag = max(int(settings.get("inp_lag", experiment.inp_lag)), int(settings.get("out_lag", experiment.out_lag)))
+        raise ValueError(
+            "Measure or import the static curve before live multiobjective identification."
+        )
+    lag = max(
+        int(settings.get("inp_lag", experiment.inp_lag)),
+        int(settings.get("out_lag", experiment.out_lag)),
+    )
     training = slice(record.start, record.split)
     validation = slice(record.split + lag, record.end)
     if validation.stop - validation.start < 2:
         raise ValueError("Waiting for validation samples after the largest lag.")
-    result = evaluate_family(experiment, record, training, validation, setup.curve, setup.method,
-                             pareto_weights(setup.preview_count), settings=dict(settings), cancelled=cancelled)
+    result = evaluate_family(
+        experiment,
+        record,
+        training,
+        validation,
+        setup.curve,
+        setup.method,
+        pareto_weights(setup.preview_count),
+        settings=dict(settings),
+        cancelled=cancelled,
+    )
     return ParetoPreviewFit(result, result.suggestion, lag)

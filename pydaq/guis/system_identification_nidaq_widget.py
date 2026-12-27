@@ -1,17 +1,28 @@
+import warnings
 from functools import cached_property
 
-import warnings
-
-
 from PySide6.QtWidgets import QWidget
-from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
+
+from pydaq.utils.base import NIDAQ_AVAILABLE, get_default_desktop_path, is_nidaq_available, nidaqmx
 
 from ..uis.ui_PyDAQ_system_identification_NIDAQ_widget import Ui_NIDAQ_SystemIdentification_W
 from .error_window_gui import Error_window
-
+from .gui_helpers import (
+    GuiSignals,
+    check_ni_inputs,
+    identification_model_arguments,
+    locate_directory,
+    offer_ni_inputs,
+    open_prbs_config_dialog,
+    open_sysident_config_dialog,
+    populate_nidaq_info,
+    reload_nidaq_devices,
+    selected_ni_inputs,
+    show_error,
+    with_details,
+)
 from .prbs_config_widget import PRBSConfig_W
 from .system_identification_settings_widget import SysIdentConfig_W
-from .gui_helpers import with_details, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, identification_model_arguments, populate_nidaq_info, reload_nidaq_devices, show_error, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
 
 class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W):
@@ -42,14 +53,13 @@ class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W
         self.ao_channel_combo.addItems(self.available_ao_channels)
         self.ai_channel_combo.addItems(self.available_ai_channels)
 
-        self.path_line_edit.setText(
-            get_default_desktop_path()
-        )
+        self.path_line_edit.setText(get_default_desktop_path())
 
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
         offer_ni_inputs(self)
         self.terminal_config_combo.currentTextChanged.connect(
-            lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
+            lambda: offer_ni_inputs(self, selected_ni_inputs(self))
+        )
         from .excitation_editor import install_excitation_menu
 
         install_excitation_menu(self, self.inp_signal_combo)
@@ -100,11 +110,12 @@ class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W
         open_sysident_config_dialog(self, SysIdentConfig_W)
 
     def start_func_system_identification(self):  # Start getting model
-
         if not is_nidaq_available():
             error_w = Error_window()
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware acquisition.")
-            error_w.ui.confirm.setText("NI-DAQmx drivers not found! Cannot start hardware acquisition.")
+            error_w.ui.confirm.setText(
+                "NI-DAQmx drivers not found! Cannot start hardware acquisition."
+            )
             error_w.exec()
             return
 
@@ -127,7 +138,9 @@ class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W
             ai_ch = self.ai_channel_combo.currentText()
 
             if not ao_ch or not ai_ch:
-                raise ValueError("[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined.")
+                raise ValueError(
+                    "[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined."
+                )
 
             # Formatting channels for the core module (Expected as lists of 1 element for legacy support)
             g.device = ao_ch.split("/")[0]
@@ -140,11 +153,11 @@ class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W
             g.start_save_time = self.save_time_in.value()
             g.session_duration = self.sesh_dur_in.value()
             if self.yes_rt_plot_radio.isChecked():  # Real-time plotting mode
-                g.plot_mode = 'realtime'
+                g.plot_mode = "realtime"
             elif self.yes_ate_plot_radio.isChecked():
-                g.plot_mode = 'end'
-            else: # self.No_radio.isChecked()
-                g.plot_mode = 'no'
+                g.plot_mode = "end"
+            else:  # self.No_radio.isChecked()
+                g.plot_mode = "no"
             g.save = True if self.save_radio_group.checkedId() == -2 else False
 
             g.prbs_bits = self.signal_bits
@@ -167,15 +180,22 @@ class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W
 
             # Dynamic GUI Message routing
             if "Dimension mismatch" in err_msg:
-                error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
+                error_w.ui.confirm.setText(
+                    "Dimension mismatch: Number of selected channels incorrect."
+                )
             else:
-                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
+                error_w.ui.confirm.setText(
+                    with_details(
+                        "Missing configuration: Please ensure device, channels, and save path are properly defined.",
+                        e,
+                    )
+                )
             error_w.exec()
 
             # Use locals() check in case 'g' failed to instantiate
-            if 'g' in locals():
+            if "g" in locals():
                 g.error_path = True
-            return # Exit function to prevent execution
+            return  # Exit function to prevent execution
 
         if not g.error_path:
             # Calling data aquisition method
@@ -184,7 +204,9 @@ class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W
                 if mode is not None and mode.currentData() == "live":
                     from .live_identification import run_live_identification
 
-                    run_live_identification(g, "nidaq", identification_model_arguments(self), self.window())
+                    run_live_identification(
+                        g, "nidaq", identification_model_arguments(self), self.window()
+                    )
                 else:
                     g.system_identification_nidaq()
             except (ValueError, OSError) as exc:
@@ -200,9 +222,7 @@ class SystemIdentification_NIDAQ_Widget(QWidget, Ui_NIDAQ_SystemIdentification_W
 
     def update_channels(self):
         try:
-            dev_name = self.device_names[
-                self.device_type.index(self.device_combo.currentText())
-            ]
+            dev_name = self.device_names[self.device_type.index(self.device_combo.currentText())]
             if NIDAQ_AVAILABLE:
                 new_ao = nidaqmx.system.device.Device(dev_name).ao_physical_chans.channel_names
                 new_ai = nidaqmx.system.device.Device(dev_name).ai_physical_chans.channel_names

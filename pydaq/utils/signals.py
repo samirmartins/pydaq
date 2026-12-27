@@ -2,7 +2,6 @@ import warnings
 from itertools import islice
 from random import randint
 
-
 PRBS_TAPS = {
     3: {"bit_1": 2, "bit_2": 1},  # size = 7
     4: {"bit_1": 3, "bit_2": 2},  # size = 15
@@ -27,11 +26,10 @@ def supported_prbs_bits(requested, taps=PRBS_TAPS):
 
 
 def prbs_period_samples(bits, samples_per_bit):
-    return (2**supported_prbs_bits(bits) - 1) * samples_per_bit
+    return (2 ** supported_prbs_bits(bits) - 1) * samples_per_bit
 
 
 class Signal:
-
     def __init__(self, prbs_bits: int, prbs_seed: int, prbs_var_tb: int = 1, *, sample_limit=None):
         self.prbs_types = {bits: taps.copy() for bits, taps in PRBS_TAPS.items()}
         self.prbs_bits = prbs_bits
@@ -44,13 +42,17 @@ class Signal:
         self.prbs_bits = supported_prbs_bits(asked_bits, self.prbs_types)
 
         if self.prbs_bits != asked_bits:
-            warnings.warn(f"[PYDAQ] prbs_bits={asked_bits} is not available, using {self.prbs_bits}.")
+            warnings.warn(
+                f"[PYDAQ] prbs_bits={asked_bits} is not available, using {self.prbs_bits}."
+            )
 
         size = (2**self.prbs_bits) - 1
         bit_1 = self.prbs_types[self.prbs_bits]["bit_1"]
         bit_2 = self.prbs_types[self.prbs_bits]["bit_2"]
         start_value = randint(0, size - 1) if self.prbs_seed is None else self.prbs_seed
-        start_value = int(start_value) % size  # Valid states: 0 to size - 1; larger seeds wrap around
+        start_value = (
+            int(start_value) % size
+        )  # Valid states: 0 to size - 1; larger seeds wrap around
 
         bit_sequence = [start_value & 0x1]
         new_value = start_value

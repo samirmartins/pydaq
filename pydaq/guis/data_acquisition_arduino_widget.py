@@ -1,15 +1,28 @@
-from pydaq.utils.base import get_default_desktop_path
 import warnings
 
 from PySide6.QtWidgets import QWidget
 
-from ..uis.ui_PyDAQ_data_acquisition_Arduino_widget import Ui_Arduino_DataAcquisition_W
-from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
-from .error_window_gui import Error_window
+from pydaq.utils.base import get_default_desktop_path
+
 from ..data_acquisition import DataAcquisition
+from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
+from ..uis.ui_PyDAQ_data_acquisition_Arduino_widget import Ui_Arduino_DataAcquisition_W
+from .error_window_gui import Error_window
+from .gui_helpers import (
+    ARDUINO_ANALOG_INPUTS,
+    GuiSignals,
+    apply_filter_config,
+    design_filter,
+    locate_directory,
+    plot_frequency_response,
+    setup_channel_selector,
+    show_channel_menu,
+    show_error,
+    update_channel_selector_text,
+    update_com_ports_combo,
+    with_details,
+)
 
-
-from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, update_com_ports_combo
 
 class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
     uses_input_channels = True
@@ -28,9 +41,7 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
 
         # Setting the starting values for some widgets
         self.update_com_ports()
-        self.path_line_edit.setText(
-            get_default_desktop_path()
-        )
+        self.path_line_edit.setText(get_default_desktop_path())
         self.yes_radio.clicked.connect(self.openFilterWindow)
         self.filter = None
 
@@ -61,7 +72,6 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
         locate_directory(self, self.path_line_edit)
 
     def start_func_data_acquisition(self):  # Start getting data
-
         try:
             # Instantiating the DataAcquisition class
             g = DataAcquisition()
@@ -87,18 +97,20 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
                 g._close_serial()
 
             if not firmware_ok:
-                raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
+                raise ValueError(
+                    "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
+                )
 
             if hasattr(self, "adc_profile"):
                 g.adc_profile = self.adc_profile.currentData()
             g.ts = self.Ts_in.value()
             g.session_duration = self.sesh_dur_in.value()
             if self.yes_rt_plot_radio.isChecked():  # Real-time plotting mode
-                g.plot_mode = 'realtime'
+                g.plot_mode = "realtime"
             elif self.yes_ate_plot_radio.isChecked():
-                g.plot_mode = 'end'
-            else: # self.No_radio.isChecked()
-                g.plot_mode = 'no'
+                g.plot_mode = "end"
+            else:  # self.No_radio.isChecked()
+                g.plot_mode = "no"
             g.save = True if self.save_radio_group.checkedId() == -2 else False
 
             # Restarting variables
@@ -110,12 +122,13 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
             fs = 1 / g.ts
             if getattr(getattr(g, "ser", None), "pydaq4", False):
                 from pydaq.utils.arduino_blocks import scan_period
-                tick = getattr(g.ser, "tick_us", 1.)
+
+                tick = getattr(g.ser, "tick_us", 1.0)
                 actual = scan_period(g.ts * 1e6, len(g.channels), tick, g.adc_profile)
                 if actual:
                     fs = 1e6 / (actual * tick)
 
-        except Exception as e :
+        except Exception as e:
             # Standardized GUI Error Window
             err_msg = str(e)
             if err_msg:
@@ -124,13 +137,20 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
             error_w = Error_window()
             # Dynamic GUI Message routing based on the error type
             if "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware.")
+                error_w.ui.confirm.setText(
+                    "Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware."
+                )
             else:
-                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channel, and path are properly defined.", e))
+                error_w.ui.confirm.setText(
+                    with_details(
+                        "Missing configuration: Please ensure device, channel, and path are properly defined.",
+                        e,
+                    )
+                )
             error_w.exec()
 
             # Use locals() check in case 'g' failed to instantiate
-            if 'g' in locals():
+            if "g" in locals():
                 g._close_serial()
                 g.error_path = True
 
@@ -145,7 +165,7 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
             try:
                 if not self.no_radio.isChecked():
                     filter_coefs = design_filter(self, fs)
-                    if self.filter == 'FIR':
+                    if self.filter == "FIR":
                         self.fir_coeff = filter_coefs
                     else:
                         self.b, self.a = filter_coefs
@@ -181,14 +201,19 @@ class DataAcquisition_Arduino_Widget(QWidget, Ui_Arduino_DataAcquisition_W):
             show_error("Acquisition failed or interrupted: no data was collected.")
 
     def frequency_response(self, data_acquisition_obj=None):
-        plot_frequency_response(self, use_selected_channels_for_iir=True, data_acquisition_obj=data_acquisition_obj)
-
+        plot_frequency_response(
+            self, use_selected_channels_for_iir=True, data_acquisition_obj=data_acquisition_obj
+        )
 
     def _setup_channel_selector(self):
         setup_channel_selector(
-            self, self.channel_combo, self.available_channels,
-            self._show_channel_menu, self._update_channel_text,
-            'channel_menu', 'channel_actions',
+            self,
+            self.channel_combo,
+            self.available_channels,
+            self._show_channel_menu,
+            self._update_channel_text,
+            "channel_menu",
+            "channel_actions",
         )
 
     def _show_channel_menu(self):

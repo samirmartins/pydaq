@@ -1,34 +1,35 @@
-import warnings
-import time
 import threading
+import time
+import warnings
+
 import numpy as np
-from pydaq.utils.base import get_default_desktop_path, Base
-from pydaq.utils.streaming import GrowableChannelBuffer, StopEvent
-from pydaq.utils.arduino_schedule import DeadlineMissed
-from pydaq.utils.timing import precise_sleep_until
-from PySide6.QtWidgets import QDialog, QLabel, QSizePolicy
-from PySide6.QtGui import QIcon
 from PySide6.QtCore import Qt, QTimer, Signal
-from ..uis.ui_PyDAQ_pid_control_window_dialog import Ui_Dialog_Plot_PID_Window
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QDialog, QLabel, QSizePolicy
+
+from pydaq.utils.arduino_schedule import DeadlineMissed
+from pydaq.utils.base import Base, get_default_desktop_path
+from pydaq.utils.streaming import GrowableChannelBuffer, StopEvent
+from pydaq.utils.timing import precise_sleep_until
+
 from ..pid_control import PIDControl
+from ..uis.ui_PyDAQ_pid_control_window_dialog import Ui_Dialog_Plot_PID_Window
 from .gui_helpers import show_error
 from .presentation import style_dialog
 from .realtime_plot import RealtimePlotWidget
 
 
 class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
-
-# Signal to send back to QWidget the values
+    # Signal to send back to QWidget the values
     send_values = Signal(float, float, float, int, float)
     control_failed = Signal(str)  # Emitted by the control thread if the board stops answering
     control_warning = Signal(str)
-
 
     def __init__(self, *args):
         super(PID_Control_Window_Dialog, self).__init__()
         self.setupUi(self)
         style_dialog(self)
-        self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
+        self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))
         self.setWindowTitle("PYDAQ - PID Control")
         self.pushButton_startstop.clicked.connect(self.stopstart)
         self.pushButton_close.clicked.connect(self.go_back)
@@ -40,13 +41,17 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.control_error = None
         self.control_running = False
 
-        self.path = get_default_desktop_path() # Defining default path
+        self.path = get_default_desktop_path()  # Defining default path
         self.plot_widget = RealtimePlotWidget(parent=self)
         self.plot_widget.add_panel("output", ylabel="Voltage (V)")
         self.plot_widget.add_panel("error", ylabel="Error", link_x_to="output")
-        self.plot_widget.add_panel("control", ylabel="Control u (V)", xlabel="Time (s)", link_x_to="output")
+        self.plot_widget.add_panel(
+            "control", ylabel="Control u (V)", xlabel="Time (s)", link_x_to="output"
+        )
         self.plot_widget.add_curve("output", "output", label="Output", color="#4EA8DE")
-        self.plot_widget.add_curve("output", "setpoint", label="Setpoint", color="#FF9F1C", dashed=True)
+        self.plot_widget.add_curve(
+            "output", "setpoint", label="Setpoint", color="#FF9F1C", dashed=True
+        )
         self.plot_widget.add_curve("error", "error", label="Error", color="#E71D36")
         self.plot_widget.add_curve("control", "control", label="u(t)")
         self.image_layout.addWidget(self.plot_widget)
@@ -59,7 +64,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.elapsed_time = 0.0
         self.ni_timing = None
         self._stop_event = StopEvent()
-        
+
         self._last_drawn_version = 0
         self.plot_timer = QTimer(self)
         self.plot_timer.setInterval(33)
@@ -67,13 +72,14 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.control_failed.connect(self._on_control_failed)
         self.control_warning.connect(self.pause_hint.setText)
 
-
     def _layout_workbench(self):
         from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
 
         self.resize(1140, 700)
         self.mode_label = QLabel("PID Control")
-        self.mode_label.setStyleSheet("background:#16325F; color:white; font-size:18px; font-weight:bold; padding:10px;")
+        self.mode_label.setStyleSheet(
+            "background:#16325F; color:white; font-size:18px; font-weight:bold; padding:10px;"
+        )
         self.verticalLayout.insertWidget(0, self.mode_label)
         self.verticalLayout.removeWidget(self.scrollArea)
         content = QHBoxLayout()
@@ -132,10 +138,15 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
     def _update_pause_action(self):
         self.pushButton_startstop.setText("Start" if self.paused else "Stop")
-        self.pause_hint.setText("Paused. Start resumes the loop." if self.paused else
-                                "Stop pauses the loop. Close ends the session.")
+        self.pause_hint.setText(
+            "Paused. Start resumes the loop."
+            if self.paused
+            else "Stop pauses the loop. Close ends the session."
+        )
         self.pushButton_startstop.setStyleSheet(
-            "" if self.paused else (
+            ""
+            if self.paused
+            else (
                 "QPushButton:enabled { background:#983720; color:white; }"
                 "QPushButton:enabled:hover { background:#B04328; }"
                 "QPushButton:enabled:pressed { background:#6E2514; padding-top:2px; padding-left:2px; }"
@@ -147,10 +158,10 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         if thread is not None and thread.is_alive() and thread is not threading.current_thread():
             thread.join()
 
-    def go_back(self): #def to save and go back
+    def go_back(self):  # def to save and go back
         if hasattr(self, "_already_closed") and self._already_closed:
             return
-        
+
         self.plot_running = False
         self.control_running = False
         self._stop_event.set()
@@ -161,7 +172,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         time_var, data = self.buffer.to_lists()
         if self.pid is not None:  # what the tab returns, as LQRControl does
             self.pid.time_var, self.pid.data = time_var, data
-        if getattr(self, "save", False) and self.buffer.count > 0: #save if wanted and if there is data
+        if (
+            getattr(self, "save", False) and self.buffer.count > 0
+        ):  # save if wanted and if there is data
             from ..utils.base import experiment_folder
 
             print("\n[PYDAQ] Saving data ...")
@@ -188,7 +201,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         kp = getattr(self, "kp", None)
         ki = getattr(self, "ki", None)
         kd = getattr(self, "kd", None)
-        self.send_values.emit( #sending the values to QWidget
+        self.send_values.emit(  # sending the values to QWidget
             kp if kp is not None else 0.0,
             ki if ki is not None else 0.0,
             kd if kd is not None else 0.0,
@@ -220,38 +233,38 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         if self.pid is None:
             return
         if self.simulate:
-            print('\n[PYDAQ] Closing simulation ...')
-        elif self.board == 'arduino': # Stop the event and close the dialog
-            if hasattr(self.pid, 'ser') and self.pid.ser.is_open:
+            print("\n[PYDAQ] Closing simulation ...")
+        elif self.board == "arduino":  # Stop the event and close the dialog
+            if hasattr(self.pid, "ser") and self.pid.ser.is_open:
                 try:
                     stop_parts = []
                     # Ensure 'self.pid.ao_channels' is the correct variable holding the output channels
-                    for ch in self.pid.ao_channels: 
+                    for ch in self.pid.ao_channels:
                         pin_num = ch.replace("D", "")
                         stop_parts.append(f"{pin_num}:0")
-                    
+
                     # Turning off all outputs with the unified firmware format (e.g., "9:0")
                     self.pid.ser.write((",".join(stop_parts) + "\n").encode())
                 except Exception as e:
-                    print('\n[PYDAQ] Warning when sending stop command to Arduino:', e)
-                self.pid.ser.close() # Closing port
-        elif self.board == 'nidaq':
+                    print("\n[PYDAQ] Warning when sending stop command to Arduino:", e)
+                self.pid.ser.close()  # Closing port
+        elif self.board == "nidaq":
             try:
-                if hasattr(self.pid, 'task_ao') and self.pid.task_ao:
+                if hasattr(self.pid, "task_ao") and self.pid.task_ao:
                     n_ao = len(self.ao_channels)
                     if n_ao == 1:
                         self.pid.task_ao.write(0.0)
                     else:
                         self.pid.task_ao.write([0.0] * n_ao)
             except Exception as e:
-                print('\n[PYDAQ] Warning when turning off the NI-DAQ output:', e)
+                print("\n[PYDAQ] Warning when turning off the NI-DAQ output:", e)
             self.pid._close_nidaq_tasks()
 
     def closeEvent(self, event):
         # Ensures the same behavior as the "CLOSE" or "SAVE AND CLOSE" button
         if not hasattr(self, "_already_closed"):
             self.go_back()
-        event.accept()         # The event needs to be explicitly accepted for PySide6 to close the window
+        event.accept()  # The event needs to be explicitly accepted for PySide6 to close the window
 
     def _set_ki(self, ki):
         """Change Ki keeping Ki * integral, so the control effort does not jump."""
@@ -261,14 +274,14 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.pid.integral = 0.0  # the integral action starts or ends here
         self.pid.Ki = ki
 
-    def apply_parameters(self): #apply all pid parameters while the event goes on
+    def apply_parameters(self):  # apply all pid parameters while the event goes on
         try:
             self.setpoint = self.doubleSpinBox_SetpointDialog.value()
             if self.pid is not None:
                 self.pid.setpoint = self.setpoint
         except ValueError:
-            pass  # Ignore invalid input  
-        if self.doubleSpinBox_KpDialog.isEnabled(): #changing Kp Ki and Kd parameters
+            pass  # Ignore invalid input
+        if self.doubleSpinBox_KpDialog.isEnabled():  # changing Kp Ki and Kd parameters
             self.kp = self.doubleSpinBox_KpDialog.value()
             if self.pid is not None:
                 self.pid.Kp = self.kp
@@ -290,32 +303,47 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.kd = None
             if self.pid is not None:
                 self.pid.Kd = 0
-        self.disturbe = self.doubleSpinBox_DisturbeDialog.value() #changing the disturbe
+        self.disturbe = self.doubleSpinBox_DisturbeDialog.value()  # changing the disturbe
         if self.pid is not None:
             self.pid.disturbe = self.disturbe
 
     # Both function below are to set the comboBox enabled/desabled status
     def on_type_combo_changed(self, index):
-        if index == 0:  
+        if index == 0:
             self.enable_pid_parameters(True, False, False)
-        elif index == 1:  
+        elif index == 1:
             self.enable_pid_parameters(True, True, False)
-        elif index == 2: 
+        elif index == 2:
             self.enable_pid_parameters(True, False, True)
-        elif index == 3:  
-            self.enable_pid_parameters(True, True, True)  
-        self.index = index  
+        elif index == 3:
+            self.enable_pid_parameters(True, True, True)
+        self.index = index
 
     # Defining the fuctions
-    def set_parameters(self, kp, ki, kd, index, numerator, denominator, setpoint, unit, equationvu, equationuv, period, path, save):
+    def set_parameters(
+        self,
+        kp,
+        ki,
+        kd,
+        index,
+        numerator,
+        denominator,
+        setpoint,
+        unit,
+        equationvu,
+        equationuv,
+        period,
+        path,
+        save,
+    ):
         self.kp = kp if kp is not None else 1
         self.ki = ki if ki is not None else 0
         self.kd = kd if kd is not None else 0
-        self.numerator = numerator if numerator else '1'
-        self.denominator = denominator if denominator else 's+0.2'
+        self.numerator = numerator if numerator else "1"
+        self.denominator = denominator if denominator else "s+0.2"
         self.index = index if index else 0
         self.setpoint = setpoint if setpoint else 0.0
-        self.unit = unit if unit else 'Voltage (V)'
+        self.unit = unit if unit else "Voltage (V)"
         self.calibration_equation_vu = equationvu
         self.calibration_equation_uv = equationuv
         self.period = period if period is not None else 1
@@ -327,7 +355,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.init_plot()
         return self.start_control()
 
- # Inicializate variables and start controling 
+    # Inicializate variables and start controling
     def start_control(self):
         try:
             self.buffer.clear()
@@ -337,10 +365,16 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 raise ValueError("Sample period must be greater than 0 s.")
 
             self.pid = PIDControl(
-                self.kp, self.ki, self.kd, self.setpoint,
-                self.numerator, self.denominator,
-                self.calibration_equation_vu, self.calibration_equation_uv,
-                self.unit, self.period
+                self.kp,
+                self.ki,
+                self.kd,
+                self.setpoint,
+                self.numerator,
+                self.denominator,
+                self.calibration_equation_vu,
+                self.calibration_equation_uv,
+                self.unit,
+                self.period,
             )
             started = self.check_start()
         except Exception as e:
@@ -351,6 +385,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
         if started:
             from .presentation import feedback_mode
+
             self.setWindowTitle("PYDAQ - PID Control • " + feedback_mode(self.pid))
             self.start_threaded_control()
         else:
@@ -375,7 +410,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.t0 = st_worker
         self.k = 0
         missed_deadlines = 0
-        
+
         try:
             while not self.paused:
                 if not self.control_running:
@@ -383,14 +418,16 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
                 if self.simulate:
                     outputs, errors, setpoints, controls = self.pid.update_simulated_system()
-                elif self.board == 'arduino':
+                elif self.board == "arduino":
                     try:
                         outputs, errors, setpoints, controls = self.pid.update_plot_arduino()
                     except DeadlineMissed as exc:
                         missed_deadlines += 1
                         if missed_deadlines == 3:
-                            raise RuntimeError(f"Three consecutive Arduino control deadlines missed at "
-                                               f"Ts = {self.ts:g} s. Increase the sample period.") from exc
+                            raise RuntimeError(
+                                f"Three consecutive Arduino control deadlines missed at "
+                                f"Ts = {self.ts:g} s. Increase the sample period."
+                            ) from exc
                         message = "Control deadline missed. The cycle was skipped."
                         warnings.warn(f"[PYDAQ] {message}")
                         if missed_deadlines == 1:
@@ -400,7 +437,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                     if missed_deadlines:
                         missed_deadlines = 0
                         self.control_warning.emit("Stop pauses the loop. Close ends the session.")
-                elif self.board == 'nidaq':
+                elif self.board == "nidaq":
                     outputs, errors, setpoints, controls = self.pid.update_plot_nidaq()
 
                 time_now = (time.perf_counter() - self.t0) + self.elapsed_time
@@ -411,11 +448,18 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                     if self.ni_timing:
                         self.control_times.append(self.pid.control_time)
                     self.buffer.append_sample(
-                        time_now, {"output": outputs, "error": errors, "setpoint": setpoints, "control": controls}
+                        time_now,
+                        {
+                            "output": outputs,
+                            "error": errors,
+                            "setpoint": setpoints,
+                            "control": controls,
+                        },
                     )
 
-                if (getattr(getattr(self.pid, "timing", None), "active", False)
-                        or (self.ni_timing and self.pid._io.hardware)):
+                if getattr(getattr(self.pid, "timing", None), "active", False) or (
+                    self.ni_timing and self.pid._io.hardware
+                ):
                     self.k += 1
                     continue
                 target_time = st_worker + (self.k + 1) * self.ts
@@ -426,9 +470,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                         self.pid.timing.overruns += 1
                     if self.ni_timing:
                         self.ni_timing.host_overruns += 1
-                    warnings.warn(
-                        "[PYDAQ] Control cycle exceeded the requested period."
-                    )
+                    warnings.warn("[PYDAQ] Control cycle exceeded the requested period.")
 
                 self.k += 1
 
@@ -442,6 +484,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         finally:
             if getattr(getattr(self.pid, "timing", None), "active", False):
                 from pydaq.utils.arduino_schedule import suspend
+
                 suspend(self.pid.ser, self.pid.timing)
             if self.ni_timing and self.pid._io.hardware:
                 self.pid._io.pause()
@@ -456,27 +499,31 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                         f"Total time: {total_acquisition_duration:.5f}s | "
                         f"Cycles processed: {self.k} | "
                         f"Avg per cycle: {avg:.5f}s"
-                    )       
+                    )
                 else:
                     print("\n[PYDAQ] Control Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ] Control Thread finished before acquisition started (Configuration blocked).")
+                print(
+                    "\n[PYDAQ] Control Thread finished before acquisition started (Configuration blocked)."
+                )
 
     def check_start(self):
         if self.simulate:
-            self.pid.channels = self.channels       
-            self.pid.ao_channels = self.ao_channels 
+            self.pid.channels = self.channels
+            self.pid.ao_channels = self.ao_channels
             self.pid.simulate_system()
             return True
-        elif self.board == 'arduino':
+        elif self.board == "arduino":
             self.pid.com_port = self.com_port
             self.pid.ao_channels = self.ao_channels
             self.pid.channels = self.channels
             started = self.pid.pid_control_arduino()
             if not started:
-                show_error("Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware.")
+                show_error(
+                    "Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware."
+                )
             return started
-        elif self.board == 'nidaq':
+        elif self.board == "nidaq":
             self.pid.device = self.device
             self.pid.ao_channels = self.ao_channels
             self.pid.channels = self.channels
@@ -486,7 +533,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.ni_timing = self.pid.ni_timing
             return True
 
-# Changing the text of the pid parameters inputs
+    # Changing the text of the pid parameters inputs
     def set_text(self):
         self.comboBox_TypeDialog.setCurrentIndex(self.index)
         self.doubleSpinBox_KpDialog.setValue(self.kp)
@@ -506,19 +553,19 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             mode = "Simulation" if simulate else f"{board}   /   {hardware_id}"
             self.mode_label.setText(f"PID Control   ·   {mode}")
         self.simulate = simulate
-        self.ao_channels = ao 
+        self.ao_channels = ao
         self.channels = ai
 
         if self.simulate:
-            print ('\n[PYDAQ] Starting PID Control Simulation ...')
-        elif self.board == 'arduino':
+            print("\n[PYDAQ] Starting PID Control Simulation ...")
+        elif self.board == "arduino":
             self.com_port = hardware_id
             self.plot_widget.add_pwm_axis("control")
-            print ('\n[PYDAQ] Starting PID Control on Arduino ...') 
-        elif self.board == 'nidaq':
+            print("\n[PYDAQ] Starting PID Control on Arduino ...")
+        elif self.board == "nidaq":
             self.device = hardware_id  # Receives the device name, e.g. "Dev1"
             self.terminal = terminal
-            print ('\n[PYDAQ] Starting PID Control on NIDAQ ...')
+            print("\n[PYDAQ] Starting PID Control on NIDAQ ...")
 
     def enable_pid_parameters(self, kp_enabled, ki_enabled, kd_enabled):
         self.doubleSpinBox_KpDialog.setEnabled(kp_enabled)

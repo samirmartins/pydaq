@@ -8,6 +8,7 @@ import numpy as np
 def load_syspy_model(filename):
     """Load a fitted SysIdentPy ``.syspy`` model and verify its prediction interface."""
     from pathlib import Path
+
     from sysidentpy.utils.save_load import load_model
 
     path = Path(filename)
@@ -17,7 +18,12 @@ def load_syspy_model(filename):
         raise ValueError(f"Could not load '{path.name}': {exc}") from exc
     max_lag = getattr(model, "max_lag", None)
     n_terms = getattr(model, "n_terms", None)
-    if not callable(getattr(model, "predict", None)) or not isinstance(max_lag, (int, np.integer)) or max_lag < 0 or n_terms is None:
+    if (
+        not callable(getattr(model, "predict", None))
+        or not isinstance(max_lag, (int, np.integer))
+        or max_lag < 0
+        or n_terms is None
+    ):
         raise ValueError(f"'{path.name}' is not a fitted SysIdentPy model.")
     return model
 
@@ -57,7 +63,12 @@ class OfflinePartition:
 
 def offline_partition(record, shares, *, lag, check_data=True):
     """Reserve one chronological partition per share and one common warmup per evaluation."""
-    if len(shares) != 3 or not all(np.isfinite(shares)) or min(shares) <= 0 or not np.isclose(sum(shares), 100):
+    if (
+        len(shares) != 3
+        or not all(np.isfinite(shares))
+        or min(shares) <= 0
+        or not np.isclose(sum(shares), 100)
+    ):
         raise ValueError("Training, validation and test shares must be positive and total 100%.")
     end = record.end
     if not 0 <= record.start < end <= len(record.time) or not (
@@ -65,11 +76,11 @@ def offline_partition(record, shares, *, lag, check_data=True):
     ):
         raise ValueError("The identification recording has incomplete input, output or timestamps.")
     if check_data:
-        times = record.time[record.start:end]
+        times = record.time[record.start : end]
         if np.any(~np.isfinite(times)) or np.any(np.diff(times) <= 0):
             raise ValueError("The recording timestamps are invalid or out of order.")
         period = record.sampling[0] or np.median(np.diff(times))
-        if not np.all(np.abs(np.diff(times) - period) <= max(16e-6, .1 * period)):
+        if not np.all(np.abs(np.diff(times) - period) <= max(16e-6, 0.1 * period)):
             raise ValueError("The recording has irregular or missing sample times.")
     return plan_partition(record.start, end, record.block_samples, lag, shares)
 
@@ -80,15 +91,19 @@ def plan_partition(start, end, block_samples, lag, shares=(60, 20, 20)):
     units = max(0, end - start) // width
     if units < 3:
         if block_samples:
-            raise ValueError(f"The recording has {units} complete excitation blocks. Record at least 3 for offline selection.")
+            raise ValueError(
+                f"The recording has {units} complete excitation blocks. Record at least 3 for offline selection."
+            )
         raise ValueError("Record more samples to reserve training, validation and test intervals.")
     split = min(units - 2, max(1, int(units * shares[0] / 100)))
     test = min(units - 1, max(split + 1, int(units * (shares[0] + shares[1]) / 100)))
     start, split, test, end = (start + index * width for index in (0, split, test, units))
     result = OfflinePartition(slice(start, split), slice(split, test), slice(test, end), lag)
     if min(result.counts) < lag + 2:
-        raise ValueError(f"Each partition needs at least two usable samples after the largest lag ({lag}). "
-                         "Reduce the lag range or record more data.")
+        raise ValueError(
+            f"Each partition needs at least two usable samples after the largest lag ({lag}). "
+            "Reduce the lag range or record more data."
+        )
     return result
 
 
@@ -123,16 +138,20 @@ def _score(record, model, interval):
     if model.max_lag < 0 or interval.start < model.max_lag:
         raise ValueError("The model cannot be initialized from this interval.")
     start = interval.start - model.max_lag
-    x = record.command[start:interval.stop, None]
-    history = record.response[start:interval.start, None]
+    x = record.command[start : interval.stop, None]
+    history = record.response[start : interval.start, None]
     observed = record.response[interval]
-    if not np.all(np.isfinite(x)) or not np.all(np.isfinite(history)) or not np.all(np.isfinite(observed)):
+    if (
+        not np.all(np.isfinite(x))
+        or not np.all(np.isfinite(history))
+        or not np.all(np.isfinite(observed))
+    ):
         raise ValueError("This interval contains nonfinite samples.")
     if len(observed) < 2 or np.ptp(observed) <= 1e-12 or np.ptp(record.command[interval]) <= 1e-12:
         raise ValueError("The scored interval needs varying measured input and output.")
     # SysIdentPy receives only the measured lag history, followed by the complete input horizon.
     with np.errstate(over="ignore", invalid="ignore"):
-        predicted = np.asarray(model.predict(X=x, y=history)).reshape(-1)[model.max_lag:]
+        predicted = np.asarray(model.predict(X=x, y=history)).reshape(-1)[model.max_lag :]
         if len(predicted) != len(observed) or not np.all(np.isfinite(predicted)):
             raise ValueError("Free-run prediction diverged or did not cover the scored interval.")
         score = np.linalg.norm(observed - predicted) / np.linalg.norm(observed - np.mean(observed))
@@ -141,8 +160,18 @@ def _score(record, model, interval):
     return float(score), predicted
 
 
-def search_offline(record, partition, candidates, fit, *, external_models=(), cancelled=lambda: False,
-                   progress=lambda *_: None, seconds=90., clock=None):
+def search_offline(
+    record,
+    partition,
+    candidates,
+    fit,
+    *,
+    external_models=(),
+    cancelled=lambda: False,
+    progress=lambda *_: None,
+    seconds=90.0,
+    clock=None,
+):
     """Fit candidates on training only and open the test interval after fixing the winner."""
     from time import monotonic
 
@@ -208,8 +237,12 @@ def search_offline(record, partition, candidates, fit, *, external_models=(), ca
     while scored:
         threshold = scored[0].rrse + RRSE_TIE
         end = next((i for i, result in enumerate(scored) if result.rrse > threshold), len(scored))
-        ranked.extend(sorted(scored[:end], key=lambda result: (result.model.n_terms,
-                                                              order.index(result.settings))))
+        ranked.extend(
+            sorted(
+                scored[:end],
+                key=lambda result: (result.model.n_terms, order.index(result.settings)),
+            )
+        )
         del scored[:end]
     skipped = total - len(ranked) - len(rejected)
     progress(total - skipped, total, None)
@@ -220,5 +253,13 @@ def search_offline(record, partition, candidates, fit, *, external_models=(), ca
     except (ArithmeticError, RuntimeError, ValueError, TypeError, np.linalg.LinAlgError) as exc:
         issue = str(exc)
     check_stop()
-    return OfflineSearchResult(partition, tuple(ranked), tuple(rejected), test_rrse, prediction, issue,
-                               skipped, clock() - started)
+    return OfflineSearchResult(
+        partition,
+        tuple(ranked),
+        tuple(rejected),
+        test_rrse,
+        prediction,
+        issue,
+        skipped,
+        clock() - started,
+    )

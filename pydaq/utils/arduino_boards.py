@@ -1,8 +1,8 @@
 """AVR firmware targets supported by PyDAQ and their identification methods."""
 
 import os
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 # Keys match the board names returned by the PYDAQ3 timing handshake.
 BOARDS = {
@@ -19,7 +19,7 @@ NANO = ("NANO_OLD", "NANO_NEW")
 USB_IDS = {
     "UNO": {(0x2341, pid) for pid in (0x0043, 0x0001, 0x0243, 0x006A)} | {(0x2A03, 0x0043)},
     "MEGA2560": {(0x2341, pid) for pid in (0x0010, 0x0042, 0x0210, 0x0242)}
-                | {(0x2A03, 0x0010), (0x2A03, 0x0042)},
+    | {(0x2A03, 0x0010), (0x2A03, 0x0042)},
     "LEONARDO": {(vid, pid) for vid in (0x2341, 0x2A03) for pid in (0x0036, 0x8036)},
 }
 
@@ -59,9 +59,15 @@ def probe_bootloader(cli, sketch, port, flags):
     """Check AVR signatures without writing. Opening the port resets the board."""
     properties = subprocess.run(
         [cli, "compile", "--show-properties", "--fqbn", BOARDS["MEGA2560"][1], sketch],
-        capture_output=True, text=True, creationflags=flags)
+        capture_output=True,
+        text=True,
+        creationflags=flags,
+    )
     prefix = "runtime.tools.avrdude.path="
-    location = next((line[len(prefix):] for line in properties.stdout.splitlines() if line.startswith(prefix)), None)
+    location = next(
+        (line[len(prefix) :] for line in properties.stdout.splitlines() if line.startswith(prefix)),
+        None,
+    )
     if not location:
         return ()
     root = Path(location)
@@ -74,9 +80,24 @@ def probe_bootloader(cli, sketch, port, flags):
     ):
         try:
             result = subprocess.run(
-                [str(tool), "-C", str(root / "etc" / "avrdude.conf"), "-n", "-p", chip,
-                 "-c", protocol, "-b", speed, "-P", port],
-                capture_output=True, timeout=3, creationflags=flags)
+                [
+                    str(tool),
+                    "-C",
+                    str(root / "etc" / "avrdude.conf"),
+                    "-n",
+                    "-p",
+                    chip,
+                    "-c",
+                    protocol,
+                    "-b",
+                    speed,
+                    "-P",
+                    port,
+                ],
+                capture_output=True,
+                timeout=3,
+                creationflags=flags,
+            )
         except subprocess.TimeoutExpired:
             continue
         except OSError:

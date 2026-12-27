@@ -11,11 +11,11 @@ import serial
 from pydaq.utils.arduino_protocol import (
     BAUD_RATE_V2,
     LinkError,
-    negotiate_timing,
     encode_poll,
     encode_start_stream,
     encode_stop,
     min_stream_period_us,
+    negotiate_timing,
     poll,
     verify_firmware_v2,
 )
@@ -29,11 +29,18 @@ from pydaq.utils.benchmark import (
     measured_rate,
     nice_period,
 )
-from pydaq.utils.nidaq_engine import DaqError, SingleSampleIO, configure_ai_continuous, read_ai_chunk
+from pydaq.utils.nidaq_engine import (
+    DaqError,
+    SingleSampleIO,
+    configure_ai_continuous,
+    read_ai_chunk,
+)
 from pydaq.utils.timing import compute_chunk_size
 
 STREAM_TRIES = 4  # periods tried for acquisition, from the fastest one
-NIDAQ_GUESSED_RATE = 50000.0  # first rate tried when the driver does not report the device's maximum
+NIDAQ_GUESSED_RATE = (
+    50000.0  # first rate tried when the driver does not report the device's maximum
+)
 
 
 class BenchmarkError(Exception):
@@ -93,7 +100,7 @@ class BenchmarkResult:
     profiles: tuple = ()
     calibrated: bool = False
     comparison: tuple = ()
-    tick_us: float = 1.
+    tick_us: float = 1.0
     step_profiles: tuple = ()
     identification_profiles: tuple = ()
 
@@ -107,7 +114,7 @@ def verify_feedback(base, trial, stop_event):
     mode = "Clock check failed"
     for _ in range(8):
         cycles = 0
-        jitter = 0.
+        jitter = 0.0
         try:
             for repeat in range(2):
                 if stop_event.is_set():
@@ -119,27 +126,29 @@ def verify_feedback(base, trial, stop_event):
                     raise RuntimeError("Incomplete timing check")
                 cycles += len(times)
                 jitter = max(jitter, float(np.percentile(abs(np.diff(times) - ts), 99)))
-                if jitter > max(16e-6, ts * .1):
+                if jitter > max(16e-6, ts * 0.1):
                     raise RuntimeError("Irregular clock")
         except (DaqError, RuntimeError, TimeoutError, ValueError):
-            checks.append(PeriodCheck(ts, cycles, 1., jitter))
-            if ts >= .1:
+            checks.append(PeriodCheck(ts, cycles, 1.0, jitter))
+            if ts >= 0.1:
                 break
             ts = nice_period(ts * 1.01)
         else:
-            checks.append(PeriodCheck(ts, cycles, 0., jitter))
+            checks.append(PeriodCheck(ts, cycles, 0.0, jitter))
             break
     return ControlResult(base.round_trip, tuple(checks)), mode
 
 
 def _scheduled_trial(ser, channels, pin, ts, duration, stop, metrics=None):
-    from .arduino_schedule import enable, actuate
+    from .arduino_schedule import actuate, enable
     from .streaming import BoardTime
+
     if metrics is not None:
-        from pydaq.pid_control import PIDControl
         from pydaq.data_driven_control import DataDrivenController
-        pid = PIDControl(1., .1, .01, period=ts)
-        dd = DataDrivenController([1., .1, .01], [([1], [1]), ([1], [1, -.9]), ([1, -1], [1])])
+        from pydaq.pid_control import PIDControl
+
+        pid = PIDControl(1.0, 0.1, 0.01, period=ts)
+        dd = DataDrivenController([1.0, 0.1, 0.01], [([1], [1]), ([1], [1, -0.9]), ([1, -1], [1])])
     ser.reset_input_buffer()
     parser = negotiate_timing(ser, channels)
     clock = BoardTime(parser, channels, ts)
@@ -169,21 +178,27 @@ def _scheduled_trial(ser, channels, pin, ts, duration, stop, metrics=None):
         delays = actions - np.asarray(times) * 1e6
         host_delays = (host[:, 4] - host[:, 0]) * 1e6
         spread = max(delays.max() - np.median(delays), host_delays.max() - np.median(host_delays))
-        span = (np.asarray(clock.ticks[channels[-1]]) - np.asarray(clock.ticks[channels[0]])) * clock.tick_us
-        metrics.update(action_us=float(np.percentile(delays, 99)),
-                       latency_spread_us=float(spread), scan_span_us=float(np.percentile(span, 99)),
-                       compute_us=float(np.percentile(host[:, 2] - host[:, 1], 99) * 1e6),
-                       ack_us=float(np.percentile(host[:, 4] - host[:, 3], 99) * 1e6),
-                       baud=parser.baud)
+        span = (
+            np.asarray(clock.ticks[channels[-1]]) - np.asarray(clock.ticks[channels[0]])
+        ) * clock.tick_us
+        metrics.update(
+            action_us=float(np.percentile(delays, 99)),
+            latency_spread_us=float(spread),
+            scan_span_us=float(np.percentile(span, 99)),
+            compute_us=float(np.percentile(host[:, 2] - host[:, 1], 99) * 1e6),
+            ack_us=float(np.percentile(host[:, 4] - host[:, 3], 99) * 1e6),
+            baud=parser.baud,
+        )
     return "Arduino periodic ADC + confirmed PWM", times
 
 
 def _ni_trial(names, output, ts, duration, stop):
     from .nidaq_timing import NITiming
+
     clock = NITiming(names[0].split("/")[0], ts, names)
     with nidaqmx.Task() as ai, nidaqmx.Task() as ao:
         ai.ai_channels.add_ai_voltage_chan(",".join(names))
-        ao.ao_channels.add_ao_voltage_chan(output, min_val=0., max_val=5.)
+        ao.ao_channels.add_ao_voltage_chan(output, min_val=0.0, max_val=5.0)
         io = SingleSampleIO(ai, len(names), ao, clock=clock)
         if not io.hardware:
             raise RuntimeError(clock.fallback)
@@ -213,7 +228,13 @@ def _stream_ladder(check, periods, stop_event, log, first_limit):
             return None
         checks.append(result)
         if result.ok:
-            return StreamResult(tuple(checks), ts=1 / result.rate_hz, limit=first_limit if len(checks) == 1 else ("verified rate" if first_limit == "timed stream" else "this computer"))
+            return StreamResult(
+                tuple(checks),
+                ts=1 / result.rate_hz,
+                limit=first_limit
+                if len(checks) == 1
+                else ("verified rate" if first_limit == "timed stream" else "this computer"),
+            )
     return StreamResult(tuple(checks), ts=None, limit=None)
 
 
@@ -255,9 +276,9 @@ def _arduino_stream(ser, channels, period, duration_s, stop_event):
     error = ""
     if parser.rejected or parser.overflow or parser.late_outputs:
         error = "Invalid Arduino frames or output queue"
-    elif actual is None or abs(actual / rate - 1) > .01:
+    elif actual is None or abs(actual / rate - 1) > 0.01:
         error = "Board rate outside 1% tolerance"
-    elif np.any(np.abs(dt - period_us) > max(16, period_us * .1)):
+    elif np.any(np.abs(dt - period_us) > max(16, period_us * 0.1)):
         error = "Irregular sampling"
     return StreamCheck(
         rate_hz=rate,
@@ -265,7 +286,9 @@ def _arduino_stream(ser, channels, period, duration_s, stop_event):
         received=received,
         lost=parser.dropped_frames,
         corrupted=parser.checksum_errors,
-        measured_hz=actual, host_hz=measured_rate(arrivals), error=error,
+        measured_hz=actual,
+        host_hz=measured_rate(arrivals),
+        error=error,
         p99_us=float(np.percentile(dt, 99)) if dt.size else None,
         max_us=float(dt.max()) if dt.size else None,
     )
@@ -282,12 +305,16 @@ def _arduino_cycle(ser, channels, pin):
             raise TimeoutError("The Arduino stopped answering.")
         volts = frames[-1][1]
         u = load([volts[ch] for ch in channels])
-        int(np.clip(u[0] / 5 * 255, 0, 255))  # include conversion cost, keep the physical output low
+        int(
+            np.clip(u[0] / 5 * 255, 0, 255)
+        )  # include conversion cost, keep the physical output low
 
     return cycle
 
 
-def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0, check_s=2.0, pin=9):
+def benchmark_arduino(
+    port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0, check_s=2.0, pin=9
+):
     """Benchmark inputs A0..A(n-1) and output ``pin``, which is held at 0. Returns None if cancelled."""
     channels = list(range(n_inputs))
     try:
@@ -310,7 +337,8 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             raise FirmwareRequired(port, str(err)) from err
         profiles = comparison = step_profiles = identification_profiles = ()
         if getattr(ser, "pydaq4", False):
-            from .arduino_benchmark import acquisition, feedback, compare_clocks
+            from .arduino_benchmark import acquisition, compare_clocks, feedback
+
             log("Comparing ADC clocks at a fixed scan rate...")
             comparison = compare_clocks(ser, channels, stop_event)
             profiles = acquisition(ser, channels, stop_event, log, stream_s)
@@ -318,28 +346,46 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
                 return None
             stream = profiles[0].stream
             from .arduino_blocks import supports_excitation
+
             if supports_excitation(ser):
-                step_profiles = acquisition(ser, channels, stop_event, log, stream_s, workload="Step Response", pin=pin)
+                step_profiles = acquisition(
+                    ser, channels, stop_event, log, stream_s, workload="Step Response", pin=pin
+                )
                 if not step_profiles:
                     return None
-                identification_profiles = acquisition(ser, channels[:1], stop_event, log, stream_s,
-                                                        workload="System Identification", pin=pin)
+                identification_profiles = acquisition(
+                    ser,
+                    channels[:1],
+                    stop_event,
+                    log,
+                    stream_s,
+                    workload="System Identification",
+                    pin=pin,
+                )
                 if not identification_profiles:
                     return None
         else:
-            periods = _longer_periods(min_stream_period_us(n_inputs, board=board) * 1e-6, STREAM_TRIES)
+            periods = _longer_periods(
+                min_stream_period_us(n_inputs, board=board) * 1e-6, STREAM_TRIES
+            )
             stream = _stream_ladder(
                 lambda period: _arduino_stream(ser, channels, period, stream_s, stop_event),
-                periods, stop_event, log, first_limit="timed stream",
+                periods,
+                stop_event,
+                log,
+                first_limit="timed stream",
             )
         if stream is None:
             return None
         ser.reset_input_buffer()
         log("Control: measuring the round trip...")
-        control = benchmark_control(_arduino_cycle(ser, channels, pin), stop_event, probe_s, check_s)
+        control = benchmark_control(
+            _arduino_cycle(ser, channels, pin), stop_event, probe_s, check_s
+        )
         if control is None:
             return None
         from .arduino_schedule import supported
+
         mode = "Host paced"
         calibrated = False
         if profiles:
@@ -348,31 +394,51 @@ def benchmark_arduino(port, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.0
             if control is None:
                 return None
             from .arduino_calibration import save, settings
+
             for workload, inputs, outputs, results in (
                 ("acquisition", channels, [], profiles),
                 ("X1 digital step", channels, [pin], step_profiles),
                 ("X1 binary identification", channels[:1], [pin], identification_profiles),
             ):
                 for profile in results:
-                    config = settings(ser, board, inputs, outputs, profile.baud, profile.name, workload)
+                    config = settings(
+                        ser, board, inputs, outputs, profile.baud, profile.name, workload
+                    )
                     peak = round(1e6 / profile.peak_hz) if profile.peak_hz else None
                     safe = round(1e6 / profile.recommended_hz) if profile.recommended_hz else None
                     calibrated |= save(config, peak, safe)
-            config = settings(ser, board, channels, [pin], getattr(ser, "control_baud", None),
-                              "control", "combined feedback")
-            calibrated |= save(config, round(control.ts * 1e6) if control.ts else None,
-                               round(control.recommended_s * 1e6) if control.recommended_s else None)
+            config = settings(
+                ser,
+                board,
+                channels,
+                [pin],
+                getattr(ser, "control_baud", None),
+                "control",
+                "combined feedback",
+            )
+            calibrated |= save(
+                config,
+                round(control.ts * 1e6) if control.ts else None,
+                round(control.recommended_s * 1e6) if control.recommended_s else None,
+            )
         elif supported(ser, [pin]):
             log("Checking scheduled Arduino feedback...")
             control, mode = verify_feedback(
-                control, lambda t: _scheduled_trial(ser, channels, pin, t, check_s, stop_event), stop_event)
+                control,
+                lambda t: _scheduled_trial(ser, channels, pin, t, check_s, stop_event),
+                stop_event,
+            )
             if control is None:
                 return None
         return BenchmarkResult(
             timing=mode,
             board=f"Arduino {board} on {port}" if profiles else f"Arduino on {port}",
-            step_profiles=step_profiles, identification_profiles=identification_profiles,
-            profiles=profiles, calibrated=calibrated, comparison=comparison, tick_us=getattr(ser, 'tick_us', 1.),
+            step_profiles=step_profiles,
+            identification_profiles=identification_profiles,
+            profiles=profiles,
+            calibrated=calibrated,
+            comparison=comparison,
+            tick_us=getattr(ser, "tick_us", 1.0),
             inputs=tuple(f"A{ch}" for ch in channels),
             output=f"D{pin}",
             stream=stream,
@@ -420,7 +486,9 @@ def _nidaq_stream(names, period, duration_s, stop_event):
         task = nidaqmx.Task()
         task.ai_channels.add_ai_voltage_chan(",".join(names))
         if not configure_ai_continuous(task, fs=rate):
-            return StreamCheck(rate_hz=rate, expected=expected, received=0, error="The device refused this rate.")
+            return StreamCheck(
+                rate_hz=rate, expected=expected, received=0, error="The device refused this rate."
+            )
         task.start()
         rate = float(task.timing.samp_clk_rate)
         expected = max(2, round(rate * duration_s))
@@ -433,15 +501,29 @@ def _nidaq_stream(names, period, duration_s, stop_event):
             received += count
             offset = task.in_stream.curr_read_pos - received
             if not count or offset:
-                return StreamCheck(rate_hz=rate, expected=expected, received=received,
-                                   lost=max(0, offset), error="Discontinuous DAQmx sample positions.")
+                return StreamCheck(
+                    rate_hz=rate,
+                    expected=expected,
+                    received=received,
+                    lost=max(0, offset),
+                    error="Discontinuous DAQmx sample positions.",
+                )
             arrivals.append((time.perf_counter(), received))
-    except DaqError as err:  # for example, the buffer overflowed because this computer did not keep up
-        return StreamCheck(rate_hz=rate, expected=expected, received=received,
-                           measured_hz=measured_rate(arrivals), error=str(err))
+    except (
+        DaqError
+    ) as err:  # for example, the buffer overflowed because this computer did not keep up
+        return StreamCheck(
+            rate_hz=rate,
+            expected=expected,
+            received=received,
+            measured_hz=measured_rate(arrivals),
+            error=str(err),
+        )
     finally:
         _close(task)
-    return StreamCheck(rate_hz=rate, expected=expected, received=received, measured_hz=measured_rate(arrivals))
+    return StreamCheck(
+        rate_hz=rate, expected=expected, received=received, measured_hz=measured_rate(arrivals)
+    )
 
 
 def _nidaq_control(names, output, stop_event, probe_s, check_s):
@@ -479,9 +561,11 @@ def benchmark_nidaq(channel, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.
         raise BenchmarkError(f"{device_name} is not connected.")
     physical = [chan.name for chan in device.ai_physical_chans]
     first = physical.index(channel) if channel in physical else 0
-    names = physical[first:first + n_inputs]
+    names = physical[first : first + n_inputs]
     if len(names) < n_inputs:
-        raise BenchmarkError(f"{device_name} has {len(names)} inputs from {channel}, not {n_inputs}.")
+        raise BenchmarkError(
+            f"{device_name} has {len(names)} inputs from {channel}, not {n_inputs}."
+        )
     outputs = [chan.name for chan in device.ao_physical_chans]
     output = outputs[0] if outputs else None
 
@@ -489,7 +573,10 @@ def benchmark_nidaq(channel, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.
     periods = _longer_periods(1 / (max_rate or NIDAQ_GUESSED_RATE), STREAM_TRIES)
     stream = _stream_ladder(
         lambda period: _nidaq_stream(names, period, stream_s, stop_event),
-        periods, stop_event, log, first_limit="board" if max_rate else "fastest rate tried",
+        periods,
+        stop_event,
+        log,
+        first_limit="board" if max_rate else "fastest rate tried",
     )
     if stream is None:
         return None
@@ -501,7 +588,8 @@ def benchmark_nidaq(channel, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.
     if output and getattr(device, "ai_samp_modes", None):
         log("Checking clocked NI feedback...")
         checked, label = verify_feedback(
-            control, lambda t: _ni_trial(names, output, t, check_s, stop_event), stop_event)
+            control, lambda t: _ni_trial(names, output, t, check_s, stop_event), stop_event
+        )
         if checked is None:
             return None
         if checked.ts:
@@ -511,7 +599,8 @@ def benchmark_nidaq(channel, n_inputs, stop_event, log, stream_s=1.0, probe_s=2.
             control = checked
     return BenchmarkResult(
         timing=mode,
-        board=f"{device.product_type} ({device_name})" + (" [simulated]" if device.is_simulated else ""),
+        board=f"{device.product_type} ({device_name})"
+        + (" [simulated]" if device.is_simulated else ""),
         inputs=tuple(names),
         output=output,
         stream=stream,

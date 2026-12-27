@@ -7,10 +7,15 @@ from PySide6.QtCore import Qt
 from ..utils.excitation import prepare_excitation
 from ..utils.signals import Signal
 from ..utils.timing import sample_count
-from .excitation_editor import EXCITATION_LABELS, _ExcitationEditor, _defaults as _excitation_defaults
+from .excitation_editor import (
+    EXCITATION_LABELS,
+    _ExcitationEditor,
+)
+from .excitation_editor import (
+    _defaults as _excitation_defaults,
+)
 from .presentation import editor_layout, style_dialog
 from .realtime_plot import RealtimePlotWidget
-
 
 SIGNAL_SOURCE_LABELS = {
     "file": "Data file (.dat)",
@@ -105,10 +110,16 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
 
     if kind in _EXCITATION_KINDS:
         wave = prepare_excitation(
-            kind, sample_period, duration, cfg, (low, high),
+            kind,
+            sample_period,
+            duration,
+            cfg,
+            (low, high),
             pwm="round" if arduino else None,
         )
-        samples = np.asarray(wave.applied if wave.applied is not None else wave.values, dtype=np.float64)
+        samples = np.asarray(
+            wave.applied if wave.applied is not None else wave.values, dtype=np.float64
+        )
         summary = (
             f"{label} · {len(samples)} samples ({len(samples) * sample_period:g} s) · "
             f"{float(samples.min()):.3g}–{float(samples.max()):.3g} V"
@@ -148,7 +159,9 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
         samples = np.clip(samples, low, high)
         if arduino:
             samples = _quantize_arduino_pwm(samples)
-        summary = f"{label} · {freq:g} Hz · {amp:g} V amp · {bias:g} V offset · {len(samples)} samples"
+        summary = (
+            f"{label} · {freq:g} Hz · {amp:g} V amp · {bias:g} V offset · {len(samples)} samples"
+        )
     elif kind == "square":
         freq = float(cfg["frequency"])
         duty = float(cfg["duty"])
@@ -180,8 +193,8 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
     if kind in ("sine", "square") and freq >= 0.5 / sample_period:
         summary += (
             '<br><span style="color:#85390F; background-color:#FFF2E9">'
-            f'Warning: Frequency at or above Nyquist ({0.5 / sample_period:g} Hz). '
-            'Aliasing may occur.</span>'
+            f"Warning: Frequency at or above Nyquist ({0.5 / sample_period:g} Hz). "
+            "Aliasing may occur.</span>"
         )
     return samples, summary
 
@@ -189,7 +202,9 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
 class _SimpleWaveformEditor(W.QDialog):
     """Parameter editor with live waveform preview for PRBS, Sine wave, and Square / PWM."""
 
-    def __init__(self, kind, sample_period, duration, bounds, *, previous=None, arduino=False, parent=None):
+    def __init__(
+        self, kind, sample_period, duration, bounds, *, previous=None, arduino=False, parent=None
+    ):
         super().__init__(parent)
         self.kind = kind
         self.sample_period = sample_period
@@ -264,8 +279,12 @@ class _SimpleWaveformEditor(W.QDialog):
         params = {key: field.value() for key, field in self.fields.items()}
         try:
             samples, summary = generate_source_waveform(
-                self.kind, self.sample_period, self.duration, self.bounds,
-                params=params, arduino=self.arduino,
+                self.kind,
+                self.sample_period,
+                self.duration,
+                self.bounds,
+                params=params,
+                arduino=self.arduino,
             )
         except (ValueError, TypeError, OverflowError) as error:
             curve.clear()
@@ -275,8 +294,7 @@ class _SimpleWaveformEditor(W.QDialog):
             positions = np.linspace(0, len(samples) - 1, min(len(samples), 2200), dtype=int)
             curve.setData(positions * self.sample_period, samples[positions])
             self.context.setText(
-                f"{summary}<br>"
-                f"Output: {float(samples.min()):.4g} to {float(samples.max()):.4g} V"
+                f"{summary}<br>Output: {float(samples.min()):.4g} to {float(samples.max()):.4g} V"
             )
         self.apply.setEnabled(self.samples is not None)
 
@@ -294,13 +312,23 @@ def open_source_editor(owner, sample_period, duration, bounds, *, arduino=False,
     previous = owner.signal_source_settings.get(kind)
     if kind in _EXCITATION_KINDS:
         dialog = _ExcitationEditor(
-            kind, sample_period, duration, bounds,
-            previous=previous, pwm="round" if arduino else None, parent=parent,
+            kind,
+            sample_period,
+            duration,
+            bounds,
+            previous=previous,
+            pwm="round" if arduino else None,
+            parent=parent,
         )
     else:
         dialog = _SimpleWaveformEditor(
-            kind, sample_period, duration, bounds,
-            previous=previous, arduino=arduino, parent=parent,
+            kind,
+            sample_period,
+            duration,
+            bounds,
+            previous=previous,
+            arduino=arduino,
+            parent=parent,
         )
     if dialog.exec() and dialog.parameters is not None:
         owner.signal_source_settings[kind] = dialog.parameters

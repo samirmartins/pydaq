@@ -27,13 +27,13 @@ Arduino -> PC (binary frame):
 from __future__ import annotations
 
 import binascii
-from sys import platform
-import time
-from typing import NamedTuple
 import math
 import struct
+import time
 from collections import deque
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from sys import platform
+from typing import NamedTuple
 
 from serial.serialutil import SerialBase
 
@@ -95,9 +95,7 @@ def _parse_analog_channel(ch: int | str) -> int:
     else:
         raise ValueError(f"[PYDAQ] Invalid analog channel: {ch!r}")
     if not (0 <= idx <= MAX_ANALOG_INPUT):
-        raise ValueError(
-            f"[PYDAQ] Analog channel out of range (A0..A{MAX_ANALOG_INPUT}): {ch!r}"
-        )
+        raise ValueError(f"[PYDAQ] Analog channel out of range (A0..A{MAX_ANALOG_INPUT}): {ch!r}")
     return idx
 
 
@@ -123,7 +121,9 @@ def _analog_inputs(channels: Sequence[int | str]) -> tuple[int, ...]:
     if not inputs:
         raise ValueError("[PYDAQ] At least one analog channel must be specified.")
     if len(inputs) > MAX_ANALOG_CHANNELS:
-        raise ValueError(f"[PYDAQ] Arduino reads at most {MAX_ANALOG_CHANNELS} analog inputs at once.")
+        raise ValueError(
+            f"[PYDAQ] Arduino reads at most {MAX_ANALOG_CHANNELS} analog inputs at once."
+        )
     return inputs
 
 
@@ -163,7 +163,9 @@ def encode_stop() -> bytes:
     return b"0\n"
 
 
-def encode_start_stream(period_us: int, channels: Sequence[int | str], *, adc_divider: int | None = None) -> bytes:
+def encode_start_stream(
+    period_us: int, channels: Sequence[int | str], *, adc_divider: int | None = None
+) -> bytes:
     """Encode a hardware-timed stream command, with an optional PYDAQ4 ADC divider."""
     period = int(period_us)
     if period < 1:
@@ -197,7 +199,7 @@ def stream_period_us(ts, n_channels, profile="acquisition", board="UNO"):
     if period < minimum:
         raise ValueError(
             f"[PYDAQ] ts = {ts:g} s is too short for {n_channels} Arduino channel(s): "
-            f"use ts >= {minimum * 1e-6:g} s (at most {1e6/minimum:.2f} Hz)."
+            f"use ts >= {minimum * 1e-6:g} s (at most {1e6 / minimum:.2f} Hz)."
         )
     if period >= 2**30:
         raise ValueError("Arduino stream period exceeds timer range")
@@ -214,7 +216,9 @@ def _format_pin_pairs(
         val = max(0, min(255, int(round(raw_val))))
         parts.append(f"{pin}:{val}")
     if len(parts) > MAX_PINS_PER_COMMAND:
-        raise ValueError(f"[PYDAQ] Arduino drives at most {MAX_PINS_PER_COMMAND} pins in one command.")
+        raise ValueError(
+            f"[PYDAQ] Arduino drives at most {MAX_PINS_PER_COMMAND} pins in one command."
+        )
     return ",".join(parts)
 
 
@@ -230,7 +234,9 @@ def encode_actuate(
 
 def encode_poll(
     channels: Sequence[int | str],
-    pin_values: Mapping[int | str, int | float] | Sequence[tuple[int | str, int | float]] | None = None,
+    pin_values: Mapping[int | str, int | float]
+    | Sequence[tuple[int | str, int | float]]
+    | None = None,
 ) -> bytes:
     """Encode ``P:<ai_mask>[|<pin>:<val>,...]\\n`` for low-latency closed-loop round-trip."""
     mask = channels_to_mask(channels)
@@ -290,7 +296,9 @@ class OutputSchedule:
         return commands
 
 
-def build_binary_frame(mask: int, seq: int, counts: Sequence[int], late_outputs: bool = False) -> bytes:
+def build_binary_frame(
+    mask: int, seq: int, counts: Sequence[int], late_outputs: bool = False
+) -> bytes:
     """Build a valid v2 binary frame (used by tests and simulated hardware)."""
     m = int(mask) & 0x3F
     chs = mask_to_channels(m)
@@ -403,6 +411,7 @@ def poll(ser, parser, command: bytes, frame_len=None):
     """
     if getattr(parser, "schedule", None):
         from .arduino_schedule import receive
+
         return receive(ser, parser.schedule, command)
     ser.reset_input_buffer()
     if isinstance(parser, MeasurementParser):
@@ -529,20 +538,25 @@ class MeasurementParser:
             del buf[:pos]
             if len(buf) < self.size:
                 break
-            if (buf[2] & 0xbf) != (0x80 | self.mask):
+            if (buf[2] & 0xBF) != (0x80 | self.mask):
                 self.rejected += 1
                 del buf[:1]
                 continue
-            if binascii.crc_hqx(buf[2:self.size-2], 65535) != struct.unpack_from(">H", buf, self.size-2)[0]:
+            if (
+                binascii.crc_hqx(buf[2 : self.size - 2], 65535)
+                != struct.unpack_from(">H", buf, self.size - 2)[0]
+            ):
                 self.checksum_errors += 1
                 del buf[:1]
                 continue
             mask, seq, session, tick, event, flags, stamp, *fields = self.layout.unpack_from(buf, 2)
-            del buf[:self.size]
-            if session != self.session or (self.request is not None and seq != (self.request & 65535)):
+            del buf[: self.size]
+            if session != self.session or (
+                self.request is not None and seq != (self.request & 65535)
+            ):
                 self.rejected += 1
                 continue
-            offsets = [0] + fields[:len(self.order)-1]
+            offsets = [0] + fields[: len(self.order) - 1]
             if any(a >= b for a, b in zip(offsets, offsets[1:])):
                 self.rejected += 1
                 continue
@@ -551,7 +565,7 @@ class MeasurementParser:
                 self.dropped_frames = seq
             else:
                 delta = (seq - self.last_seq) & 65535
-                dt = (tick - self.tick) & 0xffffffff
+                dt = (tick - self.tick) & 0xFFFFFFFF
                 if not delta or not dt:
                     self.rejected += 1
                     continue
@@ -567,12 +581,19 @@ class MeasurementParser:
             self.overflow |= bool(flags & 2)
             if flags & 1 and event != self.event:
                 self.event = event
-                self.event_time = self.elapsed - ((tick - stamp) & 0xffffffff)
+                self.event_time = self.elapsed - ((tick - stamp) & 0xFFFFFFFF)
             times = dict(zip(self.order, offsets))
-            volts = dict(zip(self.order, (v * self.scale for v in fields[-len(self.order):])))
+            volts = dict(zip(self.order, (v * self.scale for v in fields[-len(self.order) :])))
             self.frames_received += 1
-            frames.append(Measurement(seq, volts, tuple(self.elapsed + times[c] for c in self.channels),
-                                      self.event, self.event_time))
+            frames.append(
+                Measurement(
+                    seq,
+                    volts,
+                    tuple(self.elapsed + times[c] for c in self.channels),
+                    self.event,
+                    self.event_time,
+                )
+            )
         return frames
 
 
@@ -588,26 +609,34 @@ def negotiate_timing(ser, channels, pins=(), *, output_only=False, pwm=False, pw
     before the session starts, so nothing reads or drives the wrong pin.
     """
     import secrets
+
     session = secrets.randbits(32)
     ser.write(f"T:{session}\n".encode())
     reply = ser.readline().strip().split(b",")
     if len(reply) not in (3, 5) or reply[:2] != [b"PYDAQ3", str(session).encode()]:
         if getattr(ser, "pydaq4", False):
             # The presence check already identified PYDAQ4, so an upload would not help.
-            raise LinkError("No valid reply from the board. Check the USB cable and connection, then try again.")
-        raise RuntimeError("PYDAQ3 required for measured time. Upload firmware in Tools > Hardware Setup.")
+            raise LinkError(
+                "No valid reply from the board. Check the USB cable and connection, then try again."
+            )
+        raise RuntimeError(
+            "PYDAQ3 required for measured time. Upload firmware in Tools > Hardware Setup."
+        )
     parser = MeasurementParser(session, channels, **scale)
     parser.board = reply[2].decode("ascii")
-    parser.analog_inputs, parser.digital_pins = (int(reply[3]), int(reply[4])) if len(reply) == 5 else (None, None)
+    parser.analog_inputs, parser.digital_pins = (
+        (int(reply[3]), int(reply[4])) if len(reply) == 5 else (None, None)
+    )
     digital = [_parse_digital_pin(p) for p in pins]
     required = digital if pwm else [_parse_digital_pin(p) for p in pwm_pins]
     _check_board(parser, digital, output_only=output_only, pwm_required=required)
-    parser.tick_us = 1.
+    parser.tick_us = 1.0
     if output_only:
         # Direct writes only need the board's pin capabilities, not its sample clock.
         return parser
     if getattr(ser, "pydaq4", False):
         from .arduino_blocks import calibrate_clock
+
         parser.tick_us = calibrate_clock(ser, session)
     command = encode_analog_map(parser.channels)
     if command:
@@ -619,16 +648,21 @@ def _check_board(parser, pins, *, output_only=False, pwm_required=()):
     inputs, digital = parser.analog_inputs, parser.digital_pins
     if inputs is None:
         if parser.order[-1] >= LEGACY_ANALOG_INPUTS or any(p >= LEGACY_DIGITAL_PINS for p in pins):
-            raise ValueError("[PYDAQ] Upload the current firmware in Tools > Hardware Setup "
-                             "to use inputs above A5 or pins above D13.")
+            raise ValueError(
+                "[PYDAQ] Upload the current firmware in Tools > Hardware Setup "
+                "to use inputs above A5 or pins above D13."
+            )
     else:
         if parser.order[-1] >= inputs:
-            raise ValueError(f"[PYDAQ] {parser.board} has A0 to A{inputs - 1}; "
-                             f"A{parser.order[-1]} is not available.")
+            raise ValueError(
+                f"[PYDAQ] {parser.board} has A0 to A{inputs - 1}; "
+                f"A{parser.order[-1]} is not available."
+            )
         missing = [p for p in pins if p >= digital]
         if missing:
-            raise ValueError(f"[PYDAQ] {parser.board} has D2 to D{digital - 1}; "
-                             f"D{missing[0]} is not available.")
+            raise ValueError(
+                f"[PYDAQ] {parser.board} has D2 to D{digital - 1}; D{missing[0]} is not available."
+            )
     if not output_only and pins:
         aliases = BOARD_ANALOG_PINS.get(parser.board, {})
         pin_set = set(pins)

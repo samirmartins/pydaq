@@ -1,14 +1,15 @@
-from pydaq.utils.base import get_default_desktop_path
 import ast
 import warnings
 from pathlib import Path
-import numpy as np
 
+import numpy as np
 from PySide6.QtWidgets import QFileDialog, QWidget
 
-from ..uis.ui_PyDAQ_data_driven_control_Arduino_widget import Ui_Arduino_Data_Driven_Control
-from ..guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+from pydaq.utils.base import get_default_desktop_path
+
 from ..data_driven_control import DataDrivenControl
+from ..guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
+from ..uis.ui_PyDAQ_data_driven_control_Arduino_widget import Ui_Arduino_Data_Driven_Control
 from .ddc_matrix_inputs import install_matrix_inputs
 from .gui_helpers import (
     ARDUINO_ANALOG_INPUTS,
@@ -25,8 +26,12 @@ from .gui_helpers import (
 
 
 def _recording_columns(path):
-    first_columns = {"prbs.dat": ("time_s",), "excitation.dat": ("time_s",), "measurement.dat": ("time_s", "setpoint_v"),
-                     "control_action.dat": ("applied_voltage_v", "pwm_count")}.get(path.name.lower())
+    first_columns = {
+        "prbs.dat": ("time_s",),
+        "excitation.dat": ("time_s",),
+        "measurement.dat": ("time_s", "setpoint_v"),
+        "control_action.dat": ("applied_voltage_v", "pwm_count"),
+    }.get(path.name.lower())
     if first_columns and path.is_file():
         with path.open(encoding="utf-8") as stream:
             header = stream.readline().split()
@@ -42,14 +47,18 @@ def load_vector_file(path, field_name):
         raise ValueError(f"[PYDAQ] File path for {field_name} cannot be empty.")
     file_path = Path(path)
     if file_path.suffix.lower() != ".dat":
-        raise ValueError(f"[PYDAQ] Invalid file for {field_name}. Only PyDAQ .dat files are supported.")
+        raise ValueError(
+            f"[PYDAQ] Invalid file for {field_name}. Only PyDAQ .dat files are supported."
+        )
     if not file_path.is_file():
         raise ValueError(f"[PYDAQ] File not found for {field_name}: {path}")
     columns = _recording_columns(file_path)
     if columns:
-        name = {"u": "applied_voltage_v", "y": "measurement_v", "r": "setpoint_v", "t": "time_s"}[field_name]
+        name = {"u": "applied_voltage_v", "y": "measurement_v", "r": "setpoint_v", "t": "time_s"}[
+            field_name
+        ]
         if field_name == "u" and name not in columns and "pwm_count" in columns:
-            data = np.loadtxt(file_path, usecols=columns.index("pwm_count")) * 5. / 255
+            data = np.loadtxt(file_path, usecols=columns.index("pwm_count")) * 5.0 / 255
         elif name not in columns:
             raise ValueError(f"[PYDAQ] {file_path.name} does not contain the {name} column.")
         else:
@@ -67,8 +76,22 @@ def load_vector_file(path, field_name):
     return data
 
 
-def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_M, period, l,
-                            numerator, denominator, setpoint, unit):
+def estimate_rho_from_files(
+    u_path,
+    y_path,
+    r_path,
+    t_path,
+    *,
+    beta,
+    num_M,
+    den_M,
+    period,
+    l,
+    numerator,
+    denominator,
+    setpoint,
+    unit,
+):
     """Run NCbT on recorded u and y (closed loop when r is given) and describe the estimate."""
     combined_excitation = False
     if u_path and (not y_path or u_path == y_path):
@@ -111,7 +134,7 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
         calibration_equation_vu="1*x",
         calibration_equation_uv="1*x",
         unit=unit,
-        period=period
+        period=period,
     )
 
     # Closed loop when r is given
@@ -126,9 +149,7 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
             raise ValueError("u, y, r and t (if provided) must have the same length.")
 
         rho = ddc.tune_ncbt_closed_loop(
-            u=u, y=y, r=r,
-            num_M=num_M, den_M=den_M,
-            Ts=period, t=t, l=l, beta=beta
+            u=u, y=y, r=r, num_M=num_M, den_M=den_M, Ts=period, t=t, l=l, beta=beta
         )
         mode_text = "NCbT mode: Closed-loop"
         call_text = f"NCbT_closed(u, y, r, num_M, den_M, Ts={period}, l={l})"
@@ -140,6 +161,7 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
         mode_text = "NCbT mode: Open-loop"
         if combined_excitation:
             import json
+
             from ..utils.excitation import recording_offset, validate_ddc_samples
 
             info = None
@@ -147,7 +169,9 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
             legacy_metadata = source.with_suffix(".json")
             if timing_file.exists():
                 timing_data = json.loads(timing_file.read_text(encoding="utf-8"))
-                if isinstance(timing_data, dict) and isinstance(timing_data.get("excitation"), dict):
+                if isinstance(timing_data, dict) and isinstance(
+                    timing_data.get("excitation"), dict
+                ):
                     info = timing_data["excitation"]
             if info is None and legacy_metadata.exists():
                 info = json.loads(legacy_metadata.read_text(encoding="utf-8"))
@@ -158,9 +182,14 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
                 mode_text += " (no metadata, completeness unverified)"
             validate_ddc_samples(t, u, y, len(u), period, l, len(beta))
         rho = ddc.tune_ncbt_open_loop(
-            u=u, y=y,
-            num_M=num_M, den_M=den_M,
-            Ts=period, t=t, l=l, beta=beta,
+            u=u,
+            y=y,
+            num_M=num_M,
+            den_M=den_M,
+            Ts=period,
+            t=t,
+            l=l,
+            beta=beta,
         )
         call_text = f"NCbT_open(u, y, num_M, den_M, Ts={period}, l={l})"
 
@@ -188,7 +217,16 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         super(Data_Driven_Control_Arduino_Widget, self).__init__()
         self.setupUi(self)
         self.signals = GuiSignals()
-        install_matrix_inputs(self, [('lineEdit_numerator','vector'),('lineEdit_denominator','vector'),('plainTextEdit_beta','beta'),('lineEdit_num_M','vector'),('lineEdit_den_M','vector')])
+        install_matrix_inputs(
+            self,
+            [
+                ("lineEdit_numerator", "vector"),
+                ("lineEdit_denominator", "vector"),
+                ("plainTextEdit_beta", "beta"),
+                ("lineEdit_num_M", "vector"),
+                ("lineEdit_den_M", "vector"),
+            ],
+        )
 
         # Hide old equation/image preview for now.
         if hasattr(self, "frame_equation"):
@@ -196,9 +234,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
         # r is optional and only used by NCbT_closed.
         if hasattr(self, "lineEdit_r_data_path"):
-            self.lineEdit_r_data_path.setPlaceholderText(
-                "only for NCbT closed loop"
-        )
+            self.lineEdit_r_data_path.setPlaceholderText("only for NCbT closed loop")
 
         # Calling the functions
         self.update_com_ports()
@@ -210,8 +246,11 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         # editor from the DDC interface to match the NI-DAQ workflow.
         # DDC therefore uses identity scaling (engineering value == voltage).
         for name in (
-            "label_unit", "widget_unit", "label_equation",
-            "widget_equation", "label_i_equation"
+            "label_unit",
+            "widget_unit",
+            "label_equation",
+            "widget_equation",
+            "label_i_equation",
         ):
             widget = getattr(self, name, None)
             if widget is not None:
@@ -243,9 +282,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             self.pushButton_load_t.clicked.connect(self.locate_t_file)
 
         # Setting the starting values for some widgets
-        self.path_line_edit.setText(
-            get_default_desktop_path()
-        )
+        self.path_line_edit.setText(get_default_desktop_path())
 
         # NCbT parameters
         self.beta = None
@@ -320,6 +357,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             self.com_ports.append(port.device)
 
         from .gui_helpers import restore_device
+
         restore_device(self.comboBox_arduino, selected_device)
         self.comboBox_arduino.blockSignals(False)
 
@@ -380,13 +418,32 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
             u_path = self.lineEdit_u_data_path.text().strip()
             y_path = self.lineEdit_y_data_path.text().strip()
-            r_path = self.lineEdit_r_data_path.text().strip() if hasattr(self, "lineEdit_r_data_path") else ""
-            t_path = self.lineEdit_t_data_path.text().strip() if hasattr(self, "lineEdit_t_data_path") else ""
+            r_path = (
+                self.lineEdit_r_data_path.text().strip()
+                if hasattr(self, "lineEdit_r_data_path")
+                else ""
+            )
+            t_path = (
+                self.lineEdit_t_data_path.text().strip()
+                if hasattr(self, "lineEdit_t_data_path")
+                else ""
+            )
 
             ddc, rho, rho_display = estimate_rho_from_files(
-                u_path, y_path, r_path, t_path, beta=self.beta, num_M=self.num_M, den_M=self.den_M,
-                period=self.period, l=self.l, numerator=self.numerator, denominator=self.denominator,
-                setpoint=self.setpoint, unit=self.unit)
+                u_path,
+                y_path,
+                r_path,
+                t_path,
+                beta=self.beta,
+                num_M=self.num_M,
+                den_M=self.den_M,
+                period=self.period,
+                l=self.l,
+                numerator=self.numerator,
+                denominator=self.denominator,
+                setpoint=self.setpoint,
+                unit=self.unit,
+            )
             self.ddc = ddc
             self.rho = rho
 
@@ -439,21 +496,16 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                         "and click the reload button."
                     )
 
-            self.board = 'arduino'
+            self.board = "arduino"
 
             plot_window = Data_Driven_Control_Window_Dialog(self)
             plot_window.prbs_host = self.comboBox_arduino.window()
             plot_window.check_board(
-                self.board,
-                self.com_port,
-                self.ao_channels,
-                self.channels,
-                None,
-                self.simulate
+                self.board, self.com_port, self.ao_channels, self.channels, None, self.simulate
             )
 
             plot_window.set_parameters(
-                rho=None,                      # collect data and tune before control
+                rho=None,  # collect data and tune before control
                 beta=self.beta,
                 numerator=self.numerator,
                 denominator=self.denominator,
@@ -470,7 +522,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                 t_data_path=None,
                 num_M=self.num_M,
                 den_M=self.den_M,
-                l=self.l
+                l=self.l,
             )
             plot_window.send_values.connect(self.update_values)
             if self.simulate:
@@ -545,10 +597,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
         """
 
         file_path, _ = QFileDialog.getOpenFileName(
-            self,
-            caption,
-            self.path_line_edit.text(),
-            "PyDAQ data files (*.dat)"
+            self, caption, self.path_line_edit.text(), "PyDAQ data files (*.dat)"
         )
 
         return file_path
@@ -681,9 +730,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
 
         for i, basis in enumerate(beta):
             if not isinstance(basis, (list, tuple)) or len(basis) != 2:
-                raise ValueError(
-                    f"[PYDAQ] beta[{i}] must be (numerator, denominator)."
-                )
+                raise ValueError(f"[PYDAQ] beta[{i}] must be (numerator, denominator).")
 
             numerator, denominator = basis
 
@@ -697,6 +744,4 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
                 raise ValueError(f"[PYDAQ] beta[{i}] denominator cannot be empty.")
 
             if np.isclose(denominator[0], 0.0):
-                raise ValueError(
-                    f"[PYDAQ] beta[{i}] first denominator coefficient cannot be zero."
-                )
+                raise ValueError(f"[PYDAQ] beta[{i}] first denominator coefficient cannot be zero.")

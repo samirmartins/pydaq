@@ -36,9 +36,9 @@ class NITiming:
 
             try:
                 if Device(self.device).ai_simultaneous_sampling_supported:
-                    self.channel_interval_s = 0.
+                    self.channel_interval_s = 0.0
                 else:
-                    self.channel_interval_s = 1. / task.timing.ai_conv_rate
+                    self.channel_interval_s = 1.0 / task.timing.ai_conv_rate
             except (AttributeError, DaqError):
                 warnings.warn("Channel conversion timing unavailable. Reporting scan times.")
         return rate
@@ -46,7 +46,7 @@ class NITiming:
     def columns(self, times):
         """Each scan starts at its first conversion in task channel order."""
         times = np.asarray(times)
-        interval = self.channel_interval_s or 0.
+        interval = self.channel_interval_s or 0.0
         return {ch: times + i * interval for i, ch in enumerate(self.channels)}
 
     def scans(self, task, count):
@@ -93,15 +93,19 @@ class NITiming:
         """Use the same interval tolerance as Arduino filtering and NCbT."""
         period = 1 / self.rate_hz if self.rate_hz else self.requested_s
         intervals = np.diff(times)
-        return bool(np.all(intervals > 0) and
-                    np.all(np.abs(intervals - period) <= max(16e-6, .1 * period)))
+        return bool(
+            np.all(intervals > 0) and np.all(np.abs(intervals - period) <= max(16e-6, 0.1 * period))
+        )
 
     def check_host_pairing(self, reads, writes):
         """Each host-timed command follows its own reading and precedes the next."""
         reads, writes = np.asarray(reads), np.asarray(writes)
-        self.paired = bool(reads.size and reads.shape == writes.shape
-                           and np.all(reads <= writes)
-                           and np.all(writes[:-1] < reads[1:]))
+        self.paired = bool(
+            reads.size
+            and reads.shape == writes.shape
+            and np.all(reads <= writes)
+            and np.all(writes[:-1] < reads[1:])
+        )
 
     def analysis_issue(self, times, expected):
         if self.error:
@@ -119,10 +123,22 @@ class NITiming:
     def summary(self, times, expected=None):
         delta = np.diff(times)
         complete = self.error is None and (expected is None or len(times) == expected)
-        valid = bool(complete and self.paired and len(times) and not self.dropped and np.all(delta > 0))
-        return dict(vars(self), unit="s", regular=self.regular(times), samples=len(times), complete=complete, valid=valid,
-                    intervals_s=dict(min=float(delta.min()), max=float(delta.max()),
-                                     p99=float(np.percentile(delta, 99))) if delta.size else {})
+        valid = bool(
+            complete and self.paired and len(times) and not self.dropped and np.all(delta > 0)
+        )
+        return dict(
+            vars(self),
+            unit="s",
+            regular=self.regular(times),
+            samples=len(times),
+            complete=complete,
+            valid=valid,
+            intervals_s=dict(
+                min=float(delta.min()), max=float(delta.max()), p99=float(np.percentile(delta, 99))
+            )
+            if delta.size
+            else {},
+        )
 
     def save(self, path, times, expected=None):
         from .base import save_timing_json

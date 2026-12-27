@@ -1,23 +1,46 @@
+from PySide6 import QtWidgets as W
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QIcon
-from PySide6 import QtWidgets as W
 
 from ..uis.ui_PyDAQ_system_identification_settings_widget import Ui_SystemIdentificationSettings_W
 from ..utils.identification import (
-    BASES, INFORMATION_CRITERIA, METHOD_PARAMETERS, METHOD_PARAMETER_LABELS, NO_EXTENDED_LEAST_SQUARES,
-    ORDER_SELECTION_METHODS, SELECTION_CHOICES, SELECTION_METHODS, UNIVARIATE_BASES,
-    aols_keywords, basis_keywords, criterion_keywords, estimator_defaults, estimator_issue, estimator_keywords, fourier_keywords,
-    method_compatibility_issue, method_keywords, method_parameter_visible, supports_extended_least_squares,
+    BASES,
+    INFORMATION_CRITERIA,
+    METHOD_PARAMETER_LABELS,
+    METHOD_PARAMETERS,
+    NO_EXTENDED_LEAST_SQUARES,
+    ORDER_SELECTION_METHODS,
+    SELECTION_CHOICES,
+    SELECTION_METHODS,
+    UNIVARIATE_BASES,
+    aols_keywords,
+    basis_keywords,
+    criterion_keywords,
+    estimator_defaults,
+    estimator_issue,
+    estimator_keywords,
+    fourier_keywords,
+    method_compatibility_issue,
+    method_keywords,
+    method_parameter_visible,
+    supports_extended_least_squares,
 )
 from .presentation import editor_layout, style_dialog
 
-
 _ESTIMATOR_LABELS = {
-    "alpha": "Regularization", "delta": "Initial covariance scale", "lam": "Forgetting factor",
-    "mu": "Adaptation step", "uiter": "Extended least squares iterations",
-    "offset_covariance": "Covariance offset", "gama": "Leakage", "eps": "Numerical offset",
-    "weight": "Mixing weight", "damp": "Damping", "atol": "Absolute tolerance",
-    "btol": "Relative tolerance", "tol": "Tolerance",
+    "alpha": "Regularization",
+    "delta": "Initial covariance scale",
+    "lam": "Forgetting factor",
+    "mu": "Adaptation step",
+    "uiter": "Extended least squares iterations",
+    "offset_covariance": "Covariance offset",
+    "gama": "Leakage",
+    "eps": "Numerical offset",
+    "weight": "Mixing weight",
+    "damp": "Damping",
+    "atol": "Absolute tolerance",
+    "btol": "Relative tolerance",
+    "tol": "Tolerance",
 }
 
 
@@ -43,7 +66,9 @@ class SysIdentConfig_W(W.QDialog):
 
         self.family = self._combo({"linear": "Linear (ARX)", "nonlinear": "Nonlinear (NARX)"})
         self.offline_selection = W.QCheckBox("Automatic model selection")
-        self.offline_selection.setToolTip("Compare models after acquisition and reserve separate data for testing.")
+        self.offline_selection.setToolTip(
+            "Compare models after acquisition and reserve separate data for testing."
+        )
         self.offline_selection.setVisible(self.allow_offline)
         self.offline_selection.toggled.connect(self._refresh)
         self.advanced = W.QCheckBox("Advanced settings")
@@ -81,23 +106,40 @@ class SysIdentConfig_W(W.QDialog):
         form.addRow("Method", self.method)
         form.addRow("Basis", self.basis)
         form.addRow("Polynomial degree", self.ui.degree_sysid_in)
-        self.frols_controls = self._fields((
-            ("Information criterion", self.criterion), ("Maximum terms to evaluate", self.ui.num_inf_value_sysid_in),
-        ))
+        self.frols_controls = self._fields(
+            (
+                ("Information criterion", self.criterion),
+                ("Maximum terms to evaluate", self.ui.num_inf_value_sysid_in),
+            )
+        )
         self.apress_controls = self._fields((("APRESS lambda", self.apress_lambda),))
-        self.aols_controls = self._fields((
-            ("Term limit", self.aols_terms), ("Terms per iteration", self.aols_group_size),
-            ("Residual threshold", self.aols_threshold),
-        ))
-        self.fourier_controls = self._fields((
-            ("Harmonics", self.fourier_harmonics), ("Fourier basis period", self.fourier_period),
-            ("", self.fourier_ensemble),
-        ))
+        self.aols_controls = self._fields(
+            (
+                ("Term limit", self.aols_terms),
+                ("Terms per iteration", self.aols_group_size),
+                ("Residual threshold", self.aols_threshold),
+            )
+        )
+        self.fourier_controls = self._fields(
+            (
+                ("Harmonics", self.fourier_harmonics),
+                ("Fourier basis period", self.fourier_period),
+                ("", self.fourier_ensemble),
+            )
+        )
         self.basis_controls = self._fields((("", self.basis_ensemble), ("", self.basis_bias)))
-        for controls in (self.frols_controls, self.apress_controls, self.aols_controls, self.fourier_controls, self.basis_controls):
+        for controls in (
+            self.frols_controls,
+            self.apress_controls,
+            self.aols_controls,
+            self.fourier_controls,
+            self.basis_controls,
+        ):
             form.addRow(controls)
         self.method_fields = {}
-        for name, spec in {key: value for fields in METHOD_PARAMETERS.values() for key, value in fields.items()}.items():
+        for name, spec in {
+            key: value for fields in METHOD_PARAMETERS.values() for key, value in fields.items()
+        }.items():
             if isinstance(spec[0], str):
                 field = self._combo({choice: choice for choice in spec})
                 field.currentIndexChanged.connect(self._refresh)
@@ -149,7 +191,12 @@ class SysIdentConfig_W(W.QDialog):
         self.ui.esti_sysid_in.currentTextChanged.connect(self._select_estimator)
         for field in (self.method, self.criterion, self.basis):
             field.currentIndexChanged.connect(self._refresh)
-        for field in (self.ui.degree_sysid_in, self.aols_terms, self.aols_group_size, self.fourier_harmonics):
+        for field in (
+            self.ui.degree_sysid_in,
+            self.aols_terms,
+            self.aols_group_size,
+            self.fourier_harmonics,
+        ):
             field.valueChanged.connect(self._refresh)
         self.aols_threshold.textChanged.connect(self._refresh)
         self.apress_lambda.textChanged.connect(self._refresh)
@@ -192,7 +239,9 @@ class SysIdentConfig_W(W.QDialog):
     def load(self, settings, estimators):
         self._estimators = estimators
         name = settings["estimator"]
-        self._drafts = {name: {key: str(value) for key, value in settings.get("estimator_options", {}).items()}}
+        self._drafts = {
+            name: {key: str(value) for key, value in settings.get("estimator_options", {}).items()}
+        }
         self.ui.degree_sysid_in.setValue(settings["degree"])
         self.ui.out_lag_sysid_in.setValue(settings["out_lag"])
         self.ui.inp_lag_sysid_in.setValue(settings["inp_lag"])
@@ -245,7 +294,9 @@ class SysIdentConfig_W(W.QDialog):
 
     def _select_estimator(self, name):
         if self._active_estimator:
-            self._drafts[self._active_estimator] = {key: field.text() for key, field in self.estimator_fields.items()}
+            self._drafts[self._active_estimator] = {
+                key: field.text() for key, field in self.estimator_fields.items()
+            }
         self._active_estimator = name
         while self.estimator_form.rowCount():
             self.estimator_form.removeRow(0)
@@ -264,10 +315,14 @@ class SysIdentConfig_W(W.QDialog):
         is_aols = method == "aols"
         is_fourier = self.basis.currentData() == "fourier"
         with QSignalBlocker(self.family):
-            linear = self.basis.currentData() == "polynomial" and self.ui.degree_sysid_in.value() == 1
+            linear = (
+                self.basis.currentData() == "polynomial" and self.ui.degree_sysid_in.value() == 1
+            )
             self.family.setCurrentIndex(self.family.findData("linear" if linear else "nonlinear"))
         self.frols_controls.setVisible(method in ORDER_SELECTION_METHODS)
-        self.apress_controls.setVisible(method in ORDER_SELECTION_METHODS and self.criterion.currentData() == "apress")
+        self.apress_controls.setVisible(
+            method in ORDER_SELECTION_METHODS and self.criterion.currentData() == "apress"
+        )
         choices = self._method_choices()
         for name, (controls, _) in self.method_fields.items():
             controls.setVisible(not self.pareto and method_parameter_visible(method, name, choices))
@@ -304,19 +359,29 @@ class SysIdentConfig_W(W.QDialog):
             selection = SELECTION_METHODS[method]
             if method in ORDER_SELECTION_METHODS:
                 selection += f" · {INFORMATION_CRITERIA[self.criterion.currentData()]}"
-            note = ("Automatic model selection reserves a separate test set."
-                    if self.allow_offline and self.offline_selection.isChecked()
-                    else "The validation portion is held out of fitting.")
-            self.context.setText(f"{selection}\n{BASES[self.basis.currentData()]} basis\n"
-                                 f"{self.ui.esti_sysid_in.currentText()}\n\n{note}")
+            note = (
+                "Automatic model selection reserves a separate test set."
+                if self.allow_offline and self.offline_selection.isChecked()
+                else "The validation portion is held out of fitting."
+            )
+            self.context.setText(
+                f"{selection}\n{BASES[self.basis.currentData()]} basis\n"
+                f"{self.ui.esti_sysid_in.currentText()}\n\n{note}"
+            )
             self.apply.setEnabled(True)
 
     def _method_choices(self):
-        return {name: field.currentData() for name, (_, field) in self.method_fields.items()
-                if isinstance(field, W.QComboBox) and name in METHOD_PARAMETERS.get(self.method.currentData(), {})}
+        return {
+            name: field.currentData()
+            for name, (_, field) in self.method_fields.items()
+            if isinstance(field, W.QComboBox)
+            and name in METHOD_PARAMETERS.get(self.method.currentData(), {})
+        }
 
     def _choose_static_curve(self):
-        name, _ = W.QFileDialog.getOpenFileName(self, "Measured static curve", "", "Data files (*.dat *.csv *.txt)")
+        name, _ = W.QFileDialog.getOpenFileName(
+            self, "Measured static curve", "", "Data files (*.dat *.csv *.txt)"
+        )
         if name:
             self.merr_static_curve.setText(name)
 
@@ -341,7 +406,9 @@ class SysIdentConfig_W(W.QDialog):
             raise ValueError(issue)
         curve = self.merr_static_curve.text().strip()
         if method == "merr" and not self.pareto and not curve:
-            raise ValueError("Select a measured static curve with input and output columns for MERR.")
+            raise ValueError(
+                "Select a measured static curve with input and output columns for MERR."
+            )
         basis_options = {}
         if basis in UNIVARIATE_BASES:
             basis_options["ensemble"] = self.basis_ensemble.isChecked()
@@ -363,7 +430,9 @@ class SysIdentConfig_W(W.QDialog):
             try:
                 method_options[key] = float(self.method_fields[key][1].text())
             except ValueError as error:
-                raise ValueError(f"Enter a number for {METHOD_PARAMETER_LABELS[key].lower()}.") from error
+                raise ValueError(
+                    f"Enter a number for {METHOD_PARAMETER_LABELS[key].lower()}."
+                ) from error
         method_options = {} if self.pareto else method_keywords(method, method_options)
         try:
             threshold = float(self.aols_threshold.text())
@@ -372,7 +441,9 @@ class SysIdentConfig_W(W.QDialog):
                 raise ValueError("Enter a number for the AOLS residual threshold.") from error
             threshold = 1e-9
         if method == "aols":
-            aols_keywords(self.aols_terms.value(), self.aols_group_size.value(), threshold, unbiased)
+            aols_keywords(
+                self.aols_terms.value(), self.aols_group_size.value(), threshold, unbiased
+            )
         try:
             period = float(self.fourier_period.text())
         except ValueError as error:
@@ -383,19 +454,35 @@ class SysIdentConfig_W(W.QDialog):
             from sysidentpy.basis_function import Fourier
 
             if not hasattr(Fourier, "_get_feature_codes"):
-                raise ValueError("This SysIdentPy version does not supply Fourier feature codes for model results.")
-            fourier_keywords(self.fourier_harmonics.value(), period, self.fourier_ensemble.isChecked())
-        return dict(degree=self.ui.degree_sysid_in.value(), out_lag=self.ui.out_lag_sysid_in.value(),
-                    inp_lag=self.ui.inp_lag_sysid_in.value(), num_info_values=self.ui.num_inf_value_sysid_in.value(),
-                    perc_value=self.ui.perc_data_val_in.value(), estimator=name, ext_lsq=unbiased,
-                    estimator_options=options, selection_method=method, information_criterion=self.criterion.currentData(),
-                    apress_lambda=apress_lambda,
-                    method_options=method_options,
-                    merr_static_curve=curve,
-                    aols_terms=self.aols_terms.value(), aols_group_size=self.aols_group_size.value(),
-                    aols_threshold=threshold, basis=basis, basis_options=basis_options,
-                    fourier_harmonics=self.fourier_harmonics.value(),
-                    fourier_period=period, fourier_ensemble=self.fourier_ensemble.isChecked())
+                raise ValueError(
+                    "This SysIdentPy version does not supply Fourier feature codes for model results."
+                )
+            fourier_keywords(
+                self.fourier_harmonics.value(), period, self.fourier_ensemble.isChecked()
+            )
+        return dict(
+            degree=self.ui.degree_sysid_in.value(),
+            out_lag=self.ui.out_lag_sysid_in.value(),
+            inp_lag=self.ui.inp_lag_sysid_in.value(),
+            num_info_values=self.ui.num_inf_value_sysid_in.value(),
+            perc_value=self.ui.perc_data_val_in.value(),
+            estimator=name,
+            ext_lsq=unbiased,
+            estimator_options=options,
+            selection_method=method,
+            information_criterion=self.criterion.currentData(),
+            apress_lambda=apress_lambda,
+            method_options=method_options,
+            merr_static_curve=curve,
+            aols_terms=self.aols_terms.value(),
+            aols_group_size=self.aols_group_size.value(),
+            aols_threshold=threshold,
+            basis=basis,
+            basis_options=basis_options,
+            fourier_harmonics=self.fourier_harmonics.value(),
+            fourier_period=period,
+            fourier_ensemble=self.fourier_ensemble.isChecked(),
+        )
 
     def accept(self):
         self._refresh()

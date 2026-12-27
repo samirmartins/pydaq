@@ -4,7 +4,6 @@ from PySide6.QtCore import QLocale
 from PySide6.QtGui import QValidator
 from PySide6.QtWidgets import QDoubleSpinBox, QTableWidget
 
-
 DESKTOP_STYLE = """
 QWidget { background: #E3EAF0; color: #16325F; }
 QLabel, QCheckBox, QRadioButton { background: transparent; }
@@ -88,11 +87,18 @@ def numeric_format(widget):
 
 # Generated dialog labels renamed to the workbench vocabulary.
 DIALOG_LABELS = {
-    "Controler type": "Controller type", "Fillter": "Filter", "True": "On", "False": "Off",
-    "AI channels": "Input channels", "AO channels": "Output channels",
-    "Sampling period (s)": "Sample period (s)", "BROWSE": "Browse", "TextLabel": "",
+    "Controler type": "Controller type",
+    "Fillter": "Filter",
+    "True": "On",
+    "False": "Off",
+    "AI channels": "Input channels",
+    "AO channels": "Output channels",
+    "Sampling period (s)": "Sample period (s)",
+    "BROWSE": "Browse",
+    "TextLabel": "",
     "Percentage of data for validation": "Validation data (%)",
-    "File path for X_ref (Mandatory)": "X_ref file", "File path for U_eq (Optional - Default 0)": "U_eq file (optional)",
+    "File path for X_ref (Mandatory)": "X_ref file",
+    "File path for U_eq (Optional - Default 0)": "U_eq file (optional)",
 }
 
 
@@ -100,7 +106,11 @@ def plain_wording(dialog):
     """Drop trailing colons and question marks, and write upper-case buttons in sentence case."""
     from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton, QRadioButton
 
-    for widget in dialog.findChildren(QLabel) + dialog.findChildren(QRadioButton) + dialog.findChildren(QCheckBox):
+    for widget in (
+        dialog.findChildren(QLabel)
+        + dialog.findChildren(QRadioButton)
+        + dialog.findChildren(QCheckBox)
+    ):
         text = widget.text().strip()
         if text and not text.startswith("<") and "\n" not in text:
             text = text.rstrip(":?").strip()
@@ -121,7 +131,9 @@ def style_dialog(dialog):
     for widget in dialog.findChildren(QWidget):
         if widget.styleSheet():
             widget.setStyleSheet("")
-    dialog.setStyleSheet(DESKTOP_STYLE + """
+    dialog.setStyleSheet(
+        DESKTOP_STYLE
+        + """
         QLineEdit, QAbstractSpinBox, QComboBox, QTableView, QTextEdit {
             border: 1px solid #526C83; border-radius: 3px;
         }
@@ -134,12 +146,14 @@ def style_dialog(dialog):
         QTabBar::tab:selected, #start_button:enabled, #upload_button:enabled,
         #pushButton_startstop:enabled, #save_button:enabled { background: #005E5D; color: white; }
         QWidget:focus { border: 2px solid #007574; }
-    """)
+    """
+    )
 
 
 def editor_layout(dialog, title, actions, context, width=990, height=650):
     """Give an existing Qt form a workbench header, context and fixed actions."""
-    from PySide6 import QtCore as C, QtWidgets as W
+    from PySide6 import QtCore as C
+    from PySide6 import QtWidgets as W
 
     body = W.QWidget()
     body.setLayout(dialog.layout())
@@ -150,7 +164,9 @@ def editor_layout(dialog, title, actions, context, width=990, height=650):
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(0)
     header = W.QLabel("PYDAQ     /     " + title)
-    header.setStyleSheet("background:#16325F; color:white; font-size:18px; font-weight:bold; padding:16px 22px;")
+    header.setStyleSheet(
+        "background:#16325F; color:white; font-size:18px; font-weight:bold; padding:16px 22px;"
+    )
     layout.addWidget(header, 0, 0, 1, 2)
     dialog.editor_scroll = W.QScrollArea()
     dialog.editor_scroll.setWidgetResizable(True)
@@ -177,7 +193,9 @@ def editor_layout(dialog, title, actions, context, width=990, height=650):
         actions = [apply]
     if len(actions) == 1:
         dialog.cancel_button = W.QPushButton("Cancel")
-        dialog.cancel_button.clicked.connect(dialog.reject if isinstance(dialog, W.QDialog) else dialog.close)
+        dialog.cancel_button.clicked.connect(
+            dialog.reject if isinstance(dialog, W.QDialog) else dialog.close
+        )
         buttons.addWidget(dialog.cancel_button)
     for button in actions:
         button.setMaximumSize(16777215, 16777215)
@@ -230,8 +248,10 @@ def show_cycle_configuration(dialog, simulate):
             device = dialog.combo_serial.currentText()
             output = dialog.combo_pwm.currentText()
             terminal = ""
-        target = (f"{device or 'No device selected'}   /   "
-                  f"Input: {dialog.combo_ai.currentText() or '—'}   /   Output: {output or '—'}{terminal}")
+        target = (
+            f"{device or 'No device selected'}   /   "
+            f"Input: {dialog.combo_ai.currentText() or '—'}   /   Output: {output or '—'}{terminal}"
+        )
     dialog.cycle_target.setText(target)
     dialog.cycle_target.setHidden(simulate)
     dialog.cycle_settings.setPlainText(
@@ -260,14 +280,25 @@ def show_cycle_stage(dialog, state):
     if state == "DESIGNING":
         dialog.label_status.setText("Estimating controller…")
         dialog.label_design_status.setText("Estimating")
-    elif state in ("ERROR", "FAILED", "STOPPED") and dialog.label_design_status.text() == "Estimating":
+    elif (
+        state in ("ERROR", "FAILED", "STOPPED")
+        and dialog.label_design_status.text() == "Estimating"
+    ):
         dialog.label_design_status.setText("Stopped" if state == "STOPPED" else "Failed")
 
 
 def style_cycle(dialog, board):
     """Keep cycle navigation and status visible as the worker switches tabs."""
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy
+    from PySide6.QtWidgets import (
+        QFrame,
+        QGridLayout,
+        QHBoxLayout,
+        QLabel,
+        QPlainTextEdit,
+        QPushButton,
+        QSizePolicy,
+    )
 
     style_dialog(dialog)
     dialog.setMinimumSize(760, 490)
@@ -314,7 +345,9 @@ def style_cycle(dialog, board):
     result_fields.insertRow(1, dialog.edit_rho)
     dialog.edit_rho.setFixedHeight(86)
     stats = QGridLayout()
-    for column, value in enumerate((dialog.label_samples_used, dialog.label_estimation_time, dialog.label_design_status)):
+    for column, value in enumerate(
+        (dialog.label_samples_used, dialog.label_estimation_time, dialog.label_design_status)
+    ):
         field = result_fields.takeRow(value)
         label = field.labelItem.widget()
         if value is dialog.label_estimation_time:
@@ -329,8 +362,14 @@ def style_cycle(dialog, board):
     dialog.cycle_settings.hide()
     dialog.cycle_settings_button.toggled.connect(dialog.cycle_settings.setVisible)
     _cycle_sidebar(dialog.tab_prbs, dialog.group_prbs, dialog.group_limits, dialog.group_collection)
-    _cycle_sidebar(dialog.tab_control, dialog.group_control, dialog.group_result, dialog.cycle_settings_button,
-                   dialog.cycle_settings, dialog.group_control_ind)
+    _cycle_sidebar(
+        dialog.tab_control,
+        dialog.group_control,
+        dialog.group_result,
+        dialog.cycle_settings_button,
+        dialog.cycle_settings,
+        dialog.group_control_ind,
+    )
     dialog.tabs.removeTab(dialog.tabs.indexOf(dialog.tab_ncbt))
     dialog.tab_ncbt.hide()
     dialog.group_ncbt.hide()
@@ -352,7 +391,10 @@ def style_cycle(dialog, board):
     dialog.edit_path.textChanged.connect(update_recording)
     update_recording()
     show_cycle_configuration(dialog, False)
-    for page, title in ((dialog.tab_prbs, "01 Excitation collection"), (dialog.tab_control, "02   Closed-loop control")):
+    for page, title in (
+        (dialog.tab_prbs, "01 Excitation collection"),
+        (dialog.tab_control, "02   Closed-loop control"),
+    ):
         dialog.tabs.setTabText(dialog.tabs.indexOf(page), title)
     dialog.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 8px 14px; font-weight:bold; }")
     dialog.button_start.setStyleSheet(
@@ -373,7 +415,11 @@ def feedback_mode(controller):
         label = " [simulated]" if clock.simulated else ""
         return f"{clock.device}{label} • {clock.strategy} • {clock.source}"
     if getattr(controller, "timing", None):
-        return "Arduino periodic ADC" if hasattr(controller.timing, "host_events") else "Arduino host polling"
+        return (
+            "Arduino periodic ADC"
+            if hasattr(controller.timing, "host_events")
+            else "Arduino host polling"
+        )
     return "Simulation"
 
 
@@ -392,14 +438,22 @@ def save_ddc_recording(path, result, basis):
 
 def _write_ddc_recording(folder, result, basis):
     import ast
+
     import numpy as np
+
     data = result.get("data", {}).copy()
     excitation = result.get("excitation")
     if excitation is not None:
         from ..utils.excitation import save_excitation_record
 
-        save_excitation_record(folder, excitation, data.pop("collection_time"), data.pop("requested_prbs"),
-                               data.pop("collection_input"), data.pop("collection_output"))
+        save_excitation_record(
+            folder,
+            excitation,
+            data.pop("collection_time"),
+            data.pop("requested_prbs"),
+            data.pop("collection_input"),
+            data.pop("collection_output"),
+        )
     time = data.pop("control_time", [])
     clocks = result.get("clocks", {})
     timing = result.get("timing", {}).copy()
@@ -413,23 +467,30 @@ def _write_ddc_recording(folder, result, basis):
 
     applied = ("pwm_count", "pwm_level") if clocks else ("applied_voltage_v", "control_action")
     tables = {
-        "prbs.dat": (("time_s", "collection_time"),
-                     ("applied_voltage_v", "collection_input"), ("measurement_v", "collection_output")),
+        "prbs.dat": (
+            ("time_s", "collection_time"),
+            ("applied_voltage_v", "collection_input"),
+            ("measurement_v", "collection_output"),
+        ),
         "measurement.dat": (("setpoint_v", "reference"), ("measurement_v", "measurement")),
         "control_action.dat": (applied, ("before_limits_v", "raw_control")),
     }
     for name, fields in tables.items():
         columns = {label: data.pop(key) for label, key in fields if key in data}
         if columns:
-            np.savetxt(folder / name, np.column_stack(list(columns.values())), header=" ".join(columns))
+            np.savetxt(
+                folder / name, np.column_stack(list(columns.values())), header=" ".join(columns)
+            )
     np.savetxt(folder / "time.dat", time)
     if not timing and result.get("ok"):
         timing["source"] = "simulation"
     rho = result.get("rho")
     beta = result.get("beta")
-    timing.update(controller_basis=beta if beta is not None else ast.literal_eval(basis),
-                  controller_coefficients=np.asarray(rho).tolist() if rho is not None else None,
-                  diagnostics=data)
+    timing.update(
+        controller_basis=beta if beta is not None else ast.literal_eval(basis),
+        controller_coefficients=np.asarray(rho).tolist() if rho is not None else None,
+        diagnostics=data,
+    )
     from ..utils.base import save_timing_json
 
     save_timing_json(folder, timing)
@@ -454,15 +515,24 @@ def finish_cycle(dialog, result, collection_key, control_key):
             QMessageBox.critical(dialog, "Save data", str(exc))
         else:
             destination = f"Saved to {target}" if target and str(target) != path else "Saved"
-    dialog.cycle_summary.setText(f"Collection {count} samples   /   Control {controlled} samples   /   {destination}")
+    dialog.cycle_summary.setText(
+        f"Collection {count} samples   /   Control {controlled} samples   /   {destination}"
+    )
     if dialog.label_state.text() in ("ERROR", "FAILED"):
         return  # Keep the diagnostic already shown by the worker.
     if result.get("clocks"):
         timing = result["clocks"]
-        modes = [f"{phase} {'periodic' if hasattr(c, 'host_events') else 'polled'}" for phase, c in timing.items()]
+        modes = [
+            f"{phase} {'periodic' if hasattr(c, 'host_events') else 'polled'}"
+            for phase, c in timing.items()
+        ]
         dialog.label_status.setText("Arduino • " + " / ".join(modes))
     elif result.get("timing"):
-        modes = [f"{phase} {c['strategy']}" for phase, c in result["timing"].items() if "strategy" in c]
+        modes = [
+            f"{phase} {c['strategy']}" for phase, c in result["timing"].items() if "strategy" in c
+        ]
         if modes:
             simulated = any(c.get("simulated") for c in result["timing"].values())
-            dialog.label_status.setText(("NI [simulated]" if simulated else "NI") + " • " + " / ".join(modes))
+            dialog.label_status.setText(
+                ("NI [simulated]" if simulated else "NI") + " • " + " / ".join(modes)
+            )

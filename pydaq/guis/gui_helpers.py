@@ -4,7 +4,18 @@ import numpy as np
 import serial.tools.list_ports
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFileDialog, QLineEdit, QMenu, QScrollArea, QToolBar, QVBoxLayout, QWidget, QWidgetAction
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QLineEdit,
+    QMenu,
+    QScrollArea,
+    QToolBar,
+    QVBoxLayout,
+    QWidget,
+    QWidgetAction,
+)
 from scipy import signal
 
 from .error_window_gui import Error_window
@@ -97,7 +108,7 @@ def update_com_ports_combo(combo):
 def restore_device(combo, selected):
     """Keep a hardware selection by ID, including across repeated refreshes."""
     index_current = combo.findData(selected)
-    if index_current != -1 or ((selected is not None or combo.property("selectionLost"))):
+    if index_current != -1 or (selected is not None or combo.property("selectionLost")):
         combo.setProperty("selectionLost", index_current == -1)
         combo.setCurrentIndex(index_current)
 
@@ -130,7 +141,11 @@ def ni_inputs_accepting(device, terminal):
     from nidaqmx.constants import TerminalConfiguration
 
     wanted = TerminalConfiguration[{"Diff": "DIFF"}.get(terminal, terminal)]
-    return [c.name for c in nidaqmx.system.device.Device(device).ai_physical_chans if wanted in c.ai_term_cfgs]
+    return [
+        c.name
+        for c in nidaqmx.system.device.Device(device).ai_physical_chans
+        if wanted in c.ai_term_cfgs
+    ]
 
 
 def check_ni_inputs(channels, terminal):
@@ -140,8 +155,10 @@ def check_ni_inputs(channels, terminal):
         accepted = ni_inputs_accepting(device, terminal)
         refused += [c for c in channels if c.startswith(device + "/") and c not in accepted]
     if refused:
-        raise ValueError(f"{', '.join(refused)} do not accept the {terminal} terminal configuration. "
-                         "Select other analog inputs or another terminal configuration.")
+        raise ValueError(
+            f"{', '.join(refused)} do not accept the {terminal} terminal configuration. "
+            "Select other analog inputs or another terminal configuration."
+        )
 
 
 def _ni_device_name(widget):
@@ -198,9 +215,21 @@ def offer_ni_inputs(widget, selected=None):
     """
     terminal = widget.terminal_config_combo.currentText()
     if hasattr(widget, "channel_actions"):
-        names = ("channel_combo", "channel_menu", "channel_actions", "available_channels", "_update_channel_text")
+        names = (
+            "channel_combo",
+            "channel_menu",
+            "channel_actions",
+            "available_channels",
+            "_update_channel_text",
+        )
     elif hasattr(widget, "ai_actions"):
-        names = ("ai_channel_combo", "ai_menu", "ai_actions", "available_ai_channels", "_update_ai_text")
+        names = (
+            "ai_channel_combo",
+            "ai_menu",
+            "ai_actions",
+            "available_ai_channels",
+            "_update_ai_text",
+        )
     else:
         fill_ni_input_combo(widget.ai_channel_combo, _ni_device_name(widget), terminal, selected)
         return
@@ -209,7 +238,9 @@ def offer_ni_inputs(widget, selected=None):
     combo_name, menu, actions, available, update = names
     combo = getattr(widget, combo_name)
     setattr(widget, available, inputs)
-    _repopulate_channel_menu(widget, getattr(widget, menu), combo, inputs, getattr(widget, update), actions)
+    _repopulate_channel_menu(
+        widget, getattr(widget, menu), combo, inputs, getattr(widget, update), actions
+    )
     for action in getattr(widget, actions):
         action.blockSignals(True)  # the selector would check the first input again
         action.setChecked(action.text() in kept)
@@ -229,14 +260,18 @@ def reload_nidaq_devices(widget):
         for attr in ("channel_actions", "ai_actions", "ao_actions"):
             checked[attr] = {a.text() for a in getattr(widget, attr, ()) if a.isChecked()}
         if has_inputs:
-            checked.pop("channel_actions" if hasattr(widget, "channel_actions") else "ai_actions", None)
+            checked.pop(
+                "channel_actions" if hasattr(widget, "channel_actions") else "ai_actions", None
+            )
             previous_inputs = selected_ni_inputs(widget)
-        output = widget.ao_channel_combo.currentText() if hasattr(widget, "ao_channel_combo") else ""
+        output = (
+            widget.ao_channel_combo.currentText() if hasattr(widget, "ao_channel_combo") else ""
+        )
     widget._nidaq_info()
     widget.device_combo.currentIndexChanged.disconnect(widget.update_channels)
     widget.device_combo.clear()
     combo.addItems(widget.device_type)
-    if (selected is not None or combo.property("selectionLost")):
+    if selected is not None or combo.property("selectionLost"):
         found = selected in widget.device_names
         combo.setProperty("selectionLost", not found)
         combo.setCurrentIndex(widget.device_names.index(selected) if found else -1)
@@ -245,7 +280,11 @@ def reload_nidaq_devices(widget):
     if selected and selected == _ni_device_name(widget):
         if has_inputs:
             offer_ni_inputs(widget, previous_inputs)
-        if output and not hasattr(widget, "ao_actions") and widget.ao_channel_combo.findText(output) >= 0:
+        if (
+            output
+            and not hasattr(widget, "ao_actions")
+            and widget.ao_channel_combo.findText(output) >= 0
+        ):
             widget.ao_channel_combo.setCurrentText(output)
     for attr, names in checked.items():
         actions = getattr(widget, attr, ())
@@ -260,7 +299,16 @@ def reload_nidaq_devices(widget):
 
 
 def setup_channel_selector(
-    parent, combo, channels, show_menu_cb, update_text_cb, menu_attr, actions_attr, default=None, *, scrollable=False
+    parent,
+    combo,
+    channels,
+    show_menu_cb,
+    update_text_cb,
+    menu_attr,
+    actions_attr,
+    default=None,
+    *,
+    scrollable=False,
 ):
     """Configure a combo box with a checkable multi-channel dropdown menu."""
     combo.setEditable(True)
@@ -304,7 +352,9 @@ def setup_channel_selector(
             checkbox = QCheckBox(action.text(), pins)
             checkbox.setChecked(action.isChecked())
             checkbox.toggled.connect(action.setChecked)
-            action.toggled.connect(lambda _, box=checkbox, pin=action: box.setChecked(pin.isChecked()))
+            action.toggled.connect(
+                lambda _, box=checkbox, pin=action: box.setChecked(pin.isChecked())
+            )
             layout.addWidget(checkbox)
         scroll.setWidget(pins)
         panel = QWidgetAction(menu)
@@ -334,7 +384,11 @@ def _update_arduino_combo(combo, channels, *, default=None):
     try:
         combo.clear()
         combo.addItems(channels)
-        target = previous if previous in channels else (default if default in channels else (channels[0] if channels else ""))
+        target = (
+            previous
+            if previous in channels
+            else (default if default in channels else (channels[0] if channels else ""))
+        )
         if target:
             combo.setCurrentText(target)
     finally:
@@ -343,15 +397,33 @@ def _update_arduino_combo(combo, channels, *, default=None):
         combo.currentTextChanged.emit(combo.currentText())
 
 
-def _update_arduino_menu(widget, combo, channels, show_cb, update_cb, menu_attr, actions_attr, *, default=None, scrollable=False):
+def _update_arduino_menu(
+    widget,
+    combo,
+    channels,
+    show_cb,
+    update_cb,
+    menu_attr,
+    actions_attr,
+    *,
+    default=None,
+    scrollable=False,
+):
     old_actions = getattr(widget, actions_attr, [])
     if [a.text() for a in old_actions] == channels:
         return
     selected = [a.text() for a in old_actions if a.isChecked()]
     old_menu = getattr(widget, menu_attr, None)
     setup_channel_selector(
-        widget, combo, channels, show_cb, update_cb, menu_attr, actions_attr,
-        default=default, scrollable=scrollable,
+        widget,
+        combo,
+        channels,
+        show_cb,
+        update_cb,
+        menu_attr,
+        actions_attr,
+        default=default,
+        scrollable=scrollable,
     )
     kept = [ch for ch in selected if ch in channels]
     if kept:
@@ -374,9 +446,13 @@ def apply_arduino_board_pins(widget, board):
         channels = ai if is_input else pwm
         widget.available_channels = list(channels)
         _update_arduino_menu(
-            widget, widget.channel_combo, channels,
-            widget._show_channel_menu, widget._update_channel_text,
-            "channel_menu", "channel_actions",
+            widget,
+            widget.channel_combo,
+            channels,
+            widget._show_channel_menu,
+            widget._update_channel_text,
+            "channel_menu",
+            "channel_actions",
             scrollable=not is_input,
         )
         return
@@ -384,9 +460,13 @@ def apply_arduino_board_pins(widget, board):
         widget.available_ai_channels = list(ai)
         if hasattr(widget, "ai_actions"):
             _update_arduino_menu(
-                widget, widget.ai_channel_combo, ai,
-                widget._show_ai_menu, widget._update_ai_text,
-                "ai_menu", "ai_actions",
+                widget,
+                widget.ai_channel_combo,
+                ai,
+                widget._show_ai_menu,
+                widget._update_ai_text,
+                "ai_menu",
+                "ai_actions",
             )
         elif hasattr(widget, "ai_channel_combo"):
             _update_arduino_combo(widget.ai_channel_combo, ai, default="A0")
@@ -399,10 +479,15 @@ def apply_arduino_board_pins(widget, board):
         default_ao = (outputs[0] if board else ARDUINO_DEFAULT_PWM_PIN) if pwm_only else None
         if hasattr(widget, "ao_actions"):
             _update_arduino_menu(
-                widget, widget.ao_channel_combo, outputs,
-                widget._show_ao_menu, widget._update_ao_text,
-                "ao_menu", "ao_actions",
-                default=default_ao, scrollable=True,
+                widget,
+                widget.ao_channel_combo,
+                outputs,
+                widget._show_ao_menu,
+                widget._update_ao_text,
+                "ao_menu",
+                "ao_actions",
+                default=default_ao,
+                scrollable=True,
             )
         elif hasattr(widget, "ao_channel_combo"):
             _update_arduino_combo(widget.ao_channel_combo, outputs, default=default_ao)
@@ -455,10 +540,17 @@ def design_filter(config, fs, *, preview=False):
     wn = np.asarray(cutoff) / (0.5 * fs)
     if fir:
         numtaps = order + 1
-        windows = {"Blackman": "blackman", "Hamming": "hamming", "Hann": "hann",
-                   "Bartlett-Hann": "barthann", "Kaiser": ("kaiser", 5.0),
-                   "Gauss": ("gaussian", max(1.0, numtaps / 6.0))}
-        return signal.firwin(numtaps, wn, window=windows.get(config.design, config.design), pass_zero=kind)
+        windows = {
+            "Blackman": "blackman",
+            "Hamming": "hamming",
+            "Hann": "hann",
+            "Bartlett-Hann": "barthann",
+            "Kaiser": ("kaiser", 5.0),
+            "Gauss": ("gaussian", max(1.0, numtaps / 6.0)),
+        }
+        return signal.firwin(
+            numtaps, wn, window=windows.get(config.design, config.design), pass_zero=kind
+        )
     if config.design_iir == "Chebyshev Type I":
         return signal.cheby1(order, config.rp, wn, btype=kind)
     if config.design_iir == "Chebyshev Type II":
@@ -492,18 +584,32 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, data_acq
         return
 
     is_fir = widget.filter == "FIR"
-    if data_acquisition_obj is not None and isinstance(getattr(data_acquisition_obj, "time_var", None), dict) and any(data_acquisition_obj.time_var.values()):
+    if (
+        data_acquisition_obj is not None
+        and isinstance(getattr(data_acquisition_obj, "time_var", None), dict)
+        and any(data_acquisition_obj.time_var.values())
+    ):
         ch_list = list(data_acquisition_obj.channels)
         ni_clock = getattr(data_acquisition_obj, "ni_timing", None)
-        if ni_clock and (ni_clock.error or ni_clock.dropped or not ni_clock.regular(data_acquisition_obj.time_var[ch_list[0]])):
+        if ni_clock and (
+            ni_clock.error
+            or ni_clock.dropped
+            or not ni_clock.regular(data_acquisition_obj.time_var[ch_list[0]])
+        ):
             show_error("Irregular sampling. Repeat acquisition before frequency analysis.")
             return
         if getattr(data_acquisition_obj, "timing", None) and not data_acquisition_obj.timing.valid:
             show_error("Irregular sampling. Repeat acquisition before frequency analysis.")
             return
-        x = np.column_stack([np.asarray(data_acquisition_obj.time_var[ch], dtype=float) for ch in ch_list])
-        y2 = np.column_stack([np.asarray(data_acquisition_obj.data[ch], dtype=float) for ch in ch_list])
-        y = np.column_stack([np.asarray(data_acquisition_obj.data_filtered[ch], dtype=float) for ch in ch_list])
+        x = np.column_stack(
+            [np.asarray(data_acquisition_obj.time_var[ch], dtype=float) for ch in ch_list]
+        )
+        y2 = np.column_stack(
+            [np.asarray(data_acquisition_obj.data[ch], dtype=float) for ch in ch_list]
+        )
+        y = np.column_stack(
+            [np.asarray(data_acquisition_obj.data_filtered[ch], dtype=float) for ch in ch_list]
+        )
     else:
         base_path = str(getattr(widget, "last_saved_path", None) or widget.path_line_edit.text())
         x = np.loadtxt(os.path.join(base_path, "time.dat"))
@@ -511,7 +617,9 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, data_acq
         y2 = np.loadtxt(os.path.join(base_path, "data.dat"))
 
     if x.size < 2 or x.shape[0] < 2:
-        show_error("The frequency response needs at least two samples. Increase the session duration.")
+        show_error(
+            "The frequency response needs at least two samples. Increase the session duration."
+        )
         return
 
     if x.ndim == 1:
@@ -524,14 +632,16 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, data_acq
     num_channels = y2.shape[1]
     intervals = np.diff(x, axis=0)
     ts = float(np.median(intervals))
-    if ts <= 0 or not np.all(np.abs(intervals - ts) <= max(16e-6, .1 * ts)):
+    if ts <= 0 or not np.all(np.abs(intervals - ts) <= max(16e-6, 0.1 * ts)):
         show_error("Irregular sampling. Repeat acquisition before frequency analysis.")
         return
     fs = 1 / ts
 
     b, a = (widget.fir_coeff, 1.0) if is_fir else (widget.b, widget.a)
     response_f, response = signal.freqz(b, a, worN=512, fs=fs)
-    channels_selected = widget.get_selected_channels() if (is_fir or use_selected_channels_for_iir) else None
+    channels_selected = (
+        widget.get_selected_channels() if (is_fir or use_selected_channels_for_iir) else None
+    )
 
     def spectrum(column):
         magnitude = np.abs(np.fft.rfft(column))[: len(column) // 2]
@@ -554,7 +664,11 @@ def plot_frequency_response(widget, use_selected_channels_for_iir=True, data_acq
         if channels_selected is not None:
             ch_name = channels_selected[i] if i < len(channels_selected) else f"CH {i}"
         else:
-            ch_name = widget.channels[i] if hasattr(widget, "channels") and i < len(widget.channels) else f"CH {i}"
+            ch_name = (
+                widget.channels[i]
+                if hasattr(widget, "channels") and i < len(widget.channels)
+                else f"CH {i}"
+            )
         linear[f"orig:{ch_name}"] = (freqs, spectrum(y2[:, i]))
         linear[f"filt:{ch_name}"] = (freqs, spectrum(y[:, i]))
         win.plot_widget.add_curve("orig", f"orig:{ch_name}", label=ch_name)
@@ -590,11 +704,16 @@ def with_details(message, error):
 def add_prbs_levels(config, low, high, *, limits=(-10, 10)):
     """Add the PRBS low and high output levels to the excitation dialog; each stays on its side of the other."""
     from PySide6.QtWidgets import QDoubleSpinBox, QLabel
+
     grid = config.ui.prbs_tb_var_in.parentWidget().layout()
     row = grid.rowCount()
     config.prbs_levels = []
-    for offset, (name, text, value) in enumerate((("low_in", "Low level (V)", low), ("high_in", "High level (V)", high))):
-        spin = QDoubleSpinBox(config.ui.prbs_tb_var_in.parentWidget(), decimals=3, singleStep=0.1, suffix=" V")
+    for offset, (name, text, value) in enumerate(
+        (("low_in", "Low level (V)", low), ("high_in", "High level (V)", high))
+    ):
+        spin = QDoubleSpinBox(
+            config.ui.prbs_tb_var_in.parentWidget(), decimals=3, singleStep=0.1, suffix=" V"
+        )
         spin.setRange(*limits)
         spin.setValue(value)
         spin.setAccessibleName(text)
@@ -612,10 +731,13 @@ def add_prbs_levels(config, low, high, *, limits=(-10, 10)):
 def add_prbs_preview(config, period, duration):
     """Plot the excitation the session will apply and how many sequence periods it holds."""
     import warnings
+
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton, QSizePolicy, QVBoxLayout
+
     from pydaq.utils.excitation import generate_excitation
     from pydaq.utils.timing import sample_count
+
     from .realtime_plot import RealtimePlotWidget
 
     panel = QVBoxLayout()
@@ -647,7 +769,7 @@ def add_prbs_preview(config, period, duration):
         try:
             seed_value = int(seed) if seed else None
         except ValueError:
-            config.context.setText('Enter an integer PRBS seed.')
+            config.context.setText("Enter an integer PRBS seed.")
             apply.setEnabled(False)
             return
         if automatic:
@@ -659,10 +781,13 @@ def add_prbs_preview(config, period, duration):
                 issue = "Choose distinct applied levels for the step."
             elif period <= 0 or duration / period < 50:
                 issue = "Increase the session duration or decrease the sample period for the step."
-            config.context.setText(issue or (
-                f"Applied step   {low:g} → {high:g} V\n\n"
-                f"Up to {duration:g} s to verify settling. The PRBS preview depends on the measured step."
-            ))
+            config.context.setText(
+                issue
+                or (
+                    f"Applied step   {low:g} → {high:g} V\n\n"
+                    f"Up to {duration:g} s to verify settling. The PRBS preview depends on the measured step."
+                )
+            )
             apply.setEnabled(not issue)
             return
         apply.setEnabled(True)
@@ -672,17 +797,29 @@ def add_prbs_preview(config, period, duration):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # The dialog only offers available lengths
             waveform = generate_excitation(
-                "prbs", count, period, bits=config.ui.prbs_bits_in.value(), seed=seed_value,
-                samples_per_bit=config.ui.prbs_tb_var_in.value(), low=low, high=high,
+                "prbs",
+                count,
+                period,
+                bits=config.ui.prbs_bits_in.value(),
+                seed=seed_value,
+                samples_per_bit=config.ui.prbs_tb_var_in.value(),
+                low=low,
+                high=high,
             )
-        config.preview.curve("prbs").setData(np.arange(count) * period, waveform.values,
-                                             stepMode="right")
+        config.preview.curve("prbs").setData(
+            np.arange(count) * period, waveform.values, stepMode="right"
+        )
         length = waveform.block_samples
-        config.context.setText(f"Sequence of {length} samples ({length * period:g} s).\n"
-                               f"The session holds {count / length:.2g} periods of it.")
+        config.context.setText(
+            f"Sequence of {length} samples ({length * period:g} s).\n"
+            f"The session holds {count / length:.2g} periods of it."
+        )
 
-    for field in (config.ui.prbs_bits_in, config.ui.prbs_tb_var_in, *(
-            [config.low_in, config.high_in] if hasattr(config, "low_in") else [])):
+    for field in (
+        config.ui.prbs_bits_in,
+        config.ui.prbs_tb_var_in,
+        *([config.low_in, config.high_in] if hasattr(config, "low_in") else []),
+    ):
         field.valueChanged.connect(draw)
     config.ui.prbs_seed_in.textChanged.connect(draw)
     draw()
@@ -696,9 +833,12 @@ def apply_identification_prbs(widget, experiment):
         if experiment.pareto_setup is None:
             raise ValueError("Configure the static curve in Pareto settings.")
     offline = getattr(widget, "offline_selection", None)
-    experiment.offline_search = bool(offline and offline.isChecked()
-                                     and experiment.pareto_setup is None
-                                     and widget.identification_mode.currentData() == "fixed")
+    experiment.offline_search = bool(
+        offline
+        and offline.isChecked()
+        and experiment.pareto_setup is None
+        and widget.identification_mode.currentData() == "fixed"
+    )
     kind = widget.excitation_combo.currentData()
     if kind != "prbs":
         if kind not in widget.excitation_settings:
@@ -723,17 +863,28 @@ def open_prbs_config_dialog(widget, dialog_cls):
             period = round(period * 1e6) / 1e6
         mode = getattr(widget, "identification_mode", None)
         live = mode is not None and mode.currentData() == "live"
-        prefix, suffix = excitation_padding(widget.save_time_in.value(), period, arduino=arduino,
-                                            live=live) if period > 0 else (0, 0)
+        prefix, suffix = (
+            excitation_padding(widget.save_time_in.value(), period, arduino=arduino, live=live)
+            if period > 0
+            else (0, 0)
+        )
         bounds = (0, 5) if arduino else (widget.prbs_low, widget.prbs_high)
-        open_excitation_editor(widget, period, widget.sesh_dur_in.value(), bounds,
-                               prefix=prefix, suffix=suffix,
-                               pwm="floor" if arduino else None)
+        open_excitation_editor(
+            widget,
+            period,
+            widget.sesh_dur_in.value(),
+            bounds,
+            prefix=prefix,
+            suffix=suffix,
+            pwm="floor" if arduino else None,
+        )
         return
     config = dialog_cls()
     config.ui.prbs_bits_in.setValue(widget.signal_bits)
     config.ui.prbs_seed_in.setText(str(widget.signal_seed))
-    config.ui.prbs_tb_var_in.setMaximum(max(config.ui.prbs_tb_var_in.maximum(), widget.signal_var_tb))
+    config.ui.prbs_tb_var_in.setMaximum(
+        max(config.ui.prbs_tb_var_in.maximum(), widget.signal_var_tb)
+    )
     config.ui.prbs_tb_var_in.setValue(widget.signal_var_tb)
     config.ui.prbs_seed_in.setCursorPosition(len(str(widget.signal_seed)))
     arduino = config.prbs_arduino = not hasattr(widget, "terminal_config_combo")
@@ -741,10 +892,15 @@ def open_prbs_config_dialog(widget, dialog_cls):
     period, duration = widget.Ts_in.value(), widget.sesh_dur_in.value()
     if arduino:
         period = round(period * 1e6) / 1e6
-    low, high = (getattr(widget, "automatic_prbs_levels", (0., 5.)) if arduino
-                 else (widget.prbs_low, widget.prbs_high))
+    low, high = (
+        getattr(widget, "automatic_prbs_levels", (0.0, 5.0))
+        if arduino
+        else (widget.prbs_low, widget.prbs_high)
+    )
     config.auto_design = QCheckBox("Auto-design PRBS")
-    config.auto_design.setToolTip("Use a step response to determine the register length and samples per bit.")
+    config.auto_design.setToolTip(
+        "Use a step response to determine the register length and samples per bit."
+    )
     config.auto_design.setChecked(getattr(widget, "automatic_prbs", False))
     grid = config.ui.widget.layout()
     grid.addWidget(config.auto_design, grid.rowCount(), 0)
@@ -771,7 +927,7 @@ def open_prbs_config_dialog(widget, dialog_cls):
     widget.automatic_prbs = config.auto_design.isChecked()
     widget.automatic_prbs_levels = config.low_in.value(), config.high_in.value()
     widget.prbs_low, widget.prbs_high = (
-        (0., 5.) if arduino and not widget.automatic_prbs else widget.automatic_prbs_levels
+        (0.0, 5.0) if arduino and not widget.automatic_prbs else widget.automatic_prbs_levels
     )
     widget.signal_bits = config.ui.prbs_bits_in.value()
     widget.signal_seed = actual_seed
@@ -779,14 +935,21 @@ def open_prbs_config_dialog(widget, dialog_cls):
 
 
 _IDENTIFICATION_FIELDS = {
-    "degree": "degree", "out_lag": "out_lag", "inp_lag": "inp_lag", "num_info_values": "num_info_val",
-    "estimator": "estimator", "ext_lsq": "ext_lsq", "perc_value": "perc_value",
+    "degree": "degree",
+    "out_lag": "out_lag",
+    "inp_lag": "inp_lag",
+    "num_info_values": "num_info_val",
+    "estimator": "estimator",
+    "ext_lsq": "ext_lsq",
+    "perc_value": "perc_value",
 }
 
 
 def identification_model_arguments(widget, *, editing=False):
     settings = getattr(widget, "identification_options", {}).copy()
-    settings.update({key: getattr(widget, attribute) for key, attribute in _IDENTIFICATION_FIELDS.items()})
+    settings.update(
+        {key: getattr(widget, attribute) for key, attribute in _IDENTIFICATION_FIELDS.items()}
+    )
     if not editing and getattr(widget, "pareto_setup", None) and widget.multiobjective.isChecked():
         from ..utils.multiobjective_identification import pareto_settings
 
@@ -799,7 +962,8 @@ def open_sysident_config_dialog(widget, dialog_cls):
     mode = getattr(widget, "identification_mode", None)
     multiobjective = getattr(widget, "multiobjective", None)
     allow_offline = bool(
-        mode is not None and mode.currentData() == "fixed"
+        mode is not None
+        and mode.currentData() == "fixed"
         and not (multiobjective and multiobjective.isChecked())
     )
     config = dialog_cls(allow_offline=allow_offline)
@@ -842,9 +1006,7 @@ def _repopulate_channel_menu(parent, menu, combo, channels, update_text_cb, acti
 def refresh_nidaq_dual_channels(widget, nidaq_available, nidaqmx_module):
     """Refresh both AO and AI physical channel menus for the selected NI-DAQ device."""
     try:
-        dev_name = widget.device_names[
-            widget.device_type.index(widget.device_combo.currentText())
-        ]
+        dev_name = widget.device_names[widget.device_type.index(widget.device_combo.currentText())]
         if nidaq_available:
             new_ao = nidaqmx_module.system.device.Device(dev_name).ao_physical_chans.channel_names
             new_ai = nidaqmx_module.system.device.Device(dev_name).ai_physical_chans.channel_names
@@ -859,12 +1021,20 @@ def refresh_nidaq_dual_channels(widget, nidaq_available, nidaqmx_module):
     widget.available_ai_channels = new_ai
 
     _repopulate_channel_menu(
-        widget, widget.ao_menu, widget.ao_channel_combo,
-        widget.available_ao_channels, widget._update_ao_text, "ao_actions",
+        widget,
+        widget.ao_menu,
+        widget.ao_channel_combo,
+        widget.available_ao_channels,
+        widget._update_ao_text,
+        "ao_actions",
     )
     _repopulate_channel_menu(
-        widget, widget.ai_menu, widget.ai_channel_combo,
-        widget.available_ai_channels, widget._update_ai_text, "ai_actions",
+        widget,
+        widget.ai_menu,
+        widget.ai_channel_combo,
+        widget.available_ai_channels,
+        widget._update_ai_text,
+        "ai_actions",
     )
 
 
@@ -999,7 +1169,9 @@ def bind_ddc_simulation_defaults(form):
     )
 
     def read(fields):
-        return tuple(field.value() if isinstance(field, QDoubleSpinBox) else field.text() for field in fields)
+        return tuple(
+            field.value() if isinstance(field, QDoubleSpinBox) else field.text() for field in fields
+        )
 
     hardware_defaults = [read(fields) for fields, _ in groups]
     drafts = {False: dict(enumerate(hardware_defaults)), True: {}}

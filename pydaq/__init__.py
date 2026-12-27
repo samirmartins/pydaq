@@ -9,7 +9,9 @@ def gui():
     """
     import sys
 
-    if any(binding in sys.modules for binding in ("PyQt5.QtCore", "PyQt6.QtCore", "PySide2.QtCore")):
+    if any(
+        binding in sys.modules for binding in ("PyQt5.QtCore", "PyQt6.QtCore", "PySide2.QtCore")
+    ):
         import os
         import subprocess
 

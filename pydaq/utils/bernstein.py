@@ -14,7 +14,9 @@ class ScaledBernstein(Bernstein):
         self.lower = np.array([np.min(response), np.min(command)])
         self.span = np.array([np.ptp(response), np.ptp(command)])
         if not np.all(np.isfinite(self.lower) & np.isfinite(self.span) & (self.span > 0)):
-            raise ValueError("Bernstein needs finite, varying training input and output for scaling.")
+            raise ValueError(
+                "Bernstein needs finite, varying training input and output for scaling."
+            )
 
     def fit(self, data, max_lag=1, ylag=1, xlag=1, model_type="NARMAX", predefined_regressors=None):
         n_output = ylag if isinstance(ylag, int) else len(ylag)
@@ -24,5 +26,5 @@ class ScaledBernstein(Bernstein):
             np.clip((values - self.lower[column]) / self.span[column], 0, 1, out=values)
         features = super().fit(normalized, max_lag, ylag, xlag, model_type)
         if self.ensemble:
-            features[:, :data.shape[1] - 1] = data[max_lag:, 1:]
+            features[:, : data.shape[1] - 1] = data[max_lag:, 1:]
         return features if predefined_regressors is None else features[:, predefined_regressors]

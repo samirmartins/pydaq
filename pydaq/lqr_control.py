@@ -1,18 +1,18 @@
 import time
-import numpy as np
+import warnings
 
+import numpy as np
 import serial
 import serial.tools.list_ports
-from pydaq.utils.arduino_protocol import encode_poll, poll
-from pydaq.utils.base import get_default_desktop_path, Base, nidaqmx, FIRMWARE_MISSING
-from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
-from pydaq.utils.nidaq_engine import SingleSampleIO
-from pydaq.utils.arduino_schedule import actuate, suspend
-from pydaq.utils.nidaq_timing import NITiming
-from pydaq.utils.timing import sample_count, precise_sleep_until
-
-import warnings
 from scipy.linalg import solve_discrete_are
+
+from pydaq.utils.arduino_protocol import encode_poll, poll
+from pydaq.utils.arduino_schedule import actuate, suspend
+from pydaq.utils.base import FIRMWARE_MISSING, Base, get_default_desktop_path, nidaqmx
+from pydaq.utils.nidaq_engine import SingleSampleIO
+from pydaq.utils.nidaq_timing import NITiming
+from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
+from pydaq.utils.timing import precise_sleep_until, sample_count
 
 
 class LQRControl(Base):
@@ -45,10 +45,9 @@ class LQRControl(Base):
         step_time=2.0,
         terminal="Diff",
         com="COM1",
-        plot_mode="no", # Options: "realtime", "end", "no"
+        plot_mode="no",  # Options: "realtime", "end", "no"
         save=True,
     ):
-
         super().__init__()
         self.ts = ts
         self.session_duration = session_duration
@@ -69,10 +68,10 @@ class LQRControl(Base):
         self.D = None
         self.Q = None
         self.R = None
-        self.K = None # LQR Gain
+        self.K = None  # LQR Gain
 
         # Plot preferences default (y, x, e, u)
-        self.plot_prefs = {'y': True, 'x': True, 'e': True, 'u': True}
+        self.plot_prefs = {"y": True, "x": True, "e": True, "u": True}
 
         # --- NEW: Reference Tracking parameters ---
         self.use_reference = False
@@ -106,8 +105,8 @@ class LQRControl(Base):
         self.plot_closed_by_user = False
         self._session = None
 
-        self.channels = [ai_channel]        # default single channel
-        self.ao_channels = [ao_channel]     # default single channel
+        self.channels = [ai_channel]  # default single channel
+        self.ao_channels = [ao_channel]  # default single channel
 
         self.output_mode = "free"  # default
 
@@ -121,10 +120,7 @@ class LQRControl(Base):
 
             P = solve_discrete_are(A, B, Q, R)
 
-            self.K = np.linalg.solve(
-                B.T @ P @ B + R,
-                B.T @ P @ A
-            )
+            self.K = np.linalg.solve(B.T @ P @ B + R, B.T @ P @ A)
 
             print(f"\n[PYDAQ] LQR Gain K calculated: {self.K}")
         except Exception as e:
@@ -173,7 +169,9 @@ class LQRControl(Base):
                 self.timing.overruns += 1
             else:
                 self.ni_timing.host_overruns += 1
-            warnings.warn("[PYDAQ] Host missed an LQR deadline. Check the measured cycle intervals.")
+            warnings.warn(
+                "[PYDAQ] Host missed an LQR deadline. Check the measured cycle intervals."
+            )
 
     def _lqr_control_worker_arduino(self, buffer, stop_event):
         n_ai = len(self.channels)
@@ -193,7 +191,7 @@ class LQRControl(Base):
             if not self._verify_arduino_firmware():
                 self.ser.close()
                 warnings.warn(FIRMWARE_MISSING)
-                return 
+                return
 
             # Prepare Reference Logic (Fixed or Trajectory)
             if self.use_reference:
@@ -220,13 +218,17 @@ class LQRControl(Base):
                 try:
                     raw, frames = poll(self.ser, parser, poll_cmd)
                     if not frames:
-                        warnings.warn(f"[PYDAQ] Data parsing error: Invalid binary frame from Arduino: {raw}")
+                        warnings.warn(
+                            f"[PYDAQ] Data parsing error: Invalid binary frame from Arduino: {raw}"
+                        )
                         self._wait_for_next_cycle(st_worker, k, stop_event)
                         continue
 
                     time_now = self.timing.extend(frames)[0]
                     volts = frames[-1][1]
-                    x = np.array([volts[idx] for idx in ch_indices], dtype=np.float64).reshape(-1, 1)
+                    x = np.array([volts[idx] for idx in ch_indices], dtype=np.float64).reshape(
+                        -1, 1
+                    )
 
                     # Update Reference Vectors for the current step
                     if traj_x:
@@ -242,8 +244,8 @@ class LQRControl(Base):
                         u_eq_vec = u_eq_mat.reshape(n_ao, 1)
 
                     # LQR Control Law
-                    e = x - x_ref_vec                    # State Error
-                    u = -self.K @ e + u_eq_vec           # Control Effort
+                    e = x - x_ref_vec  # State Error
+                    u = -self.K @ e + u_eq_vec  # Control Effort
                     u = np.clip(u, 0, 5)
 
                     # Output equation y = Cx + Du (using saturated u)
@@ -273,25 +275,29 @@ class LQRControl(Base):
                     for i, ch in enumerate(self.ao_channels):
                         sample[f"u:{ch}"] = float(u_to_plot[i])
                     for i in range(n_outputs):
-                        sample[f"y:y{i+1}"] = float(y[i][0])
+                        sample[f"y:y{i + 1}"] = float(y[i][0])
                     buffer.append_sample(time_now, sample)
 
                 except InterruptedError:
                     break
                 except (ValueError, UnicodeDecodeError, IndexError):
-                    warnings.warn(f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}")
+                    warnings.warn(
+                        f"[PYDAQ] Data parsing error: Invalid multichannel read from Arduino: {raw}"
+                    )
                     self._wait_for_next_cycle(st_worker, k, stop_event)
                     continue
-                
+
                 num_cycles_performed += 1
                 self._wait_for_next_cycle(st_worker, k, stop_event)
 
         except serial.SerialException as err:
-            warnings.warn(f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {err}")
+            warnings.warn(
+                f"[PYDAQ] Hardware error: Failed to open serial port {self.com_port}. Details: {err}"
+            )
         finally:
             if self.timing:
                 self.timing.complete = buffer.count == self.cycles
-            if hasattr(self, 'ser') and self.ser.is_open:
+            if hasattr(self, "ser") and self.ser.is_open:
                 try:
                     suspend(self.ser, self.timing)
                     stop_parts = []
@@ -306,13 +312,17 @@ class LQRControl(Base):
                 total_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:
                     avg = total_duration / num_cycles_performed
-                    print(f"\n[PYDAQ] Thread finished. Total time: {total_duration:.5f}s | Cycles: {num_cycles_performed} | Avg: {avg:.5f}s")       
+                    print(
+                        f"\n[PYDAQ] Thread finished. Total time: {total_duration:.5f}s | Cycles: {num_cycles_performed} | Avg: {avg:.5f}s"
+                    )
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
                 print("\n[PYDAQ] Thread finished before acquisition started.")
 
-    def _run_lqr_control(self, worker, realtime_title, final_title, show_pwm_axis=False, save_error=True):
+    def _run_lqr_control(
+        self, worker, realtime_title, final_title, show_pwm_axis=False, save_error=True
+    ):
         """Shared runner for Arduino and NI-DAQ LQR control sessions."""
         if not self._check_lqr_dimensions():
             return
@@ -324,7 +334,7 @@ class LQRControl(Base):
         self.cycles = sample_count(self.session_duration, self.ts)
 
         n_outputs = np.array(self.C).shape[0] if self.C is not None else len(self.channels)
-        out_keys = [f"y{i+1}" for i in range(n_outputs)]
+        out_keys = [f"y{i + 1}" for i in range(n_outputs)]
         buf_keys = (
             [f"x:{ch}" for ch in self.channels]
             + [f"e:{ch}" for ch in self.channels]
@@ -372,7 +382,7 @@ class LQRControl(Base):
             plot_mode=self.plot_mode,
             on_plot=_on_plot if self.plot_mode == "realtime" else None,
             process_events=_pump_events if self.plot_mode == "realtime" else None,
-            plot_interval_s=.1,
+            plot_interval_s=0.1,
         )
         self._session = session
         try:
@@ -481,7 +491,7 @@ class LQRControl(Base):
                 u_eq_mat = np.zeros((1, n_ao))
                 traj_x = False
                 traj_u = False
-                
+
             st_worker = time.perf_counter()
             for k in range(self.cycles):
                 if not self.acquisition_running:
@@ -503,10 +513,10 @@ class LQRControl(Base):
                     u_eq_vec = u_eq_mat.reshape(n_ao, 1)
 
                 # LQR Control Law
-                e = x - x_ref_vec                    # State Error
-                u = -self.K @ e + u_eq_vec           # Control Effort
+                e = x - x_ref_vec  # State Error
+                u = -self.K @ e + u_eq_vec  # Control Effort
                 u = np.clip(u, 0, 5)
-                
+
                 y = C_mat @ x + D_mat @ u
 
                 u_out = [np.clip(float(u.flat[i]), 0, 5) for i in range(n_ao)]
@@ -514,7 +524,7 @@ class LQRControl(Base):
 
                 time_now = io.read_time
                 self.control_times.append(io.write_time)
-                
+
                 # Package data
                 sample = {}
                 for i, ch in enumerate(self.channels):
@@ -523,7 +533,7 @@ class LQRControl(Base):
                 for i, ch in enumerate(self.ao_channels):
                     sample[f"u:{ch}"] = float(u_out[i])
                 for i in range(n_outputs):
-                    sample[f"y:y{i+1}"] = float(y[i][0])
+                    sample[f"y:y{i + 1}"] = float(y[i][0])
                 buffer.append_sample(time_now, sample)
 
                 num_cycles_performed += 1
@@ -558,7 +568,9 @@ class LQRControl(Base):
                 total_duration = time.perf_counter() - st_worker
                 if num_cycles_performed > 0:
                     avg = total_duration / num_cycles_performed
-                    print(f"\n[PYDAQ] Thread finished. Total time: {total_duration:.5f}s | Cycles: {num_cycles_performed} | Avg: {avg:.5f}s")       
+                    print(
+                        f"\n[PYDAQ] Thread finished. Total time: {total_duration:.5f}s | Cycles: {num_cycles_performed} | Avg: {avg:.5f}s"
+                    )
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
@@ -615,7 +627,7 @@ class LQRControl(Base):
         history_y = []
         history_u = []
         history_x = []
-        history_e = [] 
+        history_e = []
         time_arr = []
 
         print("\n[PYDAQ] Running LQR Control Simulation ...")
@@ -645,7 +657,7 @@ class LQRControl(Base):
             history_y.append(y.flatten())
             history_u.append(u.flatten())
             history_x.append(x.flatten())
-            history_e.append(e.flatten()) 
+            history_e.append(e.flatten())
             time_arr.append(k * self.ts)
 
             x = A_mat @ x + B_mat @ u
@@ -660,16 +672,16 @@ class LQRControl(Base):
             self._check_path()
             print("\n[PYDAQ] Saving data ...")
             self._new_run_folder("lqr_control")
-            
-            state_dict = {f"x{i+1}": history_x[:, i].tolist() for i in range(n_states)}
-            error_dict = {f"e{i+1}": history_e[:, i].tolist() for i in range(n_states)} 
-            input_dict = {f"u{i+1}": history_u[:, i].tolist() for i in range(n_inputs)}
-            output_dict = {f"y{i+1}": history_y[:, i].tolist() for i in range(n_outputs)}
+
+            state_dict = {f"x{i + 1}": history_x[:, i].tolist() for i in range(n_states)}
+            error_dict = {f"e{i + 1}": history_e[:, i].tolist() for i in range(n_states)}
+            input_dict = {f"u{i + 1}": history_u[:, i].tolist() for i in range(n_inputs)}
+            output_dict = {f"y{i + 1}": history_y[:, i].tolist() for i in range(n_outputs)}
 
             self._save_data(time_arr, "time.dat")
             self._save_simulation_clock(time_arr, expected=len(time_arr))
             self._save_data(state_dict, "states.dat")
-            self._save_data(error_dict, "error.dat") 
+            self._save_data(error_dict, "error.dat")
             self._save_data(input_dict, "control.dat")
             self._save_data(output_dict, "output.dat")
             if not self.save_errors:
@@ -686,10 +698,10 @@ class LQRControl(Base):
             )
             self._update_plot_lqr(
                 time_arr,
-                {f"y{i+1}": history_y[:, i].tolist() for i in range(n_outputs)},
-                {f"x{i+1}": history_x[:, i].tolist() for i in range(n_states)},
-                {f"e{i+1}": history_e[:, i].tolist() for i in range(n_states)},
-                {f"u{i+1}": history_u[:, i].tolist() for i in range(n_inputs)},
+                {f"y{i + 1}": history_y[:, i].tolist() for i in range(n_outputs)},
+                {f"x{i + 1}": history_x[:, i].tolist() for i in range(n_states)},
+                {f"e{i + 1}": history_e[:, i].tolist() for i in range(n_states)},
+                {f"u{i + 1}": history_u[:, i].tolist() for i in range(n_inputs)},
             )
             self._show_final_plot()
 
@@ -705,8 +717,8 @@ class LQRControl(Base):
         A = np.array(self.A)
         B = np.array(self.B)
 
-        n_states = len(self.channels)      # Number of AI channels
-        n_inputs = len(self.ao_channels)   # Number of AO channels
+        n_states = len(self.channels)  # Number of AI channels
+        n_inputs = len(self.ao_channels)  # Number of AO channels
 
         # Check matrix A: must be square and match the number of AI channels
         if A.ndim != 2 or A.shape[0] != A.shape[1] or A.shape[0] != n_states:
@@ -715,7 +727,9 @@ class LQRControl(Base):
 
         # Check matrix B: rows must match AI channels, cols must match AO channels
         if B.ndim != 2 or B.shape[0] != n_states or B.shape[1] != n_inputs:
-            self._dim_error(f"[PYDAQ] Matrix B must be {n_states}x{n_inputs} to match AI and AO channels!")
+            self._dim_error(
+                f"[PYDAQ] Matrix B must be {n_states}x{n_inputs} to match AI and AO channels!"
+            )
             return False
 
         return True

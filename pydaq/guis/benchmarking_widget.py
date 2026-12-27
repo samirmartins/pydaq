@@ -2,7 +2,8 @@
 
 import threading
 
-from PySide6 import QtCore as C, QtWidgets as W
+from PySide6 import QtCore as C
+from PySide6 import QtWidgets as W
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtGui import QFontDatabase, QIcon
 from PySide6.QtWidgets import QApplication, QWidget
@@ -14,13 +15,17 @@ from pydaq.utils.benchmark_boards import FirmwareRequired, benchmark_arduino, be
 
 from .gui_helpers import list_serial_ports, port_label, restore_device
 
-BENCHMARK_INTRO = ("Measures the sample periods this computer sustains with the selected board. "
-                   "Use the result to choose a sample period without delays or lost samples.")
-CONTEXT = ("WHAT IT MEASURES\n\n"
-           "Acquisition: the shortest sample period the board streams without losing samples.\n\n"
-           "Control: the shortest period this computer keeps while it reads the inputs and writes the "
-           "output in every cycle.\n\n"
-           "PYDAQ4 tests both ADC profiles and repeats the finalists. Cancel stops the test.")
+BENCHMARK_INTRO = (
+    "Measures the sample periods this computer sustains with the selected board. "
+    "Use the result to choose a sample period without delays or lost samples."
+)
+CONTEXT = (
+    "WHAT IT MEASURES\n\n"
+    "Acquisition: the shortest sample period the board streams without losing samples.\n\n"
+    "Control: the shortest period this computer keeps while it reads the inputs and writes the "
+    "output in every cycle.\n\n"
+    "PYDAQ4 tests both ADC profiles and repeats the finalists. Cancel stops the test."
+)
 LIMITS = {
     "timed stream": "timed acquisition only",
     "verified rate": "fastest passing acquisition test",
@@ -71,7 +76,11 @@ def _link(baud):
 def _stream_limit(checks, fastest):
     """The first failure past the fastest passing rate. A rate limit outranks a link error."""
     failed = [c for c in checks if not c.ok and c.rate_hz > fastest]
-    first = min([c for c in failed if not _corrupted(c.error)] or failed, key=lambda c: c.rate_hz, default=None)
+    first = min(
+        [c for c in failed if not _corrupted(c.error)] or failed,
+        key=lambda c: c.rate_hz,
+        default=None,
+    )
     if first is None:
         return "highest rate tested"
     reason = _stream_failure(first).removeprefix("Invalid PYDAQ4 stream: ")
@@ -80,7 +89,9 @@ def _stream_limit(checks, fastest):
 
 def _control_limit(control):
     failed = [c for c in control.checks if not c.ok and (not control.ts or c.ts < control.ts)]
-    last = max([c for c in failed if not _corrupted(c.error)] or failed, key=lambda c: c.ts, default=None)
+    last = max(
+        [c for c in failed if not _corrupted(c.error)] or failed, key=lambda c: c.ts, default=None
+    )
     if last is None:
         return "shortest period tested"
     return f"{last.error or f'{last.late:.1%} late'} at {format_period(last.ts)}"
@@ -103,63 +114,112 @@ def _pydaq4_report(result):
     output = f"{result.output} held at 0 V" if result.output else "no output"
     drift = (result.tick_us - 1) * 100
     clock = f"{abs(drift):.2f}% {'slow' if drift >= 0 else 'fast'}"
-    lines = [f"PYDAQ Benchmark · {result.board} · input{'s' if count > 1 else ''} {', '.join(result.inputs)} · {output}",
-             f"Board clock {clock}, corrected in saved times · link "
-             + " / ".join(dict.fromkeys(_link(p.baud) for p in profiles))]
-    if abs(drift) > .5:
-        lines.append(f"! Board clock {clock}: outside the usual oscillator tolerance."
-                     + (" Sessions on this board use at most 1 Mbaud." if abs(drift) > CLOCK_TOLERANCE_2M * 100 else ""))
+    lines = [
+        f"PYDAQ Benchmark · {result.board} · input{'s' if count > 1 else ''} {', '.join(result.inputs)} · {output}",
+        f"Board clock {clock}, corrected in saved times · link "
+        + " / ".join(dict.fromkeys(_link(p.baud) for p in profiles)),
+    ]
+    if abs(drift) > 0.5:
+        lines.append(
+            f"! Board clock {clock}: outside the usual oscillator tolerance."
+            + (
+                " Sessions on this board use at most 1 Mbaud."
+                if abs(drift) > CLOCK_TOLERANCE_2M * 100
+                else ""
+            )
+        )
     if not result.calibrated:
         lines.append("! Not saved for this board: no stable device ID or no verified setting.")
 
     per_channel = " per channel" if count > 1 else ""
-    lines += ["", f"Acquisition{per_channel} · each rate confirmed 3 × {format_period(profiles[0].trial_s)}",
-              f"  {'':<15}{'Fastest':<12}{'Recommended':<21}Limited by"]
+    lines += [
+        "",
+        f"Acquisition{per_channel} · each rate confirmed 3 × {format_period(profiles[0].trial_s)}",
+        f"  {'':<15}{'Fastest':<12}{'Recommended':<21}Limited by",
+    ]
     for name, group in _acquisition_rows(result):
         if group is not profiles:
-            lines.append(name + (" · binary, A0" if group is result.identification_profiles else " · digital"))
+            lines.append(
+                name
+                + (" · binary, A0" if group is result.identification_profiles else " · digital")
+            )
         for p in group:
-            lines.append(f"  {p.name.capitalize():<15}{format_rate(p.peak_hz) if p.peak_hz else '—':<12}"
-                         f"{_recommendation(p):<21}{_stream_limit(p.stream.checks, p.peak_hz or 0)}")
-    totals = " · ".join(f"{p.name.capitalize()} {format_rate(p.recommended_hz * count)}"
-                        for p in profiles if p.recommended_hz)
+            lines.append(
+                f"  {p.name.capitalize():<15}{format_rate(p.peak_hz) if p.peak_hz else '—':<12}"
+                f"{_recommendation(p):<21}{_stream_limit(p.stream.checks, p.peak_hz or 0)}"
+            )
+    totals = " · ".join(
+        f"{p.name.capitalize()} {format_rate(p.recommended_hz * count)}"
+        for p in profiles
+        if p.recommended_hz
+    )
     if per_channel and totals:
         lines.append(f"  Total for {count} inputs (input only): {totals}")
     # The precision and performance profiles run the ADC at 125 kHz and 1 MHz.
     railed = {r.pin: r.mean for r in result.comparison if r.rails == 1}
-    noise = {name: max(r.sd for r in result.comparison if r.khz == khz and r.pin not in railed)
-             for name, khz in (("Precision", 125), ("Performance", 1000))
-             if any(r.khz == khz and r.pin not in railed for r in result.comparison)}
+    noise = {
+        name: max(r.sd for r in result.comparison if r.khz == khz and r.pin not in railed)
+        for name, khz in (("Precision", 125), ("Performance", 1000))
+        if any(r.khz == khz and r.pin not in railed for r in result.comparison)
+    }
     if noise:
-        lines.append("  ADC noise (SD) " + " · ".join(f"{name} {sd:.1f} codes" for name, sd in noise.items()))
+        lines.append(
+            "  ADC noise (SD) " + " · ".join(f"{name} {sd:.1f} codes" for name, sd in noise.items())
+        )
     for pin, mean in sorted(railed.items()):
-        lines.append(f"  ! A{pin} at the {'5 V' if mean else '0 V'} rail: ADC noise not measured. "
-                     "Use a steady input between the rails.")
+        lines.append(
+            f"  ! A{pin} at the {'5 V' if mean else '0 V'} rail: ADC noise not measured. "
+            "Use a steady input between the rails."
+        )
     if profiles[0].recommended_hz:
-        lines.append(f"  Input only: Use Precision unless you need more than {format_rate(profiles[0].recommended_hz)}.")
+        lines.append(
+            f"  Input only: Use Precision unless you need more than {format_rate(profiles[0].recommended_hz)}."
+        )
 
-    lines += ["", "Control · PID + LQR + Data-Driven running together",
-              f"  {'Fastest':<14}" + (f"{format_rate(1 / control.ts)} ({format_period(control.ts)})"
-                                      if control.ts else "not reached")]
+    lines += [
+        "",
+        "Control · PID + LQR + Data-Driven running together",
+        f"  {'Fastest':<14}"
+        + (
+            f"{format_rate(1 / control.ts)} ({format_period(control.ts)})"
+            if control.ts
+            else "not reached"
+        ),
+    ]
     if control.recommended_s and control.ts:
         last = control.checks[-1]
-        lines.append(f"  {'Recommended':<14}{format_rate(1 / control.recommended_s)} "
-                     f"({format_period(control.recommended_s)}) · "
-                     f"{format_period(control.recommended_s - control.ts)} spare per cycle")
-        span = f" · first to last input {format_period(last.scan_span_us / 1e6)}" if count > 1 else ""
-        lines.append(f"  ADC to output p99 {format_period(last.action_us / 1e6)} · Python p99 "
-                     f"{format_period(last.compute_us / 1e6)} · USB round trip "
-                     f"{format_period(control.round_trip.median)}{span}")
+        lines.append(
+            f"  {'Recommended':<14}{format_rate(1 / control.recommended_s)} "
+            f"({format_period(control.recommended_s)}) · "
+            f"{format_period(control.recommended_s - control.ts)} spare per cycle"
+        )
+        span = (
+            f" · first to last input {format_period(last.scan_span_us / 1e6)}" if count > 1 else ""
+        )
+        lines.append(
+            f"  ADC to output p99 {format_period(last.action_us / 1e6)} · Python p99 "
+            f"{format_period(last.compute_us / 1e6)} · USB round trip "
+            f"{format_period(control.round_trip.median)}{span}"
+        )
     else:
         lines.append(f"  {'Recommended':<14}unconfirmed")
     lines += [f"  {'Limited by':<14}{_control_limit(control)}", ""]
 
-    corrupted = sum(_corrupted(c.error) for _, group in _acquisition_rows(result) for p in group for c in p.stream.checks)
+    corrupted = sum(
+        _corrupted(c.error)
+        for _, group in _acquisition_rows(result)
+        for p in group
+        for c in p.stream.checks
+    )
     corrupted += sum(_corrupted(c.error) for c in control.checks)
     if corrupted:
-        lines.append(f"! {corrupted} corrupted transfer{'s' if corrupted > 1 else ''} (CRC or lost reply): "
-                     "check the USB cable or port.")
-    lines.append("Short trials without plots or filters. Test long or plotted experiments at their real duration.")
+        lines.append(
+            f"! {corrupted} corrupted transfer{'s' if corrupted > 1 else ''} (CRC or lost reply): "
+            "check the USB cable or port."
+        )
+    lines.append(
+        "Short trials without plots or filters. Test long or plotted experiments at their real duration."
+    )
     return "\n".join(lines)
 
 
@@ -172,19 +232,27 @@ def report_text(result):
         "PYDAQ Performance Benchmark",
         f"Board    {result.board}",
         f"Inputs   {', '.join(result.inputs)}",
-        f"Output   {result.output} held at 0 during the test" if result.output else "Output   none, only reading",
+        f"Output   {result.output} held at 0 during the test"
+        if result.output
+        else "Output   none, only reading",
         "",
         "Acquisition (the board times the samples)",
         f"  {'Rate':<12}{'Received':<16}Result",
     ]
     for check in stream.checks:
         verdict = "passed" if check.ok else f"failed: {_stream_failure(check)}"
-        lines.append(f"  {format_rate(check.rate_hz):<12}{f'{check.received}/{check.expected}':<16}{verdict}")
+        lines.append(
+            f"  {format_rate(check.rate_hz):<12}{f'{check.received}/{check.expected}':<16}{verdict}"
+        )
         if check.p99_us is not None:
-            lines.append(f"    ADC {format_rate(check.measured_hz)}, interval p99 {check.p99_us:g} µs, max {check.max_us:g} µs")
+            lines.append(
+                f"    ADC {format_rate(check.measured_hz)}, interval p99 {check.p99_us:g} µs, max {check.max_us:g} µs"
+            )
             if check.host_hz:
                 lines.append(f"    Host delivery {format_rate(check.host_hz)}")
-    lines.append(f"  Shortest Ts: {format_period(stream.ts)}" if stream.ts else "  Shortest Ts: not reached")
+    lines.append(
+        f"  Shortest Ts: {format_period(stream.ts)}" if stream.ts else "  Shortest Ts: not reached"
+    )
 
     rt = control.round_trip
     lines += [
@@ -197,31 +265,53 @@ def report_text(result):
     for check in control.checks:
         verdict = "passed" if check.ok else "failed"
         late = "—" if check.error else f"{check.late:.1%}"
-        lines.append(f"  {format_period(check.ts):<12}{late:<8}{format_period(check.jitter):<20}{check.error or verdict}")
-    lines.append(f"  Shortest Ts: {format_period(control.ts)}" if control.ts else "  Shortest Ts: not reached")
+        lines.append(
+            f"  {format_period(check.ts):<12}{late:<8}{format_period(check.jitter):<20}{check.error or verdict}"
+        )
+    lines.append(
+        f"  Shortest Ts: {format_period(control.ts)}"
+        if control.ts
+        else "  Shortest Ts: not reached"
+    )
     if control.adaptive and control.ts:
-        lines.append(f"  Fastest confirmed control · {format_rate(1 / control.ts)} "
-                     f"({round(control.ts * 1e6)} µs) · three successful trials")
+        lines.append(
+            f"  Fastest confirmed control · {format_rate(1 / control.ts)} "
+            f"({round(control.ts * 1e6)} µs) · three successful trials"
+        )
         if not control.recommended_s:
             lines.append("  Margin unconfirmed. No recommended control period.")
     if control.recommended_s:
         last = control.checks[-1]
         transport = f"{last.baud} baud" if last.baud else "native USB CDC"
-        lines.append(f"  {transport} · requested {format_rate(1 / last.ts)}, measured {format_rate(last.measured_hz)}")
-        lines.append(f"  ADC to action p99 {last.action_us:.1f} µs · Python work p99 {last.compute_us:.1f} µs · "
-                     f"command to confirmation p99 {last.ack_us:.1f} µs")
+        lines.append(
+            f"  {transport} · requested {format_rate(1 / last.ts)}, measured {format_rate(last.measured_hz)}"
+        )
+        lines.append(
+            f"  ADC to action p99 {last.action_us:.1f} µs · Python work p99 {last.compute_us:.1f} µs · "
+            f"command to confirmation p99 {last.ack_us:.1f} µs"
+        )
         if len(result.inputs) > 1:
             lines.append(f"  First to last ADC channel p99 {last.scan_span_us:.1f} µs")
-        lines.append("  Command confirmation includes USB, host scheduling and firmware. "
-                     "These intervals overlap and cannot isolate the USB delay.")
+        lines.append(
+            "  Command confirmation includes USB, host scheduling and firmware. "
+            "These intervals overlap and cannot isolate the USB delay."
+        )
         margin = control.recommended_s - control.ts
-        lines.append(f"  Recommended control · {format_rate(1 / control.recommended_s)} "
-                     f"({round(control.recommended_s * 1e6)} µs) · measured margin "
-                     f"{format_period(margin)} (+{margin / control.ts:.1%} period)")
-        lines.append("  The starting margin uses observed latency variation and scan jitter. "
-                     "Only the margin grows after a failed recommendation.")
-        lines.append("  No deadlines missed in the three final trials. Test the intended duration before use.")
-    lines.append("  Measured without the real-time plot, which adds load. Near this Ts, leave some margin.")
+        lines.append(
+            f"  Recommended control · {format_rate(1 / control.recommended_s)} "
+            f"({round(control.recommended_s * 1e6)} µs) · measured margin "
+            f"{format_period(margin)} (+{margin / control.ts:.1%} period)"
+        )
+        lines.append(
+            "  The starting margin uses observed latency variation and scan jitter. "
+            "Only the margin grows after a failed recommendation."
+        )
+        lines.append(
+            "  No deadlines missed in the three final trials. Test the intended duration before use."
+        )
+    lines.append(
+        "  Measured without the real-time plot, which adds load. Near this Ts, leave some margin."
+    )
     return "\n".join(lines)
 
 
@@ -229,7 +319,9 @@ class _BenchmarkThread(QThread):
     """Runs the benchmark away from the window, which only receives text and the result."""
 
     progress = Signal(str)
-    finished_result = Signal(object)  # BenchmarkResult, None when cancelled, or the exception that ended it
+    finished_result = Signal(
+        object
+    )  # BenchmarkResult, None when cancelled, or the exception that ended it
 
     def __init__(self, run, parent=None):
         super().__init__(parent)
@@ -261,7 +353,9 @@ class _Card(W.QFrame):
         self.detail.setWordWrap(True)
         for widget in (heading, used_by, self.value, self.detail):
             layout.addWidget(widget)
-        self.setStyleSheet("QFrame#benchmarkCard {background:#F5F8FA; border:1px solid #91A6B6; border-radius:4px;}")
+        self.setStyleSheet(
+            "QFrame#benchmarkCard {background:#F5F8FA; border:1px solid #91A6B6; border-radius:4px;}"
+        )
         self.clear()
 
     def clear(self):
@@ -293,13 +387,21 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         self._build_results()
         self.copy_button = W.QPushButton("Copy report")
         self.copy_button.setEnabled(False)
-        editor_layout(self, f"Performance Benchmark   /   {self.board}",
-                      [self.close_button, self.copy_button, self.cancel_button, self.start_button], CONTEXT, 980, 680)
+        editor_layout(
+            self,
+            f"Performance Benchmark   /   {self.board}",
+            [self.close_button, self.copy_button, self.cancel_button, self.start_button],
+            CONTEXT,
+            980,
+            680,
+        )
         self.cancel_button.setEnabled(False)
         self.close_button.released.connect(self.close_window)
         self.start_button.released.connect(self.start_benchmark_async)
         self.cancel_button.released.connect(self.cancel_benchmark)
-        self.copy_button.clicked.connect(lambda: QApplication.clipboard().setText(self.value_beench.toPlainText()))
+        self.copy_button.clicked.connect(
+            lambda: QApplication.clipboard().setText(self.value_beench.toPlainText())
+        )
         self.reload_devices.released.connect(self.refresh_devices)
         self._worker = None
         self._stop_event = threading.Event()
@@ -327,7 +429,9 @@ class _BenchmarkWindow(QWidget, Ui_Form):
 
         cards = W.QHBoxLayout()
         self.acquisition_card = _Card(
-            "ACQUISITION", "Data Acquisition, Digital Filters, Open-Loop (Step), System Identification")
+            "ACQUISITION",
+            "Data Acquisition, Digital Filters, Open-Loop (Step), System Identification",
+        )
         self.control_card = _Card("CONTROL", "PID, LQR, Data-Driven Control")
         cards.addWidget(self.acquisition_card)
         cards.addWidget(self.control_card)
@@ -335,14 +439,26 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         self.details_button = W.QToolButton(text="Show details", checkable=True)
         self.details_button.toggled.connect(self.value_beench.setVisible)
         self.details_button.toggled.connect(
-            lambda shown: self.details_button.setText("Hide details" if shown else "Show details"))
+            lambda shown: self.details_button.setText("Hide details" if shown else "Show details")
+        )
         self.value_beench.setReadOnly(True)
-        self.value_beench.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))  # the report has columns
+        self.value_beench.setFont(
+            QFontDatabase.systemFont(QFontDatabase.FixedFont)
+        )  # the report has columns
         self.value_beench.setMinimumHeight(220)
         self.value_beench.hide()
 
-        for row, item in enumerate((self.notice, self.status, self.progress, cards,
-                                    self.details_button, self.value_beench), start=3):
+        for row, item in enumerate(
+            (
+                self.notice,
+                self.status,
+                self.progress,
+                cards,
+                self.details_button,
+                self.value_beench,
+            ),
+            start=3,
+        ):
             if isinstance(item, W.QLayout):
                 grid.addLayout(item, row, 0)
             else:
@@ -382,7 +498,8 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         self.start_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
         self._worker = _BenchmarkThread(
-            lambda log: self._run(device, n_inputs, stop, log, **durations), parent=self)
+            lambda log: self._run(device, n_inputs, stop, log, **durations), parent=self
+        )
         self._worker.progress.connect(self.status.setText)
         self._worker.finished_result.connect(self._on_finished)
         self._worker.start()
@@ -411,45 +528,68 @@ class _BenchmarkWindow(QWidget, Ui_Form):
         if result.profiles and not result.step_profiles:
             self.acquisition_card.used_by.setText("Data Acquisition and Digital Filters only")
         if result.step_profiles:
-            rows = ["<tr><th align='left'>Experiment</th><th>Precision</th><th>Performance</th></tr>"]
+            rows = [
+                "<tr><th align='left'>Experiment</th><th>Precision</th><th>Performance</th></tr>"
+            ]
             for label, group in _acquisition_rows(result):
-                cells = "".join(f"<td align='center'>{_recommendation(p).replace(' (', '<br>(')}</td>" for p in group)
+                cells = "".join(
+                    f"<td align='center'>{_recommendation(p).replace(' (', '<br>(')}</td>"
+                    for p in group
+                )
                 rows.append(f"<tr><td>{label}</td>{cells}</tr>")
             card = self.acquisition_card
             card.used_by.setText("Recommended rate and Ts per channel")
             card.value.setStyleSheet("font-size:13px; color:#16325F;")
             card.value.setText("<table width='100%' cellspacing='4'>" + "".join(rows) + "</table>")
-            card.detail.setText("Digital step · Binary identification on A0. PWM may require a longer Ts.")
+            card.detail.setText(
+                "Digital step · Binary identification on A0. PWM may require a longer Ts."
+            )
         elif result.profiles and result.profiles[0].recommended_hz:
             rate = result.profiles[0].recommended_hz
             self.acquisition_card.show_answer(
-                f"Ts ≥ {format_period(1 / rate)}", f"{format_rate(rate)} · precision, inputs only. Update firmware for output tests.", ok=True)
+                f"Ts ≥ {format_period(1 / rate)}",
+                f"{format_rate(rate)} · precision, inputs only. Update firmware for output tests.",
+                ok=True,
+            )
         elif result.profiles and stream.ts:
             self.acquisition_card.show_answer(
-                "Unconfirmed", f"{format_rate(1 / stream.ts)} peak · no verified margin", ok=False)
+                "Unconfirmed", f"{format_rate(1 / stream.ts)} peak · no verified margin", ok=False
+            )
         elif stream.ts:
             self.acquisition_card.show_answer(
-                f"Ts ≥ {format_period(stream.ts)}", f"{format_rate(1 / stream.ts)}, {LIMITS[stream.limit]}", ok=True)
+                f"Ts ≥ {format_period(stream.ts)}",
+                f"{format_rate(1 / stream.ts)}, {LIMITS[stream.limit]}",
+                ok=True,
+            )
         else:
             self.acquisition_card.show_answer(
-                "Not reached", "Every period tried lost samples or ran late. See the details.", ok=False)
+                "Not reached",
+                "Every period tried lost samples or ran late. See the details.",
+                ok=False,
+            )
         if control.recommended_s:
             self.control_card.show_answer(
                 f"Ts ≥ {format_period(control.recommended_s)}",
                 f"{format_rate(1 / control.recommended_s)} recommended · "
-                f"{format_rate(1 / control.ts)} peak", ok=True)
+                f"{format_rate(1 / control.ts)} peak",
+                ok=True,
+            )
         elif control.adaptive and control.ts:
             self.control_card.show_answer(
-                "Unconfirmed", f"{format_rate(1 / control.ts)} peak · no verified margin", ok=False)
+                "Unconfirmed", f"{format_rate(1 / control.ts)} peak · no verified margin", ok=False
+            )
         elif control.ts:
             self.control_card.show_answer(
                 f"Ts ≥ {format_period(control.ts)}",
                 f"{format_rate(1 / control.ts)}, 99% of round trips under {format_period(control.round_trip.p99)}",
-                ok=True)
+                ok=True,
+            )
         else:
             self.control_card.show_answer(
                 "Not reached",
-                f"Cycles ran late up to Ts = {format_period(control.checks[-1].ts)}. See the details.", ok=False)
+                f"Cycles ran late up to Ts = {format_period(control.checks[-1].ts)}. See the details.",
+                ok=False,
+            )
         self.value_beench.setPlainText(report_text(result))
 
     def cancel_benchmark(self):
@@ -486,24 +626,34 @@ class BenchmarkingWidget(_BenchmarkWindow):
 
     def _on_finished(self, result):
         super()._on_finished(result)
-        if not isinstance(result, FirmwareRequired) or self._stop_event.is_set() or not self.isVisible():
+        if (
+            not isinstance(result, FirmwareRequired)
+            or self._stop_event.is_set()
+            or not self.isVisible()
+        ):
             return
         port = result.port
         answer = W.QMessageBox.question(
-            self, "Arduino firmware",
+            self,
+            "Arduino firmware",
             f"PyDAQ could not detect compatible firmware on {port}.\n\n"
             "Open Hardware Setup to upload PYDAQ4? Check the board model before uploading. "
             "Uploading replaces the current sketch.",
-            W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
+            W.QMessageBox.Yes | W.QMessageBox.No,
+            W.QMessageBox.No,
+        )
         if answer != W.QMessageBox.Yes:
             return
 
         from .firmware_arduino_widget import FirmwareUploadWidget
+
         editor = FirmwareUploadWidget(self, C.Qt.Window)
         editor.setAttribute(C.Qt.WA_DeleteOnClose)
         if editor.device_combo.findData(port) < 0:
             editor.deleteLater()
-            W.QMessageBox.warning(self, "Arduino disconnected", f"Reconnect {port} and refresh the device list.")
+            W.QMessageBox.warning(
+                self, "Arduino disconnected", f"Reconnect {port} and refresh the device list."
+            )
             return
         editor.setWindowModality(C.Qt.ApplicationModal)
         self.firmware_setup.emit(editor)
@@ -532,15 +682,22 @@ class BenchmarkingNIWidget(_BenchmarkWindow):
     def _devices(self):
         if not is_nidaq_available():
             return []
-        return [(f"{chan.name} - {dev.product_type}", chan.name)
-                for dev in System.local().devices for chan in dev.ai_physical_chans]
+        return [
+            (f"{chan.name} - {dev.product_type}", chan.name)
+            for dev in System.local().devices
+            for chan in dev.ai_physical_chans
+        ]
 
     def update_nidaq_devices(self):
         self.refresh_devices()
 
     def _notice(self, n_inputs):
-        inputs = "the selected input" if n_inputs == 1 else f"{n_inputs} inputs from the selected one"
-        return f"During the test the device reads {inputs} and holds its first analog output at 0 V."
+        inputs = (
+            "the selected input" if n_inputs == 1 else f"{n_inputs} inputs from the selected one"
+        )
+        return (
+            f"During the test the device reads {inputs} and holds its first analog output at 0 V."
+        )
 
     def _run(self, device, n_inputs, stop_event, log, **durations):
         return benchmark_nidaq(device, n_inputs, stop_event, log, **durations)

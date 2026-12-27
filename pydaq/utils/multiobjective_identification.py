@@ -25,21 +25,40 @@ def pareto_weights(count, *, objectives=2):
     if type(count) is not int or count < 2:
         raise ValueError("Use at least two weight combinations.")
     if objectives == 2:
-        dynamic = np.linspace(1., 0., count)
+        dynamic = np.linspace(1.0, 0.0, count)
         return np.vstack((dynamic, 1 - dynamic))
     if objectives != 3:
         raise ValueError("Use two or three objectives.")
     divisions = (isqrt(8 * count + 1) - 3) // 2
     if divisions < 1 or (divisions + 1) * (divisions + 2) // 2 != count:
-        raise ValueError("Use a triangular weight count (3, 6, 10, 15, 21, 28 or another complete grid).")
-    return np.asarray([(i, j, divisions - i - j) for i in range(divisions, -1, -1)
-                       for j in range(divisions - i, -1, -1)], dtype=float).T / divisions
+        raise ValueError(
+            "Use a triangular weight count (3, 6, 10, 15, 21, 28 or another complete grid)."
+        )
+    return (
+        np.asarray(
+            [
+                (i, j, divisions - i - j)
+                for i in range(divisions, -1, -1)
+                for j in range(divisions - i, -1, -1)
+            ],
+            dtype=float,
+        ).T
+        / divisions
+    )
 
 
 def pareto_settings(draft, method):
     """Use the same polynomial structure settings for fitting, inspection and reports."""
-    settings = dict(draft, basis="polynomial", basis_options={}, method_options={},
-                    estimator="LeastSquares", estimator_options={}, ext_lsq=False, merr_static_curve="")
+    settings = dict(
+        draft,
+        basis="polynomial",
+        basis_options={},
+        method_options={},
+        estimator="LeastSquares",
+        estimator_options={},
+        ext_lsq=False,
+        merr_static_curve="",
+    )
     if method == "merr":
         settings["selection_method"] = "merr"
     else:
@@ -47,16 +66,32 @@ def pareto_settings(draft, method):
     return settings
 
 
-def fit_family(experiment, record, training, curve, method, weights, *, settings=None, structure=None,
-               cancelled=lambda: False, progress=lambda *_: None):
+def fit_family(
+    experiment,
+    record,
+    training,
+    curve,
+    method,
+    weights,
+    *,
+    settings=None,
+    structure=None,
+    cancelled=lambda: False,
+    progress=lambda *_: None,
+):
     """Fit MERR structures or AILS coefficients without reading any held-out observations."""
     if issue := multiobjective_version_issue():
         raise ValueError(issue)
     if method not in {"merr", "ails"}:
         raise ValueError("Select MERR or AILS.")
     weights = np.asarray(weights, dtype=float)
-    if (weights.ndim != 2 or not weights.shape[1] or weights.shape[0] not in (2, 3)
-            or not np.all(np.isfinite(weights) & (weights >= 0)) or not np.allclose(weights.sum(axis=0), 1)):
+    if (
+        weights.ndim != 2
+        or not weights.shape[1]
+        or weights.shape[0] not in (2, 3)
+        or not np.all(np.isfinite(weights) & (weights >= 0))
+        or not np.allclose(weights.sum(axis=0), 1)
+    ):
         raise ValueError("Each candidate needs nonnegative weights summing to one.")
     gain = weights.shape[0] == 3
     if gain and (method != "ails" or not curve.has_gain):
@@ -68,12 +103,20 @@ def fit_family(experiment, record, training, curve, method, weights, *, settings
 
     check_stop()
     x, y = record.command[training, None], record.response[training, None]
-    if (len(x) != len(y) or len(x) < 2 or not np.all(np.isfinite(x)) or not np.all(np.isfinite(y))
-            or np.ptp(x) <= 1e-12 or np.ptp(y) <= 1e-12):
+    if (
+        len(x) != len(y)
+        or len(x) < 2
+        or not np.all(np.isfinite(x))
+        or not np.all(np.isfinite(y))
+        or np.ptp(x) <= 1e-12
+        or np.ptp(y) <= 1e-12
+    ):
         raise ValueError("Collect finite, varying dynamic input and output for training.")
     draft = experiment._comparison_settings(None) if settings is None else settings
     common = pareto_settings(draft, method)
-    base = experiment._configured_model(dict(common, selection_method="frols", information_criterion="aic"))
+    base = experiment._configured_model(
+        dict(common, selection_method="frols", information_criterion="aic")
+    )
     reference = base._estimate_model(x, y)
     family = [FamilyModel("reference", (), reference)]
     rejected = []
@@ -84,19 +127,29 @@ def fit_family(experiment, record, training, curve, method, weights, *, settings
         check_stop()
         basis_model = reference if structure is None else structure
         if not np.any(basis_model.final_model >= 2000):
-            raise ValueError("AILS needs a polynomial structure containing an input term. "
-                             "Check the input–output response or use MERR to select a new structure.")
-        estimator = AILS(final_model=basis_model.final_model.copy(), static_gain=gain, normalize=False)
+            raise ValueError(
+                "AILS needs a polynomial structure containing an input term. "
+                "Check the input–output response or use MERR to select a new structure."
+            )
+        estimator = AILS(
+            final_model=basis_model.final_model.copy(), static_gain=gain, normalize=False
+        )
         static = curve.samples[curve.indices()[0]]
         progress(0, weights.shape[1], "Estimating AILS coefficients")
         costs, _, coefficients, *_ = estimator.estimate(
-            X=x, y=y, X_static=static[:, 0], y_static=static[:, 1],
-            gain=static[:, 2] if gain else None, weighing_matrix=weights,
+            X=x,
+            y=y,
+            X_static=static[:, 0],
+            y_static=static[:, 1],
+            gain=static[:, 2] if gain else None,
+            weighing_matrix=weights,
         )
         objective_order = [0, 2, 1] if gain else [0, 1]
         # AILS returns columns in regressor-space order. Keep the fitted model's selection order.
         columns = {tuple(term): index for index, term in enumerate(estimator.final_model)}
-        selection_order = [columns[tuple(sorted(term, reverse=True))] for term in basis_model.final_model]
+        selection_order = [
+            columns[tuple(sorted(term, reverse=True))] for term in basis_model.final_model
+        ]
         check_stop()
         for i, (row, theta) in enumerate(zip(weights.T, coefficients)):
             fitted = copy(basis_model)
@@ -107,7 +160,9 @@ def fit_family(experiment, record, training, curve, method, weights, *, settings
         for index, row in enumerate(weights.T):
             check_stop()
             progress(index, weights.shape[1], "Selecting MERR terms")
-            options = dict(common, selection_method="merr", method_options={"static_weight": float(row[1])})
+            options = dict(
+                common, selection_method="merr", method_options={"static_weight": float(row[1])}
+            )
             model = experiment._configured_model(options)
             model._merr_frozen_curve = paired
             try:
@@ -144,8 +199,10 @@ class ParetoResult:
 
     @property
     def extremes(self):
-        return {name: min(self.front, key=lambda index: self.points[index].objectives[axis])
-                for axis, name in enumerate(("dynamic", "static"))}
+        return {
+            name: min(self.front, key=lambda index: self.points[index].objectives[axis])
+            for axis, name in enumerate(("dynamic", "static"))
+        }
 
 
 def nondominated(objectives):
@@ -161,7 +218,9 @@ def nondominated(objectives):
 
 def static_prediction(model, inputs, *, anchor, incl_gain=False, cancelled=lambda: False):
     """Follow the stable equilibrium branch anchored by a training operating point."""
-    output, gains, _ = _static_branch(model, inputs, anchor=anchor, incl_gain=incl_gain, cancelled=cancelled)
+    output, gains, _ = _static_branch(
+        model, inputs, anchor=anchor, incl_gain=incl_gain, cancelled=cancelled
+    )
     return output, gains
 
 
@@ -184,8 +243,10 @@ def _static_branch(model, inputs, *, anchor, incl_gain, cancelled):
             if stability.status in {"asymptotically_stable", "no_output_dynamics"}:
                 break
         else:
-            raise ValueError(f"No stable equilibrium continues the selected branch at {voltage:g} V. "
-                             f"{stability.status.replace('_', ' ')} · {stability.reason}")
+            raise ValueError(
+                f"No stable equilibrium continues the selected branch at {voltage:g} V. "
+                f"{stability.status.replace('_', ' ')} · {stability.reason}"
+            )
         previous = value
         output.append(value)
         statuses.append(stability.status)
@@ -204,7 +265,9 @@ def _group_equivalent_models(family):
         order = sorted(range(model.n_terms), key=lambda index: tuple(model.final_model[index]))
         signature = model.final_model[order], model.theta[order]
         for _, codes, coefficients, members in groups:
-            if np.array_equal(codes, signature[0]) and np.allclose(coefficients, signature[1], rtol=1e-9, atol=1e-11):
+            if np.array_equal(codes, signature[0]) and np.allclose(
+                coefficients, signature[1], rtol=1e-9, atol=1e-11
+            ):
                 members.append(candidate)
                 break
         else:
@@ -212,16 +275,40 @@ def _group_equivalent_models(family):
     return groups
 
 
-def evaluate_family(experiment, record, training, validation, curve, method, weights, *, settings=None,
-                    structure=None, cancelled=lambda: False, progress=lambda *_: None):
+def evaluate_family(
+    experiment,
+    record,
+    training,
+    validation,
+    curve,
+    method,
+    weights,
+    *,
+    settings=None,
+    structure=None,
+    cancelled=lambda: False,
+    progress=lambda *_: None,
+):
     """Evaluate a family on common dynamic and static validation samples."""
     from .offline_identification import _score
 
-    applied = record.command[training.start:validation.stop]
-    if len(applied) and (issue := static_range_issue(curve.input_range, (np.min(applied), np.max(applied)))):
+    applied = record.command[training.start : validation.stop]
+    if len(applied) and (
+        issue := static_range_issue(curve.input_range, (np.min(applied), np.max(applied)))
+    ):
         raise ValueError(issue)
-    candidates, rejected = fit_family(experiment, record, training, curve, method, weights, settings=settings,
-                                      structure=structure, cancelled=cancelled, progress=progress)
+    candidates, rejected = fit_family(
+        experiment,
+        record,
+        training,
+        curve,
+        method,
+        weights,
+        settings=settings,
+        structure=structure,
+        cancelled=cancelled,
+        progress=progress,
+    )
     static_train, static_validation = curve.indices()
     static_samples = curve.samples
     comparable = static_samples[static_validation]
@@ -234,42 +321,81 @@ def evaluate_family(experiment, record, training, validation, curve, method, wei
         progress(index, len(grouped), "Evaluating dynamic and static validation")
         try:
             if validation.start - candidate.model.max_lag < training.stop:
-                raise ValueError("Reserve common validation history at least as long as the model lags.")
+                raise ValueError(
+                    "Reserve common validation history at least as long as the model lags."
+                )
             score, predicted = _score(record, candidate.model, validation)
             # Only the first training output is used to select the operating branch.
-            static, gain, stability = _static_branch(candidate.model, static_samples[:, 0],
-                                                     anchor=static_samples[static_train[0], 1],
-                                                     incl_gain=incl_gain, cancelled=cancelled)
+            static, gain, stability = _static_branch(
+                candidate.model,
+                static_samples[:, 0],
+                anchor=static_samples[static_train[0], 1],
+                incl_gain=incl_gain,
+                cancelled=cancelled,
+            )
             objectives = score, float(np.mean(np.abs(static[static_validation] - comparable[:, 1])))
             if incl_gain:
                 objectives += (float(np.mean(np.abs(gain[static_validation] - comparable[:, 2]))),)
             if not all(np.isfinite(objectives)):
                 raise ValueError("The validation errors are not finite.")
-        except (ArithmeticError, RuntimeError, ValueError, NotImplementedError, np.linalg.LinAlgError) as exc:
+        except (
+            ArithmeticError,
+            RuntimeError,
+            ValueError,
+            NotImplementedError,
+            np.linalg.LinAlgError,
+        ) as exc:
             rejected.append((candidate.weights, str(exc)))
         else:
             training_error = static[static_train] - static_samples[static_train, 1]
             mae = float(np.mean(np.abs(training_error)))
-            costs = next((member.training_costs for member in equivalents if member.training_costs), ())
-            points.append(ParetoPoint(candidate, objectives, predicted, static, gain,
-                                      tuple(member.weights for member in equivalents), stability, mae, costs))
+            costs = next(
+                (member.training_costs for member in equivalents if member.training_costs), ()
+            )
+            points.append(
+                ParetoPoint(
+                    candidate,
+                    objectives,
+                    predicted,
+                    static,
+                    gain,
+                    tuple(member.weights for member in equivalents),
+                    stability,
+                    mae,
+                    costs,
+                )
+            )
     if cancelled():
         raise SearchCancelled()
     if not points:
         reasons = Counter(reason for _, reason in rejected)
         details = " ".join(f"({count}×) {reason}" for reason, count in reasons.most_common(3))
-        raise ValueError(f"{method.upper()} · No model passed validation. {details} "
-                         "Check the input–output response, static curve and model lags.")
+        raise ValueError(
+            f"{method.upper()} · No model passed validation. {details} "
+            "Check the input–output response, static curve and model lags."
+        )
     costs = np.array([point.objectives for point in points])
     front = nondominated(costs)
     span = max(np.ptp(static_samples[static_train, 1]), np.ptp(record.response[training]), 1e-12)
-    scales = (1., span)
+    scales = (1.0, span)
     if incl_gain:
-        scales += (max(np.max(np.abs(static_samples[static_train, 2])),
-                       span / np.ptp(static_samples[static_train, 0])),)
-    suggestion = min(front, key=lambda index: (np.linalg.norm(costs[index] / scales),
-                                               points[index].candidate.model.n_terms, index))
-    return ParetoResult(tuple(points), front, suggestion, tuple(rejected), static_validation, validation)
+        scales += (
+            max(
+                np.max(np.abs(static_samples[static_train, 2])),
+                span / np.ptp(static_samples[static_train, 0]),
+            ),
+        )
+    suggestion = min(
+        front,
+        key=lambda index: (
+            np.linalg.norm(costs[index] / scales),
+            points[index].candidate.model.n_terms,
+            index,
+        ),
+    )
+    return ParetoResult(
+        tuple(points), front, suggestion, tuple(rejected), static_validation, validation
+    )
 
 
 def score_selected_model(record, reserved_test, selected):

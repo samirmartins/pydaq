@@ -20,7 +20,7 @@ def nice_period(seconds: float) -> float:
     """Smallest 1, 2 or 5 x 10^n seconds that is not shorter than ``seconds``."""
     exponent = math.floor(math.log10(seconds))
     for step in (1, 2, 5, 10):
-        value = float(f"{step * 10.0 ** exponent:.12g}")
+        value = float(f"{step * 10.0**exponent:.12g}")
         if value >= seconds * (1 - 1e-9):
             return value
     raise AssertionError("unreachable")
@@ -66,8 +66,8 @@ class PeriodCheck:
     ack_us: float | None = None
     baud: int | None = None
     error: str = ""
-    latency_spread_us: float = 0.
-    scan_span_us: float = 0.
+    latency_spread_us: float = 0.0
+    scan_span_us: float = 0.0
 
     @property
     def ok(self) -> bool:
@@ -114,7 +114,9 @@ class ControlLoad:
         self.C = np.eye(n_inputs)
         self.D = np.zeros((n_inputs, n_outputs))
         keys = [f"{kind}:{i}" for kind in ("x", "e", "y") for i in range(n_inputs)]
-        self.buffer = GrowableChannelBuffer(keys + [f"u:{i}" for i in range(n_outputs)], initial_capacity=4096)
+        self.buffer = GrowableChannelBuffer(
+            keys + [f"u:{i}" for i in range(n_outputs)], initial_capacity=4096
+        )
         self._t0 = time.perf_counter()
 
     def __call__(self, readings):

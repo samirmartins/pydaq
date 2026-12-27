@@ -1,14 +1,28 @@
 import numpy as np
-from pydaq.utils.base import get_default_desktop_path
-
 from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QPushButton, QWidget
 
-from ..uis.ui_PyDAQ_open_loop_experiment_Arduino_widget import Ui_Arduino_OpenLoopExperiment_W
-from .error_window_gui import Error_window
+from pydaq.utils.base import get_default_desktop_path
 
 from ..open_loop_experiment import OpenLoopExperiment
-from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DIGITAL_PINS, GuiSignals, locate_dat_file, locate_directory, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
-from .signal_generation_sources import SIGNAL_SOURCE_LABELS, generate_source_waveform, open_source_editor
+from ..uis.ui_PyDAQ_open_loop_experiment_Arduino_widget import Ui_Arduino_OpenLoopExperiment_W
+from .error_window_gui import Error_window
+from .gui_helpers import (
+    ARDUINO_ANALOG_INPUTS,
+    ARDUINO_DIGITAL_PINS,
+    GuiSignals,
+    locate_dat_file,
+    locate_directory,
+    setup_channel_selector,
+    show_channel_menu,
+    update_channel_selector_text,
+    update_com_ports_combo,
+    with_details,
+)
+from .signal_generation_sources import (
+    SIGNAL_SOURCE_LABELS,
+    generate_source_waveform,
+    open_source_editor,
+)
 
 
 class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W):
@@ -28,9 +42,7 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
 
         # Setting the starting values for some widgets
         self.update_com_ports()
-        self.path_line_edit.setText(
-            get_default_desktop_path()
-        )
+        self.path_line_edit.setText(get_default_desktop_path())
 
         # Available channels (Arduino logic)
         self.available_ai_channels = list(ARDUINO_ANALOG_INPUTS)
@@ -49,7 +61,9 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
         self.stimulus_file_edit = QLineEdit(self)
         self.stimulus_file_edit.setPlaceholderText("Select stimulus file (.dat)")
         self.stimulus_file_browse = QPushButton("Browse", self)
-        self.stimulus_file_browse.clicked.connect(lambda: locate_dat_file(self, self.stimulus_file_edit))
+        self.stimulus_file_browse.clicked.connect(
+            lambda: locate_dat_file(self, self.stimulus_file_edit)
+        )
         self.signal_summary_label = QLabel(self)
         self.signal_summary_label.setWordWrap(True)
         self.signal_config_button = QPushButton("Configure…", self)
@@ -78,7 +92,6 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
         locate_directory(self, self.path_line_edit)
 
     def start_func_open_loop_experiment(self):
-
         try:
             self.get_sintony_type()
 
@@ -111,7 +124,9 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
                 if raw.ndim == 2 and raw.shape[1] == 1:
                     raw = raw.ravel()
                 if raw.ndim != 1 or raw.size < 2:
-                    raise ValueError("[PYDAQ] Stimulus file must contain a 1D waveform with at least 2 samples.")
+                    raise ValueError(
+                        "[PYDAQ] Stimulus file must contain a 1D waveform with at least 2 samples."
+                    )
                 if np.any(raw < 0.0) or np.any(raw > 5.0):
                     raise ValueError("[PYDAQ] Arduino stimulus values must be within [0, 5] V.")
                 s.input_signal = raw
@@ -142,7 +157,9 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
                 s._close_serial()
 
             if not firmware_ok:
-                raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
+                raise ValueError(
+                    "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
+                )
 
             # 5. Remaining Parameters
             s.ts = self.Ts_in.value()
@@ -151,14 +168,14 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
             s.session_duration = self.sesh_dur_in.value()
             s.step_time = self.step_on_s_in.value()
             if self.yes_rt_plot_radio.isChecked():
-                s.plot_mode = 'realtime'
+                s.plot_mode = "realtime"
             elif self.yes_ate_plot_radio.isChecked():
-                s.plot_mode = 'end'
-            else: # self.No_radio.isChecked()
-                s.plot_mode = 'no'
+                s.plot_mode = "end"
+            else:  # self.No_radio.isChecked()
+                s.plot_mode = "no"
             s.save = True if self.save_radio_group.checkedId() == -2 else False
 
-            s.sintony_type =  self.sintony_type
+            s.sintony_type = self.sintony_type
 
             # Restarting variables
             self.time_var, self.input, self.output = [], [], []
@@ -173,6 +190,7 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
         except Exception as e:
             # Standardized GUI Error Window
             import warnings
+
             err_msg = str(e)
             if err_msg:
                 warnings.warn(err_msg)
@@ -181,47 +199,58 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
 
             # Dynamic GUI Message routing
             if "Dimension mismatch" in err_msg:
-                error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
+                error_w.ui.confirm.setText(
+                    "Dimension mismatch: Number of selected channels incorrect."
+                )
             elif "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware.")
+                error_w.ui.confirm.setText(
+                    "Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware."
+                )
             else:
-                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
+                error_w.ui.confirm.setText(
+                    with_details(
+                        "Missing configuration: Please ensure device, channels, and save path are properly defined.",
+                        e,
+                    )
+                )
 
             error_w.exec()
 
             # Use locals() check in case 's' failed to instantiate
-            if 's' in locals():
+            if "s" in locals():
                 s._close_serial()
                 s.error_path = True
-            return # Exit function to prevent execution
+            return  # Exit function to prevent execution
 
     def pidshow(self):
         self.enabled = True if self.pid_radio_group.checkedId() == -2 else False
-        if self.enabled is False: #Simulate = False
+        if self.enabled is False:  # Simulate = False
             self.PID_comboBox.setEnabled(False)
         else:
             self.PID_comboBox.setEnabled(True)
 
     def get_sintony_type(self):
         if self.PID_comboBox.isEnabled():
-            self.sintony_type = self.PID_comboBox.currentIndex() # Can be 0, 1 or 2: P, PI or PID
+            self.sintony_type = self.PID_comboBox.currentIndex()  # Can be 0, 1 or 2: P, PI or PID
         else:
-            self.sintony_type = None # None if disabled
+            self.sintony_type = None  # None if disabled
 
     def _setup_ai_selector(self):
         setup_channel_selector(
-            self, self.ai_channel_combo, self.available_ai_channels,
-            self._show_ai_menu, self._update_ai_text,
-            'ai_menu', 'ai_actions',
+            self,
+            self.ai_channel_combo,
+            self.available_ai_channels,
+            self._show_ai_menu,
+            self._update_ai_text,
+            "ai_menu",
+            "ai_actions",
         )
 
     def _show_ai_menu(self):
         show_channel_menu(self.ai_menu, self.ai_channel_combo)
 
     def _update_ai_text(self):
-        update_channel_selector_text(
-            self.ai_channel_combo, self.ai_actions, self.get_selected_ai()
-        )
+        update_channel_selector_text(self.ai_channel_combo, self.ai_actions, self.get_selected_ai())
 
     def get_selected_ai(self):
         selected = [a.text() for a in self.ai_actions if a.isChecked()]
@@ -229,18 +258,21 @@ class OpenLoopExperiment_Arduino_Widget(QWidget, Ui_Arduino_OpenLoopExperiment_W
 
     def _setup_ao_selector(self):
         setup_channel_selector(
-            self, self.ao_channel_combo, self.available_ao_channels,
-            self._show_ao_menu, self._update_ao_text,
-            'ao_menu', 'ao_actions', scrollable=True,
+            self,
+            self.ao_channel_combo,
+            self.available_ao_channels,
+            self._show_ao_menu,
+            self._update_ao_text,
+            "ao_menu",
+            "ao_actions",
+            scrollable=True,
         )
 
     def _show_ao_menu(self):
         show_channel_menu(self.ao_menu, self.ao_channel_combo)
 
     def _update_ao_text(self):
-        update_channel_selector_text(
-            self.ao_channel_combo, self.ao_actions, self.get_selected_ao()
-        )
+        update_channel_selector_text(self.ao_channel_combo, self.ao_actions, self.get_selected_ao())
 
     def get_selected_ao(self):
         selected = [a.text() for a in self.ao_actions if a.isChecked()]

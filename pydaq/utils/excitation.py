@@ -1,8 +1,8 @@
 """Waveforms shared by experiment previews and acquisition workers."""
 
+import math
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-import math
 
 import numpy as np
 
@@ -22,8 +22,12 @@ class ExcitationWaveform:
 def generate_excitation(kind, samples, sample_period, **parameters):
     """Generate samples at the acquisition period, starting at time zero."""
     if kind == "prbs":
-        signal = Signal(parameters["bits"], parameters["seed"], parameters["samples_per_bit"],
-                        sample_limit=samples)
+        signal = Signal(
+            parameters["bits"],
+            parameters["seed"],
+            parameters["samples_per_bit"],
+            sample_limit=samples,
+        )
         values = signal.prbs_final(samples, parameters["high"], parameters["low"])
         block = prbs_period_samples(signal.prbs_bits, signal.prbs_var_tb)
         return ExcitationWaveform(np.asarray(values, dtype=float), block)
@@ -56,12 +60,16 @@ def _require_block(count, budget):
 
 
 def _check_frequencies(frequencies, sample_period):
-    if not np.all((frequencies > 0) & (frequencies < .5 / sample_period)):
+    if not np.all((frequencies > 0) & (frequencies < 0.5 / sample_period)):
         raise ValueError("Frequencies must be positive and below Nyquist.")
 
 
 def _aprbs(samples, sample_period, *, low, high, base, min_hold, max_hold, seed):
-    if not all(map(math.isfinite, (low, high, base, min_hold, max_hold))) or not low < high or not low <= base <= high:
+    if (
+        not all(map(math.isfinite, (low, high, base, min_hold, max_hold)))
+        or not low < high
+        or not low <= base <= high
+    ):
         raise ValueError("Enter finite APRBS bounds and a baseline within them.")
     first = max(1, math.ceil(math.nextafter(min_hold / sample_period, -math.inf)))
     last = math.floor(math.nextafter(max_hold / sample_period, math.inf))
@@ -74,7 +82,7 @@ def _aprbs(samples, sample_period, *, low, high, base, min_hold, max_hold, seed)
         hold = int(rng.integers(first, min(last, samples - index) + 1))
         if index == 0:
             hold = min(hold, samples - first)
-        values[index:index + hold] = level
+        values[index : index + hold] = level
         index += hold
         level = rng.uniform(low, high)
     if np.ptp(values[:index]) == 0:
@@ -97,17 +105,30 @@ def _ternary(samples, sample_period, *, low, middle, high, hold, seed):
 
 def _multisine(samples, sample_period, *, period, frequencies, amplitudes, phases, bias, seed):
     freq, amp = (np.asarray(items, dtype=float) for items in (frequencies, amplitudes))
-    if (freq.ndim != 1 or not len(freq) or len(freq) > 128 or freq.shape != amp.shape
-            or not np.all(np.isfinite(amp) & (amp > 0)) or not math.isfinite(bias)):
-        raise ValueError("Specify matching frequency and positive amplitude lists, with up to 128 tones.")
+    if (
+        freq.ndim != 1
+        or not len(freq)
+        or len(freq) > 128
+        or freq.shape != amp.shape
+        or not np.all(np.isfinite(amp) & (amp > 0))
+        or not math.isfinite(bias)
+    ):
+        raise ValueError(
+            "Specify matching frequency and positive amplitude lists, with up to 128 tones."
+        )
     _check_frequencies(freq, sample_period)
     count = _grid_duration(period, sample_period)
     _require_block(count, samples)
     cycles = freq * count * sample_period
-    if len(set(np.rint(cycles))) != len(cycles) or not np.allclose(cycles, np.rint(cycles), rtol=0, atol=1e-7):
+    if len(set(np.rint(cycles))) != len(cycles) or not np.allclose(
+        cycles, np.rint(cycles), rtol=0, atol=1e-7
+    ):
         raise ValueError("Use distinct frequencies on the grid of the selected period.")
-    angle = (np.deg2rad(np.asarray(phases, dtype=float)) if phases is not None
-             else np.random.default_rng(seed).uniform(0, 2 * np.pi, len(freq)))
+    angle = (
+        np.deg2rad(np.asarray(phases, dtype=float))
+        if phases is not None
+        else np.random.default_rng(seed).uniform(0, 2 * np.pi, len(freq))
+    )
     if angle.shape != freq.shape or not np.all(np.isfinite(angle)):
         raise ValueError("Supply one finite phase per tone or use generated phases.")
     time = np.arange(count) * sample_period
@@ -119,8 +140,13 @@ def _multisine(samples, sample_period, *, period, frequencies, amplitudes, phase
 
 def _chirp(samples, sample_period, *, start, end, sweep, duration, amplitude, bias):
     _check_frequencies(np.array((start, end)), sample_period)
-    if (start == end or sweep not in ("linear", "logarithmic")
-            or not math.isfinite(amplitude) or amplitude <= 0 or not math.isfinite(bias)):
+    if (
+        start == end
+        or sweep not in ("linear", "logarithmic")
+        or not math.isfinite(amplitude)
+        or amplitude <= 0
+        or not math.isfinite(bias)
+    ):
         raise ValueError("Use distinct frequencies, a valid sweep and a positive amplitude.")
     count = _grid_duration(duration, sample_period)
     _require_block(count, samples)
@@ -136,7 +162,12 @@ def _chirp(samples, sample_period, *, start, end, sweep, duration, amplitude, bi
 
 def _band_limited_noise(samples, sample_period, *, low_frequency, high_frequency, rms, bias, seed):
     _check_frequencies(np.array((low_frequency, high_frequency)), sample_period)
-    if low_frequency >= high_frequency or not math.isfinite(rms) or rms <= 0 or not math.isfinite(bias):
+    if (
+        low_frequency >= high_frequency
+        or not math.isfinite(rms)
+        or rms <= 0
+        or not math.isfinite(bias)
+    ):
         raise ValueError("Use increasing band edges and a positive RMS.")
     frequency = np.fft.rfftfreq(samples, sample_period)
     band = (frequency >= low_frequency) & (frequency <= high_frequency)
@@ -151,8 +182,13 @@ def _band_limited_noise(samples, sample_period, *, low_frequency, high_frequency
     return ExcitationWaveform(values + bias, None)
 
 
-def _double_pulse(samples, sample_period, *, base, first_level, second_level, lead, first, gap, second, tail):
-    if not all(map(math.isfinite, (base, first_level, second_level))) or base in (first_level, second_level):
+def _double_pulse(
+    samples, sample_period, *, base, first_level, second_level, lead, first, gap, second, tail
+):
+    if not all(map(math.isfinite, (base, first_level, second_level))) or base in (
+        first_level,
+        second_level,
+    ):
         raise ValueError("Both pulse levels must differ from the baseline.")
     lengths = [_grid_duration(value, sample_period) for value in (lead, first, gap, second, tail)]
     _require_block(sum(lengths), samples)
@@ -192,18 +228,28 @@ def prepare_excitation(kind, period, duration, parameters, bounds, *, prefix=0, 
         if np.min(applied) < low - 1e-9 or np.max(applied) > high + 1e-9:
             raise ValueError("An effective PWM level exceeds the configured limits.")
         if kind == "ternary" and len(np.unique(applied)) != 3:
-            raise ValueError("The three levels must remain distinct after Arduino PWM quantization.")
+            raise ValueError(
+                "The three levels must remain distinct after Arduino PWM quantization."
+            )
     if np.ptp(applied) <= 0:
         raise ValueError("The effective excitation must have more than one output level.")
     duration_fields = {
-        "multisine": ("period",), "chirp": ("duration",), "ternary": ("hold",),
+        "multisine": ("period",),
+        "chirp": ("duration",),
+        "ternary": ("hold",),
         "double_pulse": ("lead", "first", "gap", "second", "tail"),
     }
-    effective = {name: _grid_duration(parameters[name], period) * period
-                 for name in duration_fields.get(kind, ())}
+    effective = {
+        name: _grid_duration(parameters[name], period) * period
+        for name in duration_fields.get(kind, ())
+    }
     if kind == "aprbs":
-        effective["min_hold"] = math.ceil(math.nextafter(parameters["min_hold"] / period, -math.inf)) * period
-        effective["max_hold"] = math.floor(math.nextafter(parameters["max_hold"] / period, math.inf)) * period
+        effective["min_hold"] = (
+            math.ceil(math.nextafter(parameters["min_hold"] / period, -math.inf)) * period
+        )
+        effective["max_hold"] = (
+            math.floor(math.nextafter(parameters["max_hold"] / period, math.inf)) * period
+        )
     return ExcitationWaveform(values, wave.block_samples, applied, effective)
 
 
@@ -216,7 +262,9 @@ def excitation_split(values, start, validation_percent, *, block_samples=None):
     if block_samples:
         blocks = available // block_samples
         if blocks < 2:
-            raise ValueError("Record at least two complete excitation blocks for fitting and validation.")
+            raise ValueError(
+                "Record at least two complete excitation blocks for fitting and validation."
+            )
         train = min(blocks - 1, max(1, math.floor(blocks * (1 - validation_percent / 100))))
         split, end = start + train * block_samples, start + blocks * block_samples
     else:
@@ -224,27 +272,35 @@ def excitation_split(values, start, validation_percent, *, block_samples=None):
         end = len(values)
     for segment in (values[start:split], values[split:end]):
         if segment.size < 2 or not np.all(np.isfinite(segment)) or np.ptp(segment) <= 1e-12:
-            raise ValueError("The applied excitation must vary in both fitting and validation data.")
+            raise ValueError(
+                "The applied excitation must vary in both fitting and validation data."
+            )
     return split, end
 
 
 def instrument_minimum(instrument_length, terms):
     if instrument_length < 1 or 2 * instrument_length + 1 < terms:
-        raise ValueError("Insufficient dimensions for the NCbT instrument window. Increase instrument length.")
+        raise ValueError(
+            "Insufficient dimensions for the NCbT instrument window. Increase instrument length."
+        )
     return 2 * instrument_length + terms
 
 
 def validate_ddc_samples(time, command, response, expected, period, instrument_length, terms):
     """Check the observed record before running the NCbT estimator."""
-    time, command, response = (np.asarray(sequence, dtype=float) for sequence in (time, command, response))
+    time, command, response = (
+        np.asarray(sequence, dtype=float) for sequence in (time, command, response)
+    )
     if any(sequence.shape != (expected,) for sequence in (time, command, response)):
-        raise ValueError("The complete excitation must be recorded before estimating the controller.")
+        raise ValueError(
+            "The complete excitation must be recorded before estimating the controller."
+        )
     if expected < instrument_minimum(instrument_length, terms):
         raise ValueError("Insufficient samples or dimensions for the NCbT instrument window.")
     if not all(np.all(np.isfinite(sequence)) for sequence in (time, command, response)):
         raise ValueError("NCbT requires finite time, input and output samples.")
     intervals = np.diff(time)
-    if np.any(intervals <= 0) or np.any(np.abs(intervals - period) > max(16e-6, .1 * period)):
+    if np.any(intervals <= 0) or np.any(np.abs(intervals - period) > max(16e-6, 0.1 * period)):
         raise ValueError("The excitation recording has irregular sample timing.")
     if np.ptp(command) <= 1e-12 or np.ptp(response) <= 1e-12:
         raise ValueError("The applied input and measured output must both vary for NCbT.")
@@ -257,7 +313,9 @@ def validate_instrument_regression(instruments, regressors):
         raise ValueError("The NCbT regression contains non-finite values.")
     singular = np.linalg.svd(projection, compute_uv=False)
     if len(singular) < regressors.shape[1] or singular[-1] <= singular[0] * 1e-8:
-        raise ValueError("The NCbT instrument regression has insufficient rank or is ill-conditioned.")
+        raise ValueError(
+            "The NCbT instrument regression has insufficient rank or is ill-conditioned."
+        )
 
 
 def excitation_metadata(kind, parameters, period, waveform, recorded_samples):
@@ -277,24 +335,33 @@ def excitation_metadata(kind, parameters, period, waveform, recorded_samples):
 
 def recording_offset(info, count, period):
     """Validate the raw row count before aligning a recorded experiment for NCbT."""
-    if (not isinstance(info, dict) or info.get("schema") != "pydaq-excitation-v1"
-            or not info.get("valid", True) or info.get("recorded_samples") != count):
+    if (
+        not isinstance(info, dict)
+        or info.get("schema") != "pydaq-excitation-v1"
+        or not info.get("valid", True)
+        or info.get("recorded_samples") != count
+    ):
         raise ValueError("Invalid or incomplete excitation recording.")
     saved_period = info.get("sample_period_s")
-    if not isinstance(saved_period, (float, int)) or not math.isclose(saved_period, period, rel_tol=.001):
+    if not isinstance(saved_period, (float, int)) or not math.isclose(
+        saved_period, period, rel_tol=0.001
+    ):
         raise ValueError("The sample period does not match the recording.")
     offset = info.get("command_offset_samples", 0)
     prefix = info.get("discarded_prefix_samples", 0)
     if offset not in (0, 1) or prefix not in (0, 1):
         raise ValueError("Unsupported excitation command alignment.")
     if info.get("mode") != "live" and info.get("planned_samples") != count + prefix:
-        raise ValueError("The complete excitation must be recorded before estimating the controller.")
+        raise ValueError(
+            "The complete excitation must be recorded before estimating the controller."
+        )
     return offset
 
 
 def save_excitation_record(directory, metadata, time, requested, applied, response):
     """Save a complete or partial aligned excitation record into excitation.dat and timing.json."""
     from pathlib import Path
+
     from .base import save_timing_json
 
     folder = Path(directory)
@@ -312,6 +379,7 @@ def staged_recording(folder):
     import json
     from pathlib import Path
     from tempfile import TemporaryDirectory
+
     from .base import save_timing_json
 
     folder = Path(folder)

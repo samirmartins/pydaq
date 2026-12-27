@@ -6,15 +6,16 @@ from threading import Event
 from time import monotonic
 
 import pyqtgraph as pg
-from PySide6 import QtCore, QtWidgets as W
+from PySide6 import QtCore
+from PySide6 import QtWidgets as W
 
 from ..utils.live_identification import LiveFitter, LiveHistory
 from ..utils.live_pareto import fit_pareto_preview
 from ..utils.multiobjective_identification import pareto_settings
 from ..utils.prbs_design import identification_reserve
-from .system_identification_settings_widget import SysIdentConfig_W
 from .presentation import style_dialog
 from .realtime_plot import RealtimePlotWidget
+from .system_identification_settings_widget import SysIdentConfig_W
 
 
 def _live_equation_html(experiment, model):
@@ -25,6 +26,7 @@ def _live_equation_html(experiment, model):
         import numpy as np
         from sysidentpy.basis_function import Fourier
         from sysidentpy.utils.display_results import results as format_results
+
         from ..system_identification import UNIVARIATE_SYMBOLS
 
         err = getattr(model, "err", None)
@@ -63,17 +65,29 @@ class LiveIdentificationWindow(W.QDialog):
         self.scope = W.QComboBox()
         self.scope.addItem("From the start", "all")
         self.scope.addItem("Last X samples", "last")
-        self.samples = W.QSpinBox(minimum=10, maximum=2_000_000_000, value=200, keyboardTracking=False)
-        self.percent = W.QSpinBox(minimum=1, maximum=99, value=int(percent), keyboardTracking=False, suffix="%")
-        self.cadence = W.QDoubleSpinBox(minimum=.5, maximum=120, value=2, suffix=" s", keyboardTracking=False)
-        for label, field in (("Fit data", self.scope), ("X", self.samples),
-                             ("Validation", self.percent), ("Fit interval", self.cadence)):
+        self.samples = W.QSpinBox(
+            minimum=10, maximum=2_000_000_000, value=200, keyboardTracking=False
+        )
+        self.percent = W.QSpinBox(
+            minimum=1, maximum=99, value=int(percent), keyboardTracking=False, suffix="%"
+        )
+        self.cadence = W.QDoubleSpinBox(
+            minimum=0.5, maximum=120, value=2, suffix=" s", keyboardTracking=False
+        )
+        for label, field in (
+            ("Fit data", self.scope),
+            ("X", self.samples),
+            ("Validation", self.percent),
+            ("Fit interval", self.cadence),
+        ):
             caption = W.QLabel(label)
             caption.setBuddy(field)
             field.setAccessibleName(label)
             controls.addWidget(caption)
             controls.addWidget(field)
-        self.scope.currentIndexChanged.connect(lambda: self.samples.setEnabled(self.scope.currentData() == "last"))
+        self.scope.currentIndexChanged.connect(
+            lambda: self.samples.setEnabled(self.scope.currentData() == "last")
+        )
         self.samples.setEnabled(False)
         settings_button = W.QPushButton("Model settings…")
         settings_button.clicked.connect(self.edit)
@@ -84,10 +98,14 @@ class LiveIdentificationWindow(W.QDialog):
         self.status = W.QLabel("Waiting for usable samples.", wordWrap=True)
         if plan := experiment.prbs_design:
             selection = experiment.prbs_selection
-            layout.addWidget(W.QLabel(f"Automatic PRBS · τ {selection.tau:.4g} s · "
-                                      f"Settling {selection.settling_time:.4g} s · {plan.bits} bits · "
-                                      f"{plan.samples_per_bit} samples per bit · "
-                                      f"{plan.period_samples * plan.sample_period:g} s per period"))
+            layout.addWidget(
+                W.QLabel(
+                    f"Automatic PRBS · τ {selection.tau:.4g} s · "
+                    f"Settling {selection.settling_time:.4g} s · {plan.bits} bits · "
+                    f"{plan.samples_per_bit} samples per bit · "
+                    f"{plan.period_samples * plan.sample_period:g} s per period"
+                )
+            )
         layout.addWidget(self.summary)
         self.equation_box = W.QFrame()
         self.equation_box.setObjectName("liveEquationBox")
@@ -109,7 +127,9 @@ class LiveIdentificationWindow(W.QDialog):
         self.plot.add_curve("live", "output", label="Measured output")
         self.plot.add_curve("live", "prediction", label="Free-run prediction", dashed=True)
         self.plot.add_curve("input", "input", label="Applied input", step_mode=True)
-        self.validation_band = pg.LinearRegionItem(movable=False, brush=(37, 117, 193, 38), pen=None)
+        self.validation_band = pg.LinearRegionItem(
+            movable=False, brush=(37, 117, 193, 38), pen=None
+        )
         self.split_line = pg.InfiniteLine(
             angle=90, movable=False, pen=pg.mkPen("#24598D", width=1.5, style=QtCore.Qt.DashLine)
         )
@@ -121,7 +141,9 @@ class LiveIdentificationWindow(W.QDialog):
             panel.addItem(item, ignoreBounds=True)
         self.input_split_line.hide()
         input_panel.addItem(self.input_split_line, ignoreBounds=True)
-        self.validation_label = pg.InfLineLabel(self.split_line, "Validation", position=.92, color="#173653")
+        self.validation_label = pg.InfLineLabel(
+            self.split_line, "Validation", position=0.92, color="#173653"
+        )
         self.pareto_plot = None
         if self.setup is None:
             layout.addWidget(self.plot, 1)
@@ -133,8 +155,12 @@ class LiveIdentificationWindow(W.QDialog):
             views.addWidget(self.plot, 3)
             column = W.QVBoxLayout()
             scope = "2 objectives live (gain offline)" if self.setup.gain else "2 objectives"
-            column.addWidget(W.QLabel(f"<b>Exploratory live Pareto</b> · {self.setup.method.upper()} · "
-                                      f"{self.setup.preview_count} weights · {scope} · {self.setup.source} static curve"))
+            column.addWidget(
+                W.QLabel(
+                    f"<b>Exploratory live Pareto</b> · {self.setup.method.upper()} · "
+                    f"{self.setup.preview_count} weights · {scope} · {self.setup.source} static curve"
+                )
+            )
             column.addWidget(W.QLabel("Polynomial basis · least squares · FROLS/AIC reference"))
             self.pareto_plot = ParetoPlot(self, compact=True)
             self.pareto_plot.selectedChanged.connect(self._choose)
@@ -233,8 +259,14 @@ class LiveIdentificationWindow(W.QDialog):
     def _draw_model(self):
         published, count = self.displayed, self.history.count
         record, fit = published.record, published.fit
-        t_min, t_max = self._visible_time or (float(record.time[record.start]), float(record.time[record.end - 1]))
-        val_lo, val_hi = max(t_min, float(record.time[record.split])), min(t_max, float(record.time[record.end - 1]))
+        t_min, t_max = self._visible_time or (
+            float(record.time[record.start]),
+            float(record.time[record.end - 1]),
+        )
+        val_lo, val_hi = (
+            max(t_min, float(record.time[record.split])),
+            min(t_max, float(record.time[record.end - 1])),
+        )
         split_t = float(record.time[record.split])
         self.validation_band.setVisible(val_hi > val_lo)
         if val_hi > val_lo:
@@ -247,30 +279,41 @@ class LiveIdentificationWindow(W.QDialog):
         pending = max(0, count - record.offset - record.end)
         if hasattr(fit, "result"):
             first, values = fit.result.validation.start, fit.prediction.reshape(-1)
-            label = (f"{self.pareto_plot._name(fit.selection)} · {fit.model.n_terms} terms · "
-                     f"Dynamic RRSE {fit.rrse:.4g}{self._rrse_trend} · Static MAE {fit.point.objectives[1]:.4g} V")
+            label = (
+                f"{self.pareto_plot._name(fit.selection)} · {fit.model.n_terms} terms · "
+                f"Dynamic RRSE {fit.rrse:.4g}{self._rrse_trend} · Static MAE {fit.point.objectives[1]:.4g} V"
+            )
         else:
             warmup = min(fit.model.max_lag, record.end - record.split)
             first, values = record.split + warmup, fit.prediction.reshape(-1)[warmup:]
-            label = (f"{self.experiment._fit_label(fit)} · {fit.model.n_terms} terms · "
-                     f"RRSE {fit.rrse:.4g}{self._rrse_trend}")
+            label = (
+                f"{self.experiment._fit_label(fit)} · {fit.model.n_terms} terms · "
+                f"RRSE {fit.rrse:.4g}{self._rrse_trend}"
+            )
         equation_html = _live_equation_html(self.experiment, fit.model)
         if equation_html:
             self.equation_label.setText(equation_html)
-        pred_time = record.time[first:record.end]
+        pred_time = record.time[first : record.end]
         mask = pred_time >= t_min
         pred_time, pred_values = pred_time[mask], values[mask]
         stride = max(1, (len(pred_time) + 1999) // 2000)
         self.plot.update_curve("prediction", pred_time[::stride], pred_values[::stride])
-        self.summary.setText(f"{label}\n"
-                             f"{record.split - record.start} training / {record.end - first} validation "
-                             f"· {pending} awaiting fit · Updated {published.completed_at:%H:%M:%S}")
+        self.summary.setText(
+            f"{label}\n"
+            f"{record.split - record.start} training / {record.end - first} validation "
+            f"· {pending} awaiting fit · Updated {published.completed_at:%H:%M:%S}"
+        )
 
 
 def run_live_identification(experiment, board, settings, parent):
     """Keep the controls responsive while collecting and fitting asynchronously."""
-    if experiment.pareto_setup is None and settings.get("selection_method", "frols") not in {"frols", "aols"}:
-        raise ValueError("Select FROLS or AOLS in Model settings before starting live identification.")
+    if experiment.pareto_setup is None and settings.get("selection_method", "frols") not in {
+        "frols",
+        "aols",
+    }:
+        raise ValueError(
+            "Select FROLS or AOLS in Model settings before starting live identification."
+        )
     experiment._run_folder = None
     # The static curve, measured or given, is shared by every live Pareto publication.
     if experiment.pareto_setup is not None and not experiment._prepare_pareto_curve(board):
@@ -283,18 +326,26 @@ def run_live_identification(experiment, board, settings, parent):
     warmup = identification_reserve(experiment.start_save_time, excitation.period)
     phase = int(board == "arduino")
     with LiveHistory() as history:
-        window = LiveIdentificationWindow(experiment, history, settings, experiment.perc_value, parent)
+        window = LiveIdentificationWindow(
+            experiment, history, settings, experiment.perc_value, parent
+        )
         try:
             if board == "arduino":
                 window.plot.add_pwm_axis("input")
             setup = experiment.pareto_setup
             cancelled = Event()
-            fit = (experiment._fit_live_record if setup is None else
-                   partial(fit_pareto_preview, experiment, setup=setup, cancelled=cancelled.is_set))
+            fit = (
+                experiment._fit_live_record
+                if setup is None
+                else partial(
+                    fit_pareto_preview, experiment, setup=setup, cancelled=cancelled.is_set
+                )
+            )
             # Fit live windows from 10 samples onward using the exact requested validation share.
-            fitter = LiveFitter(history, fit, excitation.period,
-                                warmup=warmup, block_samples=None, phase=phase)
-            last_draw = -1.
+            fitter = LiveFitter(
+                history, fit, excitation.period, warmup=warmup, block_samples=None, phase=phase
+            )
+            last_draw = -1.0
             window.show()
 
             def update(session):
@@ -306,14 +357,19 @@ def run_live_identification(experiment, board, settings, parent):
                 if fitter.period != excitation.period:
                     # The board confirms its clock before publishing the first sample.
                     fitter.period = excitation.period
-                    fitter.warmup = identification_reserve(experiment.start_save_time, excitation.period)
+                    fitter.warmup = identification_reserve(
+                        experiment.start_save_time, excitation.period
+                    )
                 percent = window.percent.value()
-                fitter.configure(window.settings,
-                                 window=window.samples.value() if window.scope.currentData() == "last" else None,
-                                 percent=percent, cadence=window.cadence.value())
+                fitter.configure(
+                    window.settings,
+                    window=window.samples.value() if window.scope.currentData() == "last" else None,
+                    percent=percent,
+                    cadence=window.cadence.value(),
+                )
                 published = fitter.tick()
                 now = monotonic()
-                if now - last_draw >= .15:
+                if now - last_draw >= 0.15:
                     window.render(published, fitter.status, revision=fitter.revision)
                     last_draw = now
 
@@ -334,27 +390,47 @@ def run_live_identification(experiment, board, settings, parent):
                 experiment._save_live_samples(history, excitation, kept)
             if not window.keep_model:
                 if not experiment.identification_error and history.count > warmup + 3:
-                    question = "Build the complete Pareto front?" if setup is not None else "Select a model offline?"
-                    answer = W.QMessageBox.question(parent, "Live acquisition stopped", question,
-                                                   W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No)
+                    question = (
+                        "Build the complete Pareto front?"
+                        if setup is not None
+                        else "Select a model offline?"
+                    )
+                    answer = W.QMessageBox.question(
+                        parent,
+                        "Live acquisition stopped",
+                        question,
+                        W.QMessageBox.Yes | W.QMessageBox.No,
+                        W.QMessageBox.No,
+                    )
                     if answer == W.QMessageBox.Yes:
-                        record = experiment._record_for_live_search(history, excitation, warmup, phase)
+                        record = experiment._record_for_live_search(
+                            history, excitation, warmup, phase
+                        )
                         if setup is not None:
                             from .multiobjective_identification import configure_pareto
 
                             full_setup = configure_pareto(setup, parent, allow_sweep=False)
                             if full_setup is None:
                                 return
-                            experiment._open_pareto(record, window.settings, True, parent, setup=full_setup)
+                            experiment._open_pareto(
+                                record, window.settings, True, parent, setup=full_setup
+                            )
                             if experiment.pareto_result is not None:
                                 experiment.identification_record = record
                             return
-                        result = experiment._open_offline_search(record, window.settings, True, parent)
+                        result = experiment._open_offline_search(
+                            record, window.settings, True, parent
+                        )
                         if result:
                             winner = result.ranked[0].model
-                            experiment.identification_record, experiment.acquired_model = record, winner
+                            experiment.identification_record, experiment.acquired_model = (
+                                record,
+                                winner,
+                            )
                             experiment.final_model, experiment.theta, experiment.n_terms = (
-                                winner.final_model, winner.theta, winner.n_terms
+                                winner.final_model,
+                                winner.theta,
+                                winner.n_terms,
                             )
                 return
             if chosen is None:

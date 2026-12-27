@@ -1,7 +1,7 @@
 """Design a complete PRBS experiment on the acquisition sampling grid."""
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 from .signals import PRBS_TAPS
 
@@ -44,8 +44,17 @@ class PRBSSelection:
     estimate: object = None
 
 
-def design_prbs(tau, settling_time, sample_period, max_duration, *, periods=1,
-                min_period_samples=1, max_samples=1_000_000, prefer_longest=False):
+def design_prbs(
+    tau,
+    settling_time,
+    sample_period,
+    max_duration,
+    *,
+    periods=1,
+    min_period_samples=1,
+    max_samples=1_000_000,
+    prefer_longest=False,
+):
     """Find a complete design using Aguirre's bit duration range."""
     times = (tau, settling_time, sample_period, max_duration)
     if not all(math.isfinite(value) and value > 0 for value in times):
@@ -60,7 +69,9 @@ def design_prbs(tau, settling_time, sample_period, max_duration, *, periods=1,
         raise ValueError("The sample period is too long for the PRBS bit duration range.")
 
     target_bit = round(tau / (5 * sample_period))
-    min_samples = max(min_period_samples, math.ceil(math.nextafter(settling_time / sample_period, -math.inf)))
+    min_samples = max(
+        min_period_samples, math.ceil(math.nextafter(settling_time / sample_period, -math.inf))
+    )
     budget = math.floor(math.nextafter(max_duration / sample_period, math.inf))
     candidates = []
     minimum = math.inf
@@ -79,14 +90,19 @@ def design_prbs(tau, settling_time, sample_period, max_duration, *, periods=1,
     if candidates:
         target = tau / 5
         if prefer_longest:
-            return min(candidates, key=lambda plan: (abs(plan.bit_duration - target), -plan.samples,
-                                                     -plan.bits))
-        return min(candidates, key=lambda plan: (abs(plan.bit_duration - target), plan.samples,
-                                                 plan.bits))
+            return min(
+                candidates,
+                key=lambda plan: (abs(plan.bit_duration - target), -plan.samples, -plan.bits),
+            )
+        return min(
+            candidates, key=lambda plan: (abs(plan.bit_duration - target), plan.samples, plan.bits)
+        )
     if minimum == math.inf:
         raise ValueError("No supported PRBS order can cover the required period.")
     if minimum > max_samples:
-        raise ValueError(f"The design needs {minimum} samples and exceeds the {max_samples} sample limit.")
+        raise ValueError(
+            f"The design needs {minimum} samples and exceeds the {max_samples} sample limit."
+        )
     period_label = "1 complete PRBS period" if periods == 1 else f"{periods} complete PRBS periods"
     raise ValueError(f"Allow at least {minimum * sample_period:.4g} s for {period_label}.")
 
@@ -116,7 +132,9 @@ def _round_period(value):
     return round(value, 9)
 
 
-def _fallback_prbs(tau, settling_time, sample_period, available_duration, *, periods, min_period_samples):
+def _fallback_prbs(
+    tau, settling_time, sample_period, available_duration, *, periods, min_period_samples
+):
     samples_per_bit = max(1, round(tau / (5 * sample_period)))
     target_period = max(min_period_samples, math.ceil(settling_time / sample_period))
     budget = max(1, int(available_duration / sample_period))
@@ -132,15 +150,29 @@ def _fallback_prbs(tau, settling_time, sample_period, available_duration, *, per
     return PRBSDesign(min(PRBS_TAPS), samples_per_bit, sample_period, periods)
 
 
-def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, periods=1,
-                        reserve_time=0.0, min_period_samples=1, max_samples=1_000_000,
-                        min_sample_period=1e-4):
+def suggest_prbs_timing(
+    tau,
+    settling_time,
+    sample_period,
+    session_duration,
+    *,
+    periods=1,
+    reserve_time=0.0,
+    min_period_samples=1,
+    max_samples=1_000_000,
+    min_sample_period=1e-4,
+):
     """Design a PRBS for the user's timing or suggest adjusted Ts / session duration."""
     available = max(sample_period, session_duration - reserve_time)
     try:
         plan = design_prbs(
-            tau, settling_time, sample_period, available,
-            periods=periods, min_period_samples=min_period_samples, max_samples=max_samples,
+            tau,
+            settling_time,
+            sample_period,
+            available,
+            periods=periods,
+            min_period_samples=min_period_samples,
+            max_samples=max_samples,
             prefer_longest=True,
         )
     except ValueError:
@@ -148,7 +180,11 @@ def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, 
     if plan is not None:
         needed_total = round(plan.duration + reserve_time, 6)
         if abs(needed_total - session_duration) > sample_period * 1.5:
-            period_label = "1 complete PRBS period needs" if periods == 1 else f"{periods} complete PRBS periods need"
+            period_label = (
+                "1 complete PRBS period needs"
+                if periods == 1
+                else f"{periods} complete PRBS periods need"
+            )
             reason = (
                 f"{period_label} {needed_total:.4g} s "
                 f"(your current session duration is {session_duration:.4g} s)."
@@ -160,37 +196,59 @@ def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, 
     if sample_period > tau / 3:
         target_ts = max(min_sample_period, tau / 8)
         candidate = _round_period(target_ts)
-        suggested_period = candidate if candidate <= tau / 3 else max(min_sample_period, round(tau / 5, 6))
+        suggested_period = (
+            candidate if candidate <= tau / 3 else max(min_sample_period, round(tau / 5, 6))
+        )
 
     # Prefer the longest valid PRBS order that fits within the user's session duration;
     # if the user's duration is too short, suggest the shortest valid duration instead.
     try:
         suggested_plan = design_prbs(
-            tau, settling_time, suggested_period, available,
-            periods=periods, min_period_samples=min_period_samples, max_samples=max_samples,
+            tau,
+            settling_time,
+            suggested_period,
+            available,
+            periods=periods,
+            min_period_samples=min_period_samples,
+            max_samples=max_samples,
             prefer_longest=True,
         )
     except ValueError:
-        generous_duration = max(available, periods * settling_time * 10, suggested_period * max_samples)
+        generous_duration = max(
+            available, periods * settling_time * 10, suggested_period * max_samples
+        )
         suggested_plan = design_prbs(
-            tau, settling_time, suggested_period, generous_duration,
-            periods=periods, min_period_samples=min_period_samples, max_samples=max_samples,
+            tau,
+            settling_time,
+            suggested_period,
+            generous_duration,
+            periods=periods,
+            min_period_samples=min_period_samples,
+            max_samples=max_samples,
         )
     needed_total = round(suggested_plan.duration + reserve_time, 6)
     suggested_duration = (
-        needed_total if abs(needed_total - session_duration) > suggested_period * 1.5 else session_duration
+        needed_total
+        if abs(needed_total - session_duration) > suggested_period * 1.5
+        else session_duration
     )
 
     fallback = _fallback_prbs(
-        tau, settling_time, sample_period, available,
-        periods=periods, min_period_samples=min_period_samples,
+        tau,
+        settling_time,
+        sample_period,
+        available,
+        periods=periods,
+        min_period_samples=min_period_samples,
     )
     reasons = []
     if not math.isclose(suggested_period, sample_period, rel_tol=1e-6, abs_tol=1e-9):
         reasons.append(f"sample period ({sample_period:.4g} s) is too long for τ = {tau:.4g} s")
     if abs(suggested_duration - session_duration) > suggested_period * 1.5:
         relation = "shorter than" if session_duration < needed_total else "longer than"
-        period_label = "1 complete PRBS period" if periods == 1 else f"{periods} complete PRBS periods"
+        period_label = (
+            "1 complete PRBS period" if periods == 1 else f"{periods} complete PRBS periods"
+        )
         reasons.append(
             f"session duration ({session_duration:.4g} s) is {relation} {period_label} "
             f"({needed_total:.4g} s)"
@@ -200,7 +258,9 @@ def suggest_prbs_timing(tau, settling_time, sample_period, session_duration, *, 
         reason = joined[0].upper() + joined[1:] + "."
     else:
         reason = "Adjusted timing fits the PRBS design."
-    return PRBSTimingSuggestion(None, suggested_plan, suggested_period, suggested_duration, fallback, reason)
+    return PRBSTimingSuggestion(
+        None, suggested_plan, suggested_period, suggested_duration, fallback, reason
+    )
 
 
 def identification_reserve(start_time, sample_period, *, arduino=False):
@@ -239,13 +299,22 @@ def prbs_record(plan, *, seed, low, high, acquired, expected, selection=None, li
         width = plan.period_samples
         first = min(acquired, warmup + (-warmup - phase) % width)
         periods, trailing = divmod(acquired - first, width)
-        record.update(acquisition="live", phase_samples=phase, expected_samples=None,
-                      complete_periods=periods, analysis_samples=periods * width,
-                      prefix_samples=first, trailing_samples=trailing)
+        record.update(
+            acquisition="live",
+            phase_samples=phase,
+            expected_samples=None,
+            complete_periods=periods,
+            analysis_samples=periods * width,
+            prefix_samples=first,
+            trailing_samples=trailing,
+        )
         if window is not None:
             record["model_interval"] = [window.offset, window.offset + window.end]
     if selection is not None:
-        record["step"] = {"source": selection.source, "tau_s": selection.tau,
-                          "settling_time_s": selection.settling_time,
-                          "delay_s": selection.estimate.delay if selection.estimate else None}
+        record["step"] = {
+            "source": selection.source,
+            "tau_s": selection.tau,
+            "settling_time_s": selection.settling_time,
+            "delay_s": selection.estimate.delay if selection.estimate else None,
+        }
     return record

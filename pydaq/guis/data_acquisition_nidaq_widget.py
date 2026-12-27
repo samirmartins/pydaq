@@ -1,17 +1,31 @@
 import warnings
 
-
-from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QAction
-from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
+from PySide6.QtWidgets import QWidget
 
-
-from ..uis.ui_PyDAQ_data_acquisition_NIDAQ_widget import Ui_NIDAQ_DataAcquisition_W
-from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
+from pydaq.utils.base import NIDAQ_AVAILABLE, get_default_desktop_path, is_nidaq_available, nidaqmx
 
 from ..data_acquisition import DataAcquisition
+from ..guis.digital_filters_nidaq_widget import Digital_Filters_NIDAQ_Widget
+from ..uis.ui_PyDAQ_data_acquisition_NIDAQ_widget import Ui_NIDAQ_DataAcquisition_W
+from .gui_helpers import (
+    GuiSignals,
+    apply_filter_config,
+    check_ni_inputs,
+    design_filter,
+    locate_directory,
+    offer_ni_inputs,
+    plot_frequency_response,
+    populate_nidaq_info,
+    reload_nidaq_devices,
+    selected_ni_inputs,
+    setup_channel_selector,
+    show_channel_menu,
+    show_error,
+    update_channel_selector_text,
+    with_details,
+)
 
-from .gui_helpers import with_details, GuiSignals, apply_filter_config, design_filter, locate_directory, plot_frequency_response, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text, check_ni_inputs, offer_ni_inputs, selected_ni_inputs
 
 class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
     def __init__(self, *args):
@@ -36,13 +50,12 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
         self.available_channels = chan
         self._setup_channel_selector()
 
-        self.path_line_edit.setText(
-            get_default_desktop_path()
-        )
+        self.path_line_edit.setText(get_default_desktop_path())
         self.terminal_config_combo.addItems(["Diff", "RSE", "NRSE"])
         offer_ni_inputs(self)
         self.terminal_config_combo.currentTextChanged.connect(
-            lambda: offer_ni_inputs(self, selected_ni_inputs(self)))
+            lambda: offer_ni_inputs(self, selected_ni_inputs(self))
+        )
 
         # Connecting Signals
         self.path_folder_browse.released.connect(self.locate_path)
@@ -63,9 +76,13 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
 
     def _setup_channel_selector(self):
         setup_channel_selector(
-            self, self.channel_combo, self.available_channels,
-            self._show_channel_menu, self._update_channel_text,
-            'channel_menu', 'channel_actions',
+            self,
+            self.channel_combo,
+            self.available_channels,
+            self._show_channel_menu,
+            self._update_channel_text,
+            "channel_menu",
+            "channel_actions",
         )
 
     def _show_channel_menu(self):
@@ -76,10 +93,13 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
             self.channel_combo, self.channel_actions, self.get_selected_channels()
         )
 
-
     def get_selected_channels(self):
         selected = [a.text() for a in self.channel_actions if a.isChecked()]
-        return selected if selected else (self.available_channels[:1] if self.available_channels else [])
+        return (
+            selected
+            if selected
+            else (self.available_channels[:1] if self.available_channels else [])
+        )
 
     def openFilterWindow(self):
         self.filterWindow = Digital_Filters_NIDAQ_Widget()
@@ -95,7 +115,6 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
         locate_directory(self, self.path_line_edit)
 
     def start_func_data_acquisition(self):  # Start getting data
-
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not is_nidaq_available():
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
@@ -120,18 +139,20 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
                 # Sending the list of channel names (e.g., ["ao0", "ao1"])
                 g.channels = [ch.split("/")[1] for ch in selected]
             else:
-                raise ValueError("[PYDAQ] Missing configuration: Please ensure device and channel are properly defined.")
+                raise ValueError(
+                    "[PYDAQ] Missing configuration: Please ensure device and channel are properly defined."
+                )
 
             check_ni_inputs(selected, self.terminal_config_combo.currentText())
             g.terminal = g.term_map[self.terminal_config_combo.currentText()]
             g.ts = self.Ts_in.value()
             g.session_duration = self.sesh_dur_in.value()
             if self.yes_rt_plot_radio.isChecked():  # Real-time plotting mode
-                g.plot_mode = 'realtime'
+                g.plot_mode = "realtime"
             elif self.yes_ate_plot_radio.isChecked():
-                g.plot_mode = 'end'
-            else: # self.No_radio.isChecked()
-                g.plot_mode = 'no'
+                g.plot_mode = "end"
+            else:  # self.No_radio.isChecked()
+                g.plot_mode = "no"
             g.save = True if self.save_radio_group.checkedId() == -2 else False
 
             # Restarting variables
@@ -139,12 +160,17 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
             g.time_var = []
             g.error_path = False
 
-        except Exception as e :
+        except Exception as e:
             # Standardized GUI Error Window
-            if str(e): # Only warn if there is a specific message
+            if str(e):  # Only warn if there is a specific message
                 warnings.warn(str(e))
 
-            show_error(with_details("Missing configuration: Please ensure device, channel, and path are properly defined.", e))
+            show_error(
+                with_details(
+                    "Missing configuration: Please ensure device, channel, and path are properly defined.",
+                    e,
+                )
+            )
 
             g.error_path = True
             return
@@ -159,7 +185,7 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
                 if not self.No_radio.isChecked():
                     fs = 1 / float(self.Ts_in.value())
                     filter_coefs = design_filter(self, fs)
-                    if self.filter == 'FIR':
+                    if self.filter == "FIR":
                         self.fir_coeff = filter_coefs
                     else:
                         self.b, self.a = filter_coefs
@@ -183,14 +209,13 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
         populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
-
         try:
-            dev_name = self.device_names[
-                self.device_type.index(self.device_combo.currentText())
-            ]
+            dev_name = self.device_names[self.device_type.index(self.device_combo.currentText())]
 
             if NIDAQ_AVAILABLE:
-                new_ai_channels = nidaqmx.system.device.Device(dev_name).ai_physical_chans.channel_names
+                new_ai_channels = nidaqmx.system.device.Device(
+                    dev_name
+                ).ai_physical_chans.channel_names
             else:
                 new_ai_channels = []
         except Exception:
@@ -220,6 +245,6 @@ class DataAcquisition_NIDAQ_Widget(QWidget, Ui_NIDAQ_DataAcquisition_W):
         reload_nidaq_devices(self)
 
     def frequency_response(self, data_acquisition_obj=None):
-        plot_frequency_response(self, use_selected_channels_for_iir=True, data_acquisition_obj=data_acquisition_obj)
-
-    
+        plot_frequency_response(
+            self, use_selected_channels_for_iir=True, data_acquisition_obj=data_acquisition_obj
+        )

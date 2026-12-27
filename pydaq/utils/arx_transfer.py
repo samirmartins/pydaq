@@ -63,7 +63,7 @@ def inverse_bilinear(b, a, sample_period):
     numerator, denominator = substitute(b), substitute(a)
     # Expand in the dimensionless variable s*T/2 and rescale only once per term.
     scale = Fraction(float(sample_period)) / 2
-    leading = denominator[-1] * scale**(len(denominator) - 1)
+    leading = denominator[-1] * scale ** (len(denominator) - 1)
 
     def normalize(coefficients):
         factor = 1 / leading
@@ -73,7 +73,9 @@ def inverse_bilinear(b, a, sample_period):
                 values.append(float(coefficient * factor))
                 factor *= scale
         except OverflowError as error:
-            raise ValueError("The equivalent has coefficients outside the numeric range.") from error
+            raise ValueError(
+                "The equivalent has coefficients outside the numeric range."
+            ) from error
         if any(c and v == 0 for c, v in zip(coefficients, values)):
             raise ValueError("The equivalent has coefficients outside the numeric range.")
         return np.asarray(values or [0.0])

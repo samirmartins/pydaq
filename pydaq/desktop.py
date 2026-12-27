@@ -2,10 +2,10 @@
 
 import hashlib
 import os
-from pathlib import Path
 import sys
 import time
 import traceback
+from pathlib import Path
 
 from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets
 
@@ -13,7 +13,11 @@ from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets
 def _listen_for_launches(server):
     """Own the desktop endpoint, or notify the process that already owns it."""
     runtime = QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.RuntimeLocation)
-    session = os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY") or os.environ.get("SESSIONNAME", "")
+    session = (
+        os.environ.get("WAYLAND_DISPLAY")
+        or os.environ.get("DISPLAY")
+        or os.environ.get("SESSIONNAME", "")
+    )
     identifier = hashlib.sha256(f"{runtime}:{session}".encode()).hexdigest()[:24]
     name = f"pydaq-{identifier}"
     lock = QtCore.QLockFile(str(Path(runtime) / f"{name}.lock"))

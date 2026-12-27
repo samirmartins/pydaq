@@ -73,7 +73,9 @@ class LiveHistory:
             writes = np.full(len(stamps), np.nan, dtype=np.float64)
         else:
             writes = np.asarray(write_times, dtype=np.float64)
-        chunk = np.column_stack((stamps, channels["inp"], channels["out"], writes)).astype(np.float64, copy=False)
+        chunk = np.column_stack((stamps, channels["inp"], channels["out"], writes)).astype(
+            np.float64, copy=False
+        )
         if not len(chunk):
             return
         data = chunk.tobytes()
@@ -88,8 +90,11 @@ class LiveHistory:
             selection = slice(None)
         with self._lock:
             length = self._count
-            mapped = (np.memmap(self._file, dtype=np.float64, mode="r", shape=(length, 4))
-                      if length else np.empty((0, 4)))
+            mapped = (
+                np.memmap(self._file, dtype=np.float64, mode="r", shape=(length, 4))
+                if length
+                else np.empty((0, 4))
+            )
         samples = np.array(mapped[selection], copy=True)
         samples.setflags(write=False)
         return samples
@@ -137,16 +142,30 @@ def live_record(history, count, period, *, window, percent, warmup=0, block_samp
     if end - start < 10:
         raise ValueError("Waiting for enough samples in the selected window (need at least 10).")
     time, data = history.snapshot(slice(start, end))
-    if (len(time) != end - start or not np.all(np.isfinite(time))
-            or not np.all(np.abs(np.diff(time) - period) <= max(16e-6, .10 * period))):
+    if (
+        len(time) != end - start
+        or not np.all(np.isfinite(time))
+        or not np.all(np.abs(np.diff(time) - period) <= max(16e-6, 0.10 * period))
+    ):
         raise ValueError("The selected window has incomplete or irregular sample timing.")
     command, response = data["inp"], data["out"]
     split, _ = excitation_split(command, 0, percent, block_samples=block_samples)
-    if not np.all(np.isfinite(response)) or any(np.ptp(segment) <= 1e-12 for segment in
-                                                (response[:split], response[split:])):
+    if not np.all(np.isfinite(response)) or any(
+        np.ptp(segment) <= 1e-12 for segment in (response[:split], response[split:])
+    ):
         raise ValueError("Measured output must vary in both training and validation.")
-    return IdentificationRecord(command, response, time, 0, split, len(time), (period, "live acquisition"),
-                                None, block_samples, start)
+    return IdentificationRecord(
+        command,
+        response,
+        time,
+        0,
+        split,
+        len(time),
+        (period, "live acquisition"),
+        None,
+        block_samples,
+        start,
+    )
 
 
 @dataclass(frozen=True)
@@ -161,8 +180,18 @@ class LiveModel:
 class LiveFitter:
     """One running fit, with only the latest requested configuration retained."""
 
-    def __init__(self, history, fit, period, *, warmup=0, block_samples=None, phase=0,
-                 clock=monotonic, executor=None):
+    def __init__(
+        self,
+        history,
+        fit,
+        period,
+        *,
+        warmup=0,
+        block_samples=None,
+        phase=0,
+        clock=monotonic,
+        executor=None,
+    ):
         self.history, self.fit, self.period = history, fit, period
         self.warmup, self.block_samples, self.phase = warmup, block_samples, phase
         self.clock = clock
@@ -172,20 +201,22 @@ class LiveFitter:
         self.revision = 0
         self.status = "Waiting for usable samples."
         self._last_request = None
-        self._next_fit = 0.
+        self._next_fit = 0.0
         self._stopped = False
 
     def configure(self, settings, *, window, percent, cadence):
         if window is not None and (type(window) is not int or window < 10):
             raise ValueError("Use at least ten samples in the live window.")
         if not 0 < percent < 100 or not np.isfinite(cadence) or cadence <= 0:
-            raise ValueError("Set a validation share between 0 and 100 and a positive fit interval.")
+            raise ValueError(
+                "Set a validation share between 0 and 100 and a positive fit interval."
+            )
         request = deepcopy(settings), window, percent
         if request != self.latest:
             self.revision += 1
             self.latest = request
             self.status = "Settings pending."
-            self._next_fit = 0.
+            self._next_fit = 0.0
         self.cadence = cadence
 
     def tick(self):
@@ -212,8 +243,16 @@ class LiveFitter:
             self.status = "Fitting the latest requested window."
 
             def estimate():
-                record = live_record(self.history, count, self.period, window=window, percent=percent,
-                                     warmup=self.warmup, block_samples=self.block_samples, phase=self.phase)
+                record = live_record(
+                    self.history,
+                    count,
+                    self.period,
+                    window=window,
+                    percent=percent,
+                    warmup=self.warmup,
+                    block_samples=self.block_samples,
+                    phase=self.phase,
+                )
                 fit = self.fit(record, settings)
                 if not np.isfinite(fit.rrse) or not np.all(np.isfinite(fit.prediction)):
                     raise ValueError("The model did not produce a finite free-run prediction.")

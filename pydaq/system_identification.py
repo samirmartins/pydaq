@@ -1,10 +1,28 @@
 import re
-from contextlib import contextmanager
 import time
 import warnings
+from contextlib import contextmanager
+from copy import copy
+from functools import partial
+from math import floor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import numpy as np
 import serial
 import serial.tools.list_ports
+import sysidentpy.metrics as metrics
+from sysidentpy.basis_function import Fourier
+from sysidentpy.metrics import root_relative_squared_error
+from sysidentpy.model_structure_selection import FROLS
+from sysidentpy.parameter_estimation import LeastSquares, estimators
+from sysidentpy.residues.residues_correlation import (
+    compute_cross_correlation,
+    compute_residues_autocorrelation,
+)
+from sysidentpy.utils.display_results import results
+from sysidentpy.utils.save_load import save_model
+
 from pydaq.utils.arduino_blocks import adc_scan_floor, excited_blocks, profiled_stream_command
 from pydaq.utils.arduino_protocol import (
     BAUD_RATE_V2,
@@ -13,54 +31,60 @@ from pydaq.utils.arduino_protocol import (
     min_stream_period_us,
     set_read_timeout,
 )
+from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
 from pydaq.utils.base import (
-    get_default_desktop_path,
-    Base,
-    nidaqmx,
     FIRMWARE_MISSING,
+    Base,
+    get_default_desktop_path,
+    nidaqmx,
     save_timing_json,
 )
-from pydaq.utils.nidaq_timing import NITiming
-from pydaq.utils.nidaq_engine import (
-    SingleSampleIO, configure_ai_continuous, configure_ao_continuous, configure_ao_finite, read_ai_chunk, release_ao,
+from pydaq.utils.excitation import (
+    EXCITATION_HEADER,
+    excitation_metadata,
+    excitation_split,
+    generate_excitation,
+    prepare_excitation,
+    save_excitation_record,
+    staged_recording,
+)
+from pydaq.utils.identification import (
+    BASES,
+    INFORMATION_CRITERIA,
+    NO_ERR,
+    ORDER_SELECTION_METHODS,
+    SELECTION_METHODS,
+    UNIVARIATE_SYMBOLS,
+    IdentificationFit,
+    IdentificationRecord,
+    aols_keywords,
+    basis_keywords,
+    criterion_keywords,
+    criterion_sample_issue,
+    estimator_keywords,
+    fourier_keywords,
+    method_compatibility_issue,
+    method_keywords,
+    multiobjective_version_issue,
+    physical_memory_bytes,
+    regressor_count,
 )
 from pydaq.utils.live_identification import LiveExcitation
-from pydaq.utils.static_identification import StaticSweep
-from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
-from pydaq.utils.timing import sample_count, compute_chunk_size, precise_sleep_until
-import sysidentpy.metrics as metrics
-
-from pydaq.utils.excitation import (
-    EXCITATION_HEADER, excitation_metadata, excitation_split, generate_excitation, prepare_excitation,
-    save_excitation_record, staged_recording,
+from pydaq.utils.nidaq_engine import (
+    SingleSampleIO,
+    configure_ai_continuous,
+    configure_ao_continuous,
+    configure_ao_finite,
+    read_ai_chunk,
+    release_ao,
 )
+from pydaq.utils.nidaq_timing import NITiming
 from pydaq.utils.prbs_design import PRBSSelection, design_prbs, identification_reserve, prbs_record
 from pydaq.utils.prbs_step import SettledStep, estimate_step
 from pydaq.utils.signals import prbs_period_samples
-from pydaq.utils.arx_transfer import arx_coefficients, inverse_bilinear
-from pydaq.utils.identification import (
-    BASES, INFORMATION_CRITERIA, NO_ERR, ORDER_SELECTION_METHODS, SELECTION_METHODS, UNIVARIATE_SYMBOLS, IdentificationFit,
-    IdentificationRecord, aols_keywords, basis_keywords, criterion_keywords, criterion_sample_issue, estimator_keywords,
-    fourier_keywords, method_compatibility_issue, method_keywords, multiobjective_version_issue,
-    physical_memory_bytes, regressor_count,
-)
-from math import floor
-from sysidentpy.model_structure_selection import FROLS
-from sysidentpy.basis_function import Fourier
-from sysidentpy.metrics import root_relative_squared_error
-from sysidentpy.utils.display_results import results
-from sysidentpy.residues.residues_correlation import (
-    compute_residues_autocorrelation,
-    compute_cross_correlation,
-)
-from functools import partial
-from copy import copy
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from typing import Tuple
-
-from sysidentpy.parameter_estimation import LeastSquares, estimators
-from sysidentpy.utils.save_load import save_model
+from pydaq.utils.static_identification import StaticSweep
+from pydaq.utils.streaming import AcquisitionSession, GrowableChannelBuffer
+from pydaq.utils.timing import compute_chunk_size, precise_sleep_until, sample_count
 
 # Estimators that can be chosen by name, e.g. "RidgeRegression"
 ESTIMATORS = {
@@ -108,7 +132,10 @@ def _transfer_formula(variable, numerator, denominator):
         return "".join(terms) or "0"
 
     b, a = polynomial(numerator), polynomial(denominator)
-    b_exact, a_exact = polynomial(numerator, full_precision=True), polynomial(denominator, full_precision=True)
+    b_exact, a_exact = (
+        polynomial(numerator, full_precision=True),
+        polynomial(denominator, full_precision=True),
+    )
     return {
         "latex": rf"$H({variable})=\frac{{\Delta Y({variable})}}{{\Delta U({variable})}}=\frac{{{b_exact}}}{{{a_exact}}}$",
         "html": (
@@ -144,15 +171,12 @@ def display_formated_results(results_array):
         for item, (int_width, dec_width) in zip(row, col_widths):
             if "." in item:
                 int_part, dec_part = item.split(".", 1)
-                formatted_item = (
-                    f"{int_part.rjust(int_width)}.{dec_part.ljust(dec_width)}"
-                )
+                formatted_item = f"{int_part.rjust(int_width)}.{dec_part.ljust(dec_width)}"
             else:
-                formatted_item = item.rjust(
-                    int_width + dec_width + 1
-                )
+                formatted_item = item.rjust(int_width + dec_width + 1)
             formatted_row.append(formatted_item)
         print("  ".join(formatted_row))
+
 
 def plot_combined_results_with_metrics(
     y: np.ndarray,
@@ -174,7 +198,7 @@ def plot_combined_results_with_metrics(
     marker: str = "o",
     model_marker: str = "*",
     linewidth: float = 1.5,
-    figsize: Tuple[int, int] = (14, 8),
+    figsize: tuple[int, int] = (14, 8),
     style: str = "default",
     facecolor: str = "white",
     model_panel: dict | None = None,
@@ -213,7 +237,6 @@ def plot_combined_results_with_metrics(
 
 
 class SystemIdentification(Base):
-
     def __init__(
         self,
         device="Dev1",
@@ -256,7 +279,6 @@ class SystemIdentification(Base):
         fourier_ensemble=True,
         automatic_prbs=False,
     ):
-
         super().__init__()
         self.device = device
         self.adc_profile = adc_profile
@@ -269,13 +291,13 @@ class SystemIdentification(Base):
 
         self._default_ai_channels = ai_channels is None
         if ai_channels is None:
-            self.channels = ['A0'] if device == 'Arduino' else ['ai0']
+            self.channels = ["A0"] if device == "Arduino" else ["ai0"]
         else:
             self.channels = ai_channels
 
         self._default_ao_channels = ao_channels is None
         if ao_channels is None:
-            self.ao_channels = ['D9'] if device == 'Arduino' else ['ao0']
+            self.ao_channels = ["D9"] if device == "Arduino" else ["ao0"]
         else:
             self.ao_channels = ao_channels
 
@@ -371,9 +393,7 @@ class SystemIdentification(Base):
         self.ard_ai_max, self.ard_ai_min = 5, 0
 
         # Value per bit - Arduino
-        self.ard_vpb = (self.ard_ai_max - self.ard_ai_min) / (
-            (2**self.arduino_ai_bits) - 1
-        )
+        self.ard_vpb = (self.ard_ai_max - self.ard_ai_min) / ((2**self.arduino_ai_bits) - 1)
 
         # Number of necessary cycles
         self.cycles = None
@@ -409,7 +429,9 @@ class SystemIdentification(Base):
             pwm = bool(np.any((duty_arr != 0) & (duty_arr != 255)))
             if probe is not None:
                 pwm |= self.ao_max not in (0, 5)
-            parser = self._board_time(self.channels[:1], period_us,
+            parser = self._board_time(
+                self.channels[:1],
+                period_us,
                 pwm=pwm,
                 vref=self.ard_ai_max - self.ard_ai_min,
                 adc_max=(2**self.arduino_ai_bits) - 1,
@@ -437,7 +459,7 @@ class SystemIdentification(Base):
                 schedule = OutputSchedule(((0, sweep.schedule(0, pin_num)),))
             elif live:
                 signal_to_send.period = self.timing.period * self.timing.tick_us / 1e6
-                set_read_timeout(self.ser, max(.10, 2 * self.ts))
+                set_read_timeout(self.ser, max(0.10, 2 * self.ts))
                 transitions = u_arr = signal_to_send
                 live_changes = u_arr.scheduled_changes(pin_num)
                 schedule = OutputSchedule(())
@@ -457,7 +479,7 @@ class SystemIdentification(Base):
                 for line in schedule.next_commands(next_sample).splitlines(keepends=True):
                     if batch and len(batch) + len(line) > 48:
                         self.ser.write(bytes(batch))
-                        time.sleep(.002)
+                        time.sleep(0.002)
                         batch.clear()
                     batch.extend(line)
                 if batch:
@@ -467,7 +489,9 @@ class SystemIdentification(Base):
                 if sweep is not None or probe is not None:
                     blocks.start(self.ser, duty_arr[0], 0, 0)
                 else:
-                    blocks.start(self.ser, 0, 0, 0xffffffff if live else len(duty_arr), duties=duty_arr)
+                    blocks.start(
+                        self.ser, 0, 0, 0xFFFFFFFF if live else len(duty_arr), duties=duty_arr
+                    )
             else:
                 enqueue(0)
                 self.ser.write(command)
@@ -498,7 +522,9 @@ class SystemIdentification(Base):
                     empty_reads += 1
                     if empty_reads >= 5:
                         parser.timeouts += 1
-                        self.identification_error = "Timeout waiting for binary data frames from Arduino."
+                        self.identification_error = (
+                            "Timeout waiting for binary data frames from Arduino."
+                        )
                         warnings.warn(f"[PYDAQ] {self.identification_error}")
                         break
                     continue
@@ -511,10 +537,14 @@ class SystemIdentification(Base):
                 timestamps = self.timing.excitation(frames, u_arr, transitions)
                 if live:
                     if not self.timing.valid or self.timing.overruns:
-                        raise ValueError("Arduino lost timing or output confirmation during live identification.")
+                        raise ValueError(
+                            "Arduino lost timing or output confirmation during live identification."
+                        )
                     num_cycles_performed = last + 1
                     if sweep is None:
-                        previous_sample = self._store_live_arduino_chunk(buffer, timestamps, out_chunk, previous_sample)
+                        previous_sample = self._store_live_arduino_chunk(
+                            buffer, timestamps, out_chunk, previous_sample
+                        )
                     else:
                         self._observe_static_arduino_chunk(sweep, buffer, timestamps, out_chunk)
                         if stop_event.is_set() or sweep.done:
@@ -523,7 +553,7 @@ class SystemIdentification(Base):
                         if sweep.ready:
                             sweep.advance()
                             period = self.timing.period * self.timing.tick_us / 1e6
-                            activation = num_cycles_performed + max(2, int(np.ceil(.06 / period)))
+                            activation = num_cycles_performed + max(2, int(np.ceil(0.06 / period)))
                             change = sweep.schedule(activation, pin_num)
                             if blocks:
                                 blocks.edge(self.ser, activation, change[pin_num])
@@ -533,12 +563,18 @@ class SystemIdentification(Base):
                     samples = np.array([f[0] for f in frames], dtype=int)
                     # The requested level for scan k was scheduled after scan k-1,
                     # even if quantization left the physical duty unchanged.
-                    requested = u_arr[np.maximum(samples - 1, 0)] if self.excitation_waveform is not None else u_arr[samples]
+                    requested = (
+                        u_arr[np.maximum(samples - 1, 0)]
+                        if self.excitation_waveform is not None
+                        else u_arr[samples]
+                    )
                     buffer.append_chunk(timestamps, {"inp": requested, "out": out_chunk})
                     num_cycles_performed = min(last + 1, self.cycles)
                 if probe is not None:
                     if not self.timing.valid or self.timing.overruns:
-                        raise ValueError("Arduino timing or applied output could not be confirmed during the step.")
+                        raise ValueError(
+                            "Arduino timing or applied output could not be confirmed during the step."
+                        )
                     if step_index is None:
                         start = max(self.timing.first_pair, buffer.count - 3 * probe.window)
                         _, tail = buffer.snapshot(slice(start, None))
@@ -575,9 +611,9 @@ class SystemIdentification(Base):
             warnings.warn(f"[PYDAQ] {self.identification_error}")
         finally:
             if self.timing:
-                self.timing.complete = (stop_event.is_set() if live else buffer.count == self.cycles) or (
-                    probe is not None and self._step_plateau is not None
-                )
+                self.timing.complete = (
+                    stop_event.is_set() if live else buffer.count == self.cycles
+                ) or (probe is not None and self._step_plateau is not None)
             if hasattr(self, "ser") and self.ser.is_open:
                 try:
                     self.ser.write(encode_stop())
@@ -585,7 +621,9 @@ class SystemIdentification(Base):
                     self.ser.write(stop_msg.encode())
                 except Exception as exc:
                     reason = f"Could not confirm safe Arduino output: {exc}"
-                    self.identification_error = " ".join(filter(None, (self.identification_error, reason)))
+                    self.identification_error = " ".join(
+                        filter(None, (self.identification_error, reason))
+                    )
                     warnings.warn(self.identification_error)
                 self.ser.close()
             if st_worker is not None:
@@ -601,12 +639,14 @@ class SystemIdentification(Base):
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+                print(
+                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
+                )
 
     def _store_live_arduino_chunk(self, buffer, times, response, previous):
         clock = self.timing
         command, _ = clock.pairs(len(times))
-        times, response = times[clock.first_pair:], response[clock.first_pair:]
+        times, response = times[clock.first_pair :], response[clock.first_pair :]
         clock.discard_history()
         if not len(times):
             return previous
@@ -622,7 +662,7 @@ class SystemIdentification(Base):
     def _observe_static_arduino_chunk(self, sweep, buffer, times, response):
         clock = self.timing
         command, stamps = clock.pairs(len(times))
-        times, response = times[clock.first_pair:], response[clock.first_pair:]
+        times, response = times[clock.first_pair :], response[clock.first_pair :]
         clock.discard_history()
         buffer.append_chunk(times, {"inp": command, "out": response}, write_times=stamps)
         for stamp, voltage, measured in zip(times, command, response):
@@ -632,31 +672,39 @@ class SystemIdentification(Base):
         device = f"{self.device}/{self.ao_channels[0]}"
         low, high = sweep.settings.low, sweep.settings.high
         # Allow the existing safe-release path to return to zero outside the sweep range.
-        low, high = min(0., low), max(0., high)
+        low, high = min(0.0, low), max(0.0, high)
         clock = self.ni_timing = NITiming(self.device, sweep.period, self.channels[:1])
         task_ao = nidaqmx.Task()
         try:
             with nidaqmx.Task() as task_ai:
                 task_ao.ao_channels.add_ao_voltage_chan(device, min_val=low, max_val=high)
-                task_ai.ai_channels.add_ai_voltage_chan(f"{self.device}/{self.channels[0]}",
-                                                        terminal_config=self.terminal)
+                task_ai.ai_channels.add_ai_voltage_chan(
+                    f"{self.device}/{self.channels[0]}", terminal_config=self.terminal
+                )
                 io = SingleSampleIO(task_ai, 1, task_ao, clock=clock)
                 origin = time.perf_counter()
                 previous_read = previous_write = voltage = None
                 scans = 0
-                if not io.hardware and sweep.period < .001:
-                    raise ValueError("Use a period of at least 1 ms for software-timed NI-DAQ static acquisition.")
+                if not io.hardware and sweep.period < 0.001:
+                    raise ValueError(
+                        "Use a period of at least 1 ms for software-timed NI-DAQ static acquisition."
+                    )
                 while not stop_event.is_set():
                     response = float(io.read()[0])
                     if stop_event.is_set():
                         break
                     if previous_read is not None:
                         if not previous_read <= previous_write < io.read_time or (
-                            abs(io.read_time - previous_read - sweep.period) > max(16e-6, .1 * sweep.period)
+                            abs(io.read_time - previous_read - sweep.period)
+                            > max(16e-6, 0.1 * sweep.period)
                         ):
-                            raise ValueError("NI-DAQ static input and output clocks became irregular.")
+                            raise ValueError(
+                                "NI-DAQ static input and output clocks became irregular."
+                            )
                         buffer.append_sample(
-                            io.read_time, {"inp": voltage, "out": response}, write_time=previous_write
+                            io.read_time,
+                            {"inp": voltage, "out": response},
+                            write_time=previous_write,
                         )
                         sweep.observe(io.read_time, voltage, response)
                         if stop_event.is_set() or sweep.done:
@@ -675,7 +723,9 @@ class SystemIdentification(Base):
                         precise_sleep_until(deadline, stop_event=stop_event)
         finally:
             if not release_ao(task_ao, [device], low, high):
-                self.identification_error = "Could not confirm safe NI-DAQ output after the static sweep."
+                self.identification_error = (
+                    "Could not confirm safe NI-DAQ output after the static sweep."
+                )
 
     @contextmanager
     def _identification_pair(self, clock, values, *, live):
@@ -688,21 +738,32 @@ class SystemIdentification(Base):
             retry = False
             try:
                 with nidaqmx.Task() as ai:
-                    ao.ao_channels.add_ao_voltage_chan(channel, min_val=self.ao_min, max_val=self.ao_max)
-                    ai.ai_channels.add_ai_voltage_chan(f"{self.device}/{self.channels[0]}",
-                                                       terminal_config=self.terminal)
+                    ao.ao_channels.add_ao_voltage_chan(
+                        channel, min_val=self.ao_min, max_val=self.ao_max
+                    )
+                    ai.ai_channels.add_ai_voltage_chan(
+                        f"{self.device}/{self.channels[0]}", terminal_config=self.terminal
+                    )
                     if not hardware:
-                        if clock.requested_s < .001:
-                            raise ValueError("Use a sample period of at least 1 ms for software-timed NI-DAQ output.")
+                        if clock.requested_s < 0.001:
+                            raise ValueError(
+                                "Use a sample period of at least 1 ms for software-timed NI-DAQ output."
+                            )
                         if self.automatic_prbs:
                             self._check_design_clock(clock.requested_s)
                         clock.output_source = "host write completion"
                         yield ai, ao, None
                         return
-                    if not configure(ao, rate, len(values), f"/{self.device}/ai/SampleClock", strict=True):
+                    if not configure(
+                        ao, rate, len(values), f"/{self.device}/ai/SampleClock", strict=True
+                    ):
                         clock.fallback_reason = "Output sample clock unavailable"
                     elif not configure_ai_continuous(ai, rate, strict=True):
-                        clock.fallback_reason = "Cannot synchronize " + ("live " if live else "") + "input and output clocks"
+                        clock.fallback_reason = (
+                            "Cannot synchronize "
+                            + ("live " if live else "")
+                            + "input and output clocks"
+                        )
                     else:
                         if self.automatic_prbs:
                             self._check_design_clock(1 / ai.timing.samp_clk_rate)
@@ -723,15 +784,19 @@ class SystemIdentification(Base):
 
     def _live_worker_nidaq(self, buffer, stop_event, excitation):
         clock = self.ni_timing = NITiming(self.device, excitation.period, self.channels[:1])
-        with self._identification_pair(clock, excitation.values, live=True) as (task_ai, task_ao, rate):
+        with self._identification_pair(clock, excitation.values, live=True) as (
+            task_ai,
+            task_ao,
+            rate,
+        ):
             if rate is None:
                 self._live_nidaq_software(task_ai, task_ao, buffer, stop_event, excitation, clock)
                 return
             excitation.period = 1 / rate
             origin = time.perf_counter()
             while not stop_event.is_set():
-                n = compute_chunk_size(rate, chunk_s=.03)
-                chunk = read_ai_chunk(task_ai, n, 1, timeout=n / rate + .25)
+                n = compute_chunk_size(rate, chunk_s=0.03)
+                chunk = read_ai_chunk(task_ai, n, 1, timeout=n / rate + 0.25)
                 start = clock.position
                 stamps = clock.paired_scans(task_ai, chunk.shape[1])
                 commands = excitation[np.arange(start, clock.position)]
@@ -748,10 +813,13 @@ class SystemIdentification(Base):
             value = ai.read()
             received = time.perf_counter()
             if previous_read is not None and (
-                previous_write >= received or abs(received - previous_read - excitation.period) > .1 * excitation.period
+                previous_write >= received
+                or abs(received - previous_read - excitation.period) > 0.1 * excitation.period
             ):
                 clock.paired = False
-                raise ValueError("NI-DAQ live input and output timing became irregular. Increase the sample period.")
+                raise ValueError(
+                    "NI-DAQ live input and output timing became irregular. Increase the sample period."
+                )
             previous_read = received
             command = float(excitation[clock.position])
             ao.write(command)
@@ -760,7 +828,9 @@ class SystemIdentification(Base):
             deadline = start + clock.position * excitation.period
             if previous_write >= deadline:
                 clock.host_overruns += 1
-                raise RuntimeError("NI-DAQ missed a live sampling deadline. Increase the sample period.")
+                raise RuntimeError(
+                    "NI-DAQ missed a live sampling deadline. Increase the sample period."
+                )
             buffer.append_sample(received - start, {"inp": command, "out": value})
             precise_sleep_until(deadline, stop_event=stop_event)
 
@@ -775,12 +845,15 @@ class SystemIdentification(Base):
             with nidaqmx.Task() as task_ai:
                 task_ao.ao_channels.add_ao_voltage_chan(ao, min_val=low, max_val=high)
                 task_ai.ai_channels.add_ai_voltage_chan(
-                    f"{self.device}/{self.channels[0]}", terminal_config=self.terminal,
+                    f"{self.device}/{self.channels[0]}",
+                    terminal_config=self.terminal,
                 )
-                io = SingleSampleIO(task_ai, 1, task_ao, clock=clock, safe_output=min(max(0., low), high))
+                io = SingleSampleIO(
+                    task_ai, 1, task_ao, clock=clock, safe_output=min(max(0.0, low), high)
+                )
                 start = time.perf_counter()
                 voltage = low
-                previous_write = 0.
+                previous_write = 0.0
                 raised = None
                 for k in range(self.cycles):
                     if stop_event.is_set():
@@ -807,7 +880,9 @@ class SystemIdentification(Base):
                     if not io.hardware:
                         deadline = start + (k + 1) * self.ts
                         if time.perf_counter() > deadline:
-                            raise ValueError("NI-DAQ missed a step sampling deadline; increase the sample period.")
+                            raise ValueError(
+                                "NI-DAQ missed a step sampling deadline; increase the sample period."
+                            )
                         precise_sleep_until(deadline, stop_event=stop_event)
         finally:
             if not release_ao(task_ao, [ao], low, high):
@@ -822,7 +897,7 @@ class SystemIdentification(Base):
         self.ni_timing = NITiming(self.device, self.ts, self.channels)
         clock = self.ni_timing
         try:
-            u_arr = np.asarray(signal_to_send, dtype=np.float64).ravel()[:self.cycles]
+            u_arr = np.asarray(signal_to_send, dtype=np.float64).ravel()[: self.cycles]
             with self._identification_pair(clock, u_arr, live=False) as (task_ai, task_ao, fs):
                 if fs is not None:
                     st_worker = time.perf_counter()
@@ -861,7 +936,9 @@ class SystemIdentification(Base):
                         target = st_worker + (k + 1) * self.ts
                         if time.perf_counter() > target:
                             clock.host_overruns += 1
-                            warnings.warn("[PYDAQ] Host missed a sampling deadline. Check the recorded intervals.")
+                            warnings.warn(
+                                "[PYDAQ] Host missed a sampling deadline. Check the recorded intervals."
+                            )
                         else:
                             precise_sleep_until(target, stop_event=stop_event)
                     clock.check_host_pairing(buffer.snapshot()[0], self.input_time)
@@ -882,7 +959,9 @@ class SystemIdentification(Base):
                 else:
                     print("\n[PYDAQ] Thread finished. No data cycles acquired.")
             else:
-                print("\n[PYDAQ] Thread finished before acquisition started (Configuration blocked).")
+                print(
+                    "\n[PYDAQ] Thread finished before acquisition started (Configuration blocked)."
+                )
 
     def _orchestrate_acquisition(self, worker_target, worker_args):
         """General-purpose orchestrator for data acquisition and plotting."""
@@ -911,20 +990,23 @@ class SystemIdentification(Base):
             if is_arduino:
                 if t_arr.size <= self.timing.first_pair:
                     return
-                aligned_time = t_arr[self.timing.first_pair:]
-                aligned_out = d_map["out"][self.timing.first_pair:]
+                aligned_time = t_arr[self.timing.first_pair :]
+                aligned_out = d_map["out"][self.timing.first_pair :]
                 aligned_in, input_times = self.timing.pairs(len(t_arr))
             else:
                 aligned_time = t_arr
                 aligned_out = d_map["out"]
                 aligned_in = d_map["inp"]
-                input_times = self.input_time[:len(t_arr)]
+                input_times = self.input_time[: len(t_arr)]
                 if self.ni_timing.rate_hz is None:
                     initial = self.ao_min
             if progress_dialog is not None:
                 progress_dialog.update_step(
-                    aligned_time, aligned_in, aligned_out,
-                    inp_times=input_times, initial=initial,
+                    aligned_time,
+                    aligned_in,
+                    aligned_out,
+                    inp_times=input_times,
+                    initial=initial,
                 )
                 if progress_dialog.cancelled:
                     self._on_plot_close(None)
@@ -942,6 +1024,7 @@ class SystemIdentification(Base):
         def _pump_events():
             if progress_dialog is not None:
                 from PySide6.QtWidgets import QApplication
+
                 QApplication.processEvents()
                 if progress_dialog.cancelled:
                     self._on_plot_close(None)
@@ -980,7 +1063,9 @@ class SystemIdentification(Base):
 
     def _check_design_clock(self, period):
         if not self.prbs_design or abs(period / self.prbs_design.sample_period - 1) > 0.001:
-            raise ValueError("The acquisition clock changed after the step. Rerun automatic PRBS design.")
+            raise ValueError(
+                "The acquisition clock changed after the step. Rerun automatic PRBS design."
+            )
 
     def _live_excitation(self, board):
         arduino = board == "arduino"
@@ -990,24 +1075,44 @@ class SystemIdentification(Base):
         if arduino:
             shortest = adc_scan_floor(self.adc_profile, 1) * 1e-6
             if not shortest <= period < 2**30 / 1e6:
-                raise ValueError(f"Use an Arduino sampling period of at least {shortest:g} s within the timer range.")
+                raise ValueError(
+                    f"Use an Arduino sampling period of at least {shortest:g} s within the timer range."
+                )
         if self.excitation_kind == "prbs":
             if self.prbs_bits <= 1 or self.var_tb <= 0:
                 raise ValueError("Use at least 2 PRBS register bits and a positive hold.")
             period = self.prbs_design.sample_period if self.prbs_design is not None else period
-            parameters = dict(bits=self.prbs_bits, seed=self.prbs_seed, samples_per_bit=self.var_tb,
-                              low=self.ao_min, high=self.ao_max)
+            parameters = dict(
+                bits=self.prbs_bits,
+                seed=self.prbs_seed,
+                samples_per_bit=self.var_tb,
+                low=self.ao_min,
+                high=self.ao_max,
+            )
             duration = prbs_period_samples(self.prbs_bits, self.var_tb) * period
         else:
             parameters, duration = self.excitation_parameters, self.session_duration
         if duration / period > 1_000_000 + 1e-6:
-            raise ValueError("The live excitation block exceeds the one-million-sample planning limit.")
+            raise ValueError(
+                "The live excitation block exceeds the one-million-sample planning limit."
+            )
         bounds = (0, 5) if arduino else (self.ao_min, self.ao_max)
-        wave = prepare_excitation(self.excitation_kind, period, duration, parameters, bounds,
-                                  pwm="floor" if arduino else None)
+        wave = prepare_excitation(
+            self.excitation_kind,
+            period,
+            duration,
+            parameters,
+            bounds,
+            pwm="floor" if arduino else None,
+        )
         length = wave.block_samples or len(wave.values)
-        return LiveExcitation(wave.values[:length], period, wave.block_samples,
-                              arduino=arduino, effective=wave.effective)
+        return LiveExcitation(
+            wave.values[:length],
+            period,
+            wave.block_samples,
+            arduino=arduino,
+            effective=wave.effective,
+        )
 
     def _run_live_acquisition(self, board, excitation, history, update):
         """Run a continuous session, keeping Qt and model fitting out of its worker."""
@@ -1020,20 +1125,34 @@ class SystemIdentification(Base):
             worker = lambda buf, stop: self._static_worker_nidaq(buf, stop, excitation)
         else:
             worker = lambda buf, stop: self._live_worker_nidaq(buf, stop, excitation)
-        session = AcquisitionSession(worker, plot_mode="realtime", process_events=lambda: update(session))
+        session = AcquisitionSession(
+            worker, plot_mode="realtime", process_events=lambda: update(session)
+        )
         self._session = session
         try:
             session.run(history)
             if session.worker_error and not self.identification_error:
-                self.identification_error = str(session.worker_error) or type(session.worker_error).__name__
+                self.identification_error = (
+                    str(session.worker_error) or type(session.worker_error).__name__
+                )
         finally:
             self._session = None
             self.acquisition_running = False
 
     def _probe_step_settling_time(self, period, *, arduino, low, high):
         """Measure the plant settling time with the automatic-PRBS step probe, leaving no design behind."""
-        keys = ("excitation_kind", "prbs_seed", "show_step_progress", "save", "ao_min", "ao_max", "cycles",
-                "prbs_selection", "prbs_design", "identification_error")
+        keys = (
+            "excitation_kind",
+            "prbs_seed",
+            "show_step_progress",
+            "save",
+            "ao_min",
+            "ao_max",
+            "cycles",
+            "prbs_selection",
+            "prbs_design",
+            "identification_error",
+        )
         saved = {key: getattr(self, key, None) for key in keys}
         progress = None
         try:
@@ -1047,7 +1166,9 @@ class SystemIdentification(Base):
             progress.setWindowTitle("PYDAQ — Auto-tuning static sweep")
             progress.set_stage("Measuring the plant settling time for the automatic sweep…", 20)
             progress.show()
-            if not self._automatic_prbs_preflight(period, arduino=arduino, progress_dialog=progress):
+            if not self._automatic_prbs_preflight(
+                period, arduino=arduino, progress_dialog=progress
+            ):
                 return None
             selection = self.prbs_selection
             return float(selection.settling_time) if selection is not None else None
@@ -1069,7 +1190,11 @@ class SystemIdentification(Base):
         self.prbs_design = self.prbs_selection = None
         self._applied_step_time = self._step_plateau = None
         self.title = "Automatic PRBS — Waiting for stable initial output"
-        diagnostic = {"status": "refused", "levels_v": [low, high], "limit_s": self.session_duration}
+        diagnostic = {
+            "status": "refused",
+            "levels_v": [low, high],
+            "limit_s": self.session_duration,
+        }
         recording = None
         plot_mode = self.plot_mode
         owned_progress = None
@@ -1078,7 +1203,8 @@ class SystemIdentification(Base):
 
             owned_progress = AutoPRBSProgressDialog(show_pwm_axis=arduino)
             owned_progress.set_stage(
-                f"Step 1 of 3 · Applying step response ({low:g} → {high:g} V) and waiting for plant to settle…", 20
+                f"Step 1 of 3 · Applying step response ({low:g} → {high:g} V) and waiting for plant to settle…",
+                20,
             )
             owned_progress.show()
             progress_dialog = owned_progress
@@ -1114,14 +1240,20 @@ class SystemIdentification(Base):
                     self.ts = probe_ts
                     self._applied_step_time = self._step_plateau = None
                     self.identification_error = None
-                    self._step_probe = SettledStep(resolution=self.ard_vpb if arduino else 0.001, limits=bounds)
-                    probe_limit = max(self.session_duration, 15.0) if adaptive else self.session_duration
+                    self._step_probe = SettledStep(
+                        resolution=self.ard_vpb if arduino else 0.001, limits=bounds
+                    )
+                    probe_limit = (
+                        max(self.session_duration, 15.0) if adaptive else self.session_duration
+                    )
                     self.cycles = min(1_000_000, floor(probe_limit / probe_ts))
                     if self.cycles < 6 * self._step_probe.window + 2:
                         if adaptive:
                             self.cycles = 6 * self._step_probe.window + 2
                         else:
-                            raise ValueError("Increase the duration to collect enough samples for the step.")
+                            raise ValueError(
+                                "Increase the duration to collect enough samples for the step."
+                            )
                     if progress_dialog is not None:
                         prefix = f"Step 1 of 3 · Applying step response ({low:g} → {high:g} V, Ts = {probe_ts:g} s)…"
                         if attempt > 0:
@@ -1133,22 +1265,34 @@ class SystemIdentification(Base):
                             (np.full(self.cycles, low), np.full(self.cycles, int(low / 5 * 255))),
                         )
                         first = self.timing.first_pair if self.timing else 0
-                        command = self.timing.pairs(len(self.time_var))[0] if len(self.time_var) > first else []
+                        command = (
+                            self.timing.pairs(len(self.time_var))[0]
+                            if len(self.time_var) > first
+                            else []
+                        )
                         recording = self.time_var[first:], command, self.out_read[first:]
                         clock = self.timing
                         measured_period = clock.period * clock.tick_us / 1e6 if clock else probe_ts
-                        issue = "Arduino step timestamps or output are unconfirmed." if not clock or not clock.valid else None
+                        issue = (
+                            "Arduino step timestamps or output are unconfirmed."
+                            if not clock or not clock.valid
+                            else None
+                        )
                     else:
                         self._orchestrate_acquisition(self._step_worker_nidaq, ())
                         recording = self.time_var, self.inp_read, self.out_read
                         clock = self.ni_timing
                         reads, writes = np.asarray(self.time_var), np.asarray(self.input_time)
-                        clock.paired = reads.size > 1 and reads.shape == writes.shape and bool(np.all(
-                            (reads[:-1] <= writes[1:]) & (writes[1:] < reads[1:])
-                        ))
+                        clock.paired = (
+                            reads.size > 1
+                            and reads.shape == writes.shape
+                            and bool(np.all((reads[:-1] <= writes[1:]) & (writes[1:] < reads[1:])))
+                        )
                         measured_period = 1 / clock.rate_hz if clock.rate_hz else probe_ts
                         issue = clock.analysis_issue(self.time_var, len(self.time_var))
-                    if self.plot_closed_by_user or (progress_dialog is not None and progress_dialog.cancelled):
+                    if self.plot_closed_by_user or (
+                        progress_dialog is not None and progress_dialog.cancelled
+                    ):
                         raise ValueError("Automatic PRBS step cancelled.")
                     if self.identification_error:
                         raise ValueError(self.identification_error)
@@ -1156,7 +1300,12 @@ class SystemIdentification(Base):
                         raise ValueError(issue)
                     if self._step_plateau is None:
                         reason = self._step_probe.reason
-                        if adaptive and attempt + 1 < max_attempts and probe_ts < 0.2 and "noise" not in reason.lower():
+                        if (
+                            adaptive
+                            and attempt + 1 < max_attempts
+                            and probe_ts < 0.2
+                            and "noise" not in reason.lower()
+                        ):
                             probe_ts = min(0.2, round(probe_ts * 5, 6))
                             continue
                         raise ValueError(f"Step did not settle within the time limit. {reason}")
@@ -1172,20 +1321,28 @@ class SystemIdentification(Base):
                             raise ValueError("Automatic PRBS design cancelled.")
                     start = self._step_plateau
                     try:
-                        estimate = estimate_step(*(values[start:] for values in recording),
-                                                 transition_time=self._applied_step_time)
+                        estimate = estimate_step(
+                            *(values[start:] for values in recording),
+                            transition_time=self._applied_step_time,
+                        )
                     except ValueError:
                         if adaptive and attempt + 1 < max_attempts and probe_ts > floor_ts * 1.1:
                             probe_ts = max(floor_ts, round(probe_ts / 5, 6))
                             continue
                         raise
-                    period = measured_period if abs(probe_ts - nominal_period) <= 1e-9 else nominal_period
+                    period = (
+                        measured_period
+                        if abs(probe_ts - nominal_period) <= 1e-9
+                        else nominal_period
+                    )
                     break
             finally:
                 self.ts = original_ts
 
             if progress_dialog is not None and not self.show_step_progress:
-                self.prbs_selection = PRBSSelection(None, estimate.tau, estimate.settling_time, "Automatic step", estimate)
+                self.prbs_selection = PRBSSelection(
+                    None, estimate.tau, estimate.settling_time, "Automatic step", estimate
+                )
                 return True
             if progress_dialog is not None:
                 progress_dialog.set_stage("Step 3 of 3 · Designing PRBS…", 90)
@@ -1197,14 +1354,19 @@ class SystemIdentification(Base):
             self._prbs_allow_partial = False
             if self.show_step_progress:
                 from .guis.prbs_designer import ask_prbs_timing_suggestion
-                from .utils.prbs_design import suggest_prbs_timing
                 from .utils.arduino_blocks import adc_scan_floor
+                from .utils.prbs_design import suggest_prbs_timing
 
                 min_ts = adc_scan_floor(self.adc_profile, 1) / 1e6 if arduino else 1e-4
                 suggestion = suggest_prbs_timing(
-                    estimate.tau, estimate.settling_time, period, self.session_duration,
-                    periods=periods, reserve_time=reserve * period,
-                    min_period_samples=min_period, max_samples=1_000_000 - reserve,
+                    estimate.tau,
+                    estimate.settling_time,
+                    period,
+                    self.session_duration,
+                    periods=periods,
+                    reserve_time=reserve * period,
+                    min_period_samples=min_period,
+                    max_samples=1_000_000 - reserve,
                     min_sample_period=min_ts,
                 )
                 if not suggestion.needs_suggestion:
@@ -1217,7 +1379,11 @@ class SystemIdentification(Base):
                     elif self.plot_mode == "realtime":
                         self._close_plot_window()
                     choice = ask_prbs_timing_suggestion(
-                        estimate.tau, estimate.settling_time, period, self.session_duration, suggestion
+                        estimate.tau,
+                        estimate.settling_time,
+                        period,
+                        self.session_duration,
+                        suggestion,
                     )
                     if choice == "suggested":
                         plan = suggestion.suggested_plan
@@ -1231,15 +1397,27 @@ class SystemIdentification(Base):
                         raise ValueError("Automatic PRBS design cancelled.")
             else:
                 plan = design_prbs(
-                    estimate.tau, estimate.settling_time, period, self.session_duration - reserve * period,
-                    periods=periods, min_period_samples=min_period, max_samples=1_000_000 - reserve,
+                    estimate.tau,
+                    estimate.settling_time,
+                    period,
+                    self.session_duration - reserve * period,
+                    periods=periods,
+                    min_period_samples=min_period,
+                    max_samples=1_000_000 - reserve,
                     prefer_longest=True,
                 )
             self.prbs_design = plan
-            self.prbs_selection = PRBSSelection(plan, estimate.tau, estimate.settling_time, "Automatic step", estimate)
+            self.prbs_selection = PRBSSelection(
+                plan, estimate.tau, estimate.settling_time, "Automatic step", estimate
+            )
             self.prbs_bits, self.var_tb = plan.bits, plan.samples_per_bit
-            diagnostic.update(asdict(estimate), status="accepted", sample_period_s=period,
-                              prbs=asdict(plan), levels_v=[min(recording[1]), max(recording[1])])
+            diagnostic.update(
+                asdict(estimate),
+                status="accepted",
+                sample_period_s=period,
+                prbs=asdict(plan),
+                levels_v=[min(recording[1]), max(recording[1])],
+            )
         except (ValueError, RuntimeError) as exc:
             self.identification_error = str(exc)
             diagnostic["reason"] = self.identification_error
@@ -1270,27 +1448,43 @@ class SystemIdentification(Base):
         if self.excitation_kind != "prbs":
             from .utils.prbs_design import excitation_padding
 
-            prefix, suffix = excitation_padding(self.start_save_time, period, arduino=arduino, live=False)
+            prefix, suffix = excitation_padding(
+                self.start_save_time, period, arduino=arduino, live=False
+            )
             waveform = prepare_excitation(
-                self.excitation_kind, period, self.session_duration, self.excitation_parameters,
+                self.excitation_kind,
+                period,
+                self.session_duration,
+                self.excitation_parameters,
                 (0, 5) if arduino else (self.ao_min, self.ao_max),
-                prefix=prefix, suffix=suffix, pwm="floor" if arduino else None,
+                prefix=prefix,
+                suffix=suffix,
+                pwm="floor" if arduino else None,
             )
             self.excitation_waveform = waveform
             self.cycles = len(waveform.values)
         else:
             self.excitation_waveform = None
             waveform = generate_excitation(
-                "prbs", self.cycles, period, bits=self.prbs_bits, seed=self.prbs_seed,
-                samples_per_bit=self.var_tb, low=self.ao_min, high=self.ao_max,
+                "prbs",
+                self.cycles,
+                period,
+                bits=self.prbs_bits,
+                seed=self.prbs_seed,
+                samples_per_bit=self.var_tb,
+                low=self.ao_min,
+                high=self.ao_max,
             )
         if self.offline_search or self.pareto_setup is not None:
             from .utils.offline_identification import plan_partition
             from .utils.prbs_design import identification_reserve
 
             first = identification_reserve(self.start_save_time, period, arduino=arduino)
-            block = (None if self.prbs_design is not None and self.prbs_design.periods == 1
-                     else waveform.block_samples)
+            block = (
+                None
+                if self.prbs_design is not None and self.prbs_design.periods == 1
+                else waveform.block_samples
+            )
             plan_partition(first, self.cycles, block, max(self.inp_lag, self.out_lag))
         return waveform.values
 
@@ -1334,8 +1528,14 @@ class SystemIdentification(Base):
         if plan is None:
             return
         record = prbs_record(
-            plan, seed=self.prbs_seed, low=self.ao_min, high=self.ao_max, acquired=count,
-            expected=self.cycles, selection=getattr(self, "prbs_selection", None), live=live,
+            plan,
+            seed=self.prbs_seed,
+            low=self.ao_min,
+            high=self.ao_max,
+            acquired=count,
+            expected=self.cycles,
+            selection=getattr(self, "prbs_selection", None),
+            live=live,
         )
         try:
             save_timing_json(self.path, record, section="prbs_design")
@@ -1349,8 +1549,13 @@ class SystemIdentification(Base):
             actual = self.timing.period * self.timing.tick_us / 1e6
         elif getattr(self, "ni_timing", None) is not None and self.ni_timing.rate_hz:
             actual = 1 / self.ni_timing.rate_hz
-        metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, actual,
-                                       self.excitation_waveform, len(time))
+        metadata = excitation_metadata(
+            self.excitation_kind,
+            self.excitation_parameters,
+            actual,
+            self.excitation_waveform,
+            len(time),
+        )
         metadata["requested_sample_period_s"] = self.ts
         for key, duration in self.excitation_waveform.effective.items():
             metadata["effective_parameters"][key] = round(duration / period) * actual
@@ -1382,26 +1587,30 @@ class SystemIdentification(Base):
         self._validate_identification_options()
         if self.input_channels:
             self.channels = self.input_channels
-        elif self._default_ai_channels and self.channels == ['ai0']:
-            self.channels = ['A0']
+        elif self._default_ai_channels and self.channels == ["ai0"]:
+            self.channels = ["A0"]
 
         if self.output_channels:
             self.ao_channels = self.output_channels
-        elif self._default_ao_channels and self.ao_channels == ['ao0']:
-            self.ao_channels = ['D9']
-        if not np.isfinite(self.ts) or not 0 < self.ts < (2**30 - .5) / 1e6:
+        elif self._default_ao_channels and self.ao_channels == ["ao0"]:
+            self.ao_channels = ["D9"]
+        if not np.isfinite(self.ts) or not 0 < self.ts < (2**30 - 0.5) / 1e6:
             raise ValueError("[PYDAQ] Arduino PRBS sample period is outside the timer range.")
         period_us = round(self.ts * 1e6)
         shortest = adc_scan_floor(self.adc_profile, 1)
         if period_us < shortest:
-            raise ValueError(f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS: "
-                             f"use ts >= {shortest * 1e-6:g} s.")
+            raise ValueError(
+                f"[PYDAQ] ts = {self.ts:g} s is too short for Arduino PRBS: "
+                f"use ts >= {shortest * 1e-6:g} s."
+            )
 
         self._run_folder = None
         self._check_path()
         if not self._prepare_pareto_curve("arduino"):
             return
-        if self.automatic_prbs and not self._automatic_prbs_preflight(period_us / 1e6, arduino=True):
+        if self.automatic_prbs and not self._automatic_prbs_preflight(
+            period_us / 1e6, arduino=True
+        ):
             return
         if self.automatic_prbs:
             period_us = round(self.ts * 1e6)
@@ -1425,7 +1634,9 @@ class SystemIdentification(Base):
                 else f"Automatic PRBS — Collecting {self.prbs_design.duration:.4g} s (Arduino)"
             )
         self.identification_error = None
-        self._orchestrate_acquisition(self._acquisition_worker_arduino, (signal_finale, sent_data_bytes))
+        self._orchestrate_acquisition(
+            self._acquisition_worker_arduino, (signal_finale, sent_data_bytes)
+        )
 
         self.acquired_model = None
         self.final_model = None
@@ -1439,8 +1650,8 @@ class SystemIdentification(Base):
             return
 
         sliced_input, stamps = self.timing.pairs(len(self.time_var))
-        sliced_time_var = self.time_var[self.timing.first_pair:]
-        sliced_output = self.out_read[self.timing.first_pair:]
+        sliced_time_var = self.time_var[self.timing.first_pair :]
+        sliced_output = self.out_read[self.timing.first_pair :]
         if self.save:
             with self._recording_destination():
                 self.timing.save(self.path)
@@ -1451,17 +1662,18 @@ class SystemIdentification(Base):
                 if self.excitation_waveform is None:
                     self._save_prbs_record(len(sliced_output))
                 else:
-                    requested = self.inp_read[self.timing.first_pair:]
-                    self._save_excitation_record(sliced_time_var, requested, sliced_input, sliced_output,
-                                                 period_us / 1e6)
+                    requested = self.inp_read[self.timing.first_pair :]
+                    self._save_excitation_record(
+                        sliced_time_var, requested, sliced_input, sliced_output, period_us / 1e6
+                    )
             print("\n[PYDAQ] Data saved ...")
 
         # Plot at the end if requested
-        if self.plot_mode == 'end' and len(self.time_var) > 0:
+        if self.plot_mode == "end" and len(self.time_var) > 0:
             self._start_updatable_plot(title_str=self.title, show_pwm_axis=True)
 
             aligned_time = sliced_time_var
-            aligned_out = self.out_read[self.timing.first_pair:]
+            aligned_out = self.out_read[self.timing.first_pair :]
             aligned_in = sliced_input
 
             self._update_plot(
@@ -1470,14 +1682,16 @@ class SystemIdentification(Base):
                 y2_values=aligned_in,
                 y2_times=stamps,
                 y1_label="Output",
-                y2_label="Input"
+                y2_label="Input",
             )
             self._show_final_plot()
 
         if self.identification_error:
             return
         if not self.timing.valid:
-            self.identification_error = "Irregular Arduino sampling or unconfirmed excitation. Identification skipped."
+            self.identification_error = (
+                "Irregular Arduino sampling or unconfirmed excitation. Identification skipped."
+            )
             warnings.warn(self.identification_error)
             return
         # input.dat row k is the command in force at scan k, so it already drives output k. The model
@@ -1505,14 +1719,20 @@ class SystemIdentification(Base):
         self._offline_seen = False
         self._offline_source = None
         if self.pareto_setup is not None:
-            self._open_pareto(record, self._comparison_settings(None), False, setup=self.pareto_setup)
+            self._open_pareto(
+                record, self._comparison_settings(None), False, setup=self.pareto_setup
+            )
             return
         if self.offline_search:
             search = self._open_offline_search(record, self._comparison_settings(None), False)
             if search is not None:
                 model = search.ranked[0].model
                 self.acquired_model = model
-                self.final_model, self.theta, self.n_terms = model.final_model, model.theta, model.n_terms
+                self.final_model, self.theta, self.n_terms = (
+                    model.final_model,
+                    model.theta,
+                    model.n_terms,
+                )
             return
         fit = self._fit_record(record)
         print(f"\n[PYDAQ] Root relative squared error: {fit.rrse}")
@@ -1528,7 +1748,9 @@ class SystemIdentification(Base):
         if self.excitation_waveform is None:
             split, end = self._identification_endpoints(count, time_save)
             if self.prbs_design is not None:
-                block_samples = None if self.prbs_design.periods == 1 else self.prbs_design.period_samples
+                block_samples = (
+                    None if self.prbs_design.periods == 1 else self.prbs_design.period_samples
+                )
             elif self.excitation_kind == "prbs":
                 block_samples = prbs_period_samples(self.prbs_bits, self.var_tb)
         else:
@@ -1537,11 +1759,20 @@ class SystemIdentification(Base):
             period = round(self.ts * 1e6) / 1e6 if first else self.ts
             time_save = identification_reserve(self.start_save_time, period)
             split, end = excitation_split(
-                command, time_save, self.perc_value, block_samples=block_samples,
+                command,
+                time_save,
+                self.perc_value,
+                block_samples=block_samples,
             )
         return IdentificationRecord(
-            command, out[:count], time[:count], time_save, split, end,
-            self._identification_sampling(time_save, end), self._recording_warning(len(self.out_read) or count),
+            command,
+            out[:count],
+            time[:count],
+            time_save,
+            split,
+            end,
+            self._identification_sampling(time_save, end),
+            self._recording_warning(len(self.out_read) or count),
             block_samples,
         )
 
@@ -1560,27 +1791,42 @@ class SystemIdentification(Base):
         if self.selection_method == "merr" or self.pareto_setup is not None:
             if issue := multiobjective_version_issue():
                 raise ValueError(issue)
-        if not isinstance(self.selection_method, str) or self.selection_method not in SELECTION_METHODS:
+        if (
+            not isinstance(self.selection_method, str)
+            or self.selection_method not in SELECTION_METHODS
+        ):
             raise ValueError("Select an available method for model structure selection.")
         unbiased = self.ext_lsq or getattr(self.estimator, "unbiased", False)
         if issue := method_compatibility_issue(self.selection_method, self.basis, unbiased):
             raise ValueError(issue)
         options = method_keywords(self.selection_method, self.method_options)
         if self.selection_method == "aols":
-            return aols_keywords(self.aols_terms, self.aols_group_size, self.aols_threshold, unbiased)
+            return aols_keywords(
+                self.aols_terms, self.aols_group_size, self.aols_threshold, unbiased
+            )
         if self.selection_method in ORDER_SELECTION_METHODS:
-            options.update(order_selection=True, n_info_values=self.num_info_val, info_criteria=self.information_criterion,
-                           **criterion_keywords(self.information_criterion, self.apress_lambda))
+            options.update(
+                order_selection=True,
+                n_info_values=self.num_info_val,
+                info_criteria=self.information_criterion,
+                **criterion_keywords(self.information_criterion, self.apress_lambda),
+            )
         return options
 
     def _basis_config(self):
         options = basis_keywords(self.basis, self.basis_options)
         if self.basis == "bilinear" and self.degree < 2:
-            raise ValueError("Use degree 2 or greater to include input and output terms with Bilinear.")
+            raise ValueError(
+                "Use degree 2 or greater to include input and output terms with Bilinear."
+            )
         if self.basis == "fourier":
             if not hasattr(Fourier, "_get_feature_codes"):
-                raise ValueError("This SysIdentPy version does not supply Fourier feature codes for model results.")
-            return fourier_keywords(self.fourier_harmonics, self.fourier_period, self.fourier_ensemble)
+                raise ValueError(
+                    "This SysIdentPy version does not supply Fourier feature codes for model results."
+                )
+            return fourier_keywords(
+                self.fourier_harmonics, self.fourier_period, self.fourier_ensemble
+            )
         return options
 
     def _validate_identification_options(self):
@@ -1594,15 +1840,25 @@ class SystemIdentification(Base):
         if self._merr_frozen_curve is not None:
             return self._merr_frozen_curve
         if not self.merr_static_curve:
-            raise ValueError("Select a measured static curve with input and output columns for MERR.")
+            raise ValueError(
+                "Select a measured static curve with input and output columns for MERR."
+            )
         path = Path(self.merr_static_curve)
         try:
-            data = np.loadtxt(path, ndmin=2, delimiter="," if path.suffix.lower() == ".csv" else None)
+            data = np.loadtxt(
+                path, ndmin=2, delimiter="," if path.suffix.lower() == ".csv" else None
+            )
         except (OSError, ValueError) as exc:
             raise ValueError(f"Could not read the MERR static curve: {exc}") from exc
-        if (data.shape[0] < 2 or data.shape[1] != 2 or not np.all(np.isfinite(data))
-                or np.any(np.ptp(data, axis=0) <= 1e-12)):
-            raise ValueError("The MERR static curve needs two finite, varying columns (input and output).")
+        if (
+            data.shape[0] < 2
+            or data.shape[1] != 2
+            or not np.all(np.isfinite(data))
+            or np.any(np.ptp(data, axis=0) <= 1e-12)
+        ):
+            raise ValueError(
+                "The MERR static curve needs two finite, varying columns (input and output)."
+            )
         data.setflags(write=False)
         return data
 
@@ -1620,8 +1876,12 @@ class SystemIdentification(Base):
         lag = model.max_lag
         measured = y_valid[lag:]
         if len(measured) < 2 or np.ptp(measured) <= 1e-12:
-            raise ValueError("At least two varying validation outputs are required after initialization.")
-        return IdentificationFit(model, yhat, root_relative_squared_error(measured, yhat[lag:]), self.selection_method)
+            raise ValueError(
+                "At least two varying validation outputs are required after initialization."
+            )
+        return IdentificationFit(
+            model, yhat, root_relative_squared_error(measured, yhat[lag:]), self.selection_method
+        )
 
     def _fit_offline_candidate(self, settings, x_train, y_train):
         return self._configured_model(settings)._estimate_model(x_train, y_train)
@@ -1634,34 +1894,60 @@ class SystemIdentification(Base):
         if len(x_train) <= max_lag:
             raise ValueError("Training has insufficient samples for the configured lags.")
 
-        candidates = regressor_count(self.inp_lag, self.out_lag, self.degree,
-                                     basis_options if self.basis == "fourier" else None,
-                                     basis=self.basis, basis_options=self.basis_options)
+        candidates = regressor_count(
+            self.inp_lag,
+            self.out_lag,
+            self.degree,
+            basis_options if self.basis == "fourier" else None,
+            basis=self.basis,
+            basis_options=self.basis_options,
+        )
         memory = physical_memory_bytes()
         if memory is not None and 0 < memory < 8 * candidates * (len(x_train) - max_lag):
-            raise ValueError("The regression matrix exceeds physical memory. Reduce the lags, degree or window.")
+            raise ValueError(
+                "The regression matrix exceeds physical memory. Reduce the lags, degree or window."
+            )
         if method == "aols":
             usable = min(candidates, len(x_train) - max_lag)
             if max(options["k"], options["L"]) > usable:
-                raise ValueError(f"AOLS can use at most {usable} terms with these regressors and training samples.")
+                raise ValueError(
+                    f"AOLS can use at most {usable} terms with these regressors and training samples."
+                )
         elif method in ORDER_SELECTION_METHODS:
-            issue = criterion_sample_issue(self.information_criterion, len(x_train), max_lag,
-                                           min(candidates, self.num_info_val), self.apress_lambda)
+            issue = criterion_sample_issue(
+                self.information_criterion,
+                len(x_train),
+                max_lag,
+                min(candidates, self.num_info_val),
+                self.apress_lambda,
+            )
             if issue:
                 raise ValueError(issue)
         usable = len(x_train) - max_lag
         if method == "er" and usable <= options["k"]:
-            raise ValueError("ER needs more training samples after the lags than the nearest-neighbor count.")
-        if method == "rmss" and options["resampling"] == "loo" and usable * (usable - 1) * candidates > 6_000_000:
-            raise ValueError("RMSS leave-one-out exceeds the memory budget. Use bootstrap or fewer training samples.")
+            raise ValueError(
+                "ER needs more training samples after the lags than the nearest-neighbor count."
+            )
+        if (
+            method == "rmss"
+            and options["resampling"] == "loo"
+            and usable * (usable - 1) * candidates > 6_000_000
+        ):
+            raise ValueError(
+                "RMSS leave-one-out exceeds the memory budget. Use bootstrap or fewer training samples."
+            )
         if method == "uofr" and usable < options["test_support"]:
-            raise ValueError("UOFR needs more training samples after the lags or a narrower test function.")
+            raise ValueError(
+                "UOFR needs more training samples after the lags or a narrower test function."
+            )
         from sysidentpy import basis_function as bases
 
         if self.basis == "bernstein":
             from .utils.bernstein import ScaledBernstein
 
-            basis_function = ScaledBernstein(self.degree, command=x_train, response=y_train, **basis_options)
+            basis_function = ScaledBernstein(
+                self.degree, command=x_train, response=y_train, **basis_options
+            )
         else:
             basis_function = getattr(bases, BASES[self.basis])(degree=self.degree, **basis_options)
 
@@ -1679,7 +1965,9 @@ class SystemIdentification(Base):
             estimator=estimator,
             basis_function=basis_function,
         )
-        if issue := method_compatibility_issue(method, self.basis, getattr(estimator, "unbiased", False)):
+        if issue := method_compatibility_issue(
+            method, self.basis, getattr(estimator, "unbiased", False)
+        ):
             raise ValueError(issue)
         from sysidentpy import model_structure_selection
 
@@ -1689,15 +1977,19 @@ class SystemIdentification(Base):
         if method == "merr":
             static = self._merr_curve()
             if len(static) != len(x_train):
-                raise ValueError(f"MERR needs {len(x_train)} static rows for this training segment; "
-                                 f"the selected curve has {len(static)}.")
+                raise ValueError(
+                    f"MERR needs {len(x_train)} static rows for this training segment; "
+                    f"the selected curve has {len(static)}."
+                )
             weight = options.pop("static_weight")
             options["weights"] = (1 - weight, weight)
             data.update(X_static=static[:, 0], y_static=static[:, 1])
         model = selector(**shared, **options)
         model.fit(X=x_train, y=y_train, **data)
         if method == "aols" and not model.n_terms:
-            raise ValueError("AOLS selected no terms. Lower the residual threshold or check the recorded signal.")
+            raise ValueError(
+                "AOLS selected no terms. Lower the residual threshold or check the recorded signal."
+            )
         return model
 
     def _show_identification(self, record, fit):
@@ -1706,7 +1998,9 @@ class SystemIdentification(Base):
         if not record.validation_warmup:
             lag = model.max_lag
             x_valid, y_valid, yhat = x_valid[lag:], y_valid[lag:], yhat[lag:]
-        err_values = model.err if getattr(model, "err", None) is not None else np.zeros((model.n_terms, 1))
+        err_values = (
+            model.err if getattr(model, "err", None) is not None else np.zeros((model.n_terms, 1))
+        )
         results_data = results(
             model.final_model,
             model.theta,
@@ -1716,11 +2010,18 @@ class SystemIdentification(Base):
             dtype="sci",
         )
         if fit.method in NO_ERR or getattr(model, "err", None) is None:
-            results_data = [[regressor, value, "Unavailable"] for regressor, value, _ in results_data]
+            results_data = [
+                [regressor, value, "Unavailable"] for regressor, value, _ in results_data
+            ]
         if isinstance(model.basis_function, Fourier):
             results_data, equation_texts, html_blocks = self._fourier_results(model, results_data)
-        elif getattr(model.basis_function, "label", type(model.basis_function).__name__) in UNIVARIATE_SYMBOLS:
-            results_data, equation_texts, html_blocks = self._univariate_results(model, results_data)
+        elif (
+            getattr(model.basis_function, "label", type(model.basis_function).__name__)
+            in UNIVARIATE_SYMBOLS
+        ):
+            results_data, equation_texts, html_blocks = self._univariate_results(
+                model, results_data
+            )
         else:
             equation_texts, html_blocks = self._model_equation([None, *results_data])
         err_label = "ERR"
@@ -1762,18 +2063,22 @@ class SystemIdentification(Base):
 
                     # Ensure value is scalar
                     if isinstance(value, (int, float, np.number)):
-                        metrics_namelist.append(
-                            Base.get_acronym(Base.adjust_string(name))
-                        )
+                        metrics_namelist.append(Base.get_acronym(Base.adjust_string(name)))
                         metrics_vallist.append(f"{value:.4f}")
 
                 except Exception:
                     continue
 
         transfers = self._model_transfers()
-        self._last_equation_texts = equation_texts + [s["latex"] for s in transfers.values() if "latex" in s]
-        validation = dict(model=self._fit_label(fit), training=record.split - record.start,
-                          validation=len(y_valid), rrse=fit.rrse)
+        self._last_equation_texts = equation_texts + [
+            s["latex"] for s in transfers.values() if "latex" in s
+        ]
+        validation = dict(
+            model=self._fit_label(fit),
+            training=record.split - record.start,
+            validation=len(y_valid),
+            rrse=fit.rrse,
+        )
         comparison_settings = self._comparison_settings(fit)
         self.results_window = plot_combined_results_with_metrics(
             y=y_valid,
@@ -1794,15 +2099,20 @@ class SystemIdentification(Base):
             linewidth=1.5,
             metrics_namelist=metrics_namelist,
             metrics_vallist=metrics_vallist,
-            model_panel=dict(html_blocks=html_blocks,
-                             equation_texts=equation_texts, err_rows=results_data, transfers=transfers,
-                             validation=validation,
-                             compare=None if record.validation_warmup else partial(
-                                 self._compare_from_results, record, fit, comparison_settings),
-                             offline=partial(self._open_offline_search, record, comparison_settings, True),
-                             pareto=partial(self._open_pareto, record, comparison_settings, True),
-                             warning=self._results_warning(record.warning, yhat),
-                             save_model=partial(_save_fitted_model, model)),
+            model_panel=dict(
+                html_blocks=html_blocks,
+                equation_texts=equation_texts,
+                err_rows=results_data,
+                transfers=transfers,
+                validation=validation,
+                compare=None
+                if record.validation_warmup
+                else partial(self._compare_from_results, record, fit, comparison_settings),
+                offline=partial(self._open_offline_search, record, comparison_settings, True),
+                pareto=partial(self._open_pareto, record, comparison_settings, True),
+                warning=self._results_warning(record.warning, yhat),
+                save_model=partial(_save_fitted_model, model),
+            ),
         )
 
     def _fit_label(self, fit):
@@ -1817,11 +2127,27 @@ class SystemIdentification(Base):
         return f"{method} · {basis}"
 
     def _comparison_settings(self, fit):
-        options = {name: getattr(self, name) for name in (
-            "degree", "inp_lag", "out_lag", "num_info_val", "ext_lsq", "perc_value",
-            "selection_method", "information_criterion", "apress_lambda", "aols_terms", "aols_group_size",
-            "aols_threshold", "basis", "fourier_harmonics", "fourier_period", "fourier_ensemble",
-        )}
+        options = {
+            name: getattr(self, name)
+            for name in (
+                "degree",
+                "inp_lag",
+                "out_lag",
+                "num_info_val",
+                "ext_lsq",
+                "perc_value",
+                "selection_method",
+                "information_criterion",
+                "apress_lambda",
+                "aols_terms",
+                "aols_group_size",
+                "aols_threshold",
+                "basis",
+                "fourier_harmonics",
+                "fourier_period",
+                "fourier_ensemble",
+            )
+        }
         options["num_info_values"] = options.pop("num_info_val")
         options["method_options"] = self.method_options.copy()
         options["merr_static_curve"] = self.merr_static_curve
@@ -1858,12 +2184,17 @@ class SystemIdentification(Base):
             return
         if self._offline_source is not None:
             record = self._offline_source()
-        window = ParetoAnalysisWindow(self, record, setup, previously_seen=previously_seen, settings=settings,
-                                          parent=parent)
+        window = ParetoAnalysisWindow(
+            self, record, setup, previously_seen=previously_seen, settings=settings, parent=parent
+        )
         if window.exec() and window.selected_model is not None:
             model = self.acquired_model = window.selected_model
             self.pareto_result = window.result
-            self.final_model, self.theta, self.n_terms = model.final_model, model.theta, model.n_terms
+            self.final_model, self.theta, self.n_terms = (
+                model.final_model,
+                model.theta,
+                model.n_terms,
+            )
 
     def _prepare_pareto_curve(self, board):
         if self.pareto_setup is None or self.pareto_setup.curve is not None:
@@ -1897,29 +2228,55 @@ class SystemIdentification(Base):
             ]
             combined = None
             if self.excitation_kind != "prbs":
-                combined = files.enter_context((path / "excitation.dat").open("w", encoding="utf-8"))
+                combined = files.enter_context(
+                    (path / "excitation.dat").open("w", encoding="utf-8")
+                )
                 combined.write(f"# {EXCITATION_HEADER}\n")
                 phase = int(excitation.duty is not None)
             for start in range(0, history.count, 8192):
                 time, data = history.snapshot(slice(start, start + 8192))
-                for file, values in ((time_file, time), (input_file, data["inp"]), (output_file, data["out"])):
+                for file, values in (
+                    (time_file, time),
+                    (input_file, data["inp"]),
+                    (output_file, data["out"]),
+                ):
                     np.savetxt(file, values)
                 if combined is not None:
                     requested = excitation[np.arange(start, start + len(time)) + phase]
-                    np.savetxt(combined, np.column_stack((time, requested, data["inp"], data["out"])))
-        timing = dict(mode="live", unit="s", samples=history.count, sample_period_s=excitation.period,
-                      command_offset_samples=0, valid=not self.identification_error, error=self.identification_error)
+                    np.savetxt(
+                        combined, np.column_stack((time, requested, data["inp"], data["out"]))
+                    )
+        timing = dict(
+            mode="live",
+            unit="s",
+            samples=history.count,
+            sample_period_s=excitation.period,
+            command_offset_samples=0,
+            valid=not self.identification_error,
+            error=self.identification_error,
+        )
         if (clock := getattr(self, "ni_timing", None)) is not None:
-            timing.update(source=clock.source, output_source=clock.output_source, paired=clock.paired,
-                          fallback_reason=getattr(clock, "fallback_reason", None))
+            timing.update(
+                source=clock.source,
+                output_source=clock.output_source,
+                paired=clock.paired,
+                fallback_reason=getattr(clock, "fallback_reason", None),
+            )
         save_timing_json(path, timing)
         self.cycles = history.count
         if self.excitation_kind == "prbs":
             warmup = identification_reserve(self.start_save_time, excitation.period)
-            self._save_prbs_record(history.count, live=(warmup, int(excitation.duty is not None), model_window))
+            self._save_prbs_record(
+                history.count, live=(warmup, int(excitation.duty is not None), model_window)
+            )
         else:
-            metadata = excitation_metadata(self.excitation_kind, self.excitation_parameters, excitation.period,
-                                           excitation, history.count)
+            metadata = excitation_metadata(
+                self.excitation_kind,
+                self.excitation_parameters,
+                excitation.period,
+                excitation,
+                history.count,
+            )
             metadata.update(mode="live", phase_samples=phase, valid=timing["valid"])
             save_timing_json(path, metadata, section="excitation")
 
@@ -1929,14 +2286,24 @@ class SystemIdentification(Base):
         if hasattr(fit, "identification"):  # a point of the live Pareto front
             self.pareto_result = fit.result
             record, fit = fit.identification(record)
-            settings = dict(settings, basis="polynomial", basis_options={}, estimator="LeastSquares",
-                            estimator_options={}, ext_lsq=False, selection_method="frols",
-                            information_criterion="aic", method_options={})
+            settings = dict(
+                settings,
+                basis="polynomial",
+                basis_options={},
+                estimator="LeastSquares",
+                estimator_options={},
+                ext_lsq=False,
+                selection_method="frols",
+                information_criterion="aic",
+                method_options={},
+            )
         selected = self._configured_model(settings)
         selected.identification_record = record
         # The results window outlives the acquisition's temporary file.
         reader = history.reader()
-        selected._offline_source = partial(self._record_for_live_search, reader, excitation, warmup, phase)
+        selected._offline_source = partial(
+            self._record_for_live_search, reader, excitation, warmup, phase
+        )
         try:
             selected._show_identification(record, fit)
             if selected.results_window is not None:
@@ -1946,7 +2313,11 @@ class SystemIdentification(Base):
             raise
         self.identification_record = record
         self.acquired_model, self.results_window = selected.acquired_model, selected.results_window
-        self.final_model, self.theta, self.n_terms = selected.final_model, selected.theta, selected.n_terms
+        self.final_model, self.theta, self.n_terms = (
+            selected.final_model,
+            selected.theta,
+            selected.n_terms,
+        )
         self.offline_search_result = selected.offline_search_result
 
     @staticmethod
@@ -1955,21 +2326,35 @@ class SystemIdentification(Base):
         if excitation.block_samples:
             start += (-start - phase) % excitation.block_samples
         time, channels = history.snapshot(slice(start, None))
-        return IdentificationRecord(channels["inp"], channels["out"], time, 0, 0, len(time),
-                                    (excitation.period, "live acquisition"), None, excitation.block_samples, start)
+        return IdentificationRecord(
+            channels["inp"],
+            channels["out"],
+            time,
+            0,
+            0,
+            len(time),
+            (excitation.period, "live acquisition"),
+            None,
+            excitation.block_samples,
+            start,
+        )
 
     def _compare_from_results(self, record, original, settings, parent):
         from pathlib import Path
+
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication, QMessageBox
-        from .guis.system_identification_settings_widget import SysIdentConfig_W
+
         from .guis.realtime_plot import show_identification_comparison
+        from .guis.system_identification_settings_widget import SysIdentConfig_W
         from .utils.offline_identification import load_syspy_model
 
         editor = SysIdentConfig_W(parent, allow_syspy=True)
         editor.load(settings, ESTIMATORS)
         editor.ui.perc_data_val_in.setEnabled(False)
-        editor.ui.perc_data_val_in.setToolTip("Comparison uses the validation samples from the original experiment.")
+        editor.ui.perc_data_val_in.setToolTip(
+            "Comparison uses the validation samples from the original experiment."
+        )
         if not editor.exec():
             return
         syspy_path = editor.syspy_path
@@ -1986,24 +2371,40 @@ class SystemIdentification(Base):
             _, command, _, response = record.partitions()
             measured = response[warmup:].ravel()
             if len(measured) < 2:
-                raise ValueError("Comparison needs at least two validation samples after the largest lag.")
+                raise ValueError(
+                    "Comparison needs at least two validation samples after the largest lag."
+                )
             rows, predictions = [], []
             for fit, model in zip((original, alternative), models):
                 start = warmup - model.max_lag
-                prediction = model.predict(X=command[start:], y=response[start:])[model.max_lag:].ravel()
+                prediction = model.predict(X=command[start:], y=response[start:])[
+                    model.max_lag :
+                ].ravel()
                 if len(prediction) != len(measured):
-                    raise ValueError("The model did not predict over the shared validation interval.")
+                    raise ValueError(
+                        "The model did not predict over the shared validation interval."
+                    )
                 predictions.append(prediction)
-                rrse = root_relative_squared_error(measured, prediction) if np.ptp(measured) else np.nan
+                rrse = (
+                    root_relative_squared_error(measured, prediction)
+                    if np.ptp(measured)
+                    else np.nan
+                )
                 if fit is alternative and syspy_path:
                     label = f"Saved .syspy · {Path(syspy_path).name} · lag {model.max_lag}"
                 else:
                     estimator = type(model.estimator).__name__
                     label = f"{self._fit_label(fit)} · {estimator} · lag {model.max_lag}"
                 rows.append((label, model.n_terms, rrse))
-            time = record.time[record.split + warmup:record.end]
-            show_identification_comparison(time, measured, predictions, rows,
-                                           partial(_save_fitted_model, alternative.model), parent)
+            time = record.time[record.split + warmup : record.end]
+            show_identification_comparison(
+                time,
+                measured,
+                predictions,
+                rows,
+                partial(_save_fitted_model, alternative.model),
+                parent,
+            )
         except Exception as error:
             QMessageBox.warning(parent, "Could not compare models", str(error))
         finally:
@@ -2017,10 +2418,10 @@ class SystemIdentification(Base):
             return
         self._validate_identification_options()
 
-        if self._default_ai_channels and self.channels == ['A0']:
-            self.channels = ['ai0']
-        if self._default_ao_channels and self.ao_channels == ['D9']:
-            self.ao_channels = ['ao0']
+        if self._default_ai_channels and self.channels == ["A0"]:
+            self.channels = ["ai0"]
+        if self._default_ao_channels and self.ao_channels == ["D9"]:
+            self.ao_channels = ["ao0"]
 
         self._run_folder = None
         self._check_path()
@@ -2065,12 +2466,14 @@ class SystemIdentification(Base):
                 if self.excitation_waveform is None:
                     self._save_prbs_record(len(self.out_read))
                 else:
-                    requested = self.excitation_waveform.values[:len(self.time_var)]
-                    self._save_excitation_record(self.time_var, requested, self.inp_read, self.out_read, self.ts)
+                    requested = self.excitation_waveform.values[: len(self.time_var)]
+                    self._save_excitation_record(
+                        self.time_var, requested, self.inp_read, self.out_read, self.ts
+                    )
             print("\n[PYDAQ] Data saved ...")
 
         # Plot at the end if requested
-        if self.plot_mode == 'end' and len(self.time_var) > 0:
+        if self.plot_mode == "end" and len(self.time_var) > 0:
             self._start_updatable_plot(title_str=self.title)
 
             aligned_time = self.time_var
@@ -2084,7 +2487,7 @@ class SystemIdentification(Base):
                 y2_times=self.input_time,
                 y2_initial=self.ao_min if self.ni_timing.rate_hz is None else None,
                 y1_label="Output",
-                y2_label="Input"
+                y2_label="Input",
             )
             self._show_final_plot()
 
@@ -2099,8 +2502,10 @@ class SystemIdentification(Base):
         """Join the recording and the free-run warnings, or None when there is nothing to say."""
         notes = [recording_warning]
         if not np.all(np.isfinite(yhat)):
-            notes.append("The model diverges in the free-run simulation, so its metrics are not finite. "
-                         "Review the lags, the degree and the excitation.")
+            notes.append(
+                "The model diverges in the free-run simulation, so its metrics are not finite. "
+                "Review the lags, the degree and the excitation."
+            )
         return "\n".join(n for n in notes if n) or None
 
     def _recording_warning(self, recorded):
@@ -2144,7 +2549,11 @@ class SystemIdentification(Base):
         model = self.acquired_model
         basis = model.basis_function
         name = getattr(basis, "label", type(basis).__name__)
-        if self.basis != "polynomial" or name in ("Fourier", "Bilinear", *UNIVARIATE_SYMBOLS) or basis.degree != 1:
+        if (
+            self.basis != "polynomial"
+            or name in ("Fourier", "Bilinear", *UNIVARIATE_SYMBOLS)
+            or basis.degree != 1
+        ):
             return {}
         try:
             b, a = arx_coefficients(model.final_model, model.theta)
@@ -2169,11 +2578,13 @@ class SystemIdentification(Base):
     def _univariate_results(model, rows):
         basis = model.basis_function
         basis_name = getattr(basis, "label", type(basis).__name__)
-        selected = model.pivv[:model.n_terms]
+        selected = model.pivv[: model.n_terms]
         offsets = int(basis.include_bias)
         if basis.ensemble:
             offsets += model.regressor_code.shape[0] // (basis.degree + 1)
-        if len(selected) != len(rows) or any(col < 0 or col >= len(model.regressor_code) for col in selected):
+        if len(selected) != len(rows) or any(
+            col < 0 or col >= len(model.regressor_code) for col in selected
+        ):
             raise ValueError(f"SysIdentPy returned an inconsistent {basis_name} regressor map.")
         display_rows, html = [], []
         equations = ["Mathematical Model"]
@@ -2207,8 +2618,12 @@ class SystemIdentification(Base):
         basis = model.basis_function
         width = 2 * basis.n + int(basis.ensemble)
         count, remainder = divmod(len(model.regressor_code), width)
-        selected = model.pivv[:model.n_terms]
-        if remainder or len(selected) != len(rows) or any(index < 0 or index >= count * width for index in selected):
+        selected = model.pivv[: model.n_terms]
+        if (
+            remainder
+            or len(selected) != len(rows)
+            or any(index < 0 or index >= count * width for index in selected)
+        ):
             raise ValueError("SysIdentPy returned an inconsistent Fourier regressor map.")
 
         display_rows, html_blocks = [], []
@@ -2224,7 +2639,9 @@ class SystemIdentification(Base):
                 function = ("cos", "sin")[phase]
                 scale = f"2π × {harmonic + 1}"
                 text = f"{function}({scale} × {text} / {period})"
-                latex = rf"\{function}\left(\frac{{2\pi\,{harmonic + 1}}}{{{period}}}\,{latex}\right)"
+                latex = (
+                    rf"\{function}\left(\frac{{2\pi\,{harmonic + 1}}}{{{period}}}\,{latex}\right)"
+                )
                 html = f"{function}({scale} × {html} / {period})"
             value = float(coefficient)
             prefix = "y_k = " if index == 0 else "+ " if value >= 0 else ""
@@ -2242,9 +2659,9 @@ class SystemIdentification(Base):
 
         for ind in range(r.shape[0]):
             if r[ind, 0] == "1":
-                model_string += f"{float(r[ind,1]):.4f}"
+                model_string += f"{float(r[ind, 1]):.4f}"
             else:
-                model_string += f"{float(r[ind,1]):.4f}*{r[ind,0]}"
+                model_string += f"{float(r[ind, 1]):.4f}*{r[ind, 0]}"
 
             if ind < r.shape[0] - 1:
                 if float(r[ind + 1, 1]) >= 0:
@@ -2268,7 +2685,9 @@ class SystemIdentification(Base):
     def get_model_arduino(self):
         from ._compat import deprecated
 
-        deprecated("GetModel.get_model_arduino", "SystemIdentification.system_identification_arduino")
+        deprecated(
+            "GetModel.get_model_arduino", "SystemIdentification.system_identification_arduino"
+        )
         return self.system_identification_arduino()
 
     def get_model_nidaq(self):

@@ -1,13 +1,23 @@
-from pydaq.utils.base import get_default_desktop_path
 import os
-import numpy as np
 
+import numpy as np
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPushButton, QWidget
-from ..uis.ui_PyDAQ_signal_generation_Arduino_widget import Ui_Arduino_SignalGeneration_W
-from .error_window_gui import Error_window
+
+from pydaq.utils.base import get_default_desktop_path
 
 from ..signal_generation import SignalGeneration
-from .gui_helpers import with_details, ARDUINO_PWM_PINS, GuiSignals, locate_dat_file, setup_channel_selector, show_channel_menu, update_channel_selector_text, update_com_ports_combo
+from ..uis.ui_PyDAQ_signal_generation_Arduino_widget import Ui_Arduino_SignalGeneration_W
+from .error_window_gui import Error_window
+from .gui_helpers import (
+    ARDUINO_PWM_PINS,
+    GuiSignals,
+    locate_dat_file,
+    setup_channel_selector,
+    show_channel_menu,
+    update_channel_selector_text,
+    update_com_ports_combo,
+    with_details,
+)
 from .signal_generation_sources import (
     generate_source_waveform,
     install_signal_source_menu,
@@ -32,9 +42,7 @@ class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
 
         # Setting the starting values for some widgets
         self.update_com_ports()
-        self.path_line_edit.setText(
-            os.path.join(get_default_desktop_path(), "data.dat")
-        )
+        self.path_line_edit.setText(os.path.join(get_default_desktop_path(), "data.dat"))
 
         # Channel selection: only PWM-capable pins (first available selected by default)
         self.available_channels = list(ARDUINO_PWM_PINS)
@@ -119,20 +127,23 @@ class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
                 s._close_serial()
 
             if not firmware_ok:
-                raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
+                raise ValueError(
+                    "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
+                )
 
             s.ts = self.Ts_in.value()
             if self.yes_rt_plot_radio.isChecked():
-                s.plot_mode = 'realtime'
+                s.plot_mode = "realtime"
             elif self.yes_ate_plot_radio.isChecked():
-                s.plot_mode = 'end'
-            else: # self.No_radio.isChecked()
-                s.plot_mode = 'no'
+                s.plot_mode = "end"
+            else:  # self.No_radio.isChecked()
+                s.plot_mode = "no"
             s.error_path = False
 
         except Exception as e:
             # Standardized GUI Error Window
             import warnings
+
             err_msg = str(e)
             if err_msg:
                 warnings.warn(err_msg)
@@ -141,19 +152,28 @@ class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
 
             # Dynamic GUI Message routing
             if "Dimension mismatch" in err_msg:
-                error_w.ui.confirm.setText("Dimension mismatch: The number of selected channels does not match the data structure.")
+                error_w.ui.confirm.setText(
+                    "Dimension mismatch: The number of selected channels does not match the data structure."
+                )
             elif "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware.")
+                error_w.ui.confirm.setText(
+                    "Firmware not detected on this board. Open Tools > Hardware Setup to upload the firmware."
+                )
             else:
-                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channel, and data path are properly defined.", e))
+                error_w.ui.confirm.setText(
+                    with_details(
+                        "Missing configuration: Please ensure device, channel, and data path are properly defined.",
+                        e,
+                    )
+                )
 
             error_w.exec()
 
             # Use locals() check in case 's' failed to instantiate
-            if 's' in locals():
+            if "s" in locals():
                 s._close_serial()
                 s.error_path = True
-            return # Exit function to prevent execution
+            return  # Exit function to prevent execution
 
         if not s.error_path:
             # Calling send data method
@@ -191,12 +211,16 @@ class SignalGeneration_Arduino_Widget(QWidget, Ui_Arduino_SignalGeneration_W):
 
         return data_matrix.tolist()
 
-
     def _setup_channel_selector(self):
         setup_channel_selector(
-            self, self.channel_combo, self.available_channels,
-            self._show_channel_menu, self._update_channel_text,
-            'channel_menu', 'channel_actions', scrollable=True,
+            self,
+            self.channel_combo,
+            self.available_channels,
+            self._show_channel_menu,
+            self._update_channel_text,
+            "channel_menu",
+            "channel_actions",
+            scrollable=True,
         )
 
     def _show_channel_menu(self):

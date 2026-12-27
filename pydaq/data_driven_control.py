@@ -2,19 +2,18 @@
 
 import re
 import warnings
+
 import numpy as np
 import scipy.signal as signal
 
 from pydaq.utils.arduino_protocol import encode_poll, poll
-from pydaq.utils.base import Base, nidaqmx, FIRMWARE_MISSING
+from pydaq.utils.arduino_schedule import actuate
+from pydaq.utils.base import FIRMWARE_MISSING, Base, nidaqmx
 from pydaq.utils.nidaq_engine import SingleSampleIO
 from pydaq.utils.nidaq_timing import NITiming
-from pydaq.utils.arduino_schedule import actuate
-
-
 
 try:
-    from pyncbt import NCbT_open, NCbT_closed
+    from pyncbt import NCbT_closed, NCbT_open
 except ImportError:
     NCbT_open = None
     NCbT_closed = None
@@ -129,10 +128,7 @@ class DataDrivenController:
         Reset all basis filters.
         """
 
-        self.filters = [
-            DiscreteFilter(num, den)
-            for num, den in self.beta
-        ]
+        self.filters = [DiscreteFilter(num, den) for num, den in self.beta]
 
     def update(self, error):
         """
@@ -222,10 +218,7 @@ class DataDrivenController:
             term_num = qpolymul(partial_num, multiplier)
             equivalent_num = qpolyadd(equivalent_num, term_num)
 
-        equivalent_num, common_den = normalize_transfer_function(
-            equivalent_num,
-            common_den
-        )
+        equivalent_num, common_den = normalize_transfer_function(equivalent_num, common_den)
 
         return equivalent_num, common_den
 
@@ -237,18 +230,7 @@ class NCbTClosedLoopEstimator:
     This class isolates the external pyncbt dependency from the rest of PYDAQ.
     """
 
-    def __init__(
-        self,
-        u,
-        y,
-        r,
-        num_M,
-        den_M,
-        Ts,
-        t,
-        l,
-        beta
-    ):
+    def __init__(self, u, y, r, num_M, den_M, Ts, t, l, beta):
         self.u = np.asarray(u, dtype=float).flatten()
         self.y = np.asarray(y, dtype=float).flatten()
         self.r = np.asarray(r, dtype=float).flatten()
@@ -261,7 +243,6 @@ class NCbTClosedLoopEstimator:
         self.rho = None
         validate_beta(self.beta)
         self._validate_data()
-
 
     def _validate_data(self):
         """
@@ -288,7 +269,6 @@ class NCbTClosedLoopEstimator:
         if self.l <= 0:
             raise ValueError("[PYDAQ] Instrument length l must be positive.")
 
-
     def run(self):
         """
         Run closed-loop NCbT.
@@ -305,14 +285,7 @@ class NCbTClosedLoopEstimator:
             )
 
         estimator = NCbT_closed(
-            self.u,
-            self.y,
-            self.r,
-            self.num_M,
-            self.den_M,
-            self.Ts,
-            self.l,
-            self.beta
+            self.u, self.y, self.r, self.num_M, self.den_M, self.Ts, self.l, self.beta
         )
 
         self.rho = np.asarray(estimator.run(), dtype=float).flatten()
@@ -340,8 +313,8 @@ class DataDrivenControl(Base):
         denominator=None,
         calibration_equation_vu=None,
         calibration_equation_uv=None,
-        unit='Voltage (V)',
-        period=0.05
+        unit="Voltage (V)",
+        period=0.05,
     ):
         super().__init__()
 
@@ -608,22 +581,17 @@ class DataDrivenControl(Base):
 
         self.arduino_ai_bits = 10
         self.ard_ao_max, self.ard_ao_min = 5, 0
-        self.ard_vpb = (
-            (self.ard_ao_max - self.ard_ao_min)
-            / ((2 ** self.arduino_ai_bits) - 1)
-        )
+        self.ard_vpb = (self.ard_ao_max - self.ard_ao_min) / ((2**self.arduino_ai_bits) - 1)
 
-
-        if hasattr(self, '_verify_arduino_firmware') and not self._verify_arduino_firmware():
+        if hasattr(self, "_verify_arduino_firmware") and not self._verify_arduino_firmware():
             self.ser.close()
-            warnings.warn(
-                FIRMWARE_MISSING
-            )
+            warnings.warn(FIRMWARE_MISSING)
             self.plot_running = False
             self.control_running = False
             return False
 
-        self._parser = self._board_time(self.channels[:1],
+        self._parser = self._board_time(
+            self.channels[:1],
             pwm=True,
             vref=self.ard_ao_max - self.ard_ao_min,
             adc_max=(2**self.arduino_ai_bits) - 1,
@@ -647,7 +615,9 @@ class DataDrivenControl(Base):
         if frames:
             self.feedback_value = frames[-1][1][idx]
         else:
-            warnings.warn(f"[PYDAQ] Invalid frame from Arduino: {raw}. Keeping the last valid reading.")
+            warnings.warn(
+                f"[PYDAQ] Invalid frame from Arduino: {raw}. Keeping the last valid reading."
+            )
 
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)
 
@@ -668,12 +638,7 @@ class DataDrivenControl(Base):
 
         actuate(self.ser, self.timing, msg)
 
-        return (
-            self.feedback_calibrated,
-            self.error,
-            self.setpoint,
-            self.control
-        )
+        return (self.feedback_calibrated, self.error, self.setpoint, self.control)
 
     def data_driven_control_nidaq(self):
         """
@@ -692,14 +657,11 @@ class DataDrivenControl(Base):
         self.task_ao = nidaqmx.Task()
 
         self.task_ai.ai_channels.add_ai_voltage_chan(
-            self.device + "/" + self.channels[0],
-            terminal_config=terminal_config
+            self.device + "/" + self.channels[0], terminal_config=terminal_config
         )
 
         self.task_ao.ao_channels.add_ao_voltage_chan(
-            self.device + "/" + self.ao_channels[0],
-            min_val=0.0,
-            max_val=5.0
+            self.device + "/" + self.ao_channels[0], min_val=0.0, max_val=5.0
         )
         self.ni_timing = NITiming(self.device, self.period, self.channels[:1])
         self._io = SingleSampleIO(self.task_ai, 1, self.task_ao, clock=self.ni_timing)
@@ -721,7 +683,7 @@ class DataDrivenControl(Base):
         and return values for plotting.
         """
 
-        if not hasattr(self, 'task_ai'):
+        if not hasattr(self, "task_ai"):
             return (0.0, 0.0, self.setpoint, 0.0)
 
         self.feedback_value = float(self._io.read()[0])
@@ -742,12 +704,7 @@ class DataDrivenControl(Base):
         self._io.write(self.control)
         self.control_time = self._io.write_time
 
-        return (
-            self.feedback_calibrated,
-            self.error,
-            self.setpoint,
-            self.control
-        )
+        return (self.feedback_calibrated, self.error, self.setpoint, self.control)
 
     def simulate_system(self):
         """
@@ -774,13 +731,17 @@ class DataDrivenControl(Base):
         if isinstance(self.numerator, str):
             # literal_eval reads only literals, never code
             import ast
+
             self.num_discrete = np.asarray(ast.literal_eval(self.numerator), dtype=float).flatten()
         else:
             self.num_discrete = np.asarray(self.numerator, dtype=float).flatten()
 
         if isinstance(self.denominator, str):
             import ast
-            self.den_discrete = np.asarray(ast.literal_eval(self.denominator), dtype=float).flatten()
+
+            self.den_discrete = np.asarray(
+                ast.literal_eval(self.denominator), dtype=float
+            ).flatten()
         else:
             self.den_discrete = np.asarray(self.denominator, dtype=float).flatten()
 
@@ -819,17 +780,16 @@ class DataDrivenControl(Base):
         # Discrete plant driven by the control action: y[k] = sum(b * u) - sum(a[1:] * previous y)
         if self.zi is None:
             # Zero initial conditions
-            self.zi = np.zeros(max(len(self.den_discrete)-1, len(self.num_discrete)-1))
-        _, self.zi = signal.lfilter(self.num_discrete, self.den_discrete, [self.control], zi=self.zi)
-        # The next reading: what the control computed from this one drives, with the action held.
-        self.feedback_value = self.num_discrete[0] * self.control + (self.zi[0] if self.zi.size else 0.0)
-
-        return (
-            self.feedback_calibrated,
-            self.error,
-            self.setpoint,
-            self.control
+            self.zi = np.zeros(max(len(self.den_discrete) - 1, len(self.num_discrete) - 1))
+        _, self.zi = signal.lfilter(
+            self.num_discrete, self.den_discrete, [self.control], zi=self.zi
         )
+        # The next reading: what the control computed from this one drives, with the action held.
+        self.feedback_value = self.num_discrete[0] * self.control + (
+            self.zi[0] if self.zi.size else 0.0
+        )
+
+        return (self.feedback_calibrated, self.error, self.setpoint, self.control)
 
     def calibrationvu(self, output):
         """
@@ -856,12 +816,12 @@ class DataDrivenControl(Base):
         '2*s**2 + 3*s - 1' -> [2.0, 3.0, -1.0]
         """
 
-        poly_str = re.sub(r'(?<![eE])-', '+-', poly_str.replace(' ', ''))
+        poly_str = re.sub(r"(?<![eE])-", "+-", poly_str.replace(" ", ""))
 
-        if poly_str.startswith('+-'):
+        if poly_str.startswith("+-"):
             poly_str = poly_str[1:]
 
-        terms = re.split(r'(?<![eE])\+', poly_str)
+        terms = re.split(r"(?<![eE])\+", poly_str)
 
         max_degree = 0
 
@@ -869,10 +829,10 @@ class DataDrivenControl(Base):
             if not term:
                 continue
 
-            if 's' in term:
-                if '**' in term:
+            if "s" in term:
+                if "**" in term:
                     try:
-                        degree = int(term.split('**')[1])
+                        degree = int(term.split("**")[1])
                         if degree > max_degree:
                             max_degree = degree
                     except (ValueError, IndexError) as exc:
@@ -887,21 +847,21 @@ class DataDrivenControl(Base):
             if not term:
                 continue
 
-            if 's' not in term:
+            if "s" not in term:
                 coeffs[max_degree] += float(term)
                 continue
 
-            if '**' in term:
-                parts = term.split('**')
+            if "**" in term:
+                parts = term.split("**")
                 degree = int(parts[1])
-                coeff_part = parts[0].replace('s', '').replace('*', '')
+                coeff_part = parts[0].replace("s", "").replace("*", "")
             else:
                 degree = 1
-                coeff_part = term.replace('s', '').replace('*', '')
+                coeff_part = term.replace("s", "").replace("*", "")
 
-            if coeff_part == '':
+            if coeff_part == "":
                 coeff_val = 1.0
-            elif coeff_part == '-':
+            elif coeff_part == "-":
                 coeff_val = -1.0
             else:
                 coeff_val = float(coeff_part)
@@ -919,10 +879,7 @@ class DataDrivenControl(Base):
         input_control_signal = np.full_like(time_control, control)
 
         time_array_output, system_output, state_output = signal.lsim(
-            system,
-            input_control_signal,
-            time_control,
-            X0=x0
+            system, input_control_signal, time_control, X0=x0
         )
 
         self.sim_state = state_output[-1]
@@ -986,7 +943,7 @@ def create_default_reference_model(Ts, omega_bar=10.0, delay=3):
     num_M = np.zeros(delay + 1)
     num_M[-1] = (1.0 - alpha) ** 2
 
-    den_M = np.array([1.0, -2.0 * alpha, alpha ** 2])
+    den_M = np.array([1.0, -2.0 * alpha, alpha**2])
 
     return num_M, den_M
 
@@ -1060,6 +1017,7 @@ def trim_small_coefficients(poly, tolerance=1e-12):
 
     return poly
 
+
 def validate_beta(beta):
     """
     Validate NCbT controller basis.
@@ -1085,8 +1043,7 @@ def validate_beta(beta):
 
     if beta is None:
         raise ValueError(
-            "[PYDAQ] beta must be provided. "
-            "In NCbT, beta defines the controller structure."
+            "[PYDAQ] beta must be provided. In NCbT, beta defines the controller structure."
         )
 
     if not isinstance(beta, list):
@@ -1097,9 +1054,7 @@ def validate_beta(beta):
 
     for i, basis in enumerate(beta):
         if not isinstance(basis, (list, tuple)) or len(basis) != 2:
-            raise ValueError(
-                f"[PYDAQ] beta[{i}] must be a tuple/list: (numerator, denominator)."
-            )
+            raise ValueError(f"[PYDAQ] beta[{i}] must be a tuple/list: (numerator, denominator).")
 
         numerator, denominator = basis
 
@@ -1113,9 +1068,7 @@ def validate_beta(beta):
             raise ValueError(f"[PYDAQ] beta[{i}] denominator cannot be empty.")
 
         if np.isclose(denominator[0], 0.0):
-            raise ValueError(
-                f"[PYDAQ] beta[{i}] first denominator coefficient cannot be zero."
-            )
+            raise ValueError(f"[PYDAQ] beta[{i}] first denominator coefficient cannot be zero.")
 
 
 def qpolyadd(poly_a, poly_b):
@@ -1138,8 +1091,8 @@ def qpolyadd(poly_a, poly_b):
 
     result = np.zeros(n)
 
-    result[:len(poly_a)] += poly_a
-    result[:len(poly_b)] += poly_b
+    result[: len(poly_a)] += poly_a
+    result[: len(poly_b)] += poly_b
 
     return trim_small_coefficients(result)
 

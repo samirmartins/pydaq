@@ -1,16 +1,26 @@
 import os
 import warnings
+
 import numpy as np
-
-from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPushButton, QWidget
 from PySide6.QtGui import QAction
-from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
+from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QPushButton, QWidget
 
-from ..uis.ui_PyDAQ_signal_generation_NIDAQ_widget import Ui_NIDAQ_SignalGeneration_W
-from .error_window_gui import Error_window
+from pydaq.utils.base import NIDAQ_AVAILABLE, get_default_desktop_path, is_nidaq_available, nidaqmx
 
 from ..signal_generation import SignalGeneration
-from .gui_helpers import with_details, GuiSignals, locate_dat_file, populate_nidaq_info, reload_nidaq_devices, setup_channel_selector, show_channel_menu, show_error, update_channel_selector_text
+from ..uis.ui_PyDAQ_signal_generation_NIDAQ_widget import Ui_NIDAQ_SignalGeneration_W
+from .error_window_gui import Error_window
+from .gui_helpers import (
+    GuiSignals,
+    locate_dat_file,
+    populate_nidaq_info,
+    reload_nidaq_devices,
+    setup_channel_selector,
+    show_channel_menu,
+    show_error,
+    update_channel_selector_text,
+    with_details,
+)
 from .signal_generation_sources import (
     generate_source_waveform,
     install_signal_source_menu,
@@ -36,9 +46,7 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
         # Setting the starting values
         self.device_combo.addItems(self.device_type)
 
-        self.path_line_edit.setText(
-            os.path.join(get_default_desktop_path(), "data.dat")
-        )
+        self.path_line_edit.setText(os.path.join(get_default_desktop_path(), "data.dat"))
 
         self._setup_channel_selector()
 
@@ -80,7 +88,6 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
             self.label_warning.hide()
 
     def start_func_signal_generation(self):  # Start sending data
-
         # Safety lock: prevents dialog from opening if NI-DAQmx drivers are not found
         if not is_nidaq_available():
             warnings.warn("[PYDAQ] NI-DAQmx drivers not found! Cannot start hardware control.")
@@ -101,7 +108,9 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
                 # Sending the list of channel names (e.g., ["ao0", "ao1"])
                 s.channels = [ch.split("/")[1] for ch in selected]
             else:
-                raise ValueError("[PYDAQ] Missing configuration: Please ensure device and channel are properly defined.")
+                raise ValueError(
+                    "[PYDAQ] Missing configuration: Please ensure device and channel are properly defined."
+                )
 
             source_kind = self.signal_source_combo.currentData()
             if source_kind == "file":
@@ -130,11 +139,11 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
 
             s.ts = self.Ts_in.value()
             if self.yes_rt_plot_radio.isChecked():
-                s.plot_mode = 'realtime'
+                s.plot_mode = "realtime"
             elif self.yes_ate_plot_radio.isChecked():
-                s.plot_mode = 'end'
-            else: # self.No_radio.isChecked()
-                s.plot_mode = 'no'
+                s.plot_mode = "end"
+            else:  # self.No_radio.isChecked()
+                s.plot_mode = "no"
             s.error_path = False
 
         except Exception as e:
@@ -146,13 +155,20 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
 
             # Dynamic GUI Message routing
             if "Dimension mismatch" in err_msg:
-                error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
+                error_w.ui.confirm.setText(
+                    "Dimension mismatch: Number of selected channels incorrect."
+                )
             else:
-                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channel, and data path are properly defined.", e))
+                error_w.ui.confirm.setText(
+                    with_details(
+                        "Missing configuration: Please ensure device, channel, and data path are properly defined.",
+                        e,
+                    )
+                )
 
             error_w.exec()
 
-            if 's' in locals():
+            if "s" in locals():
                 s.error_path = True
             return
 
@@ -162,7 +178,6 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
             if s.ni_generation_expected is not None:
                 self.signals.returned.emit(s)
 
-
     def locate_path(self):
         locate_dat_file(self, self.path_line_edit)
 
@@ -170,15 +185,14 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
         populate_nidaq_info(self, NIDAQ_AVAILABLE, nidaqmx)
 
     def update_channels(self):
-
         # Changing availables channels if device changes
         try:
-            dev_name = self.device_names[
-                self.device_type.index(self.device_combo.currentText())
-            ]
+            dev_name = self.device_names[self.device_type.index(self.device_combo.currentText())]
 
             if NIDAQ_AVAILABLE:
-                new_ao_channels = nidaqmx.system.device.Device(dev_name).ao_physical_chans.channel_names
+                new_ao_channels = nidaqmx.system.device.Device(
+                    dev_name
+                ).ao_physical_chans.channel_names
             else:
                 new_ao_channels = []
         except Exception:
@@ -190,8 +204,8 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
         self.channel_actions = []
 
         if not self.available_channels:
-             self.channel_combo.lineEdit().setText("No analog output available")
-             return
+            self.channel_combo.lineEdit().setText("No analog output available")
+            return
 
         for ch in self.available_channels:
             action = QAction(ch, self)
@@ -247,17 +261,19 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
         # Range validation
         # -----------------------------
         if np.max(data_matrix) > ao_max or np.min(data_matrix) < ao_min:
-            raise ValueError(
-                f"Data out of range [{ao_min}, {ao_max}]"
-            )
+            raise ValueError(f"Data out of range [{ao_min}, {ao_max}]")
 
         return data_matrix
 
     def _setup_channel_selector(self):
         setup_channel_selector(
-            self, self.channel_combo, self.available_channels,
-            self._show_channel_menu, self._update_channel_text,
-            'channel_menu', 'channel_actions',
+            self,
+            self.channel_combo,
+            self.available_channels,
+            self._show_channel_menu,
+            self._update_channel_text,
+            "channel_menu",
+            "channel_actions",
         )
 
     def _show_channel_menu(self):
@@ -270,4 +286,8 @@ class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
 
     def get_selected_channels(self):
         selected = [a.text() for a in self.channel_actions if a.isChecked()]
-        return selected if selected else (self.available_channels[:1] if self.available_channels else [])
+        return (
+            selected
+            if selected
+            else (self.available_channels[:1] if self.available_channels else [])
+        )

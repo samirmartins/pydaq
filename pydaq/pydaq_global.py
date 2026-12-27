@@ -1,28 +1,29 @@
 import sys
+import webbrowser
 
 from PySide6 import QtCore, QtWidgets
 from PySide6.QtGui import QIcon
-from .uis import resources_1_rc  # noqa: F401
-from .guis.workbench import Workbench
+
+from pydaq.guis.benchmarking_widget import BenchmarkingNIWidget, BenchmarkingWidget
+from pydaq.guis.firmware_arduino_widget import FirmwareUploadWidget
+from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available
+
 from .guis.data_acquisition_arduino_widget import DataAcquisition_Arduino_Widget
 from .guis.data_acquisition_nidaq_widget import DataAcquisition_NIDAQ_Widget
-from .guis.system_identification_arduino_widget import SystemIdentification_Arduino_Widget
-from .guis.system_identification_nidaq_widget import SystemIdentification_NIDAQ_Widget
-from .guis.lqr_control_nidaq_widget import LQRControl_NIDAQ_Widget
-from .guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
-from .guis.pid_control_arduino_widget import PID_Control_Arduino_Widget
-from .guis.pid_control_nidaq_widget import PID_Control_NIDAQ_Widget
 from .guis.data_driven_control_arduino_widget import Data_Driven_Control_Arduino_Widget
 from .guis.data_driven_control_nidaq_widget import Data_Driven_Control_NIDAQ_Widget
-from .guis.signal_generation_arduino_widget import SignalGeneration_Arduino_Widget
-from .guis.signal_generation_nidaq_widget import SignalGeneration_NIDAQ_Widget
+from .guis.lqr_control_nidaq_widget import LQRControl_NIDAQ_Widget
+from .guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
 from .guis.open_loop_experiment_arduino_widget import OpenLoopExperiment_Arduino_Widget
 from .guis.open_loop_experiment_nidaq_widget import OpenLoopExperiment_NIDAQ_Widget
-from pydaq.guis.benchmarking_widget import BenchmarkingWidget 
-from pydaq.guis.firmware_arduino_widget import FirmwareUploadWidget 
-from pydaq.guis.benchmarking_widget import BenchmarkingNIWidget
-import webbrowser
-from pydaq.utils.base import NIDAQ_AVAILABLE, is_nidaq_available
+from .guis.pid_control_arduino_widget import PID_Control_Arduino_Widget
+from .guis.pid_control_nidaq_widget import PID_Control_NIDAQ_Widget
+from .guis.signal_generation_arduino_widget import SignalGeneration_Arduino_Widget
+from .guis.signal_generation_nidaq_widget import SignalGeneration_NIDAQ_Widget
+from .guis.system_identification_arduino_widget import SystemIdentification_Arduino_Widget
+from .guis.system_identification_nidaq_widget import SystemIdentification_NIDAQ_Widget
+from .guis.workbench import Workbench
+from .uis import resources_1_rc  # noqa: F401
 
 
 class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
@@ -31,7 +32,9 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
         self.setObjectName("PydaqGlobal")
         self.setWindowTitle("PYDAQ")
         self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))
-        self.logo = QtWidgets.QPushButton(QIcon(":/imgs/imgs/logo.png"), "", self, objectName="logo")
+        self.logo = QtWidgets.QPushButton(
+            QIcon(":/imgs/imgs/logo.png"), "", self, objectName="logo"
+        )
 
         # Preserve public form names without constructing the obsolete tab tree.
         forms = {
@@ -119,7 +122,7 @@ class PYDAQ_Global_GUI(QtWidgets.QMainWindow):
                 "Missing NI-DAQmx Drivers",
                 "PyDAQ could not find the National Instruments drivers (NI-DAQmx).\n\n"
                 "Arduino and Simulation features will work perfectly, but NI-DAQ hardware execution will be blocked.\n"
-                "Please install NI-MAX if you intend to use National Instruments hardware."
+                "Please install NI-MAX if you intend to use National Instruments hardware.",
             )
             self.nidaq_warning_shown = True
 
@@ -142,7 +145,11 @@ def PydaqGui(*, _window_ready=None):
     # IPython's input hook can be between Qt iterations while a cell runs.
     get_ipython = getattr(sys.modules.get("IPython"), "get_ipython", None)
     shell = get_ipython() if get_ipython else None
-    hosted = app.thread().loopLevel() > 0 or getattr(shell, "active_eventloop", None) in ("qt", "qt5", "qt6")
+    hosted = app.thread().loopLevel() > 0 or getattr(shell, "active_eventloop", None) in (
+        "qt",
+        "qt5",
+        "qt6",
+    )
     window = PYDAQ_Global_GUI()
     if hosted:
         window.setAttribute(QtCore.Qt.WA_QuitOnClose, False)

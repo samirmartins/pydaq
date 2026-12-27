@@ -1,15 +1,26 @@
 from functools import cached_property
 
-from pydaq.utils.base import get_default_desktop_path
-
 from PySide6.QtWidgets import QWidget
+
+from pydaq.utils.base import get_default_desktop_path
 
 from ..uis.ui_PyDAQ_system_identification_Arduino_widget import Ui_Arduino_SystemIdentification_W
 from .error_window_gui import Error_window
-
+from .gui_helpers import (
+    ARDUINO_ANALOG_INPUTS,
+    ARDUINO_DEFAULT_PWM_PIN,
+    ARDUINO_PWM_PINS,
+    GuiSignals,
+    identification_model_arguments,
+    locate_directory,
+    open_prbs_config_dialog,
+    open_sysident_config_dialog,
+    show_error,
+    update_com_ports_combo,
+    with_details,
+)
 from .prbs_config_widget import PRBSConfig_W
 from .system_identification_settings_widget import SysIdentConfig_W
-from .gui_helpers import with_details, ARDUINO_ANALOG_INPUTS, ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, locate_directory, open_prbs_config_dialog, open_sysident_config_dialog, identification_model_arguments, show_error, update_com_ports_combo
 
 
 class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentification_W):
@@ -46,9 +57,7 @@ class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentificati
         self.perc_value = 30
 
         self.update_com_ports()
-        self.path_line_edit.setText(
-            get_default_desktop_path()
-        )
+        self.path_line_edit.setText(get_default_desktop_path())
 
         # Available channels (Arduino logic: PWM pins for output, first available selected)
         self.available_ai_channels = list(ARDUINO_ANALOG_INPUTS)
@@ -111,7 +120,9 @@ class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentificati
             g.ao_channels = [ao_ch]
 
             if not ao_ch or not ai_ch:
-                raise ValueError("[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined.")
+                raise ValueError(
+                    "[PYDAQ] Dimension mismatch: Please ensure device and channel are properly defined."
+                )
 
             # 3. Config Validation: COM Port
             g.com_port = self.device_combo.currentData()
@@ -129,7 +140,9 @@ class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentificati
                 g._close_serial()
 
             if not firmware_ok:
-                raise ValueError("[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware.")
+                raise ValueError(
+                    "[PYDAQ] PyDAQ Firmware not detected on this board! Open Tools > Hardware Setup to upload the firmware."
+                )
 
             # 5. Remaining Parameters
             g.ts = self.Ts_in.value()
@@ -138,11 +151,11 @@ class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentificati
             g.start_save_time = self.save_time_in.value()
             g.session_duration = self.sesh_dur_in.value()
             if self.yes_rt_plot_radio.isChecked():  # Real-time plotting mode
-                g.plot_mode = 'realtime'
+                g.plot_mode = "realtime"
             elif self.yes_ate_plot_radio.isChecked():
-                g.plot_mode = 'end'
-            else: # self.No_radio.isChecked()
-                g.plot_mode = 'no'
+                g.plot_mode = "end"
+            else:  # self.No_radio.isChecked()
+                g.plot_mode = "no"
             g.save = True if self.save_radio_group.checkedId() == -2 else False
 
             g.prbs_bits = self.signal_bits
@@ -159,6 +172,7 @@ class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentificati
         except Exception as e:
             # Standardized GUI Error Window
             import warnings
+
             err_msg = str(e)
             if err_msg:
                 warnings.warn(err_msg)
@@ -167,18 +181,27 @@ class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentificati
 
             # Dynamic GUI Message routing
             if "Dimension mismatch" in err_msg:
-                error_w.ui.confirm.setText("Dimension mismatch: Number of selected channels incorrect.")
+                error_w.ui.confirm.setText(
+                    "Dimension mismatch: Number of selected channels incorrect."
+                )
             elif "Firmware" in err_msg:
-                error_w.ui.confirm.setText("Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware.")
+                error_w.ui.confirm.setText(
+                    "Firmware not detected or outdated. Open Tools > Hardware Setup to upload the firmware."
+                )
             else:
-                error_w.ui.confirm.setText(with_details("Missing configuration: Please ensure device, channels, and save path are properly defined.", e))
+                error_w.ui.confirm.setText(
+                    with_details(
+                        "Missing configuration: Please ensure device, channels, and save path are properly defined.",
+                        e,
+                    )
+                )
             error_w.exec()
 
             # Use locals() check in case 'g' failed to instantiate
-            if 'g' in locals():
+            if "g" in locals():
                 g._close_serial()
                 g.error_path = True
-            return # Exit function to prevent execution
+            return  # Exit function to prevent execution
 
         # Execute
         if not g.error_path:
@@ -188,7 +211,9 @@ class SystemIdentification_Arduino_Widget(QWidget, Ui_Arduino_SystemIdentificati
                 if mode is not None and mode.currentData() == "live":
                     from .live_identification import run_live_identification
 
-                    run_live_identification(g, "arduino", identification_model_arguments(self), self.window())
+                    run_live_identification(
+                        g, "arduino", identification_model_arguments(self), self.window()
+                    )
                 else:
                     g.system_identification_arduino()
             except (ValueError, OSError) as exc:

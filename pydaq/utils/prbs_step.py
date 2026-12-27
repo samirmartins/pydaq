@@ -32,12 +32,14 @@ class SettledStep:
     def baseline_ready(self, response):
         if len(response) < 3 * self.window:
             return False
-        windows = np.asarray(response[-3 * self.window:]).reshape(3, self.window)
+        windows = np.asarray(response[-3 * self.window :]).reshape(3, self.window)
         centers = np.median(windows, axis=1)
         noise = np.median(np.abs(windows - centers[:, None]))
         tolerance = max(2 * self.resolution, 4 * noise, 1e-9)
-        slope = np.abs(np.median(windows[:, :self.window // 2], axis=1)
-                       - np.median(windows[:, -self.window // 2:], axis=1))
+        slope = np.abs(
+            np.median(windows[:, : self.window // 2], axis=1)
+            - np.median(windows[:, -self.window // 2 :], axis=1)
+        )
         return bool(np.ptp(centers) <= tolerance and np.max(slope) <= tolerance)
 
     def assess(self, time, command, response):
@@ -64,13 +66,13 @@ class SettledStep:
             at_low = response <= low + self.resolution / 2
             at_high = response >= high - self.resolution / 2
             saturated = at_low | at_high
-            if len(response) >= self.window and np.all(saturated[-self.window:]):
-                if np.all(at_low[-self.window:]):
+            if len(response) >= self.window and np.all(saturated[-self.window :]):
+                if np.all(at_low[-self.window :]):
                     raise ValueError(
                         f"The measured response is saturated at the lower input limit ({low:g} V). "
                         "Check the wiring and selected pins."
                     )
-                if np.all(at_high[-self.window:]):
+                if np.all(at_high[-self.window :]):
                     raise ValueError(
                         f"The measured response is saturated at the upper input limit ({high:g} V)."
                     )
@@ -80,7 +82,7 @@ class SettledStep:
             return None
         start = max(0, edge - 3 * self.window)
         before = response[start:edge]
-        windows = response[-3 * self.window:].reshape(3, self.window)
+        windows = response[-3 * self.window :].reshape(3, self.window)
         initial = np.median(before)
         plateau = np.median(windows)
         change = abs(plateau - initial)
@@ -89,17 +91,22 @@ class SettledStep:
             self.reason = "The measured response has not exceeded the initial noise."
             return None
         band = max(0.05 * change, self.resolution)
-        if (np.max(np.abs(windows - plateau)) > band
-                or np.ptp(np.median(windows, axis=1)) > band / 2):
+        if (
+            np.max(np.abs(windows - plateau)) > band
+            or np.ptp(np.median(windows, axis=1)) > band / 2
+        ):
             self.reason = "The output has not remained in the 5% settling band."
             return None
         elapsed = time[edge:] - time[edge]
         normalized = (response[edge:] - initial) / (plateau - initial)
-        moving = normalized >= .15
+        moving = normalized >= 0.15
         onset = np.flatnonzero(moving[:-2] & moving[1:-1] & moving[2:])
-        crossing = np.flatnonzero(normalized >= .63)
-        if (not len(onset) or not len(crossing)
-                or elapsed[-1] - elapsed[onset[0]] < 4 * (elapsed[crossing[0]] - elapsed[onset[0]])):
+        crossing = np.flatnonzero(normalized >= 0.63)
+        if (
+            not len(onset)
+            or not len(crossing)
+            or elapsed[-1] - elapsed[onset[0]] < 4 * (elapsed[crossing[0]] - elapsed[onset[0]])
+        ):
             self.reason = "Waiting for the measured plateau to persist."
             return None
         return start
@@ -123,8 +130,13 @@ def saved_step_transition(directory, count):
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
     try:
-        if (not data["valid"] or not data["complete"] or data["unit"] != "s"
-                or len(data["channels"]) != 1 or data.get("samples", count) != count):
+        if (
+            not data["valid"]
+            or not data["complete"]
+            or data["unit"] != "s"
+            or len(data["channels"]) != 1
+            or data.get("samples", count) != count
+        ):
             raise ValueError
         if "output_events_us" in data:
             return next(float(t) / 1e6 for index, t in data["output_events_us"] if index > 0)
@@ -137,10 +149,14 @@ def estimate_step(time, command, response, *, transition_time=None):
     """Fit a first-order response with dead time to one adequately sampled step."""
     from scipy.optimize import least_squares
 
-    time, command, response = (np.asarray(values, dtype=float) for values in (time, command, response))
+    time, command, response = (
+        np.asarray(values, dtype=float) for values in (time, command, response)
+    )
     if time.ndim != 1 or command.shape != time.shape or response.shape != time.shape:
         raise ValueError("Step time, input and output must be aligned single-channel vectors.")
-    if len(time) < 20 or not all(np.all(np.isfinite(values)) for values in (time, command, response)):
+    if len(time) < 20 or not all(
+        np.all(np.isfinite(values)) for values in (time, command, response)
+    ):
         raise ValueError("A step recording needs at least 20 finite samples.")
 
     intervals = np.diff(time)
@@ -180,8 +196,11 @@ def estimate_step(time, command, response, *, transition_time=None):
         return -np.expm1(-np.maximum(elapsed - delay, 0) / tau) - normalized
 
     fit = least_squares(
-        residual, (0, max(sample_period, crossing)),
-        bounds=((0, sample_period / 4), (duration, duration)), loss="soft_l1", f_scale=0.03,
+        residual,
+        (0, max(sample_period, crossing)),
+        bounds=((0, sample_period / 4), (duration, duration)),
+        loss="soft_l1",
+        f_scale=0.03,
     )
     delay, tau = (float(value) for value in fit.x)
     if not fit.success or tau < 2 * sample_period or np.sqrt(np.mean(fit.fun**2)) > 0.10:
@@ -201,11 +220,23 @@ def session_step_recording(result, target):
     board, device, ai, ao, terminal = target
     channel = ai.rsplit("/", 1)[-1]
     output = ao.rsplit("/", 1)[-1]
-    if (result is None or list(result.channels) != [channel] or list(result.ao_channels) != [output]
-            or (board == "arduino" and (result.ni_timing or result.com_port != device))
-            or (board == "nidaq" and (not result.ni_timing or result.device != device
-                                      or result.terminal != result.term_map.get(terminal)))):
-        raise ValueError("Run a step in Open-Loop Experiment with the same device and input/output channels.")
+    if (
+        result is None
+        or list(result.channels) != [channel]
+        or list(result.ao_channels) != [output]
+        or (board == "arduino" and (result.ni_timing or result.com_port != device))
+        or (
+            board == "nidaq"
+            and (
+                not result.ni_timing
+                or result.device != device
+                or result.terminal != result.term_map.get(terminal)
+            )
+        )
+    ):
+        raise ValueError(
+            "Run a step in Open-Loop Experiment with the same device and input/output channels."
+        )
 
     times = result.time_var[channel]
     measured = result.output[channel]
@@ -214,17 +245,21 @@ def session_step_recording(result, target):
         if not clock or not clock.valid:
             raise ValueError("The step recording is incomplete or has invalid timing.")
         command, _ = clock.pairs(len(times))
-        transition = next((stamp / 1e6 for index, stamp in clock.events
-                           if index > 0 or result.step_time == 0), None)
-        times = times[clock.first_pair:]
-        measured = measured[clock.first_pair:]
+        transition = next(
+            (stamp / 1e6 for index, stamp in clock.events if index > 0 or result.step_time == 0),
+            None,
+        )
+        times = times[clock.first_pair :]
+        measured = measured[clock.first_pair :]
     else:
         issue = result.ni_timing.analysis_issue(times, result.cycles)
         if issue:
             raise ValueError(issue)
         command = result.input[channel]
-        transition = next((stamp for value, stamp in zip(command, result.input_time)
-                           if value == result.step_max), None)
+        transition = next(
+            (stamp for value, stamp in zip(command, result.input_time) if value == result.step_max),
+            None,
+        )
     if transition is None:
         raise ValueError("The step transition was not confirmed.")
     return (np.asarray(times), np.asarray(command), np.asarray(measured)), transition

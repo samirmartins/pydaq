@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 import time
 import warnings
-from typing import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
 from scipy.signal import lfilter
@@ -157,9 +157,7 @@ class StatefulDigitalFilter:
         self._state_len = max(self.a.size, self.b.size) - 1
         self._zi: dict[str, np.ndarray] = {}
 
-    def filter_chunk(
-        self, channel: str, x_chunk: Sequence[float] | np.ndarray
-    ) -> np.ndarray:
+    def filter_chunk(self, channel: str, x_chunk: Sequence[float] | np.ndarray) -> np.ndarray:
         """Filter the next contiguous chunk of samples for ``channel``."""
         arr = np.asarray(x_chunk, dtype=np.float64).ravel()
         if arr.size == 0:
@@ -246,7 +244,9 @@ class AcquisitionSession:
         last_draw = 0.0
 
         try:
-            if self.plot_mode == "realtime" and (self._on_plot is not None or self._process_events is not None):
+            if self.plot_mode == "realtime" and (
+                self._on_plot is not None or self._process_events is not None
+            ):
                 while not self.stop_event.is_set() and not self.done_event.is_set():
                     ver = buffer.version
                     if self._on_plot is not None and ver != last_version and buffer.count > 0:
@@ -288,8 +288,9 @@ class BoardTime:
 
     def __init__(self, parser, channels, requested, period=None):
         from array import array
+
         self.parser = parser
-        self.tick_us = getattr(parser, "tick_us", 1.)
+        self.tick_us = getattr(parser, "tick_us", 1.0)
         self.requested = requested
         self.period = period
         self.ticks = {ch: array("q") for ch in channels}
@@ -303,8 +304,18 @@ class BoardTime:
     @property
     def valid(self):
         p = self.parser
-        return self.complete and self.regular and self.confirmed and not (
-            p.dropped_frames or p.checksum_errors or p.rejected or p.late_outputs or p.overflow or p.timeouts
+        return (
+            self.complete
+            and self.regular
+            and self.confirmed
+            and not (
+                p.dropped_frames
+                or p.checksum_errors
+                or p.rejected
+                or p.late_outputs
+                or p.overflow
+                or p.timeouts
+            )
         )
 
     def extend(self, frames):
@@ -314,7 +325,11 @@ class BoardTime:
             for column, tick in zip(self.ticks.values(), f.times):
                 if column and tick <= column[-1]:
                     raise ValueError("Non-increasing ADC clock")
-                if column and self.period and abs(tick - column[-1] - self.period) > max(16, self.period * .1):
+                if (
+                    column
+                    and self.period
+                    and abs(tick - column[-1] - self.period) > max(16, self.period * 0.1)
+                ):
                     self.regular = False
                 column.append(tick)
             if f.applied is not None and (not self.events or self.events[-1][0] != f.applied):
@@ -343,13 +358,17 @@ class BoardTime:
 
     def pairs(self, count):
         # Keep every measured output after the initial unexcited scan.
-        idx = np.asarray(self.indices[:count])[self.first_pair:]
+        idx = np.asarray(self.indices[:count])[self.first_pair :]
         if self.duties is not None:
             duty = self.duties[idx]
         else:
             duty = np.clip(self.waveform[idx] / 5 * 255, 0, 255).astype(int)
         values = np.where(idx >= 0, duty * 5 / 255, np.nan)
-        stamps = np.where(idx >= 0, np.asarray(self.actions[:count])[self.first_pair:] * self.tick_us / 1e6, np.nan)
+        stamps = np.where(
+            idx >= 0,
+            np.asarray(self.actions[:count])[self.first_pair :] * self.tick_us / 1e6,
+            np.nan,
+        )
         return values.tolist(), stamps.tolist()
 
     def discard_history(self):
@@ -362,47 +381,107 @@ class BoardTime:
 
     def columns(self, count, selection=None):
         if selection is not None:
-            return {ch: np.asarray(v[selection]) * self.tick_us / 1e6 for ch, v in self.ticks.items()}
+            return {
+                ch: np.asarray(v[selection]) * self.tick_us / 1e6 for ch, v in self.ticks.items()
+            }
         if any(len(v) < count for v in self.ticks.values()):
             raise ValueError("Missing channel times")
-        return {ch: (np.asarray(v[:count]) * self.tick_us / 1e6).tolist() for ch, v in self.ticks.items()}
+        return {
+            ch: (np.asarray(v[:count]) * self.tick_us / 1e6).tolist()
+            for ch, v in self.ticks.items()
+        }
 
     def summary(self):
         p = self.parser
         stats = {}
         for ch, ticks in self.ticks.items():
             dt = np.diff(ticks) * self.tick_us
-            stats[ch] = dict(zip(("min", "median", "p99", "max"), np.percentile(dt, [0, 50, 99, 100]).tolist())) if len(dt) else {}
-        record = dict(protocol="PYDAQ3", board=p.board, session=p.session, channels=list(self.ticks),
-                      unit="s", resolution_us=4, origin_us=p.origin, source="micros before analogRead",
-                      requested_s=self.requested, programmed_us=self.period, intervals_us=stats,
-                      dropped=p.dropped_frames, rejected=p.rejected, crc_errors=p.checksum_errors,
-                      timeouts=p.timeouts, late=p.late_outputs, queue_full=p.overflow, pauses=p.pauses,
-                      complete=self.complete, regular=self.regular, confirmed=self.confirmed, valid=self.valid,
-                      output_events_us=self.events, host_overruns=self.overruns)
+            stats[ch] = (
+                dict(
+                    zip(
+                        ("min", "median", "p99", "max"),
+                        np.percentile(dt, [0, 50, 99, 100]).tolist(),
+                    )
+                )
+                if len(dt)
+                else {}
+            )
+        record = dict(
+            protocol="PYDAQ3",
+            board=p.board,
+            session=p.session,
+            channels=list(self.ticks),
+            unit="s",
+            resolution_us=4,
+            origin_us=p.origin,
+            source="micros before analogRead",
+            requested_s=self.requested,
+            programmed_us=self.period,
+            intervals_us=stats,
+            dropped=p.dropped_frames,
+            rejected=p.rejected,
+            crc_errors=p.checksum_errors,
+            timeouts=p.timeouts,
+            late=p.late_outputs,
+            queue_full=p.overflow,
+            pauses=p.pauses,
+            complete=self.complete,
+            regular=self.regular,
+            confirmed=self.confirmed,
+            valid=self.valid,
+            output_events_us=self.events,
+            host_overruns=self.overruns,
+        )
         if hasattr(p, "profile"):
             record["adc_profile"] = p.profile
         if hasattr(p, "baud"):
-            record.update(protocol="PYDAQ4", baud=p.baud, adc_profile=getattr(p, "profile", "legacy /64"),
-                          clock_reference="host monotonic via timed echoes", tick_us=self.tick_us,
-                          programmed_ticks=self.period, programmed_us=self.period * self.tick_us if self.period else None)
+            record.update(
+                protocol="PYDAQ4",
+                baud=p.baud,
+                adc_profile=getattr(p, "profile", "legacy /64"),
+                clock_reference="host monotonic via timed echoes",
+                tick_us=self.tick_us,
+                programmed_ticks=self.period,
+                programmed_us=self.period * self.tick_us if self.period else None,
+            )
         if getattr(p, "protocol", None) == "PYDAQ4":
-            record.update(protocol=p.protocol, source="Timer1 ADC trigger, verified by block anchors",
-                          resolution_us=self.tick_us, anchor_resolution_us=4*self.tick_us, adc_profile=p.profile,
-                          channel_spacing_us=p.spacing * self.tick_us, baud=p.baud, block_scans=p.scans,
-                          high_water_blocks=p.high_water)
+            record.update(
+                protocol=p.protocol,
+                source="Timer1 ADC trigger, verified by block anchors",
+                resolution_us=self.tick_us,
+                anchor_resolution_us=4 * self.tick_us,
+                adc_profile=p.profile,
+                channel_spacing_us=p.spacing * self.tick_us,
+                baud=p.baud,
+                block_scans=p.scans,
+                high_water_blocks=p.high_water,
+            )
             if p.write_offsets is not None:
-                record.update(output_source="Firmware write after last ADC channel", output_resolution_us=self.tick_us)
+                record.update(
+                    output_source="Firmware write after last ADC channel",
+                    output_resolution_us=self.tick_us,
+                )
         if hasattr(self, "host_events"):
-            record.update(mode="Arduino periodic", output_source="confirmed by firmware",
-                          host_clock="perf_counter seconds, independent of micros",
-                          host_fields=["received", "calculation_start", "calculation_end", "command", "ack"],
-                          host_events=self.host_events, commands_sent=p.commands_sent,
-                          commands_confirmed=len(self.events))
+            record.update(
+                mode="Arduino periodic",
+                output_source="confirmed by firmware",
+                host_clock="perf_counter seconds, independent of micros",
+                host_fields=["received", "calculation_start", "calculation_end", "command", "ack"],
+                host_events=self.host_events,
+                commands_sent=p.commands_sent,
+                commands_confirmed=len(self.events),
+            )
         if p.round_trips:
-            record.update(commands_sent=p.commands_sent, commands_confirmed=len(self.events),
-                          round_trip_us=dict(zip(("median", "p99", "max"),
-                                                np.percentile(p.round_trips, [50, 99, 100]).tolist())))
+            record.update(
+                commands_sent=p.commands_sent,
+                commands_confirmed=len(self.events),
+                round_trip_us=dict(
+                    zip(
+                        ("median", "p99", "max"),
+                        np.percentile(p.round_trips, [50, 99, 100]).tolist(),
+                    )
+                ),
+            )
         return record
 
     def save(self, path, phase=None):

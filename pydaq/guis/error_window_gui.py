@@ -1,6 +1,8 @@
-from PySide6.QtWidgets import QDialog, QLabel, QPlainTextEdit, QPushButton
-from ..uis.ui_Error_window import Ui_error_window_dialog
 from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QDialog, QLabel, QPlainTextEdit, QPushButton
+
+from ..uis.ui_Error_window import Ui_error_window_dialog
+
 
 class Error_window(QDialog):
     def __init__(self, parent=None):
@@ -8,8 +10,9 @@ class Error_window(QDialog):
         self.ui = Ui_error_window_dialog()
         self.ui.setupUi(self)
         from .presentation import style_dialog
+
         style_dialog(self)
-        self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
+        self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))
         self.ui.confirm.released.connect(self.close_dialog)
 
         self.ui.confirm.hide()

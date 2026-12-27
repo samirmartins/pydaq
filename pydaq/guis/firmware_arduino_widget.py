@@ -13,14 +13,14 @@ from importlib.resources import files
 from pathlib import Path
 
 import serial
-from PySide6.QtWidgets import QWidget, QMessageBox, QPushButton
+from PySide6.QtCore import QSignalBlocker, QThread, QTimer, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtCore import QThread, Signal, QTimer, QSignalBlocker
-
-from pydaq.utils.arduino_boards import BOARDS, NANO, probe_bootloader, usb_model
+from PySide6.QtWidgets import QMessageBox, QPushButton, QWidget
 
 # Import generated UI class
 from pydaq.uis.ui_PyDAQ_Firmware_Arduino import Ui_Firmware
+from pydaq.utils.arduino_boards import BOARDS, NANO, probe_bootloader, usb_model
+
 from .gui_helpers import update_com_ports_combo
 
 ARDUINO_CLI_VERSION = "1.1.1"
@@ -98,12 +98,14 @@ def _download_arduino_cli(dest_dir: Path, status_cb=None) -> str:
         target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return str(target)
 
+
 class FirmwareUploadWorker(QThread):
     """
     Worker thread that handles heavy subprocess calls.
     Communicates progress checkpoints to the main GUI.
     """
-    step_reached = Signal(int) # Signal to indicate a subprocess has finished
+
+    step_reached = Signal(int)  # Signal to indicate a subprocess has finished
     status_update = Signal(str)
     finished_upload = Signal(bool, str)
     models_found = Signal(tuple)
@@ -115,7 +117,7 @@ class FirmwareUploadWorker(QThread):
 
     def run(self):
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-        
+
         try:
             # Resolve paths: bundled binary -> system PATH -> local cache -> on-demand download
             pkg_root = files("pydaq")
@@ -159,23 +161,35 @@ class FirmwareUploadWorker(QThread):
                     "Please install arduino-cli to upload firmware.",
                 )
                 return
-            
+
             if not os.path.exists(sketch_path):
-                self.finished_upload.emit(False, f"Critical Error: Firmware sketch not found at {sketch_path}")
+                self.finished_upload.emit(
+                    False, f"Critical Error: Firmware sketch not found at {sketch_path}"
+                )
                 return
 
             self.status_update.emit("Checking Arduino tools...")
-            check = subprocess.run([cli_path, "core", "list"], capture_output=True, text=True, creationflags=flags)
+            check = subprocess.run(
+                [cli_path, "core", "list"], capture_output=True, text=True, creationflags=flags
+            )
             self.step_reached.emit(20)
             if "arduino:avr" not in check.stdout:
                 self.status_update.emit("Updating Arduino index...")
-                subprocess.run([cli_path, "config", "init"], capture_output=True, creationflags=flags)
-                subprocess.run([cli_path, "core", "update-index"], capture_output=True, creationflags=flags)
+                subprocess.run(
+                    [cli_path, "config", "init"], capture_output=True, creationflags=flags
+                )
+                subprocess.run(
+                    [cli_path, "core", "update-index"], capture_output=True, creationflags=flags
+                )
                 self.status_update.emit("Installing AVR core (first run)...")
-                res = subprocess.run([cli_path, "core", "install", "arduino:avr"], capture_output=True, creationflags=flags)
+                res = subprocess.run(
+                    [cli_path, "core", "install", "arduino:avr"],
+                    capture_output=True,
+                    creationflags=flags,
+                )
                 if res.returncode != 0:
                     # SAFE DECODE
-                    err_msg = res.stderr.decode('utf-8', errors='replace')
+                    err_msg = res.stderr.decode("utf-8", errors="replace")
                     self.finished_upload.emit(False, f"Core installation failed: {err_msg}")
                     return
             self.step_reached.emit(60)
@@ -190,22 +204,33 @@ class FirmwareUploadWorker(QThread):
 
             # --- STEP 3: Compilation (Target: 85%) ---
             self.status_update.emit("Compiling PyDAQ firmware...")
-            res_compile = subprocess.run([cli_path, "compile", "--fqbn", self.fqbn, sketch_path], capture_output=True, creationflags=flags)
+            res_compile = subprocess.run(
+                [cli_path, "compile", "--fqbn", self.fqbn, sketch_path],
+                capture_output=True,
+                creationflags=flags,
+            )
             if res_compile.returncode != 0:
-                err_msg = res_compile.stderr.decode('utf-8', errors='replace')
+                err_msg = res_compile.stderr.decode("utf-8", errors="replace")
                 self.finished_upload.emit(False, f"Compilation failed: {err_msg}")
                 return
             self.step_reached.emit(84)
 
             # --- STEP 4: Upload (Target: 100%) ---
             self.status_update.emit(f"Uploading to {self.com_port}...")
-            res_upload = subprocess.run([cli_path, "upload", "-p", self.com_port, "--fqbn", self.fqbn, sketch_path], capture_output=True, creationflags=flags)
+            res_upload = subprocess.run(
+                [cli_path, "upload", "-p", self.com_port, "--fqbn", self.fqbn, sketch_path],
+                capture_output=True,
+                creationflags=flags,
+            )
             if res_upload.returncode != 0:
-                err_msg = res_upload.stderr.decode('utf-8', errors='replace')
-                
+                err_msg = res_upload.stderr.decode("utf-8", errors="replace")
+
                 # --- NEW: User-friendly treatment for locked doors ---
                 if "Acesso negado" in err_msg or "Access is denied" in err_msg:
-                    self.finished_upload.emit(False, f"Port {self.com_port} is blocked! Please close MATLAB, Serial Monitors, or other scripts using this port and try again.")
+                    self.finished_upload.emit(
+                        False,
+                        f"Port {self.com_port} is blocked! Please close MATLAB, Serial Monitors, or other scripts using this port and try again.",
+                    )
                 elif "Permission denied" in err_msg:
                     self.finished_upload.emit(
                         False,
@@ -232,17 +257,21 @@ class FirmwareCheckWorker(QThread):
         self.port = port
         self.identity_only = identity_only
         self.ready = False
-        self.message = ("Firmware not detected. Check the model before uploading. If the upload fails, "
-                        "select the exact model and bootloader; some boards also need a reset.")
+        self.message = (
+            "Firmware not detected. Check the model before uploading. If the upload fails, "
+            "select the exact model and bootloader; some boards also need a reset."
+        )
 
     def run(self):
-        from pydaq.utils.arduino_protocol import BAUD_RATE_V2, verify_firmware_v2, negotiate_timing
+        from pydaq.utils.arduino_protocol import BAUD_RATE_V2, negotiate_timing, verify_firmware_v2
 
         if self.identity_only:
             self._probe_identity(BAUD_RATE_V2)
             return
         try:
-            with closing(serial.Serial(self.port, BAUD_RATE_V2, timeout=1, write_timeout=1)) as connection:
+            with closing(
+                serial.Serial(self.port, BAUD_RATE_V2, timeout=1, write_timeout=1)
+            ) as connection:
                 ready = verify_firmware_v2(connection)
                 if ready:
                     try:
@@ -256,22 +285,27 @@ class FirmwareCheckWorker(QThread):
         if ready:
             self.board = board
             self.ready = True
-            self.message = (f"Firmware verified: PYDAQ4 · {board}." if connection.pydaq4 else
-                            f"Firmware verified: PYDAQ3 · {board}. Select Upload firmware to enable PYDAQ4 ADC profiles.")
+            self.message = (
+                f"Firmware verified: PYDAQ4 · {board}."
+                if connection.pydaq4
+                else f"Firmware verified: PYDAQ3 · {board}. Select Upload firmware to enable PYDAQ4 ADC profiles."
+            )
 
     def _probe_identity(self, baud):
         from pydaq.utils.arduino_protocol import HANDSHAKE_CMD, set_read_timeout
 
         options = {"exclusive": True} if os.name == "posix" else {}
         try:
-            with closing(serial.Serial(baudrate=baud, timeout=1.5, write_timeout=.2, **options)) as connection:
+            with closing(
+                serial.Serial(baudrate=baud, timeout=1.5, write_timeout=0.2, **options)
+            ) as connection:
                 connection.port = self.port
                 connection.dtr = connection.rts = False
                 connection.open()
                 # An active stream must not receive version commands.
                 if self.isInterruptionRequested() or connection.read(1):
                     return
-                set_read_timeout(connection, .25)
+                set_read_timeout(connection, 0.25)
                 # An Uno can still be silent 2.2 s after opening the port.
                 for delay_ms in (0, 400, 1000):
                     if delay_ms:
@@ -295,14 +329,21 @@ class FirmwareCheckWorker(QThread):
                 if self.ready and not self.isInterruptionRequested():
                     try:
                         import secrets
+
                         from pydaq.utils.arduino_blocks import _board_cache_key, calibrate_clock
+
                         session = secrets.randbits(32)
                         connection.write(f"T:{session}\n".encode())
                         parts = connection.readline().strip().split(b",")
                         if len(parts) in (3, 5) and parts[:2] == [b"PYDAQ3", str(session).encode()]:
                             self.board = parts[2].decode("ascii")
-                            if getattr(connection, "pydaq4", False) and _board_cache_key(connection) is not None:
-                                calibrate_clock(connection, session, stopped=self.isInterruptionRequested)
+                            if (
+                                getattr(connection, "pydaq4", False)
+                                and _board_cache_key(connection) is not None
+                            ):
+                                calibrate_clock(
+                                    connection, session, stopped=self.isInterruptionRequested
+                                )
                     except Exception:
                         pass
         except OSError:
@@ -313,14 +354,14 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
     firmware_checked = Signal(str, bool)
     target_invalidated = Signal()
 
-
     def __init__(self, *args):
         super(FirmwareUploadWidget, self).__init__(*args)
         self.setupUi(self)
         from .presentation import editor_layout, style_dialog
+
         style_dialog(self)
         self.setWindowTitle("PyDAQ - Firmware Manager")
-        self.setWindowIcon(QIcon(':/imgs/imgs/favicon.ico'))
+        self.setWindowIcon(QIcon(":/imgs/imgs/favicon.ico"))
 
         self.usb_models = {}
         self.board_combo.setPlaceholderText("Auto-detect on upload or choose a model")
@@ -328,15 +369,15 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         # Internal state for smooth progress animation
         self.current_display_value = 0
         self.target_step_value = 0
-        
+
         # Timer for smooth progress bar transition
         self.smooth_timer = QTimer(self)
         self.smooth_timer.timeout.connect(self._animate_progress)
-        
+
         # Connect UI signals
         self.upload_button.released.connect(self.start_upload)
         self.reload_devices.released.connect(self.update_com_ports)
-        
+
         editor_layout(self, "Hardware Setup   /   Arduino", [self.upload_button], "", 920, 540)
         self.widget.hide()
         self.gridLayout.setContentsMargins(24, 20, 24, 20)
@@ -387,7 +428,9 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         self.smooth_timer.stop()
         self._set_busy(False)
         self._target()
-        self._phase("No firmware written. Select the board model and bootloader, then click Upload firmware.")
+        self._phase(
+            "No firmware written. Select the board model and bootloader, then click Upload firmware."
+        )
         self.board_combo.showPopup()
 
     def _target(self, *_):
@@ -401,13 +444,14 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         elif not selected:
             self._phase("Select the correct USB port to continue.")
         else:
-            self._phase("Select Check firmware. First-time uploads may take a few minutes to download tools.")
+            self._phase(
+                "Select Check firmware. First-time uploads may take a few minutes to download tools."
+            )
 
     def _phase(self, message):
         port = self.device_combo.currentData() or "No port selected"
         model = self.board_combo.currentText() or self.board_combo.placeholderText()
-        self.context.setText(f"UPLOAD TARGET\n\n{port}\n\n{model}\n\n"
-                             f"{message}")
+        self.context.setText(f"UPLOAD TARGET\n\n{port}\n\n{model}\n\n{message}")
 
     def update_com_ports(self):
         self.target_invalidated.emit()
@@ -425,8 +469,14 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         self._port_changed()
 
     def _set_busy(self, busy):
-        for control in (self.upload_button, self.check_button, self.cancel_button,
-                        self.device_combo, self.board_combo, self.reload_devices):
+        for control in (
+            self.upload_button,
+            self.check_button,
+            self.cancel_button,
+            self.device_combo,
+            self.board_combo,
+            self.reload_devices,
+        ):
             control.setEnabled(not busy)
 
     def check_firmware(self):
@@ -460,7 +510,11 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
             self._phase(message)
             QMessageBox.information(self, "Success", message)
         else:
-            reason = f"The board reported {check.board} instead of the selected model." if check.ready else check.message
+            reason = (
+                f"The board reported {check.board} instead of the selected model."
+                if check.ready
+                else check.message
+            )
             message = f"Upload complete. {reason}\n\nSelect Check firmware to try again."
             self._phase(message)
             QMessageBox.warning(self, "Firmware not verified", message)
@@ -470,7 +524,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         if self.upload_button.text() == "Finished":
             self.close()
             return
-        
+
         if self.device_combo.currentIndex() == -1:
             QMessageBox.warning(self, "Warning", "Please select a valid COM port.")
             return
@@ -485,9 +539,9 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         self._phase("Preparing the upload...")
 
         self.current_display_value = 0
-        self.target_step_value = 15 # Initial fake progress while starting
+        self.target_step_value = 15  # Initial fake progress while starting
         self.progressBar.setValue(0)
-        
+
         # Start the animation timer (100ms interval)
         self.smooth_timer.start(100)
 
@@ -508,7 +562,7 @@ class FirmwareUploadWidget(QWidget, Ui_Firmware):
         if self.current_display_value < self.target_step_value:
             self.current_display_value += 1
             self.progressBar.setValue(self.current_display_value)
-        
+
         # Stop timer if we hit 100%
         if self.current_display_value >= 100:
             self.smooth_timer.stop()
