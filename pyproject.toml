@@ -72,9 +72,10 @@ exclude = ["docs*", "examples*", "papers*", "site*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers -m 'not hardware'"
+addopts = "-ra --strict-markers -m 'not hardware and not fieldbus'"
 markers = [
     "hardware: requires a connected Arduino or NI-DAQ (run with: pytest -m hardware)",
+    "fieldbus: requires a live industrial OPC UA / Modbus plant such as Smar PD3 DF63/DF75 (run with: pytest -m fieldbus)",
 ]
 filterwarnings = [
     "ignore:FigureCanvasAgg is non-interactive:UserWarning",

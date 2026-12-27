@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "name": "smar_pd3_df63_opcua",
+  "protocol": "opcua",
+  "endpoint": "opc.tcp://192.168.0.10:4840",
+  "settings": {
+    "security_policy": "None",
+    "request_timeout_s": 5.0,
+    "notes": "Example OPC UA gateway profile for Smar PD3 (DF63/DF75 DFI302). Replace NodeIds with your live gateway addresses."
+  },
+  "inputs": [
+    {
+      "name": "LIT_101",
+      "address": "ns=2;s=PD3.LIT_101.OUT.VALUE",
+      "direction": "input",
+      "unit": "cm",
+      "min_eng": 0.0,
+      "max_eng": 50.0,
+      "scale": 1.0,
+      "offset": 0.0,
+      "read_only": true,
+      "safe_stop": { "mode": "hold" },
+      "metadata": {}
+    },
+    {
+      "name": "FIT_101",
+      "address": "ns=2;s=PD3.FIT_101.OUT.VALUE",
+      "direction": "input",
+      "unit": "L/min",
+      "min_eng": 0.0,
+      "max_eng": 10.0,
+      "scale": 1.0,
+      "offset": 0.0,
+      "read_only": true,
+      "safe_stop": { "mode": "hold" },
+      "metadata": {}
+    }
+  ],
+  "outputs": [
+    {
+      "name": "FV_101",
+      "address": "ns=2;s=PD3.PID_101.OUT.VALUE",
+      "direction": "output",
+      "unit": "%",
+      "min_eng": 10.0,
+      "max_eng": 80.0,
+      "scale": 1.0,
+      "offset": 0.0,
+      "max_slew_rate": 10.0,
+      "read_only": false,
+      "safe_stop": {
+        "mode": "release_mode",
+        "safe_value": 30.0,
+        "mode_tag_address": "ns=2;s=PD3.PID_101.MODE_BLK.TARGET",
+        "release_mode_value": 8.0
+      },
+      "metadata": {}
+    }
+  ]
+}

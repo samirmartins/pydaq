@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "name": "smar_pd3_df63_modbus",
+  "protocol": "modbus",
+  "endpoint": "modbus-tcp://192.168.0.10:502",
+  "settings": {
+    "transport": "tcp",
+    "host": "192.168.0.10",
+    "port": 502,
+    "unit_id": 1,
+    "zero_based": true,
+    "notes": "Example Modbus TCP profile for Smar DF63/DFI302. Adjust register addresses and word_order (big=ABCD / little=CDAB) to match your DFI302 Modbus map."
+  },
+  "inputs": [
+    {
+      "name": "LIT_101",
+      "address": "ir:10",
+      "direction": "input",
+      "unit": "cm",
+      "min_eng": 0.0,
+      "max_eng": 50.0,
+      "scale": 1.0,
+      "offset": 0.0,
+      "read_only": true,
+      "safe_stop": { "mode": "hold" },
+      "metadata": { "data_type": "float32", "word_order": "big" }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "FV_101",
+      "address": "hr:10",
+      "direction": "output",
+      "unit": "%",
+      "min_eng": 10.0,
+      "max_eng": 80.0,
+      "scale": 1.0,
+      "offset": 0.0,
+      "max_slew_rate": 10.0,
+      "read_only": false,
+      "safe_stop": { "mode": "safe_value", "safe_value": 30.0 },
+      "metadata": { "data_type": "float32", "word_order": "big" }
+    }
+  ]
+}
