@@ -473,7 +473,6 @@ def test_pareto_dialog_preserves_sweep_points_when_reopened_with_measured_curve(
 
 
 def test_pareto_dialog_validates_operating_points_without_silent_reset(qtbot):
-    from PySide6 import QtCore as C
     from pydaq.guis.multiobjective_identification import ParetoConfigDialog
 
     dialog = ParetoConfigDialog()

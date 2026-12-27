@@ -479,8 +479,6 @@ def test_arduino_widgets_exclude_uart_pins_d0_and_d1(qtbot, arduino):
     from pydaq.guis.signal_generation_arduino_widget import SignalGeneration_Arduino_Widget
     from pydaq.guis.open_loop_experiment_arduino_widget import OpenLoopExperiment_Arduino_Widget
     from pydaq.guis.system_identification_arduino_widget import SystemIdentification_Arduino_Widget
-    from pydaq.guis.pid_control_arduino_widget import PID_Control_Arduino_Widget
-    from pydaq.guis.lrq_control_arduino_widget import LQRControl_Arduino_Widget
 
     for cls, attr in (
         (SignalGeneration_Arduino_Widget, "available_channels"),

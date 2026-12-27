@@ -1,6 +1,5 @@
 import re
 import importlib.resources
-import os
 import shutil
 import subprocess
 import sys
@@ -288,7 +287,6 @@ def test_fake_arduino_v2_binary_streaming_and_poll(arduino):
     from pydaq.utils.arduino_protocol import (
         BinaryFrameParser,
         encode_actuate,
-        encode_handshake,
         encode_poll,
         encode_start_stream,
         encode_stop,

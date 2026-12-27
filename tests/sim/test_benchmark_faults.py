@@ -24,7 +24,7 @@ def test_cancel_and_invalid_feedback_never_confirm_a_period(control):
     empty = replace(control, checks=())
     assert boards.verify_feedback(empty, None, stop) == (empty, "Host limit not reached")
     for timestamps in ([0.], [0., .6]):
-        result, _ = boards.verify_feedback(control, lambda ts: ("trial", timestamps), stop)
+        result, _ = boards.verify_feedback(control, lambda ts, t=timestamps: ("trial", t), stop)
         assert result.ts is None and all(not check.ok for check in result.checks)
 
     def cancel(ts):

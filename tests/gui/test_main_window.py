@@ -155,7 +155,8 @@ def test_main_window_owns_all_experiment_forms_without_top_level_leaks(qapp):
     for form in experiment_forms:
         assert form.parent() is main
         assert not form.isWindow()
-        form.destroyed.connect(lambda _obj=None, name=form.objectName(): destroyed.append(name))
+        form_name = form.objectName()
+        form.destroyed.connect(lambda _obj=None, name=form_name: destroyed.append(name))
 
     top_levels = QtWidgets.QApplication.topLevelWidgets()
     assert all(form not in top_levels for form in experiment_forms)

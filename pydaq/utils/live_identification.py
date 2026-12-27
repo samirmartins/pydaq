@@ -83,7 +83,9 @@ class LiveHistory:
                 raise OSError("Incomplete write to the live identification sample history.")
             self._count += len(chunk)
 
-    def _read_rows(self, selection=slice(None)):
+    def _read_rows(self, selection=None):
+        if selection is None:
+            selection = slice(None)
         with self._lock:
             length = self._count
             mapped = (np.memmap(self._file, dtype=np.float64, mode="r", shape=(length, 4))
@@ -92,11 +94,11 @@ class LiveHistory:
         samples.setflags(write=False)
         return samples
 
-    def snapshot(self, selection=slice(None)):
+    def snapshot(self, selection=None):
         samples = self._read_rows(selection)
         return samples[:, 0], {"inp": samples[:, 1], "out": samples[:, 2]}
 
-    def snapshot_with_write_times(self, selection=slice(None)):
+    def snapshot_with_write_times(self, selection=None):
         samples = self._read_rows(selection)
         return samples[:, 0], {"inp": samples[:, 1], "out": samples[:, 2]}, samples[:, 3]
 

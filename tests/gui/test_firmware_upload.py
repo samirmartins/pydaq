@@ -2,7 +2,6 @@ import subprocess
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtWidgets import QMessageBox
 
 from pydaq.guis.firmware_arduino_widget import FirmwareUploadWidget
 

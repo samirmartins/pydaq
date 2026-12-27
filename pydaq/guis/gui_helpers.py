@@ -488,7 +488,7 @@ def add_filter_phase_panel(plot, frequency_panel):
 
 def plot_frequency_response(widget, use_selected_channels_for_iir=True, data_acquisition_obj=None):
     """Plot original and filtered frequency spectra for each acquired channel."""
-    if widget.fr != True:
+    if not widget.fr:
         return
 
     is_fir = widget.filter == "FIR"
@@ -980,9 +980,9 @@ def set_pid_parameter_fields_enabled(widget, kp_enabled, ki_enabled, kd_enabled)
     widget.doubleSpinBox_kp.setEnabled(kp_enabled)
     widget.doubleSpinBox_ki.setEnabled(ki_enabled)
     widget.doubleSpinBox_kd.setEnabled(kd_enabled)
-    if ki_enabled == False:
+    if not ki_enabled:
         widget.doubleSpinBox_ki.setValue(0)
-    if kd_enabled == False:
+    if not kd_enabled:
         widget.doubleSpinBox_kd.setValue(0)
 
 

@@ -7,8 +7,8 @@ from pydaq.utils.streaming import GrowableChannelBuffer, StopEvent
 from pydaq.utils.arduino_schedule import DeadlineMissed
 from pydaq.utils.timing import precise_sleep_until
 from PySide6.QtWidgets import QDialog, QLabel, QSizePolicy
-from PySide6.QtGui import *
-from PySide6.QtCore import *
+from PySide6.QtGui import QIcon
+from PySide6.QtCore import Qt, QTimer, Signal
 from ..uis.ui_PyDAQ_pid_control_window_dialog import Ui_Dialog_Plot_PID_Window
 from ..pid_control import PIDControl
 from .gui_helpers import show_error
@@ -219,7 +219,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         """Turn the outputs off and close the port or the NI-DAQ tasks."""
         if self.pid is None:
             return
-        if self.simulate == True:
+        if self.simulate:
             print('\n[PYDAQ] Closing simulation ...')
         elif self.board == 'arduino': # Stop the event and close the dialog
             if hasattr(self.pid, 'ser') and self.pid.ser.is_open:
@@ -463,7 +463,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 print("\n[PYDAQ] Control Thread finished before acquisition started (Configuration blocked).")
 
     def check_start(self):
-        if self.simulate == True:
+        if self.simulate:
             self.pid.channels = self.channels       
             self.pid.ao_channels = self.ao_channels 
             self.pid.simulate_system()
@@ -493,7 +493,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.doubleSpinBox_KiDialog.setValue(self.ki)
         self.doubleSpinBox_KdDialog.setValue(self.kd)
         self.doubleSpinBox_SetpointDialog.setValue(self.setpoint)
-        if self.save == True:
+        if self.save:
             self.pushButton_close.setText("Save and close")
             self.pushButton_close.setMinimumWidth(180)
         else:
@@ -509,7 +509,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.ao_channels = ao 
         self.channels = ai
 
-        if self.simulate == True:
+        if self.simulate:
             print ('\n[PYDAQ] Starting PID Control Simulation ...')
         elif self.board == 'arduino':
             self.com_port = hardware_id
@@ -524,9 +524,9 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self.doubleSpinBox_KpDialog.setEnabled(kp_enabled)
         self.doubleSpinBox_KiDialog.setEnabled(ki_enabled)
         self.doubleSpinBox_KdDialog.setEnabled(kd_enabled)
-        if ki_enabled == False:
+        if not ki_enabled:
             self.doubleSpinBox_KiDialog.setValue(0)
-        if kd_enabled == False:
+        if not kd_enabled:
             self.doubleSpinBox_KdDialog.setValue(0)
 
     def init_plot(self):

@@ -1,6 +1,5 @@
 import re
 from contextlib import contextmanager
-import json
 import time
 import warnings
 import numpy as np
@@ -1418,7 +1417,7 @@ class SystemIdentification(Base):
         # Convert Volts (ao_max/ao_min) to PWM Duty Cycle (0-255) for the unified firmware
         sent_data_bytes = [str(int(np.clip((v / 5.0) * 255, 0, 255))) for v in signal_finale]
 
-        self.title = f"PYDAQ - System Identification — Data Collection (Arduino)"
+        self.title = "PYDAQ - System Identification — Data Collection (Arduino)"
         if self.automatic_prbs:
             self.title = (
                 f"Automatic PRBS — {self.prbs_design.duration:.4g} s (Arduino)"
@@ -2034,7 +2033,7 @@ class SystemIdentification(Base):
 
         signal_finale = self._excitation(self.ts)
 
-        self.title = f"PYDAQ - System Identification — Data Collection (NIDAQ)"
+        self.title = "PYDAQ - System Identification — Data Collection (NIDAQ)"
         if self.automatic_prbs:
             self.title = (
                 f"Automatic PRBS — {self.prbs_design.duration:.4g} s (NI-DAQ)"

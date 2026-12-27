@@ -1,7 +1,6 @@
 from PySide6.QtWidgets import QDialog
 
 from ..uis.ui_PRBS_Info_widget import Ui_PRBS_Info
-from ..utils import *
 from PySide6.QtGui import QIcon
 
 class PRBSConfig_W(QDialog):

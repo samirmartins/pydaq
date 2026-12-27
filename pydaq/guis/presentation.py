@@ -392,7 +392,6 @@ def save_ddc_recording(path, result, basis):
 
 def _write_ddc_recording(folder, result, basis):
     import ast
-    import json
     import numpy as np
     data = result.get("data", {}).copy()
     excitation = result.get("excitation")

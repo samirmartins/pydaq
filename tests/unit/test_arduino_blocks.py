@@ -278,16 +278,16 @@ def test_host_rate_excludes_first_usb_latency_but_rejects_growing_lag(monkeypatc
                              high_water=1, tick_us=1.01238, anchors=[])
     for multiplier in (1., 1.04):
         wall = [0.]
-        def stream(*_):
+        def stream(*_, _wall=wall, _multiplier=multiplier):
             parser.anchors = []
-            wall[0] += .008
+            _wall[0] += .008
             for i in range(40):
-                wall[0] += .010 * multiplier * parser.tick_us
+                _wall[0] += .010 * _multiplier * parser.tick_us
                 parser.frames_received = (i+1)*20
                 parser.anchors.append((i*20, i*10000, 1))
                 yield i*20, None
         monkeypatch.setattr(bench, "read_blocks", stream)
-        monkeypatch.setattr(bench, "time", SimpleNamespace(perf_counter=lambda: wall[0]))
+        monkeypatch.setattr(bench, "time", SimpleNamespace(perf_counter=lambda _wall=wall: _wall[0]))
         result = bench.measure(None, parser, .15, Event())
         assert result.ok == (multiplier == 1)
         assert result.measured_hz == pytest.approx(2000 / parser.tick_us)

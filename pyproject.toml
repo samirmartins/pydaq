@@ -91,3 +91,14 @@ show_missing = true
 skip_covered = true
 precision = 2
 fail_under = 96
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = [
+    "pydaq/uis/ui_*.py",
+    "pydaq/uis/resources_1_rc.py",
+]
+
+[tool.ruff.lint]
+select = ["F", "B008", "B018", "B023", "B904", "E402", "E712"]

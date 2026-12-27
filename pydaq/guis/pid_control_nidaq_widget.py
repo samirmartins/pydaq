@@ -1,7 +1,5 @@
 import warnings
-from PySide6.QtWidgets import *
-from PySide6.QtGui import *
-from PySide6.QtCore import *
+from PySide6.QtWidgets import QWidget
 from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq_available, nidaqmx
 from ..uis.ui_PyDAQ_pid_control_NIDAQ_widget import Ui_NIDAQ_PID_Control
 from ..guis.pid_control_window_dialog import PID_Control_Window_Dialog
@@ -152,7 +150,7 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
             self.board = 'nidaq'
             self.terminal = self.terminal_config_combo.currentText()
 
-            print(f"\n[PYDAQ] Opening PID Control Dialog ...")
+            print("\n[PYDAQ] Opening PID Control Dialog ...")
             plot_window = PID_Control_Window_Dialog()
             plot_window.check_board(self.board, self.device, self.ao_channels, self.channels, self.terminal, self.simulate)
             if plot_window.set_parameters(self.kp, self.ki, self.kd, self.index, self.numerator, self.denominator, self.setpoint, self.unit, self.equationvu, self.equationuv, self.period, self.path, self.save) is False:

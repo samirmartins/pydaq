@@ -5,14 +5,23 @@ from pathlib import Path
 import numpy as np
 
 from PySide6.QtWidgets import QFileDialog, QWidget
-from PySide6.QtGui import *
-from PySide6.QtCore import *
-
 
 from ..uis.ui_PyDAQ_data_driven_control_Arduino_widget import Ui_Arduino_Data_Driven_Control
 from ..guis.data_driven_control_window_dialog import Data_Driven_Control_Window_Dialog
 from ..data_driven_control import DataDrivenControl
-from .gui_helpers import ARDUINO_ANALOG_INPUTS, bind_ddc_simulation_defaults, configure_ddc_simulation_cycle, list_serial_ports, port_label
+from .ddc_matrix_inputs import install_matrix_inputs
+from .gui_helpers import (
+    ARDUINO_ANALOG_INPUTS,
+    ARDUINO_DEFAULT_PWM_PIN,
+    ARDUINO_PWM_PINS,
+    GuiSignals,
+    bind_ddc_simulation_defaults,
+    configure_ddc_simulation_cycle,
+    list_serial_ports,
+    locate_directory,
+    port_label,
+    show_error,
+)
 
 
 def _recording_columns(path):
@@ -57,8 +66,6 @@ def load_vector_file(path, field_name):
         raise ValueError(f"[PYDAQ] The {field_name} .dat file contains invalid values.")
     return data
 
-from .ddc_matrix_inputs import install_matrix_inputs
-from .gui_helpers import ARDUINO_DEFAULT_PWM_PIN, ARDUINO_PWM_PINS, GuiSignals, locate_directory, show_error
 
 def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_M, period, l,
                             numerator, denominator, setpoint, unit):
@@ -78,19 +85,19 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
     try:
         u = load_vector_file(u_path, "u")
     except Exception as e:
-        raise ValueError(f"Failed to load u file '{u_path}': {e}")
+        raise ValueError(f"Failed to load u file '{u_path}': {e}") from e
 
     try:
         y = load_vector_file(y_path, "y")
     except Exception as e:
-        raise ValueError(f"Failed to load y file '{y_path}': {e}")
+        raise ValueError(f"Failed to load y file '{y_path}': {e}") from e
 
     # t is optional
     if t_path:
         try:
             t = load_vector_file(t_path, "t")
         except Exception as e:
-            raise ValueError(f"Failed to load t file '{t_path}': {e}")
+            raise ValueError(f"Failed to load t file '{t_path}': {e}") from e
     else:
         t = None
 
@@ -112,7 +119,7 @@ def estimate_rho_from_files(u_path, y_path, r_path, t_path, *, beta, num_M, den_
         try:
             r = load_vector_file(r_path, "r")
         except Exception as e:
-            raise ValueError(f"Failed to load r file '{r_path}': {e}")
+            raise ValueError(f"Failed to load r file '{r_path}': {e}") from e
 
         # Every vector must have the same length
         if len(u) != len(y) or len(u) != len(r) or (t is not None and len(u) != len(t)):
@@ -591,7 +598,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             beta = ast.literal_eval(text)
 
         except Exception as e:
-            raise ValueError(f"[PYDAQ] Error parsing beta: {e}")
+            raise ValueError(f"[PYDAQ] Error parsing beta: {e}") from e
 
         self.validate_beta(beta)
 
@@ -614,7 +621,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             return np.asarray(ast.literal_eval(text), dtype=float).flatten()
 
         except Exception as e:
-            raise ValueError(f"[PYDAQ] Error parsing num_M: {e}")
+            raise ValueError(f"[PYDAQ] Error parsing num_M: {e}") from e
 
     def read_den_M_from_ui(self):
         """
@@ -633,7 +640,7 @@ class Data_Driven_Control_Arduino_Widget(QWidget, Ui_Arduino_Data_Driven_Control
             den_M = np.asarray(ast.literal_eval(text), dtype=float).flatten()
 
         except Exception as e:
-            raise ValueError(f"[PYDAQ] Error parsing den_M: {e}")
+            raise ValueError(f"[PYDAQ] Error parsing den_M: {e}") from e
 
         if len(den_M) == 0 or np.isclose(den_M[0], 0.0):
             raise ValueError("[PYDAQ] Invalid den_M.")

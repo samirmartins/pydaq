@@ -8,7 +8,6 @@ from pydaq.utils.base import get_default_desktop_path, NIDAQ_AVAILABLE, is_nidaq
 
 from ..uis.ui_PyDAQ_system_identification_NIDAQ_widget import Ui_NIDAQ_SystemIdentification_W
 from .error_window_gui import Error_window
-from ..utils import *
 
 from .prbs_config_widget import PRBSConfig_W
 from .system_identification_settings_widget import SysIdentConfig_W

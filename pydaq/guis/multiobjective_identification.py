@@ -7,7 +7,6 @@ from importlib.metadata import version
 from pathlib import Path
 from threading import Event
 from time import monotonic
-import json
 
 import numpy as np
 import pyqtgraph as pg
@@ -347,8 +346,8 @@ class ParetoConfigDialog(W.QDialog):
                                 self.gain.isChecked(), self.preview_count.value(), sweep, experimental)
         if candidate.gain and (curve is None or not curve.has_gain):
             raise ValueError("The static gain objective requires a third column or a theoretical derivative.")
-        candidate.weights
-        candidate.theory_agreement
+        _ = candidate.weights
+        _ = candidate.theory_agreement
         return candidate
 
     def accept(self):

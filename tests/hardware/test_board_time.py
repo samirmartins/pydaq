@@ -215,7 +215,7 @@ def test_pid_real_pauses(port, tmp_path, qtbot, monkeypatch, observe):
     try:
         for _ in range(20):
             previous = dialog.buffer.count
-            qtbot.waitUntil(lambda: dialog.buffer.count > previous)
+            qtbot.waitUntil(lambda prev=previous: dialog.buffer.count > prev)
             dialog.stopstart()
             dialog.control_thread.join(1)
             qtbot.wait(40)

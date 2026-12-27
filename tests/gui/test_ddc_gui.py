@@ -1,7 +1,6 @@
 """Data-driven control: table inputs, tabs and experiment dialogs, with the real pyncbt."""
 
 import threading
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -394,7 +393,7 @@ def finish(window, qtbot):
     with qtbot.capture_exceptions():  # showing rho fails (B30), the cycle goes on
         window.button_start.click()
         thread = window.thread
-        keep = window.worker
+        _keep = window.worker
         # QThread.isFinished() can precede the GUI slot that restores the controls.
         qtbot.waitUntil(lambda: window.last_result is not None and window.thread is None, timeout=20000)
         if thread is not None:
@@ -407,7 +406,7 @@ def test_estimated_rho_is_shown(dialog, qtbot):
     with qtbot.capture_exceptions() as raised:
         dialog.button_start.click()
         thread = dialog.thread
-        keep = dialog.worker
+        _keep = dialog.worker
         qtbot.waitUntil(lambda: dialog.last_result is not None, timeout=20000)
         wait_thread(qtbot, thread)
     assert not raised and dialog.edit_rho.toPlainText()
@@ -641,7 +640,7 @@ def test_closing_the_dialog_stops_the_experiment(active_dialog, qtbot):
     with qtbot.capture_exceptions():  # B30
         dialog.button_start.click()
         qtbot.waitUntil(lambda: dialog.control_buffer.count > 0, timeout=20000)
-    thread, keep = dialog.thread, dialog.worker
+    thread, _keep = dialog.thread, dialog.worker
     dialog.show()
     try:
         dialog.close()  # the question is answered with Yes

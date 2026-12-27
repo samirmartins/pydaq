@@ -1,11 +1,8 @@
 import numpy as np
-import pytest
-from PySide6 import QtWidgets
 
 
 def test_open_loop_experiment_switches_modes_pins_and_runs(qtbot, arduino, nidaq, clock, tmp_path):
     from pydaq.pydaq_global import PYDAQ_Global_GUI
-    from pydaq.guis.gui_helpers import apply_arduino_board_pins
 
     app_win = PYDAQ_Global_GUI()
     qtbot.addWidget(app_win)

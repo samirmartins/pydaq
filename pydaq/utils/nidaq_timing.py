@@ -1,8 +1,6 @@
 """Time in seconds relative to a DAQmx task or a host-paced session."""
 
-import json
 import warnings
-from pathlib import Path
 
 import numpy as np
 

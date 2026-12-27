@@ -1,7 +1,5 @@
 
 from PySide6.QtWidgets import QWidget
-from PySide6.QtGui import *
-from PySide6.QtCore import *
 
 from pydaq.utils.base import get_default_desktop_path, Base
 from .error_window_gui import Error_window
@@ -145,7 +143,7 @@ class PID_Control_Arduino_Widget(QWidget, Ui_Arduino_PID_Control):
             self.save = True if self.save_radio_group.checkedId() == -2 else False
             self.board = 'arduino'
 
-            print(f"\n[PYDAQ] Opening PID Control Dialog ...")
+            print("\n[PYDAQ] Opening PID Control Dialog ...")
             plot_window = PID_Control_Window_Dialog()
             plot_window.check_board(self.board, self.com_port, self.ao_channels, self.channels, None, self.simulate)
             if plot_window.set_parameters(self.kp, self.ki, self.kd, self.index, self.numerator, self.denominator, self.setpoint, self.unit, self.equationvu, self.equationuv, self.period, self.path, self.save) is False:

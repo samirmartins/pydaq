@@ -13,8 +13,9 @@ from pydaq.utils.streaming import GrowableChannelBuffer
 from pydaq.utils.timing import sample_count, precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_nidaq_window_dialog import Ui_Dialog_Plot_Data_Driven_NIDAQ_Window
-SAFE=0.0
 from .ddc_matrix_inputs import install_matrix_inputs
+
+SAFE=0.0
 
 class ExperimentStopped(Exception):
  """The user stopped the experiment while data was being collected."""

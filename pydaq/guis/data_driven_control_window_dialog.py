@@ -18,13 +18,12 @@ from pydaq.utils.arduino_schedule import DeadlineMissed, actuate, enable, suspen
 from pydaq.utils.timing import sample_count, precise_sleep_until
 from ..data_driven_control import DataDrivenControl,DataDrivenController,validate_beta
 from ..uis.ui_PyDAQ_data_driven_control_window_dialog import Ui_Dialog_Plot_Data_Driven_Window
+from .ddc_matrix_inputs import install_matrix_inputs
 
 ARDUINO_BAUD_RATE = BAUD_RATE_V2
 ARDUINO_ADC_MIN = 0.0
 ARDUINO_ADC_MAX = 5.0
 ARDUINO_SAFE_OUTPUT = 0.0
-
-from .ddc_matrix_inputs import install_matrix_inputs
 
 
 def _pwm_count(voltage):

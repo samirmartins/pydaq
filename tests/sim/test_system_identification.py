@@ -1191,7 +1191,6 @@ def test_arduino_rejects_multilevel_excitation_on_digital_only_pin(model):
 def test_automatic_prbs_preflight_offers_timing_suggestion_and_honors_choice(model, monkeypatch, choice):
     from types import SimpleNamespace
     from pydaq.guis import prbs_designer
-    from pydaq.utils.prbs_step import StepEstimate
 
     obj = model("nidaq", ts=.05, session_duration=3.0, save=False, automatic_prbs=True)
     obj.show_step_progress = True

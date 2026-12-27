@@ -6,7 +6,6 @@ from PySide6.QtWidgets import QWidget
 
 from ..uis.ui_PyDAQ_system_identification_Arduino_widget import Ui_Arduino_SystemIdentification_W
 from .error_window_gui import Error_window
-from ..utils import *
 
 from .prbs_config_widget import PRBSConfig_W
 from .system_identification_settings_widget import SysIdentConfig_W

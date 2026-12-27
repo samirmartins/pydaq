@@ -300,8 +300,8 @@ class PIDControl(Base):
                         degree = int(term.split('**')[1])
                         if degree > max_degree:
                             max_degree = degree
-                    except (ValueError, IndexError):
-                        raise ValueError(f"[PYDAQ] Invalid term format: {term}")
+                    except (ValueError, IndexError) as exc:
+                        raise ValueError(f"[PYDAQ] Invalid term format: {term}") from exc
                 else: # s is present, but s** is not, so degree is 1
                     if 1 > max_degree:
                         max_degree = 1

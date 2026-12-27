@@ -114,8 +114,10 @@ class GrowableChannelBuffer:
             self._count = 0
             self._version += 1
 
-    def snapshot(self, selection=slice(None)) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+    def snapshot(self, selection=None) -> tuple[np.ndarray, dict[str, np.ndarray]]:
         """Return a thread-safe copy of the valid time and channel slices."""
+        if selection is None:
+            selection = slice(None)
         with self._lock:
             n = self._count
             t_copy = self._time[:n][selection].copy()

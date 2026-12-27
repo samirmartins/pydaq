@@ -197,21 +197,21 @@ def acquisition(port, channels, stop, log, duration, *, workload="Acquisition", 
         checks = []
         baud = None
 
-        def trial(slot, full):
+        def trial(slot, full, _name=name, _checks=checks):
             nonlocal baud
             if stop.is_set():
                 return None
             period = slot * width
-            log(f"{workload} · {name} · {1e6/(period*scale):.1f} Hz" + (" · confirming" if full else ""))
+            log(f"{workload} · {_name} · {1e6/(period*scale):.1f} Hz" + (" · confirming" if full else ""))
             try:
                 session = negotiate_timing(port, channels, pins=[pin]) if workload != "Acquisition" else negotiate_timing(port, channels)
                 baud = negotiate_link(port, session)
                 if workload == "Acquisition":
-                    parser = begin_blocks(port, session, channels, period, name, baud)
+                    parser = begin_blocks(port, session, channels, period, _name, baud)
                 else:
                     session.baud = baud
                     clock = BoardTime(session, channels, period * scale / 1e6, period)
-                    parser = excited_blocks(port, clock, [pin], name, pwm=False)
+                    parser = excited_blocks(port, clock, [pin], _name, pwm=False)
                     if parser is None:
                         raise ValueError("Excitation blocks unavailable")
                     if workload == "Step Response":
@@ -225,7 +225,7 @@ def acquisition(port, channels, stop, log, duration, *, workload="Acquisition", 
                 stop_trial(port)
             if result is None:
                 return None
-            checks.append(result)
+            _checks.append(result)
             return result.ok
 
         peak, safe = qualify(trial, conversion_floor(divider), 500)

@@ -255,7 +255,7 @@ def test_plot_selection_preserves_latest_sample_and_full_record():
 
 def test_acquisition_pumps_event_loop_without_copying_the_history():
     class NoPlots(GrowableChannelBuffer):
-        def snapshot(self, selection=slice(None)):
+        def snapshot(self, selection=None):
             raise AssertionError("An event-only session should not take plot snapshots.")
 
     buffer = NoPlots(["ai0"])
