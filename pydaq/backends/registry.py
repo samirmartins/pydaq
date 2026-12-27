@@ -92,4 +92,11 @@ class BackendRegistry:
         return self._factories[key](*args, **kwargs)
 
 
+def _create_opcua_backend(*args: Any, **kwargs: Any) -> Any:
+    from pydaq.backends.opcua_backend import OpcUaBackend
+
+    return OpcUaBackend(*args, **kwargs)
+
+
 default_registry = BackendRegistry()
+default_registry.register_factory("opcua", _create_opcua_backend)
