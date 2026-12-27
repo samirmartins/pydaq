@@ -556,6 +556,8 @@ def test_model_results_window_holds_the_model_err_and_report(qtbot, monkeypatch,
         choice = next(choices)
         if choice is None:
             return QtWidgets.QDialog.DialogCode.Rejected
+        # Avoid desktop-portal native dialogs ignoring programmatic selectFile() under offscreen Qt.
+        dialog.setOption(QtWidgets.QFileDialog.Option.DontUseNativeDialog, True)
         dialog.selectFile(str(tmp_path / choice))
         return QtWidgets.QDialog.DialogCode.Accepted
 

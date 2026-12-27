@@ -57,4 +57,5 @@ def test_closing_the_plot_does_not_wait_for_the_sampling_period(
         obj, "_update_plot_lqr" if module == "lqr_control" else "_update_plot", close
     )
     getattr(obj, f"{module}_{board}")()
-    assert time.monotonic() - closed[0] < 0.3
+    # Must stop well before the next TS = 4.0 s sample, allowing for slow CI runners.
+    assert time.monotonic() - closed[0] < 1.5

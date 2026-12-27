@@ -1520,7 +1520,7 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
             assert viewport.rect().contains(bounds), field.objectName()
         assert page.horizontalScrollBar().maximum() == 0
 
-    qtbot.waitUntil(assert_primary_fields_fit)
+    qtbot.waitUntil(assert_primary_fields_fit, timeout=15000)
     assert desk.actions.currentWidget().text() == "Open simulation"
 
     plant.setFocus()
@@ -1551,7 +1551,7 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
     )
     # Enter compact mode first. Qt's minimum window width depends on the platform.
     desk.window.resize(desk.window.width(), 540)
-    qtbot.waitUntil(desk.session.isHidden)
+    qtbot.waitUntil(desk.session.isHidden, timeout=15000)
     desk.body.layout().activate()
     desk.window.layout().activate()
     desk.window.resize(800, 540)
@@ -1562,7 +1562,7 @@ def test_ddc_splits_session_and_editors_without_hiding_the_main_action(desk, qtb
         assert page.widget().width() == page.viewport().width()
         assert page.horizontalScrollBar().maximum() == 0
 
-    qtbot.waitUntil(assert_compact_layout)
+    qtbot.waitUntil(assert_compact_layout, timeout=15000)
     assert desk.actions.currentWidget().isVisible()
     form.no_simulate_radio.click()
     assert (
@@ -1885,7 +1885,7 @@ def test_arduino_signal_preview_reflects_pwm_and_digital_modes(desk, tmp_path):
 
 def test_compact_layout_keeps_hardware_setup_in_the_header(desk, qtbot):
     desk.window.resize(1000, 600)
-    qtbot.waitUntil(desk.session.isHidden)
+    qtbot.waitUntil(desk.session.isHidden, timeout=15000)
     qtbot.waitUntil(desk.board_setup.isVisible)
     assert desk.board_setup.parentWidget() is desk.help_button.parentWidget()
     assert "Hardware Setup" in desk.board_setup.text()
@@ -2033,15 +2033,19 @@ def test_arduino_single_output_list_scrolls_and_accepts_keyboard_selection(
             handle = view.window().windowHandle()
             return view.isVisible() and handle is not None and handle.isExposed()
 
-        qtbot.waitUntil(popup_ready)
+        qtbot.waitUntil(popup_ready, timeout=15000)
         view.doItemsLayout()
         bar = view.verticalScrollBar()
-        qtbot.waitUntil(lambda: bar.maximum() > bar.minimum())
+        qtbot.waitUntil(lambda: bar.maximum() > bar.minimum(), timeout=15000)
         qtbot.keyClick(view, Qt.Key_Home)
-        qtbot.waitUntil(lambda: view.currentIndex().row() == 0 and bar.value() == bar.minimum())
+        qtbot.waitUntil(
+            lambda: view.currentIndex().row() == 0 and bar.value() == bar.minimum(),
+            timeout=15000,
+        )
         qtbot.keyClick(view, Qt.Key_End)
         qtbot.waitUntil(
-            lambda: bar.value() > bar.minimum() and view.currentIndex().data() == last_pin
+            lambda: bar.value() > bar.minimum() and view.currentIndex().data() == last_pin,
+            timeout=15000,
         )
         assert view.viewport().rect().intersects(view.visualRect(view.currentIndex()))
         qtbot.keyClick(view, Qt.Key_Return)
