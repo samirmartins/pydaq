@@ -98,5 +98,12 @@ def _create_opcua_backend(*args: Any, **kwargs: Any) -> Any:
     return OpcUaBackend(*args, **kwargs)
 
 
+def _create_modbus_backend(*args: Any, **kwargs: Any) -> Any:
+    from pydaq.backends.modbus_backend import ModbusBackend
+
+    return ModbusBackend(*args, **kwargs)
+
+
 default_registry = BackendRegistry()
 default_registry.register_factory("opcua", _create_opcua_backend)
+default_registry.register_factory("modbus", _create_modbus_backend)
