@@ -201,3 +201,114 @@ def test_opcua_write_only_mapping_is_allowed_without_slew(monkeypatch):
             )
     finally:
         b.disconnect()
+
+
+def test_opcua_safe_stop_reconnect_bounds_a_stalled_disconnect(monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    import asyncua
+
+    old, new = Mock(), Mock()
+    old.connect = AsyncMock()
+    new.connect = AsyncMock()
+    old.disconnect = lambda: asyncio.sleep(2.5)
+    new.disconnect = AsyncMock()
+    monkeypatch.setattr(asyncua, "Client", Mock(side_effect=[old, new]))
+    backend = OpcUaBackend(OpcUaConfig("opc.tcp://127.0.0.1:12345", request_timeout_s=0.3))
+    backend.connect()
+    original = backend._bridge
+    try:
+        started = time.monotonic()
+        backend.reconnect_for_stop()
+        assert time.monotonic() - started < 2.0
+        assert backend.is_connected and not original._thread.is_alive()
+        assert backend.config.request_timeout_s == 0.3
+        new.connect.assert_awaited_once()
+    finally:
+        backend.disconnect()
+
+
+def test_opcua_real_string_mode_release_and_interlock():
+    from asyncua import Server
+
+    from pydaq.backends import InterlockChecker, SafeStopMode, SafeStopPolicy
+
+    with socket.socket() as reserved:
+        reserved.bind(("127.0.0.1", 0))
+        port = reserved.getsockname()[1]
+    endpoint = f"opc.tcp://127.0.0.1:{port}"
+    bridge = _AsyncLoopBridge()
+
+    async def server_setup():
+        server = Server()
+        await server.init()
+        server.set_endpoint(endpoint)
+        ns = await server.register_namespace("urn:pydaq:test:mode")
+        actuator = await server.nodes.objects.add_variable(ns, "Actuator", 25.0)
+        mode = await server.nodes.objects.add_variable(ns, "TargetMode", "AUTO")
+        await actuator.set_writable()
+        await mode.set_writable()
+        await server.start()
+        return server, actuator.nodeid.to_string(), mode.nodeid.to_string()
+
+    server = None
+    try:
+        server, mv_addr, mode_addr = bridge.submit(server_setup(), timeout=10)
+        with OpcUaBackend(OpcUaConfig(endpoint)) as client:
+            mv = TagSpec(
+                "mv",
+                mv_addr,
+                "output",
+                min_eng=0,
+                max_eng=100,
+                safe_stop=SafeStopPolicy(SafeStopMode.RELEASE_MODE, 10, mode_addr, "MANUAL"),
+            )
+            mode = TagSpec("mode", mode_addr, "input")
+            lock = InterlockChecker(mode, "AUTO")
+            lock.verify(client.read_sync([mode]))
+            result = client.safe_stop([mv], {"mv": 25})
+            assert result["mv"].startswith("applied:")
+            state = client.read_sync([TagSpec("mv", mv_addr, "input"), mode])
+            assert state.values == {"mv": 10, "mode": "MANUAL"}
+            with pytest.raises(RuntimeError, match="interlock"):
+                lock.verify(state)
+    finally:
+        if server is not None:
+            bridge.submit(server.stop(), timeout=5)
+        bridge.close()
+
+
+@pytest.mark.parametrize("module_name", ["opcua_server", "modbus_server"])
+def test_simulator_cli_starts_real_listener_and_stops_on_interrupt(
+    module_name, monkeypatch, capsys
+):
+    import runpy
+    import sys
+    import threading
+
+    with socket.socket() as reserved:
+        reserved.bind(("127.0.0.1", 0))
+        port = reserved.getsockname()[1]
+    module = "pydaq.industrial_sim." + module_name
+    monkeypatch.setattr(sys, "argv", [module, "--plant", "fopdt", "--port", str(port)])
+    original_wait = threading.Event.wait
+    seen = []
+
+    def interrupt_cli(event, timeout=None):
+        caller = sys._getframe(1)
+        if (
+            timeout is None
+            and caller.f_globals.get("__name__") == "__main__"
+            and caller.f_code.co_filename.endswith(module_name + ".py")
+        ):
+            with socket.create_connection(("127.0.0.1", port), timeout=2):
+                seen.append(True)
+            raise KeyboardInterrupt
+        return original_wait(event, timeout)
+
+    monkeypatch.setattr(threading.Event, "wait", interrupt_cli)
+    with pytest.warns(RuntimeWarning, match="found in sys.modules"):
+        runpy.run_module(module, run_name="__main__")
+    assert seen == [True] and str(port) in capsys.readouterr().out
+    with pytest.raises(OSError):
+        socket.create_connection(("127.0.0.1", port), timeout=0.5)

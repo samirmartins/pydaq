@@ -98,12 +98,12 @@ class _AsyncLoopBridge:
             fut.cancel()
             raise
 
-    def close(self) -> None:
+    def close(self, *, timeout_s: float = 3.0) -> None:
         if self._closed:
             return
         self._closed = True
         self._loop.call_soon_threadsafe(self._loop.stop)
-        self._thread.join(timeout=3.0)
+        self._thread.join(timeout=timeout_s)
 
 
 def _map_status_code(status_code: Any) -> QualityCode:
@@ -187,13 +187,13 @@ class OpcUaBackend:
                     self._connect_async(), timeout=self.config.request_timeout_s * 2
                 )
             except Exception:
-                self._bridge.close()
+                self._bridge.close(timeout_s=min(3.0, self.config.request_timeout_s))
                 self._bridge = None
                 raise
             self._connected = True
             self._origin_s = time.perf_counter()
 
-    def disconnect(self) -> None:
+    def disconnect(self, *, timeout_s: float = 3.0) -> None:
         with self._lock:
             bridge, self._bridge = self._bridge, None
             client, self._client = self._client, None
@@ -202,11 +202,11 @@ class OpcUaBackend:
             if bridge is not None:
                 try:
                     if client is not None:
-                        bridge.submit(client.disconnect(), timeout=3.0)
+                        bridge.submit(client.disconnect(), timeout=timeout_s)
                 except Exception:
                     pass
                 finally:
-                    bridge.close()
+                    bridge.close(timeout_s=timeout_s)
 
     def _require_bridge(self) -> _AsyncLoopBridge:
         if not self._connected or self._bridge is None or self._client is None:
@@ -468,13 +468,16 @@ class OpcUaBackend:
             return stop_outputs(self, outputs, last_values)
 
     def reconnect_for_stop(self) -> None:
-        self.disconnect()
-        original = self.config
-        self.config = replace(original, request_timeout_s=min(1.0, original.request_timeout_s))
-        try:
-            self.connect()
-        finally:
-            self.config = original
+        # Bound teardown as well as reconnect: 0.2 s for disconnect, 0.2 s for
+        # loop shutdown, 1 s for connect and 0.5 s for failed-connect cleanup.
+        with self._lock:
+            self.disconnect(timeout_s=0.2)
+            original = self.config
+            self.config = replace(original, request_timeout_s=min(0.5, original.request_timeout_s))
+            try:
+                self.connect()
+            finally:
+                self.config = original
 
     def __enter__(self) -> OpcUaBackend:
         self.connect()
