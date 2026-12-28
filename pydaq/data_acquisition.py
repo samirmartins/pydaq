@@ -609,9 +609,8 @@ class DataAcquisition(Base):
         """Acquire data from any ``DeviceBackend`` (OPC UA, Modbus, or plugin)."""
         from pydaq.backends.runner import (
             run_polling_acquisition,
-            run_session,
-            save_run,
         )
+        from pydaq.utils.industrial_session import run_session, save_run
 
         tag_list = list(tags)
         self.channels = [t.name for t in tag_list]

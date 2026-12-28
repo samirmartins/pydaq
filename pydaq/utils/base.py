@@ -4,6 +4,9 @@ import operator
 import os
 import time
 import warnings
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import serial
@@ -39,11 +42,10 @@ def get_default_desktop_path() -> str:
     return home
 
 
-def experiment_folder(base_dir, prefix, *, now=None):
+def experiment_folder(
+    base_dir: str | Path | None, prefix: str, *, now: datetime | None = None
+) -> Path:
     """Create a unique timestamped subfolder ``<prefix>_YYYY-MM-DD_HH-MM-SS`` inside ``base_dir``."""
-    from datetime import datetime
-    from pathlib import Path
-
     root = Path(base_dir or get_default_desktop_path()).expanduser()
     root.mkdir(parents=True, exist_ok=True)
     stamp = (now or datetime.now()).strftime("%Y-%m-%d_%H-%M-%S")
@@ -59,7 +61,14 @@ def experiment_folder(base_dir, prefix, *, now=None):
             suffix += 1
 
 
-def build_timing_summary(times, requested_s=None, *, source, expected=None, extra=None):
+def build_timing_summary(
+    times: Any,
+    requested_s: float | None = None,
+    *,
+    source: str,
+    expected: int | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Build a DataAcquisition-compatible timing.json dictionary from recorded timestamps."""
     arr = (
         np.asarray(times, dtype=np.float64).ravel()
@@ -99,10 +108,9 @@ def build_timing_summary(times, requested_s=None, *, source, expected=None, extr
     return summary
 
 
-def save_timing_json(directory, payload, *, section=None):
+def save_timing_json(directory: str | Path, payload: Any, *, section: str | None = None) -> Path:
     """Atomically write or merge metadata into the single ``timing.json`` file of an experiment."""
     import json
-    from pathlib import Path
     from tempfile import NamedTemporaryFile
 
     target = Path(directory) / "timing.json"

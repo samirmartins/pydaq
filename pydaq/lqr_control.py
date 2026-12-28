@@ -657,7 +657,8 @@ class LQRControl(Base):
         self, backend, ai_tags, ao_tags, *, x_eq=None, u_eq=None, interlock=None
     ):
         """Run MIMO LQR control over any ``DeviceBackend`` around operating point ``(x_eq, u_eq)``."""
-        from pydaq.backends.runner import BackendSessionContext, _pace_next, run_session, save_run
+        from pydaq.backends.runner import BackendSessionContext, _pace_next
+        from pydaq.utils.industrial_session import run_session, save_run
 
         ai, ao = list(ai_tags), list(ao_tags)
         self.channels = [t.name for t in ai]

@@ -26,6 +26,7 @@ jobs:
       - run: ruff check pydaq tests
       - run: ruff format --check pydaq tests
       - run: mypy
+      - run: mypy --strict pydaq/backends pydaq/industrial_sim
 
   test:
     strategy:

@@ -12,7 +12,7 @@ import threading
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
@@ -225,7 +225,7 @@ class ThermalPlant(DynamicPlant):
         self._outputs["PV_Temp"] = float(min(max(self._temp + noise, 20.0), 120.0))
 
 
-def create_plant(name: str, **kwargs) -> DynamicPlant:
+def create_plant(name: str, **kwargs: Any) -> DynamicPlant:
     """Create a simulated industrial plant by identifier (``fopdt``, ``two_tank``, ``thermal``)."""
     key = name.strip().lower()
     factories: dict[str, type[DynamicPlant]] = {

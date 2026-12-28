@@ -1129,10 +1129,9 @@ class OpenLoopExperiment(Base):
         """Run an open-loop step or custom stimulus experiment over any ``DeviceBackend``."""
         from pydaq.backends.runner import (
             run_polling_io_experiment,
-            run_session,
-            save_run,
             validate_waveform,
         )
+        from pydaq.utils.industrial_session import run_session, save_run
 
         ai_list, ao_list = list(ai_tags), list(ao_tags)
         n_cycles = sample_count(self.session_duration, self.ts)

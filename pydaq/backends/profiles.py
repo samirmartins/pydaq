@@ -38,7 +38,7 @@ def _strip_secrets(mapping: Any) -> Any:
 def _tag_to_dict(tag: TagSpec) -> dict[str, Any]:
     raw = asdict(tag)
     raw["safe_stop"]["mode"] = tag.safe_stop.mode.value
-    return _strip_secrets(raw)
+    return dict(_strip_secrets(raw))
 
 
 def _tag_from_dict(data: dict[str, Any]) -> TagSpec:

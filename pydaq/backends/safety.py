@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from pydaq.backends.types import QualityCode, SafeStopMode, SampleReading, TagSpec
@@ -37,6 +37,16 @@ class ActuatorGuard:
                 if name in self._outputs and math.isfinite(value):
                     self._last_values[name] = float(value)
 
+        for name, tag in self._outputs.items():
+            assert tag.min_eng is not None and tag.max_eng is not None
+            if tag.max_slew_rate is not None and (
+                name not in self._last_values
+                or not tag.min_eng <= self._last_values[name] <= tag.max_eng
+            ):
+                raise ValueError(
+                    f"Invalid or unknown initial value for slew-limited output {name!r}."
+                )
+
         self.saturated_writes: int = 0
         self.slew_limited_writes: int = 0
 
@@ -45,10 +55,15 @@ class ActuatorGuard:
         return dict(self._last_values)
 
     def sanitize(
-        self, requested: Mapping[str, float], *, dt_s: float | None = None
+        self,
+        requested: Mapping[str, float],
+        *,
+        dt_s: float | None = None,
+        apply: Callable[[dict[str, float]], None] | None = None,
     ) -> dict[str, float]:
         """Validate, slew-limit, and clamp requested output values in engineering units."""
         safe: dict[str, float] = {}
+        saturated = slew_limited = 0
         for name, raw_val in requested.items():
             if name not in self._outputs:
                 raise KeyError(f"[PYDAQ] Unknown output tag {name!r} in ActuatorGuard.")
@@ -68,17 +83,21 @@ class ActuatorGuard:
                     delta = val - prev
                     if abs(delta) > max_delta:
                         val = prev + math.copysign(max_delta, delta)
-                        self.slew_limited_writes += 1
+                        slew_limited += 1
 
             if val < tag.min_eng:
                 val = tag.min_eng
-                self.saturated_writes += 1
+                saturated += 1
             elif val > tag.max_eng:
                 val = tag.max_eng
-                self.saturated_writes += 1
+                saturated += 1
 
-            self._last_values[name] = val
             safe[name] = val
+        if apply is not None:
+            apply(safe)
+        self._last_values.update(safe)
+        self.saturated_writes += saturated
+        self.slew_limited_writes += slew_limited
         return safe
 
 
