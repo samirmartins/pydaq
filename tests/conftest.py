@@ -59,7 +59,8 @@ def sandbox(request, monkeypatch, tmp_path):
 
     port = SimpleNamespace(name="COM1", device="COM1", description="Fake Arduino (COM1)")
     monkeypatch.setattr(serial.tools.list_ports, "comports", lambda *a, **k: [port])
-    monkeypatch.setattr(serial, "Serial", blocked)
+    if not request.node.get_closest_marker("fieldbus"):
+        monkeypatch.setattr(serial, "Serial", blocked)
     monkeypatch.setattr(subprocess, "run", blocked)
     monkeypatch.setattr(webbrowser, "open", blocked)
     fakes.board.reset()

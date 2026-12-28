@@ -66,7 +66,9 @@ When polling an OPC UA gateway faster than the underlying Fieldbus macrocycle, r
 For live industrial plants (e.g., Smar PD3 with DF63/DF75), PYDAQ provides a progressive 3-gate validation suite in `tests/hardware/test_fieldbus_opcua.py` and an example profile in `examples/profiles/smar_pd3_df63_opcua.json`:
 
 - **Gate A (Read-Only):** Browse, inspect tags, benchmark RTT/macrocycle, and acquire `PV` with zero writes.
-- **Gate B (Safe Open-Loop, `PYDAQ_FIELDBUS_ALLOW_WRITE=1`):** Confined step and PRBS around the current operating point `u0` with slew-rate limit and guaranteed safe-stop return to `u0`.
-- **Gate C (Closed-Loop, `PYDAQ_FIELDBUS_ALLOW_CLOSED_LOOP=1`):** Bumpless PID, LQR around `(x_eq, u_eq)`, and DDC/NCbT with safe-stop on exit.
+- **Gate B (Safe Open-Loop, `PYDAQ_FIELDBUS_ALLOW_WRITE=1`):** Confined step and PRBS around the current operating point `u0` with slew-rate limit and verified command readback at `u0`.
+- **Gate C (Closed-Loop, both write permission and `PYDAQ_FIELDBUS_ALLOW_CLOSED_LOOP=1`):** Bumpless PID, LQR around `(x_eq, u_eq)`, and DDC/NCbT with safe-stop on exit.
 
 See [Industrial Safety & Extensibility](../industrial_safety.md) for details on `ActuatorGuard`, `SafeStopPolicy`, and `CommunicationWatchdog`.
+
+See the [field acceptance settings](../industrial_safety.md#field-acceptance) for mandatory limits, interlock and controller parameters.
