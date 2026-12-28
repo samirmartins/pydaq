@@ -498,7 +498,7 @@ def ddc_prbs_record(config, recorded, *, arduino):
 class AutoPRBSProgressDialog(W.QDialog):
     """Compact progress screen shown while PYDAQ applies the step test and designs PRBS."""
 
-    def __init__(self, parent=None, *, show_pwm_axis=False):
+    def __init__(self, parent=None, *, show_pwm_axis=False, input_unit="V", output_unit="V"):
         super().__init__(parent)
         from .realtime_plot import RealtimePlotWidget
 
@@ -513,11 +513,21 @@ class AutoPRBSProgressDialog(W.QDialog):
         self.progress.setRange(0, 0)
         layout.addWidget(self.progress)
         self.plot = RealtimePlotWidget(parent=self)
-        self.plot.add_panel("step", ylabel="Voltage (V)", xlabel="Time (s)")
+        if input_unit == output_unit == "V":
+            self.plot.add_panel("step", ylabel="Voltage (V)", xlabel="Time (s)")
+        else:
+            self.plot.add_panel("step", ylabel=f"Applied input ({input_unit})", xlabel="Time (s)")
+            self.plot.add_panel(
+                "response", ylabel=f"Measured output ({output_unit})", xlabel="Time (s)"
+            )
         if show_pwm_axis:
             self.plot.add_pwm_axis("step")
         self.plot.add_curve("step", "inp", label="Applied step", step_mode=True)
-        self.plot.add_curve("step", "out", label="Measured output")
+        self.plot.add_curve(
+            "response" if input_unit != "V" or output_unit != "V" else "step",
+            "out",
+            label="Measured output",
+        )
         layout.addWidget(self.plot, 1)
         footer = W.QHBoxLayout()
         footer.addWidget(

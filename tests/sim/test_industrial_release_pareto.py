@@ -110,3 +110,35 @@ finally:
             process.communicate()
             raise
         assert process.returncode == 0, stdout + stderr
+
+
+def test_mapped_units_are_visible_in_pareto_and_live_analysis(qtbot):
+    from pydaq.backends import TagSpec
+    from pydaq.guis.live_identification import LiveIdentificationWindow
+    from pydaq.guis.multiobjective_identification import ParetoAnalysisWindow
+    from pydaq.utils.identification import IdentificationRecord
+    from pydaq.utils.live_identification import LiveHistory
+    from pydaq.utils.static_identification import StaticCurve
+
+    sid = SystemIdentification(degree=1)
+    sid._industrial_io = (
+        None,
+        [TagSpec("Tank level", "ir:10", "input", unit="cm")],
+        [TagSpec("Valve", "hr:10", "output", unit="%", min_eng=0, max_eng=100)],
+        None,
+    )
+    sid.pareto_setup = ParetoSetup(curve=StaticCurve.from_polynomial([0, 0.4], 20, 80, 8))
+    u = np.linspace(20, 80, 40)
+    record = IdentificationRecord(
+        u, 0.4 * u, np.arange(len(u)) * 0.1, 0, 30, len(u), (0.1, "industrial"), None
+    )
+    dashboard = ParetoAnalysisWindow(sid, record, sid.pareto_setup, previously_seen=False)
+    qtbot.addWidget(dashboard)
+    assert "cm" in dashboard.plot.front_plot.panel("front").getAxis("left").labelText
+    assert "%" in dashboard.plot.details.panel("static").getAxis("bottom").labelText
+    assert "cm" in dashboard.test_plot.panel("test").getAxis("left").labelText
+    with LiveHistory() as history:
+        live = LiveIdentificationWindow(sid, history, sid._comparison_settings(None), 30)
+        qtbot.addWidget(live)
+        assert "cm" in live.plot.panel("live").getAxis("left").labelText
+        assert "%" in live.plot.panel("input").getAxis("left").labelText

@@ -1281,8 +1281,17 @@ class SystemIdentification(Base):
             self.show_step_progress, self.save = False, False
             self.ao_min, self.ao_max = float(low), float(high)
             from .guis.prbs_designer import AutoPRBSProgressDialog
+            from .utils.static_identification import identification_units
 
-            progress = AutoPRBSProgressDialog(show_pwm_axis=arduino)
+            units = identification_units(self)
+            progress = AutoPRBSProgressDialog(
+                show_pwm_axis=arduino,
+                **(
+                    {"input_unit": units[0], "output_unit": units[1]}
+                    if hasattr(self, "_industrial_io")
+                    else {}
+                ),
+            )
             progress.setWindowTitle("PYDAQ — Auto-tuning static sweep")
             progress.set_stage("Measuring the plant settling time for the automatic sweep…", 20)
             progress.show()
@@ -1352,11 +1361,15 @@ class SystemIdentification(Base):
             if progress and progress.cancelled:
                 session.request_stop()
 
+        def draw(times, values):
+            progress.update_step(times, values["inp"], values["out"])
+
         interactive = app is not None or progress is not None
         session = AcquisitionSession(
             collect,
             plot_mode="realtime" if interactive else "no",
             process_events=pump if interactive else None,
+            on_plot=draw if progress is not None else None,
         )
         session.run(buffer)
         if session.worker_error:
@@ -1491,12 +1504,20 @@ class SystemIdentification(Base):
         recording = None
         plot_mode = self.plot_mode
         owned_progress = None
+        input_unit = output_unit = "V"
+        if industrial:
+            pv, mv = self._industrial_io[1][0], self._industrial_io[2][0]
+            input_unit, output_unit = mv.unit or "EU", pv.unit or "EU"
+            diagnostic["engineering_units"] = {"input": input_unit, "output": output_unit}
+        progress_options = (
+            {"input_unit": input_unit, "output_unit": output_unit} if industrial else {}
+        )
         if progress_dialog is None and self.show_step_progress and self.fig is None:
             from .guis.prbs_designer import AutoPRBSProgressDialog
 
-            owned_progress = AutoPRBSProgressDialog(show_pwm_axis=arduino)
+            owned_progress = AutoPRBSProgressDialog(show_pwm_axis=arduino, **progress_options)
             owned_progress.set_stage(
-                f"Step 1 of 3 · Applying step response ({low:g} → {high:g} V) and waiting for plant to settle…",
+                f"Step 1 of 3 · Applying step response ({low:g} → {high:g} {input_unit}) and waiting for plant to settle…",
                 20,
             )
             owned_progress.show()
@@ -1513,10 +1534,17 @@ class SystemIdentification(Base):
             if industrial:
                 output = self._industrial_io[2][0]
                 bounds = (output.min_eng, output.max_eng)
+                if any(value is None or not np.isfinite(value) for value in bounds):
+                    raise ValueError(
+                        "Configure finite actuator engineering bounds for automatic PRBS."
+                    )
             if not bounds[0] <= low < high <= bounds[1] or (
                 arduino and int(low / 5 * 255) == int(high / 5 * 255)
             ):
-                raise ValueError("Choose distinct step levels within the device voltage range.")
+                level_type = "engineering" if industrial else "voltage"
+                raise ValueError(
+                    f"Choose distinct step levels within the device {level_type} range."
+                )
             original_ts = self.ts
             adaptive = progress_dialog is not None and not industrial
             if adaptive:
@@ -1535,8 +1563,16 @@ class SystemIdentification(Base):
                     self.ts = probe_ts
                     self._applied_step_time = self._step_plateau = None
                     self.identification_error = None
+                    response_bounds = bounds
+                    if industrial:
+                        response_bounds = (
+                            pv.min_eng if pv.min_eng is not None else -np.inf,
+                            pv.max_eng if pv.max_eng is not None else np.inf,
+                        )
                     self._step_probe = SettledStep(
-                        resolution=self.ard_vpb if arduino else 0.001, limits=bounds
+                        resolution=self.ard_vpb if arduino else 0.001,
+                        limits=response_bounds,
+                        **({"unit": output_unit} if industrial else {}),
                     )
                     probe_limit = (
                         max(self.session_duration, 15.0) if adaptive else self.session_duration

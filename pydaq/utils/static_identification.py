@@ -12,6 +12,14 @@ def _settling_window(min_hold, period):
     return max(2, ceil(min_hold / (3 * period)))
 
 
+def identification_units(experiment):
+    """The measured PV and applied MV may have different engineering units."""
+    io = getattr(experiment, "_industrial_io", None)
+    if io is not None and io[1] and io[2]:
+        return io[2][0].unit or "EU", io[1][0].unit or "EU"
+    return "V", "V"
+
+
 def static_range_issue(static_range, dynamic_range, *, unit="V"):
     if dynamic_range is None:
         return None

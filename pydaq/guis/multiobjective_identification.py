@@ -25,6 +25,7 @@ from ..utils.static_identification import (
     StaticCurve,
     StaticSweepSettings,
     compare_theory_to_measurements,
+    identification_units,
     static_range_issue,
 )
 from .presentation import style_dialog
@@ -459,10 +460,11 @@ class ParetoConfigDialog(W.QDialog):
 class ParetoPlot(W.QWidget):
     selectedChanged = C.Signal(int)
 
-    def __init__(self, parent=None, *, compact=False):
+    def __init__(self, parent=None, *, compact=False, input_unit="V", output_unit="V"):
         super().__init__(parent)
         self.result = self.selected = self.record = self.curve = None
         self.compact = compact
+        self.input_unit, self.output_unit = input_unit, output_unit
         self.views = self.table = None
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -474,7 +476,7 @@ class ParetoPlot(W.QWidget):
         self.projection.hide()
         self.front_plot = RealtimePlotWidget()
         panel = self.front_plot.add_panel(
-            "front", ylabel="Static MAE (V)", xlabel="Dynamic RRSE (validation)"
+            "front", ylabel=f"Static MAE ({output_unit})", xlabel="Dynamic RRSE (validation)"
         )
         self.scatter = pg.ScatterPlotItem(size=12)
         self.scatter.sigClicked.connect(
@@ -519,7 +521,7 @@ class ParetoPlot(W.QWidget):
 
         self.table = W.QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(
-            ("Model", "Weights", "Terms", "Dynamic RRSE (val)", "Static MAE (val, V)")
+            ("Model", "Weights", "Terms", "Dynamic RRSE (val)", f"Static MAE (val, {output_unit})")
         )
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, W.QHeaderView.Stretch)
@@ -541,14 +543,14 @@ class ParetoPlot(W.QWidget):
         details.add_panel(
             "dynamic",
             title="Dynamic fit — validation data",
-            ylabel="Output (V)",
+            ylabel=f"Output ({self.output_unit})",
             xlabel="Experiment time (s)",
         )
         details.add_panel(
             "static",
             title="Static curve fit — operating points",
-            ylabel="Output (V)",
-            xlabel="Constant input (V)",
+            ylabel=f"Output ({self.output_unit})",
+            xlabel=f"Constant input ({self.input_unit})",
         )
         self.observed_dynamic = details.add_curve(
             "dynamic", "observed_d", label="Measured (validation)"
@@ -623,8 +625,8 @@ class ParetoPlot(W.QWidget):
             return
         axes = (
             "Dynamic RRSE (validation)",
-            "Static MAE (validation, V)",
-            "Gain MAE (validation, V/V)",
+            f"Static MAE (validation, {self.output_unit})",
+            f"Gain MAE (validation, {self.output_unit}/{self.input_unit})",
         )
         x, y = self.projection.currentData()
         panel = self.front_plot.panel("front")
@@ -686,7 +688,7 @@ class ParetoPlot(W.QWidget):
         equivalents = len(point.equivalent_weights)
         self.summary.setText(
             f"{self._name(row)} · {point.candidate.model.n_terms} terms · "
-            f"Dynamic RRSE (val) {point.objectives[0]:.4g} · Static MAE {point.objectives[1]:.4g} V"
+            f"Dynamic RRSE (val) {point.objectives[0]:.4g} · Static MAE {point.objectives[1]:.4g} {self.output_unit}"
             + (f" · Weights {weights}" if weights else "")
             + (f" · {equivalents} equivalent candidates" if equivalents > 1 else "")
         )
@@ -696,7 +698,7 @@ class ParetoPlot(W.QWidget):
         if no_recursion:
             diagnosed += f" · {no_recursion} without output dynamics"
         if not self.compact:
-            diagnosed += f"\nStatic training MAE {point.static_training_mae:.5g} V"
+            diagnosed += f"\nStatic training MAE {point.static_training_mae:.5g} {self.output_unit}"
             if point.training_costs:
                 costs = " · ".join(
                     f"{label} {value:.5g}"
@@ -716,6 +718,7 @@ class ParetoAnalysisWindow(W.QDialog):
         self.setWindowTitle("PYDAQ — Multiobjective identification")
         self.resize(1100, 700)
         self.experiment, self.record, self.setup = experiment, record, setup
+        self.input_unit, self.output_unit = identification_units(experiment)
         draft = experiment._comparison_settings(None) if settings is None else settings
         self.settings = pareto_settings(draft, setup.method)
         self.previously_seen = previously_seen or getattr(experiment, "_offline_seen", False)
@@ -748,8 +751,8 @@ class ParetoAnalysisWindow(W.QDialog):
         self.theory_check = W.QLabel(wordWrap=True)
         if agreement := setup.theory_agreement:
             self.theory_check.setText(
-                f"Theory vs experiment · RMSE {agreement.rmse:.5g} V · "
-                f"Bias (theory − measured) {agreement.bias:.5g} V · "
+                f"Theory vs experiment · RMSE {agreement.rmse:.5g} {self.output_unit} · "
+                f"Bias (theory − measured) {agreement.bias:.5g} {self.output_unit} · "
                 f"{agreement.samples} measured points"
             )
             layout.addWidget(self.theory_check)
@@ -769,7 +772,7 @@ class ParetoAnalysisWindow(W.QDialog):
         layout.addLayout(split)
         self.status = W.QLabel(wordWrap=True)
         layout.addWidget(self.status)
-        self.plot = ParetoPlot()
+        self.plot = ParetoPlot(input_unit=self.input_unit, output_unit=self.output_unit)
         if setup.experimental_curve is not None:
             self.plot.add_experimental_curve(setup.experimental_curve)
 
@@ -797,14 +800,14 @@ class ParetoAnalysisWindow(W.QDialog):
         self.test_plot.add_panel(
             "test",
             title="Dynamic fit — independent test data",
-            ylabel="Output (V)",
+            ylabel=f"Output ({self.output_unit})",
             xlabel="Experiment time (s)",
         )
         self.test_plot.add_panel(
             "static",
             title="Static curve fit — operating points",
-            ylabel="Output (V)",
-            xlabel="Constant input (V)",
+            ylabel=f"Output ({self.output_unit})",
+            xlabel=f"Constant input ({self.input_unit})",
         )
         self.test_observed = self.test_plot.add_curve("test", "observed_t", label="Measured (test)")
         self.test_forecast = self.test_plot.add_curve(
@@ -986,7 +989,7 @@ class ParetoAnalysisWindow(W.QDialog):
                 ss_tot = float(np.sum((observed - np.mean(observed)) ** 2))
                 r2 = 1.0 - float(np.sum(err**2)) / ss_tot if ss_tot > 0 else float("nan")
                 self.test_label.setText(
-                    f"Reserved test RRSE {rrse:.5g} · RMSE {rmse:.5g} V · MAE {mae:.5g} V · "
+                    f"Reserved test RRSE {rrse:.5g} · RMSE {rmse:.5g} {self.output_unit} · MAE {mae:.5g} {self.output_unit} · "
                     f"R² {r2:.5g} · Model {self.tested_index + 1} · {len(pred)} scored samples"
                 )
                 self.test_notice.setText(
@@ -1003,7 +1006,7 @@ class ParetoAnalysisWindow(W.QDialog):
                 )
                 self.test_diagnostics.setText(
                     f"Local stability · {len(tested_point.equilibrium_stability)}/{len(self.setup.curve.samples)} "
-                    f"operating points · Static MAE (val) {tested_point.objectives[1]:.4g} V"
+                    f"operating points · Static MAE (val) {tested_point.objectives[1]:.4g} {self.output_unit}"
                 )
                 self.test_plot.show()
                 self.test_diagnostics.show()

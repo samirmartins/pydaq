@@ -52,6 +52,9 @@ class LiveIdentificationWindow(W.QDialog):
         super().__init__(parent)
         self.setWindowTitle("PYDAQ — Live system identification")
         self.experiment, self.history, self.settings = experiment, history, settings
+        from ..utils.static_identification import identification_units
+
+        self.input_unit, self.output_unit = identification_units(experiment)
         self.resize(900, 650)
         self.stopping = False
         self.keep_model = False
@@ -117,8 +120,10 @@ class LiveIdentificationWindow(W.QDialog):
         eq_layout.addWidget(self.equation_label, 1)
         layout.addWidget(self.equation_box)
         self.plot = RealtimePlotWidget(parent=self)
-        panel = self.plot.add_panel("live", ylabel="Output (V)")
-        input_panel = self.plot.add_panel("input", ylabel="Input (V)", xlabel="Experiment time (s)")
+        panel = self.plot.add_panel("live", ylabel=f"Output ({self.output_unit})")
+        input_panel = self.plot.add_panel(
+            "input", ylabel=f"Input ({self.input_unit})", xlabel="Experiment time (s)"
+        )
         input_panel.setXLink(panel)
         glw = self.plot.findChild(pg.GraphicsLayoutWidget)
         if glw is not None:
@@ -162,7 +167,9 @@ class LiveIdentificationWindow(W.QDialog):
                 )
             )
             column.addWidget(W.QLabel("Polynomial basis · least squares · FROLS/AIC reference"))
-            self.pareto_plot = ParetoPlot(self, compact=True)
+            self.pareto_plot = ParetoPlot(
+                self, compact=True, input_unit=self.input_unit, output_unit=self.output_unit
+            )
             self.pareto_plot.selectedChanged.connect(self._choose)
             column.addWidget(self.pareto_plot, 1)
             views.addLayout(column, 2)
@@ -281,7 +288,7 @@ class LiveIdentificationWindow(W.QDialog):
             first, values = fit.result.validation.start, fit.prediction.reshape(-1)
             label = (
                 f"{self.pareto_plot._name(fit.selection)} · {fit.model.n_terms} terms · "
-                f"Dynamic RRSE {fit.rrse:.4g}{self._rrse_trend} · Static MAE {fit.point.objectives[1]:.4g} V"
+                f"Dynamic RRSE {fit.rrse:.4g}{self._rrse_trend} · Static MAE {fit.point.objectives[1]:.4g} {self.output_unit}"
             )
         else:
             warmup = min(fit.model.max_lag, record.end - record.split)

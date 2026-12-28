@@ -23,10 +23,10 @@ class StepEstimate:
 class SettledStep:
     """Recognize a measured, persistent plateau before accepting a step fit."""
 
-    def __init__(self, window=8, resolution=0.0, limits=None):
+    def __init__(self, window=8, resolution=0.0, limits=None, unit="V"):
         self.window = window
         self.resolution = resolution
-        self.limits = limits
+        self.limits, self.unit = limits, unit
         self.reason = "Waiting for a stable initial output."
 
     def baseline_ready(self, response):
@@ -69,12 +69,12 @@ class SettledStep:
             if len(response) >= self.window and np.all(saturated[-self.window :]):
                 if np.all(at_low[-self.window :]):
                     raise ValueError(
-                        f"The measured response is saturated at the lower input limit ({low:g} V). "
+                        f"The measured response is saturated at the lower input limit ({low:g} {self.unit}). "
                         "Check the wiring and selected pins."
                     )
                 if np.all(at_high[-self.window :]):
                     raise ValueError(
-                        f"The measured response is saturated at the upper input limit ({high:g} V)."
+                        f"The measured response is saturated at the upper input limit ({high:g} {self.unit})."
                     )
                 raise ValueError("The measured response is saturated at an input limit.")
         if len(response) - edge < 3 * self.window:
