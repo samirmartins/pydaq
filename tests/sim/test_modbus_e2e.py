@@ -152,8 +152,9 @@ def test_e2e_modbus_daq_siggen_openloop_sysid(fopdt_modbus, tmp_path):
     backend = ModbusBackend(cfg)
 
     # 1. Data Acquisition (2 channels: uint16 scaled + float32 ABCD + IIR filter)
-    b, a = sp_signal.butter(2, 2.0 / (0.5 * 20.0), btype="low")
-    daq = DataAcquisition(ts=0.04, session_duration=0.3, plot_mode="no", save=True)
+    ts = 0.08
+    b, a = sp_signal.butter(2, 2.0, btype="low", fs=1 / ts)
+    daq = DataAcquisition(ts=ts, session_duration=8 * ts, plot_mode="no", save=True)
     daq.path = str(tmp_path / "daq")
     daq.data_acquisition_modbus(backend, [pv_u16, pv_f32], filter_coefs=(b, a))
     assert len(daq.data["PV_Process"]) >= 5
