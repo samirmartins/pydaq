@@ -1131,8 +1131,10 @@ def session_report(result, *, arduino_step=False):
     if hasattr(result, "saved_time_file"):
         if result.saved_time_file is not None:
             lines.append(f"Saved to {result.saved_time_file}")
-        elif result.time_save_error:
+        elif getattr(result, "time_save_error", None):
             lines.append(f"Could not save time.dat   /   {result.time_save_error}")
+        elif getattr(result, "save_errors", None):
+            lines.append("Save incomplete   /   " + " · ".join(result.save_errors))
     elif arduino_step:
         if result.arduino_step_saved:
             lines.append(f"Saved to {result.path}")
@@ -1565,7 +1567,7 @@ class Workbench(C.QObject):
                 ]
                 if result.arduino_step_error:
                     lines.append(result.arduino_step_error)
-            if self.op.key == "ddc" and self.family_key == "nidaq":
+            if self.op.key == "ddc" and (self.family_key == "nidaq" or self.is_industrial):
                 state = result.get("state")
                 if state == "STOPPED":
                     heading, icon = "Session cancelled", W.QMessageBox.Warning

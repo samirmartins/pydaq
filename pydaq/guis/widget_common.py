@@ -215,7 +215,7 @@ def prepare_signal_matrix(
     return data_matrix
 
 
-def load_open_loop_stimulus_file(path: str, low: float, high: float):
+def load_open_loop_stimulus_file(path: str, low: float, high: float, *, unit: str = "V"):
     """Load and validate a 1D stimulus waveform file for open-loop experiments."""
     stim_path = path.strip()
     if not stim_path:
@@ -228,5 +228,5 @@ def load_open_loop_stimulus_file(path: str, low: float, high: float):
             "[PYDAQ] Stimulus file must contain a 1D waveform with at least 2 samples."
         )
     if raw.min() < low or raw.max() > high:
-        raise ValueError(f"Data out of range [{low:g}, {high:g}] V")
+        raise ValueError(f"Data out of range [{low:g}, {high:g}] {unit}")
     return raw

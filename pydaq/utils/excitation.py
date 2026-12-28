@@ -358,7 +358,9 @@ def recording_offset(info, count, period):
     return offset
 
 
-def save_excitation_record(directory, metadata, time, requested, applied, response):
+def save_excitation_record(
+    directory, metadata, time, requested, applied, response, *, engineering_units=None
+):
     """Save a complete or partial aligned excitation record into excitation.dat and timing.json."""
     from pathlib import Path
 
@@ -369,7 +371,11 @@ def save_excitation_record(directory, metadata, time, requested, applied, respon
     columns = np.column_stack((time, requested, applied, response))
     if len(columns) != metadata["recorded_samples"]:
         raise ValueError("Excitation metadata does not match the number of recorded samples.")
-    np.savetxt(folder / "excitation.dat", columns, header=EXCITATION_HEADER)
+    header = EXCITATION_HEADER
+    if engineering_units is not None:
+        header = "time_s requested_input applied_input measured_output"
+        metadata = {**metadata, "engineering_units": engineering_units}
+    np.savetxt(folder / "excitation.dat", columns, header=header)
     save_timing_json(folder, metadata, section="excitation")
 
 

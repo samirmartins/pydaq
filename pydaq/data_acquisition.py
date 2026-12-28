@@ -651,8 +651,10 @@ class DataAcquisition(Base):
         if filt and not summary["regular"]:
             self.coeffs = []
             self.data_filtered = {}
+            issue = self.industrial_timing.analysis_issue()
             warnings.warn(
-                "Filter disabled because measurements are irregular or stale.", stacklevel=2
+                f"Filter disabled because measurements are irregular or stale: {issue or 'increase the sample period'}.",
+                stacklevel=2,
             )
         extra = {}
         if self.data_filtered:

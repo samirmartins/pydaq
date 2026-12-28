@@ -278,7 +278,7 @@ def run_industrial_form(
                 from .widget_common import load_open_loop_stimulus_file
 
                 obj.input_signal = load_open_loop_stimulus_file(
-                    form.stimulus_file_edit.text(), low, high
+                    form.stimulus_file_edit.text(), low, high, unit=form.engineering_unit
                 )
             else:
                 obj.input_signal = _waveform(form, ts, duration, low, high)
@@ -377,7 +377,12 @@ def _waveform(form, ts, duration, low, high):
 
     kind = form.signal_source_combo.currentData()
     return generate_source_waveform(
-        kind, ts, duration, (low, high), params=form.signal_source_settings.get(kind)
+        kind,
+        ts,
+        duration,
+        (low, high),
+        params=form.signal_source_settings.get(kind),
+        unit=form.engineering_unit,
     )[0]
 
 

@@ -90,7 +90,9 @@ def _quantize_arduino_pwm(values):
     return np.round(np.clip(arr / 5.0, 0.0, 1.0) * 255.0) * (5.0 / 255.0)
 
 
-def generate_source_waveform(kind, sample_period, duration, bounds, params=None, *, arduino=False):
+def generate_source_waveform(
+    kind, sample_period, duration, bounds, params=None, *, arduino=False, unit="V"
+):
     """Generate a 1D waveform array and human-readable summary for Signal Generation."""
     if sample_period <= 0 or not np.isfinite(sample_period):
         raise ValueError("Sample period must be a positive finite number.")
@@ -98,7 +100,8 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
         raise ValueError("Session duration must be a positive finite number.")
     low, high = float(bounds[0]), float(bounds[1])
     if low >= high:
-        raise ValueError("Output minimum voltage must be strictly less than maximum voltage.")
+        level = "voltage" if unit == "V" else "level"
+        raise ValueError(f"Output minimum {level} must be strictly less than maximum {level}.")
 
     cfg = dict(default_source_parameters(kind, sample_period, duration, (low, high)))
     if params:
@@ -122,7 +125,7 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
         )
         summary = (
             f"{label} · {len(samples)} samples ({len(samples) * sample_period:g} s) · "
-            f"{float(samples.min()):.3g}–{float(samples.max()):.3g} V"
+            f"{float(samples.min()):.3g}–{float(samples.max()):.3g} {unit}"
         )
     elif kind == "prbs":
         bits = int(cfg["bits"])
@@ -134,7 +137,9 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
         if var_tb < 1:
             raise ValueError("Samples per bit (Tb_var) must be at least 1.")
         if sig_low < low or sig_high > high or sig_low >= sig_high:
-            raise ValueError(f"PRBS levels must be within [{low:g}, {high:g}] V with low < high.")
+            raise ValueError(
+                f"PRBS levels must be within [{low:g}, {high:g}] {unit} with low < high."
+            )
         sig = Signal(bits, seed, var_tb, sample_limit=n_samples)
         samples = np.asarray(sig.prbs_final(n_samples, sig_high, sig_low), dtype=np.float64)
         if arduino:
@@ -153,15 +158,13 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
         if amp < 0 or not np.isfinite(amp):
             raise ValueError("Amplitude must be non-negative.")
         if bias - amp < low - 1e-9 or bias + amp > high + 1e-9:
-            raise ValueError(f"Sine wave values must stay within [{low:g}, {high:g}] V.")
+            raise ValueError(f"Sine wave values must stay within [{low:g}, {high:g}] {unit}.")
         t = np.arange(n_samples, dtype=np.float64) * sample_period
         samples = bias + amp * np.sin(2.0 * np.pi * freq * t + np.deg2rad(phase))
         samples = np.clip(samples, low, high)
         if arduino:
             samples = _quantize_arduino_pwm(samples)
-        summary = (
-            f"{label} · {freq:g} Hz · {amp:g} V amp · {bias:g} V offset · {len(samples)} samples"
-        )
+        summary = f"{label} · {freq:g} Hz · {amp:g} {unit} amp · {bias:g} {unit} offset · {len(samples)} samples"
     elif kind == "square":
         freq = float(cfg["frequency"])
         duty = float(cfg["duty"])
@@ -171,7 +174,7 @@ def generate_source_waveform(kind, sample_period, duration, bounds, params=None,
         if not 0.0 <= duty <= 100.0:
             raise ValueError("Duty cycle must be between 0% and 100%.")
         if sig_low < low or sig_high > high or sig_low > sig_high:
-            raise ValueError(f"Square / PWM levels must be within [{low:g}, {high:g}] V.")
+            raise ValueError(f"Square / PWM levels must be within [{low:g}, {high:g}] {unit}.")
         if duty <= 0.0:
             samples = np.full(n_samples, sig_low, dtype=np.float64)
         elif duty >= 100.0:
@@ -203,7 +206,16 @@ class _SimpleWaveformEditor(W.QDialog):
     """Parameter editor with live waveform preview for PRBS, Sine wave, and Square / PWM."""
 
     def __init__(
-        self, kind, sample_period, duration, bounds, *, previous=None, arduino=False, parent=None
+        self,
+        kind,
+        sample_period,
+        duration,
+        bounds,
+        *,
+        previous=None,
+        arduino=False,
+        parent=None,
+        unit="V",
     ):
         super().__init__(parent)
         self.kind = kind
@@ -211,6 +223,7 @@ class _SimpleWaveformEditor(W.QDialog):
         self.duration = duration
         self.bounds = bounds
         self.arduino = arduino
+        self.unit = unit
         self.parameters = None
         self.samples = None
         self.fields = {}
@@ -221,8 +234,9 @@ class _SimpleWaveformEditor(W.QDialog):
         initial = previous or default_source_parameters(kind, sample_period, duration, bounds)
         for key, value in initial.items():
             editor = self._make_field(key, value)
-            editor.setAccessibleName(_SIMPLE_FIELD_LABELS[key])
-            form.addRow(_SIMPLE_FIELD_LABELS[key], editor)
+            caption = _SIMPLE_FIELD_LABELS[key].replace("(V)", f"({unit})")
+            editor.setAccessibleName(caption)
+            form.addRow(caption, editor)
             self.fields[key] = editor
 
         self.apply = W.QPushButton("Apply")
@@ -238,7 +252,7 @@ class _SimpleWaveformEditor(W.QDialog):
         plot_layout.addWidget(self.context, 1)
         self.preview = RealtimePlotWidget(parent=side)
         self.preview.setMinimumHeight(210)
-        self.preview.add_panel("waveform", ylabel="Output (V)", xlabel="Time (s)")
+        self.preview.add_panel("waveform", ylabel=f"Output ({unit})", xlabel="Time (s)")
         if arduino:
             self.preview.add_pwm_axis("waveform")
         self.preview.add_curve("waveform", "signal", label=label)
@@ -285,6 +299,7 @@ class _SimpleWaveformEditor(W.QDialog):
                 self.bounds,
                 params=params,
                 arduino=self.arduino,
+                unit=self.unit,
             )
         except (ValueError, TypeError, OverflowError) as error:
             curve.clear()
@@ -294,7 +309,7 @@ class _SimpleWaveformEditor(W.QDialog):
             positions = np.linspace(0, len(samples) - 1, min(len(samples), 2200), dtype=int)
             curve.setData(positions * self.sample_period, samples[positions])
             self.context.setText(
-                f"{summary}<br>Output: {float(samples.min()):.4g} to {float(samples.max()):.4g} V"
+                f"{summary}<br>Output: {float(samples.min()):.4g} to {float(samples.max()):.4g} {self.unit}"
             )
         self.apply.setEnabled(self.samples is not None)
 
@@ -310,6 +325,7 @@ def open_source_editor(owner, sample_period, duration, bounds, *, arduino=False,
     if kind == "file":
         return False
     previous = owner.signal_source_settings.get(kind)
+    unit = getattr(owner, "engineering_unit", "V") or "V"
     if kind in _EXCITATION_KINDS:
         dialog = _ExcitationEditor(
             kind,
@@ -319,6 +335,7 @@ def open_source_editor(owner, sample_period, duration, bounds, *, arduino=False,
             previous=previous,
             pwm="round" if arduino else None,
             parent=parent,
+            unit=unit,
         )
     else:
         dialog = _SimpleWaveformEditor(
@@ -329,6 +346,7 @@ def open_source_editor(owner, sample_period, duration, bounds, *, arduino=False,
             previous=previous,
             arduino=arduino,
             parent=parent,
+            unit=unit,
         )
     if dialog.exec() and dialog.parameters is not None:
         owner.signal_source_settings[kind] = dialog.parameters

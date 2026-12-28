@@ -445,6 +445,7 @@ def _write_ddc_recording(folder, result, basis):
     import numpy as np
 
     data = result.get("data", {}).copy()
+    units = result.get("units")
     excitation = result.get("excitation")
     if excitation is not None:
         from ..utils.excitation import save_excitation_record
@@ -456,19 +457,21 @@ def _write_ddc_recording(folder, result, basis):
             data.pop("requested_prbs"),
             data.pop("collection_input"),
             data.pop("collection_output"),
+            engineering_units=units,
         )
     time = data.pop("control_time", [])
     clocks = result.get("clocks", {})
     timing = result.get("timing", {}).copy()
     timing.update({phase: clock.summary() for phase, clock in clocks.items()})
-    for key in ("requested_prbs", "requested_control", "control_action" if clocks else "pwm_level"):
+    for key in ("requested_prbs", "control_action" if clocks else "pwm_level"):
         data.pop(key, None)
+    if units is None:
+        data.pop("requested_control", None)
     for phase in ("collection", "control"):
         # Arduino keeps the original firmware events. NI simulation uses the read time for both.
         if phase in clocks or timing.get(phase, {}).get("source") == "simulation":
             data.pop(f"{phase}_write_time", None)
 
-    units = result.get("units")
     applied = ("pwm_count", "pwm_level") if clocks else ("applied_voltage_v", "control_action")
     tables = {
         "prbs.dat": (
@@ -489,7 +492,7 @@ def _write_ddc_recording(folder, result, basis):
             "measurement.dat": (("setpoint", "reference"), ("measured_output", "measurement")),
             "control_action.dat": (
                 ("applied_input", "control_action"),
-                ("before_limits", "raw_control"),
+                ("before_limits", "requested_control"),
             ),
         }
         timing["engineering_units"] = units

@@ -114,7 +114,8 @@ def sync_open_loop_form(
                 hasattr(form, "step_range_min_in")
                 and form.step_range_min_in.value() == form.step_range_max_in.value()
             ):
-                return "Initial and final voltages are equal, so there is no step."
+                levels = "voltages" if getattr(form, "engineering_unit", "V") == "V" else "levels"
+                return f"Initial and final {levels} are equal, so there is no step."
         return error
 
     if is_file:
@@ -139,6 +140,7 @@ def sync_open_loop_form(
                 bounds,
                 params=form.signal_source_settings.get(source_kind),
                 arduino=is_arduino,
+                unit=getattr(form, "engineering_unit", "V") or "V",
             )
             stim_problem = None
             form.signal_summary_label.setText(stim_summary)
@@ -192,6 +194,7 @@ def sync_signal_generation_form(form, error: str, *, read_signal_file, update_si
                 bounds,
                 params=form.signal_source_settings.get(source_kind),
                 arduino=is_arduino,
+                unit=getattr(form, "engineering_unit", "V") or "V",
             )
             problem = None
             form.signal_summary_label.setText(summary)

@@ -84,9 +84,9 @@ class IndustrialWorker(Worker):
                 self.reports["collection"] = ctx.timing.to_timing_summary(
                     self.prbs_buffer.snapshot()[0], expected=len(values)
                 )
+            if any("failed" in value for value in ctx.safe_stop_outcomes.values()):
+                raise ValueError(f"Excitation safe stop failed: {ctx.safe_stop_outcomes}")
         self.check_stop()
-        if any("failed" in value for value in ctx.safe_stop_outcomes.values()):
-            raise ValueError(f"Excitation safe stop failed: {ctx.safe_stop_outcomes}")
         issue = ctx.timing.analysis_issue()
         if issue:
             raise ValueError(issue)
@@ -153,6 +153,8 @@ class IndustrialWorker(Worker):
                 self.reports["control"] = ctx.timing.to_timing_summary(
                     self.control_buffer.snapshot()[0], expected=count
                 )
+            if any("failed" in value for value in ctx.safe_stop_outcomes.values()):
+                raise ValueError(f"Control safe stop failed: {ctx.safe_stop_outcomes}")
 
     @Slot()
     def run(self):
@@ -208,6 +210,7 @@ class Data_Driven_Control_Industrial_Window_Dialog(Data_Driven_Control_NIDAQ_Win
 
     def __init__(self, backend, ai, ao, interlock, parent=None):
         self.backend, self.ai, self.ao, self.interlock = backend, ai, ao, interlock
+        self.engineering_unit = ao.unit or "EU"
         super().__init__(parent)
         self.cycle_heading.setText(
             "Data-Driven Control   /   " + backend.capabilities().protocol.upper()

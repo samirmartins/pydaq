@@ -127,6 +127,7 @@ class _ExcitationEditor(W.QDialog):
         suffix=0,
         pwm=None,
         parent=None,
+        unit="V",
     ):
         super().__init__(parent)
         self.kind = kind
@@ -136,6 +137,7 @@ class _ExcitationEditor(W.QDialog):
         self.prefix = prefix
         self.suffix = suffix
         self.pwm = pwm
+        self.unit = unit
         self.parameters = None
         self.waveform = None
         self.fields = {}
@@ -143,8 +145,9 @@ class _ExcitationEditor(W.QDialog):
         form = W.QFormLayout(self)
         for key, value in (previous or _defaults(kind, sample_period, duration, bounds)).items():
             editor = self._field(key, value)
-            editor.setAccessibleName(FIELD_LABELS[key])
-            form.addRow(FIELD_LABELS[key], editor)
+            label = FIELD_LABELS[key].replace("(V)", f"({unit})")
+            editor.setAccessibleName(label)
+            form.addRow(label, editor)
             self.fields[key] = editor
 
         self.apply = W.QPushButton("Apply")
@@ -158,14 +161,16 @@ class _ExcitationEditor(W.QDialog):
         plot_layout.addWidget(self.context, 1)
         self.preview = RealtimePlotWidget(parent=side)
         self.preview.setMinimumHeight(210)
-        self.preview.add_panel("excitation", ylabel="Output (V)", xlabel="Time (s)")
+        self.preview.add_panel("excitation", ylabel=f"Output ({unit})", xlabel="Time (s)")
         if pwm is not None:
             self.preview.add_pwm_axis("excitation")
         self.preview.add_curve("excitation", "waveform", label=EXCITATION_LABELS[kind])
         self.spectrum = None
         if kind in ("multisine", "band_limited_noise"):
             self.preview.setMinimumHeight(320)
-            self.preview.add_panel("frequency", ylabel="Amplitude (V)", xlabel="Frequency (Hz)")
+            self.preview.add_panel(
+                "frequency", ylabel=f"Amplitude ({unit})", xlabel="Frequency (Hz)"
+            )
             self.spectrum = self.preview.add_curve("frequency", "spectrum", label="AC spectrum")
         plot_layout.addWidget(self.preview)
         self.layout().addWidget(side, 1, 1)
@@ -243,13 +248,14 @@ class _ExcitationEditor(W.QDialog):
             crest = np.max(np.abs(ac)) / rms if rms else 0
             text = (
                 f"{len(values)} samples · {len(values) * self.sample_period:g} s\n"
-                f"Output: {min(values):.6g} to {max(values):.6g} V\n"
-                f"AC RMS: {rms:.6g} V · Crest factor: {crest:.4g}"
+                f"Output: {min(values):.6g} to {max(values):.6g} {self.unit}\n"
+                f"AC RMS: {rms:.6g} {self.unit} · Crest factor: {crest:.4g}"
             )
             if wave.block_samples:
                 text += f"\nBlock: {wave.block_samples * self.sample_period:g} s"
             for name, value in wave.effective.items():
-                text += f"\n{FIELD_LABELS[name]}: {value:.9g}"
+                label = FIELD_LABELS[name].replace("(V)", f"({self.unit})")
+                text += f"\n{label}: {value:.9g}"
             self.context.setText(text)
         self.apply.setEnabled(self.waveform is not None)
 
@@ -261,6 +267,7 @@ class _ExcitationEditor(W.QDialog):
 
 def open_excitation_editor(owner, period, duration, bounds, **options):
     kind = owner.excitation_combo.currentData()
+    options.setdefault("unit", getattr(owner, "engineering_unit", "V") or "V")
     dialog = _ExcitationEditor(
         kind, period, duration, bounds, previous=owner.excitation_settings.get(kind), **options
     )
