@@ -30,12 +30,15 @@ from .widget_common import prepare_signal_matrix
 
 
 class SignalGeneration_NIDAQ_Widget(QWidget, Ui_NIDAQ_SignalGeneration_W):
-    def __init__(self, *args):
+    def __init__(self, *args, skip_device_scan=False):
         super().__init__(*args)
         self.setupUi(self)
 
         # Gathering nidaq info
-        self._nidaq_info()
+        if skip_device_scan:
+            self.device_names, self.device_type = [], []
+        else:
+            self._nidaq_info()
 
         try:
             self.available_channels = nidaqmx.system.device.Device(

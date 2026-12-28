@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from PySide6 import QtWidgets as W
+from PySide6.QtCore import QSignalBlocker
 
 from pydaq.backends import SafeStopMode, SafeStopPolicy, TagSpec
 from pydaq.backends.modbus_backend import ModbusBackend, ModbusConfig
@@ -215,7 +216,7 @@ def test_industrial_simulators_dialog_starts_stops_and_wires_workbench(qtbot):
 
 
 def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
-    qtbot, opcua_sim, modbus_sim
+    qtbot, opcua_sim, modbus_sim, monkeypatch
 ):
     from pydaq.guis.industrial_forms import IndustrialBenchmarkDialog
     from pydaq.pydaq_global import PYDAQ_Global_GUI
@@ -263,7 +264,7 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
                 address="ir:10",
                 direction="input",
                 unit="%",
-                metadata={"data_type": "float32"},
+                metadata={"data_type": "float32", "word_order": "little"},
             )
         ],
         output_tags=[
@@ -275,64 +276,78 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
                 min_eng=0.0,
                 max_eng=100.0,
                 safe_stop=SafeStopPolicy(mode=SafeStopMode.SAFE_VALUE, safe_value=0.0),
-                metadata={"data_type": "float32"},
+                metadata={"data_type": "float32", "word_order": "little"},
             )
         ],
     )
 
     try:
-        # Execute Data Acquisition on OPC UA via Workbench form
-        wb.family.setCurrentIndex(wb.family.findData("opcua"))
-        wb.buttons.button(0).setChecked(True)
-        wb.navigate()
-        form = wb.form
-        form.Ts_in.setValue(0.05)
-        form.sesh_dur_in.setValue(0.15)
-        form.no_plot_radio.setChecked(True)
-        form.no_save_radio.setChecked(True)
-        wb.sync()
-        assert wb.actions.isEnabled() is True
-        form.run_operation()
-        assert win.fetched_object is not None
-        assert len(win.fetched_object.time_var["PV_Process"]) >= 2
+        import numpy as np
 
-        # Execute Open-Loop on Modbus via Workbench form
-        wb.family.setCurrentIndex(wb.family.findData("modbus"))
-        wb.buttons.button(2).setChecked(True)
-        wb.navigate()
-        step_form = wb.form
-        step_form.Ts_in.setValue(0.05)
-        step_form.sesh_dur_in.setValue(0.15)
-        step_form.step_on_s_in.setValue(0.05)
-        step_form.step_range_min_in.setValue(0.0)
-        step_form.step_range_max_in.setValue(30.0)
-        step_form.no_plot_radio.setChecked(True)
-        step_form.no_save_radio.setChecked(True)
-        wb.sync()
-        assert wb.actions.isEnabled() is True
-        step_form.run_operation()
-        assert win.fetched_object is not None
-        assert len(win.fetched_object.output["PV_Process"]) >= 2
-
-        # Exercise remaining 5 industrial forms on OPC UA (send, model, pid, lqr, ddc)
-        wb.family.setCurrentIndex(wb.family.findData("opcua"))
-        for op_idx in (1, 3, 4, 5, 6):
-            wb.buttons.button(op_idx).setChecked(True)
-            wb.navigate()
-            f = wb.form
-            if hasattr(f, "Ts_in"):
-                f.Ts_in.setValue(0.05)
-            elif hasattr(f, "doubleSpinBox_period"):
-                f.doubleSpinBox_period.setValue(0.05)
-            if hasattr(f, "sesh_dur_in"):
-                f.sesh_dur_in.setValue(0.15 if op_idx != 3 else 0.5)
-            if hasattr(f, "no_plot_radio"):
+        for family in ("opcua", "modbus"):
+            wb.family.setCurrentIndex(wb.family.findData(family))
+            for idx in (0, 1, 2, 3, 5):
+                wb.buttons.button(idx).setChecked(True)
+                wb.navigate()
+                f = wb.form
+                f.Ts_in.setValue(0.025)
                 f.no_plot_radio.setChecked(True)
-            if hasattr(f, "no_save_radio"):
-                f.no_save_radio.setChecked(True)
-            wb.sync()
-            f.run_operation()
-            assert win.fetched_object is not None
+                if idx != 1:
+                    f.no_save_radio.setChecked(True)
+                    f.sesh_dur_in.setValue(3 if idx == 3 else 0.25)
+                if idx == 0:
+                    assert f.channel_actions[0].isChecked()
+                    f.filter = "FIR"
+                    f.orderfir, f.type, f.design, f.cutofffir = 4, "lowpass", "Hamming", 2
+                    with QSignalBlocker(f.yes_radio):
+                        f.yes_radio.setChecked(True)
+
+                elif idx == 1:
+                    kind = "sine" if family == "modbus" else "prbs"
+                    f.signal_source_combo.setCurrentIndex(f.signal_source_combo.findData(kind))
+                    f.signal_duration_in.setValue(0.5)
+                    f.out_range_max_in.setValue(22)
+                    f.save_timestamps.setChecked(False)
+                elif idx == 2:
+                    f.step_on_s_in.setValue(0.05)
+                    f.step_range_max_in.setValue(30)
+                    f.no_pid_radio.setChecked(True)
+                    assert "%" in f.step_preview_label.accessibleName()
+                elif idx == 3:
+                    f.signal_bits, f.signal_var_tb, f.prbs_high = 5, 1, 45
+                    f.automatic_prbs = False
+                    f.save_time_in.setValue(0)
+                elif idx == 5:
+                    f.A, f.B, f.C, f.D, f.Q, f.R = (
+                        np.array([[x]]) for x in (0.9, 0.1, 1.0, 0.0, 1.0, 1.0)
+                    )
+                    f.X_ref = f.U_eq = np.array([5.0])
+                    f.yes_reference_radio.setChecked(True)
+                wb.sync()
+                assert wb.actions.isEnabled(), wb.status.text()
+                previous = win.fetched_object
+                wb.execute(f.run_operation)
+                obj = win.fetched_object
+                assert obj is not previous, wb.status.text()
+                assert obj.industrial_timing.protocol
+                if idx == 0:
+                    assert (
+                        obj.data_filtered
+                        or not obj.industrial_timing.to_timing_summary(obj.time_var["PV_Process"])[
+                            "regular"
+                        ]
+                    )
+                elif idx == 1:
+                    assert len(obj.sent_data_history["MV_Valve"]) in (20, 21)
+                    assert obj.ao_max == 22
+                elif idx == 2:
+                    assert len(obj.output["PV_Process"]) >= 2
+                elif idx == 3:
+                    assert obj.identification_error is None and obj.acquired_model is not None
+                elif idx == 5:
+                    assert obj.use_reference
+                if wb.notice:
+                    wb.notice.close()
 
         # Run IndustrialBenchmarkDialog on OPC UA
         bench = IndustrialBenchmarkDialog(opc_state, parent=win)

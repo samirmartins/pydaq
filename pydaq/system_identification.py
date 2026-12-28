@@ -1286,7 +1286,10 @@ class SystemIdentification(Base):
             progress.set_stage("Measuring the plant settling time for the automatic sweep…", 20)
             progress.show()
             if not self._automatic_prbs_preflight(
-                period, arduino=arduino, progress_dialog=progress
+                period,
+                arduino=arduino,
+                progress_dialog=progress,
+                **({"industrial": True} if hasattr(self, "_industrial_io") else {}),
             ):
                 return None
             selection = self.prbs_selection

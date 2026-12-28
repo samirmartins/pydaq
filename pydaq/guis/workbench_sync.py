@@ -321,7 +321,7 @@ def summary_lines_step(form) -> list[str]:
     lines = [f"Step time   {form.step_on_s_in.value():g} s"]
     if hasattr(form, "step_range_min_in"):
         lines.append(
-            f"Step   {form.step_range_min_in.value():g} → {form.step_range_max_in.value():g} V"
+            f"Step   {form.step_range_min_in.value():g} → {form.step_range_max_in.value():g} {getattr(form, 'engineering_unit', 'V')}"
         )
     else:
         lines.append("Step   0 → 5 V")
@@ -348,7 +348,7 @@ def summary_lines_model(form, *, identification_samples) -> list[str]:
         low, high = form.prbs_low, form.prbs_high
         if auto_prbs and not hasattr(form, "terminal_config_combo"):
             low, high = (int(level / 5 * 255) * 5 / 255 for level in (low, high))
-        lines.append(f"{label}   {low:g} → {high:g} V")
+        lines.append(f"{label}   {low:g} → {high:g} {getattr(form, 'engineering_unit', 'V')}")
     options = identification_model_arguments(form)
     lines.append("Estimator   " + options["estimator"])
     method = options.get("selection_method", "frols")
@@ -391,9 +391,13 @@ def summary_lines_send(form, signal, period) -> list[str]:
     lines = []
     if hasattr(form, "out_range_min_in"):
         lines.append(
-            f"Output range   {form.out_range_min_in.value():g} to {form.out_range_max_in.value():g} V"
+            f"Output range   {form.out_range_min_in.value():g} to {form.out_range_max_in.value():g} {getattr(form, 'engineering_unit', 'V')}"
         )
-        lines.append("Timing   Hardware-timed AO (software fallback if unsupported)")
+        lines.append(
+            "Timing   Host polling"
+            if hasattr(form, "_industrial_state")
+            else "Timing   Hardware-timed AO (software fallback if unsupported)"
+        )
     else:
         lines.append("Clock   Firmware G2 or S1 if supported, otherwise host")
         lines.append("Digital output   5 V above 2.5 V, otherwise 0 V")
@@ -411,7 +415,9 @@ def summary_lines_send(form, signal, period) -> list[str]:
         )
         if period and period.value() > 0:
             lines.append(f"Duration   {samples * period.value():g} s")
-        lines.append(f"Range   {signal.min():.3g} to {signal.max():.3g} V")
+        lines.append(
+            f"Range   {signal.min():.3g} to {signal.max():.3g} {getattr(form, 'engineering_unit', 'V')}"
+        )
     return lines
 
 

@@ -38,11 +38,14 @@ from .lqr_widget_helpers import (
 
 
 class LQRControl_NIDAQ_Widget(QWidget, Ui_NIDAQ_LQR_Control):
-    def __init__(self, *args):
+    def __init__(self, *args, skip_device_scan=False):
         super().__init__()
         self.setupUi(self)
         # Gathering nidaq info
-        self._nidaq_info()
+        if skip_device_scan:
+            self.device_names, self.device_type = [], []
+        else:
+            self._nidaq_info()
 
         # Discover AO channels
         try:

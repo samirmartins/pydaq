@@ -410,6 +410,9 @@ def style_cycle(dialog, board):
 
 
 def feedback_mode(controller):
+    timing = getattr(controller, "industrial_timing", None)
+    if timing:
+        return f"{timing.protocol.upper()} • host polling"
     clock = getattr(controller, "ni_timing", None)
     if clock:
         label = " [simulated]" if clock.simulated else ""

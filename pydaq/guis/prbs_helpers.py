@@ -33,12 +33,14 @@ def add_prbs_levels(config, low, high, *, limits=(-10, 10)):
     """Add the PRBS low and high output levels to the excitation dialog; each stays on its side of the other."""
     grid = config.ui.prbs_tb_var_in.parentWidget().layout()
     row = grid.rowCount()
+    unit = getattr(config, "engineering_unit", "V")
     config.prbs_levels = []
     for offset, (name, text, value) in enumerate(
         (("low_in", "Low level (V)", low), ("high_in", "High level (V)", high))
     ):
+        text = text.replace("(V)", f"({unit})")
         spin = QDoubleSpinBox(
-            config.ui.prbs_tb_var_in.parentWidget(), decimals=3, singleStep=0.1, suffix=" V"
+            config.ui.prbs_tb_var_in.parentWidget(), decimals=3, singleStep=0.1, suffix=f" {unit}"
         )
         spin.setRange(*limits)
         spin.setValue(value)
@@ -65,7 +67,9 @@ def add_prbs_preview(config, period, duration):
     config.context.setMaximumHeight(125)
     panel.addWidget(config.context)
     config.preview = RealtimePlotWidget(parent=config)
-    config.preview.add_panel("prbs", ylabel="Output (V)", xlabel="Time (s)")
+    config.preview.add_panel(
+        "prbs", ylabel=f"Output ({getattr(config, 'engineering_unit', 'V')})", xlabel="Time (s)"
+    )
     if config.prbs_arduino:
         config.preview.add_pwm_axis("prbs")
     config.preview.add_curve("prbs", "prbs", label="PRBS")
@@ -221,7 +225,23 @@ def open_prbs_config_dialog(widget, dialog_cls):
     config.auto_design.setChecked(getattr(widget, "automatic_prbs", False))
     grid = config.ui.widget.layout()
     grid.addWidget(config.auto_design, grid.rowCount(), 0)
-    add_prbs_levels(config, low, high, limits=(0, 5) if arduino else (-10, 10))
+    limits = (0, 5) if arduino else (-10, 10)
+    if hasattr(widget, "_industrial_state"):
+        from .industrial_forms import selected_io
+
+        config.engineering_unit = widget.engineering_unit
+        limits = (-1e6, 1e6)
+        if widget._industrial_state.is_connected:
+            outputs = selected_io(widget)[2]
+            if outputs:
+                tag = outputs[0]
+                limits = (
+                    max(-1e6, tag.min_eng) if tag.min_eng is not None else -1e6,
+                    min(1e6, tag.max_eng) if tag.max_eng is not None else 1e6,
+                )
+                if not limits[0] <= low < high <= limits[1]:
+                    low, high = limits
+    add_prbs_levels(config, low, high, limits=limits)
     redraw = add_prbs_preview(config, period, duration)
 
     def toggle(automatic):

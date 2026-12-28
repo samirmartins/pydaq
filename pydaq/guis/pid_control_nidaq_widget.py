@@ -26,12 +26,13 @@ from .widget_common import launch_pid_dialog, refresh_nidaq_single_channels, val
 
 
 class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
-    def __init__(self, *args):
+    def __init__(self, *args, skip_device_scan=False):
         super().__init__()
         self.setupUi(self)  # Calling the functions
         self.reload_devices.clicked.connect(self.reload_devices_handler)
         self.device_combo.currentIndexChanged.connect(self.update_channels)
-        self.reload_devices_handler()
+        if not skip_device_scan:
+            self.reload_devices_handler()
         self.on_unit_change()
         self.comboBox_setpoint.currentIndexChanged.connect(self.on_unit_change)
         self.on_type_combo_changed(0)
@@ -46,7 +47,10 @@ class PID_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_PID_Control):
         self.kp = 1.0
         self.ki = 0.0
         self.kd = 0.0
-        self._nidaq_info()  # Gathering nidaq infos
+        if skip_device_scan:
+            self.device_names, self.device_type = [], []
+        else:
+            self._nidaq_info()  # Gathering nidaq infos
 
         # Discover AO channels
         try:

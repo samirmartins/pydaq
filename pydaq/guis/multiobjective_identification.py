@@ -1142,7 +1142,13 @@ def run_workbench_static_sweep(form):
     try:
         if not ai or not ao:
             raise ValueError("Choose both an input and an output channel.")
-        if arduino:
+        industrial = hasattr(form, "_industrial_state")
+        if industrial:
+            from .industrial_forms import selected_io
+
+            io = selected_io(form)
+            device = dict(ai_channels=[ai], ao_channels=[ao])
+        elif arduino:
             port = form.device_combo.currentData()
             if not port:
                 raise ValueError("Choose an Arduino port.")
@@ -1172,10 +1178,15 @@ def run_workbench_static_sweep(form):
         experiment.path = form.path_line_edit.text().strip()
         if experiment.save and not experiment.path:
             raise ValueError("Select a save folder or turn off saving.")
-        if not arduino and not experiment._check_nidaq_availability():
+        if industrial:
+            experiment._industrial_io = io
+        elif not arduino and not experiment._check_nidaq_availability():
             return
         setup = measure_static_curve(
-            experiment, "arduino" if arduino else "nidaq", form.pareto_setup, standalone=True
+            experiment,
+            "industrial" if industrial else "arduino" if arduino else "nidaq",
+            form.pareto_setup,
+            standalone=True,
         )
     except (ValueError, OSError) as exc:
         show_error(str(exc))

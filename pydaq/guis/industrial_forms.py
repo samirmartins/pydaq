@@ -30,37 +30,71 @@ INDUSTRIAL_FORM_FACTORIES: dict[str, type[W.QWidget]] = {
 }
 
 
-def _set_combo_display(combo: Any, names: list[str]) -> None:
-    """Update a channel combo box to display mapped industrial tag names."""
-    text = ", ".join(names)
+def _channels(form, key, tags):
+    combo = getattr(form, key + "_combo", None)
+    if combo is None:
+        return
+    names = [t.name for t in tags]
+    if getattr(combo, "_names", None) == names:
+        return
+    combo._names = names
+    prefix = key.removesuffix("_channel")
+    menu = getattr(form, prefix + "_menu", None)
     with C.QSignalBlocker(combo):
-        if combo.isEditable() and combo.lineEdit() is not None:
-            combo.lineEdit().setText(text)
-        else:
+        if menu is None:
+            old = combo.currentText()
             combo.clear()
-            if text:
-                combo.addItem(text)
-                combo.setCurrentIndex(0)
+            combo.addItems(names)
+            if old in names:
+                combo.setCurrentText(old)
+            return
+        menu.clear()
+        actions = []
+        setattr(form, prefix + "_actions", actions)
+
+        def selected():
+            return [a.text() for a in actions if a.isChecked()]
+
+        setattr(form, "get_selected_" + ("channels" if prefix == "channel" else prefix), selected)
+
+        def update():
+            combo.lineEdit().setText(", ".join(selected()))
+
+        for name in names:
+            action = menu.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(True)
+            actions.append(action)
+            action.toggled.connect(update)
+        update()
 
 
 def sync_industrial_form_tags(form: Any, state: IndustrialConnectionState) -> None:
-    """Sync mapped industrial PV/MV tags and engineering unit onto a Workbench form."""
-    form.engineering_unit = state.primary_unit
-    in_names = [t.name for t in state.input_tags]
-    out_names = [t.name for t in state.output_tags]
-
-    if hasattr(form, "ai_channel_combo"):
-        _set_combo_display(form.ai_channel_combo, in_names)
-    if hasattr(form, "ao_channel_combo"):
-        _set_combo_display(form.ao_channel_combo, out_names)
-    if hasattr(form, "channel_combo"):
-        op_key = getattr(form, "_industrial_op_key", "get")
-        _set_combo_display(form.channel_combo, out_names if op_key == "send" else in_names)
-
-    # Keep channel_actions non-empty when tags exist so Workbench doesn't flag missing physical NI channels
-    if hasattr(form, "channel_actions"):
-        op_key = getattr(form, "_industrial_op_key", "get")
-        form.channel_actions = list(out_names if op_key == "send" else in_names)
+    """Preserve the operator's channel subset across summary updates."""
+    key = form._industrial_op_key
+    _channels(form, "ai_channel", state.input_tags)
+    _channels(form, "ao_channel", state.output_tags)
+    _channels(form, "channel", state.output_tags if key == "send" else state.input_tags)
+    form.engineering_unit = (
+        state.output_tags[0].unit if state.output_tags and key != "get" else state.primary_unit
+    ) or "EU"
+    for label, name in getattr(form, "_unit_labels", []):
+        label.setText(f"{name} ({form.engineering_unit})")
+        label.buddy().setAccessibleName(label.text())
+    for attr in ("signal_preview", "open_loop_preview"):
+        if hasattr(form, attr):
+            getattr(form, attr).engineering_unit = form.engineering_unit
+    if hasattr(form, "step_preview_label"):
+        form.step_preview_label.refresh()
+    for name in (
+        "label_nidaq",
+        "widget_nidaq",
+        "label_terminal",
+        "widget_terminal_config",
+        "terminal_config_combo",
+    ):
+        if hasattr(form, name):
+            getattr(form, name).hide()
 
     # Update device_combo text so Workbench sees connected endpoint cleanly
     if hasattr(form, "device_combo"):
@@ -79,7 +113,8 @@ def create_industrial_form(
 ) -> W.QWidget:
     """Instantiate a full-parity Workbench form adapted for an industrial DeviceBackend."""
     factory = INDUSTRIAL_FORM_FACTORIES[op_key]
-    form: Any = factory(window)
+    form: Any = factory(window, skip_device_scan=True)
+    form._unit_labels = []
     form._industrial_state = state
     form._industrial_op_key = op_key
     form.engineering_unit = state.primary_unit
@@ -93,13 +128,16 @@ def create_industrial_form(
                 lbl.hide()
 
     # Widen spinbox ranges from voltage (-10..10 V) to arbitrary engineering units
-    for attr in ("step_range_min_in", "step_range_max_in", "doubleSpinBox_setpoint"):
+    for attr in (
+        "step_range_min_in",
+        "step_range_max_in",
+        "doubleSpinBox_setpoint",
+        "out_range_min_in",
+        "out_range_max_in",
+    ):
         if hasattr(form, attr):
             getattr(form, attr).setRange(-1e6, 1e6)
 
-    # Override LQR/channel helpers to read mapped industrial tags
-    form.get_selected_ai = lambda: [t.name for t in state.input_tags]
-    form.get_selected_ao = lambda: [t.name for t in state.output_tags]
     form.open_safety_dialog = lambda: SafetyPolicyDialog(state, parent=form).exec()
     form.run_operation = lambda: run_industrial_form(op_key, form, state, window)
 
@@ -115,15 +153,37 @@ def _read_plot_mode(form: Any) -> str:
     return "no"
 
 
-def _compute_filter_coefs(form: Any, ts: float) -> tuple[np.ndarray, np.ndarray] | None:
-    if not (hasattr(form, "yes_radio") and form.yes_radio.isChecked()):
-        return None
-    settings = getattr(form, "filter_settings", None)
-    if not settings:
-        return None
-    from pydaq.utils.discrete_filters import design_filter
+def selected_io(form):
+    state = form._industrial_state
+    if not state.is_connected:
+        raise RuntimeError(f"{state.protocol.upper()} backend is not connected.")
 
-    return design_filter(settings, fs=1.0 / ts)
+    def tags(key, all_tags):
+        if hasattr(form, "channel_combo"):
+            names = form.get_selected_channels()
+        elif hasattr(form, "get_selected_" + key):
+            names = getattr(form, "get_selected_" + key)()
+        else:
+            names = [getattr(form, key + "_channel_combo").currentText()]
+        return [tag for tag in all_tags if tag.name in names]
+
+    lock = InterlockChecker(state.interlock_tag, state.expected_ok) if state.interlock_tag else None
+    return state.backend, tags("ai", state.input_tags), tags("ao", state.output_tags), lock
+
+
+def _compute_filter_coefs(form, ts):
+    if form.No_radio.isChecked():
+        return None
+    if not form.filter:
+        raise ValueError("Configure a digital filter first.")
+    from .filter_helpers import design_filter
+
+    coefs = design_filter(form, 1 / ts)
+    if form.filter == "FIR":
+        form.fir_coeff = coefs
+    else:
+        form.b, form.a = coefs
+    return coefs
 
 
 def run_industrial_form(
@@ -140,10 +200,7 @@ def run_industrial_form(
         if op_key == "lqr":
             return form.start_func_LQR_Control()
 
-    backend = state.backend
-    if backend is None or not state.is_connected:
-        raise RuntimeError(f"[PYDAQ] {state.protocol.upper()} backend is not connected.")
-
+    backend, inputs, outputs, interlock = selected_io(form)
     period_w = getattr(form, "Ts_in", None) or getattr(form, "doubleSpinBox_period", None)
     ts = float(period_w.value()) if period_w is not None else 0.2
     dur_w = getattr(form, "sesh_dur_in", None)
@@ -151,7 +208,6 @@ def run_industrial_form(
     save = bool(hasattr(form, "yes_save_radio") and form.yes_save_radio.isChecked())
     plot_mode = _read_plot_mode(form)
     path = form.path_line_edit.text().strip() if hasattr(form, "path_line_edit") else ""
-    interlock = InterlockChecker(state.interlock_tag) if state.interlock_tag is not None else None
 
     if op_key == "get":
         from pydaq.data_acquisition import DataAcquisition
@@ -161,33 +217,42 @@ def run_industrial_form(
             obj.path = path
         obj.data_acquisition_backend(
             backend,
-            list(state.input_tags),
+            inputs,
             filter_coefs=_compute_filter_coefs(form, ts),
             interlock=interlock,
         )
-        window.fetched_object = obj
+        if len(obj.coeffs) and plot_mode != "no":
+            form.frequency_response(obj)
+        form.signals.returned.emit(obj)
         return obj
 
     if op_key == "send":
         from pydaq.signal_generation import SignalGeneration
+        from pydaq.utils.base import get_default_desktop_path
 
-        ao_min = state.output_tags[0].min_eng if state.output_tags else 0.0
-        ao_max = state.output_tags[0].max_eng if state.output_tags else 100.0
-        ao_min_f = float(ao_min) if ao_min is not None else 0.0
-        ao_max_f = float(ao_max) if ao_max is not None else 100.0
-        wave = _resolve_send_waveform(form, ts, duration, ao_min_f, ao_max_f)
+        from .widget_common import prepare_signal_matrix
+
+        low, high = form.out_range_min_in.value(), form.out_range_max_in.value()
+        if form.signal_source_combo.currentData() == "file":
+            wave = prepare_signal_matrix(path, outputs, low=low, high=high)
+            from pathlib import Path
+
+            path = str(Path(path).parent)
+        else:
+            signal = _waveform(form, ts, form.signal_duration_in.value(), low, high)
+            wave = np.tile(signal[:, None], (1, len(outputs)))
+            path = get_default_desktop_path()
         obj = SignalGeneration(
             data=wave,
             ts=ts,
-            ao_min=ao_min_f,
-            ao_max=ao_max_f,
+            ao_min=low,
+            ao_max=high,
             plot_mode=plot_mode,
-            save=save,
+            save=form.save_timestamps.isChecked(),
         )
-        if path:
-            obj.path = path
-        obj.signal_generation_backend(backend, list(state.output_tags), interlock=interlock)
-        window.fetched_object = obj
+        obj.path = path
+        obj.signal_generation_backend(backend, outputs, interlock=interlock)
+        form.signals.returned.emit(obj)
         return obj
 
     if op_key == "step":
@@ -204,40 +269,44 @@ def run_industrial_form(
         )
         if path:
             obj.path = path
-        obj.open_loop_experiment_backend(
-            backend, list(state.input_tags), list(state.output_tags), interlock=interlock
-        )
-        window.fetched_object = obj
+        source = form.signal_source_combo.currentData()
+        obj.calculate_pid = source == "step" and form.yes_pid_radio.isChecked()
+        obj.sintony_type = form.PID_comboBox.currentIndex()
+        if source != "step":
+            low, high = sorted((obj.step_min, obj.step_max))
+            if source == "file":
+                from .widget_common import load_open_loop_stimulus_file
+
+                obj.input_signal = load_open_loop_stimulus_file(
+                    form.stimulus_file_edit.text(), low, high
+                )
+            else:
+                obj.input_signal = _waveform(form, ts, duration, low, high)
+        obj.open_loop_experiment_backend(backend, inputs, outputs, interlock=interlock)
+        form.signals.returned.emit(obj)
         return obj
 
     if op_key == "model":
         from pydaq.system_identification import SystemIdentification
 
-        ao_min_f = float(getattr(form, "prbs_low", 0.0))
-        ao_max_f = float(getattr(form, "prbs_high", 50.0))
-        if state.output_tags and state.output_tags[0].min_eng is not None:
-            ao_min_f = max(ao_min_f, float(state.output_tags[0].min_eng))
-        if state.output_tags and state.output_tags[0].max_eng is not None:
-            ao_max_f = min(ao_max_f, float(state.output_tags[0].max_eng))
-        obj = SystemIdentification(
-            ts=ts,
-            session_duration=duration,
-            ao_min=ao_min_f,
-            ao_max=ao_max_f,
-            degree=int(getattr(form, "degree", 1)),
-            out_lag=int(getattr(form, "out_lag", 2)),
-            inp_lag=int(getattr(form, "inp_lag", 2)),
-            prbs_bits=int(getattr(form, "signal_bits", 5)),
-            var_tb=int(getattr(form, "signal_var_tb", 2)),
-            plot_mode=plot_mode,
-            save=save,
-        )
-        if path:
-            obj.path = path
-        obj.system_identification_backend(
-            backend, list(state.input_tags), list(state.output_tags), interlock=interlock
-        )
-        window.fetched_object = obj
+        from .prbs_helpers import apply_identification_prbs, identification_model_arguments
+        from .widget_common import populate_sysid_common
+
+        args = identification_model_arguments(form)
+        obj = SystemIdentification(**args)
+        apply_identification_prbs(form, obj)
+        populate_sysid_common(form, obj)
+        obj.path = path
+        obj._industrial_io = (backend, inputs, outputs, interlock)
+        if form.identification_mode.currentData() == "live":
+            from .live_identification import run_live_identification
+
+            obj.channels = [t.name for t in inputs]
+            obj.ao_channels = [t.name for t in outputs]
+            run_live_identification(obj, "industrial", args, form.window())
+        else:
+            obj.system_identification_backend(backend, inputs, outputs, interlock=interlock)
+        form.signals.returned.emit(obj)
         return obj
 
     if op_key == "pid":
@@ -265,21 +334,12 @@ def run_industrial_form(
     if op_key == "lqr":
         from pydaq.lqr_control import LQRControl
 
-        n_in = len(state.input_tags)
-        n_out = len(state.output_tags)
-        obj = LQRControl(ts=ts, session_duration=duration, plot_mode=plot_mode, save=save)
-        obj.A = form.A if getattr(form, "A", None) is not None else np.eye(n_in) * 0.9
-        obj.B = form.B if getattr(form, "B", None) is not None else np.ones((n_in, n_out)) * 0.1
-        obj.C = form.C if getattr(form, "C", None) is not None else np.eye(n_in)
-        obj.D = form.D if getattr(form, "D", None) is not None else np.zeros((n_in, n_out))
-        obj.Q = form.Q if getattr(form, "Q", None) is not None else np.eye(n_in)
-        obj.R = form.R if getattr(form, "R", None) is not None else np.eye(n_out)
-        if path:
-            obj.path = path
-        obj.lqr_control_backend(
-            backend, list(state.input_tags), list(state.output_tags), interlock=interlock
-        )
-        window.fetched_object = obj
+        from .lqr_widget_helpers import build_lqr_controller, validate_lqr_dimensions
+
+        obj = build_lqr_controller(form, LQRControl)
+        validate_lqr_dimensions(form, len(inputs), len(outputs), hardware_labels=False)
+        obj.lqr_control_backend(backend, inputs, outputs, interlock=interlock)
+        form.signals.returned.emit(obj)
         return obj
 
     from pydaq.data_driven_control import DataDrivenControl, create_default_ncbt_basis
@@ -303,21 +363,13 @@ def run_industrial_form(
     return obj
 
 
-def _resolve_send_waveform(
-    form: Any, ts: float, duration: float, ao_min: float, ao_max: float
-) -> np.ndarray:
-    """Read waveform from file if selected on the form, else generate a safe ramp."""
-    if hasattr(form, "path_line_edit_signal"):
-        sig_path = form.path_line_edit_signal.text().strip()
-        if sig_path:
-            try:
-                arr = np.loadtxt(sig_path, dtype=float)
-                if arr.size >= 2 and np.all(np.isfinite(arr)):
-                    return arr
-            except OSError:
-                pass
-    n_pts = max(2, int(round(duration / ts)))
-    return np.linspace(ao_min, ao_max, n_pts)
+def _waveform(form, ts, duration, low, high):
+    from .signal_generation_sources import generate_source_waveform
+
+    kind = form.signal_source_combo.currentData()
+    return generate_source_waveform(
+        kind, ts, duration, (low, high), params=form.signal_source_settings.get(kind)
+    )[0]
 
 
 class _BenchmarkThread(C.QThread):

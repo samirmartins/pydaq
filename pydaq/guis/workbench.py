@@ -209,6 +209,7 @@ def step_preview(form):
     for name in ("step_on_s_in", "sesh_dur_in", "step_range_min_in", "step_range_max_in"):
         if hasattr(form, name):
             getattr(form, name).valueChanged.connect(refresh)
+    label.refresh = refresh
     refresh()
     return label
 
@@ -265,7 +266,7 @@ def update_signal_preview(label, samples, problem, *, digital=False, source_labe
             )
     else:
         low, high = raw_low, raw_high
-        title = f"{source_label}: {len(columns)} samples, {low:.3g} to {high:.3g} V"
+        title = f"{source_label}: {len(columns)} samples, {low:.3g} to {high:.3g} {getattr(label, 'engineering_unit', 'V')}"
     label.setAccessibleName(title)
     image = preview_canvas(label)
     painter = G.QPainter(image)
@@ -303,6 +304,8 @@ def experiment(form, key):
     def field(index, col, label, editor):
         caption = W.QLabel(label)
         caption.setBuddy(editor)
+        if hasattr(form, "_unit_labels") and label.endswith(" voltage (V)"):
+            form._unit_labels.append((caption, label.split()[0] + " level"))
         editor.setAccessibleName(label)
         grid.addWidget(caption, index, col)
         grid.addWidget(editor, index + 1, col)
@@ -315,7 +318,7 @@ def experiment(form, key):
     else:
         field(1, 0, "Input channels", form.ai_channel_combo)
         field(1, 1, "Output channels", form.ao_channel_combo)
-    if hasattr(form, "terminal_config_combo"):
+    if hasattr(form, "terminal_config_combo") and not hasattr(form, "_industrial_state"):
         field(1 if key == "get" else 3, 1, "Terminal configuration", form.terminal_config_combo)
     if key == "model":
         field(3, 0, "Excitation", form.inp_signal_combo)
@@ -1075,6 +1078,9 @@ def identification_split_problem(f):
 
 def timing_quality(result):
     """Summarize how well the board kept time, or None for a simulated session."""
+    industrial = getattr(result, "industrial_timing", None)
+    if industrial:
+        return industrial.analysis_issue() or f"{industrial.protocol.upper()} polling"
     board, ni = getattr(result, "timing", None), getattr(result, "ni_timing", None)
     if board is not None and hasattr(board, "parser"):
         p = board.parser
@@ -1339,6 +1345,7 @@ class Workbench(C.QObject):
                 idx = self.forms.count()
                 self._stack_index[(op.key, fam.key)] = idx
                 self._device_stack_index[(op.key, fam.key)] = dev_idx
+                form.signals.returned.connect(self.window.fetch_object)
                 self._industrial_forms[(op.key, fam.key)] = form
                 self.add_form(
                     op,
@@ -1476,8 +1483,13 @@ class Workbench(C.QObject):
         page.setAttribute(C.Qt.WA_TransparentForMouseEvents)
         self.window.setFocus()
 
+        failure = None
         try:
             run()
+        except Exception as exc:
+            if not self.is_industrial:
+                raise
+            failure = str(exc)
         finally:
             page.setAttribute(C.Qt.WA_TransparentForMouseEvents, False)
             for area in (self.rail, self.family, self.devices, self.actions, self.board_setup):
@@ -1486,6 +1498,9 @@ class Workbench(C.QObject):
             if arduino_acquisition and result is not previous:
                 self.verified_port = result.com_port
             self.sync()
+        if failure is not None:
+            self._notify(W.QMessageBox.Critical, "Experiment failed", [failure])
+            return
         ni_generation = self.op.key == "send" and self.family_key == "nidaq"
         if result is not previous and result is not None:
             heading = "Session complete"
@@ -1494,7 +1509,16 @@ class Workbench(C.QObject):
             lines = session_report(result, arduino_step=arduino_step)
             if getattr(result, "save", False) and getattr(result, "save_errors", None):
                 heading, icon = "Session complete with save errors", W.QMessageBox.Warning
-            if ni_generation:
+            if self.is_industrial:
+                if getattr(result, "identification_error", None):
+                    heading, icon = "Identification failed", W.QMessageBox.Warning
+                    lines.insert(0, result.identification_error)
+                if self.op.key == "send":
+                    sent = len(next(iter(result.sent_data_history.values()), ()))
+                    lines.insert(0, f"{sent}/{len(result.data)} samples per channel")
+                    if sent != len(result.data):
+                        heading, icon = "Generation incomplete", W.QMessageBox.Warning
+            elif ni_generation:
                 generated = len(next(iter(result.sent_data_history.values()), ()))
                 error = result.ni_generation_error
                 if error and not generated:
@@ -1557,19 +1581,22 @@ class Workbench(C.QObject):
                 )
                 if result.get("error"):
                     lines.append(result["error"])
-            self.status.setText("   /   ".join([heading, *lines[:1]]))
-            if self.notice is None:
-                self.notice = W.QMessageBox(icon, heading, "", parent=self.window)
-                self.notice.setWindowModality(C.Qt.NonModal)
-            self.notice.setIcon(icon)
-            self.notice.setWindowTitle(heading)
-            self.notice.setText("\n".join([heading, *lines]))
-            self.notice.show()
+            self._notify(icon, heading, lines)
 
         if result is not previous and self.op.key == "lqr":
             from .presentation import feedback_mode
 
             self.status.setText("LQR   /   " + feedback_mode(result))
+
+    def _notify(self, icon, heading, lines):
+        self.status.setText("   /   ".join([heading, *lines[:1]]))
+        if self.notice is None:
+            self.notice = W.QMessageBox(icon, heading, "", parent=self.window)
+            self.notice.setWindowModality(C.Qt.NonModal)
+        self.notice.setIcon(icon)
+        self.notice.setWindowTitle(heading)
+        self.notice.setText("\n".join([heading, *lines]))
+        self.notice.show()
 
     def configure_filter(self, form):
         dialog = form.filterWindow
@@ -1661,6 +1688,8 @@ class Workbench(C.QObject):
             handler()
 
     def help(self):
+        if self.is_industrial:
+            return webbrowser.open(f"https://pydaq.org/getting_started/{self.family_key}/")
         webbrowser.open(f"https://pydaq.org/{GUIDES[self.op.key]}_{self.family_key}/")
 
     def setup(self):
@@ -1798,6 +1827,7 @@ class Workbench(C.QObject):
     def update_board_action(self, simulation):
         self.board_setup.setHidden(simulation)
         if self.is_industrial:
+            self.board_setup.setEnabled(self.family.isEnabled())
             state = self.industrial_states[self.family_key]
             label = "OPC UA" if self.family_key == "opcua" else "Modbus"
             text = f"{label} Setup   ·   Connected" if state.is_connected else f"Configure {label}…"

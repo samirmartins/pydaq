@@ -23,7 +23,7 @@ from .gui_helpers import (
 
 
 class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, skip_device_scan=False):
         super().__init__(parent)
         self.setupUi(self)
         self.signals = GuiSignals()
@@ -78,7 +78,8 @@ class Data_Driven_Control_NIDAQ_Widget(QWidget, Ui_NIDAQ_Data_Driven_Control):
             if widget is not None:
                 widget.hide()
         self.on_simulate_change()
-        self.reload_devices_handler()
+        if not skip_device_scan:
+            self.reload_devices_handler()
 
     def on_simulate_change(self):
         simulate = self.yes_simulate_radio.isChecked()
