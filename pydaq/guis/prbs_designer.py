@@ -331,7 +331,17 @@ def _measure_ddc_step(dialog, config, progress, *, low, high):
     from ..system_identification import SystemIdentification
 
     limit_s = max(10.0, dialog.spin_collection_time.value())
-    if arduino:
+    if "industrial_io" in config:
+        probe_model = SystemIdentification(
+            ts=ts,
+            session_duration=limit_s,
+            ao_min=low,
+            ao_max=high,
+            save=False,
+            automatic_prbs=True,
+        )
+        probe_model._industrial_io = config["industrial_io"]
+    elif arduino:
         probe_model = SystemIdentification(
             device="Arduino",
             com=config["port"],
@@ -358,7 +368,9 @@ def _measure_ddc_step(dialog, config, progress, *, low, high):
             automatic_prbs=True,
         )
     probe_model.show_step_progress = False
-    ok = probe_model._automatic_prbs_preflight(ts, arduino=arduino, progress_dialog=progress)
+    ok = probe_model._automatic_prbs_preflight(
+        ts, arduino=arduino, progress_dialog=progress, industrial="industrial_io" in config
+    )
     if not ok or probe_model.prbs_selection is None or probe_model.prbs_selection.estimate is None:
         raise ValueError(probe_model.identification_error or "Automatic PRBS step failed.")
     return probe_model.prbs_selection.estimate

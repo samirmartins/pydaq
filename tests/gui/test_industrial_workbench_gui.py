@@ -264,7 +264,7 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
                 address="ir:10",
                 direction="input",
                 unit="%",
-                metadata={"data_type": "float32", "word_order": "little"},
+                metadata={"data_type": "float32", "word_order": "big"},
             )
         ],
         output_tags=[
@@ -276,7 +276,7 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
                 min_eng=0.0,
                 max_eng=100.0,
                 safe_stop=SafeStopPolicy(mode=SafeStopMode.SAFE_VALUE, safe_value=0.0),
-                metadata={"data_type": "float32", "word_order": "little"},
+                metadata={"data_type": "float32", "word_order": "big"},
             )
         ],
     )
@@ -295,6 +295,20 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
             finally:
                 dialog.go_back()
 
+        from pydaq.guis.industrial_cycle import Data_Driven_Control_Industrial_Window_Dialog
+
+        def run_cycle(dialog):
+            dialog.spin_collection_time.setValue(3)
+            dialog.spin_control_time.setValue(0.25)
+            dialog.spin_prbs_bits.setValue(5)
+            dialog.spin_var_tb.setValue(3)
+            dialog.auto_prbs.setChecked(False)
+            dialog.spin_vmax.setValue(35)
+            dialog.button_start.click()
+            qtbot.waitUntil(lambda: dialog.thread is None, timeout=20000)
+            dialog.close()
+
+        monkeypatch.setattr(Data_Driven_Control_Industrial_Window_Dialog, "exec", run_cycle)
         monkeypatch.setattr(PID_Control_Window_Dialog, "exec", run_pid)
         for family in ("opcua", "modbus"):
             wb.family.setCurrentIndex(wb.family.findData(family))
@@ -311,6 +325,28 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
             assert (pid.saved_path / "timing.json").exists()
             assert pid.industrial_timing.safe_stop_results
             assert 0 <= pid.time_var[0] < 1
+            wb.notice.close()
+            wb.buttons.button(6).setChecked(True)
+            wb.navigate()
+            f = wb.form
+            f.doubleSpinBox_period.setValue(0.025)
+            f.doubleSpinBox_setpoint.setValue(20)
+            f.spinBox_l.setValue(5)
+            f.path_line_edit.setText(str(tmp_path))
+            f.yes_save_radio.setChecked(True)
+            wb.sync()
+            wb.execute(f.run_operation)
+            result = win.fetched_object
+            assert isinstance(result, dict), wb.status.text()
+            assert result["state"] == "FINISHED", result["error"]
+            assert len(result["rho"]) == len(f._beta())
+            assert len(result["data"]["measurement"]) >= 10
+            assert max(result["data"]["collection_input"]) == 35
+            assert result["timing"]["control"]["industrial"]["safe_stop"]
+            assert result["units"] == {"input": "%", "output": "%"}
+            assert np.ptp(result["data"]["collection_output"]) > 0.01
+            recordings = sorted(tmp_path.glob("data_driven_control_*"))
+            assert "applied_input" in (recordings[-1] / "prbs.dat").read_text().splitlines()[0]
             wb.notice.close()
             for idx in (0, 1, 2, 3, 5):
                 wb.buttons.button(idx).setChecked(True)

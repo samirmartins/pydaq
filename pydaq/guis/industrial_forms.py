@@ -337,25 +337,39 @@ def run_industrial_form(
         form.signals.returned.emit(obj)
         return obj
 
-    from pydaq.data_driven_control import DataDrivenControl, create_default_ncbt_basis
+    from .excitation_editor import copy_excitation_settings
+    from .industrial_cycle import Data_Driven_Control_Industrial_Window_Dialog
 
-    obj = DataDrivenControl(
-        rho=[0.6, -0.2],
-        beta=create_default_ncbt_basis()[:2],
-        setpoint=float(form.doubleSpinBox_setpoint.value()),
-        period=ts,
+    if len(inputs) != 1 or len(outputs) != 1:
+        raise ValueError("Select one input and one output for data-driven control.")
+    dialog = Data_Driven_Control_Industrial_Window_Dialog(
+        backend, inputs[0], outputs[0], interlock, form
     )
-    obj.data_driven_control_backend(
-        backend, state.input_tags[0], state.output_tags[0], interlock=interlock
+    dialog.set_parameters(
+        state.endpoint_label,
+        inputs[0].name,
+        outputs[0].name,
+        "",
+        ts,
+        form.doubleSpinBox_setpoint.value(),
+        form._beta(),
+        form._vec(form.lineEdit_num_M, "num_M"),
+        form._vec(form.lineEdit_den_M, "den_M"),
+        form.spinBox_l.value(),
+        False,
+        form.lineEdit_numerator.text(),
+        form.lineEdit_denominator.text(),
+        path,
+        save,
     )
-    try:
-        n_steps = max(1, int(round(min(duration, 1.0) / ts)))
-        for _ in range(n_steps):
-            obj.update_plot_backend()
-    finally:
-        obj.close_backend()
-    window.fetched_object = obj
-    return obj
+    dialog.setWindowTitle("NCbT / " + state.protocol.upper())
+    dialog.edit_rho.setPlainText(form.plainTextEdit_rho.toPlainText())
+    copy_excitation_settings(form, dialog)
+    dialog.exec()
+    copy_excitation_settings(dialog, form)
+    if dialog.result:
+        form.signals.returned.emit(dialog.result)
+    return dialog.result
 
 
 def _waveform(form, ts, duration, low, high):

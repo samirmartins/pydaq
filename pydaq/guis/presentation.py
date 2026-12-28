@@ -468,6 +468,7 @@ def _write_ddc_recording(folder, result, basis):
         if phase in clocks or timing.get(phase, {}).get("source") == "simulation":
             data.pop(f"{phase}_write_time", None)
 
+    units = result.get("units")
     applied = ("pwm_count", "pwm_level") if clocks else ("applied_voltage_v", "control_action")
     tables = {
         "prbs.dat": (
@@ -478,6 +479,20 @@ def _write_ddc_recording(folder, result, basis):
         "measurement.dat": (("setpoint_v", "reference"), ("measurement_v", "measurement")),
         "control_action.dat": (applied, ("before_limits_v", "raw_control")),
     }
+    if units is not None:
+        tables = {
+            "prbs.dat": (
+                ("time_s", "collection_time"),
+                ("applied_input", "collection_input"),
+                ("measured_output", "collection_output"),
+            ),
+            "measurement.dat": (("setpoint", "reference"), ("measured_output", "measurement")),
+            "control_action.dat": (
+                ("applied_input", "control_action"),
+                ("before_limits", "raw_control"),
+            ),
+        }
+        timing["engineering_units"] = units
     for name, fields in tables.items():
         columns = {label: data.pop(key) for label, key in fields if key in data}
         if columns:
