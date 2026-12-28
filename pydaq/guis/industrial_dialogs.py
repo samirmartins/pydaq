@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+import json
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 from PySide6 import QtCore as C
@@ -31,6 +32,7 @@ class IndustrialConnectionState:
     input_tags: list[TagSpec] = field(default_factory=list)
     output_tags: list[TagSpec] = field(default_factory=list)
     interlock_tag: TagSpec | None = None
+    expected_ok: Any = False
     last_rtt_ms: float | None = None
 
     @property
@@ -145,6 +147,11 @@ class IndustrialDeviceBar(W.QWidget):
             prof = load_profile(str(name))
         except Exception:
             return
+        self.state.disconnect()
+        lock = prof.interlock or {}
+        self.state.interlock_tag = _lock_tag(lock.get("address", ""), prof.protocol, prof.inputs)
+        self.state.expected_ok = lock.get("expected", False)
+        self.refresh_status()
         self.state.profile_name = prof.name
         self.state.endpoint_label = prof.endpoint
         self.state.config_dict = dict(prof.settings)
@@ -173,7 +180,102 @@ class IndustrialDeviceBar(W.QWidget):
         return accepted
 
 
-class OpcUaConnectionDialog(W.QDialog):
+def _lock_tag(address, protocol, inputs):
+    if not address:
+        return None
+    for tag in inputs:
+        if tag.address == address:
+            return tag
+    meta = (
+        {"data_type": "uint16"}
+        if protocol == "modbus" and address.lower().startswith(("hr:", "ir:"))
+        else {}
+    )
+    return TagSpec("_interlock", address, "input", metadata=meta)
+
+
+def _scalar(text):
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return text
+    if isinstance(value, (dict, list)) or value is None:
+        raise ValueError("Enter a scalar value")
+    return value
+
+
+def _profile(state):
+    lock = state.interlock_tag
+    return ConnectionProfile(
+        state.profile_name,
+        state.protocol,
+        state.endpoint_label,
+        state.config_dict,
+        state.input_tags,
+        state.output_tags,
+        {"address": lock.address, "expected": state.expected_ok} if lock else None,
+    )
+
+
+class _ConnectionDialog(W.QDialog):
+    def _interlock_row(self, form):
+        self.interlock_edit = W.QComboBox()
+        self.interlock_edit.setEditable(True)
+        self.interlock_edit.addItems(["", *(t.address for t in self.state.input_tags)])
+        if self.state.interlock_tag:
+            self.interlock_edit.setCurrentText(self.state.interlock_tag.address)
+        form.addRow("Interlock tag", self.interlock_edit)
+
+    def _discard(self):
+        if self._backend is not None and self._backend is not self.state.backend:
+            self._backend.disconnect()
+            self._backend = None
+
+    def reject(self):
+        self._discard()
+        super().reject()
+
+    def accept(self):
+        try:
+            cfg = self._build_config()
+            inputs, outputs = self._read_table_tags()
+            tags = inputs + outputs
+            if len({t.name for t in tags}) != len(tags):
+                raise ValueError("Tag names must be unique")
+            if (
+                self._backend is not None
+                and self._backend.config != cfg
+                and not self.test_connection()
+            ):
+                return
+            settings = asdict(cfg)
+            settings.pop("password", None)
+            endpoint = cfg.endpoint if self.state.protocol == "opcua" else cfg.endpoint_label()
+            lock = _lock_tag(self.interlock_edit.currentText().strip(), self.state.protocol, inputs)
+            if self._backend:
+                self._backend.validate_tags(inputs + ([lock] if lock else []), outputs)
+            candidate = replace(
+                self.state,
+                backend=self._backend,
+                input_tags=inputs,
+                output_tags=outputs,
+                config_dict=settings,
+                endpoint_label=endpoint,
+                interlock_tag=lock,
+                profile_name=self.profile_name_edit.text().strip(),
+            )
+            if candidate.profile_name:
+                save_profile(_profile(candidate))
+        except Exception as exc:
+            self.conn_status.setText(str(exc))
+            return
+        if self.state.backend is not self._backend:
+            self.state.disconnect()
+        self.state.__dict__.update(vars(candidate))
+        super().accept()
+
+
+class OpcUaConnectionDialog(_ConnectionDialog):
     """Connect to an OPC UA server, browse its Address Space, and map PV/MV tags."""
 
     def __init__(
@@ -187,6 +289,8 @@ class OpcUaConnectionDialog(W.QDialog):
         self.state = state
         self._backend: Any = state.backend if state.is_connected else None
         self._inspected: TagSpec | None = None
+        self.inputs = list(state.input_tags)
+        self.outputs = list(state.output_tags)
         self.setWindowTitle("OPC UA Connection & Tag Browser")
         self.resize(780, 520)
 
@@ -209,7 +313,18 @@ class OpcUaConnectionDialog(W.QDialog):
         self.profile_name_edit = W.QLineEdit(state.profile_name)
 
         form.addRow("Endpoint URL:", self.endpoint_edit)
+        self.security_combo.setCurrentText(state.config_dict.get("security_policy", "None"))
         form.addRow("Security Policy:", self.security_combo)
+        self.paths = {}
+        for key, label in (
+            ("cert_path", "Client certificate"),
+            ("key_path", "Private key"),
+            ("server_cert_path", "Server certificate"),
+            ("namespace_uri", "Namespace URI"),
+        ):
+            self.paths[key] = W.QLineEdit(state.config_dict.get(key) or "")
+            form.addRow(label, self.paths[key])
+        self._interlock_row(form)
         form.addRow("Username (optional):", self.username_edit)
         form.addRow("Password (optional):", self.password_edit)
         form.addRow("Save Profile As:", self.profile_name_edit)
@@ -235,11 +350,24 @@ class OpcUaConnectionDialog(W.QDialog):
         self.add_input_btn.setEnabled(False)
         self.add_output_btn.setEnabled(False)
         self.mapped_list = W.QListWidget()
+        self.node_edit = W.QLineEdit(placeholderText="Manual NodeId")
+        self.node_edit.returnPressed.connect(lambda: self._inspect(self.node_edit.text()))
+        inspect = W.QPushButton("Inspect NodeId", autoDefault=False)
+        inspect.clicked.connect(lambda: self._inspect(self.node_edit.text()))
+        right.addWidget(self.node_edit)
+        right.addWidget(inspect)
         right.addWidget(self.inspect_label)
         right.addWidget(self.add_input_btn)
         right.addWidget(self.add_output_btn)
         right.addWidget(W.QLabel("Mapped Tags:"))
         right.addWidget(self.mapped_list, 1)
+        remove = W.QPushButton("Remove")
+        clear = W.QPushButton("Clear")
+        right.addWidget(remove)
+        right.addWidget(clear)
+        remove.clicked.connect(self._remove)
+        clear.clicked.connect(self._clear)
+        self.tree.itemExpanded.connect(self._expand)
         split.addLayout(right, 1)
         root.addLayout(split, 1)
 
@@ -264,6 +392,7 @@ class OpcUaConnectionDialog(W.QDialog):
             security_policy=self.security_combo.currentText(),
             username=user,
             password=pwd,
+            **{key: widget.text().strip() or None for key, widget in self.paths.items()},
         )
 
     def test_connection(self) -> bool:
@@ -277,7 +406,7 @@ class OpcUaConnectionDialog(W.QDialog):
             backend.connect()
             self._backend = backend
             self.conn_status.setText(f"Connected to {cfg.endpoint}")
-            self._populate_tree(backend.browse(max_depth=2))
+            self._populate_tree(backend.browse(max_depth=1))
             return True
         except Exception as exc:
             self.conn_status.setText(f"Connection failed: {exc}")
@@ -290,8 +419,11 @@ class OpcUaConnectionDialog(W.QDialog):
             self.tree.clear()
         for node in nodes:
             item = W.QTreeWidgetItem(
-                [str(node.get("browse_name", "")), str(node.get("address", ""))]
+                [str(node.get("browse_name", "")), str(node.get("node_id", ""))]
             )
+            item.setData(0, C.Qt.UserRole, node.get("is_variable", False))
+            if not node.get("is_variable"):
+                item.setChildIndicatorPolicy(W.QTreeWidgetItem.ShowIndicator)
             if parent is None:
                 self.tree.addTopLevelItem(item)
             else:
@@ -300,10 +432,44 @@ class OpcUaConnectionDialog(W.QDialog):
             if children:
                 self._populate_tree(children, parent=item)
 
-    def _on_tree_clicked(self, item: W.QTreeWidgetItem) -> None:
-        addr = item.text(1)
-        if addr:
+    def _expand(self, item):
+        if item.childCount() or not self._backend:
+            return
+        try:
+            self._populate_tree(self._backend.browse(item.text(1)), item)
+        except Exception as exc:
+            self.conn_status.setText(str(exc))
+
+    def _on_tree_clicked(self, item):
+        if item.data(0, C.Qt.UserRole):
+            self._inspect(item.text(1))
+
+    def _inspect(self, addr):
+        try:
             self.inspect_address(addr)
+        except Exception as exc:
+            self._inspected = None
+            self.add_input_btn.setEnabled(False)
+            self.add_output_btn.setEnabled(False)
+            self.inspect_label.setText(str(exc))
+
+    def _remove(self):
+        i = self.mapped_list.currentRow()
+        if i < 0:
+            return
+        if i < len(self.inputs):
+            self.inputs.pop(i)
+        else:
+            self.outputs.pop(i - len(self.inputs))
+        self._refresh_mapped_list()
+
+    def _clear(self):
+        self.inputs.clear()
+        self.outputs.clear()
+        self._refresh_mapped_list()
+
+    def _read_table_tags(self):
+        return list(self.inputs), list(self.outputs)
 
     def inspect_address(self, address: str) -> TagSpec:
         if self._backend is None:
@@ -317,14 +483,23 @@ class OpcUaConnectionDialog(W.QDialog):
             f"Name: {spec.name}\nNodeId: {spec.address}\nAccess: {access}\n"
             f"Unit: {spec.unit or '—'} | Bounds: [{spec.min_eng}, {spec.max_eng}]"
         )
+        self.node_edit.setText(address)
+        try:
+            reading = self._backend.read_sync([replace(spec, direction="input")])
+            self.inspect_label.setText(
+                self.inspect_label.text()
+                + f"\nValue: {reading.values[spec.name]}  Quality: {reading.qualities[spec.name].value}"
+            )
+        except Exception as exc:
+            self.inspect_label.setText(self.inspect_label.text() + f"\n{exc}")
         return spec
 
     def add_current_as_input(self) -> None:
         if self._inspected is None:
             return
         tag = replace(self._inspected, direction="input")
-        if all(t.address != tag.address for t in self.state.input_tags):
-            self.state.input_tags.append(tag)
+        if all(t.address != tag.address for t in self.inputs):
+            self.inputs.append(tag)
         self._refresh_mapped_list()
 
     def add_current_as_output(self) -> None:
@@ -339,45 +514,21 @@ class OpcUaConnectionDialog(W.QDialog):
             max_eng=high,
             safe_stop=SafeStopPolicy(mode=SafeStopMode.HOLD),
         )
-        if all(t.address != tag.address for t in self.state.output_tags):
-            self.state.output_tags.append(tag)
+        if all(t.address != tag.address for t in self.outputs):
+            self.outputs.append(tag)
         self._refresh_mapped_list()
 
     def _refresh_mapped_list(self) -> None:
         self.mapped_list.clear()
-        for t in self.state.input_tags:
+        for t in self.inputs:
             self.mapped_list.addItem(f"[PV] {t.name} ({t.address}) [{t.unit or 'eng'}]")
-        for t in self.state.output_tags:
+        for t in self.outputs:
             self.mapped_list.addItem(
                 f"[MV] {t.name} ({t.address}) [{t.min_eng}..{t.max_eng} {t.unit or 'eng'}]"
             )
 
-    def accept(self) -> None:
-        cfg = self._build_config()
-        cfg_dict = {"endpoint": cfg.endpoint, "security_policy": cfg.security_policy}
-        if self._backend is not None:
-            self.state.set_connection(
-                backend=self._backend,
-                endpoint_label=cfg.endpoint,
-                config_dict=cfg_dict,
-            )
-        prof_name = self.profile_name_edit.text().strip()
-        if prof_name:
-            self.state.profile_name = prof_name
-            save_profile(
-                ConnectionProfile(
-                    name=prof_name,
-                    protocol="opcua",
-                    endpoint=cfg.endpoint,
-                    settings=cfg_dict,
-                    inputs=list(self.state.input_tags),
-                    outputs=list(self.state.output_tags),
-                )
-            )
-        super().accept()
 
-
-class ModbusConnectionDialog(W.QDialog):
+class ModbusConnectionDialog(_ConnectionDialog):
     """Configure Modbus TCP/RTU transport, edit register map, and verify live reads."""
 
     COLUMNS = (
@@ -391,6 +542,8 @@ class ModbusConnectionDialog(W.QDialog):
         "Min",
         "Max",
         "Live Value",
+        "ByteOrder",
+        "WordOrder",
     )
 
     def __init__(
@@ -422,10 +575,43 @@ class ModbusConnectionDialog(W.QDialog):
         self.zero_based_check.setChecked(bool(state.config_dict.get("zero_based", True)))
         self.profile_name_edit = W.QLineEdit(state.profile_name)
 
+        self.transport_combo.setCurrentText(state.config_dict.get("transport", "tcp"))
         form.addRow("Transport:", self.transport_combo)
         form.addRow("Host (TCP):", self.host_edit)
         form.addRow("Port (TCP):", self.port_spin)
         form.addRow("Serial Port (RTU):", self.serial_edit)
+        self.baudrate_spin = W.QSpinBox(
+            minimum=1, maximum=4000000, value=state.config_dict.get("baudrate", 9600)
+        )
+        self.parity_combo = W.QComboBox()
+        self.parity_combo.addItems(["N", "E", "O"])
+        self.parity_combo.setCurrentText(state.config_dict.get("parity", "N"))
+        self.stopbits_spin = W.QSpinBox(
+            minimum=1, maximum=2, value=state.config_dict.get("stopbits", 1)
+        )
+        self.bytesize_spin = W.QSpinBox(
+            minimum=5, maximum=8, value=state.config_dict.get("bytesize", 8)
+        )
+        form.addRow("Baud rate", self.baudrate_spin)
+        form.addRow("Parity", self.parity_combo)
+        form.addRow("Stop bits", self.stopbits_spin)
+        form.addRow("Data bits", self.bytesize_spin)
+
+        def toggle(mode):
+            for widget in (
+                self.serial_edit,
+                self.baudrate_spin,
+                self.parity_combo,
+                self.stopbits_spin,
+                self.bytesize_spin,
+            ):
+                form.setRowVisible(widget, mode == "rtu")
+            for widget in (self.host_edit, self.port_spin):
+                form.setRowVisible(widget, mode == "tcp")
+
+        self.transport_combo.currentTextChanged.connect(toggle)
+        toggle(self.transport_combo.currentText())
+        self._interlock_row(form)
         form.addRow("Unit ID:", self.unit_id_spin)
         form.addRow("", self.zero_based_check)
         form.addRow("Save Profile As:", self.profile_name_edit)
@@ -438,6 +624,9 @@ class ModbusConnectionDialog(W.QDialog):
         self.conn_status = W.QLabel("Not connected")
         bar.addWidget(self.test_btn)
         bar.addWidget(self.add_row_btn)
+        remove = W.QPushButton("Remove register")
+        remove.clicked.connect(lambda: self.table.removeRow(self.table.currentRow()))
+        bar.addWidget(remove)
         bar.addWidget(self.test_read_btn)
         bar.addWidget(self.conn_status, 1)
         root.addLayout(bar)
@@ -466,6 +655,7 @@ class ModbusConnectionDialog(W.QDialog):
                 offset=tag.offset,
                 min_eng=tag.min_eng,
                 max_eng=tag.max_eng,
+                original=tag,
             )
 
     def _build_config(self) -> Any:
@@ -474,6 +664,10 @@ class ModbusConnectionDialog(W.QDialog):
         transport = self.transport_combo.currentText()
         return ModbusConfig(
             transport=transport,
+            baudrate=self.baudrate_spin.value(),
+            bytesize=self.bytesize_spin.value(),
+            parity=self.parity_combo.currentText(),
+            stopbits=self.stopbits_spin.value(),
             host=self.host_edit.text().strip() or "127.0.0.1",
             port=int(self.port_spin.value()),
             serial_port=self.serial_edit.text().strip() or None,
@@ -509,6 +703,7 @@ class ModbusConnectionDialog(W.QDialog):
         offset: float = 0.0,
         min_eng: float | None = 0.0,
         max_eng: float | None = 100.0,
+        original=None,
     ) -> int:
         row_idx = self.table.rowCount()
         self.table.insertRow(row_idx)
@@ -523,9 +718,14 @@ class ModbusConnectionDialog(W.QDialog):
             "" if min_eng is None else str(min_eng),
             "" if max_eng is None else str(max_eng),
             "—",
+            *(
+                (original.metadata if original else {}).get(key, "big")
+                for key in ("byte_order", "word_order")
+            ),
         ]
         for col, text in enumerate(cells):
             self.table.setItem(row_idx, col, W.QTableWidgetItem(text))
+        self.table.item(row_idx, 0).setData(C.Qt.UserRole, original)
         return row_idx
 
     def _read_table_tags(self) -> tuple[list[TagSpec], list[TagSpec]]:
@@ -534,6 +734,10 @@ class ModbusConnectionDialog(W.QDialog):
         for r in range(self.table.rowCount()):
             name = (self.table.item(r, 0).text() if self.table.item(r, 0) else "").strip()
             direction = (self.table.item(r, 1).text() if self.table.item(r, 1) else "input").strip()
+            direction = direction.lower()
+            if direction not in ("input", "output"):
+                raise ValueError("Direction must be input or output")
+            previous = self.table.item(r, 0).data(C.Qt.UserRole)
             address = (self.table.item(r, 2).text() if self.table.item(r, 2) else "").strip()
             if not name or not address:
                 continue
@@ -556,13 +760,29 @@ class ModbusConnectionDialog(W.QDialog):
                 offset=offset,
                 min_eng=min_eng,
                 max_eng=max_eng,
-                safe_stop=SafeStopPolicy(mode=SafeStopMode.HOLD),
-                metadata={"data_type": data_type},
+                safe_stop=previous.safe_stop if previous else SafeStopPolicy(),
+                max_slew_rate=previous.max_slew_rate if previous else None,
+                metadata={
+                    **(previous.metadata if previous else {}),
+                    "data_type": data_type,
+                    "byte_order": self.table.item(r, 10).text().strip().lower(),
+                    "word_order": self.table.item(r, 11).text().strip().lower(),
+                },
             )
             (outputs if tag.direction == "output" else inputs).append(tag)
+        from pydaq.backends.modbus_backend import ModbusBackend
+
+        ModbusBackend(self._build_config()).validate_tags(inputs, outputs)
         return inputs, outputs
 
-    def test_read_all(self) -> dict[str, float]:
+    def test_read_all(self):
+        try:
+            return self._test_read()
+        except Exception as exc:
+            self.conn_status.setText(str(exc))
+            return {}
+
+    def _test_read(self) -> dict[str, float]:
         if self._backend is None and not self.test_connection():
             return {}
         inputs, outputs = self._read_table_tags()
@@ -575,40 +795,6 @@ class ModbusConnectionDialog(W.QDialog):
             if name in reading.values:
                 self.table.setItem(r, 9, W.QTableWidgetItem(f"{reading.values[name]:.4g}"))
         return dict(reading.values)
-
-    def accept(self) -> None:
-        cfg = self._build_config()
-        inputs, outputs = self._read_table_tags()
-        cfg_dict = {
-            "transport": cfg.transport,
-            "host": cfg.host,
-            "port": cfg.port,
-            "serial_port": cfg.serial_port,
-            "unit_id": cfg.unit_id,
-            "zero_based": cfg.zero_based,
-        }
-        self.state.input_tags = inputs
-        self.state.output_tags = outputs
-        if self._backend is not None:
-            self.state.set_connection(
-                backend=self._backend,
-                endpoint_label=cfg.endpoint_label(),
-                config_dict=cfg_dict,
-            )
-        prof_name = self.profile_name_edit.text().strip()
-        if prof_name:
-            self.state.profile_name = prof_name
-            save_profile(
-                ConnectionProfile(
-                    name=prof_name,
-                    protocol="modbus",
-                    endpoint=cfg.endpoint_label(),
-                    settings=cfg_dict,
-                    inputs=list(inputs),
-                    outputs=list(outputs),
-                )
-            )
-        super().accept()
 
 
 class SafetyPolicyDialog(W.QDialog):
@@ -631,6 +817,16 @@ class SafetyPolicyDialog(W.QDialog):
         self.max_spins: list[W.QDoubleSpinBox] = []
         self.slew_spins: list[W.QDoubleSpinBox] = []
         self.mode_combos: list[W.QComboBox] = []
+        self.mode_addresses = []
+        self.release_values = []
+        self.validation = W.QLabel()
+        root.addWidget(self.validation)
+        self.lock_edit = W.QLineEdit(state.interlock_tag.address if state.interlock_tag else "")
+        self.expected_edit = W.QLineEdit(json.dumps(state.expected_ok))
+        locks = W.QFormLayout()
+        locks.addRow("Safety interlock tag", self.lock_edit)
+        locks.addRow("Expected OK value", self.expected_edit)
+        root.addLayout(locks)
         self.safe_val_spins: list[W.QDoubleSpinBox] = []
 
         if not state.output_tags:
@@ -638,7 +834,16 @@ class SafetyPolicyDialog(W.QDialog):
         else:
             grid = W.QGridLayout()
             for col, title in enumerate(
-                ("Tag", "Min Eng", "Max Eng", "Max Slew (/s)", "Safe-Stop Mode", "Safe Value")
+                (
+                    "Tag",
+                    "Min Eng",
+                    "Max Eng",
+                    "Max Slew (/s)",
+                    "Safe-Stop Mode",
+                    "Safe Value",
+                    "Mode tag address",
+                    "Release value",
+                )
             ):
                 grid.addWidget(W.QLabel(title), 0, col)
             for idx, tag in enumerate(state.output_tags, start=1):
@@ -667,6 +872,21 @@ class SafetyPolicyDialog(W.QDialog):
                 grid.addWidget(mode_cb, idx, 4)
                 grid.addWidget(safe_sp, idx, 5)
 
+                addr = W.QLineEdit(tag.safe_stop.mode_tag_address or "")
+                value = tag.safe_stop.release_mode_value
+                release = W.QLineEdit(json.dumps(value) if value is not None else "")
+                self.mode_addresses.append(addr)
+                self.release_values.append(release)
+                grid.addWidget(addr, idx, 6)
+                grid.addWidget(release, idx, 7)
+
+                def toggle(mode, box=safe_sp, a=addr, v=release):
+                    box.setEnabled(mode != "hold")
+                    a.setEnabled(mode == "release_mode")
+                    v.setEnabled(mode == "release_mode")
+
+                mode_cb.currentTextChanged.connect(toggle)
+                toggle(mode_cb.currentText())
                 self.min_spins.append(min_sp)
                 self.max_spins.append(max_sp)
                 self.slew_spins.append(slew_sp)
@@ -680,6 +900,14 @@ class SafetyPolicyDialog(W.QDialog):
         buttons.rejected.connect(self.reject)
 
     def accept(self) -> None:
+        try:
+            self._apply_policy()
+        except (ValueError, OSError, TypeError) as exc:
+            self.validation.setText(str(exc))
+            return
+        super().accept()
+
+    def _apply_policy(self):
         updated: list[TagSpec] = []
         for idx, tag in enumerate(self.state.output_tags):
             mode = SafeStopMode(self.mode_combos[idx].currentData())
@@ -695,16 +923,27 @@ class SafetyPolicyDialog(W.QDialog):
                     min_eng=self.min_spins[idx].value(),
                     max_eng=self.max_spins[idx].value(),
                     max_slew_rate=slew if slew > 0.0 else None,
-                    safe_stop=SafeStopPolicy(
+                    safe_stop=replace(
+                        tag.safe_stop,
                         mode=mode,
                         safe_value=safe_val,
-                        mode_tag_address=tag.safe_stop.mode_tag_address,
-                        release_mode_value=tag.safe_stop.release_mode_value,
+                        mode_tag_address=self.mode_addresses[idx].text().strip() or None,
+                        release_mode_value=_scalar(self.release_values[idx].text())
+                        if self.release_values[idx].text().strip()
+                        else None,
                     ),
                 )
             )
-        self.state.output_tags = updated
-        super().accept()
+        lock = _lock_tag(self.lock_edit.text().strip(), self.state.protocol, self.state.input_tags)
+        state = replace(
+            self.state,
+            output_tags=updated,
+            interlock_tag=lock,
+            expected_ok=_scalar(self.expected_edit.text()),
+        )
+        if state.profile_name:
+            save_profile(_profile(state))
+        self.state.__dict__.update(vars(state))
 
 
 class IndustrialSimulatorsDialog(W.QDialog):
@@ -792,7 +1031,7 @@ class IndustrialSimulatorsDialog(W.QDialog):
     def use_opcua_in_workbench(self) -> None:
         from pydaq.backends.opcua_backend import OpcUaBackend, OpcUaConfig
 
-        if self.opcua_server is None:
+        if self.opcua_server is None or self.workbench is None:
             return
         srv = self.opcua_server
         backend = OpcUaBackend(OpcUaConfig(endpoint=srv.endpoint, request_timeout_s=5.0))
@@ -829,34 +1068,31 @@ class IndustrialSimulatorsDialog(W.QDialog):
     def use_modbus_in_workbench(self) -> None:
         from pydaq.backends.modbus_backend import ModbusBackend, ModbusConfig
 
-        if self.modbus_server is None:
+        if self.modbus_server is None or self.workbench is None:
             return
         srv = self.modbus_server
         backend = ModbusBackend(ModbusConfig(host=srv.host, port=srv.port))
         backend.connect()
-        in_names = list(srv.plant.output_specs.items())
-        out_names = list(srv.plant.input_specs.items())
-        in_tags = [
-            TagSpec(
-                name=in_names[0][0],
-                address="ir:10",
-                direction="input",
-                unit=in_names[0][1][0],
-                metadata={"data_type": "float32"},
-            )
-        ]
-        out_tags = [
-            TagSpec(
-                name=out_names[0][0],
-                address="hr:10",
-                direction="output",
-                unit=out_names[0][1][0],
-                min_eng=float(out_names[0][1][1]),
-                max_eng=float(out_names[0][1][2]),
-                safe_stop=SafeStopPolicy(mode=SafeStopMode.SAFE_VALUE, safe_value=0.0),
-                metadata={"data_type": "float32"},
-            )
-        ]
+
+        def mapped(specs, area, direction):
+            return [
+                TagSpec(
+                    name,
+                    f"{area}:{10 + i * 2}",
+                    direction,
+                    unit=unit,
+                    min_eng=lo,
+                    max_eng=hi,
+                    safe_stop=SafeStopPolicy(SafeStopMode.SAFE_VALUE, lo)
+                    if direction == "output"
+                    else SafeStopPolicy(),
+                    metadata={"data_type": "float32", "word_order": "little" if i else "big"},
+                )
+                for i, (name, (unit, lo, hi)) in enumerate(specs.items())
+            ]
+
+        in_tags = mapped(srv.plant.output_specs, "ir", "input")
+        out_tags = mapped(srv.plant.input_specs, "hr", "output")
         self.workbench.industrial_states["modbus"].set_connection(
             backend=backend,
             input_tags=in_tags,
@@ -867,6 +1103,10 @@ class IndustrialSimulatorsDialog(W.QDialog):
         self.workbench.industrial_bars["modbus"].refresh_status()
         self.workbench.family.setCurrentIndex(self.workbench.family.findData("modbus"))
         self.workbench.sync()
+
+    def reject(self):
+        self.stop_all()
+        super().reject()
 
     def stop_all(self) -> None:
         if self.opcua_server is not None:

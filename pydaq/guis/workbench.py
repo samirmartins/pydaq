@@ -1641,9 +1641,12 @@ class Workbench(C.QObject):
         if self.is_industrial:
             from .industrial_forms import IndustrialBenchmarkDialog
 
+            if self.reopen("benchmarking"):
+                return
             dlg = IndustrialBenchmarkDialog(
                 self.industrial_states[self.family_key], parent=self.window
             )
+            dlg.measured.connect(self.industrial_bars[self.family_key].refresh_status)
             self.window.benchmarking = dlg
             dlg.show()
             return

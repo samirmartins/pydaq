@@ -320,7 +320,25 @@ def _resolve_send_waveform(
     return np.linspace(ao_min, ao_max, n_pts)
 
 
+class _BenchmarkThread(C.QThread):
+    def __init__(self, dialog, options):
+        super().__init__(dialog)
+        from pydaq.utils.streaming import StopEvent
+
+        self.stop = StopEvent()
+        self.options = options
+        self.report = {}
+        self.error = ""
+
+    def run(self):
+        try:
+            self.report = benchmark_industrial(**self.options, stop_event=self.stop)
+        except Exception as exc:
+            self.error = str(exc)
+
+
 class IndustrialBenchmarkDialog(W.QDialog):
+    measured = C.Signal()
     """Benchmark RTT, Fieldbus macrocycle, and recommended Ts on OPC UA / Modbus."""
 
     def __init__(
@@ -353,21 +371,67 @@ class IndustrialBenchmarkDialog(W.QDialog):
         root.addWidget(self.run_btn)
         root.addWidget(self.results_label, 1)
 
-        self.run_btn.clicked.connect(self.run_benchmark)
+        from .presentation import style_dialog
+
+        self.read_only = W.QCheckBox("Read-only (no writes)", checked=True)
+        self.cancel_btn = W.QPushButton("Cancel", enabled=False)
+        root.insertWidget(1, self.read_only)
+        root.insertWidget(3, self.cancel_btn)
+        self.worker = None
+        self.run_btn.clicked.connect(self.start_benchmark)
+        self.cancel_btn.clicked.connect(self.cancel)
+        style_dialog(self)
+
+    def cancel(self):
+        if self.worker:
+            self.worker.stop.set()
+
+    def reject(self):
+        self.cancel()
+        if self.worker:
+            self.worker.wait()
+        super().reject()
+
+    def _options(self):
+        state = self.state
+        period = self.ts_spin.value()
+        return dict(
+            backend=state.backend,
+            inputs=list(state.input_tags),
+            outputs=list(state.output_tags),
+            test_write=not self.read_only.isChecked(),
+            duration_s=period * self.n_samples_spin.value(),
+            period_s=period,
+            interlock=InterlockChecker(state.interlock_tag, state.expected_ok)
+            if state.interlock_tag
+            else None,
+        )
+
+    def start_benchmark(self):
+        if not self.state.is_connected or not self.state.input_tags:
+            self.results_label.setText("Connect and map an input tag first.")
+            return
+        self.worker = _BenchmarkThread(self, self._options())
+        self.worker.finished.connect(self._complete)
+        self.run_btn.setEnabled(False)
+        self.cancel_btn.setEnabled(True)
+        self.worker.start()
+
+    def _complete(self):
+        self.run_btn.setEnabled(True)
+        self.cancel_btn.setEnabled(False)
+        if self.worker.error:
+            self.results_label.setText(self.worker.error)
+        else:
+            self._report(self.worker.report)
 
     def run_benchmark(self) -> dict[str, Any]:
         if not self.state.is_connected or not self.state.input_tags:
             self.results_label.setText("Connect and map at least one input (PV) tag first.")
             return {}
-        period_s = float(self.ts_spin.value())
-        duration_s = max(period_s * int(self.n_samples_spin.value()), period_s * 5.0)
-        res = benchmark_industrial(
-            self.state.backend,
-            self.state.input_tags,
-            self.state.output_tags,
-            duration_s=duration_s,
-            period_s=period_s,
-        )
+        return self._report(benchmark_industrial(**self._options()))
+
+    def _report(self, res):
         macro = (
             f"{res['estimated_macrocycle_s'] * 1000:.1f} ms"
             if res.get("estimated_macrocycle_s") is not None
@@ -375,6 +439,7 @@ class IndustrialBenchmarkDialog(W.QDialog):
         )
         rtt = res["read_rtt_ms"]
         self.state.last_rtt_ms = float(rtt["p50"])
+        self.measured.emit()
         self.results_label.setText(
             f"Protocol: {res['protocol'].upper()} ({res['endpoint']})\n"
             f"Samples: {res['samples']} | Stale ratio: {res['stale_ratio'] * 100:.1f}%\n"

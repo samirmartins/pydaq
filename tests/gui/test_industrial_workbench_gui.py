@@ -96,14 +96,14 @@ def test_opcua_connection_dialog_browse_inspect_and_readonly_guard(qtbot, opcua_
     assert pv_spec.read_only is True
     assert dlg.add_output_btn.isEnabled() is False
     dlg.add_current_as_input()
-    assert len(state.input_tags) == 1
+    assert not state.input_tags and len(dlg.inputs) == 1
 
     # Inspect writable MV tag -> Add as Output must be enabled
     mv_spec = dlg.inspect_address(opcua_sim.node_ids["MV_Valve"])
     assert mv_spec.read_only is False
     assert dlg.add_output_btn.isEnabled() is True
     dlg.add_current_as_output()
-    assert len(state.output_tags) == 1
+    assert not state.output_tags and len(dlg.outputs) == 1
 
     dlg.accept()
     assert state.backend is not None
@@ -506,3 +506,80 @@ def test_workbench_industrial_actions_and_validation_branches(qtbot, monkeypatch
     wb.sync()
     assert "equal" in wb.status.text().lower()
     st.disconnect()
+
+
+def test_register_policy_and_cancel(qtbot):
+    from pydaq.guis.industrial_dialogs import (
+        IndustrialConnectionState,
+        ModbusConnectionDialog,
+        SafetyPolicyDialog,
+    )
+
+    tag = TagSpec(
+        "MV",
+        "hr:10",
+        "output",
+        min_eng=0,
+        max_eng=100,
+        max_slew_rate=2,
+        safe_stop=SafeStopPolicy(SafeStopMode.RELEASE_MODE, 1, "hr:20", 2),
+        metadata={"word_order": "little", "extra": 3},
+    )
+    state = IndustrialConnectionState("modbus", output_tags=[tag])
+    dlg = ModbusConnectionDialog(state)
+    qtbot.addWidget(dlg)
+    updated = dlg._read_table_tags()[1][0]
+    assert (
+        updated.max_slew_rate == 2
+        and updated.safe_stop == tag.safe_stop
+        and updated.metadata["extra"] == 3
+    )
+    dlg.transport_combo.setCurrentText("rtu")
+    dlg.serial_edit.setText("COM9")
+    dlg.baudrate_spin.setValue(19200)
+    assert dlg._build_config().baudrate == 19200
+    dlg.reject()
+    safe = SafetyPolicyDialog(state)
+    qtbot.addWidget(safe)
+    safe.mode_addresses[0].clear()
+    safe.accept()
+    assert not safe.result() and state.output_tags == [tag]
+    safe.mode_addresses[0].setText("hr:19")
+    safe.accept()
+    assert state.output_tags[0].safe_stop.mode_tag_address == "hr:19"
+
+
+def test_browser_and_async_cancel(qtbot, opcua_sim):
+    from PySide6.QtCore import Qt
+
+    from pydaq.guis.industrial_dialogs import IndustrialConnectionState, OpcUaConnectionDialog
+    from pydaq.guis.industrial_forms import IndustrialBenchmarkDialog
+
+    state = IndustrialConnectionState("opcua")
+    dialog = OpcUaConnectionDialog(state)
+    qtbot.addWidget(dialog)
+    dialog.endpoint_edit.setText(opcua_sim.endpoint)
+    dialog.show()
+    assert dialog.test_connection()
+    backend = dialog._backend
+    try:
+        tree = dialog.tree
+        for name in ("PYDAQ_Plant", "Process", "PV_Process"):
+            item = tree.findItems(name, Qt.MatchRecursive | Qt.MatchExactly, 0)[0]
+            tree.scrollToItem(item)
+            item.setExpanded(True)
+        qtbot.mouseClick(tree.viewport(), Qt.LeftButton, pos=tree.visualItemRect(item).center())
+        assert "Quality: good" in dialog.inspect_label.text()
+        dialog.add_current_as_input()
+        dialog.reject()
+        assert not state.input_tags and not backend.is_connected
+        backend.connect()
+        state.set_connection(backend=backend, input_tags=list(dialog.inputs))
+        bench = IndustrialBenchmarkDialog(state)
+        qtbot.addWidget(bench)
+        bench.run_btn.click()
+        assert bench.worker.isRunning()
+        bench.cancel_btn.click()
+        qtbot.waitUntil(lambda: not bench.worker.isRunning(), timeout=5000)
+    finally:
+        backend.disconnect()
