@@ -46,7 +46,9 @@ def _save_static_sweep_artifacts(experiment, sweep, history, period, *, standalo
     else:
         path = experiment._ensure_run_folder()
     time, data = history.snapshot()
-    if getattr(experiment, "timing", None) is not None:
+    if getattr(experiment, "industrial_timing", None) is not None:
+        save_timing_json(path, experiment.industrial_timing.to_timing_summary(time))
+    elif getattr(experiment, "timing", None) is not None:
         experiment.timing.save(path)
     elif getattr(experiment, "ni_timing", None) is not None:
         experiment.ni_timing.save(path, time)

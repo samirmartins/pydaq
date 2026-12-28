@@ -320,7 +320,11 @@ def run_live_identification(experiment, board, settings, parent):
         return
     if experiment.automatic_prbs:
         period = round(experiment.ts * 1e6) / 1e6 if board == "arduino" else experiment.ts
-        if not experiment._automatic_prbs_preflight(period, arduino=board == "arduino"):
+        if not experiment._automatic_prbs_preflight(
+            period,
+            arduino=board == "arduino",
+            **({"industrial": True} if board in ("opcua", "modbus", "industrial") else {}),
+        ):
             return
     excitation = experiment._live_excitation(board)
     warmup = identification_reserve(experiment.start_save_time, excitation.period)

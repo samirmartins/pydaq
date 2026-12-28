@@ -1171,12 +1171,67 @@ class SystemIdentification(Base):
             effective=wave.effective,
         )
 
+    def _live_worker_backend(self, buffer, stop_event, excitation):
+        self._stream_backend(buffer, stop_event, excitation, static=False)
+
+    def _static_worker_backend(self, buffer, stop_event, sweep):
+        self._stream_backend(buffer, stop_event, sweep, static=True)
+
+    def _stream_backend(self, buffer, stop_event, signal, *, static):
+        from .backends.runner import BackendSessionContext, _pace_next, validate_waveform
+
+        backend, inputs, outputs, interlock = self._industrial_io
+        if not static:
+            validate_waveform(signal.values, outputs)
+        with BackendSessionContext(
+            backend, inputs, outputs, ts=signal.period, interlock=interlock
+        ) as ctx:
+            self.industrial_timing = ctx.timing
+            start = time.perf_counter()
+            k = 0
+            command = None
+            stamp = None
+            while not stop_event.is_set():
+                reading, hold = ctx.read_step()
+                if stop_event.is_set():
+                    break
+                if hold or (k > 4 and ctx.timing.stale_ratio > 0.25):
+                    raise ValueError("Unreliable industrial measurement. Increase sample period.")
+                t = time.perf_counter() - start
+                y = reading.values[inputs[0].name]
+                if static and command is not None:
+                    buffer.append_sample(t, {"inp": command, "out": y}, write_time=stamp)
+                    signal.observe(t, command, y)
+                    if signal.done:
+                        break
+                    if signal.ready:
+                        signal.advance()
+                level = signal.current if static else signal[k]
+                if static:
+                    validate_waveform([level], outputs)
+                ctx.write_step({outputs[0].name: float(level)}, dt_s=signal.period)
+                stamp = time.perf_counter() - start
+                command = ctx.guard.last_values[outputs[0].name]
+                if not static:
+                    buffer.append_sample(t, {"inp": command, "out": y}, write_time=stamp)
+                _pace_next(start, k, signal.period, stop_event, ctx.timing)
+                k += 1
+
     def _run_live_acquisition(self, board, excitation, history, update):
         """Run a continuous session, keeping Qt and model fitting out of its worker."""
         self.timing = self.ni_timing = None
         self.identification_error = None
         self.acquisition_running = True
-        if board == "arduino":
+        if board in ("opcua", "modbus", "industrial"):
+            worker_fn = (
+                self._static_worker_backend
+                if isinstance(excitation, StaticSweep)
+                else self._live_worker_backend
+            )
+
+            def worker(buf, stop):
+                return worker_fn(buf, stop, excitation)
+        elif board == "arduino":
 
             def worker(buf, stop):
                 return self._acquisition_worker_arduino(buf, stop, excitation, None)
@@ -1244,6 +1299,63 @@ class SystemIdentification(Base):
                 progress.deleteLater()
             for key, value in saved.items():
                 setattr(self, key, value)
+
+    def _industrial_probe(self, period, progress):
+        from .backends.runner import BackendSessionContext, _pace_next, validate_waveform
+
+        backend, ai, ao, interlock = self._industrial_io
+        validate_waveform([self.ao_min, self.ao_max], ao)
+        buffer = GrowableChannelBuffer(["inp", "out"])
+        probe = self._step_probe
+
+        def collect(buf, stop):
+            with BackendSessionContext(backend, ai, ao, ts=period, interlock=interlock) as ctx:
+                self.industrial_timing = ctx.timing
+                start = time.perf_counter()
+                level = applied = self.ao_min
+                for k in range(self.cycles):
+                    if stop.is_set():
+                        break
+                    reading, hold = ctx.read_step()
+                    if hold:
+                        raise ValueError("Invalid step measurement")
+                    t = time.perf_counter() - start
+                    if k:
+                        buf.append_sample(t, {"inp": applied, "out": reading.values[ai[0].name]})
+                    if k and k % probe.window == 0:
+                        times, values = buf.snapshot()
+                        if self._applied_step_time is None:
+                            if probe.baseline_ready(values["out"][-3 * probe.window :]):
+                                level = self.ao_max
+                        else:
+                            self._step_plateau = probe.plateau_start(
+                                times, values["inp"], values["out"]
+                            )
+                            if self._step_plateau is not None:
+                                break
+                    ctx.write_step({ao[0].name: level}, dt_s=period)
+                    applied = ctx.guard.last_values[ao[0].name]
+                    if level == self.ao_max and self._applied_step_time is None:
+                        self._applied_step_time = time.perf_counter() - start
+                    _pace_next(start, k, period, stop, ctx.timing)
+
+        def pump():
+            from PySide6.QtCore import QCoreApplication
+
+            QCoreApplication.processEvents()
+            if progress and progress.cancelled:
+                session.request_stop()
+
+        session = AcquisitionSession(collect, plot_mode="realtime", process_events=pump)
+        session.run(buffer)
+        if session.worker_error:
+            raise ValueError(str(session.worker_error))
+        times, values = buffer.to_lists()
+        return (
+            (times, values["inp"], values["out"]),
+            period,
+            self.industrial_timing.analysis_issue(),
+        )
 
     def _run_prbs_step_attempt(self, probe_ts, low, arduino, progress_dialog, attempt):
         if progress_dialog is not None:
@@ -1387,12 +1499,15 @@ class SystemIdentification(Base):
             if self.prbs_seed is None:
                 raise ValueError("Set an integer seed for the automatic PRBS.")
             bounds = (0, 5) if arduino else (-10, 10)
+            if industrial:
+                output = self._industrial_io[2][0]
+                bounds = (output.min_eng, output.max_eng)
             if not bounds[0] <= low < high <= bounds[1] or (
                 arduino and int(low / 5 * 255) == int(high / 5 * 255)
             ):
                 raise ValueError("Choose distinct step levels within the device voltage range.")
             original_ts = self.ts
-            adaptive = progress_dialog is not None
+            adaptive = progress_dialog is not None and not industrial
             if adaptive:
                 from .utils.arduino_blocks import adc_scan_floor
 
@@ -1423,8 +1538,12 @@ class SystemIdentification(Base):
                             raise ValueError(
                                 "Increase the duration to collect enough samples for the step."
                             )
-                    recording, measured_period, issue = self._run_prbs_step_attempt(
-                        probe_ts, low, arduino, progress_dialog, attempt
+                    recording, measured_period, issue = (
+                        self._industrial_probe(probe_ts, progress_dialog)
+                        if industrial
+                        else self._run_prbs_step_attempt(
+                            probe_ts, low, arduino, progress_dialog, attempt
+                        )
                     )
                     if self.plot_closed_by_user or (
                         progress_dialog is not None and progress_dialog.cancelled
@@ -2783,8 +2902,15 @@ class SystemIdentification(Base):
         self.channels = [t.name for t in ai_list]
         self.ao_channels = [t.name for t in ao_list]
         self._industrial_io = (backend, ai_list, ao_list, interlock)
+        self._run_folder = None
+        if not ai_list or not ao_list:
+            raise ValueError("Select a process input and actuator")
+        if not self._prepare_pareto_curve("industrial"):
+            return False
         if self.automatic_prbs and not self._automatic_prbs_preflight(self.ts, industrial=True):
             return False
+        if self.automatic_prbs:
+            self.ts = self.prbs_design.sample_period
         self.cycles = self._prbs_sample_count(self.ts)
         wave_2d = validate_waveform(self._excitation(self.ts), ao_list)
         all_ch = [t.name for t in ai_list] + [t.name for t in ao_list]

@@ -154,3 +154,32 @@ def test_lqr(tmp_path):
     c.Q = [[0, 0]]
     with pytest.raises(ValueError):
         c.lqr_control_backend(plant(), [PV], [MV])
+
+
+def test_industrial_live_and_static():
+    from pydaq.system_identification import SystemIdentification
+    from pydaq.utils.live_identification import LiveExcitation, LiveHistory
+
+    s = SystemIdentification(ts=0.01, session_duration=1, ao_min=0, ao_max=8)
+    b = plant()
+    s._industrial_io = (b, [PV], [MV], None)
+    stop = StopEvent()
+    with LiveHistory() as h:
+
+        def read(tags):
+            if h.count == 3:
+                stop.set()
+            return SampleReading({"y": 3}, 0)
+
+        b.read_sync = read
+        s._live_worker_backend(h, stop, LiveExcitation([1, 2], 0.01, None))
+        assert len(b.writes) == 3 and h.count == 3
+    with LiveHistory() as h:
+        sweep = SimpleNamespace(current=4.0, period=0.01, ready=False, done=False)
+
+        def observe(*args):
+            sweep.done = True
+
+        sweep.observe = observe
+        s._static_worker_backend(h, StopEvent(), sweep)
+        assert h.count == 1 and b.writes[-1] == {"u": 4.0}
