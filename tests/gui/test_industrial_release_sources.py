@@ -214,3 +214,83 @@ def test_waveform_dialog_validation_and_accept(qtbot):
     dialog.refresh()
     dialog.accept()
     assert dialog.result() and dialog.parameters["frequency"] == 2
+
+
+@pytest.mark.parametrize("kind", ["prbs", "square", "sine", "ternary"])
+def test_operator_configures_signal_source_and_keeps_cancelled_settings(qtbot, monkeypatch, kind):
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QComboBox
+
+    from pydaq.guis.signal_generation_sources import open_source_editor
+
+    owner = SimpleNamespace(
+        signal_source_combo=QComboBox(), signal_source_settings={}, engineering_unit="mA"
+    )
+    qtbot.addWidget(owner.signal_source_combo)
+    owner.signal_source_combo.addItem(kind, kind)
+    owner.signal_source_combo.addItem("File", "file")
+
+    def interact(dialog):
+        assert dialog.apply.isEnabled()
+        if kind == "prbs":
+            dialog.fields["bits"].setValue(5)
+            dialog.fields["var_tb"].setValue(3)
+            dialog.fields["seed"].setValue(42)
+        elif kind == "square":
+            dialog.fields["duty"].setValue(30)
+        elif kind == "sine":
+            dialog.fields["phase"].setValue(45)
+        else:
+            dialog.fields["seed"].setValue(42)
+        dialog.accept()
+        return dialog.result()
+
+    editor_cls = _ExcitationEditor if kind == "ternary" else _SimpleWaveformEditor
+    monkeypatch.setattr(editor_cls, "exec", interact)
+    assert open_source_editor(owner, 0.05, 2, (4, 20))
+    saved = owner.signal_source_settings[kind].copy()
+    monkeypatch.setattr(editor_cls, "exec", lambda dialog: 0)
+    assert not open_source_editor(owner, 0.05, 2, (4, 20))
+    assert owner.signal_source_settings[kind] == saved
+    owner.signal_source_combo.setCurrentIndex(1)
+    assert not open_source_editor(owner, 0.05, 2, (4, 20))
+
+
+@pytest.mark.parametrize("operation", ["pid", "lqr", "ddc"])
+def test_industrial_control_forms_preserve_native_simulation_mode(qtbot, monkeypatch, operation):
+    from pydaq.guis.industrial_dialogs import IndustrialConnectionState
+    from pydaq.guis.industrial_forms import create_industrial_form, run_industrial_form
+
+    state = IndustrialConnectionState("opcua")
+    win = PYDAQ_Global_GUI()
+    qtbot.addWidget(win)
+    form = create_industrial_form(operation, state, win)
+    qtbot.addWidget(form)
+    form.yes_simulate_radio.setChecked(True)
+    calls = []
+    method = "start_func_LQR_Control" if operation == "lqr" else "show_graph_window"
+    monkeypatch.setattr(form, method, lambda: calls.append(operation))
+    run_industrial_form(operation, form, state, win)
+    assert calls == [operation] and state.backend is None
+
+
+def test_14_industrial_forms_never_scan_a_ni_device_at_creation(qtbot, monkeypatch):
+    from pydaq.guis.industrial_dialogs import IndustrialConnectionState
+    from pydaq.guis.industrial_forms import INDUSTRIAL_FORM_FACTORIES, create_industrial_form
+
+    win = PYDAQ_Global_GUI()
+    qtbot.addWidget(win)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("industrial form scanned NI hardware")
+
+    for factory in INDUSTRIAL_FORM_FACTORIES.values():
+        if hasattr(factory, "_nidaq_info"):
+            monkeypatch.setattr(factory, "_nidaq_info", forbidden)
+    for protocol in ("opcua", "modbus"):
+        state = IndustrialConnectionState(protocol)
+        for key in INDUSTRIAL_FORM_FACTORIES:
+            form = create_industrial_form(key, state, win)
+            qtbot.addWidget(form)
+            assert form._industrial_state is state and not form.device_combo.count()

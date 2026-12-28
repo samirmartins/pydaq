@@ -188,3 +188,53 @@ def test_industrial_live_and_static():
         sweep.observe = observe
         s._static_worker_backend(h, StopEvent(), sweep)
         assert h.count == 1 and b.writes[-1] == {"u": 4.0}
+
+
+@pytest.mark.parametrize(
+    "error,match",
+    [
+        ("no_matrix", "Set LQR matrices"),
+        ("riccati", "Riccati"),
+        ("reference", "reference"),
+        ("nonfinite", "finite Q"),
+    ],
+)
+def test_lqr_invalid_industrial_design_never_writes(error, match):
+    from pydaq.lqr_control import LQRControl
+
+    c = LQRControl(ts=0.01, session_duration=0.05, save=False)
+    c.A = c.B = c.C = c.Q = c.R = [[1.0]]
+    c.D = [[0.0]]
+    x_eq = [1]
+    if error == "no_matrix":
+        c.C = None
+    elif error == "riccati":
+        c.A, c.B = [[1.2]], [[0.0]]
+    elif error == "reference":
+        x_eq = [float("nan")]
+    else:
+        c.Q = [[float("nan")]]
+    b = plant()
+    with pytest.raises(ValueError, match=match):
+        c.lqr_control_backend(b, [PV], [MV], x_eq=x_eq)
+    assert not b.writes
+
+
+def test_lqr_holds_confirmed_mv_after_invalid_scan():
+    from pydaq.backends import QualityCode
+    from pydaq.lqr_control import LQRControl
+
+    c = LQRControl(ts=0.01, session_duration=0.03, save=False, plot_mode="no")
+    c.A = c.B = c.C = c.Q = c.R = [[1.0]]
+    c.D = [[0.0]]
+    b = plant(
+        [
+            SampleReading({"y": 1.0}, 0.0),
+            SampleReading({"y": 9.0}, 0.01, qualities={"y": QualityCode.BAD}),
+            SampleReading({"y": 2.0}, 0.02),
+        ]
+    )
+    c.lqr_control_backend(b, [PV], [MV], x_eq=[2], u_eq=[5])
+    assert c.state_h["y"][:2] == [1, 1]
+    assert c.input_h["u"][0] == c.input_h["u"][1]
+    assert len(b.writes) == 3 and c.industrial_timing.quality_counts["bad"] == 1

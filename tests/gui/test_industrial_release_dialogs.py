@@ -39,6 +39,10 @@ def test_simulator_restart_and_close_release_hardware_mapping(qtbot):
         dialog.use_opcua_in_workbench()
         opc_state = wb.industrial_states["opcua"]
         opc_backend = opc_state.backend
+        dialog.start_opcua()
+        assert not opc_backend.is_connected and opc_state.backend is None
+        dialog.use_opcua_in_workbench()
+        opc_backend = opc_state.backend
         dialog.close()
         assert not backend.is_connected and not opc_backend.is_connected
         assert state.backend is None and opc_state.backend is None
@@ -214,3 +218,60 @@ def test_simulators_never_reuse_a_real_connection_profile(qtbot):
             )
     finally:
         dialog.stop_all()
+
+
+def test_device_bar_accepts_dialogs_and_missing_profile_does_not_replace_state(
+    qtbot, monkeypatch, tmp_path
+):
+    from pydaq.backends import profiles
+
+    monkeypatch.setattr(profiles, "default_profiles_dir", lambda: tmp_path)
+    for protocol, dialog_cls in [
+        ("opcua", OpcUaConnectionDialog),
+        ("modbus", ModbusConnectionDialog),
+    ]:
+        state = IndustrialConnectionState(protocol, endpoint_label="configured")
+        state.interlock_tag = TagSpec(
+            "trip", "hr:20" if protocol == "modbus" else "ns=2;i=2", "input"
+        )
+        bar = IndustrialDeviceBar(state)
+        qtbot.addWidget(bar)
+        events = []
+        bar.state_changed.connect(lambda events=events: events.append(True))
+        monkeypatch.setattr(dialog_cls, "exec", lambda dialog: W.QDialog.Accepted)
+        monkeypatch.setattr(SafetyPolicyDialog, "exec", lambda dialog: W.QDialog.Accepted)
+        assert bar.open_connection_dialog() and bar.open_safety_dialog()
+        assert events == [True, True]
+        monkeypatch.setattr(SafetyPolicyDialog, "exec", lambda dialog: W.QDialog.Rejected)
+        assert not bar.open_safety_dialog() and events == [True, True]
+        bar.profile_combo.addItem("missing", "missing")
+        bar.profile_combo.setCurrentIndex(bar.profile_combo.findData("missing"))
+        bar._on_profile_selected()
+        assert state.endpoint_label == "configured" and state.interlock_tag is not None
+
+
+def test_opcua_nested_browse_and_error_remain_visible(qtbot, monkeypatch):
+    sim = OpcUaSimServer(plant_name="fopdt")
+    sim.start()
+    state = IndustrialConnectionState("opcua")
+    dialog = OpcUaConnectionDialog(state)
+    qtbot.addWidget(dialog)
+    try:
+        dialog.endpoint_edit.setText(sim.endpoint)
+        assert dialog.test_connection()
+        dialog._populate_tree(dialog._backend.browse(max_depth=3))
+        from PySide6.QtCore import Qt
+
+        assert dialog.tree.findItems("PV_Process", Qt.MatchRecursive | Qt.MatchExactly, 0)
+        dialog._populate_tree(dialog._backend.browse(max_depth=1))
+        parent = dialog.tree.findItems("PYDAQ_Plant", Qt.MatchExactly, 0)[0]
+
+        def fail(*a, **kw):
+            raise OSError("browse network unavailable")
+
+        monkeypatch.setattr(dialog._backend, "browse", fail)
+        dialog._expand(parent)
+        assert "browse network unavailable" in dialog.conn_status.text()
+    finally:
+        dialog.reject()
+        sim.stop()

@@ -173,3 +173,17 @@ def test_custom_ddc_recording_uses_engineering_units(tmp_path):
     columns = np.loadtxt(path / "control_action.dat")
     assert columns.tolist() == [[30, 35], [25, 25]]
     assert json.loads((path / "timing.json").read_text())["engineering_units"] == result["units"]
+
+
+def test_ddc_refuses_nonfinite_controller_before_actuation(monkeypatch):
+    from pydaq.data_driven_control import DataDrivenControl
+
+    worker = IndustrialWorker(worker_config(), plant(), PV, MV, None)
+    for k in range(8):
+        worker.prbs_buffer.append_sample(
+            k * 0.01, {"requested": float(k % 3), "u": float(k % 3), "y": float(k) / 5}
+        )
+    monkeypatch.setattr(DataDrivenControl, "tune_ncbt_open_loop", lambda *a: [float("nan")])
+    with pytest.raises(ValueError, match="non-finite"):
+        worker.design(0, 0)
+    assert not worker.backend.writes
