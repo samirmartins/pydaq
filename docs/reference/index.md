@@ -4,7 +4,7 @@ description: Find public PYDAQ classes, entry points and essential parameters fo
 ---
 # Core Python API
 
-This reference covers the Python API for PYDAQ 0.0.9. The desktop interface uses the same library. Hardware calls require a configured device.
+This reference covers the Python API for PYDAQ 0.0.10. The desktop interface uses the same library. Hardware calls require a configured device.
 
 | Class / import module | Main method | Essential settings |
 | --- | --- | --- |
@@ -19,6 +19,10 @@ This reference covers the Python API for PYDAQ 0.0.9. The desktop interface uses
 The `device` and `terminal` arguments identify the NI device and terminal mode; `com` identifies the Arduino serial port. Typical plot modes are `no`, `realtime` and `end` where accepted. Choose actual channels and units for your hardware, rather than copying default device names blindly.
 
 `PIDControl.update(feedback_value)` returns the control action and error; `DataDrivenController.update(error)` returns one scalar controller sample. See [offline examples](../jupyter_notebooks.md#offline-control-and-filtering-examples) for small reproducible calculations.
+
+## Industrial backends
+
+All seven operations support a shared `DeviceBackend` with `TagSpec` mappings, engineering units and explicit safety policies. See [OPC UA](../getting_started/opcua.md), [Modbus TCP/RTU](../getting_started/modbus.md) and [Industrial safety](../industrial_safety.md) for setup, polling, diagnostics and control.
 
 ## Migrating to 0.0.9
 

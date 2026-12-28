@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pydaq"
-version = "0.0.9"
+version = "0.0.10"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-keywords = ["Python", "Data Acquisition", "Signal Generation", "System Identification", "Control", "Arduino", "NI-DAQ"]
+keywords = ["Python", "Data Acquisition", "Signal Generation", "System Identification", "Control", "Arduino", "NI-DAQ", "OPC UA", "Modbus", "Fieldbus"]
 authors = [
   { name="Samir Angelo Milani Martins", email="milani.martins@gmail.com" },
 ]
-description = "Experimental data acquisition, signal generation, system identification and control with Python, Arduino and NI-DAQ."
+description = "Experimental data acquisition, signal generation, system identification and control with Python, Arduino, NI-DAQ, OPC UA/Fieldbus and Modbus."
 readme = "README.md"
 classifiers = [
     "Intended Audience :: Science/Research",
@@ -44,8 +44,8 @@ dependencies = [
     "sysidentpy==0.9.2",
     "scipy",
     "pyncbt>=0.1.1",
-    "asyncua>=1.1",
-    "pymodbus>=3.6",
+    "asyncua>=1.1,<4",
+    "pymodbus>=3.6,<4",
 ]
 
 [project.scripts]

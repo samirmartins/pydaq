@@ -8,6 +8,13 @@ The [PyPI package page](https://pypi.org/project/pydaq/) is the official source 
 
 ## Recent highlights
 
+### 0.0.10 (in development)
+
+- [OPC UA/Fieldbus](../getting_started/opcua.md) and [Modbus TCP/RTU](../getting_started/modbus.md) using a common extensible device backend.
+- Engineering-unit tag maps, industrial safety policies, communication diagnostics and simulated protocol servers.
+- Acquisition, excitation, identification, and interactive PID/DDC and LQR workflows using mapped industrial tags.
+- Two additional offline industrial simulation notebooks and progressive field-validation guides.
+
 ### 0.0.9
 
 - **Python API:** [Experiment names now match the desktop interface](../reference/index.md#migrating-to-009). The previous names remain available with a deprecation warning.

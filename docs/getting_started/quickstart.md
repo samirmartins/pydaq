@@ -1,6 +1,6 @@
 ---
 title: Quickstart - your first experiment
-description: Launch PYDAQ on Windows, Linux or Python, run a PID simulation without hardware or record your first signal with Arduino or NI-DAQ.
+description: Launch PYDAQ on Windows, Linux or Python, run a PID simulation without hardware or record your first signal with Arduino, NI-DAQ, OPC UA or Modbus.
 desktop_download: true
 ---
 # Quickstart - your first experiment
@@ -50,6 +50,10 @@ pydaq.gui()
 Watch the output settle near **2.5 V**. The remaining **0.5 V** is the steady-state error for this plant and proportional gain.
 
 ![PID simulation showing the output, tracking error and control action after a setpoint change from 5 V to 3 V](../img/quickstart_pid_simulation.png)
+
+### With industrial simulators
+
+Open **Tools > Industrial Simulators**, start OPC UA or Modbus TCP, and select **Use in Workbench**. The mapped input and output tags carry engineering units and safe-stop policies. Start with the read-only benchmark and data acquisition before running control. See [OPC UA / Fieldbus](opcua.md), [Modbus TCP/RTU](modbus.md) and [Industrial safety](../industrial_safety.md).
 
 ### With hardware
 

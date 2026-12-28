@@ -14,6 +14,7 @@ This notebook runs 100% offline using PYDAQ's built-in `ModbusTcpSimServer` (`FO
 3. Running an open-loop step experiment and closed-loop PID control with `SafeStopPolicy`.
 
 ```python
+import time
 import matplotlib.pyplot as plt
 from pydaq.backends import SafeStopMode, SafeStopPolicy, TagSpec, benchmark_modbus
 from pydaq.backends.modbus_backend import ModbusBackend, ModbusConfig
@@ -27,7 +28,7 @@ print(f"Modbus TCP simulator listening on {host}:{port}")
 ```
 
 ```text
-Modbus TCP simulator listening on 127.0.0.1:41405
+Modbus TCP simulator listening on 127.0.0.1:45381
 ```
 
 ```python
@@ -68,8 +69,8 @@ with backend:
 ```
 
 ```text
-Initial values: {'PV_Scaled': 0.02, 'PV_Process': 0.01523585431277752}
-Read RTT p50: 0.45 ms | Recommended min Ts: 0.050 s
+Initial values: {'PV_Scaled': 0.0, 'PV_Process': 0.0}
+Read RTT p50: 0.37 ms | Recommended min Ts: 0.050 s
 ```
 
 ```python
@@ -105,11 +106,12 @@ pid = PIDControl(Kp=1.2, Ki=0.8, Kd=0.0, setpoint=40.0, period=0.05)
 pid.pid_control_backend(backend, pv_f32, mv_f32, bumpless=True)
 t_hist, pv_hist, mv_hist = [], [], []
 try:
-    for k in range(40):
-        _, pv_val, _, mv_val = pid.update_plot_backend()
-        t_hist.append(k * 0.05)
+    for _ in range(80):
+        pv_val, err_val, sp_val, mv_val = pid.update_plot_backend()
+        t_hist.append(pid.measurement_time)
         pv_hist.append(pv_val)
         mv_hist.append(mv_val)
+        time.sleep(0.05)
 finally:
     stop_info = pid.close_backend()
     server.stop()

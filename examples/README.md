@@ -1,10 +1,10 @@
 # PYDAQ Example Notebooks
 
-This directory contains didactic Jupyter notebooks covering every major feature of **PYDAQ** in **offline simulation** and on **Arduino** and **NI-DAQ** boards. To open the desktop interface, run `pydaq` in a terminal or `pydaq.gui()` in Python.
+This directory contains didactic Jupyter notebooks covering every major feature of **PYDAQ** in **offline simulation** and with **Arduino**, **NI-DAQ**, **OPC UA** and **Modbus**. To open the desktop interface, run `pydaq` in a terminal or `pydaq.gui()` in Python.
 
 ## Offline Simulation (No Hardware Required)
 
-Install PYDAQ 0.0.9 and Matplotlib in your Jupyter environment. The test suite runs every notebook in `simulation/` without a board.
+Install PYDAQ 0.0.10 and Matplotlib in your Jupyter environment. The test suite runs every notebook in `simulation/` without a board.
 
 | Notebook | Level | Description |
 | --- | --- | --- |
@@ -17,6 +17,9 @@ Install PYDAQ 0.0.9 and Matplotlib in your Jupyter environment. The test suite r
 | [example_pid_control_simulation.ipynb](simulation/example_pid_control_simulation.ipynb) | Beginner / Intermediate | P vs. PI vs. PID on a second-order plant |
 | [example_lqr_control_simulation.ipynb](simulation/example_lqr_control_simulation.ipynb) | Intermediate | Discrete LQR weighting (`Q`/`R`) and MIMO trajectory tracking with `data/trajectory_test.txt` |
 | [example_data_driven_control_simulation.ipynb](simulation/example_data_driven_control_simulation.ipynb) | Intermediate / Advanced | NCbT tuning from open-loop data (`tune_ncbt_open_loop`) and closed-loop check against the reference model |
+
+| [example_opcua_industrial_simulation.ipynb](simulation/example_opcua_industrial_simulation.ipynb) | Intermediate | Real OPC UA simulator, tag discovery, benchmark, open-loop experiment and bumpless PID |
+| [example_modbus_industrial_simulation.ipynb](simulation/example_modbus_industrial_simulation.ipynb) | Intermediate | Real Modbus TCP simulator, register mapping, benchmark, open-loop experiment and bumpless PID |
 
 ## Hardware Experiments (Arduino & NI-DAQ)
 

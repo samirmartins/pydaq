@@ -26,7 +26,7 @@
   <a href="https://www.pydaq.org">www.pydaq.org</a>
 </h3>
 
-PYDAQ is a Python package for data acquisition, signal generation, system identification, digital filtering, and real-time control using Arduino and NI-DAQ devices.
+PYDAQ is a Python package for data acquisition, signal generation, system identification, digital filtering, and real-time control using Arduino, NI-DAQ, OPC UA/Fieldbus and Modbus TCP/RTU devices.
 
 It provides a unified graphical interface, a Python API, and Jupyter notebook examples for laboratory experiments, rapid prototyping, teaching, and research workflows.
 
@@ -38,7 +38,7 @@ PYDAQ supports the following experimental workflows:
 
 | Capability | Description |
 | :--- | :--- |
-| Data Acquisition | Acquire, plot, and save single- or multi-channel data from Arduino or NI-DAQ boards |
+| Data Acquisition | Acquire, plot, and save single- or multi-channel data from Arduino, NI-DAQ or industrial tags |
 | Signal Generation | Send built-in waveforms (step, sine, square, chirp, PRBS, multisine) or `.dat` files with live preview (analog, digital, and Arduino 0–255 PWM) |
 | Open-Loop Experiment | Run step-response tests (with Ziegler-Nichols PID tuning) or apply arbitrary custom waveforms while acquiring simultaneously |
 | Excitation design | Design a PRBS from a step response or choose APRBS, multisine, chirp, band-limited noise, ternary PRS or double pulse |
@@ -76,14 +76,16 @@ pydaq.gui()
 
 Alternatively, use the [Python API](https://pydaq.org/reference/) to run experiments without the GUI. See the [0.0.9 migration guide](https://pydaq.org/reference/#migrating-to-009) for renamed classes and methods.
 
+**Industrial devices:** Connect to [OPC UA/Fieldbus](https://pydaq.org/getting_started/opcua/) or [Modbus TCP/RTU](https://pydaq.org/getting_started/modbus/) through engineering-unit tag maps. The same seven operations, benchmarking, safety policies and built-in protocol simulators are available from the Workbench and Python API.
+
 **Hardware notes:**
 
 - Arduino supports automated firmware upload on Windows and Linux (`arduino-cli` is downloaded on demand).
-- NI-DAQ requires the [NI-DAQmx drivers](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html#494676).
+- NI-DAQ requires the [NI-DAQmx drivers](https://www.ni.com/en/support/downloads/drivers/download.ni-daq-mx.html).
 
 The Python package requires **Python 3.10 or newer**. See the [Quickstart](https://pydaq.org/getting_started/quickstart/) for additional details.
 
-More details are available in the [documentation](https://pydaq.org) and in the [16 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 9 offline simulation notebooks that require no hardware).
+More details are available in the [documentation](https://pydaq.org) and in the [18 Jupyter notebook examples](https://github.com/samirmartins/pydaq/blob/main/examples/README.md) (including 11 offline simulation notebooks that require no hardware).
 
 ---
 

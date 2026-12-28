@@ -74,6 +74,8 @@ def test_build_pyinstaller_args_windows_and_linux(tmp_path):
     for args in (win_args, linux_args):
         metadata = {package for flag, package in zip(args, args[1:]) if flag == "--copy-metadata"}
         assert {"nidaqmx", "nitypes"} <= metadata
+        assert ("--collect-all", "asyncua") in set(zip(args, args[1:]))
+        assert ("--collect-submodules", "pymodbus") in set(zip(args, args[1:]))
         # Offline and Pareto report exports resolve versions from distribution metadata.
         assert {"sysidentpy", "numpy", "scipy"} <= metadata
 

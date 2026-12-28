@@ -17,6 +17,8 @@ In the **PYDAQ Workbench** desktop app:
 ## Python API Example
 
 ```python
+import time
+
 from pydaq.backends import SafeStopMode, SafeStopPolicy, TagSpec, benchmark_opcua
 from pydaq.backends.opcua_backend import OpcUaBackend, OpcUaConfig
 from pydaq.data_acquisition import DataAcquisition
@@ -47,6 +49,12 @@ daq.data_acquisition_opcua(backend, [pv])
 # 3. Closed-loop PID with bumpless transfer and guaranteed SafeStop
 pid = PIDControl(Kp=1.2, Ki=0.4, Kd=0.0, setpoint=25.0, period=0.5)
 pid.pid_control_backend(backend, pv, mv, bumpless=True)
+try:
+    for _ in range(60):
+        pv_value, error, setpoint, mv_value = pid.update_plot_backend()
+        time.sleep(pid.period)
+finally:
+    pid.close_backend()
 ```
 
 ## Fieldbus Macrocycles and Stale Data

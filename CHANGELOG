@@ -1,6 +1,14 @@
 PYDAQ Changelog
 ===============
 
+v0.0.10
+-------
+
+- Add a shared industrial DeviceBackend with OPC UA/Fieldbus and Modbus TCP/RTU support.
+- Add engineering-unit tag mapping, safety interlocks, explicit safe-stop policies and real protocol simulators.
+- Integrate the seven experimental operations and benchmarking with the industrial Workbench forms.
+- Include runnable industrial simulation notebooks and progressive field-validation guides.
+
 v0.0.9
 ------
 

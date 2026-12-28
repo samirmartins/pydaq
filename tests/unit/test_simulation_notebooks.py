@@ -42,6 +42,12 @@ def test_simulation_notebook_executes_cleanly(nb_path: Path, monkeypatch):
             if not source.strip():
                 continue
             exec(compile(source, f"{nb_path.name}#cell{idx}", "exec"), namespace)
+        if "industrial_simulation" in nb_path.name:
+            pid = namespace["pid"]
+            assert namespace["pv_hist"][-1] == pytest.approx(pid.feedback_calibrated)
+            assert pid.measurement_time >= 1.8
+            assert max(namespace["pv_hist"]) > min(namespace["pv_hist"])
+            assert pid.industrial_timing.safe_stop_results
     finally:
         plt.close("all")
 

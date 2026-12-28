@@ -1,6 +1,6 @@
 ---
 title: PYDAQ - Data acquisition and control with Python
-description: Acquire experimental signals, identify dynamic systems and design controllers with PYDAQ, an open-source Python toolkit for Arduino and NI-DAQ.
+description: Acquire experimental signals, identify dynamic systems and design controllers with PYDAQ, an open-source Python toolkit for Arduino, NI-DAQ, OPC UA and Modbus.
 template: home.html
 hide:
   - navigation
@@ -16,7 +16,7 @@ hide:
 
 # Data acquisition and control with Python { #home }
 
-Record signals with Arduino or NI-DAQ, identify models and test controllers in PYDAQ.
+Record signals with Arduino, NI-DAQ, OPC UA or Modbus, identify models and test controllers in PYDAQ.
 
 <div class="install-command" id="installation" markdown="1">
 
@@ -52,6 +52,8 @@ pip install pydaq
       <strong>Hardware Setup</strong>
       <a id="arduino" href="getting_started/arduino/">Arduino</a>
       <a id="ni-daq" href="getting_started/nidaq/">NI-DAQ</a>
+      <a href="getting_started/opcua/">OPC UA / Fieldbus</a>
+      <a href="getting_started/modbus/">Modbus</a>
     </p>
   </div>
   <ul class="experiments">

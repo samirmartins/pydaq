@@ -15,6 +15,7 @@ This notebook runs 100% offline using PYDAQ's built-in `OpcUaSimServer` (`FOPDT`
 4. Running closed-loop `PIDControl` with bumpless transfer and `SafeStopPolicy`.
 
 ```python
+import time
 import matplotlib.pyplot as plt
 from pydaq.backends import SafeStopMode, SafeStopPolicy, TagSpec, benchmark_opcua
 from pydaq.backends.opcua_backend import OpcUaBackend, OpcUaConfig
@@ -29,7 +30,7 @@ print("OPC UA endpoint:", endpoint)
 ```
 
 ```text
-OPC UA endpoint: opc.tcp://127.0.0.1:49241/pydaq/plant
+OPC UA endpoint: opc.tcp://127.0.0.1:47527/pydaq/plant
 ```
 
 ```python
@@ -59,7 +60,7 @@ with backend:
 ```text
 PV: PV_Process | read_only=True | unit=%
 MV: MV_Valve | read_only=False | unit=%
-Read RTT p50: 0.54 ms | Recommended min Ts: 0.100 s
+Read RTT p50: 0.51 ms | Recommended min Ts: 0.100 s
 ```
 
 ```python
@@ -95,11 +96,12 @@ pid = PIDControl(Kp=1.2, Ki=0.8, Kd=0.0, setpoint=40.0, period=0.05)
 pid.pid_control_backend(backend, pv_tag, mv_tag, bumpless=True)
 t_hist, pv_hist, mv_hist = [], [], []
 try:
-    for k in range(40):
-        _, pv_val, _, mv_val = pid.update_plot_backend()
-        t_hist.append(k * 0.05)
+    for _ in range(80):
+        pv_val, err_val, sp_val, mv_val = pid.update_plot_backend()
+        t_hist.append(pid.measurement_time)
         pv_hist.append(pv_val)
         mv_hist.append(mv_val)
+        time.sleep(0.05)
 finally:
     stop_info = pid.close_backend()
     server.stop()

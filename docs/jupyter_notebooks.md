@@ -26,7 +26,7 @@ Browse the [complete examples directory](https://github.com/samirmartins/pydaq/t
 
 ## Offline system identification examples
 
-Run these examples with PYDAQ 0.0.9 and SysIdentPy 0.9.2. Each notebook generates its own data. Start with the RC circuit to see how the excitation affects the frequencies you can observe.
+Run these examples with PYDAQ 0.0.10 and SysIdentPy 0.9.2. Each notebook generates its own data. Start with the RC circuit to see how the excitation affects the frequencies you can observe.
 
 | Simulation notebook | Level | Topics covered |
 | --- | --- | --- |

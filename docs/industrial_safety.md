@@ -12,7 +12,7 @@ Unlike benchtop boards where writing `0 V` on stop is usually harmless, industri
 | --- | --- |
 | **`ActuatorGuard`** | Requires finite `[min_eng, max_eng]` on every output `TagSpec`, rejects `NaN`/`Inf`, clamps commands to engineering bounds, and enforces `max_slew_rate` (units/second). |
 | **`SafeStopPolicy`** | Executed in `finally:` on normal completion, user stop, or exception. Supports `HOLD` (keep last command), `SAFE_VALUE` (write explicit safe command), and `RELEASE_MODE` (write safe value and release controller mode tag). |
-| **`CommunicationWatchdog`** | Monitors read quality (`GOOD` / `UNCERTAIN` / `BAD`) and consecutive failures; holds last safe output on transient `UNCERTAIN` and aborts cleanly with `safe_stop()` after `max_consecutive_bad` failures. |
+| **`CommunicationWatchdog`** | Monitors read quality (`GOOD` / `UNCERTAIN` / `BAD`) and consecutive failures; holds the last valid state for transient `BAD` or `DISCONNECTED` readings and aborts with `safe_stop()` after `max_consecutive_bad` consecutive failures (default 3). `UNCERTAIN` is recorded but does not count as a failed cycle. |
 | **`InterlockChecker`** | Polls an optional safety interlock tag before actuation and on every cycle, aborting immediately if tripped. |
 | **`ConnectionProfile`** | Saves reusable connection + tag maps as versioned JSON under `~/.pydaq/connections/` while automatically stripping secrets (`password`, `token`, `secret`). |
 
@@ -32,4 +32,4 @@ Third-party packages can plug additional industrial or laboratory hardware into 
 my_protocol = "my_package.backend:register_backend"
 ```
 
-The callable receives `default_registry` and registers a `DeviceFamily` and backend factory.
+A callable named `register_backend(registry)` receives the registry and can register a `DeviceFamily` and factory. Alternatively, the entry point may reference a backend factory directly; the registry assigns the entry-point name as the family key.
