@@ -593,12 +593,18 @@ class RealtimePlotWindow(QtWidgets.QMainWindow):
         self,
         active_plots: Sequence[str] = ("y", "x", "e", "u"),
         show_pwm_axis: bool = False,
+        y_unit: str = "",
+        u_unit: str = "V",
     ) -> None:
         labels = {
             "y": "Outputs (y)",
             "x": "States (x)",
             "e": "State Error (e)",
-            "u": "Control Effort (u) [V]",
+            "u": "Control Effort (u)",
+        }
+        labels = {
+            key: label + (f" [{unit}]" if (unit := (u_unit if key == "u" else y_unit)) else "")
+            for key, label in labels.items()
         }
         active = [k for k in active_plots if k in labels]
         first_panel: str | None = None

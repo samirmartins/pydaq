@@ -555,15 +555,16 @@ class SignalGeneration(Base):
 
     def signal_generation_backend(self, backend, tags, *, interlock=None):
         """Generate a waveform on any ``DeviceBackend`` (OPC UA, Modbus, or plugin)."""
-        from pydaq.backends.runner import run_polling_generation, save_industrial_session
+        from pydaq.backends.runner import (
+            run_polling_generation,
+            run_session,
+            save_run,
+            validate_waveform,
+        )
 
         tag_list = list(tags)
         self.channels = [t.name for t in tag_list]
-        arr = np.asarray(self.data, dtype=np.float64)
-        if arr.size == 0:
-            raise ValueError("[PYDAQ] SignalGeneration data must not be empty.")
-        if arr.ndim == 1:
-            arr = np.tile(arr[:, np.newaxis], (1, len(tag_list)))
+        arr = validate_waveform(self.data, tag_list)
         buffer = GrowableChannelBuffer(self.channels)
         timing_holder = []
 
@@ -579,28 +580,13 @@ class SignalGeneration(Base):
             )
             timing_holder.append(timing)
 
-        session = AcquisitionSession(_worker, plot_mode="no")
-        session.run(buffer)
-        if session.worker_error is not None:
-            raise session.worker_error
-
+        finish = run_session(self, _worker, buffer, "Signal Generation", [], tag_list)
         t_arr, d_map = buffer.snapshot()
-        self.time_var = t_arr.tolist()
+        self.time_var = {ch: t_arr.tolist() for ch in self.channels}
         self.sent_data_history = {ch: d_map[ch].tolist() for ch in self.channels}
         self.industrial_timing = timing_holder[0] if timing_holder else None
-        if self.save:
-            summary = (
-                self.industrial_timing.to_timing_summary(t_arr, expected=arr.shape[0])
-                if self.industrial_timing is not None
-                else None
-            )
-            save_industrial_session(
-                self.path,
-                "signal_generation",
-                t_arr,
-                inputs=self.sent_data_history,
-                timing_summary=summary,
-            )
+        save_run(self, "signal_generation", t_arr, len(arr), inputs=self.sent_data_history)
+        finish()
         return True
 
     signal_generation_opcua = signal_generation_backend

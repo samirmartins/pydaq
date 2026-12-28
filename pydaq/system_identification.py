@@ -1349,7 +1349,9 @@ class SystemIdentification(Base):
         except OSError as exc:
             warnings.warn(f"[PYDAQ] Could not save the automatic PRBS step: {exc}", stacklevel=2)
 
-    def _automatic_prbs_preflight(self, nominal_period, *, arduino=False, progress_dialog=None):
+    def _automatic_prbs_preflight(
+        self, nominal_period, *, arduino=False, progress_dialog=None, industrial=False
+    ):
         """Measure one step, release the device, then fit the dynamics and plan the PRBS."""
         from dataclasses import asdict
 
@@ -2606,6 +2608,15 @@ class SystemIdentification(Base):
 
     def _identification_sampling(self, start, end):
         """Use the acquisition clock, or estimate the period from the fitted record."""
+        industrial = getattr(self, "industrial_timing", None)
+        if industrial is not None:
+            times = self.time_var[start:end]
+            if (
+                len(times) > 1
+                and industrial.to_timing_summary(times)["regular"]
+                and not industrial.analysis_issue()
+            ):
+                return float(np.median(np.diff(times))), "industrial polling timestamps"
         arduino = getattr(self, "timing", None)
         if arduino is not None and arduino.valid and arduino.period is not None:
             return arduino.period * arduino.tick_us * 1e-6, "Arduino board timer"
@@ -2759,23 +2770,23 @@ class SystemIdentification(Base):
 
     def system_identification_backend(self, backend, ai_tags, ao_tags, *, interlock=None):
         """Run excitation + system identification over any ``DeviceBackend``."""
-        from pydaq.backends.runner import run_polling_io_experiment, save_industrial_session
+        from pydaq.backends.runner import (
+            run_polling_io_experiment,
+            run_session,
+            save_run,
+            validate_waveform,
+        )
 
         ai_list, ao_list = list(ai_tags), list(ao_tags)
-        n_cycles = sample_count(self.session_duration, self.ts)
-        wf = generate_excitation(
-            "prbs",
-            n_cycles,
-            self.ts,
-            bits=self.prbs_bits,
-            samples_per_bit=self.var_tb,
-            low=float(self.ao_min),
-            high=float(self.ao_max),
-            seed=self.prbs_seed,
-        )
-        stim_1d = np.asarray(wf.values, dtype=np.float64).ravel()
-        wave_2d = np.tile(stim_1d[:, np.newaxis], (1, len(ao_list)))
-
+        self._validate_identification_options()
+        self.identification_error = self.acquired_model = self.timing = self.ni_timing = None
+        self.channels = [t.name for t in ai_list]
+        self.ao_channels = [t.name for t in ao_list]
+        self._industrial_io = (backend, ai_list, ao_list, interlock)
+        if self.automatic_prbs and not self._automatic_prbs_preflight(self.ts, industrial=True):
+            return False
+        self.cycles = self._prbs_sample_count(self.ts)
+        wave_2d = validate_waveform(self._excitation(self.ts), ao_list)
         all_ch = [t.name for t in ai_list] + [t.name for t in ao_list]
         buffer = GrowableChannelBuffer(all_ch)
         timing_holder = []
@@ -2793,44 +2804,42 @@ class SystemIdentification(Base):
             )
             timing_holder.append(timing)
 
-        session = AcquisitionSession(_worker, plot_mode="no")
-        session.run(buffer)
-        if session.worker_error is not None:
-            raise session.worker_error
-
+        finish = run_session(self, _worker, buffer, "System Identification", ai_list, ao_list)
         t_arr, d_map = buffer.snapshot()
-        self.time_var = {ch: t_arr.tolist() for ch in all_ch}
+        self.time_var = t_arr.tolist()
         self.input_data = {t.name: d_map[t.name].tolist() for t in ao_list}
         self.output_data = {t.name: d_map[t.name].tolist() for t in ai_list}
         self.industrial_timing = timing_holder[0] if timing_holder else None
-        if self.industrial_timing is not None:
-            issue = self.industrial_timing.analysis_issue()
-            if issue:
-                warnings.warn(f"[PYDAQ] Industrial identification note: {issue}", stacklevel=2)
-
-        if self.save:
-            summary = (
-                self.industrial_timing.to_timing_summary(t_arr, expected=wave_2d.shape[0])
-                if self.industrial_timing is not None
-                else None
+        self.cycles = len(t_arr)
+        self.inp_read = self.input_data[self.ao_channels[0]]
+        self.out_read = self.output_data[self.channels[0]]
+        self.input_time = self.industrial_timing.input_times
+        save_run(
+            self,
+            "system_identification",
+            t_arr,
+            len(wave_2d),
+            inputs=self.input_data,
+            outputs=self.output_data,
+            extra_files={"input_time": self.input_time},
+        )
+        finish()
+        if len(ai_list) != 1 or len(ao_list) != 1:
+            self.identification_error = (
+                "Automatic identification requires one input and one output."
             )
-            save_industrial_session(
-                self.path,
-                "system_identification",
-                t_arr,
-                inputs=self.input_data,
-                outputs=self.output_data,
-                timing_summary=summary,
-            )
-
-        if (
-            len(ai_list) == 1
-            and len(ao_list) == 1
-            and t_arr.size > max(self.out_lag, self.inp_lag) + 4
+        elif self.industrial_timing.stale_ratio > 0.25 or any(
+            self.industrial_timing.quality_counts.get(q) for q in ("bad", "disconnected")
         ):
-            u_col = np.asarray(self.input_data[ao_list[0].name], dtype=np.float64).reshape(-1, 1)
-            y_col = np.asarray(self.output_data[ai_list[0].name], dtype=np.float64).reshape(-1, 1)
-            self._try_identify(u_col[1:], y_col[:-1])
+            self.identification_error = self.industrial_timing.analysis_issue()
+        elif self.cycles <= max(self.out_lag, self.inp_lag) + 4:
+            self.identification_error = "Too few usable samples."
+        else:
+            self._try_identify(
+                np.asarray(self.inp_read)[:, None], np.asarray(self.out_read)[:, None]
+            )
+        if self.identification_error:
+            warnings.warn(self.identification_error, stacklevel=2)
         return True
 
     system_identification_opcua = system_identification_backend

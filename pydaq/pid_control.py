@@ -234,6 +234,7 @@ class PIDControl(Base):
         """Initialize PID closed-loop control on any ``DeviceBackend`` with optional bumpless start."""
         from pydaq.backends.runner import BackendSessionContext
 
+        self.ao_min, self.ao_max = ao_tag.min_eng, ao_tag.max_eng
         self._backend_ai = ai_tag
         self._backend_ao = ao_tag
         self._backend_ctx = BackendSessionContext(
@@ -252,12 +253,23 @@ class PIDControl(Base):
         self.previous_output = 0.0
         self.output = 0.0
 
-        if bumpless and self.Ki != 0.0:
-            reading, _ = self._backend_ctx.read_step()
-            y0 = self.calibrationuv(reading.values[ai_tag.name])
-            u0 = self._backend_ctx.initial_outputs.get(ao_tag.name, 0.0)
-            self.previous_feedback = y0
-            self.integral = (u0 - self.Kp * (self.setpoint - y0)) / self.Ki
+        if bumpless:
+            try:
+                reading, _ = self._backend_ctx.read_step()
+                self.feedback_value = reading.values[ai_tag.name]
+                y0 = self.feedback_calibrated = self.previous_feedback = self.calibrationuv(
+                    self.feedback_value
+                )
+                u0 = self._backend_ctx.initial_outputs.get(ao_tag.name, 0.0)
+                if not np.isfinite(y0) or not np.isfinite(u0):
+                    raise ValueError("Invalid initial feedback or actuator")
+                self.control = self.control_voltage = u0
+                self.error = self.setpoint - y0
+                if self.Ki:
+                    self.integral = (u0 - self.Kp * self.error) / self.Ki
+            except Exception:
+                self.close_backend()
+                raise
         return True
 
     def update_plot_backend(self):
@@ -267,13 +279,11 @@ class PIDControl(Base):
             return (0.0, 0.0, self.setpoint, 0.0)
         reading, hold = ctx.read_step()
         self.measurement_time = reading.host_time_s
-        if not hold:
-            self.feedback_value = reading.values[self._backend_ai.name]
-        self.feedback_calibrated = self.calibrationuv(self.feedback_value)
-        prev_integral = self.integral
-        self.control_unit, self.error = self.update(self.feedback_calibrated)
         if hold:
-            self.integral = prev_integral
+            return self.feedback_calibrated, self.error, self.setpoint, self.control
+        self.feedback_value = reading.values[self._backend_ai.name]
+        self.feedback_calibrated = self.calibrationuv(self.feedback_value)
+        self.control_unit, self.error = self.update(self.feedback_calibrated)
         self.control = self.calibrationvu(self.control_unit)
         self._clamp_control_with_anti_windup(self._backend_ao.min_eng, self._backend_ao.max_eng)
         ctx.write_step({self._backend_ao.name: self.control}, dt_s=self.period)
@@ -288,7 +298,9 @@ class PIDControl(Base):
         if ctx is None:
             return {}
         self._backend_ctx = None
-        ctx.__exit__(None, None, None)
+        import sys
+
+        ctx.__exit__(*sys.exc_info())
         self.industrial_timing = ctx.timing
         return ctx.safe_stop_outcomes
 

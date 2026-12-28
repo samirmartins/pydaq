@@ -143,6 +143,8 @@ def test_e2e_opcua_system_identification_identifies_model(fopdt_opcua, tmp_path)
     )
     sid.path = str(tmp_path)
     sid.system_identification_opcua(backend, [pv], [mv])
+    assert sid.identification_error is None and sid.acquired_model is not None
+    assert len(sid.time_var) == len(sid.output_data["PV_Process"])
 
     assert len(sid.output_data["PV_Process"]) >= 30
     assert list(tmp_path.rglob("timing.json"))

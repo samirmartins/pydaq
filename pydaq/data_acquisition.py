@@ -607,12 +607,17 @@ class DataAcquisition(Base):
 
     def data_acquisition_backend(self, backend, tags, *, filter_coefs=None, interlock=None):
         """Acquire data from any ``DeviceBackend`` (OPC UA, Modbus, or plugin)."""
-        from pydaq.backends.runner import run_polling_acquisition, save_industrial_session
+        from pydaq.backends.runner import (
+            run_polling_acquisition,
+            run_session,
+            save_run,
+        )
 
         tag_list = list(tags)
         self.channels = [t.name for t in tag_list]
         buffer = GrowableChannelBuffer(self.channels)
-        filt = StatefulDigitalFilter(filter_coefs) if filter_coefs is not None else None
+        self.coeffs = filter_coefs if filter_coefs is not None and len(filter_coefs) else []
+        filt = StatefulDigitalFilter(self.coeffs) if len(self.coeffs) else None
         filt_buffer = GrowableChannelBuffer(self.channels) if filt is not None else None
         timing_holder = []
 
@@ -630,11 +635,9 @@ class DataAcquisition(Base):
             )
             timing_holder.append(timing)
 
-        session = AcquisitionSession(_worker, plot_mode="no")
-        session.run(buffer)
-        if session.worker_error is not None:
-            raise session.worker_error
-
+        finish = run_session(
+            self, _worker, buffer, "Data Acquisition", tag_list, filtered=filt_buffer
+        )
         t_arr, d_map = buffer.snapshot()
         self.time_var = {ch: t_arr.tolist() for ch in self.channels}
         self.data = {ch: d_map[ch].tolist() for ch in self.channels}
@@ -644,21 +647,29 @@ class DataAcquisition(Base):
             self.data_filtered = {ch: f_map[ch].tolist() for ch in self.channels}
 
         self.industrial_timing = timing_holder[0] if timing_holder else None
-        if self.save:
-            expected = sample_count(self.session_duration, self.ts)
-            summary = (
-                self.industrial_timing.to_timing_summary(t_arr, expected=expected)
-                if self.industrial_timing is not None
-                else None
+        expected = sample_count(self.session_duration, self.ts)
+        summary = self.industrial_timing.to_timing_summary(t_arr, expected=expected)
+        if filt and not summary["regular"]:
+            self.coeffs = []
+            self.data_filtered = {}
+            warnings.warn(
+                "Filter disabled because measurements are irregular or stale.", stacklevel=2
             )
-            save_industrial_session(
-                self.path,
-                "data_acquisition",
-                t_arr,
-                data=self.data,
-                filtered=self.data_filtered or None,
-                timing_summary=summary,
-            )
+        extra = {}
+        if self.data_filtered:
+            from itertools import zip_longest
+
+            extra["filter_coeffs"] = list(zip_longest(filt.b, filt.a, fillvalue=0.0))
+        save_run(
+            self,
+            "data_acquisition",
+            t_arr,
+            expected,
+            data=self.data,
+            filtered=self.data_filtered,
+            extra_files=extra,
+        )
+        finish()
         return True
 
     data_acquisition_opcua = data_acquisition_backend

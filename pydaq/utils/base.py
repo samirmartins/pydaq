@@ -361,15 +361,15 @@ class Base:
                 stacklevel=2,
             )
 
-    def _start_updatable_plot(self, title_str="Data Acquisition", *, show_pwm_axis=False):
+    def _start_updatable_plot(
+        self, title_str="Data Acquisition", *, show_pwm_axis=False, ylabel="Voltage (V)"
+    ):
         """Start an interactive pyqtgraph real-time plot window."""
         from pydaq.guis.realtime_plot import RealtimePlotWindow
 
         self.fig = RealtimePlotWindow(title=title_str, live=True)
         self.fig._label = "iter_plot"
-        self.ax = self.fig.configure_standard(
-            ylabel="Voltage (V)", xlabel="Time (s)", title=title_str
-        )
+        self.ax = self.fig.configure_standard(ylabel=ylabel, xlabel="Time (s)", title=title_str)
         if show_pwm_axis:
             self.fig.plot_widget.add_pwm_axis("main")
         self.fig.show()
@@ -592,7 +592,9 @@ class Base:
                     oupt += string[i]
             return oupt.upper()
 
-    def _start_updatable_plot_lqr(self, title_str="PYDAQ - LQR Control", show_pwm_axis=False):
+    def _start_updatable_plot_lqr(
+        self, title_str="PYDAQ - LQR Control", show_pwm_axis=False, *, y_unit="", u_unit="V"
+    ):
         """Initialize stacked pyqtgraph subplots for LQR (y, x, e, u)."""
         from pydaq.guis.realtime_plot import RealtimePlotWindow
 
@@ -608,7 +610,12 @@ class Base:
         self.fig = RealtimePlotWindow(
             title=title_str, size=(960, max(360, 220 * len(self.active_plots))), live=True
         )
-        self.fig.configure_lqr(active_plots=self.active_plots, show_pwm_axis=show_pwm_axis)
+        self.fig.configure_lqr(
+            active_plots=self.active_plots,
+            show_pwm_axis=show_pwm_axis,
+            y_unit=y_unit,
+            u_unit=u_unit,
+        )
         self.ax_map = self.fig.plot_widget._panels
         if show_pwm_axis and "u" in self.fig.plot_widget._secondary_views:
             self.ax_u_pwm = self.fig.plot_widget._secondary_views["u"]

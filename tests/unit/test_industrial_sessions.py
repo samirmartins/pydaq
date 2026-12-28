@@ -90,3 +90,67 @@ def test_plant():
     p.write_inputs({"MV_Valve": 5})
     assert p.step()["PV_Process"] == 0 == p.step()["PV_Process"]
     assert p.step()["PV_Process"] > 0
+
+
+def test_hold_and_offset():
+    from pydaq.backends import QualityCode
+    from pydaq.data_driven_control import DataDrivenControl, create_default_ncbt_basis
+    from pydaq.pid_control import PIDControl
+
+    b = plant([4.0, 4.0, SampleReading({"y": 9.0}, 1, qualities={"y": QualityCode.BAD})])
+    pid = PIDControl(Kp=0.3, Ki=0.1, Kd=0.1, setpoint=4.0, period=0.1)
+    pid.pid_control_backend(b, PV, MV)
+    assert pid.feedback_value == 4 and pid.previous_feedback == 4
+    good = pid.update_plot_backend()
+    assert pid.update_plot_backend() == good and len(b.writes) == 1
+    pid.close_backend()
+    with pytest.raises(RuntimeError):
+        pid.pid_control_backend(plant([float("nan")]), PV, MV)
+    assert pid._backend_ctx is None
+    d = DataDrivenControl(
+        rho=[0.5, -0.2], beta=create_default_ncbt_basis()[:2], setpoint=4.0, period=0.1
+    )
+    b = plant([4.0, OSError()])
+    d.data_driven_control_backend(b, PV, MV, u0=2, y0=4)
+    assert d.update_plot_backend() == (4, 0, 4, 2)
+    assert d.update_plot_backend() == (4, 0, 4, 2) and len(b.writes) == 1
+    d.close_backend()
+
+
+def test_generation(tmp_path):
+    from pydaq.signal_generation import SignalGeneration
+
+    s = SignalGeneration(ts=0.01, save=True)
+    b = plant()
+    for signal in ([1, 12], [1, float("nan")], [[1, 2]], []):
+        s.data = signal
+        with pytest.raises(ValueError):
+            s.signal_generation_backend(b, [MV])
+        assert not b.writes
+    path = tmp_path / "data.dat"
+    path.touch()
+    s.path = str(path)
+    s.data = [[2], [3]]
+    s.signal_generation_backend(b, [MV, TagSpec("other", "hr:12", "output", min_eng=0, max_eng=10)])
+    assert len(s.time_var["u"]) == 2 and s.saved_time_file.is_file()
+    assert b.writes[-1] == {"u": 3, "other": 3}
+
+
+def test_lqr(tmp_path):
+    from pydaq.lqr_control import LQRControl
+
+    c = LQRControl(ts=0.01, session_duration=0.03, save=True)
+    c.path = str(tmp_path)
+    c.A = c.B = c.Q = c.R = c.C = [[1.0]]
+    c.D = [[0]]
+    c.use_reference = True
+    c.x_ref = [1, 2, 3]
+    c.u_eq = [6]
+    c.lqr_control_backend(plant(), [PV], [MV])
+    assert c.error_h["y"] == [0, -1, -2, -2]
+    assert c.input_h["u"][1] > 6
+    for f in ("states", "control", "output", "error", "time"):
+        assert (c.saved_path / (f + ".dat")).is_file()
+    c.Q = [[0, 0]]
+    with pytest.raises(ValueError):
+        c.lqr_control_backend(plant(), [PV], [MV])

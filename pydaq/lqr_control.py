@@ -110,7 +110,7 @@ class LQRControl(Base):
 
         self.output_mode = "free"  # default
 
-    def _calculate_lqr_gain(self):
+    def _calculate_lqr_gain(self, *, strict=False):
         """Calculate the gain K by solving the Riccati Algebraic Equation (ARE)."""
         try:
             A = np.array(self.A)
@@ -124,6 +124,9 @@ class LQRControl(Base):
 
             print(f"\n[PYDAQ] LQR Gain K calculated: {self.K}")
         except Exception as e:
+            if strict:
+                self.K = None
+                raise ValueError(f"Cannot solve the LQR Riccati equation: {e}") from e
             warnings.warn(f"[PYDAQ] Failed to calculate LQR gain: {e}", stacklevel=2)
             try:
                 A_arr = np.asarray(self.A)
@@ -654,92 +657,99 @@ class LQRControl(Base):
         self, backend, ai_tags, ao_tags, *, x_eq=None, u_eq=None, interlock=None
     ):
         """Run MIMO LQR control over any ``DeviceBackend`` around operating point ``(x_eq, u_eq)``."""
-        from pydaq.backends.runner import (
-            BackendSessionContext,
-            _pace_next,
-            save_industrial_session,
+        from pydaq.backends.runner import BackendSessionContext, _pace_next, run_session, save_run
+
+        ai, ao = list(ai_tags), list(ao_tags)
+        self.channels = [t.name for t in ai]
+        self.ao_channels = [t.name for t in ao]
+        self._check_lqr_dimensions(industrial=True)
+        self._calculate_lqr_gain(strict=True)
+        n, m = len(ai), len(ao)
+        c, d = np.asarray(self.C), np.asarray(self.D)
+        xr, _ = self._prepare_reference(
+            x_eq if x_eq is not None else self.x_ref if self.use_reference else None, n
+        )
+        ur, _ = self._prepare_reference(
+            u_eq if u_eq is not None else self.u_eq if self.use_reference else None, m
         )
 
-        ai_list, ao_list = list(ai_tags), list(ao_tags)
-        self.channels = [t.name for t in ai_list]
-        self.ao_channels = [t.name for t in ao_list]
-        if not self._check_lqr_dimensions():
-            return False
-        self._calculate_lqr_gain()
-        if self.K is None:
-            return False
+        def normalize(ref, size):
+            if (
+                not ref.size
+                or not np.isfinite(ref).all()
+                or (ref.size != size and ref.shape[1] != size)
+            ):
+                raise ValueError("Invalid LQR reference dimensions")
+            return ref.reshape(-1, size)
 
-        n_states, n_inputs = len(ai_list), len(ao_list)
-        x_eq_vec = (
-            np.zeros((n_states, 1))
-            if x_eq is None
-            else np.asarray(x_eq, dtype=np.float64).reshape(n_states, 1)
-        )
-        u_eq_vec = (
-            np.zeros((n_inputs, 1))
-            if u_eq is None
-            else np.asarray(u_eq, dtype=np.float64).reshape(n_inputs, 1)
-        )
-        n_cycles = sample_count(self.session_duration, self.ts)
-        all_ch = self.channels + self.ao_channels
-        buffer = GrowableChannelBuffer(all_ch)
-        timing_holder = []
+        xr, ur = normalize(xr, n), normalize(ur, m)
+        count = sample_count(self.session_duration, self.ts)
+        keys = [f"y{i + 1}" for i in range(len(c))]
+        groups = {"x": self.channels, "e": self.channels, "u": self.ao_channels, "y": keys}
+        buffer = GrowableChannelBuffer([f"{p}:{k}" for p, names in groups.items() for k in names])
 
-        def _worker(buf, stop_ev):
-            with BackendSessionContext(
-                backend, ai_list, ao_list, ts=self.ts, interlock=interlock
-            ) as ctx:
-                t0 = time.perf_counter()
-                for k in range(n_cycles):
-                    if stop_ev.is_set():
+        def worker(buf, stop):
+            with BackendSessionContext(backend, ai, ao, ts=self.ts, interlock=interlock) as ctx:
+                self.industrial_timing = ctx.timing
+                start = time.perf_counter()
+                for k in range(count):
+                    if stop.is_set():
                         break
-                    reading, _ = ctx.read_step()
-                    x_k = np.array([[reading.values[t.name]] for t in ai_list], dtype=np.float64)
-                    u_k = u_eq_vec - self.K @ (x_k - x_eq_vec)
-                    req = {t.name: float(u_k[i, 0]) for i, t in enumerate(ao_list)}
-                    ctx.write_step(req, dt_s=self.ts)
-                    sent = ctx.guard.last_values if ctx.guard is not None else req
-                    row = {t.name: reading.values[t.name] for t in ai_list}
-                    row.update({t.name: sent[t.name] for t in ao_list})
-                    buf.append_sample(time.perf_counter() - t0, row)
-                    if k + 1 < n_cycles:
-                        _pace_next(t0, k, self.ts, stop_ev, ctx.timing)
-                timing_holder.append(ctx.timing)
+                    reading, hold = ctx.read_step()
+                    stamp = time.perf_counter() - start
+                    x = np.array([[reading.values[ch]] for ch in self.channels])
+                    e = x - xr[min(k, len(xr) - 1), :, None]
+                    if not hold:
+                        cmd = ur[min(k, len(ur) - 1), :, None] - self.K @ e
+                        ctx.write_step(dict(zip(self.ao_channels, cmd.ravel())), dt_s=self.ts)
+                    sent = ctx.guard.last_values
+                    u = np.array([sent[ch] for ch in self.ao_channels])
+                    buf.append_sample(
+                        stamp, self._build_lqr_sample(x, e, u, c @ x + d @ u[:, None])
+                    )
+                    if k + 1 < count:
+                        _pace_next(start, k, self.ts, stop, ctx.timing)
 
-        session = AcquisitionSession(_worker, plot_mode="no")
-        session.run(buffer)
-        if session.worker_error is not None:
-            raise session.worker_error
-
-        t_arr, d_map = buffer.snapshot()
-        self.time_var = {ch: t_arr.tolist() for ch in all_ch}
-        self.output_data = {t.name: d_map[t.name].tolist() for t in ai_list}
-        self.input_data = {t.name: d_map[t.name].tolist() for t in ao_list}
-        self.industrial_timing = timing_holder[0] if timing_holder else None
-        if self.save:
-            summary = (
-                self.industrial_timing.to_timing_summary(t_arr, expected=n_cycles)
-                if self.industrial_timing is not None
-                else None
+        finish = run_session(self, worker, buffer, "LQR Control", ai, ao, lqr=True)
+        self.time_var, values = buffer.to_lists()
+        self.state_h, self.error_h, self.input_h, self.output_h = (
+            {k: values[f"{p}:{k}"] for k in names} for p, names in groups.items()
+        )
+        self.output_data, self.input_data = self.state_h, self.input_h
+        extra = {
+            key: np.column_stack(list(data.values()))
+            for key, data in (
+                ("states", self.state_h),
+                ("error", self.error_h),
+                ("control", self.input_h),
             )
-            save_industrial_session(
-                self.path,
-                "lqr_control",
-                t_arr,
-                inputs=self.input_data,
-                outputs=self.output_data,
-                timing_summary=summary,
-            )
+        }
+        save_run(
+            self, "lqr_control", self.time_var, count, outputs=self.output_h, extra_files=extra
+        )
+        finish()
         return True
 
     lqr_control_opcua = lqr_control_backend
     lqr_control_modbus = lqr_control_backend
 
-    def _check_lqr_dimensions(self):
+    def _check_lqr_dimensions(self, *, industrial=False):
         """
         Verifies if the dimensions of matrices A and B match the selected AI and AO channels.
         Returns True if correct, False otherwise.
         """
+        if industrial:
+            n, m = len(self.channels), len(self.ao_channels)
+            c = np.asarray(self.C)
+            if not (n and m and c.ndim == 2 and len(c)):
+                raise ValueError("Set LQR matrices and select inputs and outputs")
+            for key, shape in dict(
+                A=(n, n), B=(n, m), C=(len(c), n), D=(len(c), m), Q=(n, n), R=(m, m)
+            ).items():
+                mat = np.asarray(getattr(self, key), dtype=float)
+                if mat.shape != shape or not np.isfinite(mat).all():
+                    raise ValueError(f"Provide a finite {key} matrix of shape {shape}")
+            return True
         if self.A is None or self.B is None:
             self._dim_error("Matrices A and B must be defined before running LQR!")
             return False

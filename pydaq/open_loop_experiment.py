@@ -1127,16 +1127,23 @@ class OpenLoopExperiment(Base):
 
     def open_loop_experiment_backend(self, backend, ai_tags, ao_tags, *, interlock=None):
         """Run an open-loop step or custom stimulus experiment over any ``DeviceBackend``."""
-        from pydaq.backends.runner import run_polling_io_experiment, save_industrial_session
+        from pydaq.backends.runner import (
+            run_polling_io_experiment,
+            run_session,
+            save_run,
+            validate_waveform,
+        )
 
         ai_list, ao_list = list(ai_tags), list(ao_tags)
         n_cycles = sample_count(self.session_duration, self.ts)
-        if self.input_signal is not None and self.input_signal.size > 0:
-            stim_1d = np.asarray(self.input_signal, dtype=np.float64).ravel()
+        if self.input_signal is not None and np.size(self.input_signal) > 0:
+            stim_1d = self.input_signal
         else:
             times_nom = np.arange(n_cycles, dtype=np.float64) * self.ts
             stim_1d = np.where(times_nom >= self.step_time, self.step_max, self.step_min)
-        wave_2d = np.tile(stim_1d[:, np.newaxis], (1, len(ao_list)))
+        wave_2d = validate_waveform(stim_1d, ao_list)
+        self.channels = [t.name for t in ai_list]
+        self.ao_channels = [t.name for t in ao_list]
 
         all_ch = [t.name for t in ai_list] + [t.name for t in ao_list]
         buffer = GrowableChannelBuffer(all_ch)
@@ -1155,31 +1162,44 @@ class OpenLoopExperiment(Base):
             )
             timing_holder.append(timing)
 
-        session = AcquisitionSession(_worker, plot_mode="no")
-        session.run(buffer)
-        if session.worker_error is not None:
-            raise session.worker_error
-
+        finish = run_session(self, _worker, buffer, "Open Loop Experiment", ai_list, ao_list)
         t_arr, d_map = buffer.snapshot()
         self.time_var = {ch: t_arr.tolist() for ch in all_ch}
         self.input = {t.name: d_map[t.name].tolist() for t in ao_list}
         self.output = {t.name: d_map[t.name].tolist() for t in ai_list}
         self.industrial_timing = timing_holder[0] if timing_holder else None
-        if self.save:
-            summary = (
-                self.industrial_timing.to_timing_summary(t_arr, expected=wave_2d.shape[0])
-                if self.industrial_timing is not None
-                else None
-            )
-            save_industrial_session(
-                self.path,
-                "open_loop_experiment",
-                t_arr,
-                inputs=self.input,
-                outputs=self.output,
-                timing_summary=summary,
-            )
+        self.input_time = self.industrial_timing.input_times
+        save_run(
+            self,
+            "open_loop_experiment",
+            t_arr,
+            len(wave_2d),
+            inputs=self.input,
+            outputs=self.output,
+        )
+        self.pid_parameters = {}
+        self.pid_tuning_notice = None
+        self._tuning_curve = None
+        if self.calculate_pid and self.input_signal is None:
+            self._tune_industrial_step(t_arr)
+        finish()
         return True
+
+    def _tune_industrial_step(self, times):
+        applied = self.input[self.ao_channels[0]]
+        index = next((i for i, v in enumerate(applied) if v != self.step_min), None)
+        issue = self.industrial_timing.analysis_issue()
+        if issue or index is None or len(times) < 3:
+            self._report_tuning_issue(issue or "Insufficient measured step data.")
+            return
+        transition = self.input_time[index]
+        for ch, values in self.output.items():
+            kp, ki, kd, line = self.get_parameters(
+                times, values, transition, self.sintony_type, self.step_min, applied[-1], ch
+            )
+            if kp > 0:
+                self.pid_parameters[ch] = [kp, ki, kd]
+                self._tuning_curve = (times, line, values, transition)
 
     open_loop_experiment_opcua = open_loop_experiment_backend
     open_loop_experiment_modbus = open_loop_experiment_backend

@@ -28,7 +28,7 @@ from pydaq.signal_generation import SignalGeneration
 from pydaq.system_identification import SystemIdentification
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def fopdt_modbus():
     server = ModbusTcpSimServer(plant_name="fopdt", port=0, update_period_s=0.02, noise_std=0.0)
     server.start()
@@ -190,6 +190,8 @@ def test_e2e_modbus_daq_siggen_openloop_sysid(fopdt_modbus, tmp_path):
         save=False,
     )
     sid.system_identification_modbus(backend, [pv_f32], [mv_f32])
+    assert sid.identification_error is None and sid.acquired_model is not None
+    assert len(sid.time_var) == len(sid.output_data["PV_Process"])
     assert len(sid.output_data["PV_Process"]) >= 20
 
 
@@ -303,6 +305,7 @@ def test_scaled_mv_release_and_disable(fopdt_modbus):
     )
     sentinel = TagSpec("sentinel", "hr:21", "output", metadata={"data_type": "uint16"})
     with b:
+        b.write_sync([TagSpec("enable", "coil:0", "output")], {"enable": 1})
         b.write_sync([sentinel], {"sentinel": 29})
         assert b.safe_stop([mv], {})["valve"].startswith("applied")
         time.sleep(0.1)
