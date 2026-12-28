@@ -108,7 +108,7 @@ class _BaseDDCCycleDialog(QDialog):
         worker.error.connect(on_error)
         worker.finished.connect(on_finished)
         worker.finished.connect(self.thread.quit)
-        worker.finished.connect(worker.deleteLater)
+        self.thread.finished.connect(worker.deleteLater)
         self.thread.finished.connect(self._thread_finished)
         self.thread.finished.connect(self.thread.deleteLater)
         self.button_start.setEnabled(False)

@@ -285,7 +285,7 @@ class Data_Driven_Control_Industrial_Window_Dialog(Data_Driven_Control_NIDAQ_Win
             on_control=self.control,
             on_designed=self.show_rho,
             on_error=self.worker_error,
-            on_finished=self._finished,
+            on_finished=self._industrial_finished,
             collection_signal=worker.sample,
             control_signal=worker.ctl,
         )
@@ -310,7 +310,7 @@ class Data_Driven_Control_Industrial_Window_Dialog(Data_Driven_Control_NIDAQ_Win
         self.label_overruns.setText(str(overruns))
 
     @Slot(object)
-    def _finished(self, result):
+    def _industrial_finished(self, result):
         super()._finished(result)
         self.label_status.setText(result["error"] or result["state"].title())
 

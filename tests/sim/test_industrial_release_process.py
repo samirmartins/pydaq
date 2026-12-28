@@ -307,17 +307,17 @@ def test_custom_ddc_waveform_runs_measured_collection_and_control(process):
     from tests.gui.test_industrial_release_plots import worker_config
 
     sim, backend, inputs, outputs, lock = process
-    params = {"low": 10, "middle": 25, "high": 40, "hold": 0.2, "seed": 5}
-    wave = prepare_excitation("ternary", 0.04, 2.4, params, (10, 40))
+    params = {"low": 10, "middle": 25, "high": 40, "hold": 0.4, "seed": 5}
+    wave = prepare_excitation("ternary", 0.08, 4.8, params, (10, 40))
     cfg = worker_config(
         sp=25,
-        Ts=0.04,
+        Ts=0.08,
         umin=0,
         umax=100,
         vmin=10,
         vmax=40,
         cycles=len(wave.values),
-        ct=0.4,
+        ct=0.8,
         beta=create_default_ncbt_basis()[:2],
         numM=[0, 0.2],
         denM=[1, -0.8],
