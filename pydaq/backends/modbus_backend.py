@@ -12,13 +12,15 @@ import struct
 import threading
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import lru_cache
 from typing import Any, Literal
 
+from pydaq.backends.registry import is_modbus_available
+from pydaq.backends.safety import stop_outputs
 from pydaq.backends.types import (
     DeviceCapabilities,
     QualityCode,
-    SafeStopMode,
     SampleReading,
     TagSpec,
 )
@@ -166,20 +168,40 @@ def decode_registers(
 
 def register_spec_from_tag(tag: TagSpec, *, zero_based: bool = True) -> ModbusRegisterSpec:
     """Parse ``TagSpec.address`` (e.g. ``'hr:10'``, ``'ir:0'``, ``'coil:0'``, ``'di:0'``)."""
-    parts = tag.address.strip().split(":", 1)
+    return _parse_spec(
+        tag.address,
+        zero_based,
+        tag.metadata.get("data_type"),
+        tag.metadata.get("word_order", "big"),
+        tag.metadata.get("byte_order", "big"),
+    )
+
+
+@lru_cache(maxsize=512)
+def _parse_spec(
+    address: str,
+    zero_based: bool,
+    data_type: DataType | None,
+    word_order: OrderType,
+    byte_order: OrderType,
+) -> ModbusRegisterSpec:
+    parts = address.strip().split(":", 1)
     if len(parts) != 2 or parts[0].lower() not in _AREA_ALIASES:
         raise ValueError(
-            f"[PYDAQ] Invalid Modbus address {tag.address!r} for tag {tag.name!r}. "
+            f"[PYDAQ] Invalid Modbus address {address!r}. "
             "Expected '<area>:<address>' where area is hr, ir, coil, or di."
         )
     area = _AREA_ALIASES[parts[0].lower()]
     raw_addr = int(parts[1])
-    addr = raw_addr if zero_based else max(0, raw_addr - 1)
-    default_dtype: DataType = "bool" if area in ("coil", "discrete") else "float32"
-    dtype: DataType = tag.metadata.get("data_type", default_dtype)
-    word_order: OrderType = tag.metadata.get("word_order", "big")
-    byte_order: OrderType = tag.metadata.get("byte_order", "big")
-    register_count(dtype)
+    addr = raw_addr if zero_based else raw_addr - 1
+    bit = area in ("coil", "discrete")
+    dtype: DataType = data_type if data_type is not None else ("bool" if bit else "float32")
+    if raw_addr > 65535 or addr < 0 or addr + register_count(dtype) > 65536:
+        raise ValueError(f"Invalid Modbus register range: {address}")
+    if bit and dtype != "bool":
+        raise ValueError("Modbus coils and discrete inputs require bool")
+    if byte_order not in ("big", "little") or word_order not in ("big", "little"):
+        raise ValueError("Invalid Modbus byte or word order")
     return ModbusRegisterSpec(
         area=area, address=addr, data_type=dtype, word_order=word_order, byte_order=byte_order
     )
@@ -219,8 +241,15 @@ def plan_register_reads(
 
 def _unit_kwarg(fn: Any, unit_id: int) -> dict[str, int]:
     """Return ``device_id`` (pymodbus >= 3.10) or ``slave`` (pymodbus 3.6–3.9)."""
-    params = inspect.signature(fn).parameters
-    return {"device_id": unit_id} if "device_id" in params else {"slave": unit_id}
+    return {_unit_key(getattr(fn, "__func__", fn)): unit_id}
+
+
+@lru_cache(maxsize=32)
+def _unit_key(fn: Any) -> str:
+    return "device_id" if "device_id" in inspect.signature(fn).parameters else "slave"
+
+
+_cached_reads = lru_cache(maxsize=128)(plan_register_reads)
 
 
 class ModbusBackend:
@@ -254,6 +283,8 @@ class ModbusBackend:
         with self._lock:
             if self._connected:
                 return
+            if not is_modbus_available():
+                raise ImportError("Install pydaq[fieldbus] to use modbus")
             from pymodbus.client import ModbusSerialClient, ModbusTcpClient
 
             if self.config.transport == "rtu":
@@ -367,7 +398,7 @@ class ModbusBackend:
                 (t.name, register_spec_from_tag(t, zero_based=self.config.zero_based))
                 for t in inputs
             ]
-            batches = plan_register_reads(specs, max_batch_gap=self.config.max_batch_gap)
+            batches = _cached_reads(tuple(specs), max_batch_gap=self.config.max_batch_gap)
             values: dict[str, float] = {}
             qualities: dict[str, QualityCode] = {}
             t0 = time.perf_counter()
@@ -421,34 +452,25 @@ class ModbusBackend:
                 if tag.name not in values:
                     continue
                 spec = register_spec_from_tag(tag, zero_based=self.config.zero_based)
+                if spec.area not in ("holding", "coil"):
+                    raise ValueError("Cannot write a read-only register")
                 self._write_single_spec(client, spec, tag.to_raw(float(values[tag.name])))
             return time.perf_counter() - t0
 
     def safe_stop(
         self, outputs: Sequence[TagSpec], last_values: Mapping[str, float]
     ) -> dict[str, str]:
-        outcomes: dict[str, str] = {}
-        for tag in outputs:
-            policy = tag.safe_stop
-            if policy.mode == SafeStopMode.HOLD:
-                outcomes[tag.name] = f"held_by_policy({last_values.get(tag.name)})"
-                continue
-            try:
-                if policy.safe_value is not None:
-                    self.write_sync([tag], {tag.name: policy.safe_value})
-                if policy.mode == SafeStopMode.RELEASE_MODE and policy.mode_tag_address:
-                    mode_tag = TagSpec(
-                        name="_mode_release",
-                        address=policy.mode_tag_address,
-                        direction="output",
-                        min_eng=-1e9,
-                        max_eng=1e9,
-                    )
-                    self.write_sync([mode_tag], {"_mode_release": float(policy.release_mode_value)})
-                outcomes[tag.name] = f"applied:{policy.mode.value}({policy.safe_value})"
-            except Exception as exc:
-                outcomes[tag.name] = f"failed:{exc}"
-        return outcomes
+        with self._lock:
+            return stop_outputs(self, outputs, last_values)
+
+    def reconnect_for_stop(self) -> None:
+        self.disconnect()
+        original = self.config
+        self.config = replace(original, timeout_s=min(2.0, original.timeout_s), retries=0)
+        try:
+            self.connect()
+        finally:
+            self.config = original
 
     def __enter__(self) -> ModbusBackend:
         self.connect()

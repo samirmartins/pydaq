@@ -37,7 +37,11 @@ from pydaq.backends.types import (
     TagSpec,
 )
 
+OPCUA_AVAILABLE = is_opcua_available()
+MODBUS_AVAILABLE = is_modbus_available()
 __all__ = [
+    "MODBUS_AVAILABLE",
+    "OPCUA_AVAILABLE",
     "ActuatorGuard",
     "BUILTIN_FAMILIES",
     "BackendRegistry",

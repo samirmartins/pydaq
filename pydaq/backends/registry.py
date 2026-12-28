@@ -58,11 +58,15 @@ class BackendRegistry:
         """Discover and register external backends declared under ``pydaq.backends``."""
         if self._plugins_loaded:
             return []
+        self._plugins_loaded = True
         loaded: list[str] = []
         eps = importlib.metadata.entry_points(group=ENTRY_POINT_GROUP)
         for ep in eps:
             factory = ep.load()
-            self._factories[ep.name] = factory
+            if getattr(factory, "__name__", None) == "register_backend":
+                factory(self)
+            else:
+                self._factories[ep.name] = factory
             if ep.name not in self._families:
                 self._families[ep.name] = DeviceFamily(
                     key=ep.name,
@@ -75,11 +79,13 @@ class BackendRegistry:
         return loaded
 
     def families(self, *, include_industrial: bool = True) -> list[DeviceFamily]:
+        self.load_entry_points()
         if include_industrial:
             return list(self._families.values())
         return [f for f in self._families.values() if not f.is_industrial]
 
     def get_family(self, key: str) -> DeviceFamily:
+        self.load_entry_points()
         if key not in self._families:
             raise KeyError(f"[PYDAQ] Unknown device family: {key!r}.")
         return self._families[key]

@@ -38,6 +38,8 @@ class SafeStopPolicy:
     safe_value: float | None = None
     mode_tag_address: str | None = None
     release_mode_value: Any = None
+    mode_tag_data_type: str | None = None
+    mode_tag_metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.mode == SafeStopMode.SAFE_VALUE:
@@ -90,9 +92,16 @@ class TagSpec:
             )
         if not math.isfinite(self.offset):
             raise ValueError(f"[PYDAQ] TagSpec.offset must be finite for {self.name!r}.")
+        if any(v is not None and not math.isfinite(v) for v in (self.min_eng, self.max_eng)):
+            raise ValueError(f"[PYDAQ] Engineering bounds must be finite for {self.name!r}.")
+        safe = self.safe_stop.safe_value
+        if safe is not None and (
+            not math.isfinite(safe)
+            or (self.min_eng is not None and safe < self.min_eng)
+            or (self.max_eng is not None and safe > self.max_eng)
+        ):
+            raise ValueError(f"[PYDAQ] Safe value outside engineering bounds for {self.name!r}.")
         if self.min_eng is not None and self.max_eng is not None:
-            if not (math.isfinite(self.min_eng) and math.isfinite(self.max_eng)):
-                raise ValueError(f"[PYDAQ] Engineering bounds must be finite for {self.name!r}.")
             if self.min_eng >= self.max_eng:
                 raise ValueError(
                     f"[PYDAQ] TagSpec min_eng ({self.min_eng}) must be < max_eng ({self.max_eng}) "

@@ -22,27 +22,23 @@ def default_profiles_dir() -> Path:
 
 def _slugify(name: str) -> str:
     slug = re.sub(r"[^a-zA-Z0-9._-]+", "_", name.strip()).strip("_")
-    if not slug:
+    if not slug.strip("."):
         raise ValueError("[PYDAQ] Profile name must contain alphanumeric characters.")
     return slug
 
 
-def _strip_secrets(mapping: dict[str, Any]) -> dict[str, Any]:
-    cleaned: dict[str, Any] = {}
-    for key, value in mapping.items():
-        if key.lower() in _SECRET_KEYS:
-            continue
-        if isinstance(value, dict):
-            cleaned[key] = _strip_secrets(value)
-        else:
-            cleaned[key] = value
-    return cleaned
+def _strip_secrets(mapping: Any) -> Any:
+    if isinstance(mapping, (list, tuple)):
+        return [_strip_secrets(x) for x in mapping]
+    if isinstance(mapping, dict):
+        return {k: _strip_secrets(v) for k, v in mapping.items() if k.lower() not in _SECRET_KEYS}
+    return mapping
 
 
 def _tag_to_dict(tag: TagSpec) -> dict[str, Any]:
     raw = asdict(tag)
     raw["safe_stop"]["mode"] = tag.safe_stop.mode.value
-    return raw
+    return _strip_secrets(raw)
 
 
 def _tag_from_dict(data: dict[str, Any]) -> TagSpec:
@@ -52,6 +48,8 @@ def _tag_from_dict(data: dict[str, Any]) -> TagSpec:
         safe_value=stop_data.get("safe_value"),
         mode_tag_address=stop_data.get("mode_tag_address"),
         release_mode_value=stop_data.get("release_mode_value"),
+        mode_tag_data_type=stop_data.get("mode_tag_data_type"),
+        mode_tag_metadata=dict(stop_data.get("mode_tag_metadata") or {}),
     )
     return TagSpec(
         name=data["name"],
@@ -91,13 +89,13 @@ class ConnectionProfile:
             "settings": _strip_secrets(dict(self.settings)),
             "inputs": [_tag_to_dict(t) for t in self.inputs],
             "outputs": [_tag_to_dict(t) for t in self.outputs],
-            "interlock": dict(self.interlock) if self.interlock is not None else None,
+            "interlock": _strip_secrets(self.interlock) if self.interlock is not None else None,
         }
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> ConnectionProfile:
         version = int(payload.get("schema_version", 1))
-        if version > SCHEMA_VERSION:
+        if version <= 0 or version > SCHEMA_VERSION:
             raise ValueError(
                 f"[PYDAQ] Unsupported profile schema_version {version} (max {SCHEMA_VERSION})."
             )
@@ -133,9 +131,11 @@ def save_profile(profile: ConnectionProfile, *, directory: Path | None = None) -
 def load_profile(path_or_name: str | Path, *, directory: Path | None = None) -> ConnectionProfile:
     """Load a ``ConnectionProfile`` by explicit file path or profile name."""
     candidate = Path(path_or_name)
-    if not candidate.is_file():
+    if candidate.parent == Path(".") and candidate.suffix != ".json":
         root = Path(directory) if directory is not None else default_profiles_dir()
-        candidate = root / f"{_slugify(str(path_or_name))}.json"
+        named = root / f"{_slugify(str(path_or_name))}.json"
+        if named.is_file() or directory is not None:
+            candidate = named
     if not candidate.is_file():
         raise FileNotFoundError(f"[PYDAQ] Connection profile not found: {candidate}")
     payload = json.loads(candidate.read_text(encoding="utf-8"))

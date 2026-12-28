@@ -8,6 +8,9 @@ from dataclasses import dataclass
 import numpy as np
 import serial
 
+from pydaq.backends.runner import benchmark_industrial as benchmark_industrial
+from pydaq.backends.runner import benchmark_modbus as benchmark_modbus
+from pydaq.backends.runner import benchmark_opcua as benchmark_opcua
 from pydaq.utils.arduino_protocol import (
     BAUD_RATE_V2,
     LinkError,

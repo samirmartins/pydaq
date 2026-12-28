@@ -96,6 +96,8 @@ class IndustrialTiming:
                 prev = self._last_source_ts.get(ch)
                 if prev is not None and src_ts == prev:
                     stale_in_cycle = True
+                    if quality != QualityCode.STALE:
+                        self.quality_counts["stale"] = self.quality_counts.get("stale", 0) + 1
                 else:
                     self._last_source_ts[ch] = src_ts
                     self._unique_source_ts.setdefault(ch, []).append(src_ts)
@@ -117,6 +119,8 @@ class IndustrialTiming:
     @property
     def estimated_source_period_s(self) -> float | None:
         """Estimate the underlying Fieldbus/PLC update period from unique source timestamps."""
+        if not self.stale_samples:
+            return None
         deltas: list[float] = []
         for ts_list in self._unique_source_ts.values():
             if len(ts_list) >= 2:
@@ -135,6 +139,7 @@ class IndustrialTiming:
         return {
             "min": float(arr.min()),
             "p50": float(np.percentile(arr, 50)),
+            "p95": float(np.percentile(arr, 95)),
             "p99": float(np.percentile(arr, 99)),
             "max": float(arr.max()),
         }
@@ -143,6 +148,8 @@ class IndustrialTiming:
         """Return a human-readable warning if network timing/staleness impairs analysis."""
         if self.error:
             return self.error
+        if self.quality_counts.get("disconnected"):
+            return "one or more samples disconnected"
         if self.quality_counts.get(QualityCode.BAD.value, 0) > 0:
             return "one or more samples reported BAD signal quality"
         if self.source_timestamps_available and self.stale_ratio > self.stale_warning_ratio:
@@ -185,4 +192,6 @@ class IndustrialTiming:
         )
         if self.source_timestamps_available and self.stale_ratio > self.stale_warning_ratio:
             summary["regular"] = False
+        if self.error or self.quality_counts.get("bad") or self.quality_counts.get("disconnected"):
+            summary["valid"] = False
         return summary

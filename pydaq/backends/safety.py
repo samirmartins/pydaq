@@ -6,7 +6,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from pydaq.backends.types import QualityCode, SampleReading, TagSpec
+from pydaq.backends.types import QualityCode, SafeStopMode, SampleReading, TagSpec
 
 
 class ActuatorGuard:
@@ -153,3 +153,46 @@ class InterlockChecker:
                 f"[PYDAQ] Plant interlock {self.tag.name!r} tripped "
                 f"(actual={actual!r}, expected={expected!r})."
             )
+
+
+def stop_outputs(
+    backend: Any, outputs: Sequence[TagSpec], last_values: Mapping[str, float]
+) -> dict[str, str]:
+    """Attempt the safe value and mode release independently, with one transport retry."""
+    outcomes = {}
+    retried = False
+    for tag in outputs:
+        policy = tag.safe_stop
+        if policy.mode == SafeStopMode.HOLD:
+            outcomes[tag.name] = f"held_by_policy({last_values.get(tag.name)})"
+            continue
+        writes: list[tuple[TagSpec, Any]] = []
+        if policy.safe_value is not None:
+            writes.append((tag, policy.safe_value))
+        if policy.mode == SafeStopMode.RELEASE_MODE and policy.mode_tag_address:
+            addr = policy.mode_tag_address
+            meta = dict(policy.mode_tag_metadata)
+            default = "bool" if addr.lower().startswith(("coil:", "co:")) else "uint16"
+            meta["data_type"] = policy.mode_tag_data_type or meta.get("data_type", default)
+            writes.append(
+                (TagSpec("_mode_release", addr, "output", metadata=meta), policy.release_mode_value)
+            )
+        errors = []
+        for target, value in writes:
+            try:
+                try:
+                    backend.write_sync([target], {target.name: value})
+                except (OSError, RuntimeError) as exc:
+                    if retried or (isinstance(exc, RuntimeError) and backend.is_connected):
+                        raise
+                    retried = True
+                    backend.reconnect_for_stop()
+                    backend.write_sync([target], {target.name: value})
+            except Exception as exc:
+                errors.append(str(exc))
+        outcomes[tag.name] = (
+            "failed:" + ", ".join(errors)
+            if errors
+            else f"applied:{policy.mode.value}({policy.safe_value})"
+        )
+    return outcomes
