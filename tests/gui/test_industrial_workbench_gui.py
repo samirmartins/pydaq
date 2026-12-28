@@ -299,6 +299,7 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
         from pydaq.guis.industrial_cycle import Data_Driven_Control_Industrial_Window_Dialog
 
         def run_cycle(dialog):
+            dialog.show()
             dialog.spin_collection_time.setValue(6)
             dialog.spin_control_time.setValue(0.5)
             dialog.spin_prbs_bits.setValue(5)
@@ -306,7 +307,9 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
             dialog.auto_prbs.setChecked(False)
             dialog.spin_vmax.setValue(35)
             dialog.button_start.click()
+            assert dialog.thread is not None, (dialog.label_status.text(), errors)
             qtbot.waitUntil(lambda: dialog.thread is None, timeout=20000)
+            assert isinstance(dialog.result, dict), dialog.label_status.text()
             dialog.close()
 
         monkeypatch.setattr(Data_Driven_Control_Industrial_Window_Dialog, "exec", run_cycle)
@@ -338,7 +341,7 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
             wb.sync()
             wb.execute(f.run_operation)
             result = win.fetched_object
-            assert isinstance(result, dict), (wb.status.text(), errors)
+            assert isinstance(result, dict), (wb.status.text(), wb.notice.text(), errors)
             assert result["state"] == "FINISHED", result["error"]
             assert len(result["rho"]) == len(f._beta())
             assert len(result["data"]["measurement"]) >= 10

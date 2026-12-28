@@ -37,11 +37,16 @@ def industrial_timer_resolution(request):
         return
     from ctypes import windll
 
+    from pydaq.utils import timing
+
     timer = windll.winmm
     assert timer.timeBeginPeriod(1) == 0
+    margin = timing._SLEEP_ERROR_S
+    timing._SLEEP_ERROR_S = 0.001 if margin else 0.0
     try:
         yield
     finally:
+        timing._SLEEP_ERROR_S = margin
         timer.timeEndPeriod(1)
 
 

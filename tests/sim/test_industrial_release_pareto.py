@@ -72,6 +72,13 @@ def test_industrial_identification_can_run_without_importing_qt():
     code = """
 import importlib.abc
 import sys
+if sys.platform == "win32":
+    import ctypes
+    ctypes.windll.winmm.timeBeginPeriod(1)
+    import atexit
+    atexit.register(ctypes.windll.winmm.timeEndPeriod, 1)
+    from pydaq.utils import timing
+    timing._SLEEP_ERROR_S = min(timing._SLEEP_ERROR_S, 0.001)
 class NoQt(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.split('.')[0] in ('PySide6','pyqtgraph'):

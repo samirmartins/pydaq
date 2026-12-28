@@ -15,6 +15,7 @@ import threading
 import time
 from typing import Any, Literal
 
+from pydaq.industrial_sim._clock import new_simulator_loop
 from pydaq.industrial_sim.plant_models import DynamicPlant, create_plant
 
 
@@ -102,7 +103,7 @@ class OpcUaSimServer:
         self.plant.faults.interlock_trip = bool(tripped)
 
     def _run_thread(self) -> None:
-        loop = asyncio.new_event_loop()
+        loop = new_simulator_loop()
         self._loop = loop
         asyncio.set_event_loop(loop)
         try:
@@ -262,9 +263,9 @@ class OpcUaSimServer:
         async with server:
             self._ready.set()
             while not self._stop_event.is_set():
-                t0 = time.monotonic()
+                t0 = time.perf_counter()
                 await self._sync_step(ua)
-                remaining = self.update_period_s - (time.monotonic() - t0)
+                remaining = self.update_period_s - (time.perf_counter() - t0)
                 if remaining > 0:
                     try:
                         await asyncio.wait_for(self._stop_event.wait(), timeout=remaining)
