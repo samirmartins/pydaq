@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ from pydaq.lqr_control import LQRControl
 from pydaq.open_loop_experiment import OpenLoopExperiment
 from pydaq.pid_control import PIDControl
 from pydaq.system_identification import SystemIdentification
+from pydaq.utils.timing import precise_sleep_until
 
 pytestmark = pytest.mark.fieldbus
 
@@ -85,6 +87,9 @@ def run_modbus_gate_b(
     """Gate B (Safe Open-Loop): confined step + gentle PRBS with guaranteed SafeStop."""
     with backend:
         u0 = backend.pre_experiment([pv_tag], [mv_tag]).get(mv_tag.name, mv_tag.min_eng or 0.0)
+        if mv_tag.min_eng is None or mv_tag.max_eng is None:
+            raise ValueError("Explicit actuator bounds are required")
+        u0 = min(mv_tag.max_eng, max(mv_tag.min_eng, u0))
         lo = max(mv_tag.min_eng if mv_tag.min_eng is not None else 0.0, u0 - delta_eng)
         hi = min(mv_tag.max_eng if mv_tag.max_eng is not None else 100.0, u0 + delta_eng)
         safe_mv = TagSpec(
@@ -167,7 +172,11 @@ def run_modbus_gate_c(
         pid = PIDControl(Kp=0.8, Ki=0.2, Kd=0.0, setpoint=y0 + sp_delta, period=ts_s)
         assert pid.pid_control_backend(backend, pv_tag, safe_mv, bumpless=True, interlock=interlock)
         try:
-            pid_steps = [pid.update_plot_backend() for _ in range(n_steps)]
+            pid_steps = []
+            started = time.perf_counter()
+            for k in range(n_steps):
+                precise_sleep_until(started + k * ts_s)
+                pid_steps.append(pid.update_plot_backend())
         finally:
             pid_stop = pid.close_backend()
 
@@ -198,7 +207,11 @@ def run_modbus_gate_c(
             backend, pv_tag, safe_mv, u0=u0, y0=y0, interlock=interlock
         )
         try:
-            ddc_steps = [ddc.update_plot_backend() for _ in range(n_steps)]
+            ddc_steps = []
+            started = time.perf_counter()
+            for k in range(n_steps):
+                precise_sleep_until(started + k * ts_s)
+                ddc_steps.append(ddc.update_plot_backend())
         finally:
             ddc_stop = ddc.close_backend()
 
@@ -213,7 +226,8 @@ def run_modbus_gate_c(
 
 def _env_modbus_backend_and_tags() -> tuple[ModbusBackend, TagSpec, TagSpec | None]:
     host = os.environ.get("PYDAQ_MODBUS_HOST", "").strip()
-    if not host:
+    serial_port = os.getenv("PYDAQ_MODBUS_SERIAL_PORT")
+    if not host and not serial_port:
         pytest.skip("Set PYDAQ_MODBUS_HOST to run live Modbus fieldbus tests.")
     pv_addr = os.environ.get("PYDAQ_MODBUS_PV_ADDR", "").strip()
     if not pv_addr:
@@ -222,19 +236,28 @@ def _env_modbus_backend_and_tags() -> tuple[ModbusBackend, TagSpec, TagSpec | No
     dtype = os.environ.get("PYDAQ_MODBUS_DTYPE", "float32")
     word_order = os.environ.get("PYDAQ_MODBUS_WORD_ORDER", "big")
     cfg = ModbusConfig(
-        transport="tcp",
+        transport="rtu" if serial_port else "tcp",
+        serial_port=serial_port,
+        baudrate=int(os.getenv("PYDAQ_MODBUS_BAUDRATE", "9600")),
+        bytesize=int(os.getenv("PYDAQ_MODBUS_BYTESIZE", "8")),
+        parity=os.getenv("PYDAQ_MODBUS_PARITY", "N"),
+        stopbits=int(os.getenv("PYDAQ_MODBUS_STOPBITS", "1")),
         host=host,
         port=int(os.environ.get("PYDAQ_MODBUS_PORT", "502")),
         unit_id=int(os.environ.get("PYDAQ_MODBUS_UNIT_ID", "1")),
         zero_based=os.environ.get("PYDAQ_MODBUS_ZERO_BASED", "1") == "1",
     )
-    meta = {"data_type": dtype, "word_order": word_order}
+    meta = {
+        "byte_order": os.getenv("PYDAQ_MODBUS_BYTE_ORDER", "big"),
+        "data_type": dtype,
+        "word_order": word_order,
+    }
     pv = TagSpec(
         name="PV",
         address=pv_addr,
         direction="input",
         unit=os.environ.get("PYDAQ_MODBUS_PV_UNIT", "%"),
-        metadata=meta,
+        metadata=dict(meta),
     )
     mv = (
         TagSpec(
@@ -245,7 +268,7 @@ def _env_modbus_backend_and_tags() -> tuple[ModbusBackend, TagSpec, TagSpec | No
             min_eng=float(os.environ.get("PYDAQ_MODBUS_MV_MIN", "0.0")),
             max_eng=float(os.environ.get("PYDAQ_MODBUS_MV_MAX", "100.0")),
             max_slew_rate=float(os.environ.get("PYDAQ_MODBUS_MV_SLEW", "5.0")),
-            metadata=meta,
+            metadata=dict(meta),
         )
         if mv_addr
         else None

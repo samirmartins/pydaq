@@ -72,6 +72,7 @@ class IndustrialTiming:
         self.rtts_s: list[float] = []
         self.host_overruns: int = 0
         self.quality_counts: dict[str, int] = {q.value: 0 for q in QualityCode}
+        self.input_times: list[float] = []
         self.stale_samples: int = 0
         self.total_reads: int = 0
         self.saturated_writes: int = 0

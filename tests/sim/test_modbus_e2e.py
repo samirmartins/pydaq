@@ -286,3 +286,32 @@ def test_e2e_modbus_pid_lqr_ddc_benchmark_and_interlock(fopdt_modbus, two_tank_m
             )
     finally:
         fopdt_modbus.trigger_interlock(False)
+
+
+def test_scaled_mv_release_and_disable(fopdt_modbus):
+    import time
+    from dataclasses import replace
+
+    b = ModbusBackend(ModbusConfig(port=fopdt_modbus.port))
+    mv = TagSpec(
+        "valve",
+        "hr:0",
+        "output",
+        metadata={"data_type": "uint16"},
+        scale=0.01,
+        safe_stop=SafeStopPolicy(SafeStopMode.RELEASE_MODE, 2.5, "hr:20", 12),
+    )
+    sentinel = TagSpec("sentinel", "hr:21", "output", metadata={"data_type": "uint16"})
+    with b:
+        b.write_sync([sentinel], {"sentinel": 29})
+        assert b.safe_stop([mv], {})["valve"].startswith("applied")
+        time.sleep(0.1)
+        assert b.read_sync([replace(sentinel, direction="input")]).values["sentinel"] == 29
+        assert fopdt_modbus.plant.faults.disturbance == 0.12
+        assert fopdt_modbus.plant.read_inputs()["MV_Valve"] == 2.5
+        enable = TagSpec("enable", "coil:0", "output")
+        b.write_sync([enable], {"enable": 0})
+        b.write_sync([mv], {"valve": 5})
+        time.sleep(0.1)
+        assert fopdt_modbus.plant.read_inputs()["MV_Valve"] == 2.5
+        b.write_sync([enable], {"enable": 1})

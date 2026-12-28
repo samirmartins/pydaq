@@ -64,6 +64,7 @@ class ModbusTcpSimServer:
     def start(self, *, timeout_s: float = 10.0) -> tuple[str, int]:
         if self._thread is not None and self._thread.is_alive():
             return self.host, self.port
+        self._last_scaled = 0
         self._ready.clear()
         self._start_error = None
         self._thread = threading.Thread(
@@ -79,11 +80,15 @@ class ModbusTcpSimServer:
         return self.host, self.port
 
     def stop(self, *, timeout_s: float = 5.0) -> None:
-        if self._loop is not None and self._stop_event is not None:
+        if self._loop is not None and not self._loop.is_closed() and self._stop_event is not None:
             self._loop.call_soon_threadsafe(self._stop_event.set)
         if self._thread is not None:
             self._thread.join(timeout=timeout_s)
+            if self._thread.is_alive():
+                raise TimeoutError("Simulator failed to stop")
             self._thread = None
+            self._loop = None
+            self._stop_event = None
 
     def trigger_interlock(self, tripped: bool = True) -> None:
         self.plant.faults.interlock_trip = bool(tripped)
@@ -126,6 +131,8 @@ class ModbusTcpSimServer:
     async def _sync_registers(self, srv_ctx: Any, dev_ctx: Any) -> None:
         # Read actuators from Holding Registers (FC03): hr:10 (ABCD), hr:12 (CDAB)
         hr_vals = await self._get_vals(srv_ctx, dev_ctx, 3, 0, 22)
+        if self.plant.faults.latency_s > 0:
+            await asyncio.sleep(self.plant.faults.latency_s)
         inputs: dict[str, float] = {}
         if self._input_names:
             inputs[self._input_names[0]] = decode_registers(
@@ -135,7 +142,22 @@ class ModbusTcpSimServer:
             inputs[self._input_names[1]] = decode_registers(
                 hr_vals[12:14], "float32", word_order="little"
             )
-        self.plant.write_inputs(inputs)
+        enabled = (await self._get_vals(srv_ctx, dev_ctx, 1, 0, 1))[0]
+        self.plant.faults.disturbance = decode_registers([hr_vals[20]], "int16") / 100
+        if enabled:
+            if hr_vals[0] != self._last_scaled:
+                inputs[self._input_names[0]] = hr_vals[0] / 100.0
+                await self._set_vals(
+                    srv_ctx,
+                    dev_ctx,
+                    3,
+                    10,
+                    encode_registers(inputs[self._input_names[0]], "float32"),
+                )
+            self._last_scaled = max(0, min(65535, round(inputs[self._input_names[0]] * 100)))
+            if self._last_scaled != hr_vals[0]:
+                await self._set_vals(srv_ctx, dev_ctx, 3, 0, [self._last_scaled])
+            self.plant.write_inputs(inputs)
         self.plant.step(self.update_period_s)
         outs = self.plant.read_outputs()
 
@@ -181,6 +203,10 @@ class ModbusTcpSimServer:
         serve_task = asyncio.create_task(server.serve_forever())
         # Give the socket listener one event-loop turn to bind before signaling ready
         await asyncio.sleep(0.05)
+        if serve_task.done():
+            raise OSError(
+                f"Modbus bind failed at {self.host}:{self.port}"
+            ) from serve_task.exception()
         self._ready.set()
         try:
             while not self._stop_event.is_set():
@@ -199,3 +225,20 @@ class ModbusTcpSimServer:
                 await serve_task
             except asyncio.CancelledError:
                 pass
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--plant", choices=["fopdt", "thermal", "two_tank"], default="fopdt")
+    parser.add_argument("--port", type=int, default=0)
+    args = parser.parse_args()
+    sim = ModbusTcpSimServer(plant_name=args.plant, port=args.port)
+    try:
+        print(sim.start(), flush=True)
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sim.stop()

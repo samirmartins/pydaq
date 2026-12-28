@@ -12,7 +12,7 @@ import numpy as np
 
 from pydaq.backends.protocol import DeviceBackend, IndustrialTiming
 from pydaq.backends.safety import ActuatorGuard, CommunicationWatchdog, InterlockChecker
-from pydaq.backends.types import SampleReading, TagSpec
+from pydaq.backends.types import QualityCode, SampleReading, TagSpec
 from pydaq.utils.base import experiment_folder, save_timing_json
 from pydaq.utils.streaming import GrowableChannelBuffer, StatefulDigitalFilter, StopEvent
 from pydaq.utils.timing import precise_sleep_until, sample_count
@@ -35,6 +35,17 @@ class BackendSessionContext:
         self.inputs = list(inputs)
         self.outputs = list(outputs)
         self.ts = float(ts)
+        self._last_good: dict[str, float] = {}
+        if not np.isfinite(ts) or ts <= 0:
+            raise ValueError("Sample period must be positive")
+        names = [t.name for t in (*inputs, *outputs)]
+        if len(set(names)) != len(names) or (
+            interlock
+            and any(
+                t.name == interlock.tag.name and t != interlock.tag for t in (*inputs, *outputs)
+            )
+        ):
+            raise ValueError("Industrial tag names must be unique")
         self.interlock = interlock
         self._owns_connection = False
         self.initial_outputs: dict[str, float] = {}
@@ -78,11 +89,37 @@ class BackendSessionContext:
         """Read inputs (+ optional interlock), update timing/watchdog, return ``(reading, hold)``."""
         assert self.timing is not None
         read_tags = self._read_inputs_list()
-        reading = self.backend.read_sync(read_tags)
+        started = time.perf_counter()
+        try:
+            reading = self.backend.read_sync(read_tags)
+        except OSError as exc:
+            self.watchdog.record_error(str(exc))
+            reading = SampleReading(
+                dict(self._last_good),
+                time.perf_counter(),
+                qualities={t.name: QualityCode.DISCONNECTED for t in read_tags},
+                rtt_s=time.perf_counter() - started,
+            )
+            self.timing.record_reading(reading)
+            if self.interlock or not self._last_good:
+                raise
+            return reading, True
+        for t in self.inputs:
+            value = reading.values.get(t.name)
+            if not isinstance(value, (float, int)) or not np.isfinite(value):
+                reading.qualities.setdefault(t.name, QualityCode.BAD)
+                if reading.qualities[t.name] == QualityCode.GOOD:
+                    reading.qualities[t.name] = QualityCode.BAD
         self.timing.record_reading(reading)
         if self.interlock is not None:
             self.interlock.verify(reading)
         hold = self.watchdog.evaluate(reading, [t.name for t in self.inputs])
+        if hold:
+            if not self._last_good:
+                raise RuntimeError("No valid initial measurement (BAD or disconnected)")
+            reading.values.update(self._last_good)
+        else:
+            self._last_good = dict(reading.values)
         return reading, hold
 
     def write_step(self, requested: Mapping[str, float], *, dt_s: float | None = None) -> float:
@@ -144,12 +181,15 @@ def run_polling_acquisition(
         for k in range(n_cycles):
             if stop_event.is_set():
                 break
-            reading, _ = ctx.read_step()
+            reading, hold = ctx.read_step()
             t_rel = time.perf_counter() - t0
             vals = {t.name: reading.values[t.name] for t in tags}
             buffer.append_sample(t_rel, vals)
             if filt is not None and filt_buffer is not None:
-                f_vals = {t.name: float(filt.filter_chunk(t.name, [vals[t.name]])[0]) for t in tags}
+                if not hold:
+                    f_vals = {
+                        t.name: float(filt.filter_chunk(t.name, [vals[t.name]])[0]) for t in tags
+                    }
                 filt_buffer.append_sample(t_rel, f_vals)
             if k + 1 < n_cycles:
                 _pace_next(t0, k, ts, stop_event, ctx.timing)
@@ -178,9 +218,11 @@ def run_polling_generation(
             if stop_event.is_set():
                 break
             if interlock is not None:
-                interlock.verify(backend.read_sync([interlock.tag]))
+                ctx.read_step()
             req = {tag.name: float(arr[k, idx]) for idx, tag in enumerate(tags)}
-            ctx.write_step(req, dt_s=ts)
+            rtt = ctx.write_step(req, dt_s=ts)
+            assert ctx.timing is not None
+            ctx.timing.rtts_s.append(rtt)
             t_rel = time.perf_counter() - t0
             sent = ctx.guard.last_values if ctx.guard is not None else req
             buffer.append_sample(t_rel, sent)
@@ -212,9 +254,14 @@ def run_polling_io_experiment(
             if stop_event.is_set():
                 break
             req = {tag.name: float(arr[k, idx]) for idx, tag in enumerate(ao_tags)}
-            ctx.write_step(req, dt_s=ts)
-            reading, _ = ctx.read_step()
+            reading, hold = ctx.read_step()
             t_rel = time.perf_counter() - t0
+            if not hold:
+                ctx.write_step(req, dt_s=ts)
+            assert ctx.timing is not None
+            ctx.timing.input_times.append(
+                time.perf_counter() - t0 if not hold else ctx.timing.input_times[-1]
+            )
             sent = ctx.guard.last_values if ctx.guard is not None else req
             row = {t.name: reading.values[t.name] for t in ai_tags}
             row.update({t.name: sent[t.name] for t in ao_tags})
@@ -264,23 +311,25 @@ def benchmark_industrial(
     duration_s: float = 1.0,
     period_s: float = 0.05,
     test_write: bool = True,
+    stop_event: StopEvent | None = None,
+    interlock: InterlockChecker | None = None,
 ) -> dict[str, Any]:
     """Measure read RTT, control-cycle RTT, and Fieldbus/PLC source macrocycle period."""
     period_s = max(0.005, float(period_s))
     n_cycles = max(5, int(round(duration_s / period_s)))
     control_rtts_s: list[float] = []
     out_list = list(outputs) if test_write else []
-    stop = StopEvent()
+    stop = stop_event or StopEvent()
 
-    with BackendSessionContext(backend, inputs, out_list, ts=period_s) as ctx:
+    with BackendSessionContext(backend, inputs, out_list, ts=period_s, interlock=interlock) as ctx:
         t0 = time.perf_counter()
         for k in range(n_cycles):
+            if stop.is_set():
+                raise InterruptedError("Benchmark cancelled")
             c_start = time.perf_counter()
-            ctx.read_step()
-            if out_list:
-                hold_cmd = {
-                    t.name: ctx.initial_outputs.get(t.name, t.min_eng or 0.0) for t in out_list
-                }
+            _, hold = ctx.read_step()
+            if out_list and not hold:
+                hold_cmd = {t.name: ctx.initial_outputs[t.name] for t in out_list}
                 ctx.write_step(hold_cmd, dt_s=period_s)
             control_rtts_s.append(time.perf_counter() - c_start)
             if k + 1 < n_cycles:
@@ -293,6 +342,7 @@ def benchmark_industrial(
     ctrl_rtt = {
         "min": float(ctrl_arr.min()),
         "p50": float(np.percentile(ctrl_arr, 50)),
+        "p95": float(np.percentile(ctrl_arr, 95)),
         "p99": float(np.percentile(ctrl_arr, 99)),
         "max": float(ctrl_arr.max()),
     }
@@ -307,7 +357,7 @@ def benchmark_industrial(
         "endpoint": backend.capabilities().endpoint,
         "samples": timing.total_reads,
         "read_rtt_ms": read_rtt,
-        "control_rtt_ms": ctrl_rtt,
+        **({"control_rtt_ms": ctrl_rtt} if out_list else {}),
         "stale_ratio": round(timing.stale_ratio, 4),
         "estimated_macrocycle_s": macrocycle,
         "recommended_min_ts_s": round(rec_ts, 4),

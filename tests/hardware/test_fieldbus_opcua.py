@@ -15,6 +15,7 @@ Progressive safety gates:
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ from pydaq.lqr_control import LQRControl
 from pydaq.open_loop_experiment import OpenLoopExperiment
 from pydaq.pid_control import PIDControl
 from pydaq.system_identification import SystemIdentification
+from pydaq.utils.timing import precise_sleep_until
 
 pytestmark = pytest.mark.fieldbus
 
@@ -87,6 +89,9 @@ def run_opcua_gate_b(
     """Gate B (Safe Open-Loop): confined step + gentle PRBS with guaranteed SafeStop."""
     with backend:
         u0 = backend.pre_experiment([pv_tag], [mv_tag]).get(mv_tag.name, mv_tag.min_eng or 0.0)
+        if mv_tag.min_eng is None or mv_tag.max_eng is None:
+            raise ValueError("Explicit actuator bounds are required")
+        u0 = min(mv_tag.max_eng, max(mv_tag.min_eng, u0))
         lo = max(mv_tag.min_eng if mv_tag.min_eng is not None else 0.0, u0 - delta_eng)
         hi = min(mv_tag.max_eng if mv_tag.max_eng is not None else 100.0, u0 + delta_eng)
         safe_mv = TagSpec(
@@ -97,6 +102,9 @@ def run_opcua_gate_b(
             min_eng=lo,
             max_eng=hi,
             max_slew_rate=mv_tag.max_slew_rate or max(delta_eng * 2.0, 5.0),
+            scale=mv_tag.scale,
+            offset=mv_tag.offset,
+            metadata=dict(mv_tag.metadata),
             safe_stop=SafeStopPolicy(mode=SafeStopMode.SAFE_VALUE, safe_value=u0),
         )
 
@@ -157,6 +165,9 @@ def run_opcua_gate_c(
             min_eng=mv_tag.min_eng if mv_tag.min_eng is not None else 0.0,
             max_eng=mv_tag.max_eng if mv_tag.max_eng is not None else 100.0,
             max_slew_rate=mv_tag.max_slew_rate or 10.0,
+            scale=mv_tag.scale,
+            offset=mv_tag.offset,
+            metadata=dict(mv_tag.metadata),
             safe_stop=SafeStopPolicy(mode=SafeStopMode.SAFE_VALUE, safe_value=u0),
         )
 
@@ -164,7 +175,11 @@ def run_opcua_gate_c(
         pid = PIDControl(Kp=0.8, Ki=0.2, Kd=0.0, setpoint=y0 + sp_delta, period=ts_s)
         assert pid.pid_control_backend(backend, pv_tag, safe_mv, bumpless=True, interlock=interlock)
         try:
-            pid_steps = [pid.update_plot_backend() for _ in range(n_steps)]
+            pid_steps = []
+            started = time.perf_counter()
+            for k in range(n_steps):
+                precise_sleep_until(started + k * ts_s)
+                pid_steps.append(pid.update_plot_backend())
         finally:
             pid_stop = pid.close_backend()
 
@@ -197,7 +212,11 @@ def run_opcua_gate_c(
             backend, pv_tag, safe_mv, u0=u0, y0=y0, interlock=interlock
         )
         try:
-            ddc_steps = [ddc.update_plot_backend() for _ in range(n_steps)]
+            ddc_steps = []
+            started = time.perf_counter()
+            for k in range(n_steps):
+                precise_sleep_until(started + k * ts_s)
+                ddc_steps.append(ddc.update_plot_backend())
         finally:
             ddc_stop = ddc.close_backend()
 

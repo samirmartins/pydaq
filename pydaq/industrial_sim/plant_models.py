@@ -42,6 +42,8 @@ class DynamicPlant:
         macrocycle_s: float = 0.0,
     ) -> None:
         self.dt = float(dt)
+        if not math.isfinite(self.dt) or self.dt <= 0:
+            raise ValueError("Plant dt must be finite and positive")
         self.noise_std = float(noise_std)
         self.macrocycle_s = max(0.0, float(macrocycle_s))
         self._rng = np.random.default_rng(seed)
@@ -67,6 +69,8 @@ class DynamicPlant:
 
     def write_inputs(self, values: Mapping[str, float]) -> None:
         with self._lock:
+            if not all(math.isfinite(v) for v in values.values()):
+                raise ValueError("Non-finite plant input")
             for name, val in values.items():
                 if name in self.input_specs:
                     _, lo, hi = self.input_specs[name]
@@ -90,11 +94,13 @@ class DynamicPlant:
 
     def step(self, dt: float | None = None) -> dict[str, float]:
         step_dt = self.dt if dt is None else float(dt)
-        if step_dt <= 0.0:
-            return self.read_outputs()
+        if not math.isfinite(step_dt) or step_dt <= 0:
+            raise ValueError("Step dt must be finite and positive")
         with self._lock:
-            self._advance(step_dt)
-            self.sim_time_s += step_dt
+            n = math.ceil(step_dt / 0.01)
+            for _ in range(n):
+                self._advance(step_dt / n)
+                self.sim_time_s += step_dt / n
             self._sync_published()
             return dict(self._outputs)
 
@@ -120,19 +126,17 @@ class FOPDTPlant(DynamicPlant):
         self.gain = float(gain)
         self.tau = max(1e-3, float(tau))
         self.dead_time = max(0.0, float(dead_time))
-        delay_steps = max(0, round(self.dead_time / self.dt))
-        self._delay_line: deque[float] = deque([0.0] * delay_steps, maxlen=max(1, delay_steps))
-        self._has_delay = delay_steps > 0
+        self._delay_line: deque[tuple[float, float]] = deque()
+        self._delayed = 0.0
         self._y = 0.0
         self._sync_published(force=True)
 
     def _advance(self, dt: float) -> None:
         u_now = self._inputs["MV_Valve"]
-        if self._has_delay:
-            u_delayed = self._delay_line[0]
-            self._delay_line.append(u_now)
-        else:
-            u_delayed = u_now
+        self._delay_line.append((self.sim_time_s + self.dead_time, u_now))
+        while self._delay_line and self._delay_line[0][0] <= self.sim_time_s + 1e-12:
+            self._delayed = self._delay_line.popleft()[1]
+        u_delayed = self._delayed
         target = self.gain * u_delayed + self.faults.disturbance
         alpha = 1.0 - math.exp(-dt / self.tau)
         self._y += alpha * (target - self._y)

@@ -216,14 +216,16 @@ def test_opcua_helpers_and_runner_edge_cases():
     # Plant edge cases (dt <= 0, dead_time > 0, ThermalPlant)
     fopdt = FOPDTPlant(dead_time=0.2, noise_std=0.0)
     fopdt.write_inputs({"MV_Valve": 5.0})
-    fopdt.step(0.0)
+    with pytest.raises(ValueError):
+        fopdt.step(0.0)
     fopdt.step(0.1)
     fopdt.step(0.15)
     assert fopdt.read_outputs()["PV_Process"] >= 0.0
 
     thermal = ThermalPlant(noise_std=0.0)
     thermal.write_inputs({"MV_Heater": 50.0})
-    thermal.step(0.0)
+    with pytest.raises(ValueError):
+        thermal.step(0.0)
     thermal.step(1.0)
     assert thermal.read_outputs()["PV_Temp"] > 25.0
 

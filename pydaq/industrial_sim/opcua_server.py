@@ -85,11 +85,15 @@ class OpcUaSimServer:
 
     def stop(self, *, timeout_s: float = 5.0) -> None:
         """Stop the background OPC UA server cleanly."""
-        if self._loop is not None and self._stop_event is not None:
+        if self._loop is not None and not self._loop.is_closed() and self._stop_event is not None:
             self._loop.call_soon_threadsafe(self._stop_event.set)
         if self._thread is not None:
             self._thread.join(timeout=timeout_s)
+            if self._thread.is_alive():
+                raise TimeoutError("Simulator failed to stop")
             self._thread = None
+            self._loop = None
+            self._stop_event = None
 
     def set_quality(self, quality: Literal["good", "uncertain", "bad"]) -> None:
         self.plant.faults.quality = quality
@@ -201,6 +205,12 @@ class OpcUaSimServer:
         self.node_ids["MODE_BLK_TARGET"] = mode_node.nodeid.to_string()
         self._nodes["MODE_BLK_TARGET"] = (mode_node, ua.VariantType.UInt16)
 
+        disturbance = await safe.add_variable(
+            idx, "Disturbance", 0.0, varianttype=ua.VariantType.Double
+        )
+        await disturbance.set_writable(True)
+        self.node_ids["Disturbance"] = disturbance.nodeid.to_string()
+        self._nodes["Disturbance"] = (disturbance, ua.VariantType.Double)
         trip_node = await safe.add_variable(
             idx,
             "Interlock_Trip",
@@ -211,11 +221,14 @@ class OpcUaSimServer:
         self._nodes["Interlock_Trip"] = (trip_node, ua.VariantType.Boolean)
 
     async def _sync_step(self, ua: Any) -> None:
+        if self.plant.faults.latency_s > 0:
+            await asyncio.sleep(self.plant.faults.latency_s)
         inputs: dict[str, float] = {}
         for mv_name in self.plant.input_specs:
             node, _ = self._nodes[mv_name]
             val = await node.read_value()
             inputs[mv_name] = float(val)
+        self.plant.faults.disturbance = float(await self._nodes["Disturbance"][0].read_value())
         self.plant.write_inputs(inputs)
         self.plant.step(self.update_period_s)
 
@@ -257,3 +270,20 @@ class OpcUaSimServer:
                         await asyncio.wait_for(self._stop_event.wait(), timeout=remaining)
                     except asyncio.TimeoutError:
                         pass
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--plant", choices=["fopdt", "thermal", "two_tank"], default="fopdt")
+    parser.add_argument("--port", type=int, default=0)
+    args = parser.parse_args()
+    sim = OpcUaSimServer(plant_name=args.plant, port=args.port)
+    try:
+        print(sim.start(), flush=True)
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sim.stop()
