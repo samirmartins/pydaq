@@ -37,7 +37,7 @@ def process(request):
         sim.stop()
 
 
-def test_measured_step_tunes_pid_and_refuses_flat_record(process):
+def test_measured_step_tunes_pid_and_refuses_flat_record(process, tmp_path):
     sim, backend, inputs, outputs, lock = process
     model = OpenLoopExperiment(
         ts=0.04,
@@ -46,14 +46,16 @@ def test_measured_step_tunes_pid_and_refuses_flat_record(process):
         step_min=10,
         step_max=35,
         plot_mode="no",
-        save=False,
+        save=True,
     )
+    model.path = str(tmp_path)
     model.calculate_pid, model.sintony_type = True, 1
     assert model.open_loop_experiment_backend(backend, inputs, outputs, interlock=lock)
     observed = np.asarray(model.output[inputs[0].name])
     assert observed[-1] > observed[15] + 15
     assert model.pid_parameters[inputs[0].name][0] > 0
     assert model._tuning_curve is not None
+    np.testing.assert_allclose(np.loadtxt(model.saved_path / "input_time.dat"), model.input_time)
     model.input[outputs[0].name] = [model.step_min] * len(observed)
     model._tune_industrial_step(np.asarray(model.time_var[inputs[0].name]))
     assert "Insufficient" in model.pid_tuning_notice
@@ -200,3 +202,231 @@ def test_automatic_prbs_rejects_invalid_actuator_limits_without_writes(lo, hi, b
     with pytest.warns(UserWarning, match="Automatic PRBS"):
         assert not sid.system_identification_backend(b, [PV], [mv])
     assert not b.writes and sid.prbs_design is None and sid.identification_error
+
+
+def test_industrial_live_record_preserves_actual_write_times_and_safety_report(process, tmp_path):
+    import json
+
+    sim, backend, inputs, outputs, lock = process
+    sid = SystemIdentification(ts=0.04, session_duration=2, ao_min=10, ao_max=40, save=True)
+    sid.path = str(tmp_path)
+    sid._industrial_io = backend, inputs, outputs, lock
+    signal = LiveExcitation([10] * 5 + [40] * 5, 0.04, 10)
+    with LiveHistory() as history:
+        sid._run_live_acquisition(
+            "industrial",
+            signal,
+            history,
+            lambda session: session.request_stop() if history.count >= 22 else None,
+        )
+        stamps, data, writes = history.snapshot_with_write_times()
+        sid._save_live_samples(history, signal)
+    summary = json.loads((sid.saved_path / "timing.json").read_text())
+    assert summary["industrial"]["protocol"] == backend.capabilities().protocol
+    assert summary["industrial"]["safe_stop"][outputs[0].name].startswith("applied:")
+    assert summary["engineering_units"] == {"input": "%", "output": "%"}
+    np.testing.assert_allclose(np.loadtxt(sid.saved_path / "time.dat"), stamps)
+    np.testing.assert_allclose(np.loadtxt(sid.saved_path / "input_time.dat"), writes)
+    np.testing.assert_allclose(np.loadtxt(sid.saved_path / "input.dat"), data["inp"])
+    assert sid.saved_time_file == sid.saved_path / "time.dat"
+
+
+def test_automatic_prbs_saves_step_and_identification_in_same_session(process, tmp_path):
+    import json
+
+    sim, backend, inputs, outputs, lock = process
+    sid = SystemIdentification(
+        ts=0.05,
+        session_duration=6,
+        ao_min=10,
+        ao_max=40,
+        degree=1,
+        out_lag=2,
+        inp_lag=3,
+        automatic_prbs=True,
+        plot_mode="no",
+        save=True,
+    )
+    sid.path = str(tmp_path)
+    assert sid.system_identification_backend(backend, inputs, outputs, interlock=lock)
+    assert sid.acquired_model is not None and not sid.identification_error
+    root = sid.saved_path
+    assert list(tmp_path.glob("system_identification_*")) == [root]
+    timing = json.loads((root / "timing.json").read_text())
+    assert (
+        timing["prbs_step"]["status"] == "accepted"
+        and timing["prbs_design"]["recorded_samples"] > 0
+    )
+    assert timing["industrial"]["safe_stop"][outputs[0].name].startswith("applied:")
+    for name in (
+        "time",
+        "input",
+        "output",
+        "input_time",
+        "prbs_step_time",
+        "prbs_step_input",
+        "prbs_step_output",
+    ):
+        assert (root / f"{name}.dat").is_file(), name
+
+
+def test_custom_excitation_records_requested_and_applied_values(process, tmp_path):
+    import json
+
+    sim, backend, inputs, outputs, lock = process
+    sid = SystemIdentification(
+        ts=0.04,
+        session_duration=3.2,
+        degree=1,
+        inp_lag=3,
+        out_lag=2,
+        ao_min=10,
+        ao_max=40,
+        plot_mode="no",
+        save=True,
+    )
+    sid.path = str(tmp_path)
+    sid.excitation_kind = "ternary"
+    sid.excitation_parameters = {"low": 10, "middle": 25, "high": 40, "hold": 0.2, "seed": 55}
+    assert sid.system_identification_backend(backend, inputs, outputs, interlock=lock)
+    assert sid.acquired_model is not None, sid.identification_error
+    d = sid.saved_path
+    record = np.loadtxt(d / "excitation.dat")
+    assert len(record) == sid.cycles and np.ptp(record[:, 3]) > 10
+    np.testing.assert_allclose(record[:, 1], record[:, 2], atol=1e-5)
+    assert set(record[:, 2]) == {10, 25, 40}
+    meta = json.loads((d / "timing.json").read_text())["excitation"]
+    assert meta["engineering_units"] == {"input": "%", "output": "%"}
+    assert "requested_input" in (d / "excitation.dat").read_text().splitlines()[0]
+
+
+def test_custom_ddc_waveform_runs_measured_collection_and_control(process):
+    from pydaq.data_driven_control import create_default_ncbt_basis
+    from pydaq.guis.industrial_cycle import IndustrialWorker
+    from pydaq.utils.excitation import prepare_excitation
+    from tests.gui.test_industrial_release_plots import worker_config
+
+    sim, backend, inputs, outputs, lock = process
+    params = {"low": 10, "middle": 25, "high": 40, "hold": 0.2, "seed": 5}
+    wave = prepare_excitation("ternary", 0.04, 2.4, params, (10, 40))
+    cfg = worker_config(
+        sp=25,
+        Ts=0.04,
+        umin=0,
+        umax=100,
+        vmin=10,
+        vmax=40,
+        cycles=len(wave.values),
+        ct=0.4,
+        beta=create_default_ncbt_basis()[:2],
+        numM=[0, 0.2],
+        denM=[1, -0.8],
+        l=5,
+        excitation_kind="ternary",
+        excitation_parameters=params,
+        excitation_waveform=wave,
+    )
+    worker = IndustrialWorker(cfg, backend, inputs[0], outputs[0], lock)
+    results = []
+    worker.finished.connect(results.append)
+    worker.run()
+    result = results[0]
+    assert result["state"] == "FINISHED", result["error"]
+    assert result["excitation"]["recorded_samples"] == len(wave.values)
+    assert np.ptp(result["data"]["collection_output"]) > 10
+    assert np.all(np.isfinite(result["rho"]))
+    assert result["timing"]["control"]["industrial"]["safe_stop"][outputs[0].name].startswith(
+        "applied:"
+    )
+
+
+def test_workbench_static_sweep_button_publishes_real_measurements(process, qtbot, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+
+    from pydaq.guis.multiobjective_identification import ParetoSetup
+    from pydaq.pydaq_global import PYDAQ_Global_GUI
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    sim, backend, inputs, outputs, lock = process
+    backend.connect()
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    wb = window.workbench
+    protocol = backend.capabilities().protocol.split("_")[0]
+    state = wb.industrial_states[protocol]
+    state.set_connection(backend=backend, input_tags=inputs, output_tags=outputs)
+    state.interlock_tag = lock.tag
+    state.expected_ok = lock.expected_ok_value
+    wb.family.setCurrentIndex(wb.family.findData(protocol))
+    wb.buttons.button(3).setChecked(True)
+    wb.navigate()
+    form = wb.form
+    form.Ts_in.setValue(0.05)
+    form.sesh_dur_in.setValue(6)
+    form.no_save_radio.setChecked(True)
+    form.multiobjective.setChecked(True)
+    assert form.pareto_setup.sweep.high == 100
+    form.prbs_low, form.prbs_high = 20, 50
+    form.pareto_setup = ParetoSetup(
+        sweep=StaticSweepSettings(
+            low=20, high=50, points=4, min_hold=0.4, max_hold=2.5, tolerance=0.2
+        )
+    )
+    form.pareto_changed()
+    wb.sync()
+    presentations = []
+
+    def present(dialog):
+        from PySide6.QtCore import QCoreApplication, QEvent
+
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        presentations.append(dialog.windowTitle())
+        return 0
+
+    monkeypatch.setattr(QDialog, "exec", present)
+    assert form.run_static_sweep.isEnabled(), wb.status.text()
+    form.run_static_sweep.click()
+    assert presentations and "Static operating points" in presentations[-1]
+    assert form.pareto_setup.curve is not None, wb.status.text()
+    np.testing.assert_allclose(form.pareto_setup.curve.samples[:, 1], [24, 36, 48, 60], atol=0.8)
+    state.disconnect()
+
+
+def test_automatic_static_hold_uses_industrial_measured_settling_and_restores_design(
+    process, qtbot
+):
+    from pydaq.guis.static_sweep_dialog import _resolve_sweep_settings
+    from pydaq.utils.static_identification import StaticSweepSettings
+
+    sim, backend, inputs, outputs, lock = process
+    sid = SystemIdentification(
+        ts=0.05, session_duration=6, ao_min=5, ao_max=20, plot_mode="no", save=False
+    )
+    sid._industrial_io = backend, inputs, outputs, lock
+    sweep = StaticSweepSettings(low=10, high=40, auto_hold=True)
+    tuned = _resolve_sweep_settings(sid, "industrial", sweep)
+    assert tuned.min_hold != sweep.min_hold and tuned.max_hold != sweep.max_hold
+    assert tuned.auto_hold and tuned.min_hold > 0 and tuned.max_hold > tuned.min_hold
+    assert sid.ao_min == 5 and sid.ao_max == 20 and sid.prbs_design is None
+    assert sid.industrial_timing.safe_stop_results[outputs[0].name].startswith("applied:")
+
+
+def test_cancel_industrial_prbs_progress_applies_safe_stop(process, qtbot):
+    from PySide6.QtCore import QTimer
+
+    from pydaq.guis.prbs_designer import AutoPRBSProgressDialog
+
+    sim, backend, inputs, outputs, lock = process
+    sid = SystemIdentification(
+        ts=0.05, session_duration=6, ao_min=10, ao_max=40, plot_mode="no", save=False
+    )
+    sid._industrial_io = backend, inputs, outputs, lock
+    progress = AutoPRBSProgressDialog(input_unit="%", output_unit="%")
+    qtbot.addWidget(progress)
+    progress.show()
+    QTimer.singleShot(350, progress.reject)
+    with pytest.warns(UserWarning, match="cancelled"):
+        assert not sid._automatic_prbs_preflight(0.05, industrial=True, progress_dialog=progress)
+    assert sid.prbs_design is None and sid.industrial_timing.safe_stop_results[
+        outputs[0].name
+    ].startswith("applied:")

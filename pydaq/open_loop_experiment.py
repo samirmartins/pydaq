@@ -1175,6 +1175,7 @@ class OpenLoopExperiment(Base):
             len(wave_2d),
             inputs=self.input,
             outputs=self.output,
+            extra_files={"input_time": self.input_time},
         )
         self.pid_parameters = {}
         self.pid_tuning_notice = None

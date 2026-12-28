@@ -1776,6 +1776,11 @@ class SystemIdentification(Base):
             selection=getattr(self, "prbs_selection", None),
             live=live,
         )
+        if hasattr(self, "_industrial_io"):
+            from .utils.static_identification import identification_units
+
+            mv_unit, pv_unit = identification_units(self)
+            record["engineering_units"] = {"input": mv_unit, "output": pv_unit}
         try:
             save_timing_json(self.path, record, section="prbs_design")
         except OSError as exc:
@@ -1805,8 +1810,26 @@ class SystemIdentification(Base):
             metadata["valid"] = bool(self.timing.valid and not self.identification_error)
         elif getattr(self, "ni_timing", None) is not None:
             metadata["valid"] = self.ni_timing.analysis_issue(time, self.cycles) is None
+        industrial = getattr(self, "industrial_timing", None)
+        units = None
+        if industrial is not None:
+            from .utils.static_identification import identification_units
+
+            mv_unit, pv_unit = identification_units(self)
+            units = {"input": mv_unit, "output": pv_unit}
+            metadata["valid"] = (
+                industrial.analysis_issue() is None and not self.identification_error
+            )
         try:
-            save_excitation_record(self.path, metadata, time, requested, applied, response)
+            save_excitation_record(
+                self.path,
+                metadata,
+                time,
+                requested,
+                applied,
+                response,
+                **({"engineering_units": units} if units is not None else {}),
+            )
         except (OSError, ValueError) as exc:
             warnings.warn(f"[PYDAQ] Could not save the excitation recording: {exc}", stacklevel=2)
             raise
@@ -2464,28 +2487,60 @@ class SystemIdentification(Base):
         return self._configured_model(settings)._fit_record(record)
 
     def _save_live_samples(self, history, excitation, model_window=None):
-        with self._recording_destination():
-            self._write_live_samples(history, excitation, model_window)
+        industrial = getattr(self, "industrial_timing", None) is not None
+        try:
+            with self._recording_destination():
+                self._write_live_samples(history, excitation, model_window)
+        except OSError as exc:
+            if not industrial:
+                raise
+            self.save_errors = [*getattr(self, "save_errors", []), str(exc)]
+            warnings.warn(f"Could not save live industrial identification: {exc}", stacklevel=2)
+        else:
+            if industrial:
+                self.saved_time_file = self.saved_path / "time.dat"
 
     def _write_live_samples(self, history, excitation, model_window):
         from contextlib import ExitStack
 
         path = Path(self.path)
         path.mkdir(parents=True, exist_ok=True)
+        industrial = getattr(self, "industrial_timing", None)
+        engineering = None
+        if industrial is not None:
+            from .utils.static_identification import identification_units
+
+            mv_unit, pv_unit = identification_units(self)
+            engineering = {"input": mv_unit, "output": pv_unit}
         with ExitStack() as files:
             time_file, input_file, output_file = [
                 files.enter_context((path / name).open("w", encoding="utf-8"))
                 for name in ("time.dat", "input.dat", "output.dat")
             ]
+            write_file = (
+                files.enter_context((path / "input_time.dat").open("w", encoding="utf-8"))
+                if industrial is not None
+                else None
+            )
             combined = None
             if self.excitation_kind != "prbs":
                 combined = files.enter_context(
                     (path / "excitation.dat").open("w", encoding="utf-8")
                 )
-                combined.write(f"# {EXCITATION_HEADER}\n")
+                header = (
+                    "time_s requested_input applied_input measured_output"
+                    if industrial is not None
+                    else EXCITATION_HEADER
+                )
+                combined.write(f"# {header}\n")
                 phase = int(excitation.duty is not None)
             for start in range(0, history.count, 8192):
-                time, data = history.snapshot(slice(start, start + 8192))
+                selection = slice(start, start + 8192)
+                if write_file is not None:
+                    time, data, writes = history.snapshot_with_write_times(selection)
+                    np.savetxt(write_file, writes)
+                else:
+                    time, data = history.snapshot(selection)
                 for file, values in (
                     (time_file, time),
                     (input_file, data["inp"]),
@@ -2506,6 +2561,10 @@ class SystemIdentification(Base):
             valid=not self.identification_error,
             error=self.identification_error,
         )
+        if industrial is not None:
+            summary = industrial.to_timing_summary(np.loadtxt(path / "time.dat", ndmin=1))
+            timing.update(summary, engineering_units=engineering)
+            timing["valid"] = summary["valid"] and not self.identification_error
         if (clock := getattr(self, "ni_timing", None)) is not None:
             timing.update(
                 source=clock.source,
@@ -2529,6 +2588,8 @@ class SystemIdentification(Base):
                 history.count,
             )
             metadata.update(mode="live", phase_samples=phase, valid=timing["valid"])
+            if engineering is not None:
+                metadata["engineering_units"] = engineering
             save_timing_json(path, metadata, section="excitation")
 
     def _show_live_model(self, chosen, history, excitation, warmup, phase):
@@ -3002,7 +3063,31 @@ class SystemIdentification(Base):
             inputs=self.input_data,
             outputs=self.output_data,
             extra_files={"input_time": self.input_time},
+            destination=self._run_folder,
         )
+        if (
+            self.save
+            and len(t_arr)
+            and getattr(self, "saved_time_file", None)
+            and not self.save_errors
+        ):
+            from .utils.static_identification import identification_units
+
+            mv_unit, pv_unit = identification_units(self)
+            try:
+                save_timing_json(
+                    self.path, {"engineering_units": {"input": mv_unit, "output": pv_unit}}
+                )
+                self._save_prbs_record(self.cycles)
+                if self.excitation_waveform is not None and len(ai_list) == len(ao_list) == 1:
+                    self._save_excitation_record(
+                        t_arr, wave_2d[: self.cycles, 0], self.inp_read, self.out_read, self.ts
+                    )
+            except (OSError, ValueError) as exc:
+                self.save_errors.append(str(exc))
+                warnings.warn(
+                    f"Could not save industrial identification metadata: {exc}", stacklevel=2
+                )
         finish()
         if len(ai_list) != 1 or len(ao_list) != 1:
             self.identification_error = (

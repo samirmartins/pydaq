@@ -308,9 +308,11 @@ def save_industrial_session(
     outputs: Mapping[str, Sequence[float]] | None = None,
     timing_summary: dict[str, Any] | None = None,
     extra_files: Mapping[str, Any] | None = None,
+    destination: str | Path | None = None,
 ) -> Path:
-    """Save standard PYDAQ ``.dat`` files and ``timing.json`` into a timestamped session folder."""
-    folder = experiment_folder(base_path, prefix)
+    """Save standard PYDAQ ``.dat`` files and ``timing.json`` into a session folder."""
+    folder = Path(destination) if destination is not None else experiment_folder(base_path, prefix)
+    folder.mkdir(parents=True, exist_ok=True)
     t_arr = np.asarray(times, dtype=np.float64).ravel()
     np.savetxt(folder / "time.dat", t_arr)
     for label, mapping in (

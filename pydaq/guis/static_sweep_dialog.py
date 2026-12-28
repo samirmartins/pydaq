@@ -180,54 +180,57 @@ def measure_static_curve(
     layout.addWidget(cancel)
     style_dialog(dialog)
     dialog.show()
-    with LiveHistory() as history:
-        tick = 0.0
+    try:
+        with LiveHistory() as history:
+            tick = 0.0
 
-        def update(session):
-            nonlocal tick
-            W.QApplication.processEvents()
-            if not dialog.isVisible():
-                session.request_stop()
-                return
-            now = clock_fn()
-            if now - tick < 0.15:
-                return
-            tick = now
-            following = "" if standalone else "After the sweep, identification starts. "
-            status.setText(
-                f"{following}Waiting at {sweep.current:g} {sweep.input_unit} · "
-                f"{len(sweep.points)} of {len(sweep.levels)} stable points."
-            )
-            stride = max(1, (history.count + 1499) // 1500)
-            time, data, write_times = history.snapshot_with_write_times(slice(None, None, stride))
-            if len(time) and np.any(np.isfinite(write_times)):
-                # Align held input transitions to the preceding sample clock for causal plotting only.
-                inp_time, inp_values = align_held_input_for_plot(time, data["inp"], write_times)
-                plot.update_curve("inp", inp_time, inp_values)
-            else:
-                plot.update_curve("inp", time, data["inp"])
-            plot.update_curve("out", time, data["out"])
+            def update(session):
+                nonlocal tick
+                W.QApplication.processEvents()
+                if not dialog.isVisible():
+                    session.request_stop()
+                    return
+                now = clock_fn()
+                if now - tick < 0.15:
+                    return
+                tick = now
+                following = "" if standalone else "After the sweep, identification starts. "
+                status.setText(
+                    f"{following}Waiting at {sweep.current:g} {sweep.input_unit} · "
+                    f"{len(sweep.points)} of {len(sweep.levels)} stable points."
+                )
+                stride = max(1, (history.count + 1499) // 1500)
+                time, data, write_times = history.snapshot_with_write_times(
+                    slice(None, None, stride)
+                )
+                if len(time) and np.any(np.isfinite(write_times)):
+                    # Align held input transitions to the preceding sample clock for causal plotting only.
+                    inp_time, inp_values = align_held_input_for_plot(time, data["inp"], write_times)
+                    plot.update_curve("inp", inp_time, inp_values)
+                else:
+                    plot.update_curve("inp", time, data["inp"])
+                plot.update_curve("out", time, data["out"])
 
-        try:
-            experiment._run_live_acquisition(board, sweep, history, update)
-        finally:
-            dialog.close()
-            dialog.deleteLater()
-            W.QApplication.processEvents()
-        if not sweep.done:
-            experiment.identification_error = (
-                experiment.identification_error or "The static sweep was cancelled."
-            )
-        if experiment.save:
-            _save_static_sweep_artifacts(experiment, sweep, history, period, standalone=standalone)
-    if experiment.identification_error:
+            try:
+                experiment._run_live_acquisition(board, sweep, history, update)
+            finally:
+                dialog.hide()
+                W.QApplication.processEvents()
+            if not sweep.done:
+                experiment.identification_error = (
+                    experiment.identification_error or "The static sweep was cancelled."
+                )
+            if experiment.save:
+                _save_static_sweep_artifacts(
+                    experiment, sweep, history, period, standalone=standalone
+                )
+        if experiment.identification_error:
+            return None
+        if not standalone:
+            return replace(setup, curve=sweep.curve(sweep.settings.branch))
+        return _show_standalone_sweep_result(
+            dialog, layout, plot, status, cancel, sweep, setup, plot_cls=plot_cls
+        )
+    finally:
         dialog.close()
         dialog.deleteLater()
-        return None
-    if not standalone:
-        dialog.close()
-        dialog.deleteLater()
-        return replace(setup, curve=sweep.curve(sweep.settings.branch))
-    return _show_standalone_sweep_result(
-        dialog, layout, plot, status, cancel, sweep, setup, plot_cls=plot_cls
-    )
