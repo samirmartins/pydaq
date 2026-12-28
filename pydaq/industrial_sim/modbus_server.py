@@ -6,6 +6,7 @@ Modbus registers:
     - ``ir:0``: primary PV scaled ``uint16`` (x100)
     - ``ir:10..11``: primary PV ``float32`` (ABCD big-endian)
     - ``ir:12..13``: secondary PV ``float32`` (CDAB word-swapped)
+    - ``ir:14..15``: flow PV (two-tank model, CDAB word-swapped)
 - Holding Registers (FC03/06/16):
     - ``hr:0``: primary MV scaled ``uint16`` (x100)
     - ``hr:10..11``: primary MV ``float32`` (ABCD big-endian)
@@ -169,10 +170,13 @@ class ModbusTcpSimServer:
             await self._set_vals(
                 srv_ctx, dev_ctx, 4, 10, encode_registers(pv0, "float32", word_order="big")
             )
-        if len(self._output_names) > 1:
-            pv1 = outs[self._output_names[1]]
+        for i, name in enumerate(self._output_names[1:], start=1):
             await self._set_vals(
-                srv_ctx, dev_ctx, 4, 12, encode_registers(pv1, "float32", word_order="little")
+                srv_ctx,
+                dev_ctx,
+                4,
+                10 + i * 2,
+                encode_registers(outs[name], "float32", word_order="little"),
             )
         await self._set_vals(srv_ctx, dev_ctx, 2, 0, [1 if self.plant.faults.interlock_trip else 0])
 

@@ -1,0 +1,133 @@
+"""Local protocol lifecycle and connection failure checks."""
+
+import asyncio
+import socket
+import time
+
+import pytest
+
+from pydaq.backends import BackendSessionContext, SampleReading, TagSpec
+from pydaq.backends.modbus_backend import ModbusBackend, ModbusConfig
+from pydaq.backends.opcua_backend import OpcUaBackend, OpcUaConfig, _AsyncLoopBridge
+from pydaq.industrial_sim.modbus_server import ModbusTcpSimServer
+from pydaq.industrial_sim.opcua_server import OpcUaSimServer
+from tests.unit.test_industrial_sessions import MV, PV, plant
+
+
+@pytest.mark.parametrize("server_cls", [OpcUaSimServer, ModbusTcpSimServer])
+def test_local_port_conflict_and_idempotent_lifecycle(server_cls):
+    with socket.socket() as reserved:
+        reserved.bind(("127.0.0.1", 0))
+        reserved.listen()
+        srv = server_cls(host="127.0.0.1", port=reserved.getsockname()[1])
+        try:
+            with pytest.raises(OSError):
+                srv.start(timeout_s=5)
+        finally:
+            srv.stop()
+            srv.stop()
+    srv = server_cls(host="127.0.0.1", port=0)
+    try:
+        endpoint = srv.start()
+        assert srv.start() == endpoint
+    finally:
+        srv.stop()
+        srv.stop()
+
+
+def test_namespace_resolution_and_write_access():
+    srv = OpcUaSimServer(plant_name="fopdt")
+    srv.start()
+    try:
+        b = OpcUaBackend(OpcUaConfig(srv.endpoint, namespace_uri="http://pydaq.org/industrial_sim"))
+        with b:
+            b.connect()
+            address = srv.node_ids["PV_Process"].replace("ns=2", "ns=99")
+            t = b.inspect_tag(address)
+            assert t.unit == "%" and t.read_only
+            with pytest.raises(ValueError, match="read-only|writable"):
+                b.validate_tags([], [TagSpec("pv", address, "output", min_eng=0, max_eng=120)])
+            reading = b.read_sync([TagSpec("y", address, "input")])
+            assert "y" in reading.values
+    finally:
+        srv.stop()
+
+
+def test_bridge_cancels_timed_out_requests():
+    bridge = _AsyncLoopBridge()
+
+    async def slow():
+        await asyncio.sleep(10)
+
+    try:
+        with pytest.raises(TimeoutError):
+            bridge.submit(slow(), timeout=0.01)
+        assert bridge.submit(asyncio.sleep(0, result=3), timeout=1) == 3
+    finally:
+        bridge.close()
+        bridge.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        bridge.submit(slow(), timeout=0.01)
+
+
+def test_failed_preflight_disconnects_only_owned_connection():
+    b = plant()
+    events = []
+    b.is_connected = False
+
+    def connect():
+        b.is_connected = True
+        events.append("connect")
+
+    def disconnect():
+        b.is_connected = False
+        events.append("disconnect")
+
+    def failure(*args):
+        raise ValueError("invalid mapping")
+
+    b.connect, b.disconnect, b.pre_experiment = connect, disconnect, failure
+    with pytest.raises(ValueError, match="invalid mapping"):
+        with BackendSessionContext(b, [PV], [MV], ts=0.1):
+            pass
+    assert events == ["connect", "disconnect"]
+    b.is_connected = True
+    with pytest.raises(ValueError):
+        with BackendSessionContext(b, [PV], [MV], ts=0.1):
+            pass
+    assert events == ["connect", "disconnect"]
+
+
+def test_bad_first_read_and_invalid_session_contracts():
+    for ts in (0, -1, float("nan")):
+        with pytest.raises(ValueError, match="positive"):
+            BackendSessionContext(plant(), [PV], [MV], ts=ts)
+    with pytest.raises(ValueError, match="unique"):
+        BackendSessionContext(plant(), [PV, PV], [MV], ts=0.1)
+    with BackendSessionContext(plant([OSError("timeout")]), [PV], [MV], ts=0.1) as ctx:
+        with pytest.raises(OSError):
+            ctx.read_step()
+    with BackendSessionContext(
+        plant([SampleReading({"y": float("nan")}, 0)]), [PV], [MV], ts=0.1
+    ) as ctx:
+        with pytest.raises(RuntimeError, match="initial"):
+            ctx.read_step()
+
+
+def test_modbus_simulator_exposes_flow_for_two_tank_mapping():
+    sim = ModbusTcpSimServer(plant_name="two_tank", update_period_s=0.02)
+    sim.start()
+    try:
+        backend = ModbusBackend(ModbusConfig(host=sim.host, port=sim.port))
+        pump1 = TagSpec("Pump1", "hr:10", "output", min_eng=0, max_eng=100)
+        pump2 = TagSpec(
+            "Pump2", "hr:12", "output", min_eng=0, max_eng=100, metadata={"word_order": "little"}
+        )
+        flow = TagSpec("Flow", "ir:14", "input", unit="L/min", metadata={"word_order": "little"})
+        with backend:
+            backend.validate_tags([flow], [pump1, pump2])
+            backend.write_sync([pump1, pump2], {"Pump1": 20, "Pump2": 30})
+            time.sleep(0.12)
+            assert backend.read_sync([flow]).values["Flow"] > 1
+    finally:
+        sim.stop()

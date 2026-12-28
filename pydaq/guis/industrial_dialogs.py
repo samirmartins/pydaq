@@ -954,6 +954,7 @@ class IndustrialSimulatorsDialog(W.QDialog):
         self.workbench = workbench
         self.opcua_server: Any = None
         self.modbus_server: Any = None
+        self._attached_backends: dict[str, Any] = {}
         self.setWindowTitle("PYDAQ Industrial Simulators (OPC UA & Modbus TCP)")
         self.resize(560, 290)
 
@@ -1004,6 +1005,7 @@ class IndustrialSimulatorsDialog(W.QDialog):
         from pydaq.industrial_sim.opcua_server import OpcUaSimServer
 
         if self.opcua_server is not None:
+            self._detach_backend("opcua")
             self.opcua_server.stop()
         srv = OpcUaSimServer(
             plant_name=self.plant_combo.currentText(), port=0, update_period_s=0.05
@@ -1018,6 +1020,7 @@ class IndustrialSimulatorsDialog(W.QDialog):
         from pydaq.industrial_sim.modbus_server import ModbusTcpSimServer
 
         if self.modbus_server is not None:
+            self._detach_backend("modbus")
             self.modbus_server.stop()
         srv = ModbusTcpSimServer(
             plant_name=self.plant_combo.currentText(), port=0, update_period_s=0.05
@@ -1061,6 +1064,7 @@ class IndustrialSimulatorsDialog(W.QDialog):
             endpoint_label=srv.endpoint,
             config_dict={"endpoint": srv.endpoint},
         )
+        self._attached_backends["opcua"] = backend
         self.workbench.industrial_bars["opcua"].refresh_status()
         self.workbench.family.setCurrentIndex(self.workbench.family.findData("opcua"))
         self.workbench.sync()
@@ -1100,6 +1104,7 @@ class IndustrialSimulatorsDialog(W.QDialog):
             endpoint_label=f"modbus-tcp://{srv.host}:{srv.port}",
             config_dict={"transport": "tcp", "host": srv.host, "port": srv.port},
         )
+        self._attached_backends["modbus"] = backend
         self.workbench.industrial_bars["modbus"].refresh_status()
         self.workbench.family.setCurrentIndex(self.workbench.family.findData("modbus"))
         self.workbench.sync()
@@ -1108,7 +1113,19 @@ class IndustrialSimulatorsDialog(W.QDialog):
         self.stop_all()
         super().reject()
 
+    def _detach_backend(self, protocol: str) -> None:
+        backend = self._attached_backends.pop(protocol, None)
+        if backend is None or self.workbench is None:
+            return
+        state = self.workbench.industrial_states[protocol]
+        if state.backend is backend:
+            state.disconnect()
+            self.workbench.industrial_bars[protocol].refresh_status()
+            self.workbench.sync()
+
     def stop_all(self) -> None:
+        self._detach_backend("opcua")
+        self._detach_backend("modbus")
         if self.opcua_server is not None:
             self.opcua_server.stop()
             self.opcua_server = None
