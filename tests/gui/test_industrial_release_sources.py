@@ -116,3 +116,38 @@ def test_industrial_ddc_failure_is_visible_in_workbench(connected_workbench):
     )
     assert wb.notice.windowTitle() == "Session failed"
     assert "Safety stop failed" in wb.notice.text()
+
+
+def test_pid_uses_mapped_feedback_unit_not_legacy_voltage_calibration(
+    connected_workbench, qtbot, monkeypatch
+):
+    from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+    win, wb = connected_workbench
+    wb.buttons.button(4).setChecked(True)
+    wb.navigate()
+    form = wb.form
+    form.doubleSpinBox_period.setValue(0.05)
+    form.doubleSpinBox_setpoint.setValue(3)
+    form.no_save_radio.setChecked(True)
+    form.lineEdit_equationuv.setText("2*x")
+    form.lineEdit_equationvu.setText("2*x")
+
+    def interact(dialog):
+        try:
+            qtbot.waitUntil(lambda: dialog.buffer.count >= 3)
+            assert "cm" in dialog.plot_widget._panels["output"].getAxis("left").labelText
+            assert "mA" in dialog.plot_widget._panels["control"].getAxis("left").labelText
+            assert "cm" in dialog.doubleSpinBox_SetpointDialog.suffix()
+            assert dialog.pid.feedback_calibrated == 1
+            dialog.doubleSpinBox_KpDialog.setValue(0.5)
+            dialog.pushButton_apply.click()
+            qtbot.waitUntil(lambda: dialog.pid.Kp == 0.5)
+        finally:
+            dialog.go_back()
+
+    monkeypatch.setattr(PID_Control_Window_Dialog, "exec", interact)
+    wb.sync()
+    assert wb.actions.isEnabled(), wb.status.text()
+    wb.execute(form.run_operation)
+    assert win.fetched_object.Kp == 0.5

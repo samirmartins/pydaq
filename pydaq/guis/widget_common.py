@@ -112,9 +112,14 @@ def launch_pid_dialog(widget, dialog_cls, *, board: str, hardware_id, terminal) 
     widget.denominator = widget.lineEdit_denominator.text()
     widget.index = widget.comboBox_type.currentIndex()
     widget.setpoint = widget.doubleSpinBox_setpoint.value()
-    widget.getunit()
-    widget.equationvu = widget.lineEdit_equationvu.text()
-    widget.equationuv = widget.lineEdit_equationuv.text()
+    if board == "industrial":
+        pv = next(t for t in widget._industrial_state.input_tags if t.name == widget.channels[0])
+        widget.unit = pv.display_label()
+        widget.equationvu = widget.equationuv = ""
+    else:
+        widget.getunit()
+        widget.equationvu = widget.lineEdit_equationvu.text()
+        widget.equationuv = widget.lineEdit_equationuv.text()
     widget.period = widget.doubleSpinBox_period.value()
     widget.save = widget.save_radio_group.checkedId() == -2
     widget.board = board

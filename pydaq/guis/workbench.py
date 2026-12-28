@@ -348,18 +348,41 @@ def experiment(form, key):
         form.configure_pareto = configure = W.QPushButton("Pareto settings…", enabled=False)
         configure.hide()
 
+        def industrial_pareto_options():
+            state = getattr(form, "_industrial_state", None)
+            if state is None:
+                return {}
+            mv = next(
+                (t for t in state.output_tags if t.name == form.ao_channel_combo.currentText()),
+                None,
+            )
+            pv = next(
+                (t for t in state.input_tags if t.name == form.ai_channel_combo.currentText()), None
+            )
+            if mv is None or pv is None:
+                return {}
+            return {
+                "engineering_bounds": (mv.min_eng, mv.max_eng),
+                "input_unit": mv.unit or "EU",
+                "output_unit": pv.unit or "EU",
+            }
+
         def ensure_default_pareto(checked):
             if checked and form.pareto_setup is None:
                 from ..utils.static_identification import StaticSweepSettings
                 from .multiobjective_identification import ParetoSetup
 
+                sweep = StaticSweepSettings()
+                bounds = industrial_pareto_options().get("engineering_bounds")
+                if bounds is not None and all(value is not None for value in bounds):
+                    sweep = StaticSweepSettings(low=bounds[0], high=bounds[1])
                 form.pareto_setup = ParetoSetup(
                     curve=None,
                     method="ails",
                     count=10,
                     gain=False,
                     preview_count=5,
-                    sweep=StaticSweepSettings(),
+                    sweep=sweep,
                 )
                 form.multiobjective.setToolTip("AILS · Automatic static curve")
                 if hasattr(form, "pareto_changed"):
@@ -382,6 +405,7 @@ def experiment(form, key):
                 body.window(),
                 excitation_range=applied,
                 arduino=not hasattr(form, "terminal_config_combo"),
+                **industrial_pareto_options(),
             )
             if setup is not None:
                 form.pareto_setup = setup
@@ -1021,7 +1045,7 @@ def identification_split_problem(f):
         except ValueError as exc:
             return str(exc)
         bounds = f.pareto_setup.input_range(arduino=not hasattr(f, "terminal_config_combo"))
-        if issue := static_range_issue(bounds, applied):
+        if issue := static_range_issue(bounds, applied, unit=getattr(f, "engineering_unit", "V")):
             return issue
     if getattr(f, "identification_mode", None) and f.identification_mode.currentData() == "live":
         if not multiobjective and options.get("selection_method", "frols") not in {"frols", "aols"}:

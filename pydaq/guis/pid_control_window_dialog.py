@@ -580,7 +580,12 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             print("\n[PYDAQ] Starting PID Control Simulation ...")
         elif self.board == "industrial":
             _, pv, mv, _ = self.backend_args
-            self.doubleSpinBox_SetpointDialog.setRange(-1e6, 1e6)
+            self.doubleSpinBox_SetpointDialog.setRange(
+                pv.min_eng if pv.min_eng is not None else -1e6,
+                pv.max_eng if pv.max_eng is not None else 1e6,
+            )
+            self.doubleSpinBox_SetpointDialog.setSuffix(f" {pv.unit}" if pv.unit else "")
+            self.plot_widget.set_panel_ylabel("error", f"Error ({pv.unit})" if pv.unit else "Error")
             self.plot_widget.set_panel_ylabel("output", pv.display_label())
             self.plot_widget.set_panel_ylabel("control", mv.display_label())
         elif self.board == "arduino":

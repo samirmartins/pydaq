@@ -1,4 +1,5 @@
 import re
+import sys
 import time
 import warnings
 from contextlib import contextmanager
@@ -1342,14 +1343,21 @@ class SystemIdentification(Base):
                         self._applied_step_time = time.perf_counter() - start
                     _pace_next(start, k, period, stop, ctx.timing)
 
-        def pump():
-            from PySide6.QtCore import QCoreApplication
+        qt_core = sys.modules.get("PySide6.QtCore")
+        app = qt_core.QCoreApplication.instance() if qt_core is not None else None
 
-            QCoreApplication.processEvents()
+        def pump():
+            if app is not None:
+                app.processEvents()
             if progress and progress.cancelled:
                 session.request_stop()
 
-        session = AcquisitionSession(collect, plot_mode="realtime", process_events=pump)
+        interactive = app is not None or progress is not None
+        session = AcquisitionSession(
+            collect,
+            plot_mode="realtime" if interactive else "no",
+            process_events=pump if interactive else None,
+        )
         session.run(buffer)
         if session.worker_error:
             raise ValueError(str(session.worker_error))
@@ -2279,6 +2287,14 @@ class SystemIdentification(Base):
             rrse=fit.rrse,
         )
         comparison_settings = self._comparison_settings(fit)
+        qt_widgets = sys.modules.get("PySide6.QtWidgets")
+        if (
+            hasattr(self, "_industrial_io")
+            and self.plot_mode == "no"
+            and (qt_widgets is None or qt_widgets.QApplication.instance() is None)
+        ):
+            self.results_window = None
+            return
         self.results_window = plot_combined_results_with_metrics(
             y=y_valid,
             yhat=yhat,

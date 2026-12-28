@@ -56,7 +56,8 @@ def _save_static_sweep_artifacts(experiment, sweep, history, period, *, standalo
         save_timing_json(path, build_timing_summary(time, period, source="static sweep"))
     report = dict(
         settings=asdict(sweep.settings),
-        unit="V",
+        unit=sweep.output_unit,
+        engineering_units={"input": sweep.input_unit, "output": sweep.output_unit},
         period_s=period,
         complete=sweep.done and not experiment.identification_error,
         reason=experiment.identification_error,
@@ -77,7 +78,11 @@ def _show_standalone_sweep_result(
     layout.removeWidget(plot)
     plot.hide()
     measured = plot_cls()
-    measured.add_panel("static", ylabel="Steady output (V)", xlabel="Applied input (V)")
+    measured.add_panel(
+        "static",
+        ylabel=f"Steady output ({sweep.output_unit})",
+        xlabel=f"Applied input ({sweep.input_unit})",
+    )
     branches = {"ascending": sweep.curve("ascending")}
     if sweep.settings.return_sweep:
         branches["descending"] = sweep.curve("descending")
@@ -137,7 +142,20 @@ def measure_static_curve(
     arduino = board == "arduino"
     period = round(experiment.ts * 1e6) / 1e6 if arduino else experiment.ts
     sweep_settings = _resolve_sweep_settings(experiment, board, setup.sweep)
-    sweep = sweep_settings.plan(period, arduino=arduino)
+    industrial = board in {"industrial", "opcua", "modbus"}
+    engineering = {}
+    if industrial:
+        _, inputs, outputs, _ = experiment._industrial_io
+        if len(inputs) != 1 or len(outputs) != 1:
+            raise ValueError("Select one process input and one actuator for the static sweep.")
+        pv, mv = inputs[0], outputs[0]
+        engineering = dict(
+            bounds=(mv.min_eng, mv.max_eng),
+            output_bounds=(pv.min_eng, pv.max_eng),
+            input_unit=mv.unit or "EU",
+            output_unit=pv.unit or "EU",
+        )
+    sweep = sweep_settings.plan(period, arduino=arduino, **engineering)
     dialog = W.QDialog()
     dialog.setWindowTitle("PYDAQ — Static operating points")
     dialog.resize(700, 425)
@@ -145,11 +163,17 @@ def measure_static_curve(
     status = W.QLabel(wordWrap=True)
     layout.addWidget(status)
     plot = plot_cls()
-    plot.add_panel("sweep", ylabel="Voltage (V)", xlabel="Time (s)")
+    if industrial:
+        plot.add_panel("sweep", ylabel=f"Applied input ({sweep.input_unit})", xlabel="Time (s)")
+        plot.add_panel(
+            "response", ylabel=f"Measured output ({sweep.output_unit})", xlabel="Time (s)"
+        )
+    else:
+        plot.add_panel("sweep", ylabel="Voltage (V)", xlabel="Time (s)")
     if arduino:
         plot.add_pwm_axis("sweep")
     plot.add_curve("sweep", "inp", label="Applied input", step_mode=True)
-    plot.add_curve("sweep", "out", label="Measured output")
+    plot.add_curve("response" if industrial else "sweep", "out", label="Measured output")
     layout.addWidget(plot, 1)
     cancel = W.QPushButton("Cancel static sweep")
     cancel.clicked.connect(dialog.reject)
@@ -171,7 +195,7 @@ def measure_static_curve(
             tick = now
             following = "" if standalone else "After the sweep, identification starts. "
             status.setText(
-                f"{following}Waiting at {sweep.current:g} V · "
+                f"{following}Waiting at {sweep.current:g} {sweep.input_unit} · "
                 f"{len(sweep.points)} of {len(sweep.levels)} stable points."
             )
             stride = max(1, (history.count + 1499) // 1500)

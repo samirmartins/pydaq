@@ -64,13 +64,23 @@ class ParetoSetup:
 
 class ParetoConfigDialog(W.QDialog):
     def __init__(
-        self, setup=None, parent=None, *, allow_sweep=True, excitation_range=None, arduino=False
+        self,
+        setup=None,
+        parent=None,
+        *,
+        allow_sweep=True,
+        excitation_range=None,
+        arduino=False,
+        engineering_bounds=None,
+        input_unit="V",
+        output_unit="V",
     ):
         super().__init__(parent)
         self.setWindowTitle("PYDAQ — Multiobjective identification settings")
         self.setup = setup
         self.allow_sweep = allow_sweep
         self.excitation_range, self.arduino = excitation_range, arduino
+        self.input_unit, self.output_unit = input_unit, output_unit
         self.resize(540, 260)
         root = W.QVBoxLayout(self)
         form = self._main_form = W.QFormLayout()
@@ -102,8 +112,18 @@ class ParetoConfigDialog(W.QDialog):
         self.experimental_row.addWidget(self.experimental_file, 1)
         self.experimental_row.addWidget(experimental_browse)
         self.experimental_row.addWidget(clear)
-        self.low = W.QDoubleSpinBox(minimum=-10, maximum=10, decimals=3, value=0, suffix=" V")
-        self.high = W.QDoubleSpinBox(minimum=-10, maximum=10, decimals=3, value=5, suffix=" V")
+        bounds = engineering_bounds if engineering_bounds is not None else (-10, 10)
+        minimum = bounds[0] if bounds[0] is not None else -1e6
+        maximum = bounds[1] if bounds[1] is not None else 1e6
+        low, high = (
+            (excitation_range or (minimum, maximum)) if engineering_bounds is not None else (0, 5)
+        )
+        self.low = W.QDoubleSpinBox(
+            minimum=minimum, maximum=maximum, decimals=3, value=low, suffix=f" {input_unit}"
+        )
+        self.high = W.QDoubleSpinBox(
+            minimum=minimum, maximum=maximum, decimals=3, value=high, suffix=f" {input_unit}"
+        )
         self.range_row = W.QHBoxLayout()
         self.range_row.addWidget(self.low, 1)
         self.range_row.addWidget(W.QLabel("to"))
@@ -112,7 +132,11 @@ class ParetoConfigDialog(W.QDialog):
         self.minimum_hold = W.QDoubleSpinBox(minimum=0.1, maximum=120, value=0.8, suffix=" s")
         self.maximum_hold = W.QDoubleSpinBox(minimum=0.2, maximum=600, value=8.0, suffix=" s")
         self.tolerance = W.QDoubleSpinBox(
-            minimum=0.001, maximum=2, decimals=3, value=0.025, suffix=" V"
+            minimum=0.001,
+            maximum=1e6 if engineering_bounds is not None else 2,
+            decimals=3,
+            value=0.025,
+            suffix=f" {output_unit}",
         )
         self.return_sweep = W.QCheckBox("Return sweep")
         self.branch = W.QComboBox()
@@ -150,7 +174,13 @@ class ParetoConfigDialog(W.QDialog):
         adv.addRow("Live preview weights", self.preview_count)
         self.curve_preview = W.QTableWidget(0, 5)
         self.curve_preview.setHorizontalHeaderLabels(
-            ("#", "Input (V)", "Output (V)", "Role", "Gain (V/V)")
+            (
+                "#",
+                f"Input ({input_unit})",
+                f"Output ({output_unit})",
+                "Role",
+                f"Gain ({output_unit}/{input_unit})",
+            )
         )
         self.curve_preview.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
         self.curve_preview.setMaximumHeight(150)
@@ -365,12 +395,12 @@ class ParetoConfigDialog(W.QDialog):
             self.curve_preview.hide()
             return
         bounds = ParetoSetup(curve=curve, sweep=sweep).input_range(arduino=self.arduino)
-        report = static_range_issue(bounds, self.excitation_range)
+        report = static_range_issue(bounds, self.excitation_range, unit=self.input_unit)
         n_pts = len(curve.samples) if curve is not None else sweep.points
-        static = f"{n_pts} operating points · {bounds[0]:g}–{bounds[1]:g} V"
+        static = f"{n_pts} operating points · {bounds[0]:g}–{bounds[1]:g} {self.input_unit}"
         if self.excitation_range is not None and report is None:
             low, high = self.excitation_range
-            static += f" · covers excitation ({low:g}–{high:g} V)"
+            static += f" · covers excitation ({low:g}–{high:g} {self.input_unit})"
         if self.method.currentData() == "merr":
             static += " · MERR interpolates static training points to match dynamic samples"
         self.coverage.setText(report or static)
@@ -1125,10 +1155,31 @@ class ParetoAnalysisWindow(W.QDialog):
 
 
 def configure_pareto(
-    setup=None, parent=None, *, allow_sweep=True, excitation_range=None, arduino=False
+    setup=None,
+    parent=None,
+    *,
+    allow_sweep=True,
+    excitation_range=None,
+    arduino=False,
+    engineering_bounds=None,
+    input_unit="V",
+    output_unit="V",
 ):
     dialog = ParetoConfigDialog(
-        setup, parent, allow_sweep=allow_sweep, excitation_range=excitation_range, arduino=arduino
+        setup,
+        parent,
+        allow_sweep=allow_sweep,
+        excitation_range=excitation_range,
+        arduino=arduino,
+        **(
+            {
+                "engineering_bounds": engineering_bounds,
+                "input_unit": input_unit,
+                "output_unit": output_unit,
+            }
+            if engineering_bounds is not None
+            else {}
+        ),
     )
     return dialog.selected_setup if dialog.exec() else None
 

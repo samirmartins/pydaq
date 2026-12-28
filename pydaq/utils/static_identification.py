@@ -12,15 +12,15 @@ def _settling_window(min_hold, period):
     return max(2, ceil(min_hold / (3 * period)))
 
 
-def static_range_issue(static_range, dynamic_range):
+def static_range_issue(static_range, dynamic_range, *, unit="V"):
     if dynamic_range is None:
         return None
     low, high = static_range
     start, end = dynamic_range
     if start < low - 1e-9 or end > high + 1e-9:
         return (
-            f"The static range ({low:g}–{high:g} V) does not cover the applied excitation "
-            f"({start:g}–{end:g} V). Extend the static curve or reduce the excitation range."
+            f"The static range ({low:g}–{high:g} {unit}) does not cover the applied excitation "
+            f"({start:g}–{end:g} {unit}). Extend the static curve or reduce the excitation range."
         )
     return None
 
@@ -169,7 +169,9 @@ class StaticSweepSettings:
         max_hold = max(round(max(4.0 * min_hold, 6.0 * ts_val), 4), required_max)
         return replace(self, min_hold=min_hold, max_hold=max_hold, auto_hold=True)
 
-    def plan(self, period, *, arduino):
+    def plan(
+        self, period, *, arduino, bounds=None, output_bounds=None, input_unit="V", output_unit="V"
+    ):
         if (
             self.auto_hold
             and np.isfinite(period)
@@ -184,10 +186,12 @@ class StaticSweepSettings:
             np.isfinite([self.low, self.high, period, self.min_hold, self.max_hold, self.tolerance])
         ):
             raise ValueError("Static sweep levels, times and tolerance must be finite.")
-        limits = (0.0, 5.0) if arduino else (-10.0, 10.0)
+        limits = bounds if bounds is not None else ((0.0, 5.0) if arduino else (-10.0, 10.0))
+        if any(value is None or not np.isfinite(value) for value in limits):
+            raise ValueError("Configure finite actuator engineering bounds before the sweep.")
         if not limits[0] <= self.low < self.high <= limits[1]:
             raise ValueError(
-                f"Choose increasing static input limits within {limits[0]:g} to {limits[1]:g} V."
+                f"Choose increasing static input limits within {limits[0]:g} to {limits[1]:g} {input_unit}."
             )
         if (
             not 0 < period <= self.max_hold
@@ -201,7 +205,14 @@ class StaticSweepSettings:
             raise ValueError("Choose 4–61 operating points and a sweep direction.")
         if self.branch == "descending" and not self.return_sweep:
             raise ValueError("Enable the return sweep to use the descending branch.")
-        return StaticSweep(self, period, arduino)
+        return StaticSweep(
+            self,
+            period,
+            arduino,
+            output_bounds=output_bounds if bounds is not None else limits,
+            input_unit=input_unit,
+            output_unit=output_unit,
+        )
 
 
 @dataclass(frozen=True)
@@ -216,12 +227,15 @@ class StaticOperatingPoint:
 class StaticSweep:
     """Only move to the next operating point after observing a stable applied level."""
 
-    def __init__(self, settings, period, arduino):
+    def __init__(
+        self, settings, period, arduino, *, output_bounds=None, input_unit="V", output_unit="V"
+    ):
         from collections import deque
 
         self.settings, self.period = settings, period
         self.resolution = 5 / 1023 if arduino else 0.001
-        self.limits = (0.0, 5.0) if arduino else (-10.0, 10.0)
+        self.limits = tuple(bound for bound in (output_bounds or ()) if bound is not None)
+        self.input_unit, self.output_unit = input_unit, output_unit
         self.levels = np.linspace(settings.low, settings.high, settings.points)
         if settings.return_sweep:
             self.levels = np.r_[self.levels, self.levels[-2::-1]]
@@ -289,11 +303,11 @@ class StaticSweep:
                 float(command), center, float(spread), windows.size, float(stamp)
             )
             self.points.append(point)
-            if min(abs(center - bound) for bound in self.limits) <= self.resolution:
+            if any(abs(center - bound) <= self.resolution for bound in self.limits):
                 self.saturated_points.append(point)
         elif elapsed >= self.settings.max_hold:
             raise ValueError(
-                f"The static output did not settle at {command:g} V within the maximum hold."
+                f"The static output did not settle at {command:g} {self.input_unit} within the maximum hold."
             )
 
     def curve(self, branch):
