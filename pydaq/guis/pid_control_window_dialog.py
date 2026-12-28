@@ -169,6 +169,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         self._already_closed = True
         self._join_threads()  # the board is released only after the loop stops using it
 
+        if hasattr(self, "backend_args"):
+            self._release_hardware()
         time_var, data = self.buffer.to_lists()
         if self.pid is not None:  # what the tab returns, as LQRControl does
             self.pid.time_var, self.pid.data = time_var, data
@@ -190,6 +192,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             elif self.ni_timing:
                 self._save_data(self.control_times, "control_write_time.dat")
                 self.ni_timing.save(self.path, time_var)
+            elif hasattr(self, "backend_args"):
+                from ..utils.base import save_timing_json
+
+                self._save_data(self.control_times, "control_write_time.dat")
+                save_timing_json(self.path, self.pid.industrial_timing.to_timing_summary(time_var))
             elif self.simulate:
                 self._save_simulation_clock(time_var)
             self._save_data(data["output"], "measurement.dat")
@@ -209,7 +216,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             getattr(self, "setpoint", 0.0),
         )
 
-        self._release_hardware()
+        if not hasattr(self, "backend_args"):
+            self._release_hardware()
         self.close()
 
     def _on_control_failed(self, message):
@@ -234,6 +242,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             return
         if self.simulate:
             print("\n[PYDAQ] Closing simulation ...")
+        elif self.board == "industrial":
+            self.pid.close_backend()
         elif self.board == "arduino":  # Stop the event and close the dialog
             if hasattr(self.pid, "ser") and self.pid.ser.is_open:
                 try:
@@ -437,6 +447,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                     if missed_deadlines:
                         missed_deadlines = 0
                         self.control_warning.emit("Stop pauses the loop. Close ends the session.")
+                elif self.board == "industrial":
+                    outputs, errors, setpoints, controls = self.pid.update_plot_backend()
                 elif self.board == "nidaq":
                     outputs, errors, setpoints, controls = self.pid.update_plot_nidaq()
 
@@ -445,7 +457,7 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 if not self.simulate:
                     time_now = self.pid.measurement_time
                 if time_now is not None:
-                    if self.ni_timing:
+                    if self.ni_timing or hasattr(self, "backend_args"):
                         self.control_times.append(self.pid.control_time)
                     self.buffer.append_sample(
                         time_now,
@@ -468,6 +480,8 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
                 else:
                     if getattr(self.pid, "timing", None):
                         self.pid.timing.overruns += 1
+                    if hasattr(self, "backend_args"):
+                        self.pid.industrial_timing.host_overruns += 1
                     if self.ni_timing:
                         self.ni_timing.host_overruns += 1
                     warnings.warn(
@@ -515,6 +529,10 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
             self.pid.ao_channels = self.ao_channels
             self.pid.simulate_system()
             return True
+        elif self.board == "industrial":
+            backend, pv, mv, lock = self.backend_args
+            self.pid.channels, self.pid.ao_channels = self.channels, self.ao_channels
+            return self.pid.pid_control_backend(backend, pv, mv, interlock=lock)
         elif self.board == "arduino":
             self.pid.com_port = self.com_port
             self.pid.ao_channels = self.ao_channels
@@ -560,6 +578,11 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
 
         if self.simulate:
             print("\n[PYDAQ] Starting PID Control Simulation ...")
+        elif self.board == "industrial":
+            _, pv, mv, _ = self.backend_args
+            self.doubleSpinBox_SetpointDialog.setRange(-1e6, 1e6)
+            self.plot_widget.set_panel_ylabel("output", pv.display_label())
+            self.plot_widget.set_panel_ylabel("control", mv.display_label())
         elif self.board == "arduino":
             self.com_port = hardware_id
             self.plot_widget.add_pwm_axis("control")
@@ -599,6 +622,17 @@ class PID_Control_Window_Dialog(QDialog, Ui_Dialog_Plot_PID_Window, Base):
         """Hardware outputs are clamped to 0–5 V; say when u(t) sits at a limit and for how long."""
         self.saturation.setHidden(self.simulate or not control.size)
         if self.saturation.isHidden():
+            return
+        if hasattr(self, "backend_args"):
+            mv = self.backend_args[2]
+            low, high = mv.min_eng, mv.max_eng
+            if low is None or high is None:
+                self.saturation.hide()
+                return
+            share = np.mean((control <= low) | (control >= high)) * 100
+            self.saturation.setText(
+                f"u(t) limits {low:g}–{high:g} {mv.unit} · Saturated in {share:.0f}% of samples."
+            )
             return
         share = np.mean((control <= 0) | (control >= 5)) * 100
         if control[-1] >= 5:

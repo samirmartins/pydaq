@@ -310,26 +310,21 @@ def run_industrial_form(
         return obj
 
     if op_key == "pid":
-        from pydaq.pid_control import PIDControl
+        from .pid_control_window_dialog import PID_Control_Window_Dialog
+        from .widget_common import launch_pid_dialog, validate_save_path
 
-        obj = PIDControl(
-            Kp=float(form.doubleSpinBox_kp.value()),
-            Ki=float(form.doubleSpinBox_ki.value()),
-            Kd=float(form.doubleSpinBox_kd.value()),
-            setpoint=float(form.doubleSpinBox_setpoint.value()),
-            period=ts,
+        form.simulate = False
+        form.path = validate_save_path(form)
+        form.channels, form.ao_channels = [inputs[0].name], [outputs[0].name]
+
+        def create_dialog():
+            dialog = PID_Control_Window_Dialog()
+            dialog.backend_args = (backend, inputs[0], outputs[0], interlock)
+            return dialog
+
+        return launch_pid_dialog(
+            form, create_dialog, board="industrial", hardware_id=state.endpoint_label, terminal=""
         )
-        obj.pid_control_backend(
-            backend, state.input_tags[0], state.output_tags[0], interlock=interlock
-        )
-        try:
-            n_steps = max(1, int(round(min(duration, 1.0) / ts)))
-            for _ in range(n_steps):
-                obj.update_plot_backend()
-        finally:
-            obj.close_backend()
-        window.fetched_object = obj
-        return obj
 
     if op_key == "lqr":
         from pydaq.lqr_control import LQRControl

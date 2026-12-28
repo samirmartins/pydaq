@@ -1,4 +1,5 @@
 import re
+import time
 import warnings
 
 import numpy as np
@@ -241,6 +242,9 @@ class PIDControl(Base):
             backend, [ai_tag], [ao_tag], ts=self.period, interlock=interlock
         )
         self._backend_ctx.__enter__()
+        self.industrial_timing = self._backend_ctx.timing
+        self._session_start = time.perf_counter()
+        self.control_time = 0.0
         self.feedback_value = 0.0
         self.feedback_calibrated = 0.0
         self.control = 0.0
@@ -278,7 +282,7 @@ class PIDControl(Base):
         if ctx is None:
             return (0.0, 0.0, self.setpoint, 0.0)
         reading, hold = ctx.read_step()
-        self.measurement_time = reading.host_time_s
+        self.measurement_time = time.perf_counter() - self._session_start
         if hold:
             return self.feedback_calibrated, self.error, self.setpoint, self.control
         self.feedback_value = reading.values[self._backend_ai.name]
@@ -287,6 +291,7 @@ class PIDControl(Base):
         self.control = self.calibrationvu(self.control_unit)
         self._clamp_control_with_anti_windup(self._backend_ao.min_eng, self._backend_ao.max_eng)
         ctx.write_step({self._backend_ao.name: self.control}, dt_s=self.period)
+        self.control_time = time.perf_counter() - self._session_start
         if ctx.guard is not None:
             self.control = ctx.guard.last_values[self._backend_ao.name]
         self.control_voltage = self.control

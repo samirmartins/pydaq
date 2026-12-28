@@ -216,7 +216,7 @@ def test_industrial_simulators_dialog_starts_stops_and_wires_workbench(qtbot):
 
 
 def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
-    qtbot, opcua_sim, modbus_sim, monkeypatch
+    qtbot, opcua_sim, modbus_sim, monkeypatch, tmp_path
 ):
     from pydaq.guis.industrial_forms import IndustrialBenchmarkDialog
     from pydaq.pydaq_global import PYDAQ_Global_GUI
@@ -284,8 +284,34 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
     try:
         import numpy as np
 
+        from pydaq.guis.pid_control_window_dialog import PID_Control_Window_Dialog
+
+        def run_pid(dialog):
+            try:
+                qtbot.waitUntil(lambda: dialog.buffer.count >= 3)
+                dialog.doubleSpinBox_SetpointDialog.setValue(12)
+                dialog.pushButton_apply.click()
+                qtbot.waitUntil(lambda: dialog.buffer.count >= 6)
+            finally:
+                dialog.go_back()
+
+        monkeypatch.setattr(PID_Control_Window_Dialog, "exec", run_pid)
         for family in ("opcua", "modbus"):
             wb.family.setCurrentIndex(wb.family.findData(family))
+            wb.buttons.button(4).setChecked(True)
+            wb.navigate()
+            f = wb.form
+            f.doubleSpinBox_period.setValue(0.05)
+            f.path_line_edit.setText(str(tmp_path))
+            f.yes_save_radio.setChecked(True)
+            wb.sync()
+            wb.execute(f.run_operation)
+            pid = win.fetched_object
+            assert pid is not None and pid.setpoint == 12, wb.status.text()
+            assert (pid.saved_path / "timing.json").exists()
+            assert pid.industrial_timing.safe_stop_results
+            assert 0 <= pid.time_var[0] < 1
+            wb.notice.close()
             for idx in (0, 1, 2, 3, 5):
                 wb.buttons.button(idx).setChecked(True)
                 wb.navigate()
