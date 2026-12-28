@@ -237,7 +237,7 @@ def test_automatic_prbs_saves_step_and_identification_in_same_session(process, t
     sim, backend, inputs, outputs, lock = process
     sid = SystemIdentification(
         ts=0.05,
-        session_duration=6,
+        session_duration=8,
         ao_min=10,
         ao_max=40,
         degree=1,
@@ -340,6 +340,7 @@ def test_custom_ddc_waveform_runs_measured_collection_and_control(process):
     )
 
 
+@pytest.mark.timeout(60)
 def test_workbench_static_sweep_button_publishes_real_measurements(process, qtbot, monkeypatch):
     from PySide6.QtWidgets import QDialog
 
@@ -400,7 +401,7 @@ def test_automatic_static_hold_uses_industrial_measured_settling_and_restores_de
 
     sim, backend, inputs, outputs, lock = process
     sid = SystemIdentification(
-        ts=0.05, session_duration=6, ao_min=5, ao_max=20, plot_mode="no", save=False
+        ts=0.05, session_duration=8, ao_min=5, ao_max=20, plot_mode="no", save=False
     )
     sid._industrial_io = backend, inputs, outputs, lock
     sweep = StaticSweepSettings(low=10, high=40, auto_hold=True)

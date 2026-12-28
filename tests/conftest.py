@@ -28,6 +28,24 @@ def pytest_configure(config):
 
 
 @pytest.fixture(scope="module", autouse=True)
+def industrial_timer_resolution(request):
+    """Let the Windows scheduler service the simulators' 10 ms update interval."""
+    if sys.platform != "win32" or not request.path.stem.startswith(
+        ("test_industrial_", "test_fieldbus_gates_sim")
+    ):
+        yield
+        return
+    from ctypes import windll
+
+    timer = windll.winmm
+    assert timer.timeBeginPeriod(1) == 0
+    try:
+        yield
+    finally:
+        timer.timeEndPeriod(1)
+
+
+@pytest.fixture(scope="module", autouse=True)
 def collect_qt_cycles_on_main_thread(request):
     """Keep cyclic collection of Qt objects out of experiment worker threads."""
     if request.path.parent.name not in {"gui", "sim"} or not gc.isenabled():

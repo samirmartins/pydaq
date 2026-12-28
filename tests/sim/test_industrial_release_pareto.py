@@ -88,7 +88,7 @@ try:
     backend = ModbusBackend(ModbusConfig(host=sim.host, port=sim.port))
     pv = TagSpec('PV','ir:10','input',metadata={'data_type':'float32','word_order':'big'})
     mv = TagSpec('MV','hr:10','output',min_eng=0,max_eng=100,metadata={'data_type':'float32','word_order':'big'})
-    sid = SystemIdentification(ts=0.05, session_duration=6, degree=1, out_lag=2, inp_lag=3,
+    sid = SystemIdentification(ts=0.05, session_duration=8, degree=1, out_lag=2, inp_lag=3,
                                ao_min=10, ao_max=40, automatic_prbs=True, plot_mode='no', save=False)
     assert sid.system_identification_backend(backend,[pv],[mv]), sid.identification_error
     assert sid.identification_error is None and sid.acquired_model is not None, sid.identification_error

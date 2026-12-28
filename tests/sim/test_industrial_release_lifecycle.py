@@ -1,6 +1,7 @@
 """Local protocol lifecycle and connection failure checks."""
 
 import asyncio
+import concurrent.futures
 import socket
 import time
 
@@ -60,7 +61,7 @@ def test_bridge_cancels_timed_out_requests():
         await asyncio.sleep(10)
 
     try:
-        with pytest.raises(TimeoutError):
+        with pytest.raises(concurrent.futures.TimeoutError):
             bridge.submit(slow(), timeout=0.01)
         assert bridge.submit(asyncio.sleep(0, result=3), timeout=1) == 3
     finally:

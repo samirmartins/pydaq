@@ -215,8 +215,9 @@ def test_industrial_simulators_dialog_starts_stops_and_wires_workbench(qtbot):
         dlg.stop_all()
 
 
+@pytest.mark.timeout(60)
 def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
-    qtbot, opcua_sim, modbus_sim, monkeypatch, tmp_path
+    qtbot, opcua_sim, modbus_sim, monkeypatch, tmp_path, errors
 ):
     from pydaq.guis.industrial_forms import IndustrialBenchmarkDialog
     from pydaq.pydaq_global import PYDAQ_Global_GUI
@@ -298,8 +299,8 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
         from pydaq.guis.industrial_cycle import Data_Driven_Control_Industrial_Window_Dialog
 
         def run_cycle(dialog):
-            dialog.spin_collection_time.setValue(3)
-            dialog.spin_control_time.setValue(0.25)
+            dialog.spin_collection_time.setValue(6)
+            dialog.spin_control_time.setValue(0.5)
             dialog.spin_prbs_bits.setValue(5)
             dialog.spin_var_tb.setValue(3)
             dialog.auto_prbs.setChecked(False)
@@ -329,7 +330,7 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
             wb.buttons.button(6).setChecked(True)
             wb.navigate()
             f = wb.form
-            f.doubleSpinBox_period.setValue(0.025)
+            f.doubleSpinBox_period.setValue(0.05)
             f.doubleSpinBox_setpoint.setValue(20)
             f.spinBox_l.setValue(5)
             f.path_line_edit.setText(str(tmp_path))
@@ -337,7 +338,7 @@ def test_workbench_runs_industrial_daq_and_benchmark_on_opcua_and_modbus(
             wb.sync()
             wb.execute(f.run_operation)
             result = win.fetched_object
-            assert isinstance(result, dict), wb.status.text()
+            assert isinstance(result, dict), (wb.status.text(), errors)
             assert result["state"] == "FINISHED", result["error"]
             assert len(result["rho"]) == len(f._beta())
             assert len(result["data"]["measurement"]) >= 10

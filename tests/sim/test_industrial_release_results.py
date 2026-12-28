@@ -168,7 +168,7 @@ def test_automatic_prbs_uses_actual_industrial_step(protocol, qtbot):
         pv, mv = tags(protocol, sim, ["PV_Process"], ["MV_Valve"])
         sid = SystemIdentification(
             ts=0.05,
-            session_duration=6,
+            session_duration=8,
             ao_min=10,
             ao_max=40,
             degree=1,
