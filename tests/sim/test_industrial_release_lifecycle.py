@@ -131,3 +131,73 @@ def test_modbus_simulator_exposes_flow_for_two_tank_mapping():
             assert backend.read_sync([flow]).values["Flow"] > 1
     finally:
         sim.stop()
+
+
+def test_opcua_security_configuration_and_namespace_failure(monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock, Mock
+
+    import asyncua
+
+    cert, key, remote = (tmp_path / name for name in ("client.der", "client.pem", "server.der"))
+    for path in (cert, key, remote):
+        path.touch()
+    client = Mock()
+    client.connect = AsyncMock()
+    client.disconnect = AsyncMock()
+    client.get_namespace_index = AsyncMock(return_value=8)
+    client.set_security_string = AsyncMock()
+    factory = Mock(return_value=client)
+    monkeypatch.setattr(asyncua, "Client", factory)
+    cfg = OpcUaConfig(
+        "opc.tcp://127.0.0.1:12345",
+        security_policy="Basic256Sha256_SignAndEncrypt",
+        cert_path=str(cert),
+        key_path=str(key),
+        server_cert_path=str(remote),
+        username="operator",
+        password="dummy",
+        namespace_uri="urn:test",
+    )
+    with OpcUaBackend(cfg) as backend:
+        client.set_security_string.assert_awaited_once_with(
+            f"Basic256Sha256,SignAndEncrypt,{cert},{key},{remote}"
+        )
+        client.set_user.assert_called_once_with("operator")
+        client.set_password.assert_called_once_with("dummy")
+        assert backend._namespace == 8
+        assert not backend.capabilities().supports_subscription
+    client.get_namespace_index.side_effect = ValueError("unknown namespace")
+    with pytest.raises(ValueError, match="unknown namespace"):
+        OpcUaBackend(cfg).connect()
+    assert client.disconnect.await_count == 2
+
+
+def test_opcua_write_only_mapping_is_allowed_without_slew(monkeypatch):
+    # Exercise the access-level contract against a write-only OPC UA node mock.
+    from unittest.mock import AsyncMock, Mock
+
+    from asyncua import ua
+
+    node = Mock()
+    node.get_access_level = AsyncMock(return_value={ua.AccessLevel.CurrentWrite})
+    node.read_data_type_as_variant_type = AsyncMock(return_value=ua.VariantType.Double)
+    b = OpcUaBackend(OpcUaConfig("opc.tcp://127.0.0.1:12345"))
+    b._bridge = _AsyncLoopBridge()
+    b._client = Mock(disconnect=AsyncMock())
+    b._connected = True
+    monkeypatch.setattr(b, "_get_node", lambda *args: node)
+    tag = TagSpec("u", "ns=2;i=1", "output", min_eng=0, max_eng=100)
+    try:
+        assert b.pre_experiment([], [tag]) == {}
+        node.read_data_type_as_variant_type.assert_awaited_once()
+        with pytest.raises(ValueError, match="readable"):
+            b.validate_tags([TagSpec("bad", "ns=2;i=1", "input")], [])
+        from pydaq.backends.safety import ActuatorGuard
+
+        with pytest.raises(ValueError, match="initial"):
+            ActuatorGuard(
+                [TagSpec("u", "ns=2;i=1", "output", min_eng=0, max_eng=100, max_slew_rate=2)],
+                initial_values={},
+            )
+    finally:
+        b.disconnect()

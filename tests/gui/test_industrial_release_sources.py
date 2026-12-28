@@ -151,3 +151,66 @@ def test_pid_uses_mapped_feedback_unit_not_legacy_voltage_calibration(
     assert wb.actions.isEnabled(), wb.status.text()
     wb.execute(form.run_operation)
     assert win.fetched_object.Kp == 0.5
+
+
+@pytest.mark.parametrize(
+    "kind,update,match",
+    [
+        ("prbs", {"bits": 2}, "bits"),
+        ("prbs", {"var_tb": 0}, "Samples per bit"),
+        ("prbs", {"high": 21}, "mA"),
+        ("sine", {"frequency": 0}, "Frequency"),
+        ("sine", {"amplitude": -1}, "Amplitude"),
+        ("sine", {"amplitude": 20}, "mA"),
+        ("square", {"frequency": 0}, "Frequency"),
+        ("square", {"duty": 101}, "Duty cycle"),
+        ("square", {"low": 3}, "mA"),
+    ],
+)
+def test_industrial_signal_editor_rejects_unsafe_or_invalid_parameters(kind, update, match):
+    with pytest.raises(ValueError, match=match):
+        generate_source_waveform(kind, 0.05, 1, (4, 20), update, unit="mA")
+
+
+@pytest.mark.parametrize(
+    "period,duration,bounds,match",
+    [
+        (0, 1, (4, 20), "Sample period"),
+        (float("nan"), 1, (4, 20), "Sample period"),
+        (0.05, 0, (4, 20), "Session duration"),
+        (0.05, float("inf"), (4, 20), "Session duration"),
+        (0.05, 1, (20, 4), "level"),
+    ],
+)
+def test_builtin_sources_refuse_invalid_timing_and_range(period, duration, bounds, match):
+    with pytest.raises(ValueError, match=match):
+        generate_source_waveform("sine", period, duration, bounds, unit="mA")
+
+
+@pytest.mark.parametrize("duty,expected", [(0, 4), (100, 20)])
+def test_constant_duty_at_engineering_limits(duty, expected):
+    wave, summary = generate_source_waveform(
+        "square", 0.05, 1, (4, 20), {"duty": duty, "frequency": 10}, unit="mA"
+    )
+    assert np.all(wave == expected) and "Nyquist" in summary
+
+
+@pytest.mark.parametrize("kind", ["prbs", "sine", "square"])
+def test_arduino_builtin_sources_have_pwm_quantization(kind):
+    wave, summary = generate_source_waveform(kind, 0.05, 1, (0, 5), arduino=True)
+    np.testing.assert_allclose(wave * 255 / 5, np.round(wave * 255 / 5))
+    assert "digital 0/5 V" in summary or "PWM (0–255)" in summary
+
+
+def test_waveform_dialog_validation_and_accept(qtbot):
+    dialog = _SimpleWaveformEditor("sine", 0.05, 1, (4, 20), unit="mA")
+    qtbot.addWidget(dialog)
+    dialog.fields["frequency"].setValue(0)
+    dialog.refresh()
+    assert not dialog.apply.isEnabled() and "Frequency" in dialog.context.text()
+    dialog.accept()
+    assert dialog.result() == 0
+    dialog.fields["frequency"].setValue(2)
+    dialog.refresh()
+    dialog.accept()
+    assert dialog.result() and dialog.parameters["frequency"] == 2
