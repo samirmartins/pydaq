@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from pydaq.backends import (
@@ -102,7 +103,9 @@ def test_hold_and_offset():
     pid.pid_control_backend(b, PV, MV)
     assert pid.feedback_value == 4 and pid.previous_feedback == 4
     good = pid.update_plot_backend()
+    assert 0 <= pid.measurement_time <= pid.control_time
     assert pid.update_plot_backend() == good and len(b.writes) == 1
+    assert np.isnan(pid.control_time)
     pid.close_backend()
     with pytest.raises(RuntimeError):
         pid.pid_control_backend(plant([float("nan")]), PV, MV)
@@ -113,7 +116,9 @@ def test_hold_and_offset():
     b = plant([4.0, OSError()])
     d.data_driven_control_backend(b, PV, MV, u0=2, y0=4)
     assert d.update_plot_backend() == (4, 0, 4, 2)
+    assert 0 <= d.measurement_time <= d.control_time
     assert d.update_plot_backend() == (4, 0, 4, 2) and len(b.writes) == 1
+    assert np.isnan(d.control_time)
     d.close_backend()
 
 

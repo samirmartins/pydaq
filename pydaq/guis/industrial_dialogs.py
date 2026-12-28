@@ -142,6 +142,8 @@ class IndustrialDeviceBar(W.QWidget):
     def _on_profile_selected(self) -> None:
         name = self.profile_combo.currentData()
         if not name:
+            self.state.profile_name = ""
+            self.state_changed.emit()
             return
         try:
             prof = load_profile(str(name))
@@ -1040,8 +1042,15 @@ class IndustrialSimulatorsDialog(W.QDialog):
         backend = OpcUaBackend(OpcUaConfig(endpoint=srv.endpoint, request_timeout_s=5.0))
         backend.connect()
         in_tags = [
-            TagSpec(name=name, address=srv.node_ids[name], direction="input", unit=unit)
-            for name, (unit, _lo, _hi) in srv.plant.output_specs.items()
+            TagSpec(
+                name=name,
+                address=srv.node_ids[name],
+                direction="input",
+                unit=unit,
+                min_eng=float(lo),
+                max_eng=float(hi),
+            )
+            for name, (unit, lo, hi) in srv.plant.output_specs.items()
             if name in srv.node_ids
         ]
         out_tags = [
@@ -1057,13 +1066,18 @@ class IndustrialSimulatorsDialog(W.QDialog):
             for name, (unit, lo, hi) in srv.plant.input_specs.items()
             if name in srv.node_ids
         ]
-        self.workbench.industrial_states["opcua"].set_connection(
+        state = self.workbench.industrial_states["opcua"]
+        state.set_connection(
             backend=backend,
             input_tags=in_tags,
             output_tags=out_tags,
             endpoint_label=srv.endpoint,
             config_dict={"endpoint": srv.endpoint},
+            profile_name="",
         )
+        state.interlock_tag = TagSpec("Interlock_Trip", srv.node_ids["Interlock_Trip"], "input")
+        state.expected_ok = False
+        self.workbench.industrial_bars["opcua"].refresh_profiles()
         self._attached_backends["opcua"] = backend
         self.workbench.industrial_bars["opcua"].refresh_status()
         self.workbench.family.setCurrentIndex(self.workbench.family.findData("opcua"))
@@ -1097,13 +1111,18 @@ class IndustrialSimulatorsDialog(W.QDialog):
 
         in_tags = mapped(srv.plant.output_specs, "ir", "input")
         out_tags = mapped(srv.plant.input_specs, "hr", "output")
-        self.workbench.industrial_states["modbus"].set_connection(
+        state = self.workbench.industrial_states["modbus"]
+        state.set_connection(
             backend=backend,
             input_tags=in_tags,
             output_tags=out_tags,
             endpoint_label=f"modbus-tcp://{srv.host}:{srv.port}",
             config_dict={"transport": "tcp", "host": srv.host, "port": srv.port},
+            profile_name="",
         )
+        state.interlock_tag = TagSpec("Interlock_Trip", "di:0", "input")
+        state.expected_ok = False
+        self.workbench.industrial_bars["modbus"].refresh_profiles()
         self._attached_backends["modbus"] = backend
         self.workbench.industrial_bars["modbus"].refresh_status()
         self.workbench.family.setCurrentIndex(self.workbench.family.findData("modbus"))

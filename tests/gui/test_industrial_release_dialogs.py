@@ -94,6 +94,8 @@ def test_profile_switch_interlock_and_safety_edit(qtbot, monkeypatch, tmp_path):
         assert profiles.load_profile("target").outputs == state.output_tags
         bar.profile_combo.setCurrentIndex(0)
         bar._on_profile_selected()
+        assert state.profile_name == ""
+        assert state.interlock_tag == trip
     finally:
         backend.disconnect()
         server.stop()
@@ -167,3 +169,48 @@ def test_modbus_register_table_validation_and_benchmark_cancel(qtbot):
         dialog.reject()
         state.disconnect()
         sim.stop()
+
+
+def test_simulators_never_reuse_a_real_connection_profile(qtbot):
+    import pytest
+
+    window = PYDAQ_Global_GUI()
+    qtbot.addWidget(window)
+    wb = window.workbench
+    dialog = IndustrialSimulatorsDialog(wb, parent=window)
+    qtbot.addWidget(dialog)
+    try:
+        for protocol in ("opcua", "modbus"):
+            state = wb.industrial_states[protocol]
+            state.profile_name = "real-plant"
+            state.interlock_tag = TagSpec("old", "di:99", "input")
+            state.expected_ok = True
+            getattr(dialog, f"start_{protocol}")()
+            getattr(dialog, f"use_{protocol}_in_workbench")()
+            assert state.profile_name == ""
+            assert state.expected_ok is False
+            assert state.interlock_tag.name != "old"
+            assert all(
+                tag.min_eng is not None and tag.max_eng is not None for tag in state.input_tags
+            )
+            from pydaq.backends import InterlockChecker
+            from pydaq.backends.runner import BackendSessionContext
+
+            simulator = getattr(dialog, f"{protocol}_server")
+            with BackendSessionContext(
+                state.backend,
+                state.input_tags[:1],
+                state.output_tags[:1],
+                ts=0.1,
+                interlock=InterlockChecker(state.interlock_tag, False),
+            ) as ctx:
+                assert not ctx.read_step()[1]
+                simulator.trigger_interlock()
+                qtbot.wait(200)
+                with pytest.raises(RuntimeError, match="[Ii]nterlock"):
+                    ctx.read_step()
+            assert ctx.timing.safe_stop_results[state.output_tags[0].name].startswith(
+                "applied:safe_value"
+            )
+    finally:
+        dialog.stop_all()

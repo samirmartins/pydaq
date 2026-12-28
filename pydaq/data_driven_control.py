@@ -1,6 +1,7 @@
 # pydaq/data_driven_control.py
 
 import re
+import time
 import warnings
 
 import numpy as np
@@ -661,6 +662,8 @@ class DataDrivenControl(Base):
             backend, [ai_tag], [ao_tag], ts=self.period, interlock=interlock
         )
         self._backend_ctx.__enter__()
+        self._session_start = time.perf_counter()
+        self.control_time = float("nan")
         self.feedback_value = 0.0
         self.feedback_calibrated = 0.0
         self.control_voltage = 0.0
@@ -678,8 +681,9 @@ class DataDrivenControl(Base):
         if ctx is None:
             return (0.0, 0.0, self.setpoint, 0.0)
         reading, hold = ctx.read_step()
-        self.measurement_time = reading.host_time_s
+        self.measurement_time = time.perf_counter() - self._session_start
         if hold:
+            self.control_time = float("nan")
             return self.feedback_calibrated, self.error, self.setpoint, self.control
         self.feedback_value = reading.values[self._backend_ai.name]
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)
@@ -687,6 +691,7 @@ class DataDrivenControl(Base):
         self.control_unit = self._backend_u0 + du
         self.control = self.calibrationvu(self.control_unit)
         ctx.write_step({self._backend_ao.name: self.control}, dt_s=self.period)
+        self.control_time = time.perf_counter() - self._session_start
         if ctx.guard is not None:
             self.control = ctx.guard.last_values[self._backend_ao.name]
         self.control_voltage = self.control

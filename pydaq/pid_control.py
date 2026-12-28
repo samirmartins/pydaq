@@ -284,6 +284,7 @@ class PIDControl(Base):
         reading, hold = ctx.read_step()
         self.measurement_time = time.perf_counter() - self._session_start
         if hold:
+            self.control_time = float("nan")
             return self.feedback_calibrated, self.error, self.setpoint, self.control
         self.feedback_value = reading.values[self._backend_ai.name]
         self.feedback_calibrated = self.calibrationuv(self.feedback_value)
