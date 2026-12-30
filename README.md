@@ -127,3 +127,7 @@ This is the **seminal publication** of the PYDAQ project and should be cited in 
 ```
 
 Additional related publications (SBAI 2025 and CBA 2026) are listed on the [publications and citation page](https://pydaq.org/research/publications/).
+
+## Acknowledgments
+
+The author acknowledges support from OpenAI through the ChatGPT for Academic Researchers program.
