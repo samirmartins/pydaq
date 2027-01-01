@@ -1,0 +1,20 @@
+{
+  "arduino": {
+    "rc_two_stage": 1780.988212,
+    "dc_motor": 1227.937383,
+    "thermal_rig": 1140.424467,
+    "solenoid_hysteresis": 1966.706154
+  },
+  "Dev1": {
+    "rc_two_stage": 1780.988212,
+    "dc_motor": 626.728639,
+    "thermal_rig": 294.602616,
+    "solenoid_hysteresis": 92.651014
+  },
+  "Dev2": {
+    "rc_two_stage": 3561.976425,
+    "dc_motor": 1227.937383,
+    "thermal_rig": 1140.424467,
+    "solenoid_hysteresis": 1966.706154
+  }
+}

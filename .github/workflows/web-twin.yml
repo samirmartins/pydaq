@@ -1,0 +1,48 @@
+name: web-twin
+
+on:
+  push:
+    paths:
+      - "web_twin/**"
+      - "tests_web/**"
+      - "scripts/build_web_twin.py"
+      - "scripts/compare_twin_state.py"
+      - "pydaq/**"
+      - "pyproject.toml"
+      - ".github/workflows/web-twin.yml"
+  pull_request:
+    paths:
+      - "web_twin/**"
+      - "tests_web/**"
+      - "scripts/build_web_twin.py"
+      - "scripts/compare_twin_state.py"
+      - "pydaq/**"
+      - "pyproject.toml"
+      - ".github/workflows/web-twin.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  web-twin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+      MPLBACKEND: Agg
+      # pytest isolates HOME per test. Keep Chromium beside the Playwright installation.
+      PLAYWRIGHT_BROWSERS_PATH: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Qt system libraries (Linux)
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+      - run: pip install -e ".[test]"
+      - run: npm ci && npx playwright install --with-deps chromium && npm run typecheck
+        working-directory: web_twin
+      - run: python -m pytest tests_web --cov --cov-config=web_twin/coverage.ini --cov-report=term

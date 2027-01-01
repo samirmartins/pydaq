@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 140" width="420" height="140" role="img" aria-label="Thermal Power-Resistor Rig schematic">
+  <title>Thermal Power-Resistor Rig with NTC/LM35 Sensor</title>
+  <rect x="0" y="0" width="420" height="140" fill="#F1F5F8" stroke="#BFCDD7" stroke-width="1"/>
+  <!-- MOSFET driver -->
+  <rect x="20" y="42" width="76" height="54" fill="#FFFFFF" stroke="#005E5D" stroke-width="1.8"/>
+  <text x="58" y="65" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#005E5D">Linear Stage</text>
+  <text x="58" y="79" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" fill="#334C62">Vh = 3.2 u</text>
+  <text x="58" y="31" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#005E5D">AO (u)</text>
+  <line x1="96" y1="69" x2="128" y2="69" stroke="#102942" stroke-width="2"/>
+  <line x1="112" y1="69" x2="112" y2="22" stroke="#973909" stroke-width="1.2" stroke-dasharray="3,2"/>
+  <text x="117" y="25" font-family="system-ui, sans-serif" font-size="9.5" font-weight="700" fill="#973909">AI1 (Vh)</text>
+  <!-- Heater resistor on heatsink -->
+  <rect x="128" y="48" width="90" height="42" fill="#FFFFFF" stroke="#973909" stroke-width="2"/>
+  <polyline points="140,69 147,58 156,80 165,58 174,80 183,58 192,80 201,58 207,69" fill="none" stroke="#973909" stroke-width="2"/>
+  <text x="173" y="40" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#973909">Power Resistor Rh</text>
+  <!-- Heatsink fins -->
+  <line x1="138" y1="90" x2="138" y2="106" stroke="#546D82" stroke-width="3"/>
+  <line x1="156" y1="90" x2="156" y2="106" stroke="#546D82" stroke-width="3"/>
+  <line x1="173" y1="90" x2="173" y2="106" stroke="#546D82" stroke-width="3"/>
+  <line x1="190" y1="90" x2="190" y2="106" stroke="#546D82" stroke-width="3"/>
+  <line x1="208" y1="90" x2="208" y2="106" stroke="#546D82" stroke-width="3"/>
+  <!-- Heat flux arrows -->
+  <path d="M226,56 L262,56" stroke="#85390F" stroke-width="1.8" stroke-dasharray="4,3"/>
+  <path d="M226,70 L262,70" stroke="#85390F" stroke-width="1.8" stroke-dasharray="4,3"/>
+  <path d="M226,84 L262,84" stroke="#85390F" stroke-width="1.8" stroke-dasharray="4,3"/>
+  <text x="244" y="44" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#85390F">Q (T^4)</text>
+  <!-- Delay & Thermal node -->
+  <rect x="266" y="42" width="76" height="54" fill="#FFFFFF" stroke="#16325F" stroke-width="1.8"/>
+  <text x="304" y="64" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" font-weight="700" fill="#16325F">LM35 + 5x</text>
+  <text x="304" y="79" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#334C62">θ = 0.18 s</text>
+  <!-- Conditioning to AI0 -->
+  <line x1="342" y1="69" x2="390" y2="69" stroke="#005E5D" stroke-width="2"/>
+  <circle cx="394" cy="69" r="4" fill="#FFFFFF" stroke="#005E5D" stroke-width="2"/>
+  <text x="372" y="55" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#005E5D">AI0</text>
+  <text x="210" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" fill="#334C62">25 °C -> 0 V  |  125 °C -> 5 V  |  C_th = 0.7 J/K  |  R_th = 2.8 K/W</text>
+</svg>

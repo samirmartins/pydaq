@@ -98,11 +98,11 @@ Choose a filename and destination in the [results window](identification_models.
 
 | Action | File and contents |
 | --- | --- |
-| **Save model…** | `.syspy` — fitted SysIdentPy model for reuse. |
-| **Export report…** in model results | `model_report.md` by default — model terms and fit metrics. |
-| **Export report…** in automatic selection | `.json` — search settings, candidate scores and selection results. |
-| **Export Pareto report** | `.json` — multiobjective candidates, weights and errors. |
-| Save a selected static curve | `.dat` — input and settled output (V) for the selected branch. |
+| **Save model…** | `.syspy` - fitted SysIdentPy model for reuse. |
+| **Export report…** in model results | `model_report.md` by default - model terms and fit metrics. |
+| **Export report…** in automatic selection | `.json` - search settings, candidate scores and selection results. |
+| **Export Pareto report** | `.json` - multiobjective candidates, weights and errors. |
+| Save a selected static curve | `.dat` - input and settled output (V) for the selected branch. |
 
 ## PID Control
 

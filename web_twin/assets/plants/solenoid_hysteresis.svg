@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 140" width="420" height="140" role="img" aria-label="Electromagnetic Solenoid Actuator with Hysteresis schematic">
+  <title>Electromagnetic Solenoid Actuator with Magnetic Hysteresis</title>
+  <rect x="0" y="0" width="420" height="140" fill="#F1F5F8" stroke="#BFCDD7" stroke-width="1"/>
+  <!-- Driver -->
+  <rect x="18" y="42" width="66" height="52" fill="#FFFFFF" stroke="#005E5D" stroke-width="1.8"/>
+  <text x="51" y="65" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#005E5D">Coil</text>
+  <text x="51" y="79" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" fill="#334C62">Driver</text>
+  <text x="51" y="31" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#005E5D">AO (u)</text>
+  <line x1="84" y1="54" x2="116" y2="54" stroke="#102942" stroke-width="2"/>
+  <line x1="84" y1="82" x2="116" y2="82" stroke="#102942" stroke-width="2"/>
+  <text x="100" y="99" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="700" fill="#973909">AI1 (i)</text>
+  <!-- Coil windings over ferromagnetic core -->
+  <rect x="116" y="40" width="76" height="56" fill="#D0DFE9" stroke="#16325F" stroke-width="2"/>
+  <path d="M126,40 C131,28 139,28 144,40 C149,28 157,28 162,40 C167,28 175,28 180,40" fill="none" stroke="#973909" stroke-width="2.2"/>
+  <path d="M126,96 C131,108 139,108 144,96 C149,108 157,108 162,96 C167,108 175,108 180,96" fill="none" stroke="#973909" stroke-width="2.2"/>
+  <text x="154" y="65" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" font-weight="700" fill="#16325F">Core</text>
+  <text x="154" y="78" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8.5" fill="#334C62">B(H, dH)</text>
+  <!-- Air gap -->
+  <line x1="192" y1="68" x2="216" y2="68" stroke="#546D82" stroke-width="1.5" stroke-dasharray="3,2"/>
+  <text x="204" y="55" text-anchor="middle" font-family="system-ui, sans-serif" font-size="8.5" fill="#334C62">Gap</text>
+  <!-- Moving armature -->
+  <rect x="216" y="48" width="38" height="40" fill="#FFFFFF" stroke="#16325F" stroke-width="2"/>
+  <text x="235" y="72" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#16325F">m</text>
+  <!-- Spring & damper -->
+  <polyline points="254,68 264,58 272,78 280,58 288,78 296,58 304,68" fill="none" stroke="#546D82" stroke-width="2"/>
+  <line x1="304" y1="50" x2="304" y2="86" stroke="#102942" stroke-width="3"/>
+  <text x="279" y="45" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#334C62">k, c</text>
+  <!-- Hall sensor -->
+  <rect x="322" y="48" width="52" height="40" fill="#FFFFFF" stroke="#005E5D" stroke-width="1.8"/>
+  <text x="348" y="65" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" font-weight="700" fill="#005E5D">Hall</text>
+  <text x="348" y="78" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#334C62">Sensor</text>
+  <line x1="374" y1="68" x2="394" y2="68" stroke="#005E5D" stroke-width="2"/>
+  <circle cx="398" cy="68" r="4" fill="#FFFFFF" stroke="#005E5D" stroke-width="2"/>
+  <text x="392" y="54" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#005E5D">AI0</text>
+  <text x="210" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" fill="#334C62">R = 6 Ω  |  L(x) = 60-90 mH  |  Duhem loop (F ~ B^2)  |  Stroke 12 mm</text>
+</svg>

@@ -1,0 +1,3121 @@
+/* The release uses Noto Sans. Keep the same face on non-Linux clients and offline. */
+@font-face {
+  font-family: "PYDAQ Workbench Sans";
+  src: url("../fonts/PyDAQWorkbenchSans-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "PYDAQ Workbench Sans";
+  src: url("../fonts/PyDAQWorkbenchSans-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  /* Exact PYDAQ Desktop Workbench QSS Tokens */
+  --bg-main: #E3EAF0;
+  --bg-results: #E3EBF1;
+  --bg-session: #D0DFE9;
+  --bg-footer: #C7D7E2;
+  --bg-header-cell: #CCDCE6;
+  --bg-button: #F5F8FA;
+  --bg-input: #FFFFFF;
+  --bg-disabled: #D1DDE5;
+  --ink-disabled: #43576B;
+
+  --rail-bg: #122E50;
+  --rail-hover: #214C6A;
+  --rail-accent: #55DDD0;
+  --rail-group: #B8D2DF;
+  --rail-icon: #DAF5F7;
+
+  --ink-heading: #16325F;
+  --ink-text: #102942;
+  --ink-muted: #334C62;
+  --border-control: #526C83;
+  --border-radio: #546D82;
+  --border-divider: #94A8B9;
+  --border-grid: #BFCDD7;
+
+  --cta-bg: #005E5D;
+  --cta-hover: #004C4B;
+  --cta-disabled: #546A7B;
+  --focus-teal: #007574;
+  --active-teal: #005452;
+  --deep-teal: #003D40;
+  --hover-tint: #CBE4EA;
+
+  --warn-bg: #FFF2E9;
+  --warn-ink: #85390F;
+  --stop-red: #983720;
+  --ok-green: #116448;
+  --pending-amber: #864309;
+  --ni-badge: #234969;
+
+  --plot-bg: #F1F5F8;
+  --plot-fg: #243E56;
+  --plot-title: #16325F;
+  --plot-grid: #BFCDD7;
+
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif;
+  --font-release: "PYDAQ Workbench Sans", "Noto Sans", var(--font-ui);
+  --font-release-secondary: "Noto Sans", "PYDAQ Workbench Sans", var(--font-ui);
+  --font-math: Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #DCE4EC;
+  color: var(--ink-heading);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-x: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: 14px;
+}
+
+/* ==========================================================================
+   EXTERNAL VIRTUAL LAB BENCH BAR (strictly outside the pure PYDAQ window)
+   ========================================================================== */
+.bench-bar {
+  background: var(--bg-button);
+  border-bottom: 1px solid var(--border-divider);
+  padding: 10px 18px;
+}
+
+.bench-inner {
+  max-width: 1360px;
+  margin: 0 auto;
+}
+
+.bench-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bench-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bench-title {
+  margin: 0;
+  color: var(--ink-heading);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bench-subtitle {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.bench-status-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bench-selector-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.bench-plant-btn {
+  background: #FFFFFF;
+  border: 1px solid var(--border-divider);
+  border-radius: 4px;
+  color: var(--ink-heading);
+  padding: 4px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bench-plant-btn:hover {
+  background: var(--hover-tint);
+  border-color: var(--cta-bg);
+}
+
+.bench-plant-btn[aria-pressed="true"] {
+  background: var(--rail-bg);
+  border-color: var(--rail-bg);
+  color: #FFFFFF;
+}
+
+.bench-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(250px, 380px) 1fr;
+  gap: 14px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.bench-schematic {
+  width: 100%;
+  max-width: 380px;
+  height: auto;
+  display: block;
+  border: 1px solid var(--border-grid);
+  border-radius: 4px;
+  background: var(--plot-bg);
+}
+
+.bench-plant-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-heading);
+}
+
+.bench-plant-desc {
+  margin: 2px 0 6px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.bench-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.bench-param {
+  background: var(--bg-main);
+  border: 1px solid var(--border-grid);
+  border-radius: 3px;
+  padding: 2px 7px;
+  display: flex;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.bench-param span {
+  color: var(--ink-muted);
+}
+
+.bench-wiring {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+  padding: 6px 10px 10px;
+  border: 1px solid var(--border-grid);
+  border-radius: 4px;
+  font-size: 13px;
+}
+.bench-wiring legend { font-weight: 700; }
+.bench-wiring label { display: grid; gap: 4px; }
+.bench-wiring select { padding: 5px; color: inherit; background: white; border: 1px solid var(--border-grid); border-radius: 3px; }
+
+.bench-noise {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bench-noise input { flex: 1 1 160px; max-width: 280px; accent-color: var(--active-teal); }
+.bench-noise output { font-variant-numeric: tabular-nums; min-width: 145px; color: var(--active-teal); }
+
+.bench-conditioning {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--active-teal);
+  font-weight: 600;
+}
+
+.runtime-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--border-divider);
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: var(--ink-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.runtime-pill[data-runtime-layer="2"] {
+  border-color: var(--ok-green);
+  color: var(--ok-green);
+}
+
+/* ==========================================================================
+   100% FAITHFUL DESKTOP PYDAQ WORKBENCH SHELL
+   ========================================================================== */
+.workbench-stage {
+  padding: 14px 16px 26px;
+  display: flex;
+  justify-content: center;
+}
+
+.pydaq-shell {
+  font-family: var(--font-release);
+  width: 100%;
+  max-width: 1360px;
+  min-height: 760px;
+  background: var(--bg-main);
+  border: 1px solid var(--border-control);
+  box-shadow: 0 2px 10px rgba(18, 46, 80, 0.12);
+  display: grid;
+  grid-template-columns: 262px 1fr;
+  grid-template-rows: 1fr auto;
+}
+
+.rail-lab-links {
+  margin-top: auto;
+}
+.pydaq-rail .bench-jump {
+  justify-content: space-between;
+  border: 1px solid #76d5ca;
+  border-left: 4px solid #76d5ca;
+  background: var(--deep-teal);
+  color: white;
+  font-weight: 650;
+  text-decoration: none;
+}
+.pydaq-rail .bench-jump:hover, .pydaq-rail .bench-jump:focus-visible { background: var(--cta-bg); }
+.pydaq-rail .bench-reference-jump {
+  min-height: 25px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: normal;
+  color: var(--rail-icon);
+}
+.bench-experiments, .bench-reference-callout {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 13px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: var(--bg-main);
+  border-left: 3px solid var(--focus-teal);
+  font-size: 13px;
+}
+.bench-experiments a { color: var(--deep-teal); }
+.bench-reference-callout { justify-content: space-between; }
+.bench-reference-callout h2 { font-size: 16px; margin: 0; }
+.bench-reference-callout p { margin: 3px 0 0; }
+
+
+@media (min-width: 1100px) {
+  .workbench-stage {padding:0; height:min(100dvh,800px)}
+  html[data-workbench-maximized] .workbench-stage {height:100dvh}
+  html[data-workbench-maximized] .workbench-stage .pydaq-shell {max-width:none}
+  .workbench-stage .pydaq-shell {
+    max-width:1360px; min-height:0; height:100%; border:0; box-shadow:none;
+    grid-template-columns:242px minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) 67px;
+  }
+  .workbench-stage .pydaq-workspace { min-height:0; }
+  .workbench-stage .pydaq-header { box-sizing:border-box; height:68px; flex:none; }
+  .workbench-stage .pydaq-body { min-height:0; padding:12px 24px 25px; align-items:stretch; }
+  .workbench-stage .pydaq-form-pane { overflow-y:auto; padding:0; }
+  .workbench-stage .pydaq-summary-pane { min-height:0; overflow:hidden; }
+  .workbench-stage .pydaq-footer { box-sizing:border-box; }
+}
+
+/* Left Rail (#rail) */
+.pydaq-rail {
+  grid-row: 1 / span 2;
+  background: var(--rail-bg);
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 0 16px;
+  user-select: none;
+}
+
+.pydaq-rail-logo {
+  display: block;
+  padding: 4px 24px 18px;
+}
+
+.pydaq-rail-logo img {
+  height: 30px;
+  width: auto;
+  display: block;
+}
+
+.pydaq-rail-group {
+  margin: 16px 22px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--rail-group);
+}
+
+.pydaq-rail-btn {
+  text-decoration: none;
+  border: 0;
+  border-left: 4px solid transparent;
+  border-radius: 5px;
+  margin: 1px 10px;
+  background: transparent;
+  color: #FFFFFF;
+  text-align: left;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.pydaq-rail-btn .rail-icon {
+  color: var(--rail-icon);
+  flex-shrink: 0;
+}
+
+.pydaq-rail-btn:hover {
+  background: var(--rail-hover);
+}
+
+.pydaq-rail-btn[aria-current="page"] {
+  background: var(--rail-hover);
+  border-left-color: var(--rail-accent);
+  color: #FFFFFF;
+}
+
+.pydaq-rail-btn:focus-visible {
+  outline: none;
+  border-left-color: var(--rail-accent);
+  background: var(--rail-hover);
+}
+
+/* Workspace Right Column */
+.pydaq-workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg-main);
+}
+
+/* Header (flat #E3EAF0 matching desktop PYDAQ!) */
+.pydaq-header {
+  background: var(--bg-main);
+  padding: 18px 24px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pydaq-header-title {
+  margin: 0;
+  color: var(--ink-heading);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pydaq-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.compact-hw-btn {
+  display: none;
+}
+
+/* Body: Flat Form Pane + Floating SESSION SUMMARY Card */
+.pydaq-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 310px;
+  gap: 24px;
+  padding: 4px 24px 16px;
+  min-height: 0;
+  align-items: start;
+}
+
+.pydaq-form-pane {
+  min-width: 0;
+  padding-bottom: 12px;
+}
+
+/* Desktop PYDAQ Section Dividers (NO white boxes!) */
+.pydaq-section {
+  border-top: 1px solid var(--border-divider);
+  padding-top: 12px;
+  margin-top: 16px;
+}
+
+.pydaq-section:first-child {
+  margin-top: 4px;
+}
+
+.pydaq-section-title {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink-heading);
+}
+
+.pydaq-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+}
+
+.pydaq-row {
+  display: grid;
+  grid-template-columns: 195px 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.pydaq-row-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pydaq-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pydaq-field label,
+.pydaq-label {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink-heading);
+}
+
+/* Exact QSS Inputs, Combos, Spinboxes, Buttons */
+.pydaq-input,
+.pydaq-select {
+  background: var(--bg-input);
+  color: var(--ink-text);
+  border: 1px solid var(--border-control);
+  border-radius: 4px;
+  padding: 6px 9px;
+  min-height: 34px;
+  width: 100%;
+}
+
+.pydaq-input:focus,
+.pydaq-select:focus {
+  outline: none;
+  border: 2px solid var(--focus-teal);
+  padding: 5px 8px;
+}
+
+.pydaq-input:disabled,
+.pydaq-select:disabled {
+  background: var(--bg-disabled);
+  color: var(--ink-disabled);
+  border-color: #718496;
+}
+
+.pydaq-header-select {
+  width: auto;
+  min-width: 100px;
+}
+
+.pydaq-btn {
+  background: var(--bg-button);
+  color: var(--ink-heading);
+  border: 1px solid var(--border-control);
+  border-radius: 4px;
+  padding: 6px 13px;
+  min-height: 34px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pydaq-btn:hover:not(:disabled) {
+  background: var(--hover-tint);
+  border-color: var(--cta-bg);
+}
+
+.pydaq-btn:disabled {
+  background: var(--bg-disabled);
+  color: var(--ink-disabled);
+  border-color: #718496;
+  cursor: not-allowed;
+}
+
+.pydaq-btn-primary {
+  background: var(--cta-bg);
+  color: #FFFFFF;
+  border: 1px solid var(--cta-bg);
+  border-radius: 4px;
+  padding: 7px 18px;
+  min-height: 36px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pydaq-btn-primary:hover:not(:disabled) {
+  background: var(--cta-hover);
+}
+
+.pydaq-btn-primary:disabled {
+  background: var(--cta-disabled);
+  border-color: var(--cta-disabled);
+  color: #E3EAF0;
+  cursor: not-allowed;
+}
+
+/* Segmented Toggle Buttons (Real time | At the end | Off ; Hardware | Simulation) */
+.pydaq-segment-group {
+  display: inline-flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pydaq-segment-btn {
+  background: var(--bg-button);
+  color: var(--ink-heading);
+  border: 1px solid var(--border-control);
+  border-radius: 4px;
+  padding: 7px 14px;
+  min-width: 82px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.pydaq-segment-btn:hover {
+  background: var(--hover-tint);
+  border-color: var(--cta-bg);
+}
+
+.pydaq-segment-btn[aria-pressed="true"] {
+  background: var(--cta-bg);
+  border-color: var(--cta-bg);
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+/* Exact Circular Teal Radios & Square Teal Checkboxes */
+.pydaq-radio-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.pydaq-radio,
+.pydaq-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  color: var(--ink-heading);
+  font-size: 14px;
+}
+
+.pydaq-radio input[type="radio"] {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid var(--border-radio);
+  background: #FFFFFF;
+  margin: 0;
+  cursor: pointer;
+}
+
+.pydaq-radio input[type="radio"]:checked {
+  background: var(--cta-bg);
+  border-color: var(--deep-teal);
+}
+
+.pydaq-check input[type="checkbox"] {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  border: 2px solid var(--border-radio);
+  background: #FFFFFF;
+  margin: 0;
+  cursor: pointer;
+}
+
+.pydaq-check input[type="checkbox"]:checked {
+  background: var(--focus-teal);
+  border-color: var(--deep-teal);
+}
+
+/* Path / Browse Row */
+.pydaq-path-row {
+  display: grid;
+  align-items:center;
+  grid-template-columns: minmax(60px, min(18%,195px)) minmax(0,1fr) auto;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Orange Real-time Warning Banner */
+.pydaq-notice-warn {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  padding: 8px 12px;
+  margin-top: 10px;
+  font-size: 13.5px;
+}
+
+/* Inline Step Preview Box (exact match to desktop Step Response) */
+.step-preview-box {
+  background: var(--bg-session);
+  border-radius: 4px;
+  padding: 10px 14px;
+  margin: 14px auto 4px;
+  max-width: 340px;
+}
+
+.step-preview-caption {
+  font-size: 12.5px;
+  color: var(--ink-heading);
+  margin-bottom: 4px;
+}
+
+/* Floating Right SESSION SUMMARY Card (#session) */
+.pydaq-summary-pane {
+  background: var(--bg-session);
+  border-radius: 6px;
+  padding: 20px 18px 18px;
+  min-height: 590px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.summary-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.summary-scroll:focus-visible {
+  outline: 2px solid var(--focus-teal);
+  outline-offset: -2px;
+}
+
+.summary-heading {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--active-teal);
+  margin: 0 0 10px;
+  text-transform: uppercase;
+}
+
+.summary-device {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink-heading);
+  margin: 0 0 10px;
+}
+
+.summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13.5px;
+}
+
+.summary-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  line-height: 1.35;
+}
+
+.summary-item span {
+  color: var(--ink-muted);
+}
+
+.summary-item strong {
+  color: var(--ink-heading);
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.sample-spacing-block {
+  margin-top: 30px;
+}
+
+.sample-spacing-title {
+  color: var(--active-teal);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.sample-spacing-ruler {
+  width: calc(96% + 2px);
+}
+
+.sample-spacing-ruler svg {
+  display: block;
+  width: 100%;
+  height: 21px;
+  fill: var(--focus-teal);
+}
+
+.sample-spacing-labels {
+  display: grid;
+  grid-template-columns: 30% 40% 30%;
+  color: var(--ink-heading);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.sample-spacing-labels span:nth-child(2) { text-align: center; }
+.sample-spacing-labels span:last-child { text-align: right; }
+
+.summary-hw-btn {
+  flex: none;
+  height: 36px;
+  box-sizing: border-box;
+  width: 100%;
+  border: 0;
+  border-radius: 5px;
+  padding: 9px 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.summary-hw-btn.verified {
+  background: var(--ok-green);
+}
+
+.summary-hw-btn.pending {
+  background: var(--pending-amber);
+}
+
+.summary-hw-btn.nidaq {
+  height: 37px;
+  background: var(--ni-badge);
+}
+
+/* Footer (#footer) */
+.pydaq-footer {
+  background: var(--bg-footer);
+  border-top: 1px solid var(--border-divider);
+  padding: 11px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pydaq-footer-left {
+  color: var(--ink-heading);
+  font-size: 14px;
+}
+
+.pydaq-footer .pydaq-btn-primary {
+  min-width: 215px;
+  padding: 10px 24px;
+  font-size: 14px;
+}
+
+/* Collapsible Sections (Data-Driven Control) */
+.pydaq-disclosure {
+  border-top: 1px solid var(--border-divider);
+  padding-top: 10px;
+  margin-top: 14px;
+}
+
+.pydaq-disclosure summary {
+  cursor: pointer;
+  list-style: none;
+  display: block;
+}
+
+.pydaq-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.pydaq-disclosure-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-heading);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pydaq-disclosure-title::before {
+  content: "▸";
+  font-size: 12px;
+  color: var(--ink-heading);
+}
+
+.pydaq-disclosure[open] .pydaq-disclosure-title::before {
+  content: "▾";
+}
+
+.pydaq-disclosure-sub {
+  margin: 3px 0 6px 18px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* ==========================================================================
+   AUTHENTIC PYDAQ DIALOGS (PYDAQ / Section / Title)
+   ========================================================================== */
+.pydaq-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(18, 46, 80, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 1000;
+}
+
+.pydaq-tool-window {
+  background: transparent;
+  pointer-events: none;
+}
+
+.pydaq-tool-window[hidden] {
+  display: none;
+}
+
+.pydaq-tool-window .pydaq-modal {
+  pointer-events: auto;
+}
+
+.pydaq-modal {
+  background: var(--bg-main);
+  border: 1px solid var(--border-control);
+  width: 100%;
+  max-width: 860px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 28px rgba(18, 46, 80, 0.28);
+}
+
+/* The published desktop reserves a fixed 36 px for its window-manager
+   frame when the screen is short, rather than ten percent of each height. */
+@media (min-width:1100px) {
+  .pydaq-modal {max-height:calc(100dvh - 36px)}
+}
+
+@media (min-width: 1000px) and (min-height: 760px) {
+  .filter-editor [data-filter-modal] {
+    padding-top: 24px;
+  }
+
+  .filter-editor [data-filter-modal] .pydaq-section {
+    padding-top: 52px;
+    margin-top: 40px;
+  }
+
+  .filter-editor .pydaq-row {
+    grid-template-columns: 1fr 45%;
+  }
+}
+
+.pydaq-dialog-crumb {
+  background: var(--ink-heading);
+  color: #FFFFFF;
+  padding: 14px 22px;
+  font-size: 17px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pydaq-dialog-crumb-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pydaq-dialog-crumb-right {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.92;
+  font-family: var(--font-mono);
+}
+
+.pydaq-btn-danger {
+  background: var(--stop-red);
+  color: #FFFFFF;
+  border: 1px solid var(--stop-red);
+  border-radius: 4px;
+  padding: 7px 16px;
+  min-height: 36px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pydaq-btn-danger:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.pydaq-btn-danger:disabled {
+  background: var(--bg-disabled);
+  border-color: #718496;
+  color: var(--ink-disabled);
+  cursor: not-allowed;
+}
+
+.crumb-sep {
+  opacity: 0.7;
+  font-weight: 400;
+}
+
+.pydaq-dialog-split {
+  display: grid;
+  grid-template-columns: 1fr 245px;
+  min-height: 360px;
+  overflow: hidden;
+  flex: 1;
+}
+
+.pydaq-dialog-single {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
+}
+
+.pydaq-dialog-main {
+  padding: 18px 22px;
+  overflow: auto;
+  background: var(--bg-main);
+}
+
+.pydaq-dialog-side {
+  background: var(--bg-session);
+  padding: 18px 18px;
+  overflow: auto;
+  font-size: 13.5px;
+  color: var(--ink-heading);
+}
+
+.dialog-side-heading {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--ink-heading);
+  margin: 0 0 10px;
+}
+
+.pydaq-dialog-footer {
+  background: var(--bg-footer);
+  border-top: 1px solid var(--border-divider);
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pydaq-dialog-footer-left {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  margin-right: auto;
+}
+
+.pydaq-dialog-footer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+/* GroupBox (Term selection inside Model Settings) */
+.pydaq-groupbox {
+  border: 1px solid var(--border-divider);
+  border-radius: 4px;
+  padding: 14px;
+  margin-top: 12px;
+}
+
+.pydaq-groupbox legend {
+  padding: 0 6px;
+  font-weight: 700;
+  color: var(--ink-heading);
+}
+
+/* Benchmark White Rounded Cards (exact match to v0.0.9) */
+.bench-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.bench-metric-card {
+  background: var(--bg-button);
+  border: 1px solid var(--border-divider);
+  border-radius: 6px;
+  padding: 14px 16px;
+  min-height: 122px;
+}
+
+.bench-metric-card h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--ink-heading);
+}
+
+.bench-metric-card p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.bench-metric-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--cta-bg);
+}
+
+/* LQR & DDC Matrix Grid Tables (exact match to desktop!) */
+[data-lqr-matrices-modal] .matrix-grid-table {
+  table-layout: fixed;
+  margin-bottom: 22px;
+}
+
+.lqr-vectors {
+  padding: 18px;
+  border: 1px solid var(--border-control);
+  font-size: 13px;
+}
+
+.lqr-vectors p {
+  margin: 20px 0 4px;
+}
+
+.lqr-vectors > div {
+  min-height: 108px;
+  background: white;
+  border: 1px solid var(--border-control);
+}
+
+.lqr-vectors table {
+  margin: 0;
+}
+
+.matrix-grid-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #FFFFFF;
+  border: 1px solid var(--border-control);
+  border-radius: 4px;
+  margin: 4px 0 12px;
+}
+
+.matrix-grid-table td,
+.matrix-grid-table th {
+  border: 1px solid var(--border-grid);
+  padding: 0;
+}
+
+.matrix-grid-table th {
+  background: var(--bg-header-cell);
+  color: var(--ink-text);
+  font-size: 12px;
+  padding: 3px 6px;
+  text-align: center;
+}
+
+.matrix-grid-table input {
+  width: 100%;
+  border: 0;
+  padding: 6px 8px;
+  background: #FFFFFF;
+  color: var(--ink-text);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+}
+
+.matrix-grid-table input:focus {
+  outline: 2px solid var(--focus-teal);
+  outline-offset: -2px;
+}
+
+/* Virtual hardware setup */
+.firmware-instructions {
+  padding-left: 18px;
+  line-height: 1.45;
+  margin:32px 0;
+}
+.firmware-instructions li + li {margin-top:19px}
+
+.device-selector {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+#hw-model {
+  grid-column: 2 / -1;
+}
+
+.firmware-meter {position:relative;text-align:center;height:28px}
+.firmware-meter span {position:absolute;inset:0;display:grid;place-items:center;font-size:12px}
+.firmware-meter progress {
+  width: 100%;
+  height: 28px;
+  accent-color: var(--cta-bg);
+}
+
+@media (max-width: 900px) {
+  .device-selector {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .device-selector label, .device-selector select, #hw-model {
+    grid-column: 1 / -1;
+  }
+}
+
+
+.pydaq-progress {
+  width: 100%;
+  height: 24px;
+  background: var(--bg-button);
+  border: 1px solid var(--border-control);
+  position: relative;
+  margin-top: 16px;
+}
+
+.pydaq-progress-fill {
+  height: 100%;
+  background: var(--cta-bg);
+  transition: width 0.2s ease;
+}
+
+.pydaq-progress-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-heading);
+}
+
+/* Plots, Tables, Tabs, Math */
+.pydaq-plot-wrap {
+  background: var(--plot-bg);
+  border: 1px solid var(--border-grid);
+  border-radius: 4px;
+  padding: 8px 10px 6px;
+  margin-bottom: 12px;
+}
+
+.pydaq-plot-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.pydaq-plot-title {
+  color: var(--plot-title);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.pydaq-plot-crosshair {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--plot-fg);
+}
+
+.pydaq-plot-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pydaq-plot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.legend-toggle {
+  border: 1px solid var(--border-grid);
+  border-radius: 3px;
+  background: #FFFFFF;
+  color: var(--ink-text);
+  padding: 2px 7px;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.legend-toggle.legend-off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.legend-swatch {
+  width: 10px;
+  height: 3px;
+  display: inline-block;
+}
+
+.pydaq-plot-host {
+  width: 100%;
+  overflow: hidden;
+}
+
+.btn-mini {
+  background: var(--bg-button);
+  color: var(--ink-heading);
+  border: 1px solid var(--border-control);
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-mini:hover {
+  background: var(--hover-tint);
+}
+
+.btn-mini[aria-pressed="true"] {
+  background: var(--cta-bg);
+  color: #FFFFFF;
+  border-color: var(--cta-bg);
+}
+
+/* Desktop RealtimePlotWindow Multi-Panel Container */
+.pydaq-multiplot {
+  background: var(--plot-bg);
+  border: 1px solid var(--border-grid);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.pydaq-multiplot-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg-header-cell);
+  border-bottom: 1px solid var(--border-grid);
+}
+
+.pydaq-plot-win-group {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.pydaq-multiplot-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+}
+
+.pydaq-results-plot-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+.pydaq-results-top-span {
+  grid-column: 1 / -1;
+}
+
+.pydaq-plot-panel {
+  background: var(--plot-bg);
+  padding: 2px 2px 0;
+}
+
+.pydaq-panel-subtitle {
+  color: var(--plot-title);
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+
+.pydaq-plot-statusbar {
+  background: var(--bg-header-cell);
+  border-top: 1px solid var(--border-grid);
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+/* Desktop GetModel Results 3:2 Horizontal Split */
+.pydaq-results-split {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.pydaq-validation-box {
+  background: var(--bg-session);
+  border: 1px solid var(--border-divider);
+  border-left: 3px solid var(--cta-bg);
+  border-radius: 4px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-heading);
+}
+
+/* Desktop DDC Interactive Workbench Layout */
+.pydaq-cycle-target {
+  background: var(--bg-session);
+  border-bottom: 1px solid var(--border-divider);
+  padding: 6px 14px;
+  font-size: 12.5px;
+  color: var(--ink-heading);
+  font-weight: 600;
+}
+
+.pydaq-cycle-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0 8px;
+  font-size: 12.5px;
+}
+
+.pydaq-state-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--bg-header-cell);
+  color: var(--ink-heading);
+  border: 1px solid var(--border-control);
+}
+
+.pydaq-cycle-summary {
+  background: #C7D7E2;
+  color: var(--ink-heading);
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 3px;
+  margin-top: 8px;
+}
+
+.pydaq-ddc-pane {
+  display: grid;
+  grid-template-columns: 306px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.pydaq-ddc-side {
+  background: var(--bg-session);
+  border: 1px solid var(--border-divider);
+  border-radius: 4px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+
+.pydaq-indeterminate {
+  width: 100%;
+  height: 8px;
+  background: var(--bg-header-cell);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+  margin: 6px 0 10px;
+}
+
+.pydaq-indeterminate::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 35%;
+  background: var(--cta-bg);
+  animation: pydaq-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes pydaq-slide {
+  0% { left: -35%; }
+  100% { left: 100%; }
+}
+
+@media (max-width: 980px) {
+  .pydaq-results-split,
+  .pydaq-ddc-pane,
+  .pydaq-results-plot-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  background: #FFFFFF;
+}
+
+.data-table th,
+.data-table td {
+  border: 1px solid var(--border-grid);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.data-table th {
+  background: var(--bg-header-cell);
+  color: var(--ink-text);
+  font-weight: 700;
+}
+
+.data-table tr.selected-row {
+  background: var(--hover-tint);
+}
+
+.tab-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.tab-btn {
+  border: 1px solid var(--border-divider);
+  border-bottom: 0;
+  background: var(--bg-header-cell);
+  color: var(--ink-text);
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab-btn[aria-selected="true"] {
+  background: var(--cta-bg);
+  border-color: var(--cta-bg);
+  color: #FFFFFF;
+}
+
+.math-box {
+  background: #FFFFFF;
+  border: 1px solid var(--border-grid);
+  border-radius: 4px;
+  padding: 10px 14px;
+  font-family: var(--font-math);
+  overflow-x: auto;
+  margin-bottom: 10px;
+}
+
+.metrics-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.metric-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border-grid);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.metric-card span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.metric-card strong {
+  font-size: 15px;
+  color: var(--ink-heading);
+  font-family: var(--font-mono);
+}
+
+.ok-badge {
+  color: var(--ok-green);
+  font-weight: 700;
+}
+
+.pending-badge {
+  color: var(--pending-amber);
+  font-weight: 700;
+}
+
+.err-badge {
+  color: var(--stop-red);
+  font-weight: 700;
+}
+
+/* Compact Mode (< 1150px matching workbench.py eventFilter!) */
+@media (max-width: 1149px) {
+  .pydaq-body {
+    grid-template-columns: 1fr;
+  }
+  .pydaq-summary-pane {
+    display: none;
+  }
+  .compact-hw-btn {
+    display: inline-block;
+  }
+  .bench-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 900px) {
+  .pydaq-dialog-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 820px) {
+  .pydaq-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+  }
+  .pydaq-rail {
+    grid-row: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 8px;
+    gap: 4px;
+  }
+  .pydaq-rail-logo {
+    width: 100%;
+    padding: 4px 8px 8px;
+  }
+  .pydaq-rail-group {
+    display: none;
+  }
+  .pydaq-rail-btn {
+    margin: 0;
+    padding: 6px 8px;
+    font-size: 12.5px;
+    border-left: 0;
+    border-bottom: 3px solid transparent;
+  }
+  .pydaq-rail-btn[aria-current="page"] {
+    border-bottom-color: var(--rail-accent);
+  }
+  .pydaq-grid-2,
+  .pydaq-row,
+  .bench-cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.twin-splash {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+.startup-panel {
+  width: min(400px, 92vw);
+  background: #122E50;
+  color: #DAF5F7;
+  text-align: center;
+  padding-top: 24px;
+  box-shadow: 0 12px 36px #122E5026;
+}
+.startup-panel img { display: block; margin: auto; max-width: 85%; height: auto; }
+.startup-panel [data-startup-message] { display: block; padding: 20px 12px 12px; line-height: 20px; }
+.startup-panel progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  background: #315471;
+}
+.startup-panel progress::-webkit-progress-bar { background: #315471; }
+.startup-panel progress::-webkit-progress-value { background: #55DDD0; }
+.startup-panel progress::-moz-progress-bar { background: #55DDD0; }
+.startup-panel button { margin: 0 0 18px; }
+.startup-panel [hidden] { display: none; }
+.bench-states { display: flex; gap: 16px; flex-wrap: wrap; font: 12px var(--font-mono); color: #005452; }
+
+.pydaq-modal-backdrop:has(> .model-result-window) { padding: 0; }
+.model-result-window { position: relative; border: none; font: 12px/1.4 var(--font-release-secondary); }
+.model-result-window .pydaq-dialog-crumb, .model-result-window .pydaq-dialog-footer {
+  position: absolute; bottom: 100%; height: 27px; border: 0; padding: 2px 8px; background: #16325f;
+}
+.model-result-window .pydaq-dialog-crumb { left: 0; right: 0; font-size: 12px; }
+.model-result-window .pydaq-dialog-footer { right: 0; gap: 4px; }
+.model-result-window .pydaq-dialog-footer button { font-size: 11px; min-height: 20px; padding: 1px 5px; }
+.model-result-window .pydaq-dialog-main { padding: 9px; height: 100%; background: var(--bg-results); }
+[data-gm-results] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); height: 100%; grid-template-rows: minmax(0, 1fr); gap: 6px; }
+[data-gm-plots] {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 0; min-width: 0; background: var(--plot-bg);
+}
+[data-gm-plots] > :first-child { grid-column: 1 / -1; display: flex; flex-direction: column; }
+[data-gm-plots] .pydaq-panel-subtitle { text-align: center; font: 15px/22px var(--font-release-secondary); }
+[data-gm-plots] .pydaq-plot-legend { order: -1; display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding: 18px 8px 20px; }
+[data-gm-plots] .legend-toggle { border: 0; background: none; gap: 8px; font: inherit; }
+[data-gm-plots] .legend-swatch { width: 22px; }
+[data-model-details] { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; overflow: auto; }
+[data-validation-summary] { background: var(--bg-session); padding: 10px 12px; font-weight: bold; }
+[data-model-details] .result-table-scroll { flex: 1 1 0; min-height: 62px; overflow: auto; border: 1px solid #aab3b9; }
+[data-model-details] .result-table-scroll:has([data-gm-err-table]) { flex-grow: 2; }
+[data-model-details] table { width: 100%; border-collapse: collapse; font: inherit; }
+[data-model-details] th, [data-model-details] td { border: 1px solid #bcc5cb; height: 30px; padding: 3px; text-align: left; white-space: nowrap; }
+[data-model-details] th { position: sticky; top: 0; background: #d2dde4; font-weight: normal; text-align: center; }
+[data-model-details] td:not(:last-child) { width: 1%; }
+[data-model-details] .result-equations { min-height: 48px; overflow: auto; }
+[data-model-details] .result-equations:has([role=tablist]) { height: 128px; flex-shrink: 0; }
+[data-model-details] [role=tablist] { border-bottom: 1px solid #aab3b9; }
+[data-model-details] button { color: inherit; font: inherit; border: 1px solid #a4adb2; border-radius: 3px; background: linear-gradient(#fff, #e3e9ed); min-height: 25px; cursor: pointer; }
+[data-model-details] [role=tab] { padding: 2px 11px; background: #e2e9ed; }
+[data-model-details] [aria-selected=true] { background: #f5f8fa; }
+[data-gm-eq-box] { padding: 4px 10px; overflow-x: auto; }
+[data-gm-eq-box] .katex { font-size: 15px; }
+[data-model-details] .result-file-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 980px) {
+  [data-gm-results] { grid-template-columns: minmax(0, 1fr); height: auto; }
+  [data-model-details] { min-height: 600px; }
+}
+@media (max-width: 600px) {
+  [data-gm-plots] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .model-result-window .pydaq-dialog-crumb { display: none; }
+}
+
+.reference-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 24px;
+}
+
+.reference-grid > div { min-width: 0; }
+.reference-grid img { width: 100%; }
+.reference-grid dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 5px 16px;
+}
+.reference-grid dd { margin: 0; }
+.reference-grid dt { color: var(--ink-muted); }
+.reference-grid .katex-display { overflow-x: auto; padding: 4px; }
+[data-reference-sheet] h2, [data-reference-sheet] h3 { color: var(--ink-heading); }
+[data-reference-sheet] h3 { font-size: 15px; margin: 14px 0 6px; }
+[data-reference-sheet] p { line-height: 1.45; margin: 6px 0 12px; }
+
+/* The desktop Pareto setup is a compact form without a breadcrumb bar. */
+.pareto-config .pydaq-dialog-crumb {
+  display: none;
+}
+
+.pareto-config .pydaq-dialog-main {
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.pareto-config .pydaq-dialog-footer {
+  padding: 6px 12px;
+}
+
+.pareto-config:not(:has([data-setup-advanced]:checked)) {
+  height: min(260px, 90vh);
+}
+
+.pareto-fields > .pydaq-field {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.pareto-config :is(.pydaq-input, .pydaq-select) {
+  min-height: 28px;
+  padding: 3px 6px;
+}
+
+.pareto-config :is(input, select, .pydaq-field) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pareto-config summary {
+  cursor: pointer;
+  padding-bottom: 5px;
+}
+
+.pareto-config p:empty {
+  display: none;
+}
+
+.prbs-editor .pydaq-dialog-split {
+  min-height: 0;
+}
+
+.prbs-editor .pydaq-dialog-side {
+  padding: 8px;
+}
+
+.prbs-editor .pydaq-input {
+  min-height: 26px;
+  padding: 2px 6px;
+}
+
+.live-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px 10px;
+  font-size: 13px;
+}
+
+.live-controls .pydaq-field {
+  gap: 2px;
+  min-width: 0;
+}
+
+.live-controls :is(input, select) {
+  min-height: 28px;
+  padding: 3px 6px;
+}
+
+/* Geometry of the v0.0.9 Model Settings editor (including its comparison variant). */
+.model-settings-editor { border: none; font-family: var(--font-release-secondary); font-size: 12px; }
+.model-settings-editor .pydaq-dialog-crumb { height: 57px; padding: 0 27px; font-size: 18px; }
+.model-settings-editor .pydaq-dialog-crumb-left { gap: 24px; }
+.model-settings-editor .crumb-sep { color: white; opacity: 1; font-weight: bold; }
+.model-settings-editor .pydaq-dialog-split { grid-template-columns: minmax(0, 1fr) 252px; min-height: 0; }
+.model-settings-editor .pydaq-dialog-main { padding: 9px; }
+.model-settings-editor .pydaq-dialog-side { padding: 23px; font-size: 14px; }
+.model-settings-editor .pydaq-dialog-side p { margin: 0; }
+[data-model-settings-modal] { display: flex; min-height: 100%; flex-direction: column; }
+[data-model-settings-modal] .pydaq-row { grid-template-columns: 90px minmax(0, 1fr); gap: 6px; margin-top: 6px; }
+[data-model-settings-modal] :is(.pydaq-input, .pydaq-select) {
+  min-height: 0; height: 22px; padding: 0 1px; border-radius: 2px; font-size: 12px;
+}
+[data-model-settings-modal] .pydaq-select { height: 21px; }
+[data-model-settings-modal] [data-ms-val] { height: 24px; }
+[data-model-settings-modal] :is(.pydaq-label, .pydaq-check) { font-size: 12px; line-height: 17px; }
+[data-model-settings-modal] .pydaq-check { gap: 5px; }
+[data-model-settings-modal] .pydaq-check input { height: 16px; width: 16px; }
+[data-model-settings-modal] > .pydaq-check { margin: 6px 0 0 96px; }
+.model-advanced-toggle { display: flex; margin-top: auto; padding-top: 11px; }
+[data-model-settings-modal]:has([data-ms-show-adv]:checked) .model-advanced-toggle { margin-top: 0; }
+[data-model-settings-modal] fieldset .pydaq-row { grid-template-columns: max-content minmax(0, 1fr); }
+.model-settings-editor .pydaq-dialog-footer { border: none; padding: 12px 18px; }
+.model-settings-editor .pydaq-dialog-footer-actions { align-items: center; gap: 6px; }
+.model-settings-editor .pydaq-dialog-footer-actions button { min-height: 27px; padding: 2px 4px; font-size: 12px; }
+.model-settings-editor .pydaq-dialog-footer-actions [data-ms-apply] { width: 104px; height: 34px; }
+.model-settings-editor .pydaq-dialog-footer-actions .pydaq-btn { min-width: 48px; font-weight: normal; }
+[data-model-settings-modal] .pydaq-groupbox { margin: 6px 0 0; border-radius: 0; padding: 13px 9px 9px; }
+[data-model-settings-modal] .pydaq-groupbox legend { padding: 0 2px; }
+[data-model-settings-modal] [data-ms-adv-box] > .pydaq-row { grid-template-columns: 106px minmax(0, 1fr); }
+[data-model-settings-modal] [data-ms-frols-controls] .pydaq-row { grid-template-columns: 159px minmax(0, 1fr); }
+[data-model-settings-modal] [data-ms-estimation] > .pydaq-row:has([data-ms-est]) { grid-template-columns: 55px minmax(0, 1fr); }
+@media (max-width: 650px) {
+  .model-settings-editor .pydaq-dialog-split { display: block; overflow: auto; }
+  .model-settings-editor .pydaq-dialog-side { padding: 10px; }
+}
+
+/* The Qt comparison tool devotes the stretchable center to the aligned curves. */
+.comparison-results-window { font: 14px/17px var(--font-release-secondary); }
+.comparison-results-window .pydaq-dialog-crumb { display: none; }
+.comparison-results-window .pydaq-dialog-single { flex: 1; min-height: 0; }
+.comparison-results-window .pydaq-dialog-main { display: grid; grid-template-rows: 17px minmax(0,1fr) 105px; gap: 6px; padding: 9px 9px 0; }
+[data-comparison-summary] { margin: 0; }
+[data-comparison-plot] { overflow: hidden; background: var(--plot-bg); }
+[data-comparison-plot] .pydaq-plot-legend { justify-content: space-around; margin: 0; padding: 10px; }
+[data-compare-table] { table-layout: fixed; align-self: start; width: 100%; font: inherit; border-collapse: collapse; }
+[data-compare-table] th, [data-compare-table] td { height: 30px; border: 1px solid #bcc5cb; padding: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-compare-table] th { font-weight: normal; background: #d2dde4; }
+[data-compare-table] th:first-child { width: 66px; }
+[data-compare-table] thead th:nth-child(3) { width: 100px; }
+[data-compare-table] thead th:last-child { width: 98px; }
+.comparison-results-window .pydaq-dialog-footer { border: 0; padding: 6px 9px 9px; min-height: 0; }
+.comparison-results-window [data-save-candidate] { min-width: 156px; height: 29px; padding: 3px 10px; }
+
+.offline-search-window { font: 14px/17px var(--font-release-secondary); }
+.offline-search-window .pydaq-dialog-crumb { display: none; }
+.offline-search-window .pydaq-dialog-main { height: 100%; padding: 11px; }
+[data-offline-modal] { display: grid; height: 100%; min-height: 0; grid-template-rows: 17px auto minmax(17px,auto) minmax(17px,auto) minmax(75px,1fr) minmax(17px,auto) 27px; gap: 6px; }
+[data-offline-modal] p { margin: 0; }
+[data-offline-setup] { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; align-items: center; min-width: 0; margin: 0; border: none; padding: 9px; }
+.offline-range, .offline-choice { display: grid; min-width: 0; gap: 6px; font: inherit; }
+.offline-range > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+[data-offline-modal] input[type=number] { min-width: 0; width: 100%; height: 24px; min-height: 0; padding: 1px 4px; font: inherit; }
+[data-offline-modal] select[multiple] { display: block; height: 140px; width: 100%; font: inherit; background: #f5f8fa; border: 1px solid #526c83; }
+.offline-model-files, .offline-actions { display: flex; gap: 6px; align-items: center; }
+.offline-model-files { grid-column: 1 / -1; }
+[data-offline-modal] button { height: 27px; border: 1px solid #526c83; border-radius: 4px; background: #f5f8fa; padding: 2px 10px; color: inherit; font: inherit; }
+[data-offline-modal] button:disabled { color: #606b73; }
+.offline-actions button { flex: 1 1 0; }
+.offline-ranking { overflow: auto; border: 1px solid #aab3b9; background: #f5f8fa; }
+[data-offline-table] { width: 100%; border-collapse: collapse; font: inherit; }
+[data-offline-table] td, [data-offline-table] th { padding: 3px; border: 1px solid #bcc5cb; }
+[data-offline-table] th { background: #d2dde4; font-weight: normal; position: sticky; top: 0; }
+[data-offline-table] th~th { width: 100px; }
+@media (max-width: 680px) {
+  [data-offline-modal] { height: auto; }
+  [data-offline-setup] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .offline-actions { flex-wrap: wrap; }
+}
+
+/* The LQR result is a stacked plot window, not a form with repeated toolbars. */
+.lqr-plot-window .pydaq-dialog-crumb, .lqr-plot-window .pydaq-dialog-footer { display:none; }
+.lqr-plot-window .pydaq-dialog-main { padding:0; }
+.lqr-plot-window .pydaq-multiplot { border:0; border-radius:0; margin:0; }
+.lqr-plot-window .pydaq-multiplot-toolbar { padding:3px 8px; }
+.lqr-plot-window[data-lqr-scroll-plots] .pydaq-multiplot { overflow:visible; }
+.lqr-plot-window[data-lqr-scroll-plots] .pydaq-multiplot-toolbar { position:sticky; top:0; z-index:2; }
+.lqr-plot-window .pydaq-dialog-footer-actions button { font-size:12px; padding:2px 6px; }
+.lqr-plot-window [data-lqr-stream-msg]:not([role="alert"]) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.lqr-plot-window [data-lqr-stream-msg][role="alert"] { display:block; padding:8px 12px; background:var(--warn-bg); color:var(--warn-ink); }
+
+.pydaq-shell[data-simulation] :is([data-device-select], [data-refresh-devices], [data-compact-hw], [data-summary-hw-btn]) { display:none; }
+.pydaq-shell[data-simulation] .pydaq-row:has([data-ddc-in], [data-ddc-out]) { display:none; }
+
+/* The NCbT window has a fixed inspector beside each tab's linked plots. */
+.ddc-session-body { display:grid; grid-template-columns:minmax(205px, 306px) minmax(0,1fr); gap:12px; margin:8px 0; }
+.ddc-inspector { max-height:450px; overflow:auto; padding:6px 10px; background:var(--panel-bg,#f1f5f8); }
+.ddc-inspector h3 { font-size:15px; margin:10px 0 6px; }
+.ddc-inspector pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.ddc-state { display:flex; gap:1em; align-items:center; margin:0 0 8px; }
+[data-ddc-progress] {width:100%;height:16px;}
+.ddc-summary { background:#c7d7e2; padding:6px; }
+@media(max-width:720px) { .ddc-session-body {grid-template-columns:1fr;} .ddc-inspector {max-height:180px;} }
+
+.ddc-inspector label {display:grid; grid-template-columns:1fr 110px; align-items:center; gap:6px; margin-bottom:5px;}
+.ddc-inspector input {min-width:0; padding:4px; color:inherit; border:1px solid var(--border-grid);}
+
+.prbs-input-heading { border-bottom:1px solid var(--border-grid); padding:3px 0 5px; }
+.prbs-editor [data-prbs-summary] {white-space:pre-line;}
+.prbs-editor [data-prbs-levels] {display:grid;gap:5px;margin-top:6px;}
+.prbs-editor [data-prbs-levels][hidden] {display:none;}
+
+.filter-response-caption {white-space:pre-line;padding:6px 8px;min-height:92px;}
+.filter-editor .pydaq-dialog-side {padding:8px 5px;}
+.filter-editor .filter-scale-options {font-size:11px;}
+.filter-editor .pydaq-dialog-side [role=alert]:empty {display:none;}
+
+.pid-polynomial-row {display:grid;grid-template-columns:max-content minmax(0,1fr) max-content minmax(0,1fr);gap:8px;align-items:center;}
+@media(max-width:850px) { .pid-polynomial-row {grid-template-columns:max-content minmax(0,1fr);} }
+
+.lqr-plot-window .pydaq-plot-wrap {padding:0;margin:0;border:0;}
+.lqr-plot-window .pydaq-multiplot-stack {padding:0 5px;gap:0;}
+.lqr-plot-window .pydaq-plot-legend {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:0;padding:6px 4px;}
+.lqr-plot-window .legend-toggle {justify-content:start;border:0;background:none;gap:7px;}
+.lqr-plot-window .legend-swatch {width:22px;}
+.lqr-plot-window .pydaq-plot-statusbar {text-align:right;}
+
+.pydaq-modal.ddc-cycle-window { max-height: calc(100dvh - 24px); }
+.ddc-prbs .pydaq-row { display:grid; grid-template-columns: 1fr 1fr; align-items:center; margin-block:5px; }
+.ddc-inspector [data-ddc-excitation] { display:block; }
+
+.generation-channels { position:relative; }
+.generation-channels summary { display:flex; align-items:center; justify-content:space-between; min-height:36px; padding:0 10px; list-style:none; cursor:pointer; border:1px solid var(--border,#a3aeb6); border-radius:4px; background:white; color:inherit; }
+.generation-channels summary::after { content:"▾"; }
+.generation-channels [role=group] { position:absolute; z-index:3; inset:100% 0 auto; max-height:250px; overflow:auto; background:white; border:1px solid #9daab4; box-shadow:0 2px 6px #0002; }
+.generation-channels [role=group] label { display:flex; align-items:center; gap:7px; padding:5px 8px; cursor:pointer; }
+[data-sd-generator-settings][hidden], [data-sd-file-row][hidden], [data-sd-duration-field][hidden] { display:none; }
+[data-sd-file-row] { grid-template-columns: minmax(0,1fr) auto; }
+
+.signal-thumbnail summary { display:flex; justify-content:center; list-style:none; cursor:zoom-in; }
+.signal-thumbnail[open] summary { cursor:zoom-out; }
+.signal-thumbnail summary svg { max-width:100%; height:auto; }
+
+.ncbt-details summary { cursor:pointer; font-size:16px; font-weight:600; border-top:1px solid #94a8b9; padding:6px 3px; }
+.ncbt-tables { margin:6px 0 12px 26px; }
+.ncbt-tables label { display:inline-flex; align-items:center; gap:4px; padding:4px; }
+.ncbt-tables section, .ncbt-tables table { min-width:0; overflow:auto; }
+.ncbt-tables table { border-collapse:collapse; display:block; margin:4px 0 8px; }
+.ncbt-tables th, .ncbt-tables td { border:1px solid #94a8b9; text-align:center; padding:2px; }
+.ncbt-tables input { width:64px; color:inherit; }
+.ncbt-vector-pair, .ncbt-dimensions { display:flex; flex-wrap:wrap; gap:8px; }
+.ncbt-expression { color:#334c62; padding:0 0 5px 26px; margin:2px 0 9px; }
+[data-ddc-inline-issue]:empty {display:none;}
+
+.live-release-window .pydaq-dialog-crumb, .live-release-window .pydaq-dialog-footer {display:none;}
+.live-release-window .pydaq-dialog-main { padding:9px; }
+.live-release-window .live-controls { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+.live-release-window .live-controls .pydaq-field { display:flex; align-items:center; gap:3px; flex-direction:row; }
+.live-release-window .live-controls input {width:62px;}
+.live-release-window .live-controls select {width:133px;}
+.live-release-window [data-live-equation] {background:#edf3f8; border:1px solid #b6c6d4; padding:5px; border-radius:4px;}
+.live-release-window [data-live-prbs-note]:empty { display:none; }
+.live-release-window .live-bottom {display:flex; align-items:center; justify-content:flex-end; gap:5px;}
+.live-release-window [data-live-bottom-status] { margin-right:auto; }
+
+.static-release-window .pydaq-dialog-footer {display:none}
+.static-release-window [data-sweep-modal] {display:grid;gap:5px}
+.static-release-window [data-sweep-modal] p {margin:0 0 4px}
+.static-release-window [data-sweep-review] {position:relative}
+.static-release-window [data-sweep-review] select,.static-release-window [data-sweep-stop],.static-release-window [data-sweep-save]{width:100%}
+.static-release-window [data-sweep-review] details {font-size:11px;position:absolute;right:0;top:-18px}
+
+.identification-buttons {margin-top:8px}
+@media(min-width:781px) {.pydaq-grid-2.identification-routing{grid-template-columns:minmax(0,1.96fr) minmax(0,1fr)}}
+
+.release-standard-plot .pydaq-dialog-crumb {display:none}
+.release-standard-plot .pydaq-dialog-main {padding:0 6px}
+.release-standard-plot .pydaq-plot-wrap {margin:0;padding:0;border:0}
+.release-standard-plot .pydaq-plot-toolbar {position:relative;min-height:33px;margin:0}
+.release-standard-plot .pydaq-plot-title {position:absolute;top:62px;text-align:center;width:100%;font-size:14px;pointer-events:none}
+.release-standard-plot .pydaq-plot-legend {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:6px 4px 24px;margin:0}
+.release-standard-plot .legend-toggle {justify-content:start;border:0;background:none;gap:7px}
+.release-standard-plot .legend-swatch {width:22px}
+.release-standard-plot .pydaq-plot-statusbar {text-align:right}
+.release-standard-plot [data-gd-stream-msg],.release-standard-plot [data-sd-stream-msg],.release-standard-plot [data-sr-stream-msg] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.release-standard-plot .pydaq-dialog-footer {padding:3px 6px;min-height:0}
+.release-standard-plot .pydaq-dialog-footer-actions button {min-height:25px;padding:2px 7px}
+
+.session-receipts {position:fixed;z-index:1000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(500px,95vw);max-height:90dvh;overflow:auto;display:grid;gap:6px;pointer-events:none}
+.session-receipt {background:#eff3f6;color:#182433;border:1px solid #74889b;border-radius:4px;box-shadow:0 4px 16px #2344;padding:12px;display:grid;grid-template-columns:42px 1fr;gap:8px;pointer-events:none}
+.session-receipt p {margin:4px 0;white-space:pre-line;font-size:13px}
+.session-receipt button {pointer-events:auto;grid-column:2;justify-self:end;min-width:75px}
+.receipt-information {border-radius:50%;background:#246a9e;color:white;width:32px;height:32px;text-align:center;font:bold 24px/32px serif}
+.session-receipt[data-notice-tone=warning] .receipt-information {background:#8a5600;border-radius:5px;font-family:inherit}
+
+.live-release-window .pydaq-dialog-main {flex:1; min-height:0; overflow:hidden}
+.live-release-window [data-live-modal] {height:100%;display:flex;flex-direction:column;min-height:0}
+.live-release-window [data-live-panels] {flex:1;min-height:0;overflow:auto}
+.live-release-window [data-live-fit-summary] {white-space:pre-line;margin:2px 0 5px}
+.live-release-window [data-live-equation] strong {margin-right:7px}
+.live-release-window [data-live-stream-msg] {font-size:11px;line-height:13px}
+.live-release-window [data-live-plot] .pydaq-multiplot {border:0;margin:0}
+.live-release-window [data-live-plot] .pydaq-plot-statusbar {display:none}
+.live-release-window .live-bottom {position:relative;min-height:34px}
+.live-release-window [data-live-tools] summary {cursor:pointer;font-size:11px}
+.live-release-window .live-tools-panel {position:absolute;z-index:4;right:0;bottom:36px;max-width:100%;max-height:220px;overflow:auto;background:#eff3f6;border:1px solid #98adbe;padding:6px}
+.static-release-window .pydaq-dialog-crumb {display:none}
+.static-release-window .pydaq-dialog-main {padding:9px}
+.static-release-window .pydaq-plot-panel,.live-release-window .pydaq-plot-panel {padding:0}
+.static-release-window .pydaq-plot-legend,.live-release-window .pydaq-plot-legend{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:4px 6px}
+.static-release-window .legend-toggle,.live-release-window .legend-toggle{justify-content:start;border:0;background:none}
+
+.pareto-front-split:not([hidden]) {display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:8px;}
+[data-pareto-modal] input[type=number] {width:5em;}
+@media (max-width:700px) {.pareto-front-split:not([hidden]) {grid-template-columns:minmax(0,1fr);}}
+
+.live-release-window [data-live-prbs-note] {margin:3px 0 5px}
+.live-release-window [data-live-equation] {white-space:nowrap;overflow:auto;max-height:34px;font-size:12px}
+.live-release-window [data-live-equation] .katex {font-size:1em}
+.live-release-window [data-live-stream-msg] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.live-release-window .live-controls {justify-content:space-between}
+
+[data-pareto-modal] .pareto-export-wrap {position:relative}
+[data-pareto-modal] .pareto-export-items:not([hidden]) {display:grid;position:absolute;bottom:100%;left:0;z-index:5;background:white;box-shadow:0 2px 6px #0003;white-space:nowrap}
+[data-pareto-modal] [hidden] {display:none!important}
+[data-pareto-shortcuts], [data-pareto-actions], [data-pareto-summary] {margin-top:6px}
+
+.pareto-release-window .pydaq-dialog-crumb {display:none}
+.pareto-release-window .pydaq-dialog-main {padding:9px 11px;font-size:13px}
+.pareto-release-window [data-pareto-run] {margin-left:auto}
+.pareto-release-window [data-pareto-modal] .pydaq-btn {min-height:26px;padding:2px 8px;font-size:12px}
+.pareto-release-window [data-pareto-tab] {border-radius:0}
+.pareto-release-window [data-pareto-tab][aria-pressed=true],
+.pareto-release-window .data-table tr.selected-row {background:#005452;color:white}
+.pareto-release-window .pareto-front-split {gap:4px}
+.pareto-release-window [data-pareto-table] {table-layout:fixed;width:100%;font-size:12px}
+.pareto-release-window [data-pareto-table] :is(td,th) {padding:3px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:22px}
+.pareto-release-window [data-pareto-table] th:nth-child(3) {width:9%}
+.pareto-release-window [data-pareto-table] th:nth-child(n+4) {width:23%}
+.pareto-release-window [data-pareto-chart] .pydaq-plot-legend {display:none}
+@media (min-width:950px) and (min-height:700px) {
+  .pareto-release-window {position:relative}
+  .pareto-release-window .pydaq-dialog-main {height:100%;box-sizing:border-box}
+  .pareto-release-window [data-pareto-modal] {display:flex;flex-direction:column;gap:3px;height:100%}
+  .pareto-release-window [data-pareto-output] {flex:1;min-height:0;overflow:auto}
+  .pareto-release-window [data-pareto-actions] {position:absolute;bottom:5px;left:10px;margin:0;z-index:2}
+  .pareto-release-window .pydaq-dialog-footer {padding:4px 10px}
+  .pareto-release-window [data-pareto-shortcuts] {margin:0;max-width:54%;justify-content:space-around}
+  .pareto-release-window [data-pareto-summary] {margin:0}
+}
+
+.pid-live-window {padding:9px; gap:8px; background:var(--bg-main)}
+.pid-live-window .pydaq-dialog-crumb {padding:10px 13px; min-height:46px; font-size:18px}
+.pid-live-window .pydaq-dialog-split {min-height:0}
+.pid-live-window .pydaq-dialog-main {padding:10px; overflow:hidden}
+.pid-live-window [data-pid-results] {position:relative; height:100%}
+.pid-live-window .pydaq-multiplot,.pid-live-window .pydaq-plot-panel {margin:0;padding:0;border:0}
+.pid-live-window .pydaq-multiplot-stack {gap:0}
+.pid-live-window .pydaq-plot-legend {height:27px; margin:0; padding:2px 6px; display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+.pid-live-window .legend-toggle {background:none;border:0;justify-content:start}
+.pid-live-window .pydaq-dialog-side {background:var(--bg-main);border:0;padding:7px 24px 8px 16px}
+.pid-live-window [data-pid-live-controls] {padding-top:6px}
+.pid-live-window .pid-live-field {display:grid;grid-template-columns:minmax(0,40fr) minmax(0,60fr);align-items:center;min-height:48px;gap:8px}
+.pid-live-window .pid-live-field input,.pid-live-window .pid-live-field select {width:100%;height:26px;min-height:26px; padding:2px 5px;font-size:13px}
+.pid-live-window [data-pid-live-apply] {grid-column:2;justify-self:start;min-width:100px}
+.pid-live-window .pydaq-dialog-footer {min-height:54px;padding:7px 10px}
+.pid-live-window .pydaq-dialog-footer-actions button {width:100px;min-height:28px;padding:3px}
+.pid-live-window [data-pid-close]:last-child:not(:first-child) {width:auto;min-width:100px}
+.pid-live-window:has([data-pid-close][data-recording]) [data-pid-close] {min-width:180px}
+.pid-plot-tools:not([hidden]) {position:absolute;z-index:2;top:16px;left:20px;background:var(--bg-main);border:1px solid var(--border-divider);padding:8px;display:grid;gap:5px}
+@media(max-width:650px){.pid-live-window .pydaq-dialog-side{padding:4px}.pid-live-window .pid-live-field{grid-template-columns:1fr;gap:0;min-height:41px}.pid-live-window [data-pid-live-apply]{grid-column:1}.pid-live-window .pydaq-dialog-footer{gap:3px}}
+
+.pareto-config .pydaq-dialog-main {flex:1;min-height:0;padding:8px 10px}
+.pareto-config .pydaq-dialog-footer {background:var(--bg-main);border:0;min-height:0;padding:3px 10px 8px}
+.pareto-config .pydaq-dialog-footer button,.pareto-config .pareto-file-picker button {min-height:24px;padding:2px 7px}
+.pareto-config [data-pareto-setup] {min-height:100%;display:flex;flex-direction:column}
+.pareto-config [data-setup-coverage] {margin:auto 0}
+.pareto-config .pareto-fields>.pydaq-field {grid-template-columns:70px minmax(0,1fr);gap:4px}
+.pareto-config .pareto-file-picker {display:flex;gap:4px;min-width:0}
+.pareto-config .pareto-file-picker input:not([hidden]) {width:0;min-width:0;flex:1}
+.pareto-config .pareto-advanced-fields {display:grid;gap:5px}
+.pareto-config .pareto-advanced-fields .pydaq-field {display:grid;grid-template-columns:155px minmax(0,1fr);align-items:center;gap:5px}
+.pareto-config [data-setup-options] {padding-top:5px}
+
+.ddc-cycle-window {padding:9px;gap:4px;background:var(--bg-main)}
+.ddc-cycle-window .pydaq-dialog-crumb {padding:8px 10px;min-height:44px}
+.ddc-cycle-window .pydaq-dialog-crumb-right {font:inherit;font-size:13px}
+.ddc-cycle-window .pydaq-dialog-main {padding:0;flex:1;min-height:0}
+.ddc-cycle-window [data-ddc-phase] {height:100%;display:flex; flex-direction:column}
+.ddc-cycle-window .ddc-state {margin:2px 0 5px;gap:6px;align-items:baseline}
+.ddc-meter {position:relative;text-align:center;margin:0 0 5px}
+.ddc-meter progress {appearance:none;background:var(--bg-main);height:24px;border:1px solid #8ea0ad;display:block}
+.ddc-meter progress::-webkit-progress-bar {background:#f5f7f8}
+.ddc-meter progress::-webkit-progress-value {background:#8ac6bd}
+.ddc-meter [data-ddc-percent] {position:absolute;inset:0;display:grid;place-content:center;font-size:12px}
+.ddc-cycle-window .ddc-session-body {flex:1;min-height:0;grid-template-columns:minmax(210px,28%) minmax(0,1fr);border:1px solid #bac5ce;padding:10px;gap:15px;margin:0}
+.ddc-cycle-window .ddc-inspector {padding:0 3px;max-height:100%;background:var(--bg-main)}
+.ddc-inspector fieldset {margin:0 0 6px;min-width:0;border:1px solid #8f9daa;padding:6px 8px 8px;font-size:13px}
+.ddc-inspector legend {font-weight:700}
+.ddc-inspector label {grid-template-columns:minmax(55px,.75fr) minmax(50px,1fr);margin:2px 0 5px}
+.ddc-inspector label input,.ddc-inspector label select {width:100%;min-width:0;min-height:25px}
+.ddc-inspector [data-ddc-configure] {width:100%;min-height:26px;padding:3px;margin-bottom:4px}
+.ddc-inspector small {font-size:12px}
+.ddc-inspector p {margin:5px 0}
+.ddc-design-stats {display:flex;justify-content:space-between;margin:5px 0 0}.ddc-design-stats dd{margin:3px 0}
+.ddc-cycle-window [data-ddc-design-result] {margin:4px 0;min-height:70px;white-space:pre-wrap;background:#f5f8fa;border:1px solid #acbac6}
+.ddc-cycle-window [data-ddc-plot] {min-width:0;min-height:0;overflow:hidden}
+.ddc-cycle-window .pydaq-multiplot,.ddc-cycle-window .pydaq-plot-panel {margin:0;padding:0;border:0}
+.ddc-cycle-window .pydaq-multiplot-stack {gap:0;padding:0}
+.ddc-cycle-window .pydaq-plot-legend {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;height:29px;margin:0;padding:4px}
+.ddc-cycle-window .legend-toggle {justify-content:start;border:0;background:none}
+.ddc-cycle-window .ddc-summary {margin:5px 0 0;padding:6px 8px}
+.ddc-cycle-window .pydaq-dialog-footer {background:var(--bg-main);border:0;padding:2px 0;min-height:32px}
+.ddc-cycle-window .pydaq-dialog-footer-actions button {min-height:28px;padding:3px 7px}
+.ddc-cycle-window [data-ddc-export]:disabled {display:none}
+@media(max-width:690px){.ddc-cycle-window .ddc-session-body{grid-template-columns:minmax(130px,35%) minmax(0,1fr);gap:3px;padding:3px}.ddc-inspector label{display:block}}
+
+[data-lqr-playback] {font-size:12px;margin-top:5px}
+[data-lqr-playback] summary {cursor:pointer}
+
+.requested-step {display:block;max-width:100%;height:auto;margin:7px auto 0;background:#d0dfe9;fill:#16325f;font:13px sans-serif}
+@media(min-width:1000px) {
+  .pydaq-form-pane>.pydaq-section:first-child {margin-top:7px}
+  .pydaq-section:has([data-gd-ts])>.pydaq-grid-2>.pydaq-field {gap:17px}
+  .pydaq-section:has([data-sr-preview-host])+.pydaq-section {margin-top:0}
+  .pydaq-section:has([data-gm-ts])>.pydaq-grid-2>.pydaq-field {gap:14px}
+  .pydaq-section:has([data-pid-mode]) .pydaq-row {margin-top:20px}
+  .pydaq-section:has([data-pid-mode]) {padding-bottom:12px}
+  .pydaq-section:has([data-pid-ts]) .pydaq-row {margin-top:16px}
+  .pydaq-section:has([data-lqr-mode]) .pydaq-row {margin-top:20px}
+  .pydaq-section:has([data-lqr-ts]) .pydaq-row {margin-top:14px}
+  .pydaq-form-pane>[data-ddc-plant-details] {margin-top:22px}
+  .pydaq-form-pane>[data-ddc-design-details] {margin-top:12px}
+}
+
+
+.release-standard-plot .pydaq-dialog-main {padding:0 4px;background:var(--plot-bg)}
+.release-standard-plot .pydaq-plot-toolbar,.lqr-plot-window .pydaq-multiplot-toolbar {background:#f3f3f3;border-bottom:1px solid #c5c5c5;justify-content:flex-start;gap:4px}
+.release-standard-plot .pydaq-plot-actions,.release-standard-plot .pydaq-plot-win-group {gap:1px}
+.release-standard-plot .pydaq-plot-toolbar button,.lqr-plot-window .pydaq-multiplot-toolbar button {background:transparent;border:1px solid transparent;color:#101010;font:13px sans-serif;min-height:24px;border-radius:2px;padding:2px 5px}
+.release-standard-plot .pydaq-plot-toolbar button[aria-pressed=true],.release-standard-plot .pydaq-plot-toolbar .active {background:#ddd;border-color:#a8a8a8}
+.release-standard-plot .pydaq-plot-title {font-weight:400;top:92px}
+.release-standard-plot .pydaq-plot-legend {padding:16px 7px 33px}
+.release-standard-plot .pydaq-plot-statusbar {background:#eee;border:0;color:#202020;font:12px sans-serif}
+.pydaq-modal .pydaq-dialog-footer[hidden] {display:none}
+.plot-window-dock {display:flex;gap:3px;align-items:center;margin-left:auto}
+.plot-window-options {position:relative;color:#202020}
+.plot-window-options summary {list-style:none;cursor:pointer;padding:3px 6px;border-radius:2px;font:bold 16px sans-serif}
+.plot-window-options summary:hover,.plot-window-options summary:focus-visible {background:#dadada}
+.plot-window-popup {position:absolute;z-index:5;right:0;top:100%;display:grid;min-width:150px;background:#f5f5f5;border:1px solid #adb8c3;padding:4px;box-shadow:1px 2px 5px #0003}
+.plot-window-popup button {text-align:left!important}
+.plot-window-popup button:hover {background:#dce6eb!important}
+
+[data-offline-modal] select[multiple] option:checked {background:linear-gradient(#005452,#005452);color:white}
+[data-offline-table] tbody tr,.pareto-release-window [data-pareto-table] tbody tr {height:30px}
+[data-offline-table] th[scope=row],.pareto-release-window [data-pareto-table] th[scope=row] {position:static;font-weight:normal;text-align:right;background:#eef0f2;color:#202020}
+[data-offline-table] tr>:first-child,.pareto-release-window [data-pareto-table] tr>:first-child {width:24px;padding:2px}
+[data-offline-table] thead th:nth-child(2) {width:auto}
+.pareto-release-window [data-pareto-table] th:nth-child(3) {width:15%}
+.pareto-release-window [data-pareto-table] th:nth-child(4) {width:9%}
+.pareto-release-window [data-pareto-table] th:nth-child(n+5) {width:23%}
+.pareto-release-window .pareto-front-split>div:has(>[data-pareto-table]) {background:white;border:1px solid #a9b4bc}
+.pareto-release-window [data-pareto-shortcuts] {width:53%}
+.pareto-release-window [data-pareto-shortcuts] button {flex:1}
+.pareto-config .pareto-fields>.pydaq-field {grid-template-columns:max-content minmax(0,1fr)}
+.pareto-config .pareto-fields {display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:6px}
+.pareto-config .pareto-fields>.pydaq-field {display:grid;grid-template-columns:subgrid;grid-column:span 2}
+
+.comparison-results-window .legend-toggle {background:transparent;border:0;justify-content:start}
+.comparison-results-window [data-comparison-plot] .pydaq-plot-legend {display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+
+.matrix-grid-table input[type=number] {appearance:textfield}
+.matrix-grid-table input::-webkit-inner-spin-button,.matrix-grid-table input::-webkit-outer-spin-button {appearance:none;margin:0}
+.matrix-grid-table input:focus-visible {background:#005452;color:white;outline:1px solid #6aa5a1;outline-offset:-1px}
+
+[data-offline-setup]:disabled,[data-offline-setup]:disabled :is(input,select,button) {background-color:#d1dde5}
+[data-offline-setup]:disabled :is(input,select,button) {color:#465d6e}
+[data-offline-table] thead th {white-space:nowrap}
+[data-offline-table] th:last-child {width:110px}
+[data-offline-table] td {background:white}
+[data-offline-setup]:disabled select[multiple] {background:#cfdce4;color:#465d6e;opacity:1}
+.offline-ranking::-webkit-scrollbar {width:14px;height:14px}
+.offline-ranking::-webkit-scrollbar-track {background:#edf2f5}
+.offline-ranking::-webkit-scrollbar-thumb {background:#cdd6dc;border:1px solid #a4adb2}
+
+.lqr-vector-shape {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
+@media(min-width:900px) { .lqr-vectors {padding-top:39px}.lqr-vectors p:not(:first-child) {margin-top:26px} }
+
+@media(min-width:701px){.pareto-release-window .pareto-front-split:not([hidden]) {grid-template-columns:minmax(0,60fr) minmax(0,46fr)}}
+.pareto-release-window [data-pareto-shortcuts] {width:100%}
+.pareto-release-window [data-pareto-table] th[scope=col] {font-weight:normal}
+.pareto-release-window [data-pareto-table] th:nth-child(4) {width:12%}
+
+/* Match the client-area geometry and table density of the desktop scientific views. */
+[data-model-settings-modal] input[type=number]::-webkit-inner-spin-button,
+[data-offline-modal] input[type=number]::-webkit-inner-spin-button { opacity: 1; }
+[data-gm-plots] { grid-template-rows: minmax(0, 1.20fr) minmax(0, 1fr); }
+[data-gm-plots] .pydaq-panel-subtitle {padding-left:48px;padding-right:7px}
+[data-gm-plots] > .pydaq-plot-panel:nth-child(2) .pydaq-panel-subtitle {padding-left:62px;padding-right:3px}
+[data-gm-plots] > .pydaq-plot-panel:nth-child(3) .pydaq-panel-subtitle {padding-left:56px;padding-right:6px}
+[data-gm-metrics] th:first-child { min-width: 59px; }
+[data-gm-err-table] th:first-child { min-width: 80px; }
+[data-gm-err-table] th:nth-child(2) { min-width: 84px; }
+[data-model-details] .result-table-scroll { scrollbar-color:auto; }
+[data-model-details] .result-table-scroll:has([data-gm-metrics]) {scrollbar-gutter:stable}
+[data-model-details] .result-table-scroll::-webkit-scrollbar-track {background:#edf2f5;}
+[data-model-details] .result-table-scroll::-webkit-scrollbar { width:14px; height:14px; }
+[data-model-details] .result-table-scroll::-webkit-scrollbar-thumb { background:#cdd6dc; border:1px solid #a4adb2; }
+[data-model-details] th { background:linear-gradient(#dce7ed,#c7d4dc); }
+[data-model-details] .result-equations:not(:has([role=tablist])) [data-gm-eq-box] { padding:0 6px; }
+[data-model-details] .result-equations:not(:has([role=tablist])) [data-gm-eq-box]>div { min-height:28px; display:flex; align-items:center; }
+.comparison-results-window { font:12px/17px var(--font-release-secondary); background:#eee; border:0; }
+.comparison-results-window .pydaq-dialog-main { grid-template-rows:17px minmax(0,1fr) 105px; padding:9px 9px 0; }
+.comparison-results-window .pydaq-dialog-footer { background:#eee; padding:6px 9px 9px; }
+.comparison-results-window [data-save-candidate] { font:inherit; min-width:156px; min-height:29px; }
+[data-comparison-plot] .pydaq-plot-legend { padding:16px 9px 14px; }
+.comparison-results-window [data-comparison-plot] .pydaq-plot-legend {grid-template-columns:34% 28.5% minmax(0,1fr);gap:0}
+[data-comparison-plot] .legend-toggle {gap:8px;}
+[data-comparison-plot] .legend-swatch { width:22px; }
+[data-compare-table] { background:white; color:#111;border:1px solid #bfc5c8; }
+[data-compare-table] th { background:linear-gradient(#fafafa,#e6e6e6); }
+[data-compare-table] thead th { height:21px;padding:1px 3px; }
+[data-compare-table] tbody th { text-align:left; }
+[data-compare-table] tbody td { background:white; }
+[data-compare-table] tbody::after { content:""; display:table-row; height:22px; }
+.offline-search-window { font:12px/17px var(--font-release-secondary); border:0; }
+[data-offline-modal] select[multiple] { background:#fff; border:1px solid #bfc5c8; }
+[data-offline-modal] select[multiple] option { line-height:17px; padding:0 2px; }
+[data-offline-modal] button:disabled { background:#cfdce4; color:#526c83; }
+.offline-ranking { background:#fff; border:1px solid #526c83; border-radius:3px; }
+[data-offline-table] { table-layout:fixed; }
+[data-offline-table] th { background:linear-gradient(#dce7ed,#c7d4dc); height:31px; }
+[data-offline-table] th:last-child { width:100px; }
+[data-offline-table]:not(:has(tbody tr)) .ranking-corner { display:none; }
+
+.static-release-window:has([data-sweep-plot]) { border:0; font:12px/17px var(--font-release-secondary); }
+.static-release-window:has([data-sweep-plot]) .pydaq-dialog-main { padding:11px; }
+.static-release-window:has([data-sweep-plot]) [data-sweep-modal] { position:relative; gap:6px; }
+.static-release-window:has([data-sweep-plot]) [data-sweep-modal] p { margin:0; }
+.static-release-window [data-sweep-plot] .pydaq-plot-legend { margin:0; padding:17px 16px 13px; }
+.static-release-window [data-sweep-plot] .legend-toggle { font:inherit; height:19px; gap:14px; }
+.static-release-window [data-sweep-review]:not([hidden]) { position:static; }
+.static-release-window [data-sweep-review] select { min-height:0; height:21px; padding:1px; font:inherit; }
+.static-release-window:has([data-sweep-plot]) :is([data-sweep-stop],[data-sweep-save]) { min-height:0; height:27px; font:inherit; padding:2px; }
+.static-release-window [data-sweep-review] details { position:absolute; top:0; right:0; z-index:1; background:#e3ebf1; }
+
+/* The filter editor uses the same native header, control density and two-section layout. */
+.filter-editor { border:0; font:12px/17px var(--font-release-secondary); }
+.filter-editor .pydaq-dialog-crumb { height:57px; padding:0 27px; font-size:18px; }
+.filter-editor .pydaq-dialog-crumb-left { gap:24px; }
+.filter-editor .crumb-sep { color:white; opacity:1; font-weight:bold; }
+.filter-editor .pydaq-dialog-main { padding:36px 15px 9px; }
+.filter-editor [data-filter-modal] { padding-top:0; }
+.filter-editor [data-filter-modal]>.pydaq-row { grid-template-columns:249px minmax(0,1fr); gap:18px; margin:0 18px 0 9px!important; height:52px; }
+.filter-editor [data-filter-modal]>.pydaq-row:nth-child(2) { height:38px; }
+.filter-editor [data-filter-modal] .pydaq-row :is(.pydaq-label,.pydaq-radio) { font:inherit; }
+.filter-editor [data-filter-modal] :is(.pydaq-input,.pydaq-select) { min-height:0; height:22px; padding:0 1px; font:inherit; border-radius:2px; }
+.filter-editor [data-filter-modal] .pydaq-input::-webkit-inner-spin-button { appearance:none; }
+.filter-editor [data-filter-modal]>.pydaq-section { margin:33px 0 0; padding:64px 19px 87px 18px; border-top:1px solid #aab7bf; border-bottom:1px solid #aab7bf; }
+.filter-editor [data-filter-modal]>.pydaq-section .pydaq-row { height:48px; margin:0!important; grid-template-columns:minmax(0,1fr) 145px; }
+.filter-editor [data-filter-modal]>.pydaq-section :is(select,input) { justify-self:end; width:145px; }
+.filter-editor [data-filter-modal]>.pydaq-section [data-filter-order] { width:142px; height:26px; }
+.filter-editor [data-filter-modal]>.pydaq-section :is([data-filter-cut1],[data-filter-cut2],[data-filter-rp],[data-filter-rs]) { width:108px; height:21px; align-self:start; margin-top:9px; }
+.filter-editor .pydaq-dialog-side { padding:0;position:relative;font:inherit; }
+.filter-editor .filter-response-caption { height:149px; padding:23px; font:14px/20px var(--font-release-secondary); }
+.filter-editor [data-bode-plot] .pydaq-plot-panel { padding:0; }
+.filter-editor [data-bode-plot] .pydaq-plot-legend { margin:0; padding:17px 9px 13px; }
+.filter-editor [data-bode-plot] .pydaq-plot-panel:nth-child(2) .pydaq-plot-legend { padding:5px 9px 9px; }
+.filter-editor [data-bode-plot] .legend-toggle { font:inherit;height:19px;border:0;background:none;gap:8px; }
+.filter-editor [data-bode-plot] .legend-swatch { width:22px; }
+.filter-editor .filter-scale-options { position:absolute; top:0; right:3px; z-index:1; background:#d0dfe9; }
+.filter-editor .pydaq-dialog-footer { border:0; padding:12px 18px; }
+.filter-editor .pydaq-dialog-footer-actions button { font:inherit; min-height:27px; padding:2px 4px; }
+.filter-editor .pydaq-dialog-footer-actions [data-filter-apply] { width:104px; height:34px; font-weight:bold; }
+@media(max-width:700px) {
+  .filter-editor .pydaq-dialog-main { padding:9px; }
+  .filter-editor [data-filter-modal]>.pydaq-row,.filter-editor [data-filter-modal]>.pydaq-section .pydaq-row {grid-template-columns:minmax(0,1fr) minmax(0,1fr); height:auto;gap:6px;margin:6px 0!important}
+  .filter-editor [data-filter-modal]>.pydaq-section {padding:9px;margin-top:9px}
+  .filter-editor [data-filter-modal]>.pydaq-section :is(select,input) {max-width:100%}
+}
+
+.prbs-editor,.lqr-matrices-editor {border:0;font:12px/17px var(--font-release-secondary)}
+:is(.prbs-editor,.lqr-matrices-editor) .pydaq-dialog-crumb {height:57px;padding:0 27px;font-size:18px}
+:is(.prbs-editor,.lqr-matrices-editor) .pydaq-dialog-crumb-left {gap:24px}
+:is(.prbs-editor,.lqr-matrices-editor) .crumb-sep {color:white;opacity:1;font-weight:bold}
+.prbs-editor .pydaq-dialog-main {padding:21px 18px 9px;scrollbar-gutter:stable}
+.prbs-editor .pydaq-dialog-main::-webkit-scrollbar,.lqr-matrices-editor [data-lqr-matrices-modal]::-webkit-scrollbar {width:14px}
+.prbs-editor .pydaq-dialog-main::-webkit-scrollbar-thumb,.lqr-matrices-editor [data-lqr-matrices-modal]::-webkit-scrollbar-thumb {background:#cdd6dc;border:1px solid #a4adb2}
+.prbs-editor .prbs-input-heading {font:inherit;padding:0 0 7px;margin-bottom:3px}
+.prbs-editor [data-signal-config-modal] .pydaq-field {gap:5px}
+.prbs-editor [data-signal-config-modal] :is(label,.pydaq-input) {font:inherit}
+.prbs-editor [data-signal-config-modal] .pydaq-input {min-height:0;height:22px;padding:1px;border-radius:2px}
+.prbs-editor [data-signal-config-modal] [data-sig-seed] {height:21px}
+.prbs-editor [data-signal-config-modal] [data-sig-tb] {height:24px;margin-top:2px}
+.prbs-editor [data-prbs-levels] .pydaq-input {height:24px}
+.prbs-editor [data-prbs-auto] {width:16px;height:16px}
+.prbs-editor input[type=number]::-webkit-inner-spin-button {opacity:1}
+.prbs-editor .pydaq-dialog-side {padding:0;font:inherit}
+.prbs-editor [data-prbs-summary] {margin:0;padding:23px;height:125px;font:14px/20px var(--font-release-secondary)}
+.prbs-editor [data-sig-plot-host] .pydaq-plot-panel {padding:0}
+.prbs-editor [data-sig-plot-host] .pydaq-plot-legend {padding:17px 9px 15px;margin:0}
+.prbs-editor [data-sig-plot-host] .legend-toggle {height:19px;font:inherit;border:0;background:none;gap:8px}
+.prbs-editor .legend-swatch {width:22px}
+:is(.prbs-editor,.lqr-matrices-editor) .pydaq-dialog-footer {border:0;padding:12px 18px}
+:is(.prbs-editor,.lqr-matrices-editor) .pydaq-dialog-footer-actions {gap:6px;align-items:center}
+:is(.prbs-editor,.lqr-matrices-editor) .pydaq-dialog-footer-actions button {font:inherit;min-height:27px;padding:2px 4px}
+.prbs-editor .pydaq-dialog-footer-actions [data-prbs-apply] {width:104px;height:34px;font-weight:bold}
+.pareto-config {font:12px/17px var(--font-release-secondary);border:0}
+.pareto-config .pydaq-dialog-main {padding:11px;font:inherit}
+.pareto-config .pareto-fields {grid-template-columns:65px minmax(0,1fr);column-gap:6px;row-gap:6px}
+.pareto-config .pareto-fields>.pydaq-field {column-gap:6px;row-gap:0;margin-bottom:0;min-height:21px}
+.pareto-config .pareto-fields :is(input,select) {min-height:0;height:21px;font:inherit;padding:1px;border-radius:2px}
+.pareto-config .pareto-file-picker {align-items:center;gap:6px}
+.pareto-config .pareto-file-picker button,.pareto-config .pydaq-dialog-footer button {font:inherit;min-height:27px;padding:2px 4px}
+.pareto-config .pydaq-dialog-footer {padding:3px 11px 11px}
+.lqr-matrices-editor .pydaq-dialog-main {padding:9px 9px 33px}
+.lqr-matrices-editor [data-lqr-matrices-modal] {height:100%;overflow:auto;scrollbar-gutter:stable;border:1px solid #adb9c2;padding:9px 17px 0 9px}
+.lqr-matrices-editor [data-lqr-matrices-modal]>p {font:inherit!important;margin:0 0 15px!important}
+.lqr-matrices-editor [data-lqr-matrices-modal]>p code {font:inherit}
+.lqr-matrices-editor [data-lqr-matrices-modal]>.pydaq-grid-2 {margin-left:9px;gap:6px;padding-bottom:15px!important}
+.lqr-matrices-editor [data-lqr-matrices-modal] .pydaq-row {grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:6px}
+.lqr-matrices-editor [data-lqr-matrices-modal] .pydaq-row :is(label,input) {font:inherit}
+.lqr-matrices-editor [data-lqr-matrices-modal] .pydaq-row input {min-height:0;height:24px;padding:1px}
+.lqr-matrices-editor [data-lqr-matrices-modal] .pydaq-row input::-webkit-inner-spin-button {opacity:1}
+.lqr-matrix-block {margin:27px 0 0 9px}
+[data-lqr-matrices-modal]>div:not(.lqr-matrix-block)+.lqr-matrix-block {margin-top:18px}
+.lqr-matrix-title {margin-bottom:4px}
+.lqr-matrices-editor [data-lqr-matrices-modal] .matrix-grid-table {margin:0}
+.lqr-matrices-editor .matrix-grid-table input {font:inherit;padding:6px 3px;height:29px}
+.lqr-matrices-editor .matrix-grid-table tbody::after {display:table-row;content:"";height:8px}
+.lqr-matrices-editor .pydaq-dialog-side {padding:23px;font:14px/20px var(--font-release-secondary)}
+.lqr-matrices-editor .dialog-side-heading {font:inherit;margin:0 0 20px}
+.lqr-matrix-readout {white-space:pre-wrap;margin-bottom:20px}
+.lqr-matrix-dimensions {line-height:40px}
+.lqr-matrices-editor [data-lqr-stability] {font:inherit;color:inherit;margin-bottom:20px}
+.lqr-matrices-editor .pydaq-dialog-footer-actions [data-lqr-apply-matrices] {height:34px;width:120px;font-weight:bold}
+.ddc-cycle-window {border:0;padding:11px;font:12px/17px var(--font-release-secondary)}
+.ddc-cycle-window .ddc-session-body {grid-template-columns:minmax(210px,28%) minmax(0,1fr);gap:18px;padding:10px}
+.ddc-cycle-window .ddc-inspector fieldset,.ddc-cycle-window .legend-toggle {font:inherit}
+.ddc-cycle-window .ddc-inspector label :is(input,select) {font:inherit;min-height:0;height:24px;padding:1px 2px}
+.ddc-cycle-window .ddc-inspector input::-webkit-inner-spin-button {opacity:1}
+.ddc-cycle-window [data-ddc-apply-sp] {display:block;width:calc((100% - 6px)/1.75);margin-left:auto;min-height:27px;font:inherit;padding:2px}
+.ddc-cycle-window [data-ddc-configure] {font:inherit}
+.ddc-cycle-window [data-ddc-side=control] details summary {border:1px solid #526c83;border-radius:4px;text-align:center;background:#f5f8fa;padding:5px;list-style:none;cursor:pointer}
+.ddc-cycle-window .legend-swatch {width:22px}
+
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) {border:0;font:12px/17px var(--font-release-secondary)}
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) .pydaq-dialog-crumb {height:57px;padding:0 27px;font-size:18px}
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) .pydaq-dialog-crumb-left {gap:24px}
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) .crumb-sep {color:white;opacity:1;font-weight:bold}
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) .pydaq-dialog-side {padding:23px;font:14px/20px var(--font-release-secondary)}
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) .dialog-side-heading {font:inherit;margin:0 0 20px}
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) .pydaq-dialog-side p {margin:0 0 20px}
+.hardware-release-window [data-device-target] {font-weight:400}
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) .pydaq-dialog-footer {border:0;padding:12px 18px}
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) .pydaq-dialog-footer-actions {gap:6px;align-items:center}
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) .pydaq-dialog-footer-actions button {font:inherit;min-height:27px;padding:2px 5px}
+.benchmark-release-window .pydaq-dialog-footer-actions button {width:104px;height:34px}
+:is(.benchmark-release-window,.hardware-release-window,.lqr-reference-editor) .pydaq-dialog-footer-actions .pydaq-btn-primary {font-weight:bold;height:34px}
+.lqr-reference-editor .pydaq-dialog-main {padding:9px}
+.lqr-reference-editor [data-lqr-ref-dimensions] {white-space:pre-wrap}
+.lqr-reference-editor .lqr-vector-shape {margin:9px 9px 15px;column-gap:6px}
+.lqr-reference-editor .tab-strip {gap:0;margin:0}
+.lqr-reference-editor .tab-btn {
+  width:132px;
+  height:27px;
+  border:0;
+  border-radius:0;
+  padding:0 5px;
+  font:inherit;
+  text-align:left;
+}
+.lqr-reference-editor .tab-btn[data-ref-tab="file"] {width:162px}
+.lqr-reference-editor .tab-btn[aria-selected="true"] {background:var(--cta-bg)}
+.lqr-reference-editor .pydaq-dialog-footer-actions button:not(.pydaq-btn-primary) {width:48px;height:27px;align-self:flex-start;margin-top:3px}
+.lqr-reference-editor .pydaq-dialog-footer-actions [data-lqr-apply-ref] {width:125px}
+.lqr-reference-editor .lqr-vectors {
+  padding:68px 29px 36px;
+  border-color:#adb8c3;
+  font:inherit;
+}
+.lqr-reference-editor .lqr-vectors p {margin:0 0 6px}
+.lqr-reference-editor .lqr-vectors > div {height:102px;min-height:0;overflow:auto}
+.lqr-reference-editor .lqr-vectors > :nth-child(-n+2) {margin-inline:9px}
+.lqr-reference-editor .lqr-vectors > p:nth-child(3) {margin-top:33px}
+.lqr-reference-editor .lqr-vectors table {border:0}
+.lqr-reference-files {
+  margin-top:-2px;
+  min-height:426px;
+  border:1px solid #adb8c3;
+  padding:10px 10px 9px;
+}
+.lqr-reference-file-panel {min-height:405px;border:1px solid #adb8c3;padding:27px}
+.lqr-reference-file-note {margin:0 0 24px}
+.lqr-reference-file-rows {
+  display:grid;
+  grid-template-columns:106px minmax(0, 1fr) 85px;
+  align-items:center;
+  gap:6px;
+}
+.lqr-reference-file-rows label {display:flex;align-items:center;min-height:30px}
+.lqr-reference-file-rows input {font:inherit;align-self:start;margin-top:4px;min-width:0;min-height:0;height:21px;padding:1px 3px;border-radius:2px}
+.lqr-reference-file-rows button {font:inherit;min-height:0;height:30px;padding:3px}
+.lqr-reference-file-panel [data-lqr-clear-eq] {font:inherit;margin-top:6px}
+.lqr-reference-file-panel [hidden] {display:none}
+@media(max-width:660px) {
+  .lqr-reference-file-panel {padding:12px}
+  .lqr-reference-file-rows {grid-template-columns:minmax(0, 1fr) 76px}
+  .lqr-reference-file-rows label {grid-column:1/-1}
+}
+
+.benchmark-release-window .pydaq-dialog-main {padding:9px}
+.benchmark-simulation-note {font:16px/22px sans-serif;margin:0 0 15px;min-height:44px}
+.benchmark-device-row {display:grid;grid-template-columns:36px minmax(0,1fr) 37px 35px 53px;gap:7px;align-items:center;margin:0 9px 15px}
+.benchmark-device-row :is(input,select) {height:21px;min-height:0;padding:1px;border-radius:2px;font:inherit}
+.benchmark-device-row input {height:24px}
+.benchmark-device-row input::-webkit-inner-spin-button {opacity:1}
+.benchmark-device-row button {height:27px;min-height:0;padding:2px;font:inherit}
+.benchmark-release-window :is([data-bm-notice],[data-bm-status]) {font:inherit!important}
+.benchmark-release-window [data-bm-status] {margin-bottom:6px!important}
+.benchmark-release-window .bench-cards-grid {gap:6px;margin:0 0 6px}
+.benchmark-release-window .bench-metric-card {padding:9px;min-height:138px;border-radius:4px}
+.benchmark-release-window [data-bm-details] {font:inherit;min-height:24px;padding:2px 6px}
+.benchmark-release-window [data-bm-acq-val] table {width:100%;border-spacing:4px;color:var(--ink-heading);font:600 13px/1.2 var(--font-release-secondary)}
+.benchmark-release-window [data-bm-acq-val] th {text-align:left}
+.benchmark-release-window [data-bm-acq-val] :is(td,th:not(:first-child)) {text-align:center}
+.benchmark-release-window [data-bm-acq-val] small {display:block;margin-top:6px;font:400 12px/1.3 var(--font-release-secondary);color:var(--ink-text)}
+.hardware-release-window .pydaq-dialog-main {padding:37px 24px 0}
+.hardware-release-window .pydaq-dialog-main h3 {font:600 20px/28px var(--font-release-secondary);margin:0}
+.hardware-release-window .firmware-instructions {font:14px/20px var(--font-release-secondary);margin:43px 0 29px}
+.hardware-release-window .firmware-instructions li+li {margin-top:22px}
+.hardware-release-window .device-selector {grid-template-columns:73px minmax(0,1fr) 53px 99px;gap:12px;margin-bottom:13px}
+.hardware-release-window .device-selector :is(select,button) {font:inherit;height:32px;min-height:0;padding:2px 4px}
+.hardware-release-window .firmware-meter {margin:32px 9px 0;height:27px}
+.hardware-release-window .firmware-meter progress {height:27px;appearance:none;border:1px solid #526c83;background:#f5f8fa}
+.hardware-release-window .firmware-meter progress::-webkit-progress-bar {background:#f5f8fa}
+.hardware-release-window .firmware-meter progress::-webkit-progress-value {background:#8ac6bd}
+@media(max-width:700px) {
+  .benchmark-device-row {grid-template-columns:max-content minmax(0,1fr);gap:5px}
+  .hardware-release-window .device-selector {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  .hardware-release-window .device-selector label,.hardware-release-window .device-selector select {grid-column:1/-1}
+}
+
+.pareto-release-window {border:0;font:12px/17px var(--font-release-secondary)}
+.pareto-release-window .pydaq-dialog-main {padding:11px;font:inherit}
+.pareto-release-window [data-pareto-modal]>.pydaq-row-inline:has([data-pareto-train]) {gap:6px}
+.pareto-release-window :is([data-pareto-train],[data-pareto-valid]) {width:53px;height:24px;font:inherit;padding:1px}
+.pareto-release-window :is([data-pareto-train],[data-pareto-valid])::-webkit-inner-spin-button {opacity:1}
+.pareto-release-window [data-pareto-modal] .pydaq-btn {font:inherit}
+.pareto-release-window [data-pareto-modal]>.pydaq-row-inline:has([data-pareto-tab]) {gap:0}
+.pareto-release-window [data-pareto-tab] {min-height:27px;background:#c7d7e2;border:0;font-weight:normal}
+.pareto-release-window [data-pareto-window]:empty {display:none}
+.pareto-release-window .pareto-front-split {padding:10px;border:1px solid #adb8c3}
+.pareto-release-window [data-pareto-table] thead th {height:31px;font-weight:600;padding:3px}
+.pareto-release-window [data-pareto-table] tr>:first-child {width:6%}
+.pareto-release-window [data-pareto-table] th:nth-child(3) {width:14.5%}
+.pareto-release-window [data-pareto-table] th:nth-child(4) {width:11.5%}
+.pareto-release-window [data-pareto-table] th:nth-child(5) {width:28%}
+.pareto-release-window [data-pareto-table] th:nth-child(6) {width:27%}
+.pareto-release-window [data-pareto-table]:has(th:nth-child(7)) {min-width:560px}
+.pareto-release-window [data-pareto-table] th:nth-child(7) {width:70px}
+@media(min-width:950px) and (min-height:700px) {
+  .pareto-release-window [data-pareto-modal] {gap:6px}
+  .pareto-release-window [data-pareto-output] {margin-top:-8px}
+  .pareto-release-window [data-pareto-shortcuts] {max-width:none;gap:6px;margin-top:6px}
+}
+
+/* Common full-size workbench coordinates used by the released client. */
+@media (min-width:1100px) and (min-height:740px) {
+  .pydaq-rail-logo {padding:17px 29px 18px}
+  .pydaq-rail-logo img {height:34px}
+  .pydaq-rail-group {margin-inline:26px}
+  .pydaq-rail-btn {height:36px;flex:none;margin:3px 14px;padding:8px 10px;gap:5px}
+  .pydaq-header {padding:14px 24px}
+  .pydaq-header-controls {gap:6px}
+  .pydaq-header-controls [data-family-select] {width:90px}
+  .pydaq-header-controls [data-device-select] {width:164px}
+  .pydaq-header-controls [data-refresh-devices] {width:73px}
+  .pydaq-header-controls [data-help-btn] {width:52px;text-decoration:none;text-align:center}
+  .workbench-stage .pydaq-body {padding-top:10px;padding-bottom:22px}
+  .workbench-stage .pydaq-form-pane {padding:0 7px 0 1px}
+  .pydaq-form-pane::-webkit-scrollbar {width:14px;background:#edf2f5;border:1px solid #b4bfc7}
+  .pydaq-form-pane::-webkit-scrollbar-thumb {background:#cdd6dc;border:1px solid #a4adb2}
+  .pydaq-form-pane>.pydaq-section:first-child {margin-top:9px}
+  .pydaq-form-pane .pydaq-section-title {padding-left:5px}
+  .pydaq-form-pane input[type=number]::-webkit-inner-spin-button {opacity:1}
+  .pydaq-form-pane:has(:is([data-gd-ts],[data-sr-ts],[data-gm-ts])) .pydaq-row:has(:is([data-plot-mode],[data-save-radio],[data-gd-filter-off])) {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .pydaq-form-pane:has([data-gm-ts]) .pydaq-row:has(:is([data-plot-mode],[data-save-radio])) {grid-template-columns:minmax(0,1.96fr) minmax(0,1fr)}
+  .pydaq-form-pane:has(:is([data-gd-ts],[data-sr-ts],[data-gm-ts])) .pydaq-row .pydaq-segment-group:has([data-plot-mode]) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .pydaq-form-pane:has([data-gm-ts]) .pydaq-row .pydaq-segment-group:has([data-plot-mode]) {grid-template-columns:minmax(0,1fr) minmax(0,1.07fr) minmax(0,.52fr)}
+  .pydaq-form-pane:has(:is([data-gd-ts],[data-sr-ts],[data-gm-ts])) [data-plot-mode] {min-width:0;height:36px;padding:3px;font-weight:400;white-space:nowrap}
+  .pydaq-form-pane:has(:is([data-gd-ts],[data-sr-ts],[data-gm-ts])) .pydaq-radio-group:has(:is([data-save-radio],[data-gd-filter-off])) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-left:4px}
+  .pydaq-form-pane:has(:is([data-gd-ts],[data-sr-ts],[data-gm-ts])) .pydaq-path-row {grid-template-columns:minmax(0,1fr) 71px;gap:10px}
+  .pydaq-form-pane:has(:is([data-gd-ts],[data-sr-ts],[data-gm-ts])) .pydaq-path-row label {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .pydaq-form-pane:has([data-pid-type]) .pydaq-row {grid-template-columns:156px minmax(0,1fr)}
+  .pydaq-form-pane:has([data-lqr-ts]) .pydaq-row {grid-template-columns:177px minmax(0,1fr)}
+  .pydaq-form-pane:has([data-ddc-ts]) .pydaq-row {grid-template-columns:124px minmax(0,1fr)}
+  .summary-heading {margin-bottom:14px}
+  .summary-device {font-size:18px;line-height:22px;margin-bottom:14px}
+  .summary-list {gap:12px;font-size:14px}
+  .summary-item {display:block;line-height:20px}
+  .summary-item strong:not(:empty) {margin-left:5px;overflow-wrap:anywhere}
+  .sample-spacing-block {margin-top:64px}
+  .pydaq-footer .pydaq-btn-primary {min-width:208px}
+}
+
+/* Modal client bounds use the full viewport; scroll remains inside the dialog. */
+html:has(.pydaq-modal-backdrop:not(.pydaq-tool-window)),body:has(.pydaq-modal-backdrop:not(.pydaq-tool-window)) {overflow:hidden}
+
+/* The released LQR plot reserves a compact toolbar and one status line.
+   Each legend occupies a separate strip; the time label is on the last panel. */
+.lqr-plot-window {border:0}
+.lqr-plot-window .pydaq-multiplot-toolbar {min-height:30px;box-sizing:border-box;padding:1px 5px}
+.lqr-plot-window .plot-window-options summary {padding:1px 6px;line-height:24px}
+.lqr-plot-window .pydaq-multiplot-toolbar button {line-height:18px;min-height:24px}
+.lqr-plot-window .pydaq-multiplot-toolbar button[aria-pressed=true] {background:#ddd;border-color:#a8a8a8}
+.lqr-plot-window .pydaq-plot-panel {padding:0}
+.lqr-plot-window .pydaq-plot-legend {height:52px;box-sizing:border-box;padding:22px 4px 10px}
+.lqr-plot-window .pydaq-plot-statusbar {height:22px;box-sizing:border-box;background:#eee;border:0;color:#202020;font:12px sans-serif;padding:3px 20px}
+
+/* Match the compact Live desktop strip while retaining accessible web spin boxes. */
+.live-release-window [data-live-modal] {font-size:12px}
+.live-release-window .live-controls .pydaq-field {flex:1;justify-content:space-between;white-space:nowrap}
+.live-release-window .live-controls :is(.pydaq-input,.pydaq-select) {height:24px;min-height:24px;width:88px;padding:1px 3px;font:12px sans-serif}
+.live-release-window .live-controls .pydaq-select {width:104px;min-width:104px}
+.live-release-window :is(.live-controls,.live-bottom) .pydaq-btn {height:27px;min-height:27px;padding:2px 6px;font:12px sans-serif}
+.live-release-window .live-bottom {min-height:32px}
+.live-release-window [data-live-prbs-note] {margin:8px 0 6px}
+.live-release-window [data-live-equation] {min-height:29px;box-sizing:border-box;display:flex;align-items:center}
+.live-release-window [data-live-plot] {margin-top:5px}
+.live-release-window [data-live-plot] .pydaq-multiplot-stack {padding:0 8px;gap:0}
+.live-release-window [data-live-plot] .pydaq-plot-legend {height:50px;box-sizing:border-box;padding:19px 3px 10px;margin:0}
+.live-release-window [data-live-plot] .pydaq-plot-panel+ .pydaq-plot-panel .pydaq-plot-legend {height:42px;padding:10px 3px}
+
+/* Decimal fields use the same increment controls regardless of browser locale. */
+input[inputmode=decimal][step]:not([step=any]):enabled:not([readonly]) {
+  padding-right: 18px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='16'%3E%3Cpath fill='%23526c83' d='M3 6l4-4 4 4zm0 4h8l-4 4z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 2px center;
+}
+
+/* The timing decision uses an ordinary release dialog, not a workbench breadcrumb. */
+.prbs-timing-window .pydaq-dialog-crumb { display: none; }
+.prbs-timing-window .pydaq-dialog-main { height: 100%; padding: 10px 10px 0; }
+.prbs-timing-body { height: 100%; display: grid; grid-template-rows: 1fr 1fr 130px; gap: 6px; font-size: 13px; }
+.prbs-timing-body .timing-heading, .prbs-timing-body .timing-reason { align-self: center; }
+.prbs-timing-body .timing-grid { background: white; border: 1px solid var(--border-control); overflow: auto; }
+.prbs-timing-body table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.prbs-timing-body th, .prbs-timing-body td { border: 1px solid var(--border-divider); padding: 3px 4px; }
+.prbs-timing-body td { height: 30px; }
+.prbs-timing-body th { background: var(--bg-session); }
+.prbs-timing-window .pydaq-dialog-footer { background: var(--bg-main); border: 0; padding: 6px 10px 10px; }
+.prbs-timing-window .pydaq-dialog-footer-actions { width: 100%; gap: 6px; flex-wrap: wrap; }
+.prbs-timing-window .pydaq-dialog-footer-actions button { min-height: 27px; height: auto; padding: 2px 8px; font-size: 12px; white-space: nowrap; flex: none; }
+.prbs-timing-window [data-timing-cancel] { min-width: 48px; margin-right: auto; }
+.prbs-timing-window [data-timing-keep] { min-width: 107px; }
+.prbs-timing-window [data-timing-suggested] { min-width: 171px; }
+
+.prbs-probe-window .pydaq-dialog-crumb { display: none; }
+.prbs-probe-window .pydaq-dialog-main { height:100%; padding:10px 10px 0; }
+.prbs-probe-body { height:100%; display:grid; grid-template-rows:17px 17px 22px minmax(0,1fr); gap:6px; font-size:13px; }
+.prbs-probe-body p { margin:0; line-height:17px; }
+.prbs-probe-body progress { width:100%; align-self:center; }
+.prbs-probe-body .pydaq-plot-panel { min-height:0; }
+.prbs-probe-window .pydaq-dialog-footer { border:0; background:var(--bg-main); padding:6px 10px 10px; gap:4px; }
+.prbs-probe-window .pydaq-dialog-footer-left { font-size:12px; }
+.prbs-probe-window .pydaq-dialog-footer-actions { gap:6px; }
+.prbs-probe-window .pydaq-dialog-footer-actions button { height:27px; min-height:0; padding:2px 4px; font-size:12px; }
+.prbs-probe-window [data-probe-continue]:disabled { display:none; }
+
+.pareto-config .pareto-input-range { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:6px; }
+.pareto-config .pareto-input-range label { display:flex; align-items:center; gap:3px; min-width:0; }
+.pareto-config .pareto-input-range input { width:100%; min-width:0; }
+
+/* Match the action row of the selected desktop client without letting the optional preset wrap it. */
+:is(.filter-editor,.prbs-editor,.lqr-matrices-editor,.model-settings-editor) .pydaq-dialog-footer-actions {
+  gap: 6px;
+  align-items: flex-start;
+}
+:is(.filter-editor,.prbs-editor,.lqr-matrices-editor,.model-settings-editor) .pydaq-dialog-footer-actions > button:first-child {
+  width: 48px;
+  height: 27px;
+  margin-top: 3px;
+}
+.pareto-config .pydaq-dialog-footer-actions { gap: 6px; }
+.pareto-config .pydaq-dialog-footer-actions > button:first-child { width: 48px; }
+.pareto-config [data-setup-apply] { width: 43px; }
+@media (min-width: 760px) {
+  .lqr-matrices-editor .pydaq-dialog-footer-left > div,
+  .lqr-matrices-editor .pydaq-dialog-footer-left label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .lqr-matrices-editor .pydaq-dialog-footer-left .pydaq-select { width: auto; }
+  .lqr-matrices-editor .pydaq-dialog-footer-left :is(button,select) { min-height: 27px; height: 27px; }
+}
+
+/* The release retains the same navigation and device-control grid on short widescreens. */
+@media (min-width: 1150px) {
+  .workbench-stage .pydaq-rail { padding: 16px 14px; }
+  .workbench-stage .pydaq-rail-logo { flex: none; height: 70px; padding: 18px 13px 19px; }
+  .workbench-stage .pydaq-rail-logo img { width: 142px; height: auto; }
+  .workbench-stage .pydaq-rail-group { flex: none; height: 15px; line-height: 15px; padding-left: 12px; margin: 17px 0 3px; }
+  .workbench-stage .pydaq-rail-group:first-of-type { margin-top: 20px; }
+  .workbench-stage .pydaq-rail-btn { height: 36px; flex: none; margin: 3px 0; padding: 8px 10px; gap: 5px; }
+  .workbench-stage .pydaq-rail .bench-reference-jump { height: 25px; min-height: 25px; padding: 2px 10px; }
+  .workbench-stage .pydaq-header { padding: 16px 24px 0; align-content: start; align-items: start; gap: 10px; }
+  .workbench-stage .pydaq-header-title { flex: 1; min-width: 0; min-height: 36px; display: flex; align-items: center; }
+  .workbench-stage .pydaq-header-controls { column-gap: 0; flex-wrap: nowrap; }
+  .workbench-stage .pydaq-header-controls [data-family-select] { width: 90px; min-width: 90px; height: 36px; }
+  .workbench-stage .pydaq-header-controls [data-device-select] { width: 165px; min-width: 0; height: 36px; margin-left: 10px; }
+  .workbench-stage .pydaq-header-controls [data-refresh-devices] { width: 73px; margin-left: 6px; }
+  .workbench-stage .pydaq-header-controls [data-help-btn] { width: 52px; margin-left: 10px; text-align: center; }
+  .workbench-stage .pydaq-header-controls:has([data-family-select] option[value="nidaq"]:checked) [data-device-select] { width: 150px; }
+  .workbench-stage .pydaq-header-controls:has([data-family-select] option[value="nidaq"]:checked) [data-refresh-devices] { width: 88px; }
+}
+
+/* The released experiment workbench uses one two-column, 10 px grid. */
+@media (min-width:1150px) {
+  .workbench-stage .pydaq-body:has([data-experiment=get]) { padding-top: 10px; }
+  .workbench-stage .pydaq-form-pane:is([data-experiment=get],[data-experiment=send],[data-experiment=step],[data-experiment=model]) {
+    --experiment-right-inset: 7px;
+    --experiment-left-track: minmax(0, 1fr);
+    --experiment-right-track: minmax(0, 1fr);
+    padding: 0 var(--experiment-right-inset) 0 1px;
+  }
+  .workbench-stage .pydaq-form-pane:is([data-experiment=step],[data-experiment=model]) {
+    --experiment-right-inset: 21px;
+  }
+  .workbench-stage .pydaq-form-pane[data-experiment=model] {
+    --experiment-left-track: minmax(0, 1.96fr);
+  }
+  :is([data-experiment=get],[data-experiment=send],[data-experiment=step],[data-experiment=model]) {
+    & > .pydaq-section { padding: 0; margin-top: 10px; border-top: 0; }
+    & > .pydaq-section:first-child { margin-top: 9px; }
+    & .pydaq-section-title {
+      height: 38px; border-top: 1px solid var(--border-divider); padding: 12px 0 0 5px;
+      margin: 0 0 10px; display: flex; align-items: flex-start;
+    }
+    & :is(.pydaq-grid-2,.pydaq-row) {
+      grid-template-columns: var(--experiment-left-track) var(--experiment-right-track);
+      column-gap: 10px;
+    }
+    & > .pydaq-section > .pydaq-grid-2 > .pydaq-field { gap: 10px; }
+    & .pydaq-field > label { min-height: 20px; }
+    & .pydaq-field > .pydaq-select { height: 36px; }
+    & .pydaq-field > .pydaq-input, & [data-sr-steptime] { height: 38px; }
+    & .pydaq-row .pydaq-radio-group,
+    & .pydaq-row .pydaq-radio-group:has(:is([data-gd-filter-off],[data-save-radio])) {
+      display: grid; grid-template-columns: round(up,calc((100% - 10px) / 2),1px) minmax(0,1fr);
+      gap: 10px; padding: 0;
+    }
+    & .pydaq-radio-group .pydaq-radio { height: 30px; padding: 0 5px; gap: 6px; }
+    & .pydaq-segment-group { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+    & [data-plot-mode] {
+      min-width: 0; height: 36px; padding: 3px 13px; font-weight: 400; text-align: left; white-space: nowrap;
+    }
+    & [data-plot-mode][aria-pressed=true] { font-weight: 700; }
+    & .pydaq-path-row { grid-template-columns: minmax(0,1fr) 71px; gap: 10px; }
+    & .pydaq-path-row label[for] {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
+    & .pydaq-section > .pydaq-notice-warn { line-height: 20px; padding: 6px 9px; }
+  }
+  [data-experiment=send] [data-sd-time-row] { height: 20px; }
+  [data-experiment=send] [data-sd-time-row] .pydaq-check { padding-left: 5px; }
+  [data-experiment=send] [data-sd-generator-settings] { align-items: end; }
+  [data-experiment=send] [data-sd-generator-settings] .pydaq-input { height: 38px; }
+  [data-experiment=step] {
+    & > .pydaq-section:has([data-sr-preview-host]) + .pydaq-section { margin-top: 10px; }
+    & .pydaq-grid-2 > [data-sr-step-only] { margin-top: -10px; }
+    & .step-pid-controls { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+    & .step-pid-controls .pydaq-radio-group { grid-column: span 2; }
+    & .step-pid-controls .pydaq-select { width: 100%; height: 36px; }
+    & [data-sr-preview-host]:has(.requested-step) { margin-top: 10px; }
+    & .requested-step { margin-top: 0; height: 80px; }
+  }
+  [data-experiment=model] {
+    & > .pydaq-section > .identification-buttons { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 10px; }
+    & .identification-methods { min-height: 30px; align-items: center; padding-left: 5px; }
+    & .pydaq-field > [data-gm-mode] { margin-top: 1px; }
+    & .pydaq-segment-group { grid-template-columns: minmax(0,84fr) minmax(0,90fr) minmax(0,44fr); }
+    & [data-plot-mode] { padding: 3px 8px; }
+  }
+}
+@media (min-width:1150px) and (max-height:739px) {
+  .workbench-stage .pydaq-form-pane:is([data-experiment=get],[data-experiment=send]) { --experiment-right-inset: 21px; }
+}
+
+.hardware-release-window:has([data-hw-upload]) .pydaq-dialog-footer-actions { align-items: flex-start; }
+.hardware-release-window:has([data-hw-upload]) [data-hw-close] { width: 41px; height: 27px; margin-top: 3px; }
+.hardware-release-window [data-hw-upload] { width: 131px; height: 34px; }
+
+/* Validation and reserved test share one inset workspace with independent axes. */
+.pareto-release-window [data-pareto-test-bar] { display:flex; align-items:center; gap:8px; }
+.pareto-release-window [data-pareto-test-notice] { flex:1; }
+.pareto-release-window [data-pareto-fit-diagnostics] { white-space:pre-line; }
+.pareto-release-window .pareto-detail-plots { position:relative; min-height:262px; margin:0; border:0; }
+.pareto-release-window .pareto-detail-plots .pydaq-multiplot-stack {
+  display:grid; grid-template-rows:repeat(2,minmax(126px,1fr)); height:100%; padding:0; gap:2px;
+}
+.pareto-release-window .pareto-detail-plots .pydaq-plot-panel {
+  min-height:0; min-width:0; padding:0; display:flex; flex-direction:column;
+}
+.pareto-release-window .pareto-detail-plots .pydaq-panel-subtitle {
+  order:1; margin:0; min-height:22px; padding:1px 0 0 64px; text-align:center;
+  font-size:14px; font-weight:400; line-height:21px;
+}
+.pareto-release-window .pareto-detail-plots .pydaq-plot-host { order:2; min-height:0; }
+.pareto-release-window .pareto-detail-plots .pydaq-plot-legend {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; padding:8px 10px 4px;
+}
+.pareto-release-window .pareto-detail-plots .legend-toggle {
+  min-width:0; border:0; background:none; text-align:left;
+}
+.pareto-release-window .pareto-detail-menu { position:absolute; top:8px; right:8px; z-index:1; }
+.pareto-release-window .pareto-detail-menu summary { cursor:pointer; list-style:none; padding:0 4px; }
+.pareto-release-window .pareto-detail-menu div {
+  position:absolute; right:0; display:grid; min-width:max-content; background:white;
+  border:1px solid var(--border-grid); padding:2px;
+}
+.pareto-release-window [data-pareto-fit]:not([hidden]),
+.pareto-release-window [data-pareto-test-panel]:not([hidden]) {
+  display:flex; flex-direction:column; gap:6px; min-width:0; padding:10px;
+  border:1px solid #adb8c3; box-sizing:border-box;
+}
+.pareto-release-window [data-pareto-verdict] { display:flex; flex-direction:column; gap:5px; flex:1; min-height:0; }
+.pareto-release-window [data-pareto-active-tab=test] [data-pareto-output] { display:none; }
+.pareto-release-window :is([data-pareto-fit],[data-pareto-verdict]) .pareto-detail-plots { flex:1; }
+@media(min-width:950px) and (min-height:565px) {
+  .pareto-release-window [data-pareto-modal]:not([data-pareto-active-tab=front]) {
+    display:flex; flex-direction:column; gap:6px; height:100%;
+  }
+  .pareto-release-window [data-pareto-active-tab=fit] [data-pareto-output],
+  .pareto-release-window [data-pareto-test-panel]:not([hidden]) { flex:1; min-height:0; overflow:auto; }
+  .pareto-release-window [data-pareto-fit]:not([hidden]) { height:100%; }
+  .pareto-release-window [data-pareto-test-panel]:not([hidden]) { margin-top:-6px; }
+  .pareto-release-window [data-pareto-fit] [data-pareto-extra] { max-height:88px; overflow:auto; }
+}
+@media(max-width:949px) or (max-height:564px) {
+  .pareto-release-window .pareto-detail-plots { height:350px; flex:0 0 auto; }
+}
+
+.pareto-release-window .pareto-fit-footer { display:flex; justify-content:space-between; gap:6px; min-width:0; }
+.pareto-release-window .pareto-fit-footer details { flex:none; }
+/* Common control rows from the released workbench. */
+@media (min-width:1150px) {
+  .workbench-stage .pydaq-shell .pydaq-form-pane:is([data-experiment=pid],[data-experiment=lqr],[data-experiment=ddc]) {
+    --control-caption-width: 156px;
+    --control-right-inset: 23px;
+    padding: 0 var(--control-right-inset) 0 3px;
+    & > .pydaq-section { margin: 8px 0 0; padding: 0; border: 0; }
+    & > .pydaq-section:first-child { margin-top: 12px; }
+    & .pydaq-section-title {
+      height: 38px; border-top: 1px solid var(--border-divider); padding: 12px 0 0 5px;
+      margin: 0; display: flex; align-items: flex-start;
+    }
+    & > .pydaq-section > .pydaq-row {
+      grid-template-columns: var(--control-caption-width) minmax(0,1fr);
+      gap: 8px; min-height: 42px; margin: 8px 0 0;
+    }
+    & > .pydaq-section > .pydaq-row :is(.pydaq-input,.pydaq-select) { height: 36px; }
+    & > .pydaq-section > .pydaq-row .pydaq-grid-2 { gap: 8px; }
+    & :is([data-pid-mode],[data-lqr-mode],[data-ddc-mode]) {
+      height: 36px; padding: 3px 13px; font-weight: 400; text-align: left; white-space: nowrap;
+    }
+    & :is([data-pid-mode],[data-lqr-mode],[data-ddc-mode])[aria-pressed=true] { font-weight: 700; }
+    & :is([data-pid-mode=hardware],[data-lqr-mode=hardware],[data-ddc-mode=hardware]) { width: 87px; }
+    & :is([data-pid-mode=simulation],[data-lqr-mode=simulation],[data-ddc-mode=simulation]) { width: 93px; }
+  }
+  .workbench-stage .pydaq-shell .pydaq-form-pane:is([data-experiment=pid],[data-experiment=lqr]) > .pydaq-section > .pydaq-row {
+    padding-right: 2px;
+  }
+  .workbench-stage .pydaq-shell .pydaq-form-pane[data-experiment=pid] {
+    & > .pydaq-section > .pydaq-row:has([data-pid-mode]) { margin-top: 16px; }
+    & > .pydaq-section > .pydaq-row:has([data-pid-in]) { margin-top: 22px; }
+    & > .pydaq-section > .pydaq-row:has([data-pid-ts]) { min-height: 44px; margin-top: 16px; }
+    & > .pydaq-section > .pydaq-row:has(:is([data-pid-kp],[data-pid-ki],[data-pid-kd])) { min-height: 44px; }
+    & > .pydaq-section > .pydaq-row input:is([data-pid-ts],[data-pid-kp],[data-pid-ki],[data-pid-kd]) { height: 38px; }
+  }
+  .workbench-stage .pydaq-shell .pydaq-form-pane[data-experiment=lqr] {
+    --control-caption-width: 177px;
+    & > .pydaq-section > .pydaq-row:has([data-lqr-in]) { margin-top: 22px; }
+    & > .pydaq-section:nth-child(2) { margin-top: 16px; }
+    & > .pydaq-section > .pydaq-row:has(:is([data-lqr-edit-matrices],[data-lqr-edit-ref])) { min-height: 40px; }
+    & > .pydaq-section > .pydaq-row:has(:is([data-lqr-ts],[data-lqr-dur])) { min-height: 44px; }
+    & > .pydaq-section > .pydaq-row :is([data-lqr-ts],[data-lqr-dur]) { height: 38px; }
+    & [data-lqr-edit-ref] { width: 127px; height: 34px; flex: none; text-align: left; white-space: nowrap; }
+    & .pydaq-row-inline:has([data-lqr-edit-ref]) { gap: 8px; }
+    & .pydaq-row-inline:has([data-lqr-edit-ref]) .pydaq-radio-group { width: 114px; gap: 8px; }
+    & .pydaq-row-inline:has([data-lqr-edit-ref]) .pydaq-radio { justify-content: center; }
+    & label:has([data-lqr-ref-yes]) { width: 54px; }
+    & label:has([data-lqr-ref-no]) { width: 52px; }
+    & > .pydaq-section > .pydaq-row .pydaq-segment-group:has([data-plot-mode]) {
+      display: flex; gap: 8px;
+    }
+    & > .pydaq-section > .pydaq-row [data-plot-mode] {
+      flex: none; min-width: 0; height: 36px; padding: 3px 13px; text-align: left; white-space: nowrap;
+    }
+    & > .pydaq-section > .pydaq-row [data-plot-mode=realtime] { width: 84px; }
+    & > .pydaq-section > .pydaq-row [data-plot-mode=end] { width: 90px; }
+    & > .pydaq-section > .pydaq-row [data-plot-mode=off] { width: 44px; }
+  }
+  .workbench-stage .pydaq-shell:has([data-family-select] option[value=nidaq]:checked) [data-experiment=lqr] {
+    & > .pydaq-section > .pydaq-row:has([data-plot-mode]) { margin-top: 10px; }
+    & > .pydaq-section > .pydaq-row [data-plot-mode=realtime] { margin-right: 8px; }
+  }
+  .workbench-stage .pydaq-shell .pydaq-form-pane[data-experiment=ddc] {
+    --control-caption-width: 124px;
+    --control-right-inset: 9px;
+    --ddc-recording-caption: 108px;
+    & > .pydaq-section:first-child > .pydaq-row { margin-top: 4px; min-height: 44px; }
+    & > .pydaq-section:first-child > .pydaq-row:has([data-ddc-mode]) { margin-top: 8px; }
+    & > .pydaq-section:first-child > .pydaq-row:has([data-ddc-ts]) { min-height: 46px; }
+    & > .pydaq-section > .pydaq-row .pydaq-grid-2:has([data-ddc-sp]) { grid-template-columns: 144px 150px; }
+    & > .pydaq-section > .pydaq-row [data-ddc-ts] { width: 144px; height: 38px; }
+    & [data-ddc-in] { width: 63px; }
+    & [data-ddc-out] { width: 64px; }
+    & > .pydaq-section:not(:first-child) > .pydaq-row {
+      --control-caption-width: var(--ddc-recording-caption);
+      min-height: 38px;
+    }
+    & > .pydaq-section > .pydaq-path-row {
+      grid-template-columns: var(--ddc-recording-caption) minmax(0,1fr) 71px;
+      min-height: 42px; padding-right: 2px; margin-top: 4px;
+    }
+  }
+  .workbench-stage .pydaq-shell:not([data-simulation]):has([data-family-select] option[value=nidaq]:checked) {
+    & .pydaq-form-pane[data-experiment=pid] {
+      --control-caption-width: 192px;
+      & > .pydaq-section > .pydaq-row:has([data-pid-ts]) { margin-top: 24px; }
+    }
+    & .pydaq-form-pane[data-experiment=lqr] > .pydaq-section:nth-child(2) { margin-top: 8px; }
+    & .pydaq-form-pane[data-experiment=ddc] {
+      --control-caption-width: 160px;
+      --control-right-inset: 23px;
+      --ddc-recording-caption: 139px;
+      & [data-control-terminal] { width: 71px; }
+      & [data-ddc-in] { width: 95px; }
+      & [data-ddc-out] { width: 100px; }
+    }
+  }
+  /* Simulation keeps the same native form styling without physical I/O. */
+  .workbench-stage .pydaq-shell[data-simulation] {
+    & .pydaq-form-pane:is([data-experiment=pid],[data-experiment=lqr],[data-experiment=ddc]) {
+      & > .pydaq-section:first-child { margin-top: 10px; }
+    }
+    & .pydaq-form-pane[data-experiment=pid] {
+      & > .pydaq-section > .pydaq-row:has([data-pid-num]) { min-height: 41px; }
+      & .pid-polynomial-row input { height: 35px; }
+      & > .pydaq-section:nth-child(2) { margin-top: 32px; }
+    }
+    & .pydaq-form-pane[data-experiment=lqr] > .pydaq-section > .pydaq-row:has([data-lqr-output]) {
+      min-height: 36px;
+    }
+    & .pydaq-form-pane[data-experiment=ddc] {
+      & > [data-ddc-plant-details] { margin-top: 8px; }
+      & > [data-ddc-plant-details] > summary { height: 39px; }
+      & > [data-ddc-plant-summary] { min-height: 26px; margin: 5px 0 9px; }
+    }
+  }
+  .workbench-stage .pydaq-shell[data-simulation]:has([data-family-select] option[value=nidaq]:checked) {
+    & .pydaq-form-pane[data-experiment=pid] {
+      & > .pydaq-section:nth-child(2) { margin-top: 40px; }
+      & > .pydaq-section > .pydaq-row:has([data-pid-ts]) { margin-top: 24px; }
+    }
+    & .pydaq-form-pane[data-experiment=lqr] {
+      --control-right-inset: 9px;
+      & > .pydaq-section:nth-child(2) { margin-top: 8px; }
+    }
+    & .pydaq-form-pane[data-experiment=ddc] {
+      --control-caption-width: 139px;
+      --ddc-recording-caption: 139px;
+    }
+  }
+}
+
+/* The native selector uses the same filled triangle for a combo and a channel menu. */
+.pydaq-shell {
+  --release-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath fill='%23555' d='M0 0h8L4 4z'/%3E%3C/svg%3E");
+}
+.pydaq-shell .pydaq-select {
+  appearance: none;
+  background-image: var(--release-select-arrow);
+  background-position: right 6px center;
+  background-repeat: no-repeat;
+  padding-right: 20px;
+}
+.pydaq-shell .generation-channels > summary { border-color: var(--border-control); color: var(--ink-text); }
+.pydaq-shell .generation-channels > summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 5px;
+  margin-left: 6px;
+  background: var(--release-select-arrow) center no-repeat;
+}
+@media (forced-colors: active) {
+  .pydaq-shell .pydaq-select { appearance: auto; background-image: none; }
+  .pydaq-shell .generation-channels > summary::after {
+    content: "▾"; width: auto; height: auto; background: none;
+  }
+}
+
+/* The release uses the same two-column form and fixed action band for all nine source editors. */
+.source-editor { border: 0; font: 12px/1.4 var(--font-release); background: #e3eaf0; }
+.source-editor .pydaq-dialog-crumb {
+  flex: 0 0 57px;
+  padding: 0 22px;
+  font-size: 18px;
+  background: #16325f;
+}
+.source-editor .pydaq-dialog-crumb-left { gap: 6px; }
+.source-editor .pydaq-dialog-crumb-left > :nth-child(-n+2) { margin-inline-end: 14px; }
+.source-editor .crumb-sep { font-weight: bold; opacity: 1; }
+.source-editor .pydaq-dialog-split { grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 0; }
+.source-editor :is(.pydaq-dialog-main, .pydaq-dialog-side) { background: #e3eaf0; padding: 9px; }
+.source-editor .pydaq-dialog-side > div { display: flex; height: 100%; flex-direction: column; gap: 6px; }
+.source-editor [role="status"] {
+  flex: 1;
+  box-sizing: border-box;
+  width: min(100%, 340px);
+  margin: 0;
+  padding: 20px;
+  color: #16325f;
+  background: #d0dfe9;
+  font-size: 14px;
+  white-space: pre-line;
+}
+.source-editor:has([data-source-kind="prbs"], [data-source-kind="sine"], [data-source-kind="square"]) [role="status"] { width: min(100%, 320px); }
+.source-editor .source-nyquist-warning {
+  display: block;
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+}
+.source-editor-fields { display: grid; gap: 6px; }
+.source-editor-fields .pydaq-row {
+  grid-template-columns: minmax(0, var(--source-label, 136px)) minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+}
+.source-editor-fields[data-source-kind="sine"]       { --source-label: 90px; }
+.source-editor-fields[data-source-kind="square"]     { --source-label: 84px; }
+.source-editor-fields[data-source-kind="aprbs"]      { --source-label: 102px; }
+.source-editor-fields[data-source-kind="multisine"]  { --source-label: 239px; }
+.source-editor-fields[data-source-kind="chirp"]      { --source-label: 112px; }
+.source-editor-fields[data-source-kind="band_limited_noise"] { --source-label: 104px; }
+.source-editor-fields[data-source-kind="ternary"]     { --source-label: 85px; }
+.source-editor-fields[data-source-kind="double_pulse"] { --source-label: 143px; }
+.source-editor-fields label {
+  justify-self: start;
+  white-space: nowrap;
+}
+.source-editor-fields [data-source-field] {
+  min-width: 0;
+  min-height: 0;
+  border-radius: 2px;
+  padding: 0 2px;
+  height: 21px;
+  box-sizing: border-box;
+  font: inherit;
+}
+.source-editor-fields [data-spin-digits] { height: 24px; }
+.source-editor .pydaq-dialog-footer {
+  border: 0;
+  background: #c7d7e2;
+  padding: 12px 18px;
+}
+.source-editor .pydaq-dialog-footer-actions { align-items: flex-start; gap: 6px; }
+.source-editor .pydaq-dialog-footer-actions button {
+  min-height: 27px;
+  width: 48px;
+  margin-top: 3px;
+  padding: 0;
+  font: inherit;
+}
+.source-editor .pydaq-dialog-footer-actions [data-source-apply] {
+  width: 104px;
+  height: 34px;
+  margin: 0;
+  font-weight: 700;
+}
+@media (max-width: 720px) {
+  .source-editor .pydaq-dialog-split { display: block; overflow: auto; }
+  .source-editor :is(.pydaq-dialog-main, .pydaq-dialog-side) { overflow: visible; }
+  .source-editor-fields label { white-space: normal; }
+  .source-editor-fields .pydaq-row { grid-template-columns: minmax(0, min(var(--source-label, 136px), 56%)) minmax(0, 1fr); }
+}
+
+.filter-editor .filter-cutoff-inputs { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.filter-editor .filter-cutoff-inputs > [hidden] { display: none; }
+.filter-editor [data-filter-band] .filter-cutoff-inputs input { width: min(60px, 36%); min-width: 0; margin: 0; }
+.filter-editor .filter-cutoff-inputs input { margin: 0; }
+
+@media (min-width: 932px) and (min-height: 746px) {
+  /* Client-relative positions of the released FIR and IIR form layouts. */
+  .filter-editor .pydaq-dialog-crumb { flex: 0 0 57px; min-height: 57px; }
+  .filter-editor .pydaq-dialog-main { padding: 0; overflow-anchor: none; }
+  .filter-editor [data-filter-modal] { position: relative; min-height: 100%; }
+  .filter-editor [data-filter-modal] > .pydaq-section {
+    position: static;
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  .filter-editor [data-filter-modal] [data-filter-line] {
+    position: absolute;
+    display: block;
+    left: var(--label-x, 33px);
+    top: calc(var(--field-y) - 57px);
+    width: calc(100% - var(--label-x, 33px));
+    height: var(--field-h, 21px);
+    margin: 0 !important;
+  }
+  .filter-editor [data-filter-line] > .pydaq-label { display: inline-flex; align-items: center; height: 100%; }
+  .filter-editor [data-filter-modal] .pydaq-row[data-filter-line] > :is(select,input,.filter-cutoff-inputs,.pydaq-radio-group) {
+    position: absolute;
+    top: 0;
+    left: calc(var(--field-x) - var(--label-x, 33px));
+    width: var(--field-w);
+    height: var(--field-h, 21px);
+    margin: 0;
+  }
+  .filter-editor [data-filter-line] .pydaq-radio-group { gap: 6px; }
+  .filter-editor [data-filter-modal] [data-filter-line] .filter-cutoff-inputs input { width: 100%; margin: 0; }
+  .filter-editor [data-filter-modal][data-filter-band] .filter-cutoff-inputs input { width: 60px; flex: 0 0 60px; }
+  .filter-editor [data-filter-band-separator] { width: 12px; flex: 0 0 12px; text-align: center; }
+  .filter-editor [data-filter-line="kind"]   { --label-x: 24px; --field-x: 291px; --field-y: 108px; --field-w: 225px; --field-h: 22px; }
+  .filter-editor [data-filter-line="plot"]   { --label-x: 24px; --field-x: 291px; --field-y: 153px; --field-w: 225px; --field-h: 15px; }
+  .filter-editor [data-filter-line="design"] { --field-x: 371px; --field-y: 294px; --field-w: 145px; }
+  .filter-editor [data-filter-line="order"]  { --field-x: 374px; --field-y: 339px; --field-w: 142px; --field-h: 26px; }
+  .filter-editor [data-filter-line="mode"]   { --field-x: 371px; --field-y: 389px; --field-w: 145px; }
+  .filter-editor [data-filter-line="cutoff"] { --field-x: 408px; --field-y: 434px; --field-w: 108px; }
+  .filter-editor [data-filter-band] [data-filter-line="cutoff"] { --field-x: 372px; --field-y: 460px; --field-w: 144px; }
+  .filter-editor [data-filter-layout="iir"] [data-filter-line] { --label-x: 18px; --field-x: 363px; --field-w: 160px; --field-h: 21px; }
+  .filter-editor [data-filter-layout="iir"] [data-filter-line="kind"]   { --field-x: 292px; --field-y: 106px; --field-w: 231px; --field-h: 22px; }
+  .filter-editor [data-filter-layout="iir"] [data-filter-line="plot"]   { --field-x: 292px; --field-y: 151px; --field-w: 231px; --field-h: 15px; }
+  .filter-editor [data-filter-layout="iir"] [data-filter-line="order"]  { --field-y: 285px; }
+  .filter-editor [data-filter-layout="iir"] [data-filter-line="design"] { --field-y: 338px; }
+  .filter-editor [data-filter-layout="iir"] [data-filter-line="rp"]     { --field-y: 385px; }
+  .filter-editor [data-filter-layout="iir"] [data-filter-line="rs"]     { --field-y: 432px; }
+  .filter-editor [data-filter-layout="iir"] [data-filter-line="mode"]   { --field-y: 479px; }
+  .filter-editor [data-filter-layout="iir"] [data-filter-line="cutoff"] { --field-y: 526px; }
+  .filter-editor [data-filter-layout="iir"][data-filter-band] [data-filter-line="cutoff"] { --field-x: 379px; --field-w: 144px; }
+}
+
+.pareto-config:has([data-pareto-source] option[value="poly"]:checked) .pareto-fields {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.pareto-config .pareto-advanced-fields .pydaq-field {
+  grid-template-columns: 175px minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  font: inherit;
+}
+.pareto-config .pareto-advanced-fields :is(input:not([type="checkbox"]), select) {
+  height: 21px;
+  min-height: 0;
+  font: inherit;
+  padding: 1px;
+}
+.pareto-config .pydaq-check { font: inherit; }
+.pareto-config [data-setup-table]:not(:empty) { margin-top: 6px; }
+.pareto-config [data-setup-table] table { width: 100%; table-layout: fixed; font: inherit; }
