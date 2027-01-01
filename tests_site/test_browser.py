@@ -28,7 +28,7 @@ def server():
 @pytest.fixture(scope='module')
 def browser():
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or None)
         yield browser
         browser.close()
 
@@ -445,4 +445,25 @@ def test_interaction_contrast(browser, server, scheme):
     expect(primary).to_have_css('color', colors['on_accent'])
     expect(primary).to_have_css('background-color', colors['accent'])
     assert contrast_ratio(colors['on_accent'], colors['accent']) >= 4.5
+    page.close()
+
+
+@pytest.mark.parametrize('scheme', ['default', 'slate'])
+def test_digital_twin_entry_points(browser, server, scheme):
+    page = browser.new_page(reduced_motion='reduce', viewport={'width': 1440, 'height': 900})
+    page.goto(server, wait_until='networkidle')
+    select_scheme(page, scheme)
+    colors = COLORS[scheme]
+    nav_tab = page.locator('.md-tabs__link', has_text='Digital Twin')
+    expect(nav_tab).to_be_visible()
+    expect(nav_tab).to_have_attribute('href', '/simulator/')
+    band = page.locator('#digital-twin.twin-band')
+    expect(band).to_be_visible()
+    cta = band.get_by_role('link', name='Launch Digital Twin', exact=True)
+    expect(cta).to_have_attribute('href', '/simulator/')
+    expect(cta).to_have_css('background-color', colors['accent'])
+    expect(cta).to_have_css('color', colors['on_accent'])
+    cta.click()
+    page.wait_for_url('**/simulator/')
+    expect(page.locator('#app-root')).to_be_visible()
     page.close()

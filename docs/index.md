@@ -45,6 +45,22 @@ pip install pydaq
 </figure>
 </section>
 
+<section class="twin-band" id="digital-twin" aria-labelledby="digital-twin-heading">
+  <div>
+    <p class="twin-band__kicker">No installation · Runs locally in your browser</p>
+    <h2 id="digital-twin-heading">Try the PYDAQ Digital Twin</h2>
+    <p class="twin-band__desc">
+      Explore virtual Arduino and NI-DAQ experiments across four physical plants —
+      <strong>RC Network</strong>, <strong>DC Motor</strong>, <strong>Thermal Rig</strong>, and <strong>Solenoid</strong> —
+      using the same PYDAQ v0.0.9 algorithms.
+    </p>
+  </div>
+  <div class="twin-band__cta">
+    <a class="pydaq-button primary" href="/simulator/">Launch Digital Twin</a>
+    <small>Works offline after first load</small>
+  </div>
+</section>
+
 <section class="home-section" id="a-complete-workflow-one-step-at-a-time">
   <div class="experiment-heading">
     <h2 id="capabilities">Experiment guides</h2>

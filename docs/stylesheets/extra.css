@@ -139,6 +139,37 @@ article.md-typeset :is(p, li, td, figcaption) > a[href]:not(.pydaq-button) {
 }
 .pydaq-home figcaption strong { color: var(--pydaq-ink); margin-right: 8px; }
 .home-section { padding: clamp(28px, 3.5vw, 48px) 0; border-top: 1px solid var(--pydaq-border); }
+.twin-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 20px 28px;
+  align-items: center;
+  margin: 0 0 clamp(24px, 3vw, 36px);
+  padding: 20px 24px;
+  border: 1px solid var(--pydaq-border);
+  border-left: 4px solid var(--pydaq-accent);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.55);
+}
+[data-md-color-scheme="slate"] .twin-band { background: rgba(255, 255, 255, 0.04); }
+.pydaq-home .twin-band__kicker {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--pydaq-accent);
+}
+.pydaq-home .twin-band h2 { font-size: clamp(20px, 2vw, 24px); margin: 0 0 6px; }
+.pydaq-home .twin-band__desc { margin: 0; font-size: 15px; color: var(--pydaq-muted); max-width: 68ch; }
+.twin-band__desc strong { color: var(--pydaq-ink); font-weight: 600; }
+.twin-band__cta { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.md-typeset .twin-band__cta .pydaq-button { flex: 0 0 auto; white-space: nowrap; padding-inline: 20px; }
+.twin-band__cta small { font-size: 12.5px; color: var(--pydaq-muted); opacity: 1; }
+@media (max-width: 720px) {
+  .twin-band { grid-template-columns: minmax(0, 1fr); padding: 16px 18px; gap: 16px; }
+  .twin-band__cta { align-items: flex-start; }
+}
 .experiment-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px; }
 .experiment-heading .home-links { margin: 0; }
 .md-typeset .pydaq-home ul { list-style: none; margin: 16px 0 0; }

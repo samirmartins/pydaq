@@ -6,6 +6,10 @@ description: Explore PYDAQ PID, LQR and fixed-structure data-driven control usin
 
 PYDAQ offers simulation options in its PID, LQR and data-driven control interfaces. The physical acquisition and output methods still require a device; simulations are not a replacement for validation on the real plant.
 
+## Browser Digital Twin
+
+To test complete acquisition, filtering, system identification, Pareto trade-off, PID, LQR and data-driven control workflows directly in the browser without installing Python or connecting hardware, open the [PYDAQ Digital Twin](/simulator/). It includes virtual Arduino and NI-DAQ boards wired to four physical plants: RC Network, DC Motor, Thermal Rig and Solenoid.
+
 ## Try a feedback controller
 
 The following example exercises the public PID update method with a discrete first-order plant. It does not open a serial port or an NI-DAQ task.
