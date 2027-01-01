@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from pydaq.guis.data_driven_control_arduino_widget import estimate_rho_from_files
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 from tests_web._server import NODE_BIN, NODE_MODULES, StaticSubpathServer
 
 

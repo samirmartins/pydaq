@@ -22,7 +22,7 @@ def test_warm_subpath_starts_a_new_scientific_session_fully_offline(shared_simul
 @pytest.mark.timeout(120)
 def test_offline_install_rejects_inconsistent_deployment_without_controlling_sibling(shared_simulator_bundle, tmp_path):
     relative_plant = "assets/plants/thermal_rig.svg"
-    staged = tmp_path / "nested" / "simulator"
+    staged = tmp_path / "nested" / "virtual-lab"
     copytree(shared_simulator_bundle, staged)
     (staged / relative_plant).write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
     sibling = staged.parent / "sibling"

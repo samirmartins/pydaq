@@ -44,7 +44,7 @@ const { chromium } = require("playwright");
       await page.waitForSelector("[data-gd-stats]");
       const result = await page.evaluate(() => ({
         ticks:window.adcTicks,
-        files:window.__PYDAQ_TWIN__.getState().artifacts,
+        files:window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts,
       }));
       const firstMoved = result.ticks.findIndex(t => t.bias === 4);
       assert(firstMoved > 0, "Real acquisition must receive the new bias before the operation completes");

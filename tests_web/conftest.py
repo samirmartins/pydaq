@@ -1,4 +1,4 @@
-"""Pytest configuration for the standalone Web Digital Twin test suite."""
+"""Pytest configuration for the standalone PYDAQ Virtual Lab test suite."""
 
 import gc
 import os
@@ -74,10 +74,10 @@ def shared_simulator_bundle(request, tmp_path_factory):
     """
     bundle = request.config.stash.get(_SHARED_SIMULATOR, None)
     if bundle is None:
-        from scripts.build_web_twin import build_web_twin
+        from scripts.build_virtual_lab import build_virtual_lab
         from tests_web._server import PYODIDE_CACHE, WHEELS_CACHE
 
-        bundle = tmp_path_factory.mktemp("frozen-web-suite") / "simulator"
-        build_web_twin(output_dir=bundle, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+        bundle = tmp_path_factory.mktemp("frozen-web-suite") / "virtual-lab"
+        build_virtual_lab(output_dir=bundle, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
         request.config.stash[_SHARED_SIMULATOR] = bundle
     return bundle

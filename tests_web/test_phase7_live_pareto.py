@@ -11,11 +11,11 @@ from tests_web._server import NODE_BIN, NODE_MODULES, WHEELS_CACHE, PYODIDE_CACH
 
 @pytest.mark.timeout(180)
 def test_phase7_live_identification_static_sweep_and_pareto(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
 
-    sim_dir = tmp_path / "simulator"
-    build_web_twin(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    sim_dir = tmp_path / "virtual-lab"
+    build_virtual_lab(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     result_file = tmp_path / "phase7.json"
 
     with StaticSubpathServer(sim_dir) as srv:
@@ -29,7 +29,7 @@ def test_phase7_live_identification_static_sweep_and_pareto(tmp_path):
         )
         assert proc.returncode == 0, f"Playwright failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
 
-    from web_twin.sim_web.saved_model import read_saved_model
+    from virtual_lab.sim_web.saved_model import read_saved_model
     import numpy as np
 
     artifact = json.loads(Path(str(result_file)+".model.json").read_text(encoding="utf-8"))

@@ -12,7 +12,7 @@ from tests_web._server import NODE_BIN, NODE_MODULES, ROOT, StaticSubpathServer
 def test_peak_envelope_retains_extrema_gaps_and_actual_clocks_without_altering_raw_samples():
     subprocess.run(
         [NODE_BIN, str(Path(__file__).parent / "e2e" / "peak_envelope.cjs"),
-         str(ROOT / "web_twin" / "src" / "utils" / "peak_envelope.ts")],
+         str(ROOT / "virtual_lab" / "src" / "utils" / "peak_envelope.ts")],
         check=True,
         timeout=15,
         env=dict(os.environ, NODE_PATH=NODE_MODULES),

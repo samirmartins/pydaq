@@ -83,7 +83,7 @@ const { chromium } = require("playwright");
     assert.equal(await problem.innerText(), "");
     await page.click("[data-footer-cta]");
     await page.waitForSelector("[data-sd-complete]");
-    assert.equal(await page.evaluate(() => window.__PYDAQ_TWIN__.getState().artifacts["input.dat"]), "0\n5\n0\n5\n");
+    assert.equal(await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts["input.dat"]), "0\n5\n0\n5\n");
 
     await upload("fixture.csv", "0,5\n5,0\n0,5\n");
     await page.waitForSelector('[data-sd-error]:has-text("finite signal columns")');

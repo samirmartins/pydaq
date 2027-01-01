@@ -1,9 +1,9 @@
 {
-  "name": "pydaq-web-twin",
+  "name": "pydaq-virtual-lab",
   "version": "0.0.9",
   "private": true,
   "type": "module",
-  "description": "100% static browser Digital Twin for PYDAQ backed by Pyodide",
+  "description": "100% static browser Virtual Lab for PYDAQ backed by Pyodide",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node build.cjs"

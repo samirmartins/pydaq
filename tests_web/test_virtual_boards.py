@@ -10,7 +10,7 @@ from tests_web._server import NODE_BIN, NODE_MODULES
 
 
 def test_arduino_quantization_and_clamping():
-    from web_twin.sim_web.boards import VirtualArduinoBoard
+    from virtual_lab.sim_web.boards import VirtualArduinoBoard
 
     board = VirtualArduinoBoard(port="COM1", adc_profile="precision")
     # 8-bit PWM output quantization
@@ -27,7 +27,7 @@ def test_arduino_quantization_and_clamping():
 
 
 def test_arduino_adc_scan_floor_matches_desktop_helper():
-    from web_twin.sim_web.boards import VirtualArduinoBoard
+    from virtual_lab.sim_web.boards import VirtualArduinoBoard
     from pydaq.utils.arduino_blocks import adc_scan_floor
 
     board = VirtualArduinoBoard(adc_profile="precision")
@@ -46,7 +46,7 @@ def test_arduino_adc_scan_floor_matches_desktop_helper():
 
 
 def test_arduino_firmware_check_upload_and_fault_injection():
-    from web_twin.sim_web.boards import VirtualArduinoBoard
+    from virtual_lab.sim_web.boards import VirtualArduinoBoard
 
     board = VirtualArduinoBoard()
     assert board.firmware_version == "PYDAQ4"
@@ -76,7 +76,7 @@ def test_arduino_firmware_check_upload_and_fault_injection():
 
 
 def test_nidaq_resolution_terminals_and_fault_injection():
-    from web_twin.sim_web.boards import VirtualNidaqBoard
+    from virtual_lab.sim_web.boards import VirtualNidaqBoard
 
     usb6008 = VirtualNidaqBoard(device="Dev1", resolution_bits=12, terminal="Diff")
     usb6211 = VirtualNidaqBoard(device="Dev2", resolution_bits=16, terminal="RSE")
@@ -116,8 +116,8 @@ def test_nidaq_resolution_terminals_and_fault_injection():
 
 
 def test_board_read_write_over_physical_plant():
-    from web_twin.sim_web.boards import create_virtual_board
-    from web_twin.sim_web.plants import create_plant
+    from virtual_lab.sim_web.boards import create_virtual_board
+    from virtual_lab.sim_web.plants import create_plant
 
     plant = create_plant("rc_two_stage")
     board = create_virtual_board("arduino", adc_profile="precision")
@@ -135,14 +135,14 @@ def test_board_read_write_over_physical_plant():
 
 def test_full_board_pins_floating_channels_and_digital_non_pwm():
     import numpy as np
-    from web_twin.sim_web.boards import (
+    from virtual_lab.sim_web.boards import (
         ARDUINO_ANALOG_PINS,
         ARDUINO_DIGITAL_PINS,
         NIDAQ_AI_PINS,
         VirtualArduinoBoard,
         VirtualNidaqBoard,
     )
-    from web_twin.sim_web.plants import create_plant
+    from virtual_lab.sim_web.plants import create_plant
 
     assert len(ARDUINO_ANALOG_PINS) == 16 and ARDUINO_ANALOG_PINS[-1] == "A15"
     assert "D2" in ARDUINO_DIGITAL_PINS and "D46" in ARDUINO_DIGITAL_PINS
@@ -173,7 +173,7 @@ def test_full_board_pins_floating_channels_and_digital_non_pwm():
 
 
 def test_ts_fast_boards_match_python_quantization(tmp_path):
-    from web_twin.sim_web.boards import VirtualArduinoBoard, VirtualNidaqBoard
+    from virtual_lab.sim_web.boards import VirtualArduinoBoard, VirtualNidaqBoard
 
     bundle_js = tmp_path / "boards_fast.cjs"
     env = dict(os.environ, NODE_PATH=NODE_MODULES)
@@ -183,7 +183,7 @@ def test_ts_fast_boards_match_python_quantization(tmp_path):
             "-e",
             (
                 "require('esbuild').buildSync({"
-                f"entryPoints: [{json.dumps(str(REPO_ROOT / 'web_twin' / 'src' / 'sim' / 'boards_fast.ts'))}],"
+                f"entryPoints: [{json.dumps(str(REPO_ROOT / 'virtual_lab' / 'src' / 'sim' / 'boards_fast.ts'))}],"
                 f"bundle: true, format: 'cjs', outfile: {json.dumps(str(bundle_js))}"
                 "});"
             ),
@@ -229,8 +229,8 @@ def test_ts_fast_boards_match_python_quantization(tmp_path):
 @pytest.mark.parametrize("plant_id", ["rc_two_stage", "dc_motor", "thermal_rig", "solenoid_hysteresis"])
 def test_measurement_noise_scales_without_changing_the_physical_state(family, plant_id):
     import numpy as np
-    from web_twin.sim_web.boards import create_virtual_board
-    from web_twin.sim_web.plants import create_plant
+    from virtual_lab.sim_web.boards import create_virtual_board
+    from virtual_lab.sim_web.plants import create_plant
 
     board = create_virtual_board(family)
     baseline = board.terminal_noise_std()

@@ -4,14 +4,14 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from scripts.build_web_twin import build_web_twin
+from scripts.build_virtual_lab import build_virtual_lab
 from tests_web._server import NODE_BIN, NODE_MODULES, PYODIDE_CACHE, WHEELS_CACHE, StaticSubpathServer
 
 
 @pytest.mark.timeout(120)
 def test_firmware_manager_buttons_busy_guard_and_finished_action(tmp_path):
-    bundle = tmp_path / "simulator"
-    build_web_twin(output_dir=bundle, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    bundle = tmp_path / "virtual-lab"
+    build_virtual_lab(output_dir=bundle, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(bundle) as server:
         subprocess.run(
             [NODE_BIN, str(Path(__file__).parent / "e2e" / "hardware_setup_release.cjs"), server.base_url],
@@ -31,7 +31,7 @@ def test_benchmark_is_independent_but_firmware_blocks_the_workbench(shared_simul
 
 
 def test_unidentified_virtual_board_needs_an_explicit_matching_model():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     engine = WebSessionEngine()
     cfg = dict(device="COM1", fault="unknown_board_model")

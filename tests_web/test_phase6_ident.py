@@ -12,11 +12,11 @@ from tests_web._server import NODE_BIN, NODE_MODULES, WHEELS_CACHE, PYODIDE_CACH
 
 @pytest.mark.timeout(180)
 def test_phase6_sysid_settings_results_compare_and_offline_search(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
 
-    sim_dir = tmp_path / "simulator"
-    build_web_twin(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    sim_dir = tmp_path / "virtual-lab"
+    build_virtual_lab(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     result_file = tmp_path / "phase6.json"
 
     with StaticSubpathServer(sim_dir) as srv:

@@ -17,7 +17,7 @@ const {chromium} = require("playwright");
     for (const family of ["arduino", "nidaq"]) {
       await page.selectOption("[data-family-select]", family);
       const sigmaMv = async () => page.evaluate(async () => {
-        const {channels} = await window.__PYDAQ_TWIN__.engineCall("run_get_data", {
+        const {channels} = await window.__PYDAQ_VIRTUAL_LAB__.engineCall("run_get_data", {
           ts:.01, session_duration:12, u_bias:2.5,
         });
         const values = Object.values(channels)[0].slice(-250);

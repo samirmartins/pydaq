@@ -1,7 +1,7 @@
 import type { AppState } from "../state";
 import { arduinoMinScanUs } from "./boards_fast";
 
-// Same virtual scan policy as web_twin.sim_web.scan_clock, including the native NI fallback.
+// Same virtual scan policy as virtual_lab.sim_web.scan_clock, including the native NI fallback.
 export function channelClock(times:number[], channels:string[], state:AppState, ts:number,
                              outputs:string[]=[], pwm=false) {
   let period=ts, spacing=0, model="virtual-scan-clock";

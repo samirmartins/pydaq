@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 
 
 @pytest.fixture(scope="module")
@@ -59,7 +59,7 @@ def test_source_editor_reports_nyquist_without_losing_the_exact_timing():
 
 
 def test_source_editor_shows_zero_crest_factor_when_the_rms_underflows():
-    from web_twin.sim_web.source_editor import source_editor_preview
+    from virtual_lab.sim_web.source_editor import source_editor_preview
 
     result = source_editor_preview("ternary", 0.05, {}, np.asarray([-1e-200, 1e-200]), pwm_axis=False)
     assert "AC RMS: 0 V · Crest factor: 0" in result["summary"]

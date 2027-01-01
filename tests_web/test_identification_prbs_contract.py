@@ -1,7 +1,7 @@
 """The Keep decision uses the configured lags, not a fixed 24-sample minimum."""
 import pytest
 
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 from pydaq.utils.prbs_design import identification_reserve, suggest_prbs_timing
 from pydaq.utils.arduino_blocks import adc_scan_floor
 

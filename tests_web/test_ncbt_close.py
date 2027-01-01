@@ -16,7 +16,7 @@ def test_active_arduino_session_defaults_to_continuing_collection(shared_simulat
 
 
 def test_stopping_the_worker_keeps_the_last_frame_exportable_without_advancing_again():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
     engine=WebSessionEngine()
     run=engine.ddc_start(dict(mode="hardware",ts=.05,prbs_bits=5,var_tb=1,collect_duration=8.,
                               control_duration=2.,setpoint=2.,l=20))

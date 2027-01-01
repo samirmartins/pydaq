@@ -7,7 +7,7 @@ import pytest
 
 
 def test_get_data_with_fir_and_iir_filters_reduce_sensor_noise():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="solenoid_hysteresis", board_family="arduino")
     raw = eng.run_get_data(
@@ -50,7 +50,7 @@ def test_get_data_with_fir_and_iir_filters_reduce_sensor_noise():
 
 
 def test_send_data_and_step_response_with_zn_tuning():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="rc_two_stage", board_family="arduino")
     sent = eng.run_send_data({"ts": 0.05, "waveform": [0.0, 1.0, 2.0, 2.0, 3.0, 3.0], "save_time": True})
@@ -69,7 +69,7 @@ def test_send_data_and_step_response_with_zn_tuning():
 
 
 def test_all_seven_excitations_and_auto_prbs():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="rc_two_stage", board_family="arduino")
     waveforms = ("prbs", "aprbs", "multisine", "chirp", "band_limited_noise", "ternary_prs", "double_pulse")
@@ -88,7 +88,7 @@ def test_all_seven_excitations_and_auto_prbs():
 
 
 def test_get_model_arx_narx_syspy_and_report():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="rc_two_stage", board_family="arduino")
     res = eng.run_get_model(
@@ -141,7 +141,7 @@ def test_get_model_arx_narx_syspy_and_report():
 
 
 def test_offline_search_and_live_identification():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="rc_two_stage", board_family="arduino")
     with pytest.raises(ValueError, match="at least 3"):
@@ -182,7 +182,7 @@ def test_offline_search_and_live_identification():
 
 
 def test_static_sweep_hysteresis_and_pareto_analysis():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     sol = WebSessionEngine(plant_id="solenoid_hysteresis", board_family="arduino")
     sweep = sol.run_static_sweep({"u_min": 0.0, "u_max": 5.0, "points": 11, "settle_s": 0.3, "ts": 0.02, "return_sweep": True})
@@ -214,7 +214,7 @@ def test_static_sweep_hysteresis_and_pareto_analysis():
 
 
 def test_pid_lqr_ddc_benchmark_and_hardware_tools():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     # PID on DC Motor with bumpless Ki update + disturbance
     motor = WebSessionEngine(plant_id="dc_motor", board_family="arduino")
@@ -300,7 +300,7 @@ def test_pid_lqr_ddc_benchmark_and_hardware_tools():
 
 
 def test_filter_designs_windows_iir_families_and_order_rules():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="solenoid_hysteresis", board_family="arduino")
     b_ham = eng.preview_filter({"ts": 0.004, "kind": "fir", "design": "Hamming", "mode": "lowpass", "order": 20, "cutoff": [20.0]})
@@ -322,7 +322,7 @@ def test_filter_designs_windows_iir_families_and_order_rules():
 
 
 def test_start_at_trimming_and_custom_excitation_params():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="rc_two_stage", board_family="arduino")
     res = eng.run_get_model(
@@ -344,7 +344,7 @@ def test_start_at_trimming_and_custom_excitation_params():
 
 
 def test_lqr_hardware_mode_drives_physical_plant_vs_simulation():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="dc_motor", board_family="arduino")
     cfg_base = {
@@ -367,7 +367,7 @@ def test_lqr_hardware_mode_drives_physical_plant_vs_simulation():
 
 
 def test_ddc_exact_controller_and_recorded_data_estimation():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="rc_two_stage", board_family="arduino")
     ddc = eng.run_ddc_ncbt(
@@ -419,7 +419,7 @@ def test_ddc_exact_controller_and_recorded_data_estimation():
 
 
 def test_live_pid_streaming_and_online_retuning():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="rc_two_stage", board_family="arduino")
     eng.pid_live_start({"mode": "hardware", "ts": 0.05, "setpoint": 2.0, "type": "PID", "kp": 2.0, "ki": 2.0, "kd": 0.05})
@@ -433,7 +433,7 @@ def test_live_pid_streaming_and_online_retuning():
 
 
 def test_pareto_merr_sweep_and_three_objective_equilibria():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(plant_id="thermal_rig", board_family="arduino")
     res_3obj = eng.run_pareto_analysis(

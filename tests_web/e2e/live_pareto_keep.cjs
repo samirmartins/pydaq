@@ -41,7 +41,7 @@ const {chromium}=require("playwright");
       return result;
     });
     await page.waitForSelector("[data-live-modal]",{state:"detached"});
-    const kept=await page.evaluate(()=>window.__PYDAQ_TWIN__.getState().lastModel);
+    const kept=await page.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel);
     assert.equal(kept.metrics.rrse,picked.rrse);
     assert.deepEqual(kept.time_valid,picked.time);
     assert.deepEqual(kept.yhat_valid,picked.prediction);

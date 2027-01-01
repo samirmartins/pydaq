@@ -14,10 +14,10 @@ from tests_web._server import NODE_BIN, NODE_MODULES, PYODIDE_CACHE, WHEELS_CACH
 
 @pytest.mark.timeout(95)
 def test_open_loop_routes_multiple_inputs_and_outputs(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
 
-    site = tmp_path / "simulator"
-    build_web_twin(output_dir=site, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    site = tmp_path / "virtual-lab"
+    build_virtual_lab(output_dir=site, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(site) as server:
         subprocess.run(
             [NODE_BIN, Path(__file__).parent / "e2e/open_loop_channels.cjs", server.base_url, tmp_path / "step.zip"],

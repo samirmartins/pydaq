@@ -93,7 +93,7 @@ const { chromium } = require("playwright");
       await page.waitForFunction(() => !document.querySelector("[data-footer-cta]").disabled, null, {timeout:2500});
       await start.click();
       await page.locator("[data-gd-stats]").waitFor();
-      const fast = await page.evaluate(() => JSON.parse(window.__PYDAQ_TWIN__.getState().artifacts["timing.json"]));
+      const fast = await page.evaluate(() => JSON.parse(window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts["timing.json"]));
       assert.equal(fast.requested_s, .0005);
       assert.equal(fast.samples, 401);
       assert(fast.complete && fast.valid);

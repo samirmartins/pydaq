@@ -8,7 +8,7 @@ from tests_web._server import ROOT, StaticSubpathServer
 
 def test_shared_source_contains_the_current_worker_engine(shared_simulator_bundle):
     config = json.loads((shared_simulator_bundle / "runtime-config.json").read_text(encoding="utf-8"))
-    source = "web_twin/sim_web/engine.py"
+    source = "virtual_lab/sim_web/engine.py"
     with ZipFile(shared_simulator_bundle / config["pydaqPkgUrl"]) as package:
         assert package.read(source) == (ROOT / source).read_bytes()
 

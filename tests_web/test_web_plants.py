@@ -20,7 +20,7 @@ EXPECTED_IDS = (
 
 
 def test_registry_exposes_four_plants_with_metadata():
-    from web_twin.sim_web.plants import PLANT_IDS, create_plant, list_plant_metadata
+    from virtual_lab.sim_web.plants import PLANT_IDS, create_plant, list_plant_metadata
 
     assert tuple(PLANT_IDS) == EXPECTED_IDS
     metas = list_plant_metadata()
@@ -41,7 +41,7 @@ def test_registry_exposes_four_plants_with_metadata():
 
 
 def test_rc_two_stage_dc_gain_delay_and_time_constant():
-    from web_twin.sim_web.plants import create_plant
+    from virtual_lab.sim_web.plants import create_plant
 
     plant = create_plant("rc_two_stage")
     dt = 0.01
@@ -65,7 +65,7 @@ def test_rc_two_stage_dc_gain_delay_and_time_constant():
 
 
 def test_dc_motor_deadband_multiscale_and_bipolar_nidaq():
-    from web_twin.sim_web.plants import create_plant
+    from virtual_lab.sim_web.plants import create_plant
 
     plant = create_plant("dc_motor")
     # Tiny command stays near deadband / slow low speed
@@ -99,7 +99,7 @@ def test_dc_motor_deadband_multiscale_and_bipolar_nidaq():
 
 
 def test_thermal_rig_static_curve_matches_ode_and_is_nonlinear():
-    from web_twin.sim_web.plants import create_plant
+    from virtual_lab.sim_web.plants import create_plant
 
     plant = create_plant("thermal_rig")
     dt = 0.05
@@ -130,7 +130,7 @@ def test_thermal_rig_static_curve_matches_ode_and_is_nonlinear():
 
 
 def test_solenoid_actuator_exhibits_magnetic_hysteresis_loop():
-    from web_twin.sim_web.plants import create_plant
+    from virtual_lab.sim_web.plants import create_plant
 
     plant = create_plant("solenoid_hysteresis")
     dt = 0.01
@@ -157,7 +157,7 @@ def test_solenoid_actuator_exhibits_magnetic_hysteresis_loop():
 
 
 def test_plant_schematics_are_valid_copyright_free_english_svgs():
-    plants_dir = REPO_ROOT / "web_twin" / "assets" / "plants"
+    plants_dir = REPO_ROOT / "virtual_lab" / "assets" / "plants"
     for pid in EXPECTED_IDS:
         svg_path = plants_dir / f"{pid}.svg"
         assert svg_path.is_file(), f"Missing SVG schematic: {svg_path}"
@@ -171,7 +171,7 @@ def test_plant_schematics_are_valid_copyright_free_english_svgs():
 
 
 def test_ts_fast_plants_match_python_reference(tmp_path):
-    from web_twin.sim_web.plants import create_plant
+    from virtual_lab.sim_web.plants import create_plant
 
     bundle_js = tmp_path / "plants_fast.cjs"
     env = dict(os.environ, NODE_PATH=NODE_MODULES)
@@ -181,7 +181,7 @@ def test_ts_fast_plants_match_python_reference(tmp_path):
             "-e",
             (
                 "require('esbuild').buildSync({"
-                f"entryPoints: [{json.dumps(str(REPO_ROOT / 'web_twin' / 'src' / 'sim' / 'plants_fast.ts'))}],"
+                f"entryPoints: [{json.dumps(str(REPO_ROOT / 'virtual_lab' / 'src' / 'sim' / 'plants_fast.ts'))}],"
                 f"bundle: true, format: 'cjs', outfile: {json.dumps(str(bundle_js))}"
                 "});"
             ),
@@ -222,15 +222,15 @@ def test_ts_fast_plants_match_python_reference(tmp_path):
 
 
 def test_build_includes_all_plant_svgs(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
 
-    out = build_web_twin(tmp_path / "simulator")
+    out = build_virtual_lab(tmp_path / "virtual-lab")
     for pid in EXPECTED_IDS:
         assert (out / "assets" / "plants" / f"{pid}.svg").is_file()
 
 
 def test_rc_schematic_matches_default_sensor_wiring():
-    root = ET.parse(REPO_ROOT / "web_twin/assets/plants/rc_two_stage.svg")
+    root = ET.parse(REPO_ROOT / "virtual_lab/assets/plants/rc_two_stage.svg")
     labels = [node.text for node in root.findall(".//{*}text")]
     assert "AI0 (vC1)" in labels
     assert "AI1" in labels

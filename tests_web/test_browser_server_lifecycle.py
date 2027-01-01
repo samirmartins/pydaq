@@ -9,7 +9,7 @@ from tests_web._server import StaticSubpathServer
 
 
 def test_stop_waits_for_a_short_poll_without_leaving_the_server_open(tmp_path, monkeypatch):
-    root = tmp_path / "simulator"
+    root = tmp_path / "virtual-lab"
     root.mkdir()
     (root / "index.html").write_bytes(b"isolated PyDAQ test origin")
     intervals = []

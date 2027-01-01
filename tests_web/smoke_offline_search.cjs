@@ -32,7 +32,7 @@ const { chromium } = require("playwright");
     document.querySelector("[data-offline-cancel]").click();
   });
   await page.waitForFunction(() => document.querySelector("[data-offline-status]").textContent.includes("cancelled"));
-  await page.waitForFunction(() => window.__PYDAQ_TWIN__.getLayer() >= 1);
+  await page.waitForFunction(() => window.__PYDAQ_VIRTUAL_LAB__.getLayer() >= 1);
   await page.click("[data-offline-start]");
   await page.waitForSelector("[data-offline-table] tbody tr", { timeout: 120000 });
   if (await page.locator("[data-offline-inspect]").isDisabled()) throw new Error("View best model should be enabled after search");

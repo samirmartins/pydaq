@@ -12,11 +12,11 @@ from tests_web._server import NODE_BIN, NODE_MODULES, WHEELS_CACHE, PYODIDE_CACH
 
 @pytest.mark.timeout(180)
 def test_phase8_pid_lqr_ddc_benchmark_and_hardware_setup(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
 
-    sim_dir = tmp_path / "simulator"
-    build_web_twin(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    sim_dir = tmp_path / "virtual-lab"
+    build_virtual_lab(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     result_file = tmp_path / "phase8.json"
 
     with StaticSubpathServer(sim_dir) as srv:
@@ -71,10 +71,10 @@ def test_phase8_pid_lqr_ddc_benchmark_and_hardware_setup(tmp_path):
 
 @pytest.mark.timeout(90)
 def test_published_lqr_plot_after_a_three_second_free_output_run(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
 
-    build_web_twin(output_dir=tmp_path / "sim", wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    build_virtual_lab(output_dir=tmp_path / "sim", wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(tmp_path / "sim") as server:
         subprocess.run([NODE_BIN, str(REPO_ROOT / "tests_web/e2e/release_lqr_graph.cjs"), server.base_url],
                        env=dict(os.environ, NODE_PATH=NODE_MODULES), timeout=75, check=True)
@@ -82,10 +82,10 @@ def test_published_lqr_plot_after_a_three_second_free_output_run(tmp_path):
 
 @pytest.mark.timeout(90)
 def test_ncbt_edits_waveforms_inside_the_collection_window(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
 
-    build_web_twin(output_dir=tmp_path / "sim", wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    build_virtual_lab(output_dir=tmp_path / "sim", wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(tmp_path / "sim") as server:
         subprocess.run([NODE_BIN, str(REPO_ROOT / "tests_web/e2e/release_ncbt_signal.cjs"), server.base_url],
                        env=dict(os.environ, NODE_PATH=NODE_MODULES), timeout=75, check=True)

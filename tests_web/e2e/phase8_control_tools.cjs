@@ -211,7 +211,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     await page.waitForSelector("[data-lqr-results] canvas");
     if (await page.locator("[data-lqr-results] canvas").count() !== 2) throw Error("Missing Solenoid plots");
     await page.waitForFunction(()=>Number(document.querySelector("[data-lqr-results]")?.dataset.shown)>=1);
-    const physical = await page.evaluate(() => window.__PYDAQ_TWIN__.getState().physical);
+    const physical = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().physical);
     if (!physical.some(v => Number.isFinite(v) && v !== 0)) throw Error("Solenoid state did not change");
     await page.keyboard.press("Escape");
 

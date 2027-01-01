@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from web_twin.sim_web.engine import WebSessionEngine, _build_stimulus_array
+from virtual_lab.sim_web.engine import WebSessionEngine, _build_stimulus_array
 
 
 def test_legacy_step_is_default():

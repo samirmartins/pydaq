@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from pydaq.lqr_control import LQRControl
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 
 
 @pytest.mark.parametrize("board,output_mode", [("arduino", "arduino_pwm"), ("nidaq", "free")])

@@ -3,6 +3,6 @@ node_modules/
 .cache/
 dist/
 
-# Keep pinned pure-Python wheels tracked inside the Twin runtime mirror
+# Keep pinned pure-Python wheels tracked inside the Virtual Lab runtime mirror
 !runtime/wheels/
 !runtime/wheels/*.whl

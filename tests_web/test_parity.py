@@ -8,7 +8,7 @@ import pytest
 
 @pytest.fixture
 def engine():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
     return WebSessionEngine()
 
 
@@ -155,7 +155,7 @@ def test_offline_reuses_record_and_desktop_search(engine, monkeypatch, tmp_path,
     np.testing.assert_array_equal(winner["y_valid"], record["y"][seen[0].partition.validation_score])
     assert winner["metrics"]["rrse"] == result["candidates"][0]["val_rrse"]
     assert winner["autocorr"]["values"] and winner["crosscorr"]["values"]
-    from web_twin.sim_web.saved_model import read_saved_model
+    from virtual_lab.sim_web.saved_model import read_saved_model
     np.testing.assert_array_equal(read_saved_model(winner["syspy_b64"]).theta, best.model.theta)
 
 
@@ -806,7 +806,7 @@ def test_virtual_firmware_supports_verified_legacy_version_and_detects_the_model
 
 
 def test_live_arduino_chunks_continue_the_calibrated_recording_without_dropping_or_duplicating_edges(engine):
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
     cfg = dict(ts=.05, session_duration=10, ao_min=0., ao_max=5., seed=100, excitation="prbs",
                input_channel="A0", output_channel="D3", identification_probe=True, resume_prbs_probe=True,
                paired_arduino=True, prbs_bits=6, var_tb=2, degree=2, inp_lag=3, out_lag=3)
@@ -1334,8 +1334,8 @@ def test_acquisition_keeps_the_last_desktop_scan(engine, duration, count):
 
 
 def test_arduino_step_pairs_follow_the_first_applied_hold(engine):
-    from web_twin.sim_web.boards import VirtualArduinoBoard
-    from web_twin.sim_web.plants import create_plant
+    from virtual_lab.sim_web.boards import VirtualArduinoBoard
+    from virtual_lab.sim_web.plants import create_plant
 
     ts = .05
     result = engine.run_step_response(dict(ts=ts, session_duration=4., step_time=1., u_init=0., u_final=5.,

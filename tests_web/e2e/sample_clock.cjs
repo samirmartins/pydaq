@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const esbuild = require("esbuild");
-const source = fs.readFileSync("web_twin/src/utils/stream_plot.ts", "utf8");
+const source = fs.readFileSync("virtual_lab/src/utils/stream_plot.ts", "utf8");
 const code = esbuild.transformSync(source, {loader:"ts", format:"cjs"}).code;
 let now=0, next;
 const sandbox={module:{exports:{}}, performance:{now:()=>now},

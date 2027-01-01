@@ -4,7 +4,7 @@ import pytest
 
 
 def test_release_reduction_reproduces_householder_factor_and_target_without_touching_inputs():
-    from web_twin.sim_web.release_qr import reduce_qr
+    from virtual_lab.sim_web.release_qr import reduce_qr
 
     rng=np.random.default_rng(147)
     matrix=rng.integers(-8,9,(35,5)).astype(float)/7
@@ -25,14 +25,14 @@ def test_release_reduction_reproduces_householder_factor_and_target_without_touc
 
 @pytest.mark.parametrize("shape",[(24,3),(32,4),(65,5),(91,7)])
 def test_fit_retains_the_minimum_norm_solution_for_dependent_columns(shape):
-    from web_twin.sim_web.release_qr import release_lstsq
+    from virtual_lab.sim_web.release_qr import release_lstsq
 
     rng=np.random.default_rng(7);a=rng.normal(size=shape);a[:,-1]=2*a[:,0];y=rng.normal(size=(len(a),1))
     np.testing.assert_allclose(release_lstsq(a,y),np.linalg.lstsq(a,y,rcond=None)[0],rtol=1e-12,atol=1e-12)
 
 
 def test_reduced_system_matches_the_native_bidiagonal_and_projected_target():
-    from web_twin.sim_web.release_qr import bidiagonalize, reduce_qr
+    from virtual_lab.sim_web.release_qr import bidiagonalize, reduce_qr
 
     rng=np.random.default_rng(147)
     a=rng.integers(-8,9,(35,5)).astype(float)/7
@@ -45,7 +45,7 @@ def test_reduced_system_matches_the_native_bidiagonal_and_projected_target():
 
 @pytest.mark.parametrize("scale",[1e-310,1e-280,1e280])
 def test_extreme_scales_delegate_to_the_scaled_lapack_solver(scale):
-    from web_twin.sim_web.release_qr import release_lstsq
+    from virtual_lab.sim_web.release_qr import release_lstsq
     a=np.array([[1,0],[0,2],[3,1],[-1,1],[1,4],[0,0]],float)*scale
     y=np.array([1,1,2,-1,3,0.])*scale
     np.testing.assert_allclose(release_lstsq(a,y),np.linalg.lstsq(a,y,rcond=None)[0],rtol=1e-13)
@@ -53,6 +53,6 @@ def test_extreme_scales_delegate_to_the_scaled_lapack_solver(scale):
 
 @pytest.mark.parametrize("shape",[(1,3),(64,32),(2067,5),(9,3)])
 def test_multitarget_and_zero_columns_match_the_minimum_norm_problem(shape):
-    from web_twin.sim_web.release_qr import release_lstsq
+    from virtual_lab.sim_web.release_qr import release_lstsq
     rng=np.random.default_rng(749);a=rng.normal(size=shape);a[:,-1]=0.;y=rng.normal(size=(len(a),2))
     np.testing.assert_allclose(release_lstsq(a,y),np.linalg.lstsq(a,y,rcond=None)[0],atol=5e-14)

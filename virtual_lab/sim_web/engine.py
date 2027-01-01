@@ -23,7 +23,7 @@ from pydaq.utils.prbs_design import PRBSDesign, PRBSSelection, design_prbs, prbs
 
 from .boards import VirtualArduinoBoard, VirtualNidaqBoard, actuator_index, create_virtual_board
 from .plants import PhysicalPlant, create_plant
-from .pydaq_adapter import (SEARCH_SECONDS, TwinSystemIdentification, candidate_grid, identification_report,
+from .pydaq_adapter import (SEARCH_SECONDS, VirtualLabSystemIdentification, candidate_grid, identification_report,
                             plan_partition, search_display, search_report, write_ddc_recording)
 
 
@@ -715,7 +715,7 @@ class WebSessionEngine:
             "ts_s": ts,
             "channels": channels,
             **clock,
-            "mode": "virtual-web-twin",
+            "mode": "virtual-lab",
         })
         raw_matrix = np.column_stack([ch_map[name] for name in channels])
         filt_matrix = np.column_stack([filtered_map[name] for name in channels])
@@ -1490,7 +1490,7 @@ class WebSessionEngine:
         estimator = cfg.get("estimator") or "LeastSquares"
         ext_lsq = bool(cfg.get("ext_lsq", False))
 
-        model = TwinSystemIdentification(
+        model = VirtualLabSystemIdentification(
             device="Arduino" if self.board_family == "arduino" else "Dev1",
             ts=ts,
             plot_mode="no",
@@ -3048,7 +3048,7 @@ class WebSessionEngine:
                 native[name + ".dat"] = {f"{prefix}{count}": column.tolist()
                                          for count, column in enumerate(columns, start=1)}
             files = _released_recordings(native)
-            # Keep the separately importable web-twin reference trajectories.
+            # Keep the separately importable virtual-lab reference trajectories.
             for key in ("x_ref", "u_eq"):
                 files[key + ".dat"] = _format_dat_rows(data[key][:shown])
         else:

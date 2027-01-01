@@ -9,9 +9,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE_BIN = shutil.which("node") or "node"
-NODE_MODULES = os.environ.get("PYDAQ_NODE_MODULES", str(ROOT / "web_twin" / "node_modules"))
-WHEELS_CACHE = Path(os.environ.get("PYDAQ_WHEELS_DIR", ROOT / "web_twin" / "runtime" / "wheels"))
-PYODIDE_CACHE = Path(os.environ.get("PYDAQ_PYODIDE_DIR", ROOT / "web_twin" / "runtime" / "pyodide"))
+NODE_MODULES = os.environ.get("PYDAQ_NODE_MODULES", str(ROOT / "virtual_lab" / "node_modules"))
+WHEELS_CACHE = Path(os.environ.get("PYDAQ_WHEELS_DIR", ROOT / "virtual_lab" / "runtime" / "wheels"))
+PYODIDE_CACHE = Path(os.environ.get("PYDAQ_PYODIDE_DIR", ROOT / "virtual_lab" / "runtime" / "pyodide"))
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -42,9 +42,9 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 class StaticSubpathServer:
-    """Serve a directory under a fixed URL subpath like '/simulator/' for E2E tests."""
+    """Serve a directory under a fixed URL subpath like '/virtual-lab/' for E2E tests."""
 
-    def __init__(self, root_dir: Path, subpath: str = "/simulator"):
+    def __init__(self, root_dir: Path, subpath: str = "/virtual-lab"):
         self.root_dir = Path(root_dir)
         self.subpath = "/" + subpath.strip("/")
         self._server = None
@@ -54,7 +54,7 @@ class StaticSubpathServer:
 
     def __enter__(self):
         mount_root = self.root_dir.parent
-        # Serve mount_root so requests to /simulator/... resolve if root_dir.name == 'simulator'
+        # Serve mount_root so requests to /virtual-lab/... resolve if root_dir.name == 'virtual-lab'
         handler = partial(_QuietHandler, directory=str(mount_root))
 
         class _TCPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):

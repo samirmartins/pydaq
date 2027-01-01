@@ -73,7 +73,7 @@ def compare_family(expected, actual, name):
 
 
 def test_cpython_pareto_families_against_the_same_release_reports():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
     expected=json.loads((Path(__file__).parent/"fixtures"/"release_pareto_families.json").read_text())
     for name,record in benchmark_recordings().items():
         for method in ("merr","ails"):

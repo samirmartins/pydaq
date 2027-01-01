@@ -38,7 +38,7 @@ import { PyodideRuntimeClient, type RuntimeStateEvent } from "./worker/runtime_c
 
 declare global {
   interface Window {
-    __PYDAQ_TWIN__?: {
+    __PYDAQ_VIRTUAL_LAB__?: {
       selfCheck: () => Promise<unknown>;
       engineCall: (method: string, args?: Record<string, unknown>) => Promise<unknown>;
       getLayer: () => number;
@@ -81,7 +81,7 @@ const runtime = new PyodideRuntimeClient((evt: RuntimeStateEvent) => {
   state.runtimeLayer = evt.layer;
   state.runtimeStage = evt.stage;
   state.runtimeMessage = evt.message;
-  const splash = root.querySelector<HTMLElement>(".twin-splash");
+  const splash = root.querySelector<HTMLElement>(".vlab-splash");
   if (splash) {
     if (evt.stage === "ready") {
       renderApp();
@@ -500,7 +500,7 @@ installDecimalFields();
 initPhase7Handlers();
 root.querySelector("[data-runtime-retry]")!.addEventListener("click", () => runtime.restart());
 
-window.__PYDAQ_TWIN__ = {
+window.__PYDAQ_VIRTUAL_LAB__ = {
   selfCheck: () => runtime.call("self_check"),
   engineCall: (method, args = {}) => runtime.engineCall(method, args),
   getLayer: () => runtime.layer,

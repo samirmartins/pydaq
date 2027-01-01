@@ -1,30 +1,30 @@
-name: web-twin
+name: virtual-lab
 
 on:
   push:
     paths:
-      - "web_twin/**"
+      - "virtual_lab/**"
       - "tests_web/**"
-      - "scripts/build_web_twin.py"
-      - "scripts/compare_twin_state.py"
+      - "scripts/build_virtual_lab.py"
+      - "scripts/compare_virtual_lab_state.py"
       - "pydaq/**"
       - "pyproject.toml"
-      - ".github/workflows/web-twin.yml"
+      - ".github/workflows/virtual-lab.yml"
   pull_request:
     paths:
-      - "web_twin/**"
+      - "virtual_lab/**"
       - "tests_web/**"
-      - "scripts/build_web_twin.py"
-      - "scripts/compare_twin_state.py"
+      - "scripts/build_virtual_lab.py"
+      - "scripts/compare_virtual_lab_state.py"
       - "pydaq/**"
       - "pyproject.toml"
-      - ".github/workflows/web-twin.yml"
+      - ".github/workflows/virtual-lab.yml"
 
 permissions:
   contents: read
 
 jobs:
-  web-twin:
+  virtual-lab:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -44,5 +44,5 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
       - run: pip install -e ".[test]"
       - run: npm ci && npx playwright install --with-deps chromium && npm run typecheck
-        working-directory: web_twin
-      - run: python -m pytest tests_web --cov --cov-config=web_twin/coverage.ini --cov-report=term
+        working-directory: virtual_lab
+      - run: python -m pytest tests_web --cov --cov-config=virtual_lab/coverage.ini --cov-report=term

@@ -27,7 +27,7 @@ const { chromium } = require("playwright");
     });
     await page.goto(base.href, {waitUntil: "domcontentloaded"});
     await page.waitForSelector('[data-runtime-layer="2"]', {timeout: 45000});
-    const online = await page.evaluate(() => window.__PYDAQ_TWIN__.selfCheck());
+    const online = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.selfCheck());
     assert.equal(online.pyncbt_ok, true);
     // Simulate an incomplete or stale resource left by the old runtime cache.
     const corruptedWheel = await page.evaluate(async () => {
@@ -55,7 +55,7 @@ const { chromium } = require("playwright");
       "The installation must not publish a stale or truncated cached wheel.");
     await offline.waitForSelector('[data-runtime-layer="2"]', {timeout: 45000});
     await offline.locator(".pydaq-rail-logo img").evaluate(image => image.decode());
-    const check = await offline.evaluate(() => window.__PYDAQ_TWIN__.selfCheck());
+    const check = await offline.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.selfCheck());
     for (const property of ["numpy_version", "scipy_version", "sysidentpy_version", "pyncbt_ok", "control_ok", "fir_len"]) {
       assert.equal(check[property], online[property], property);
     }

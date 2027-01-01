@@ -164,7 +164,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     await checkDialogSize(page, "[data-gm-results]", 1360, 720);
 
     const result = page.locator("[data-gm-results]");
-    const desktop = await page.evaluate(() => window.__PYDAQ_TWIN__.getState().lastModel);
+    const desktop = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel);
     assert.deepEqual(await result.locator("[data-gm-metrics] thead th").allTextContents(), ["Metrics", "Values"]);
     assert.deepEqual(await result.locator("[data-gm-metrics] tbody tr").evaluateAll(rows =>
       rows.map(row => Array.from(row.cells, cell => cell.textContent))), desktop.metric_rows);
@@ -234,7 +234,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     assert.match(await page.innerText("[data-footer-status]"), /Clipboard unavailable/);
     const [model] = await Promise.all([page.waitForEvent("download"), page.click("[data-save-syspy]")]);
     const modelBytes = fs.readFileSync(await model.path());
-    assert.equal(modelBytes.toString("base64"), await page.evaluate(() => window.__PYDAQ_TWIN__.getState().lastModel.syspy_b64));
+    assert.equal(modelBytes.toString("base64"), await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel.syspy_b64));
     const [report] = await Promise.all([page.waitForEvent("download"), page.click("[data-export-md]")]);
     const markdown = fs.readFileSync(await report.path(), "utf8");
     assert.match(markdown, /Validation RRSE/);
@@ -247,7 +247,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     await (await recording).saveAs(outPath + ".zip");
     const plotCount = await page.locator("[data-gm-results] canvas").count();
     const errRows = await page.locator("[data-gm-err-table] tbody tr").count();
-    const syspyLen = await page.evaluate(() => (window.__PYDAQ_TWIN__.getState().lastModel?.syspy_b64 || "").length);
+    const syspyLen = await page.evaluate(() => (window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel?.syspy_b64 || "").length);
 
     // The released result view offers configuration before fitting a Pareto front.
     const entry=() => page.click("[data-res-open-pareto]");
@@ -368,7 +368,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     const layer = await page.evaluate(() => {
       document.querySelector("[data-offline-start]").click();
       document.querySelector("[data-offline-cancel]").click();
-      return window.__PYDAQ_TWIN__.getLayer();
+      return window.__PYDAQ_VIRTUAL_LAB__.getLayer();
     });
     assert(layer >= 1, "Cancelling must preserve the scientific session");
     await page.waitForFunction(() => /cancelled/.test(document.querySelector("[data-offline-status]").textContent));
@@ -412,7 +412,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     await page.waitForSelector("[data-gm-results]");
     assert.equal(await page.locator("[data-eq-tab]").count(), 0);
     await page.keyboard.press("Escape");
-    const step = await page.evaluate(() => window.__PYDAQ_TWIN__.engineCall("run_step_response",
+    const step = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.engineCall("run_step_response",
       {ts:.05, session_duration:6, step_time:.5, u_init:0, u_final:5}));
     await page.fill("[data-gm-dur]", "1");
     await page.fill("[data-gm-ts]", "0.5");

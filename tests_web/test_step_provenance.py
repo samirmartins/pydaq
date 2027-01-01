@@ -1,7 +1,7 @@
 """A measured step is reusable only on the bench and route that measured it."""
 import pytest
 
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 
 
 @pytest.mark.parametrize("family,i,o,other_i,other_o", [("arduino","A0","D3","A1","D9"),("nidaq","ai0","ao0","ai1","ao1")])

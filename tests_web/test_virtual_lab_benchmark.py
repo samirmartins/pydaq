@@ -3,13 +3,13 @@ import os
 import subprocess
 from pathlib import Path
 
-from scripts.build_web_twin import build_web_twin
+from scripts.build_virtual_lab import build_virtual_lab
 from tests_web._server import NODE_BIN, NODE_MODULES, PYODIDE_CACHE, WHEELS_CACHE, StaticSubpathServer
 
 
 def test_single_default_arduino_in_all_workbench_and_tool_selectors(tmp_path):
-    target = tmp_path / "simulator"
-    build_web_twin(output_dir=target, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    target = tmp_path / "virtual-lab"
+    build_virtual_lab(output_dir=target, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(target) as srv:
         subprocess.run([NODE_BIN, str(Path(__file__).with_name("e2e") / "benchmark_boards.cjs"), srv.base_url],
                        check=True, env=dict(os.environ, NODE_PATH=NODE_MODULES), timeout=75)
@@ -18,8 +18,8 @@ def test_single_default_arduino_in_all_workbench_and_tool_selectors(tmp_path):
 def test_benchmark_measures_operations_on_an_isolated_twin(monkeypatch):
     import numpy as np
     import pytest
-    from web_twin.sim_web.boards import VirtualArduinoBoard
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.boards import VirtualArduinoBoard
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     calls = []
     original = VirtualArduinoBoard.step_plant
@@ -51,7 +51,7 @@ def test_benchmark_measures_operations_on_an_isolated_twin(monkeypatch):
 
 def test_benchmark_cancellation_releases_probe_and_ni_uses_selected_device():
     import pytest
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(board_family="nidaq")
     frame = eng.benchmark_start(dict(device="Dev2", channels=2, trial_s=.065))
@@ -71,7 +71,7 @@ def test_benchmark_cancellation_releases_probe_and_ni_uses_selected_device():
 
 
 def test_legacy_firmware_uses_timed_floor_for_control_and_does_not_expose_adc_profiles():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
     from pydaq.utils.arduino_protocol import min_stream_period_us
 
     result = WebSessionEngine().run_benchmark(dict(
@@ -85,7 +85,7 @@ def test_legacy_firmware_uses_timed_floor_for_control_and_does_not_expose_adc_pr
 
 def test_ni_benchmark_respects_device_input_multiplexing_and_output_update_rate():
     import pytest
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     eng = WebSessionEngine(board_family="nidaq")
     for device, max_ai, max_ao in (("Dev1", 10000, 150), ("Dev2", 250000, 250000)):

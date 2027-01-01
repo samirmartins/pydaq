@@ -11,7 +11,7 @@ import pytest
     (2026, "907f47b5247d015bf287b1eac1ac16b083bd4bf2f595778f7a9a27d310dc8e4f"),
 ])
 def test_projection_is_bit_exact_for_release_matrix_sizes_strides_and_tails(seed, digest):
-    from web_twin.sim_web.projection import projected_column
+    from virtual_lab.sim_web.projection import projected_column
 
     rng = np.random.default_rng(seed)
     actual = hashlib.sha256()
@@ -33,7 +33,7 @@ def test_projection_is_bit_exact_for_release_matrix_sizes_strides_and_tails(seed
     (30, 510, [[1001, 0], [2002, 2002], [1002, 0]]),
 ])
 def test_web_fit_resolves_collinear_binary_terms_like_the_release(seed, length, expected):
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
     from sysidentpy.model_structure_selection import FROLS
 
     rng = np.random.default_rng(seed)

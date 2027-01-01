@@ -151,7 +151,7 @@ export class BasicSession {
       const board = code + (this.arduino ? " (PYDAQ4)" : code === "Dev1" ? " (USB-6008)" : " (USB-6211)");
       artifacts["timing.json"] = JSON.stringify({board, adc_profile: this.arduino ? state.adcProfile : null,
         terminal: this.arduino ? null : state.terminal, resolution_bits: this.arduino ? 10 : state.resolutionBits,
-        plant: state.plantId, ts_s: ts, samples: n, channels: inputs, ...info, mode:"virtual-web-twin"});
+        plant: state.plantId, ts_s: ts, samples: n, channels: inputs, ...info, mode:"virtual-lab"});
       return {...common, channels, time_channels:timeChannels, channels_filtered:channels, bode:null, freq_response:null};
     }
     artifacts["input.dat"] = dat(time.map((_, k) => applied.map(col => col[k])));

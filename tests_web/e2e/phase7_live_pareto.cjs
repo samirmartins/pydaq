@@ -114,7 +114,7 @@ async function checkReleaseFit(page, plotSelector, reserved) {
     assert(await page.isDisabled("[data-live-ts]"));
     await page.click("[data-live-stop]");
     await page.waitForSelector("[data-live-modal]", {state:"detached"});
-    assert.equal(await page.evaluate(() => window.__PYDAQ_TWIN__.getState().lastModel), null);
+    assert.equal(await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel), null);
     await page.fill("[data-gm-ts]", ".1");
     await page.click("[data-footer-cta]");
     await page.selectOption("[data-live-window-mode]", "last_n");
@@ -200,7 +200,7 @@ async function checkReleaseFit(page, plotSelector, reserved) {
     const kept = await page.evaluate(() => {
       const last = document.querySelector("[data-live-table] tbody tr:last-child");
       document.querySelector("[data-live-keep]").click();
-      const model = window.__PYDAQ_TWIN__.getState().lastModel;
+      const model = window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel;
       return [Number(last.cells[1].innerText || last.cells[1].textContent), model.time_valid.at(-1)];
     });
     if (Math.abs(kept[0] - kept[1]) > .001) throw Error("Kept a different window");
@@ -214,8 +214,8 @@ async function checkReleaseFit(page, plotSelector, reserved) {
     await page.waitForSelector("[data-live-keep]:disabled", {timeout:5000});
     assert.match(await page.innerText("[data-live-stream-msg]"), /lag|training|validation/i);
     await page.click("[data-live-stop]");
-    assert.equal(await page.evaluate(() => window.__PYDAQ_TWIN__.getState().modelHistory.length), 1);
-    const liveKept = await page.evaluate(() => Boolean(window.__PYDAQ_TWIN__.getState().lastModel));
+    assert.equal(await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().modelHistory.length), 1);
+    const liveKept = await page.evaluate(() => Boolean(window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel));
 
     // 2. Static Sweep with magnetic hysteresis on Solenoid (System 4)
     // Exercise full physical-length settling cycles on a controllable browser clock.
@@ -259,7 +259,7 @@ async function checkReleaseFit(page, plotSelector, reserved) {
       observer.observe(out, {attributes:true});
     });
     await advanceSweepUntil(()=>!document.querySelector("[data-sweep-modal]"));
-    assert.equal(await page.evaluate(() => window.__PYDAQ_TWIN__.getState().lastStaticSweep), null);
+    assert.equal(await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().lastStaticSweep), null);
     await page.check('[data-save-radio="yes"]');
     const savedSweep=page.waitForEvent("download",{timeout:10000});
     void savedSweep.catch(()=>{});
@@ -292,7 +292,7 @@ async function checkReleaseFit(page, plotSelector, reserved) {
     const curve = fs.readFileSync(await file.path(), "utf8").trim().split("\n").map(row => row.trim().split(/\s+/).map(Number));
     assert.equal(curve.length, 11);
     assert(curve[0][0] > curve.at(-1)[0]);
-    assert.deepEqual(curve.map(row => row[1]), await page.evaluate(() => window.__PYDAQ_TWIN__.getState().lastStaticSweep.descending.y));
+    assert.deepEqual(curve.map(row => row[1]), await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().lastStaticSweep.descending.y));
     const sweepHasReturn = (await page.locator("[data-sweep-plot] canvas").count()) >= 1;
     const hysteresisGap = await page.locator("[data-sweep-gap]").textContent();
     await page.keyboard.press("Escape");
@@ -483,7 +483,7 @@ async function checkReleaseFit(page, plotSelector, reserved) {
     assert.equal(changedReport.selected,explored);assert.equal(changedReport.tested_index,confirmed);
     const finalPoint=exported.models[confirmed];
     await page.keyboard.press("Escape");await page.waitForSelector("[data-pareto-modal]",{state:"detached"});
-    const confirmedModel=await page.evaluate(()=>window.__PYDAQ_TWIN__.getState().lastModel);
+    const confirmedModel=await page.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel);
     assert.equal(confirmedModel?.paretoIndex,confirmed,"Closing must retain the tested model, not the last row explored");
     fs.writeFileSync(outPath+".model.json",JSON.stringify({content:confirmedModel.syspy_b64,terms:finalPoint.terms,coefficients:finalPoint.coefficients}));
 

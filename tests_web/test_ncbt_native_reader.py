@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from web_twin.sim_web.engine import WebSessionEngine
-from web_twin.sim_web.ncbt_files import load_vector_file
+from virtual_lab.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.ncbt_files import load_vector_file
 
 
 @pytest.mark.parametrize("name", ["prbs.dat", "EXCITATION.DAT"])
