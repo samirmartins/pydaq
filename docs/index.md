@@ -47,7 +47,6 @@ pip install pydaq
 
 <section class="twin-band" id="digital-twin" aria-labelledby="digital-twin-heading">
   <div>
-    <p class="twin-band__kicker">No installation · Runs locally in your browser</p>
     <h2 id="digital-twin-heading">Try the PYDAQ Digital Twin</h2>
     <p class="twin-band__desc">
       Explore virtual Arduino and NI-DAQ experiments across four simulated plants -

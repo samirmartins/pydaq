@@ -152,14 +152,6 @@ article.md-typeset :is(p, li, td, figcaption) > a[href]:not(.pydaq-button) {
   background: rgba(255, 255, 255, 0.55);
 }
 [data-md-color-scheme="slate"] .twin-band { background: rgba(255, 255, 255, 0.04); }
-.pydaq-home .twin-band__kicker {
-  margin: 0 0 4px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: var(--pydaq-accent);
-}
 .pydaq-home .twin-band h2 { font-size: clamp(20px, 2vw, 24px); margin: 0 0 6px; }
 .pydaq-home .twin-band__desc { margin: 0; font-size: 15px; color: var(--pydaq-muted); max-width: 68ch; }
 .twin-band__desc strong { color: var(--pydaq-ink); font-weight: 600; }
