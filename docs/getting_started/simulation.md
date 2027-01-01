@@ -8,7 +8,7 @@ PYDAQ offers simulation options in its PID, LQR and data-driven control interfac
 
 ## Browser Digital Twin
 
-To test complete acquisition, filtering, system identification, Pareto trade-off, PID, LQR and data-driven control workflows directly in the browser without installing Python or connecting hardware, open the [PYDAQ Digital Twin](/simulator/). It includes virtual Arduino and NI-DAQ boards wired to four simulated plants: RC Network, DC Motor, Thermal Rig and Solenoid.
+To test complete acquisition, filtering, system identification, Pareto trade-off, PID, LQR and data-driven control workflows directly in the browser without installing Python or connecting hardware, open the [PYDAQ Digital Twin](/simulator/){ target="_blank" rel="noopener noreferrer" }. It includes virtual Arduino and NI-DAQ boards wired to four simulated plants: RC Network, DC Motor, Thermal Rig and Solenoid.
 
 ## Try a feedback controller
 

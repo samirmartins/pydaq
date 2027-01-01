@@ -55,7 +55,7 @@ pip install pydaq
     </p>
   </div>
   <div class="twin-band__cta">
-    <a class="pydaq-button primary" href="/simulator/">Launch Digital Twin</a>
+    <a class="pydaq-button primary" href="/simulator/" target="_blank" rel="noopener noreferrer">Launch Digital Twin <span aria-hidden="true">↗</span></a>
     <small>Works offline after first load</small>
   </div>
 </section>
