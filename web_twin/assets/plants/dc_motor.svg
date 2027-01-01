@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 140" width="420" height="140" role="img" aria-label="Armature-Controlled DC Motor Bench schematic">
+  <title>Armature-Controlled DC Motor with Tachogenerator and Current Shunt</title>
+  <rect x="0" y="0" width="420" height="140" fill="#F1F5F8" stroke="#BFCDD7" stroke-width="1"/>
+  <!-- Driver block -->
+  <rect x="18" y="38" width="66" height="58" fill="#FFFFFF" stroke="#005E5D" stroke-width="1.8"/>
+  <text x="51" y="61" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#005E5D">H-Bridge</text>
+  <text x="51" y="75" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" fill="#334C62">Driver</text>
+  <text x="51" y="29" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" font-weight="700" fill="#005E5D">AO (Va)</text>
+  <!-- Armature circuit -->
+  <line x1="84" y1="48" x2="112" y2="48" stroke="#102942" stroke-width="2"/>
+  <polyline points="112,48 117,40 123,56 129,40 135,56 141,48" fill="none" stroke="#16325F" stroke-width="2"/>
+  <text x="126" y="32" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" fill="#16325F">Ra</text>
+  <!-- Inductor La -->
+  <path d="M141,48 C144,35 154,35 157,48 C160,35 170,35 173,48 C176,35 186,35 189,48" fill="none" stroke="#16325F" stroke-width="2"/>
+  <text x="165" y="32" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" fill="#16325F">La</text>
+  <line x1="189" y1="48" x2="210" y2="48" stroke="#102942" stroke-width="2"/>
+  <!-- Motor symbol -->
+  <circle cx="234" cy="67" r="24" fill="#FFFFFF" stroke="#16325F" stroke-width="2.2"/>
+  <text x="234" y="72" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#16325F">M</text>
+  <line x1="210" y1="48" x2="218" y2="50" stroke="#102942" stroke-width="2"/>
+  <line x1="218" y1="84" x2="180" y2="84" stroke="#102942" stroke-width="2"/>
+  <!-- Shunt resistor -->
+  <polyline points="180,84 174,77 167,91 160,77 153,91 146,84" fill="none" stroke="#973909" stroke-width="2"/>
+  <line x1="146" y1="84" x2="84" y2="84" stroke="#102942" stroke-width="2"/>
+  <text x="163" y="109" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" font-weight="700" fill="#973909">Rshunt -> AI1 (ia)</text>
+  <!-- Shaft -->
+  <line x1="258" y1="63" x2="322" y2="63" stroke="#546D82" stroke-width="3"/>
+  <line x1="258" y1="71" x2="322" y2="71" stroke="#546D82" stroke-width="3"/>
+  <text x="290" y="53" text-anchor="middle" font-family="Georgia, serif" font-size="10.5" fill="#334C62">ω, J, B</text>
+  <text x="290" y="88" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#334C62">Deadband</text>
+  <!-- Tachogenerator -->
+  <circle cx="346" cy="67" r="22" fill="#FFFFFF" stroke="#005E5D" stroke-width="2"/>
+  <text x="346" y="72" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#005E5D">TG</text>
+  <line x1="368" y1="67" x2="394" y2="67" stroke="#005E5D" stroke-width="2"/>
+  <circle cx="398" cy="67" r="4" fill="#FFFFFF" stroke="#005E5D" stroke-width="2"/>
+  <text x="389" y="53" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#005E5D">AI0</text>
+  <text x="210" y="130" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" fill="#334C62">Kt = Ke = 0.095 V*s/rad  |  Ra = 2.4 Ω  |  La = 5 mH</text>
+</svg>
