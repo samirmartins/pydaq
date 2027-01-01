@@ -5,7 +5,7 @@ function animate() {
       image.src = image.dataset.animated;
     }
   }
-  for (const link of document.querySelectorAll('a.md-tabs__link[href="/simulator/"], a.md-nav__link[href="/simulator/"]')) {
+  for (const link of document.querySelectorAll('a.md-tabs__link[href="/virtual-lab/"], a.md-nav__link[href="/virtual-lab/"]')) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
   }

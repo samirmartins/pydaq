@@ -449,20 +449,20 @@ def test_interaction_contrast(browser, server, scheme):
 
 
 @pytest.mark.parametrize('scheme', ['default', 'slate'])
-def test_digital_twin_entry_points(browser, server, scheme):
+def test_virtual_lab_entry_points(browser, server, scheme):
     page = browser.new_page(reduced_motion='reduce', viewport={'width': 1440, 'height': 900})
     page.goto(server, wait_until='networkidle')
     select_scheme(page, scheme)
     colors = COLORS[scheme]
-    nav_tab = page.locator('.md-tabs__link', has_text='Digital Twin')
+    nav_tab = page.locator('.md-tabs__link', has_text='Virtual Lab')
     expect(nav_tab).to_be_visible()
-    expect(nav_tab).to_have_attribute('href', '/simulator/')
+    expect(nav_tab).to_have_attribute('href', '/virtual-lab/')
     expect(nav_tab).to_have_attribute('target', '_blank')
     expect(nav_tab).to_have_attribute('rel', 'noopener noreferrer')
-    band = page.locator('#digital-twin.twin-band')
+    band = page.locator('#virtual-lab.vlab-band')
     expect(band).to_be_visible()
-    cta = band.get_by_role('link', name='Launch Digital Twin', exact=True)
-    expect(cta).to_have_attribute('href', '/simulator/')
+    cta = band.get_by_role('link', name='Launch Virtual Lab', exact=True)
+    expect(cta).to_have_attribute('href', '/virtual-lab/')
     expect(cta).to_have_attribute('target', '_blank')
     expect(cta).to_have_attribute('rel', 'noopener noreferrer')
     expect(cta).to_have_css('background-color', colors['accent'])
@@ -470,7 +470,7 @@ def test_digital_twin_entry_points(browser, server, scheme):
     with page.context.expect_page() as popup_info:
         cta.click()
     popup = popup_info.value
-    popup.wait_for_url('**/simulator/')
+    popup.wait_for_url('**/virtual-lab/')
     expect(popup.locator('#app-root')).to_be_visible()
     popup.close()
     page.close()

@@ -8,7 +8,7 @@ copyright: Copyright &copy; Samir Martins · <a href="/getting_started/quickstar
 
 nav:
   - Home: index.md
-  - Digital Twin: /simulator/
+  - Virtual Lab: /virtual-lab/
   - Documentation:
       - Getting started:
           - Quickstart: getting_started/quickstart.md
