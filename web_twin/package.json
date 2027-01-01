@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "jszip": "^3.10.1",
-    "katex": "^0.16.0",
+    "katex": "^0.18.2",
     "uplot": "^1.6.31"
   },
   "devDependencies": {
