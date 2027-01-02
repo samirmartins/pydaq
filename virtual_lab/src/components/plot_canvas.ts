@@ -372,14 +372,19 @@ export class PydaqPlotCanvas {
     }
     if (this.opts.acquisitionEnvelope) this.hostEl.dataset.renderedPoints = String(this.opts.x.length);
     if (this.opts.x.length && this.opts.series.some(s => s.stepMode === "preceding")) {
-      // Only the display gains a point at zero. No ADC value exists there.
       // Each command starts one scan earlier and lasts through its confirming read.
-      const axis = [0, ...xArr];
-      const columns = this.opts.series.map(s => s.stepMode === "preceding"
-        ? [...s.data, s.data[s.data.length - 1]] : [null, ...s.data]);
+      // Arduino has no ADC sample at zero. NI sweep timestamps already start there.
+      const addOrigin = xArr[0] > 0;
+      const axis = addOrigin ? [0, ...xArr] : xArr;
+      const columns = this.opts.series.map(s => {
+        if (s.stepMode !== "preceding") return addOrigin ? [null, ...s.data] : s.data;
+        const holds = s.data.slice(addOrigin ? 0 : 1);
+        holds.push(s.data[s.data.length - 1]);
+        return holds;
+      });
       if (!this.opts.series.some(s => s.clock)) return [axis, ...columns];
       return uPlot.join(this.opts.series.map((s, i) => [
-        s.clock ? [0, ...s.clock.slice(0, s.data.length)] : axis, columns[i],
+        s.clock ? [...(addOrigin ? [0] : []), ...s.clock.slice(0, s.data.length)] : axis, columns[i],
       ]));
     }
     if (this.opts.x.length && this.opts.series.some(series => series.clock)) {
@@ -832,7 +837,7 @@ export class PydaqPlotCanvas {
     const xArr = this.opts.x;
     if (xArr.length >= 2) {
       const [min,max] = this.opts.desktopAxes ? desktopRange(this.firstTime,xArr[xArr.length-1],this.opts.axisInsets ? this.plot.width-this.opts.axisInsets.left-this.opts.axisInsets.right : this.plot.width-90)
-        : [Math.min(...xArr),Math.max(...xArr)];
+        : [Math.min(this.firstTime,...xArr),Math.max(...xArr)];
       this.plot.setScale("x", {min,max});
     }
     if (!this.opts.yRange) {

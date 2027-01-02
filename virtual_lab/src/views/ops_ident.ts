@@ -336,10 +336,15 @@ function openConfigureSignalDialog(ctx: ViewContext): void {
       recipe=result.recipe;
       ({ts, duration} = timing);
       const probe = plan.step_probe;
+      // The fit validates a single step. Imported and reused records can
+      // have a different write/read convention from the selected board.
+      const input: number[] = probe.input;
+      const edge = input.findIndex(v => Math.abs(v - input[0]) > Math.abs(v - input[input.length - 1]));
+      const paired = probe.step_time_s < probe.time[edge];
       fitPlot = new PydaqPlotCanvas({
         title: "Step response", xLabel: "Time (s)", yLabel: "Voltage (V)", x: probe.time,
         series: [
-          {label: "Input", data: probe.input, color: "#214788"},
+          {label: "Input", data: input, color: "#214788", stepMode: paired ? "preceding" : true},
           {label: "Measured", data: probe.output, color: "#005452"},
           {label: "Fit", data: probe.model, color: "#973909", dash: [5, 3]},
         ], height: 185,
