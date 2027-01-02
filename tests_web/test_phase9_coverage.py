@@ -3,7 +3,7 @@ import pytest
 
 
 def test_plants_static_curves_and_delay_branches():
-    from web_twin.sim_web.plants import create_plant
+    from virtual_lab.sim_web.plants import create_plant
 
     for pid in ("rc_two_stage", "thermal_rig", "dc_motor", "solenoid_hysteresis"):
         p = create_plant(pid)
@@ -19,7 +19,7 @@ def test_plants_static_curves_and_delay_branches():
 
 
 def test_boards_edge_branches():
-    from web_twin.sim_web.boards import VirtualArduinoBoard, create_virtual_board
+    from virtual_lab.sim_web.boards import VirtualArduinoBoard, create_virtual_board
 
     ard = VirtualArduinoBoard()
     ard.set_fault("disconnected")
@@ -31,7 +31,7 @@ def test_boards_edge_branches():
 
 
 def test_engine_edge_paths_and_selectors():
-    from web_twin.sim_web.engine import WebSessionEngine, _compute_zn
+    from virtual_lab.sim_web.engine import WebSessionEngine, _compute_zn
 
     eng = WebSessionEngine(plant_id="rc_two_stage", board_family="arduino")
     assert eng.select_plant("dc_motor")["id"] == "dc_motor"

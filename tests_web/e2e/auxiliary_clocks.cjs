@@ -33,7 +33,7 @@ const { chromium } = require('playwright');
     const hold = await page.evaluate(() => performance.now() - starts.static_start);
     assert(hold >= 790, 'No stable operating point before its 0.8 s minimum hold; got '+hold+' ms');
     await page.click('[data-sweep-stop]');
-    assert.equal(await page.evaluate(()=>window.__PYDAQ_TWIN__.getState().lastStaticSweep), null);
+    assert.equal(await page.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState().lastStaticSweep), null);
     await page.uncheck('[data-gm-multiobj]'); await page.fill('[data-gm-ts]','0.15');
     await page.selectOption('[data-gm-mode]','live'); await page.click('[data-footer-cta]');
     await page.waitForFunction(() => {

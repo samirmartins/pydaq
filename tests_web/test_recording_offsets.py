@@ -1,7 +1,7 @@
 """The reports refer to the original recording, not the cropped in-memory arrays."""
 import pytest
 
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 from tests_web.test_pareto_replay import recording
 
 

@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
-from web_twin.sim_web.plants import create_plant
+from virtual_lab.sim_web.plants import create_plant
 
 
 def test_delayed_rc_matches_closed_form_at_coarse_sampling():

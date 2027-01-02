@@ -62,7 +62,7 @@ const { chromium } = require("playwright");
     await page.click('[data-plot-mode="off"]');
     await page.click("[data-footer-cta]");
     await page.waitForSelector("[data-gd-inline-zip]");
-    const files = await page.evaluate(()=>window.__PYDAQ_TWIN__.getState().artifacts);
+    const files = await page.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts);
     assert.equal(JSON.parse(files["timing.json"]).ts_s, .025);
     assert.equal(files["time.dat"].trim().split("\n")[1], "0.025");
     await page.click('[data-nav-op="send"]');

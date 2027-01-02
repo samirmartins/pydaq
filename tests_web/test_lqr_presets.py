@@ -5,8 +5,8 @@ import subprocess
 import numpy as np
 import pytest
 
-from web_twin.sim_web.engine import WebSessionEngine
-from web_twin.sim_web.plants import PLANT_SPECS
+from virtual_lab.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.plants import PLANT_SPECS
 
 
 @pytest.mark.parametrize("plant", list(PLANT_SPECS))
@@ -55,11 +55,11 @@ def test_lqr_example_tracks_in_simulation_and_on_nonlinear_virtual_bench(plant, 
 
 @pytest.mark.timeout(90)
 def test_preload_lqr_examples_through_the_matrix_editor(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import NODE_BIN, NODE_MODULES, PYODIDE_CACHE, WHEELS_CACHE, StaticSubpathServer
 
-    sim = tmp_path / "simulator"
-    build_web_twin(output_dir=sim, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    sim = tmp_path / "virtual-lab"
+    build_virtual_lab(output_dir=sim, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(sim) as server:
         subprocess.run([NODE_BIN, str(Path(__file__).with_name("e2e") / "lqr_examples.cjs"), server.base_url],
                        env=dict(os.environ, NODE_PATH=NODE_MODULES), timeout=80, check=True)

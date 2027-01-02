@@ -14,10 +14,10 @@ from tests_web._server import NODE_BIN, NODE_MODULES, WHEELS_CACHE, PYODIDE_CACH
 
 
 def _stage_simulator_bundle(tmp_path: Path, include_pyodide: bool = False) -> Path:
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
 
-    sim_dir = tmp_path / "simulator"
-    build_web_twin(
+    sim_dir = tmp_path / "virtual-lab"
+    build_virtual_lab(
         output_dir=sim_dir,
         wheels_dir=WHEELS_CACHE if WHEELS_CACHE.is_dir() else None,
         pyodide_dir=PYODIDE_CACHE if (include_pyodide and PYODIDE_CACHE.is_dir()) else None,
@@ -141,8 +141,8 @@ def test_startup_reports_failed_wheel_and_recovers_by_keyboard(tmp_path):
 
 def test_default_build_has_complete_local_runtime(tmp_path):
     import json
-    from scripts.build_web_twin import build_web_twin
-    out = build_web_twin(tmp_path / "clean")
+    from scripts.build_virtual_lab import build_virtual_lab
+    out = build_virtual_lab(tmp_path / "clean")
     config = json.loads((out / "runtime-config.json").read_text())
     assert config["pyodideBaseUrl"] == "./pyodide/"
     assert (out / "pyodide/pyodide.asm.wasm").stat().st_size > 0
@@ -152,11 +152,11 @@ def test_default_build_has_complete_local_runtime(tmp_path):
 
 @pytest.mark.parametrize("key", ["wheels_dir", "pyodide_dir"])
 def test_incomplete_mirror_fails_before_publishing(tmp_path, key):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     empty = tmp_path / "empty"
     empty.mkdir()
     with pytest.raises(FileNotFoundError):
-        build_web_twin(tmp_path / "invalid", **{key: empty})
+        build_virtual_lab(tmp_path / "invalid", **{key: empty})
     assert not (tmp_path / "invalid/index.html").exists()
 
 

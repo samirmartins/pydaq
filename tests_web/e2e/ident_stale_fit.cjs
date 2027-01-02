@@ -48,13 +48,13 @@ const {chromium} = require("playwright");
     for(const [family,action] of [["arduino","operation"],["nidaq","board"]]) {
       await page.selectOption("[data-family-select]",family);
       await configure();
-      const baseline=await page.evaluate(()=>window.__PYDAQ_TWIN__.getState().modelHistory.length);
+      const baseline=await page.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState().modelHistory.length);
       await page.evaluate(action=>{window.testIdent={switchOnFit:action,switched:false,reply:null};},action);
       await page.locator("[data-footer-cta]").press("Enter");
       await page.waitForFunction(()=>window.testIdent.switched && window.testIdent.reply!==null,null,{timeout:15000});
       assert.equal(await page.evaluate(()=>window.testIdent.reply),true,
         "The old fit must really complete; no worker reply is forged");
-      const state=await page.evaluate(()=>window.__PYDAQ_TWIN__.getState());
+      const state=await page.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState());
       assert.equal(state.activeOp,action==="operation"?"get":"model");
       assert.equal(state.boardFamily,"arduino");
       assert.equal(await page.locator("[data-gm-results]").count(),0,
@@ -67,7 +67,7 @@ const {chromium} = require("playwright");
     await configure();
     await page.locator("[data-footer-cta]").press("Enter");
     await page.locator("[data-gm-results]").waitFor({timeout:15000});
-    assert(await page.evaluate(()=>Boolean(window.__PYDAQ_TWIN__.getState().lastModel?.syspy_b64)),
+    assert(await page.evaluate(()=>Boolean(window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel?.syspy_b64)),
      "A fresh fit from the current workbench remains available and exportable");
   } finally {
     await browser.close();

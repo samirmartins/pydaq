@@ -1,7 +1,7 @@
 """Cooperative fitting retains the previously published family until all candidates finish."""
 import pytest
 
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 
 
 @pytest.mark.parametrize("method", ["merr", "ails"])

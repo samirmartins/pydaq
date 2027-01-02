@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 
 
 @pytest.mark.parametrize("board",["arduino","nidaq"])

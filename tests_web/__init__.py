@@ -1,1 +1,1 @@
-"""Test suite for the PYDAQ Web Digital Twin (isolated from desktop tests/)."""
+"""Test suite for the PYDAQ Virtual Lab (isolated from desktop tests/)."""

@@ -32,18 +32,18 @@ const pageErrors = [];
     page.on("request", req => requests.push(req.url()));
     const t0 = Date.now();
     await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".twin-splash progress", {timeout:2000});
+    await page.waitForSelector(".vlab-splash progress", {timeout:2000});
     const splashMs = Date.now() - t0;
     assert.equal(await page.locator("[data-footer-cta]").count(), 0);
     await page.waitForSelector('[data-runtime-layer="2"]', {timeout:75000});
     const readyMs = Date.now() - t0;
-    assert.equal(await page.locator(".twin-splash").count(), 0);
+    assert.equal(await page.locator(".vlab-splash").count(), 0);
     assert(await page.isEnabled("[data-footer-cta]"));
     for (const name of ["numpy-", "scipy-", "sysidentpy-", "control-", "pyncbt-"]) {
       assert(requests.some(url => url.includes(name)), "Missing startup package " + name);
     }
     const selfCheck = await page.evaluate(async () => {
-      return await window.__PYDAQ_TWIN__.selfCheck();
+      return await window.__PYDAQ_VIRTUAL_LAB__.selfCheck();
     });
 
     assert(requests.every(url => url.startsWith(baseUrl)), "External requests detected");
@@ -54,7 +54,7 @@ const pageErrors = [];
     await page.goto(baseUrl + "?warm", {waitUntil:"domcontentloaded"});
     await page.waitForSelector('[data-runtime-layer="2"]', {timeout:45000});
     const warmMs = Date.now() - warmStart;
-    await page.evaluate(() => window.__PYDAQ_TWIN__.selfCheck());
+    await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.selfCheck());
     assert.deepEqual(warmRequests.filter(u => /\.(wasm|whl)$/.test(u)), []);
 
     const cold = await browser.newPage();
@@ -66,10 +66,10 @@ const pageErrors = [];
     const lastWheel = new Promise(resolve => { finish = resolve; });
     await cold.route("**/pyncbt-*.whl", async route => { await lastWheel; await route.continue(); });
     await cold.goto(baseUrl + "?boot", {waitUntil:"domcontentloaded"});
-    await cold.waitForSelector(".twin-splash progress");
+    await cold.waitForSelector(".vlab-splash progress");
     assert.equal(await cold.locator("[data-pydaq-shell]").count(), 0);
-    await cold.evaluate(() => window.__PYDAQ_TWIN__.engineCall("pid_live_start", {ts:.05}));
-    await cold.evaluate(() => window.__PYDAQ_TWIN__.engineCall("pid_live_step", {steps:30}));
+    await cold.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.engineCall("pid_live_start", {ts:.05}));
+    await cold.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.engineCall("pid_live_step", {steps:30}));
     const obsolete = "pydaq-runtime:" + baseUrl + ":previous-digest";
     await cold.evaluate(async key => {
       await caches.open(key);
@@ -85,7 +85,7 @@ const pageErrors = [];
     assert(!keys.includes(obsolete));
     assert(keys.includes("unrelated"));
     assert(keys.some(key => key.startsWith("pydaq-runtime:" + baseUrl + ":")));
-    const continued = await cold.evaluate(() => window.__PYDAQ_TWIN__.engineCall("pid_live_step", {steps:1}));
+    const continued = await cold.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.engineCall("pid_live_step", {steps:1}));
     assert.equal(continued.cycles, 31);
     let fps;
     for (const [op, selector] of [["get","data-gd-plot"],["send","data-sd-result"],["step","data-sr-stream-msg"],["pid","data-pid-results"]]) {
@@ -96,7 +96,7 @@ const pageErrors = [];
       });
       await cold.click("[data-footer-cta]");
       await cold.waitForSelector(`[${selector}]`, {timeout:2000});
-      assert.equal(await cold.evaluate(() => window.__PYDAQ_TWIN__.getLayer()), 2);
+      assert.equal(await cold.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getLayer()), 2);
       if (op === "get") {
         await cold.evaluate(() => {
           const ctx = document.querySelector("[data-gd-plot] canvas").getContext("2d");
@@ -118,9 +118,9 @@ const pageErrors = [];
         await cold.waitForFunction(() => document.querySelector("[data-pid-live-msg]").textContent.includes("Applied"));
         // PID now advances at the configured sample rate, including the initial chunk.
         await cold.waitForFunction(() => Number(document.querySelector("[data-pid-results]").dataset.cycles) >= 30);
-        const cycles = await cold.evaluate(() => window.__PYDAQ_TWIN__.engineCall("pid_live_step", {steps: 1}));
+        const cycles = await cold.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.engineCall("pid_live_step", {steps: 1}));
         assert(cycles.cycles > 30);
-        const files = await cold.evaluate(() => window.__PYDAQ_TWIN__.engineCall("pid_export"));
+        const files = await cold.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.engineCall("pid_export"));
         assert(files["time.dat"].trim().split("\n").length >= cycles.cycles);
       }
       await cold.keyboard.press("Escape");

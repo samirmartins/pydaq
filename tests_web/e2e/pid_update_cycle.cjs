@@ -28,7 +28,7 @@ const { chromium } = require("playwright");
     });
     await page.waitForFunction(() => document.querySelector("[data-pid-live-msg]").textContent.includes("Applied"));
     await page.waitForFunction(count => Number(document.querySelector("[data-pid-results]")?.dataset.cycles)>count+4, beforeNew);
-    const timing = await page.evaluate(async () => window.__PYDAQ_TWIN__.engineCall("pid_export"));
+    const timing = await page.evaluate(async () => window.__PYDAQ_VIRTUAL_LAB__.engineCall("pid_export"));
     const values = timing["setpoint.dat"].trim().split(/\s+/).map(Number);
     const time = timing["time.dat"].trim().split(/\s+/).map(Number);
     const firstNew = values.findIndex(value=>value===4);
@@ -45,7 +45,7 @@ const { chromium } = require("playwright");
     assert.equal(Number(await page.locator("[data-pid-results]").getAttribute("data-cycles")),stoppedAt);
     await page.locator("[data-pid-live-toggle]").click();
     await page.locator("[data-pid-live-msg]").filter({hasText:/Applied .*SP=3/}).waitFor();
-    const updated = await page.evaluate(async () => window.__PYDAQ_TWIN__.engineCall("pid_export"));
+    const updated = await page.evaluate(async () => window.__PYDAQ_VIRTUAL_LAB__.engineCall("pid_export"));
     const resumed = updated["setpoint.dat"].trim().split(/\s+/).map(Number);
     assert(resumed.findIndex(value=>value===3)>=stoppedAt);
 

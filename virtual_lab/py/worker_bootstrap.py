@@ -222,7 +222,7 @@ def _get_engine():
     global _ENGINE
     if _ENGINE is None:
         install_runtime_stubs()
-        from web_twin.sim_web.engine import WebSessionEngine
+        from virtual_lab.sim_web.engine import WebSessionEngine
 
         _ENGINE = WebSessionEngine(plant_id="rc_two_stage", board_family="arduino")
     return _ENGINE

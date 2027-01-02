@@ -139,7 +139,7 @@ article.md-typeset :is(p, li, td, figcaption) > a[href]:not(.pydaq-button) {
 }
 .pydaq-home figcaption strong { color: var(--pydaq-ink); margin-right: 8px; }
 .home-section { padding: clamp(28px, 3.5vw, 48px) 0; border-top: 1px solid var(--pydaq-border); }
-.twin-band {
+.vlab-band {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 20px 28px;
@@ -151,16 +151,16 @@ article.md-typeset :is(p, li, td, figcaption) > a[href]:not(.pydaq-button) {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.55);
 }
-[data-md-color-scheme="slate"] .twin-band { background: rgba(255, 255, 255, 0.04); }
-.pydaq-home .twin-band h2 { font-size: clamp(20px, 2vw, 24px); margin: 0 0 6px; }
-.pydaq-home .twin-band__desc { margin: 0; font-size: 15px; color: var(--pydaq-muted); max-width: 68ch; }
-.twin-band__desc strong { color: var(--pydaq-ink); font-weight: 600; }
-.twin-band__cta { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.md-typeset .twin-band__cta .pydaq-button { flex: 0 0 auto; gap: 6px; white-space: nowrap; padding-inline: 20px; }
-.twin-band__cta small { font-size: 12.5px; color: var(--pydaq-muted); opacity: 1; }
+[data-md-color-scheme="slate"] .vlab-band { background: rgba(255, 255, 255, 0.04); }
+.pydaq-home .vlab-band h2 { font-size: clamp(20px, 2vw, 24px); margin: 0 0 6px; }
+.pydaq-home .vlab-band__desc { margin: 0; font-size: 15px; color: var(--pydaq-muted); max-width: 68ch; }
+.vlab-band__desc strong { color: var(--pydaq-ink); font-weight: 600; }
+.vlab-band__cta { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.md-typeset .vlab-band__cta .pydaq-button { flex: 0 0 auto; gap: 6px; white-space: nowrap; padding-inline: 20px; }
+.vlab-band__cta small { font-size: 12.5px; color: var(--pydaq-muted); opacity: 1; }
 @media (max-width: 720px) {
-  .twin-band { grid-template-columns: minmax(0, 1fr); padding: 16px 18px; gap: 16px; }
-  .twin-band__cta { align-items: flex-start; }
+  .vlab-band { grid-template-columns: minmax(0, 1fr); padding: 16px 18px; gap: 16px; }
+  .vlab-band__cta { align-items: flex-start; }
 }
 .experiment-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px; }
 .experiment-heading .home-links { margin: 0; }

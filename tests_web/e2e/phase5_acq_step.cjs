@@ -26,7 +26,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     await page.selectOption("[data-gd-adc]", "performance");
     await page.waitForSelector('[data-runtime-layer="1"], [data-runtime-layer="2"]', { timeout: 60000 });
 
-    const timing = await page.evaluate(async () => JSON.parse((await window.__PYDAQ_TWIN__.engineCall("run_get_data", {ts:.004})).artifacts["timing.json"]));
+    const timing = await page.evaluate(async () => JSON.parse((await window.__PYDAQ_VIRTUAL_LAB__.engineCall("run_get_data", {ts:.004})).artifacts["timing.json"]));
     assert.equal(timing.plant, "solenoid_hysteresis");
     assert.equal(timing.adc_profile, "performance");
     assert.match(timing.board, /COM3/);
@@ -152,13 +152,13 @@ const [baseUrl, outPath] = process.argv.slice(2);
     await page.waitForSelector("[data-stream-stop]:disabled");
     await page.getByRole("button",{name:"More plot options"}).click();
     assert.match(await page.innerText("[data-gd-stats]"), /Ripple std reduced/);
-    assert.equal(await page.evaluate(() => window.__PYDAQ_TWIN__.getState().filterConfig.kind), "iir");
+    assert.equal(await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().filterConfig.kind), "iir");
     assert.equal(await response.count(), 0);
     const [filteredFile] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", {name:"Export ZIP",exact:true}).click()]);
     await filteredFile.saveAs(outPath + ".iir.zip");
     await page.keyboard.press("Escape");
 
-    const artifacts = () => page.evaluate(() => window.__PYDAQ_TWIN__.getState().artifacts);
+    const artifacts = () => page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts);
     await page.click("[data-gd-channels] summary");
     await page.check('[data-gd-channels] input[value="A1"]');
     await page.click("[data-gd-channels] summary");
@@ -285,7 +285,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     await page.waitForFunction(() => document.querySelector("[data-sd-path]").value === "two.csv");
     await page.click("[data-footer-cta]");
     await page.waitForSelector("[data-sd-result] canvas");
-    assert.equal(await page.evaluate(() => window.__PYDAQ_TWIN__.getState().artifacts["input.dat"]), "1,5\n2,0\n3,0\n");
+    assert.equal(await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts["input.dat"]), "1,5\n2,0\n3,0\n");
     await page.keyboard.press("Escape");
     for (const family of ["arduino", "nidaq"]) {
       await page.selectOption("[data-family-select]", family);
@@ -350,7 +350,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     await page.keyboard.press("Escape");
     await page.evaluate(async () => {
       try {
-        await window.__PYDAQ_TWIN__.engineCall("design_auto_prbs", {use_last_step:true});
+        await window.__PYDAQ_VIRTUAL_LAB__.engineCall("design_auto_prbs", {use_last_step:true});
       } catch (e) {
         if (String(e).includes("Step Response")) return;
         throw e;
@@ -361,15 +361,15 @@ const [baseUrl, outPath] = process.argv.slice(2);
     await page.waitForSelector("[data-zn-table]", { timeout: 20000 });
     await checkDialogSize(page, "[data-zn-table]", 960, 560);
     assert(await page.isDisabled("[data-stream-stop]"));
-    const stepRecord = await page.evaluate(() => window.__PYDAQ_TWIN__.getState().lastStep);
+    const stepRecord = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().lastStep);
     assert(stepRecord.zn.L > 0 && stepRecord.zn.tau > 0);
     assert.match(await page.innerText("[data-step-settling]"), /Settling/);
-    const reused = await page.evaluate(() => window.__PYDAQ_TWIN__.engineCall("design_auto_prbs",
+    const reused = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.engineCall("design_auto_prbs",
       {ts:.05, use_last_step:true}));
     assert.deepEqual(reused.step_probe.output, stepRecord.output);
     assert.equal(reused.step_probe.step_time_s,stepRecord.step_time_s);
     assert.match(await page.evaluate(async()=>{
-      try {await window.__PYDAQ_TWIN__.engineCall("design_auto_prbs",{ts:.05,input_channel:"A3",use_last_step:true});}
+      try {await window.__PYDAQ_VIRTUAL_LAB__.engineCall("design_auto_prbs",{ts:.05,input_channel:"A3",use_last_step:true});}
       catch(error){return String(error);}return "";
     }),/does not match/);
     const stepZnVisible = true;

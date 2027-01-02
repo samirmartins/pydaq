@@ -14,7 +14,7 @@ const [url,source,output] = process.argv.slice(2);
     const reports = {};
     for (const [name, entry] of Object.entries(JSON.parse(fs.readFileSync(source, "utf8")))) {
       reports[name] = await page.evaluate(async ({recording, points, count, gain}) => {
-        const call = window.__PYDAQ_TWIN__.engineCall;
+        const call = window.__PYDAQ_VIRTUAL_LAB__.engineCall;
         const config = {
           recording, method: "ails", static_source: "imported",
           static_recording: { u: points.map(p => p[0]), y: points.map(p => p[1]),

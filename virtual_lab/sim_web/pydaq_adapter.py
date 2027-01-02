@@ -1,4 +1,4 @@
-"""Twin-only adapters over unmodified PYDAQ v0.0.9 modules.
+"""Virtual Lab adapters over unmodified PYDAQ v0.0.9 modules.
 
 PYDAQ desktop is the single source of truth. This module isolates the browser
 runtime adaptations (headless result capture, release-order OFR projection,
@@ -97,7 +97,7 @@ _capture_identification = _local(
 )
 
 
-class TwinSystemIdentification(SystemIdentification):
+class VirtualLabSystemIdentification(SystemIdentification):
     """SystemIdentification subclass with headless capture and release-order projection."""
 
     def _estimate_model(self, *args, **kwargs):

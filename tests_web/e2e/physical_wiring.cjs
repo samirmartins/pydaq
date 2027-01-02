@@ -31,7 +31,7 @@ const {chromium} = require("playwright");
       assert.equal(await primary.inputValue(), ai+"0");
       assert.equal(await secondary.inputValue(), ai+"1");
       const response = input => page.evaluate(async ({input,other}) => {
-        const data = await window.__PYDAQ_TWIN__.engineCall("run_send_data", {
+        const data = await window.__PYDAQ_VIRTUAL_LAB__.engineCall("run_send_data", {
           output_channel:other, input_channel:input, waveform:Array(60).fill(5), ts:.05,
         });
         return [data.applied.at(-1), data.measured.at(-1)];

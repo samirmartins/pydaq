@@ -10,8 +10,8 @@ const { chromium } = require("playwright");
     const cold = await browser.newPage();
     await cold.route("**/*.wasm",route=>route.abort());
     await cold.goto(process.argv[2]);
-    await cold.waitForFunction(()=>window.__PYDAQ_TWIN__?.getLayer()===0);
-    const fallback = await cold.evaluate(async ()=>await window.__PYDAQ_TWIN__.engineCall("run_step_response",{
+    await cold.waitForFunction(()=>window.__PYDAQ_VIRTUAL_LAB__?.getLayer()===0);
+    const fallback = await cold.evaluate(async ()=>await window.__PYDAQ_VIRTUAL_LAB__.engineCall("run_step_response",{
       ts:.05,session_duration:.5,step_time:.2,u_init:0,u_final:5,calculate_pid:false,
       input_channels:["A0","A1"],output_channels:["D2","D3 (PWM)"]
     }));
@@ -52,7 +52,7 @@ const { chromium } = require("playwright");
     await page.click("[data-plot-mode=end]");
     await page.click("[data-footer-cta]");
     await page.waitForSelector(".release-standard-plot canvas");
-    const data = await page.evaluate(() => window.__PYDAQ_TWIN__.getState().artifacts);
+    const data = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts);
     const volts = data["input.dat"].trim().split(/\s+/).map(Number);
     assert.equal(volts.length, 39);
     assert(new Set(volts).size > 10, "a sine on PWM must not collapse to two digital levels");
@@ -72,7 +72,7 @@ const { chromium } = require("playwright");
     await page.waitForSelector("[data-sr-preview-host] svg[aria-label*=PWM]");
     await cta.click();
     await page.waitForSelector(".release-standard-plot canvas");
-    const filed = await page.evaluate(() => window.__PYDAQ_TWIN__.getState().artifacts);
+    const filed = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts);
     assert.deepEqual(filed["time.dat"].trim().split(/\s+/).map(Number), [.025,.05,.075]);
     assert.deepEqual(filed["input.dat"].trim().split(/\s+/).map(x=>Math.round(Number(x)*51)), [0,64,191]);
     await page.keyboard.press("Escape");
@@ -83,7 +83,7 @@ const { chromium } = require("playwright");
     assert.equal(await page.locator("[data-sr-dur]").inputValue(), "0.1");
     await cta.click();
     await page.waitForSelector(".release-standard-plot canvas");
-    const rowArchive = await page.evaluate(() => window.__PYDAQ_TWIN__.getState().artifacts);
+    const rowArchive = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts);
     for (const name of ["input.dat", "time.dat"]) {
       assert.equal(rowArchive[name], filed[name], "An equivalent native row must apply the same ordered PWM and timestamps");
     }

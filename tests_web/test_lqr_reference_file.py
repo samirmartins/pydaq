@@ -35,14 +35,14 @@ def test_unequal_reference_trajectories_warn_and_hold_the_shorter_last_row(share
 ])
 def test_release_reader_keeps_native_row_orientation(source, expected):
     import json
-    from web_twin.py.worker_bootstrap import parse_lqr_reference
+    from virtual_lab.py.worker_bootstrap import parse_lqr_reference
 
     assert json.loads(parse_lqr_reference(source)) == expected
 
 
 @pytest.mark.parametrize("source", ["", "# header only\n", "junk", "0x1 2", "nan 1", "inf 1", "1 2\n3"])
 def test_release_reader_rejects_empty_nonfinite_or_invalid_rows(source):
-    from web_twin.py.worker_bootstrap import parse_lqr_reference
+    from virtual_lab.py.worker_bootstrap import parse_lqr_reference
 
     with pytest.raises(ValueError):
         parse_lqr_reference(source)

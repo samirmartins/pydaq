@@ -60,7 +60,7 @@ Further details about benchmarking are available in the [Performance Benchmark d
 
 PYDAQ can be used through its graphical interface (GUI) or programmatically from the command line, Python scripts, and Jupyter notebooks.
 
-- **Browser Digital Twin:** Try PYDAQ online with virtual Arduino and NI-DAQ boards and four simulated plants (RC Network, DC Motor, Thermal Rig, and Solenoid) at [pydaq.org/simulator](https://pydaq.org/simulator/) - no installation or hardware required.
+- **PYDAQ Virtual Lab:** Try PYDAQ online with virtual Arduino and NI-DAQ boards and four simulated plants (RC Network, DC Motor, Thermal Rig, and Solenoid) at [pydaq.org/virtual-lab](https://pydaq.org/virtual-lab/) - no installation or hardware required.
 - **Standalone application:** Download the Windows `.exe` or Linux `.AppImage` from [GitHub Releases](https://github.com/samirmartins/pydaq/releases/latest). No Python installation is required.
 - **Python package:** Install PYDAQ with `pip`:
 

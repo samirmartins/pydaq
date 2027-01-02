@@ -1,4 +1,4 @@
-# PYDAQ Web Digital Twin (`/simulator/`)
+# PYDAQ Virtual Lab (`/virtual-lab/`)
 
 Standalone 100% static browser simulator mirroring the PYDAQ desktop workbench using a Pyodide WebAssembly worker and four physics-based electrical engineering plants.
 
@@ -18,14 +18,14 @@ Standalone 100% static browser simulator mirroring the PYDAQ desktop workbench u
 ## Local build
 
 Run from the repository root with Python and Node.js installed. If dependencies
-are missing, run `npm ci` in `web_twin` once. The build uses the runtime and
-wheels stored in `web_twin/runtime/pyodide` and `web_twin/runtime/wheels`. It checks
+are missing, run `npm ci` in `virtual_lab` once. The build uses the runtime and
+wheels stored in `virtual_lab/runtime/pyodide` and `virtual_lab/runtime/wheels`. It checks
 the required files before assembling the application. Use `--pyodide-dir`
 and `--wheels-dir` to select different local mirrors.
 
 ```bash
-python scripts/build_web_twin.py --output web_twin/dist
-python -m http.server --bind 127.0.0.1 --directory web_twin/dist 8000
+python scripts/build_virtual_lab.py --output virtual_lab/dist
+python -m http.server --bind 127.0.0.1 --directory virtual_lab/dist 8000
 ```
 
 Open `http://127.0.0.1:8000/`. The worker loads scientific dependencies
@@ -98,7 +98,7 @@ Install the project test dependencies and Playwright Chromium, or point
 temporary builds on the loopback interface.
 
 ```bash
-(cd web_twin && npm run typecheck)
+(cd virtual_lab && npm run typecheck)
 python -m pytest tests_web
 python -m pytest
 ```

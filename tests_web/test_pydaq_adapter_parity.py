@@ -1,4 +1,4 @@
-"""Direct parity and isolation tests for Twin-only adapters over unmodified PYDAQ v0.0.9."""
+"""Direct parity and isolation tests for Virtual Lab adapters over unmodified PYDAQ v0.0.9."""
 
 from __future__ import annotations
 
@@ -16,13 +16,13 @@ from pydaq.guis import realtime_plot as desktop_plot
 from pydaq.system_identification import SystemIdentification
 from pydaq.utils.identification import IdentificationFit, IdentificationRecord
 from pydaq.utils.offline_identification import CandidateResult, OfflinePartition, OfflineSearchResult
-from web_twin.sim_web import pydaq_adapter as adapter
+from virtual_lab.sim_web import pydaq_adapter as adapter
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_pydaq_package_remains_isolated_and_at_v009():
-    """The Digital Twin lives strictly outside pydaq/ and never enters packaging or alters version."""
+    """The Virtual Lab lives strictly outside pydaq/ and never enters packaging or alters version."""
     assert not (REPO_ROOT / "pydaq" / "sim_web").exists()
 
     config = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -43,11 +43,11 @@ def test_pydaq_package_remains_isolated_and_at_v009():
     ]
     assert discovered
     assert all(name == "pydaq" or name.startswith("pydaq.") for name in discovered)
-    assert all("sim_web" not in name and "web_twin" not in name for name in discovered)
+    assert all("sim_web" not in name and "virtual_lab" not in name for name in discovered)
 
 
 def test_twin_system_identification_does_not_mutate_pydaq_or_sysidentpy():
-    """Fitting with TwinSystemIdentification leaves desktop SystemIdentification and SysIdentPy clean."""
+    """Fitting with VirtualLabSystemIdentification leaves desktop SystemIdentification and SysIdentPy clean."""
     from sysidentpy.model_structure_selection import FROLS, MERR
 
     orig_estimate = SystemIdentification._estimate_model
@@ -64,7 +64,7 @@ def test_twin_system_identification_does_not_mutate_pydaq_or_sysidentpy():
     t = np.arange(n, dtype=float) * 0.1
     record = IdentificationRecord(u, y, t, 0, 60, n, (0.1, "s"), None)
 
-    twin = adapter.TwinSystemIdentification(
+    twin = adapter.VirtualLabSystemIdentification(
         device="Arduino",
         ts=0.1,
         plot_mode="no",
@@ -95,7 +95,7 @@ def test_comparison_result_validation_and_saved_label():
     u = np.linspace(0.5, 4.5, 20)
     y = 0.5 * u
     t = np.arange(20, dtype=float) * 0.1
-    twin = adapter.TwinSystemIdentification(
+    twin = adapter.VirtualLabSystemIdentification(
         device="Arduino", ts=0.1, plot_mode="no", save=False, degree=1, out_lag=1, inp_lag=1
     )
 
@@ -134,7 +134,7 @@ def test_comparison_result_validation_and_saved_label():
 
 
 def test_write_ddc_recording_matches_desktop_byte_for_byte(tmp_path):
-    """Twin write_ddc_recording produces identical files to pydaq.guis.presentation._write_ddc_recording."""
+    """Virtual Lab write_ddc_recording produces identical files to pydaq.guis.presentation._write_ddc_recording."""
     class _Clock:
         def summary(self):
             return {"count": 3, "period_s": 0.1}
@@ -210,7 +210,7 @@ def test_write_ddc_recording_matches_desktop_byte_for_byte(tmp_path):
 
 
 def test_identification_report_matches_desktop_byte_for_byte(tmp_path, monkeypatch, qtbot):
-    """Twin validation_text and identification_report match pydaq.guis.realtime_plot exactly."""
+    """Virtual Lab validation_text and identification_report match pydaq.guis.realtime_plot exactly."""
     from PySide6 import QtWidgets
 
     validation = {"model": "FROLS · AIC", "rrse": 0.04215, "training": 120, "validation": 40}

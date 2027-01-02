@@ -41,7 +41,7 @@ const { chromium } = require("playwright");
       const rows = await page.evaluate(async () => {
         const count = Number(document.querySelector('[data-ddc-phase="done"]').dataset.count);
         const collection = Number(document.querySelector("[data-ddc-used]").textContent);
-        return await window.__PYDAQ_TWIN__.engineCall("ddc_export",{collection, control:count});
+        return await window.__PYDAQ_VIRTUAL_LAB__.engineCall("ddc_export",{collection, control:count});
       });
       const values = rows["measurement.dat"].trim().split("\n").slice(1).map(row=>Number(row.trim().split(/\s+/)[0]));
       const time = rows["time.dat"].trim().split(/\s+/).map(Number);

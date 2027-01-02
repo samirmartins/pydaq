@@ -8,7 +8,7 @@ import pytest
 from sysidentpy.basis_function import Fourier, Polynomial
 from sysidentpy.model_structure_selection import FROLS
 
-from web_twin.sim_web.saved_model import read_saved_model
+from virtual_lab.sim_web.saved_model import read_saved_model
 
 
 def encode(model, protocol=5):

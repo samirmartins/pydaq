@@ -18,7 +18,7 @@ def test_live_controllers_do_not_publish_future_cycles(shared_simulator_bundle):
 
 
 def test_pid_scheduler_keeps_pre_edit_cycles_and_merges_same_cycle_parameters():
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     engine = WebSessionEngine()
     reference = WebSessionEngine()
@@ -45,7 +45,7 @@ def test_pid_scheduler_keeps_pre_edit_cycles_and_merges_same_cycle_parameters():
     (dict(apply_at_cycle=1, setpoint=float("inf")), "finite numeric"),
 ])
 def test_pid_rejects_invalid_scheduled_updates_without_changing_the_recording(invalid, reason):
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     engine = WebSessionEngine()
     engine.pid_live_start(dict(ts=.05, setpoint=2.5))

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 from pydaq.utils.identification import IdentificationRecord
 from pydaq.utils.live_pareto import fit_pareto_preview
 from pydaq.utils.static_identification import StaticCurve

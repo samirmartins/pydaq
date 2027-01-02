@@ -2,10 +2,10 @@ name: Documentation
 
 on:
   pull_request:
-    paths: ['docs/**', 'examples/**', 'overrides/**', 'mkdocs.yml', 'requirements-docs.txt', 'tests_site/**', 'DOCUMENTATION.md', 'web_twin/**', 'scripts/build_web_twin.py', '.github/workflows/docs.yml']
+    paths: ['docs/**', 'examples/**', 'overrides/**', 'mkdocs.yml', 'requirements-docs.txt', 'tests_site/**', 'DOCUMENTATION.md', 'virtual_lab/**', 'scripts/build_virtual_lab.py', '.github/workflows/docs.yml']
   push:
     branches: [main]
-    paths: ['docs/**', 'examples/**', 'overrides/**', 'mkdocs.yml', 'requirements-docs.txt', 'tests_site/**', 'DOCUMENTATION.md', 'web_twin/**', 'scripts/build_web_twin.py', '.github/workflows/docs.yml']
+    paths: ['docs/**', 'examples/**', 'overrides/**', 'mkdocs.yml', 'requirements-docs.txt', 'tests_site/**', 'DOCUMENTATION.md', 'virtual_lab/**', 'scripts/build_virtual_lab.py', '.github/workflows/docs.yml']
   workflow_dispatch:
     inputs:
       publish:
@@ -40,8 +40,8 @@ jobs:
       - run: python -m pytest tests_site/test_authoring.py -q
       - run: zensical build --clean --strict
       - run: npm ci
-        working-directory: web_twin
-      - run: python scripts/build_web_twin.py --output site/simulator
+        working-directory: virtual_lab
+      - run: python scripts/build_virtual_lab.py --output site/virtual-lab
       - run: python -m pytest tests_site/test_artifact.py -q
       - run: python -m pytest tests_site/test_browser.py -q
         env:

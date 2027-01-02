@@ -15,11 +15,11 @@ from tests_web._server import NODE_BIN, NODE_MODULES, WHEELS_CACHE, PYODIDE_CACH
 
 @pytest.mark.timeout(150)
 def test_phase5_filters_bode_send_data_and_step_zn(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
 
-    sim_dir = tmp_path / "simulator"
-    build_web_twin(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    sim_dir = tmp_path / "virtual-lab"
+    build_virtual_lab(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     result_file = tmp_path / "phase5.json"
 
     with StaticSubpathServer(sim_dir) as srv:
@@ -59,9 +59,9 @@ def test_phase5_filters_bode_send_data_and_step_zn(tmp_path):
 
 @pytest.mark.timeout(90)
 def test_generation_holds_samples_in_its_preview_and_rejects_out_of_range_data(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
-    build_web_twin(output_dir=tmp_path / "sim", wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    build_virtual_lab(output_dir=tmp_path / "sim", wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(tmp_path / "sim") as srv:
         subprocess.run([NODE_BIN, str(REPO_ROOT / "tests_web/e2e/release_signal_preview.cjs"), srv.base_url],
                        env=dict(os.environ, NODE_PATH=NODE_MODULES), timeout=75, check=True)
@@ -69,10 +69,10 @@ def test_generation_holds_samples_in_its_preview_and_rejects_out_of_range_data(t
 
 @pytest.mark.timeout(90)
 def test_recording_browser_uses_an_explicitly_selected_directory_or_native_download(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
 
-    build_web_twin(output_dir=tmp_path / "sim", wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    build_virtual_lab(output_dir=tmp_path / "sim", wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(tmp_path / "sim") as srv:
         subprocess.run([NODE_BIN, str(REPO_ROOT / "tests_web/e2e/recording_destination.cjs"), srv.base_url],
                        env=dict(os.environ, NODE_PATH=NODE_MODULES), timeout=75, check=True)
@@ -80,10 +80,10 @@ def test_recording_browser_uses_an_explicitly_selected_directory_or_native_downl
 
 @pytest.mark.timeout(90)
 def test_acquisition_graph_matches_the_published_major_and_minor_grid(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
 
-    build_web_twin(output_dir=tmp_path / "sim", wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    build_virtual_lab(output_dir=tmp_path / "sim", wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(tmp_path / "sim") as srv:
         subprocess.run([NODE_BIN, str(REPO_ROOT / "tests_web/e2e/release_acquisition_grid.cjs"), srv.base_url],
                        env=dict(os.environ, NODE_PATH=NODE_MODULES), timeout=75, check=True)
@@ -92,12 +92,12 @@ def test_acquisition_graph_matches_the_published_major_and_minor_grid(tmp_path):
 @pytest.mark.timeout(100)
 def test_signal_editor_released_layout_and_keyboard_actions(tmp_path):
     from pydaq.guis.signal_generation_sources import generate_source_waveform
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
 
-    sim_dir = tmp_path / "simulator"
+    sim_dir = tmp_path / "virtual-lab"
     traces = tmp_path / "signal-generation.json"
-    build_web_twin(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    build_virtual_lab(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(sim_dir) as server:
         proc = subprocess.run(
             [NODE_BIN, str(REPO_ROOT / "tests_web/e2e/signal_editor_layout.cjs"), server.base_url, str(traces)],

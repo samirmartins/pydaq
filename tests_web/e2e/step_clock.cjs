@@ -33,12 +33,12 @@ const {chromium}=require("playwright");
     await page.waitForFunction(()=>Number(document.querySelector("[data-sample-count]")?.dataset.sampleCount)>=4);
     await page.click("[data-sample-stop]");await page.waitForSelector("[data-sampled-operation]",{state:"detached"});
    }
-   const {calls,rows}=await page.evaluate(()=>({calls:window.outputChecks,rows:window.__PYDAQ_TWIN__.getState().artifacts["input.dat"].trim().split("\n").length}));
+   const {calls,rows}=await page.evaluate(()=>({calls:window.outputChecks,rows:window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts["input.dat"].trim().split("\n").length}));
    assert(calls.some(c=>c[1]==="output_stop")&&!calls.some(c=>c[1]==="run_step_response"));
    let count=0;for(const [at,kind,n] of calls)if(kind==="output_next"){
     count+=n;assert((count-1)*50<=at-calls[0][0]+12,"No future virtual writes");
    }
-   const meta=await page.evaluate(()=>JSON.parse(window.__PYDAQ_TWIN__.getState().artifacts["timing.json"]));
+   const meta=await page.evaluate(()=>JSON.parse(window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts["timing.json"]));
    assert.equal(meta.samples,count);assert.equal(meta.complete,false);
    assert.equal(rows,count);assert(count>=4&&count<39);
    if(mode==="realtime")await page.keyboard.press("Escape");

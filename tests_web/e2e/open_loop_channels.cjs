@@ -19,7 +19,7 @@ const {chromium} = require("playwright");
     await p.click('[data-plot-mode="end"]'); await run.click(); await p.waitForSelector(".release-standard-plot canvas");
     const labels=await p.locator(".release-standard-plot .legend-toggle").allTextContents();
     assert.deepEqual(labels,["Output - (A0)","Output - (A1)","Input - (D2)","Input - (D3)"]);
-    assert.equal(await p.evaluate(()=>window.__PYDAQ_TWIN__.getState().lastStep),null,"A multichannel run cannot implicitly seed a SISO design");
+    assert.equal(await p.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState().lastStep),null,"A multichannel run cannot implicitly seed a SISO design");
     await p.getByRole("button",{name:"More plot options"}).click();
     const [download]=await Promise.all([p.waitForEvent("download"),p.click("[data-step-save]")]);
     await download.saveAs(process.argv[3]); await p.keyboard.press("Escape");

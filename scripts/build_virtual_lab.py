@@ -1,4 +1,4 @@
-"""Build the 100% static browser bundle for PYDAQ Web Digital Twin."""
+"""Build the 100% static browser bundle for PYDAQ Virtual Lab."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ import zipfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-WEB_TWIN_DIR = REPO_ROOT / "web_twin"
-DEFAULT_OUTPUT = WEB_TWIN_DIR / "dist"
-MIRROR = WEB_TWIN_DIR / "runtime"
+VIRTUAL_LAB_DIR = REPO_ROOT / "virtual_lab"
+DEFAULT_OUTPUT = VIRTUAL_LAB_DIR / "dist"
+MIRROR = VIRTUAL_LAB_DIR / "runtime"
 PYODIDE_CORE = (
     "pyodide.mjs", "pyodide.asm.wasm", "pyodide.asm.mjs", "python_stdlib.zip", "pyodide-lock.json",
 )
@@ -49,10 +49,10 @@ def _find_node() -> str:
 
 
 def _find_node_modules() -> Path:
-    local = WEB_TWIN_DIR / "node_modules"
+    local = VIRTUAL_LAB_DIR / "node_modules"
     if local.is_dir():
         return local
-    raise FileNotFoundError("Run npm ci in web_twin before building.")
+    raise FileNotFoundError("Run npm ci in virtual_lab before building.")
 
 
 def _require_files(directory, names):
@@ -64,8 +64,8 @@ def _require_files(directory, names):
 
 def _package_pydaq_zip(destination: Path) -> None:
     pydaq_dir = REPO_ROOT / "pydaq"
-    sim_web_dir = WEB_TWIN_DIR / "sim_web"
-    worker_py_dir = WEB_TWIN_DIR / "py"
+    sim_web_dir = VIRTUAL_LAB_DIR / "sim_web"
+    worker_py_dir = VIRTUAL_LAB_DIR / "py"
 
     with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for name in PURE_PYDAQ_TOP_MODULES:
@@ -78,12 +78,12 @@ def _package_pydaq_zip(destination: Path) -> None:
             for py_file in sorted(utils_dir.glob("*.py")):
                 zf.write(py_file, f"pydaq/utils/{py_file.name}")
 
-        web_twin_init = WEB_TWIN_DIR / "__init__.py"
-        if web_twin_init.is_file():
-            zf.write(web_twin_init, "web_twin/__init__.py")
+        virtual_lab_init = VIRTUAL_LAB_DIR / "__init__.py"
+        if virtual_lab_init.is_file():
+            zf.write(virtual_lab_init, "virtual_lab/__init__.py")
         if sim_web_dir.is_dir():
             for py_file in sorted(sim_web_dir.glob("*.py")):
-                zf.write(py_file, f"web_twin/sim_web/{py_file.name}")
+                zf.write(py_file, f"virtual_lab/sim_web/{py_file.name}")
 
         if worker_py_dir.is_dir():
             for py_file in sorted(worker_py_dir.glob("*.py")):
@@ -96,13 +96,13 @@ def _render_index_html() -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PYDAQ Digital Twin · Web Simulator</title>
+  <title>PYDAQ Virtual Lab</title>
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <link rel="stylesheet" href="./assets/app.css" />
 </head>
 <body>
   <div id="app-root">
-    <main class="twin-splash" data-runtime-stage="init">
+    <main class="vlab-splash" data-runtime-stage="init">
       <div class="startup-panel">
         <img src="./assets/logo-dark.svg" alt="PYDAQ" width="280" height="64" />
         <span id="startup-message" role="status" data-startup-message>Initializing simulation environment…</span>
@@ -126,7 +126,7 @@ def _file_integrity(path: Path) -> str:
 
 
 def _offline_manifest(out: Path, app_files: list[str], runtime_integrities: dict[str, str], cache_version: str) -> None:
-    template = (WEB_TWIN_DIR / "src" / "worker" / "offline_service_worker.js").read_text(encoding="utf-8")
+    template = (VIRTUAL_LAB_DIR / "src" / "worker" / "offline_service_worker.js").read_text(encoding="utf-8")
     files = {**{name: _file_integrity(out / name) for name in sorted(set(app_files))}, **runtime_integrities}
     version = hashlib.sha256((json.dumps(files) + template).encode()).hexdigest()[:24]
     config = {"build": version, "runtime": cache_version, "files": files}
@@ -134,7 +134,7 @@ def _offline_manifest(out: Path, app_files: list[str], runtime_integrities: dict
     (out / "offline-worker.js").write_text(script, encoding="utf-8")
 
 
-def build_web_twin(
+def build_virtual_lab(
     output_dir: Path | str = DEFAULT_OUTPUT,
     wheels_dir: Path | str | None = None,
     pyodide_dir: Path | str | None = None,
@@ -157,8 +157,8 @@ def build_web_twin(
     env = dict(os.environ, NODE_PATH=str(node_modules))
 
     proc = subprocess.run(
-        [node_bin, str(WEB_TWIN_DIR / "build.cjs"), str(out)],
-        cwd=str(WEB_TWIN_DIR),
+        [node_bin, str(VIRTUAL_LAB_DIR / "build.cjs"), str(out)],
+        cwd=str(VIRTUAL_LAB_DIR),
         env=env,
         capture_output=True,
         text=True,
@@ -169,14 +169,14 @@ def build_web_twin(
     app_files = [*json.loads(proc.stdout), "assets/pyodide_worker.js", "assets/pydaq_pkg.zip",
                  "assets/favicon.svg", "assets/logo-dark.svg", "assets/workbench-logo.png",
                  "index.html", "runtime-config.json"]
-    shutil.copy2(WEB_TWIN_DIR / "src" / "fonts" / "OFL-PYDAQWorkbenchSans.txt",
+    shutil.copy2(VIRTUAL_LAB_DIR / "src" / "fonts" / "OFL-PYDAQWorkbenchSans.txt",
                  assets_dir / "fonts" / "OFL-PYDAQWorkbenchSans.txt")
     _package_pydaq_zip(assets_dir / "pydaq_pkg.zip")
     shutil.copy2(REPO_ROOT / "logo" / "svg" / "app-icon.svg", assets_dir / "favicon.svg")
     shutil.copy2(REPO_ROOT / "logo" / "svg" / "logo-dark.svg", assets_dir / "logo-dark.svg")
     shutil.copy2(REPO_ROOT / "pydaq" / "uis" / "imgs" / "logo.png", assets_dir / "workbench-logo.png")
 
-    plants_src = WEB_TWIN_DIR / "assets" / "plants"
+    plants_src = VIRTUAL_LAB_DIR / "assets" / "plants"
     if plants_src.is_dir():
         plants_dst = assets_dir / "plants"
         plants_dst.mkdir(parents=True, exist_ok=True)
@@ -218,13 +218,13 @@ def build_web_twin(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build the static PYDAQ Web Digital Twin bundle.")
+    parser = argparse.ArgumentParser(description="Build the static PYDAQ Virtual Lab bundle.")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--wheels-dir", type=Path, default=None)
     parser.add_argument("--pyodide-dir", type=Path, default=None)
     args = parser.parse_args(argv)
-    out = build_web_twin(args.output, wheels_dir=args.wheels_dir, pyodide_dir=args.pyodide_dir)
-    print(f"Built static PYDAQ Web Twin bundle at {out}")
+    out = build_virtual_lab(args.output, wheels_dir=args.wheels_dir, pyodide_dir=args.pyodide_dir)
+    print(f"Built static PYDAQ Web Virtual Lab bundle at {out}")
     return 0
 
 

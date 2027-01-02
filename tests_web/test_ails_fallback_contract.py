@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from web_twin.sim_web import release_ails
+from virtual_lab.sim_web import release_ails
 
 
 @pytest.mark.parametrize("matrix,target,rcond", [

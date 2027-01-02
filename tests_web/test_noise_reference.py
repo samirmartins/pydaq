@@ -7,9 +7,9 @@ import numpy as np
 import pytest
 from scipy.signal import max_len_seq
 
-from web_twin.sim_web.plants import PhysicalPlant
+from virtual_lab.sim_web.plants import PhysicalPlant
 
-TABLE = Path(__file__).resolve().parents[1] / "web_twin/src/noise_reference_mv.json"
+TABLE = Path(__file__).resolve().parents[1] / "virtual_lab/src/noise_reference_mv.json"
 # Bit durations in seconds, chosen for the dynamics of each plant.
 BIT_TIME = {"rc_two_stage": 1., "dc_motor": .5, "thermal_rig": 2.,
             "solenoid_hysteresis": .25}

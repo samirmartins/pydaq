@@ -4,7 +4,7 @@ import json
 import pytest
 from PIL import Image
 
-from scripts.compare_twin_state import compare_state
+from scripts.compare_virtual_lab_state import compare_state
 
 
 def capture(directory, *, x=2, label="Apply", scale=1, color=(30, 40, 50)):

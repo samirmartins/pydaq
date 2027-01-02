@@ -1,7 +1,7 @@
 """Scientific contracts from the released desktop Pareto setup."""
 import pytest
 
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 
 
 def polynomial(**changes):

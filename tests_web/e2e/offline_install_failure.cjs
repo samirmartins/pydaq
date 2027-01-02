@@ -34,7 +34,7 @@ const { chromium } = require("playwright");
     assert.equal(failedState, "redundant", "Content inconsistent with the build manifest must never activate.");
     assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null);
     assert.equal(await page.evaluate(async () => (await caches.keys()).filter(key => key.startsWith("pydaq-build:")).length), 0);
-    assert.equal(await page.evaluate(async () => (await window.__PYDAQ_TWIN__.selfCheck()).control_ok), true);
+    assert.equal(await page.evaluate(async () => (await window.__PYDAQ_VIRTUAL_LAB__.selfCheck()).control_ok), true);
 
     await copyFile(cleanPlant, stagedPlant);
     await page.reload();

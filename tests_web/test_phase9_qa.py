@@ -11,11 +11,11 @@ from tests_web._server import NODE_BIN, NODE_MODULES, WHEELS_CACHE
 
 @pytest.mark.timeout(90)
 def test_phase9_subpath_axe_accessibility_and_isolation(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
     from tests_web._server import StaticSubpathServer
 
-    sim_dir = tmp_path / "simulator"
-    build_web_twin(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=None)
+    sim_dir = tmp_path / "virtual-lab"
+    build_virtual_lab(output_dir=sim_dir, wheels_dir=WHEELS_CACHE, pyodide_dir=None)
     result_file = tmp_path / "phase9.json"
 
     with StaticSubpathServer(sim_dir) as srv:
@@ -31,7 +31,7 @@ def test_phase9_subpath_axe_accessibility_and_isolation(tmp_path):
 
     data = json.loads(result_file.read_text(encoding="utf-8"))
     assert data["pageErrors"] == []
-    assert data["subpathUrl"].endswith("/simulator/")
+    assert data["subpathUrl"].endswith("/virtual-lab/")
     serious = [v for v in data["violations"] if v["impact"] in ("critical", "serious")]
     assert serious == [], f"Accessibility serious/critical violations: {serious}"
     assert data["desktopNoOverflow"] is True

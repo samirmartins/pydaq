@@ -20,7 +20,7 @@ const {chromium}=require("playwright");
   await page.click("[data-footer-cta]");await page.waitForFunction(()=>+document.querySelector("[data-sample-count]")?.dataset.sampleCount>=8);
   await setBias(4);
   await page.waitForSelector("[data-gd-stats]");
-  const result=await page.evaluate(()=>({calls:window.adcCalls.map(v=>[v[0],v[1],v[2]?.u_bias]),data:window.__PYDAQ_TWIN__.getState().artifacts["data.dat"]}));
+  const result=await page.evaluate(()=>({calls:window.adcCalls.map(v=>[v[0],v[1],v[2]?.u_bias]),data:window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts["data.dat"]}));
   assert(!result.calls.some(c=>c[1]==="run_get_data"),"A deferred trace must not be acquired in advance");
   assert(result.calls.some(c=>c[1]==="acquisition_next"&&c[2]===0));
   assert(result.calls.some(c=>c[1]==="acquisition_next"&&c[2]===4));
@@ -37,7 +37,7 @@ const {chromium}=require("playwright");
   assert(running.includes("acquisition_next")&&!running.includes("run_get_data"),"Real-time plots must draw from live scans, not a prerecorded array");
   await page.click("[data-stream-stop]");
   await page.waitForFunction(()=>/Stopped at sample/.test(document.querySelector("[data-gd-stream-msg]")?.textContent||""));
-  const stopped=await page.evaluate(()=>({calls:window.adcCalls.map(c=>c[1]),timing:JSON.parse(window.__PYDAQ_TWIN__.getState().artifacts["timing.json"])}));
+  const stopped=await page.evaluate(()=>({calls:window.adcCalls.map(c=>c[1]),timing:JSON.parse(window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts["timing.json"])}));
   assert(stopped.calls.includes("acquisition_stop"));assert(!stopped.timing.complete);assert(stopped.timing.samples<81);
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

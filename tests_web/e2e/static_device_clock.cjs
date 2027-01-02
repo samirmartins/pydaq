@@ -48,7 +48,7 @@ const {chromium}=require("playwright");
     assert(frame.trace.length>0 && frame.trace.at(-1)*1000<=frame.at-frames[0].at+15,"Only elapsed scans may reach the worker");
    }
    await page.click("[data-sweep-stop]");await page.waitForSelector("[data-sweep-modal]",{state:"detached"});
-   assert.equal(await page.evaluate(()=>window.__PYDAQ_TWIN__.getState().lastStaticSweep),null);
+   assert.equal(await page.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState().lastStaticSweep),null);
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

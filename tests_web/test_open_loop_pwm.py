@@ -11,10 +11,10 @@ from tests_web._server import NODE_BIN, NODE_MODULES, PYODIDE_CACHE, WHEELS_CACH
 
 @pytest.mark.timeout(90)
 def test_generated_open_loop_uses_pwm_pins_and_preserves_digital_steps(tmp_path):
-    from scripts.build_web_twin import build_web_twin
+    from scripts.build_virtual_lab import build_virtual_lab
 
-    dest = tmp_path / "simulator"
-    build_web_twin(output_dir=dest, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
+    dest = tmp_path / "virtual-lab"
+    build_virtual_lab(output_dir=dest, wheels_dir=WHEELS_CACHE, pyodide_dir=PYODIDE_CACHE)
     with StaticSubpathServer(dest) as srv:
         subprocess.run([NODE_BIN, str(Path(__file__).parent / "e2e/open_loop_pwm.cjs"), srv.base_url],
                        env=dict(os.environ, NODE_PATH=NODE_MODULES), timeout=75, check=True)
@@ -22,7 +22,7 @@ def test_generated_open_loop_uses_pwm_pins_and_preserves_digital_steps(tmp_path)
 
 @pytest.mark.parametrize("action", ["preview_step_stimulus", "run_step_response"])
 def test_analog_open_loop_cannot_silently_threshold_on_a_digital_only_pin(action):
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     engine = WebSessionEngine()
     with pytest.raises(ValueError, match="D2.*PWM"):
@@ -38,7 +38,7 @@ def test_analog_open_loop_cannot_silently_threshold_on_a_digital_only_pin(action
 ])
 def test_recordings_keep_only_adc_scans_paired_with_a_held_command(family, kind, ts, duration, expected):
     import numpy as np
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     engine = WebSessionEngine()
     engine.select_board(family)
@@ -55,7 +55,7 @@ def test_default_uno_sine_matches_every_pwm_command_and_adc_scan_in_the_publishe
     """v0.0.9 AppImage with the virtual UNO/RC plant, A0/D3, seed 2026."""
     import hashlib
     import numpy as np
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     result = WebSessionEngine().run_step_response(dict(ts=.05, session_duration=10, stimulus_kind="sine",
                                                        input_channel="A0", output_channel="D3"))
@@ -70,7 +70,7 @@ def test_default_uno_sine_matches_every_pwm_command_and_adc_scan_in_the_publishe
 
 @pytest.mark.parametrize("wave", [[1], [[1, 2], [3, 4]], [0, float("nan")], [0, 5.1], [-1, 0]])
 def test_invalid_file_stimuli_do_not_reach_the_arduino(wave):
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     with pytest.raises(ValueError, match="finite samples|output range"):
         WebSessionEngine().run_step_response(dict(stimulus=dict(kind="file", waveform=wave), output_channel="D3"))
@@ -78,7 +78,7 @@ def test_invalid_file_stimuli_do_not_reach_the_arduino(wave):
 
 def test_file_stimulus_length_is_independent_of_the_old_session_duration():
     import numpy as np
-    from web_twin.sim_web.engine import WebSessionEngine
+    from virtual_lab.sim_web.engine import WebSessionEngine
 
     engine = WebSessionEngine()
     wave = [0., 1.25, 3.8, 5.]

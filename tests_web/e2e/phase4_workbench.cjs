@@ -65,7 +65,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     const openReference = page.locator("[data-bench-bar] [data-plant-reference]");
     assert.equal(await openReference.count(), 1);
     const snapshot = () => page.evaluate(() => {
-      const state = window.__PYDAQ_TWIN__.getState();
+      const state = window.__PYDAQ_VIRTUAL_LAB__.getState();
       return [state.plantId, state.modelHistory, state.physical, state.device, state.benchBiasV];
     });
     const original = await snapshot();
@@ -273,7 +273,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
 
     // Exercise the real component with a deterministic two-channel scan gap.
     const bundle = require("esbuild").buildSync({
-      entryPoints: [require("node:path").resolve(__dirname, "../../web_twin/src/components/plot_canvas.ts")],
+      entryPoints: [require("node:path").resolve(__dirname, "../../virtual_lab/src/components/plot_canvas.ts")],
       bundle: true, write: false, format: "iife", globalName: "plotFixture",
     });
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
@@ -310,7 +310,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     await page.click('[data-nav-op="get"]');
     await page.click('[data-plot-mode="off"]');
     await page.fill("[data-gd-dur]", "2.4");
-    const previousRecording = await page.evaluate(() => window.__PYDAQ_TWIN__.getState().artifacts);
+    const previousRecording = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts);
     await page.fill("[data-gd-ts]", "-1");
     assert(await page.locator("[data-footer-cta]").isDisabled(), "Invalid timing disables acquisition instead of running a clamped session");
     const notice = page.locator("[data-footer-status]");
@@ -319,7 +319,7 @@ const [baseUrl, outPath] = process.argv.slice(2);
     assert(await page.locator("[data-gd-ts]").evaluate(el => el === document.activeElement));
     assert.equal(await page.inputValue("[data-gd-dur]"), "2.4");
     await page.locator("[data-footer-cta]").evaluate(el => el.click());
-    assert.deepEqual(await page.evaluate(() => window.__PYDAQ_TWIN__.getState().artifacts), previousRecording);
+    assert.deepEqual(await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().artifacts), previousRecording);
     await page.fill("[data-gd-ts]", "0.02");
     await fault.selectOption("disconnected");
     await page.click("[data-footer-cta]");

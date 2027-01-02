@@ -7,8 +7,8 @@ import json
 import numpy as np
 import pytest
 
-from web_twin.sim_web import VirtualArduinoBoard, VirtualNidaqBoard
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web import VirtualArduinoBoard, VirtualNidaqBoard
+from virtual_lab.sim_web.engine import WebSessionEngine
 
 
 def test_published_legacy_capture_keeps_the_original_80_pairs_on_both_channels():
@@ -42,7 +42,7 @@ def test_published_legacy_capture_keeps_the_original_80_pairs_on_both_channels()
     (VirtualNidaqBoard(), .05, [], False, 0., "virtual-scan-clock"),
 ])
 def test_scan_clocks_declare_their_model_and_do_not_assume_legacy_adc_spacing(board,ts,outputs,pwm,spacing,model):
-    from web_twin.sim_web.scan_clock import channel_clock
+    from virtual_lab.sim_web.scan_clock import channel_clock
 
     chans = ["A1", "A0"] if board.family == "arduino" else ["Dev1/ai1","Dev1/ai0"]
     times, info = channel_clock([ts,2*ts],chans,board,ts,outputs=outputs,pwm=pwm)

@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from scipy import signal
 
-from web_twin.sim_web.engine import WebSessionEngine
+from virtual_lab.sim_web.engine import WebSessionEngine
 
 
 FIR_WINDOWS = {

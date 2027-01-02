@@ -11,10 +11,10 @@ const {chromium}=require("playwright");
   await page.click("[data-footer-cta]");
   await page.waitForSelector("[data-step-save]");await page.waitForSelector("[data-step-settling]");
   await page.keyboard.press("Escape");
-  assert(await page.evaluate(()=>window.__PYDAQ_TWIN__.getState().lastStep?.time.length>0));
+  assert(await page.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState().lastStep?.time.length>0));
   await page.click("[data-reset-plant]");
   const report=await page.evaluate(async ()=>{
-    const twin=window.__PYDAQ_TWIN__;
+    const twin=window.__PYDAQ_VIRTUAL_LAB__;
     let blocked=false;
     try{await twin.engineCall("design_auto_prbs",{use_last_step:true});}catch(e){blocked=String(e).includes("Step Response");}
     const state=twin.getState();

@@ -38,7 +38,7 @@ const {chromium} = require("playwright");
     await page.locator("[data-gm-results]").waitFor({timeout:15000});
     const identificationSeconds=(Date.now()-start)/1000;
     assert(identificationSeconds>=1.575);
-    const record=await page.evaluate(()=>window.__PYDAQ_TWIN__.getState().lastModel.recording);
+    const record=await page.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel.recording);
     const time=(record.raw||record).time;
     assert.equal(time.length,64);
     assert(time.every((t,i)=>!i || Math.abs(t-time[i-1]-.025)<1e-9));

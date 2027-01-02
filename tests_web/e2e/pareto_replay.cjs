@@ -13,7 +13,7 @@ const [url, input, output] = process.argv.slice(2);
     const reports = {};
     for (const [name, spec] of Object.entries(cases)) {
       reports[name] = await page.evaluate(async ({recording,method}) => {
-        const call = window.__PYDAQ_TWIN__.engineCall;
+        const call = window.__PYDAQ_VIRTUAL_LAB__.engineCall;
         const setup = await call("preview_pareto_setup", {method, source:"poly", points:10,
           low:0, high:5, count:10, preview:5, gain:false, coefficients:[0, .5]});
         const fit = await call("run_pareto_analysis", {recording, method,

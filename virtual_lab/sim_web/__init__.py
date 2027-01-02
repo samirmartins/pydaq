@@ -1,4 +1,4 @@
-"""Headless simulation plants, virtual boards, and session engine for PYDAQ Web Digital Twin."""
+"""Headless simulation plants, virtual boards, and session engine for PYDAQ Virtual Lab."""
 
 from .boards import ARDUINO_PORTS, NIDAQ_MODELS, VirtualArduinoBoard, VirtualNidaqBoard, create_virtual_board
 from .plants import PLANT_IDS, PhysicalPlant, create_plant, list_plant_metadata
