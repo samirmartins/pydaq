@@ -64,7 +64,7 @@ def test_measured_step_tunes_pid_and_refuses_flat_record(process, tmp_path):
 
 def test_live_industrial_record_can_be_cancelled_and_interlocked(process):
     sim, backend, inputs, outputs, lock = process
-    sid = SystemIdentification(ts=0.04, session_duration=2, ao_min=10, ao_max=40, save=False)
+    sid = SystemIdentification(ts=0.04, session_duration=5, ao_min=10, ao_max=40, save=False)
     sid._industrial_io = backend, inputs, outputs, lock
     signal = LiveExcitation([10] * 5 + [40] * 5, 0.04, 10)
     with LiveHistory() as history:
