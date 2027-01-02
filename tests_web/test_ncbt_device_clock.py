@@ -13,6 +13,31 @@ def config(mode):
                 plant_num=[0.,.2],plant_den=[1.,-.8])
 
 
+@pytest.mark.parametrize("board", ["arduino", "nidaq"])
+def test_last_step_matches_the_ncbt_scan_clock_without_changing_the_recording(board):
+    engine = WebSessionEngine(board_family=board)
+    engine.board.noise_scale = 0
+    pin, drive = ("A1", "D3") if board == "arduino" else ("ai1", "ao0")
+    cfg = dict(ts=.05, input_channel=pin, output_channel=drive, mode="hardware")
+    step = engine.run_step_response(dict(cfg, session_duration=10., step_time=2., u_init=0.,
+                                         u_final=5., calculate_pid=False))
+    original = deepcopy(step)
+    # Independently collect the same step using the NCbT read-before-write loop.
+    scan, _ = engine._sample_target(cfg, cfg["ts"])
+    direct = np.array([scan(value) for value in step["input"]])
+    t = np.arange(len(direct)) * cfg["ts"]
+    # Arduino's first ADC read has no preceding command and its final read
+    # has no following command. Compare only the common measured interval.
+    start = int(board == "arduino")
+    expected = dict(time=t[start:], u=direct[start:, 0], y=direct[start:, 1])
+    replay = engine.run_ddc_ncbt(dict(cfg, excitation_source="last_step"))
+    for key, values in expected.items():
+        np.testing.assert_allclose(replay["collect"][key], values, atol=1e-13)
+    reference = engine.run_ddc_ncbt(dict(cfg, excitation_source="recorded", **expected))
+    np.testing.assert_allclose(replay["rho"], reference["rho"], rtol=1e-10)
+    assert engine.last_step == original
+
+
 @pytest.mark.parametrize("board",["arduino","nidaq"])
 @pytest.mark.parametrize("mode",["hardware","simulation"])
 def test_clocked_ncbt_uses_the_native_collection_control_and_released_numerics(board,mode):
