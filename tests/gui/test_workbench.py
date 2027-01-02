@@ -1126,7 +1126,12 @@ def test_desktop_separates_canvas_inputs_and_summary(desk, qtbot):
         desk.family.setCurrentIndex(board)
         for index in range(7):
             desk.buttons.button(index).click()
-            palette = desk.forms.currentWidget().palette()
+            qtbot.wait(0)
+            form = desk.forms.currentWidget()
+            form.ensurePolished()
+            desk.summary.ensurePolished()
+            desk.board_setup.ensurePolished()
+            palette = form.palette()
             assert palette.window().color().lightnessF() < .93
             assert contrast(palette.windowText(), palette.window()) >= 7
             assert desk.family.palette().base().color().lightnessF() > .97
@@ -1137,6 +1142,10 @@ def test_desktop_separates_canvas_inputs_and_summary(desk, qtbot):
     desk.setup()
     editor = desk.window.firmware_upload
     qtbot.addWidget(editor)
+    qtbot.wait(0)
+    editor.ensurePolished()
+    editor.context.ensurePolished()
+    editor.board_combo.ensurePolished()
     assert editor.palette().window().color().lightnessF() < .93
     assert editor.context.palette().window().color().lightnessF() < .88
     assert editor.board_combo.palette().base().color().lightnessF() > .97
