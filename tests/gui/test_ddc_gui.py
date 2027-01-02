@@ -451,10 +451,22 @@ def dialog(qtbot, arduino, clock, tmp_path):
 
 
 def finish(window, qtbot):
+    """Wait for the Arduino DDC worker to finish before dispatching queued GUI updates."""
+    finished = threading.Event()
+    original_init = ExperimentWorker.__init__
+
+    def init(worker, *args, **kwargs):
+        original_init(worker, *args, **kwargs)
+        worker.finished.connect(lambda _: finished.set(), Qt.DirectConnection)
+
     with qtbot.capture_exceptions():  # showing rho fails (B30), the cycle goes on
-        window.button_start.click()
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(ExperimentWorker, "__init__", init)
+            window.button_start.click()
         thread = window.thread
         _keep = window.worker
+        if thread is not None:
+            assert finished.wait(15), "Arduino DDC worker did not finish"
         # QThread.isFinished() can precede the GUI slot that restores the controls.
         qtbot.waitUntil(
             lambda: window.last_result is not None and window.thread is None, timeout=20000
