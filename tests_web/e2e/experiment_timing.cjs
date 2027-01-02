@@ -1,0 +1,58 @@
+const assert = require("node:assert/strict");
+const {chromium} = require("playwright");
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH, args:["--no-sandbox","--disable-dev-shm-usage"]});
+  try {
+    const page = await browser.newPage({viewport:{width:1360,height:800}});
+    const errors=[];page.on("pageerror",e=>errors.push(String(e)));
+    await page.goto(process.argv[2]);
+    await page.waitForSelector('[data-runtime-layer="2"]',{timeout:90000});
+    await page.click('[data-nav-op="model"]');
+    await page.fill("[data-gm-ts]",".025");
+    await page.fill("[data-gm-dur]","1.6");
+    await page.click("[data-open-exc-preview]");
+    await page.uncheck("[data-prbs-auto]");
+    await page.click("[data-prbs-apply]");
+    await page.click("[data-footer-cta]");
+    await page.waitForFunction(()=>Number(document.querySelector("[data-sample-count]")?.dataset.sampleCount)>3);
+    assert.equal(await page.locator("[data-gm-results]").count(),0);
+    const realtime=page.locator("[data-sampled-operation]");
+    assert.equal(await realtime.locator("xpath=ancestor::*[@role='dialog']").count(),1,"Use a separate collection window");
+    assert(await realtime.locator("canvas").isVisible());
+    assert(await realtime.getByRole("img",{name:"PWM (0–255)"}).isVisible(),
+      "Released Uno identification shows the applied PWM scale during real-time collection");
+    await realtime.locator("[data-plot-crosshair-btn]").click();
+    const axes=await realtime.locator(".u-over").boundingBox();
+    await page.mouse.move(axes.x+2,axes.y+axes.height/2);
+    const first=await realtime.locator("[data-plot-crosshair]").innerText();
+    assert.match(first,/^x 0(?:\.0+)?\s+·\s+Applied input/, "First command belongs to the write at time zero");
+    assert.doesNotMatch(first,/Measured output/, "The first measurement has not occurred at the initial command time");
+    await page.click("[data-sample-stop]");
+    await page.waitForFunction(()=>!document.querySelector("[data-footer-cta]").disabled);
+    assert.equal(await page.locator("[data-gm-results]").count(),0,"Stopping collection does not fit a model");
+    const start=Date.now();
+    await page.click("[data-footer-cta]");
+    await page.waitForFunction(()=>Number(document.querySelector("[data-sample-count]")?.dataset.sampleCount)>4);
+    const mid=Number(await page.locator("[data-sample-count]").getAttribute("data-sample-count"));
+    assert(mid<64 && await page.locator("[data-gm-results]").count()===0);
+    await page.locator("[data-gm-results]").waitFor({timeout:15000});
+    const identificationSeconds=(Date.now()-start)/1000;
+    assert(identificationSeconds>=1.575);
+    const record=await page.evaluate(()=>window.__PYDAQ_VIRTUAL_LAB__.getState().lastModel.recording);
+    const time=(record.raw||record).time;
+    assert.equal(time.length,64);
+    assert(time.every((t,i)=>!i || Math.abs(t-time[i-1]-.025)<1e-9));
+    await page.keyboard.press("Escape");
+    await page.fill("[data-gm-dur]","10"); await page.fill("[data-gm-ts]",".02");
+    await page.click("[data-open-model-settings]"); await page.check("[data-ms-offline]");
+    await page.click("[data-ms-apply]"); await page.click("[data-footer-cta]");
+    await page.waitForFunction(()=>Number(document.querySelector("[data-sampled-operation] [data-sample-count]")?.dataset.sampleCount)>1,null,{timeout:4000});
+    assert.equal(await page.locator("[data-offline-modal]").count(),0,"Collect a fresh independent record before configuring the search");
+    assert.equal(await page.locator("[data-sampled-operation] canvas").count(),0,"Do not reveal held-out traces");
+    await page.click("[data-sample-stop]");
+    await page.waitForFunction(()=>!document.querySelector("[data-sampled-operation]"));
+    assert.equal(await page.locator("[data-offline-modal]").count(),0,"Cancellation cannot publish a partial recording to the search");
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({identificationSeconds,mid,total:time.length}));
+  } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

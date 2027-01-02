@@ -45,6 +45,21 @@ pip install pydaq
 </figure>
 </section>
 
+<section class="vlab-band" id="virtual-lab" aria-labelledby="virtual-lab-heading">
+  <div>
+    <h2 id="virtual-lab-heading">Try the PYDAQ Virtual Lab</h2>
+    <p class="vlab-band__desc">
+      Explore virtual Arduino and NI-DAQ experiments across four simulated plants -
+      <strong>RC Network</strong>, <strong>DC Motor</strong>, <strong>Thermal Rig</strong>, and <strong>Solenoid</strong> -
+      using the same PYDAQ v0.0.9 algorithms.
+    </p>
+  </div>
+  <div class="vlab-band__cta">
+    <a class="pydaq-button primary" href="/virtual-lab/" target="_blank" rel="noopener noreferrer">Launch Virtual Lab <span aria-hidden="true">↗</span></a>
+    <small>Works offline after first load</small>
+  </div>
+</section>
+
 <section class="home-section" id="a-complete-workflow-one-step-at-a-time">
   <div class="experiment-heading">
     <h2 id="capabilities">Experiment guides</h2>

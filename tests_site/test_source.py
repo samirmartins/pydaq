@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'docs'
+GENERATED_ROUTES = {'/virtual-lab/'}
 LEGACY = '''index arduino_firmware performance_benchmark data_driven_control_arduino data_driven_control_nidaq digital_filters_arduino digital_filters_nidaq error_dictionary data_acquisition_arduino data_acquisition_nidaq system_identification_arduino system_identification_nidaq jupyter_notebooks lqr_control_arduino lqr_control_nidaq pid_control_arduino pid_control_nidaq signal_generation_arduino signal_generation_nidaq open_loop_experiment_arduino open_loop_experiment_nidaq'''.split()
 
 
@@ -34,7 +35,8 @@ def test_legacy_pages_and_navigation():
     config = yaml.safe_load((ROOT / 'mkdocs.yml').read_text())
     nav = set(nav_paths(config['nav']))
     assert {f'{name}.md' for name in LEGACY} <= nav
-    assert nav == {p.relative_to(DOCS).as_posix() for p in DOCS.rglob('*.md')}
+    assert GENERATED_ROUTES <= nav
+    assert nav - GENERATED_ROUTES == {p.relative_to(DOCS).as_posix() for p in DOCS.rglob('*.md')}
 
 
 def test_home_entry_points():
@@ -45,6 +47,7 @@ def test_home_entry_points():
                   'getting_started/simulation/', 'reference/'):
         assert home.select_one(f'.pydaq-hero a[href="{route}"]'), route
     assert 'pip install pydaq' in home.select_one('.pydaq-hero').get_text()
+    assert home.select_one('#virtual-lab a[href="/virtual-lab/"]')
     for route in ('getting_started/arduino/', 'getting_started/nidaq/', 'jupyter_notebooks/',
                   'jupyter_notebooks/#offline-control-and-filtering-examples',
                   'jupyter_notebooks/#hardware-experiments-arduino-ni-daq',
@@ -84,6 +87,8 @@ def test_local_markdown_links():
                     continue
                 url = urlsplit(value)
                 if url.scheme or url.netloc or not url.path:
+                    continue
+                if url.path in GENERATED_ROUTES:
                     continue
                 rel = unquote(url.path)
                 dest = (DOCS / rel.lstrip('/')) if rel.startswith('/') else path.parent / rel

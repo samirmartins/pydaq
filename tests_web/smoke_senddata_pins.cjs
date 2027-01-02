@@ -1,0 +1,34 @@
+const { chromium } = require("playwright");
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  const page = await browser.newPage({ viewport: { width: 1360, height: 800 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.goto(process.argv[2], { waitUntil: "domcontentloaded" });
+  await page.waitForSelector('[data-runtime-layer="1"], [data-runtime-layer="2"]', { timeout: 90000 });
+  await page.click('[data-nav-op="send"]');
+  await page.waitForSelector("[data-sd-ch-summary]", { timeout: 10000 });
+  await page.check("[data-extra-arduinos]");
+  await page.selectOption("[data-device-select]", {label:"Arduino Mega 2560 (COM3)"});
+  await page.click("[data-sd-ch-summary]");
+  const boxes=page.locator("[data-sd-channel]");
+  const opts=await boxes.evaluateAll(items=>items.map(it=>it.value));
+  const selectOnly=async name=>{
+    for(const box of await boxes.all()) await box.setChecked((await box.inputValue())===name);
+    await page.keyboard.press("Escape");
+  };
+  if (!opts.includes("D53")) throw new Error("D53 missing: " + opts.join(","));
+  if (!opts.includes("D44 (PWM)")) throw new Error("D44 (PWM) missing");
+  await selectOnly("D22");
+  await page.waitForTimeout(300);
+  const summary = await page.locator("body").innerText();
+  if (!/digital|non.PWM/i.test(summary)) throw new Error("non-PWM summary missing for D22");
+  await page.click("[data-sd-ch-summary]");
+  await selectOnly("D3 (PWM)");
+  await page.waitForTimeout(300);
+  const summary2 = await page.locator("body").innerText();
+  if (!/8-bit PWM/.test(summary2)) throw new Error("PWM summary missing for D3");
+  if (errors.length) throw new Error("page errors: " + errors.join(" | "));
+  console.log(`SMOKE PASS: ${opts.length} output pins incl. D53, PWM/non-PWM summaries`);
+  await browser.close();
+})().catch((e) => { console.error("SMOKE FAIL:", e.message); process.exit(1); });

@@ -1,0 +1,48 @@
+name: virtual-lab
+
+on:
+  push:
+    paths:
+      - "virtual_lab/**"
+      - "tests_web/**"
+      - "scripts/build_virtual_lab.py"
+      - "scripts/compare_virtual_lab_state.py"
+      - "pydaq/**"
+      - "pyproject.toml"
+      - ".github/workflows/virtual-lab.yml"
+  pull_request:
+    paths:
+      - "virtual_lab/**"
+      - "tests_web/**"
+      - "scripts/build_virtual_lab.py"
+      - "scripts/compare_virtual_lab_state.py"
+      - "pydaq/**"
+      - "pyproject.toml"
+      - ".github/workflows/virtual-lab.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  virtual-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+      MPLBACKEND: Agg
+      # pytest isolates HOME per test. Keep Chromium beside the Playwright installation.
+      PLAYWRIGHT_BROWSERS_PATH: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Qt system libraries (Linux)
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+      - run: pip install -e ".[test]"
+      - run: npm ci && npx playwright install --with-deps chromium && npm run typecheck
+        working-directory: virtual_lab
+      - run: python -m pytest tests_web --cov --cov-config=virtual_lab/coverage.ini --cov-report=term

@@ -1,0 +1,77 @@
+const assert = require("node:assert/strict");
+const {chromium} = require("playwright");
+(async () => {
+  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH, args:["--no-sandbox","--disable-dev-shm-usage"]});
+  try {
+    const p=await b.newPage({viewport:{width:1360,height:800}});
+    await p.goto(process.argv[2]); await p.waitForSelector('[data-runtime-layer="2"]');
+    await p.click('[data-nav-op="ddc"]'); await p.click('[data-ddc-mode="simulation"]');
+    const plant=p.locator("[data-ddc-plant-details]"),design=p.locator("[data-ddc-design-details]");
+    assert.equal(await plant.locator("summary").innerText({timeout:2500}),"Simulated plant");
+    assert.equal(await design.locator("summary").innerText(),"Controller design");
+    assert(!(await p.locator("[data-ddc-src]").isVisible()));
+    await plant.locator("summary").click();
+    const gain=plant.getByLabel("Plant numerator coefficient 1",{exact:true});
+    assert.equal(await gain.inputValue(),"0.2");await gain.fill("0.31");
+    assert.match(await p.innerText("[data-ddc-plant-summary]"),/0.31/);
+    const denominator=plant.getByLabel("Plant denominator coefficient 0",{exact:true});
+    await denominator.fill("0");assert(await p.isDisabled("[data-footer-cta]"));await denominator.fill("1");
+    await design.locator("summary").click();
+    await design.getByLabel("Basis functions:",{exact:true}).fill("3");
+    assert.equal(await design.locator('[data-coefficients="numerator"] tbody tr').count(),3);
+    await design.getByLabel("Basis functions:",{exact:true}).fill("2");
+    const numeratorSize=design.getByLabel("Numerator size:",{exact:true});
+    await numeratorSize.fill("4");
+    const first=design.getByLabel("β1 Numerator coefficient 0",{exact:true});
+    const interior=design.getByLabel("β1 Numerator coefficient 1",{exact:true});
+    const tail=design.getByLabel("β1 Numerator coefficient 3",{exact:true});
+    const original=await first.inputValue();
+    await tail.fill("0,25"); assert.equal(await tail.inputValue(),"0.25");
+    assert.equal(await interior.inputValue(),"");
+    assert(await p.locator("[data-footer-cta]").isEnabled(),"An empty interior coefficient means zero");
+    await tail.fill("not-a-number");
+    assert(await p.locator("[data-footer-cta]").isDisabled(),"An invalid entered coefficient must never become a zero or disappear from the model");
+    await numeratorSize.fill("5");
+    assert.equal(await tail.inputValue(),"not-a-number","Resizing must preserve the invalid draft visibly");
+    assert(await p.locator("[data-footer-cta]").isDisabled());
+    await tail.fill("");
+    assert(await p.locator("[data-footer-cta]").isEnabled(),"A genuinely blank tail is omitted");
+    assert.equal(await first.inputValue(),original);
+    await numeratorSize.fill("2");
+    await p.click("[data-ddc-settings]");
+    const draft=p.getByRole("dialog").getByLabel("β1 numerator coefficient 0",{exact:true});
+    await draft.fill(".78");
+    await p.keyboard.press("Escape");
+    assert.equal(await first.inputValue(),original,"Cancel must retain the inline basis");
+    await design.locator("summary").click();await plant.locator("summary").click();
+    await p.click("[data-footer-cta]");
+    const source=p.getByRole("dialog").getByLabel("Excitation",{exact:true});
+    assert.equal(await source.inputValue({timeout:3000}),"prbs");
+    const box=await p.getByRole("dialog").boundingBox(); assert.equal(box.width,1160); assert.equal(box.height,740);
+    assert.equal(await p.locator("[data-ddc-plot] [role=img][aria-label*=PWM]").count(),0,
+      "Native Simulation collection has no hardware PWM axis");
+    await p.click('[data-ddc-tab="control"]');
+    assert.equal(await p.locator('[data-ddc-plot] [aria-label="PWM"]').count(),1,
+      "The control tab retains the native secondary controller scale labelled PWM");
+    const setpoint=await p.locator("[data-ddc-session-sp]").boundingBox();
+    const apply=await p.locator("[data-ddc-apply-sp]").boundingBox();
+    assert(Math.abs(setpoint.x-apply.x)<2&&Math.abs(setpoint.width-apply.width)<2,
+      "The released Apply button fills the column below its setpoint");
+    await p.click('[data-ddc-tab="collect"]');
+    await p.click("[data-ddc-configure]");
+    const auto=p.getByLabel("Auto-design PRBS"); assert(await auto.isChecked());
+    assert(await p.getByLabel("PRBS bits").isDisabled()); await auto.uncheck();
+    await p.getByLabel("PRBS bits").fill("7"); await p.getByLabel("Samples per bit").fill("3");
+    await p.click("[data-ncbt-prbs-close]"); await p.click("[data-ddc-configure]");
+    assert.equal(await p.getByLabel("PRBS bits").inputValue(),"7"); assert(!(await auto.isChecked()));
+    await p.click("[data-ncbt-prbs-close]");
+    await source.selectOption("ternary"); assert(await p.isDisabled("[data-ddc-start]"));
+    await p.click("[data-ddc-configure]"); await p.locator('[data-source-field="middle"]').fill("2.31");
+    await p.locator("[data-source-chart] canvas").first().waitFor();
+    assert.equal(await p.locator("[data-source-chart] canvas").count(),1);
+    await p.click("[data-source-apply]"); await p.click("[data-ddc-start]");
+    await p.waitForSelector('[data-ddc-phase="collect"]');
+    assert(await source.isDisabled()); assert(await p.isDisabled("[data-ddc-configure]"));
+    await p.click("[data-stream-stop]"); await p.locator('[data-ddc-phase="stopped"]').waitFor(); assert(await source.isEnabled());
+  }finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

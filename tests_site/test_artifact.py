@@ -48,7 +48,11 @@ def test_routes_and_metadata():
 
 
 def test_internal_links_and_media():
-    pages = {p: read_html(p) for p in SITE.rglob('*.html')}
+    pages = {
+        p: read_html(p)
+        for p in SITE.rglob('*.html')
+        if p.relative_to(SITE).parts[:2] != ('virtual-lab', 'pyodide')
+    }
     errors = []
     for file, soup in pages.items():
         for tag in soup.select('main [href], main [src], main [poster], header [href], footer [href]'):
@@ -100,6 +104,7 @@ def test_sitemap_and_sharing():
 
 def test_public_artifact_allowlist():
     allowed = {'.html', '.css', '.js', '.json', '.map', '.xml', '.gz', '.png', '.svg', '.ico', '.jpg', '.jpeg', '.gif', '.webp', '.mp4', '.woff', '.woff2', '.ttf', '.txt', '.wasm', '.webmanifest', '.mjs', '.bin'}
+    vlab_only = {'.whl', '.zip', '.ts', '.md'}
     forbidden = re.compile(r'(?i)(?:[A-Z]:\\Users\\[^\\\s]+|/home/[^/\s]+/|/Users/[^/\s]+/|-----BEGIN (?:RSA |OPENSSH )?PRIVATE KEY-----)')
     assert (SITE / 'index.html').exists()
     for item in SITE.rglob('*'):
@@ -107,9 +112,21 @@ def test_public_artifact_allowlist():
             continue
         rel = item.relative_to(SITE)
         assert not any(part.startswith('.') or part in {'private', 'drafts'} for part in rel.parts), rel
-        assert item.name in {'CNAME', 'LICENSE'} or item.suffix.lower() in allowed, rel
-        if item.suffix in {'.html', '.css', '.js'}:
+        in_vlab = bool(rel.parts and rel.parts[0] == 'virtual-lab')
+        suffix = item.suffix.lower()
+        assert item.name in {'CNAME', 'LICENSE'} or suffix in allowed or (in_vlab and suffix in vlab_only), rel
+        if suffix in {'.html', '.css', '.js'}:
             assert not forbidden.search(item.read_text(encoding='utf-8', errors='replace')), rel
+
+
+def test_virtual_lab_bundle_embedded():
+    vlab = SITE / 'virtual-lab'
+    for rel in ('index.html', 'runtime-config.json', 'offline-worker.js', 'assets/app.js',
+                'assets/app.css', 'assets/pydaq_pkg.zip', 'pyodide/pyodide.asm.wasm'):
+        assert (vlab / rel).is_file(), f'Missing virtual-lab artifact: {rel}'
+    config = json.loads((vlab / 'runtime-config.json').read_text(encoding='utf-8'))
+    for wheel in config['wheels'].values():
+        assert (vlab / 'wheels' / wheel).is_file(), f'Missing virtual-lab wheel: {wheel}'
 
 
 def test_experiment_links():
