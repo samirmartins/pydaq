@@ -1757,9 +1757,9 @@ export function renderStepResponseView(pane: HTMLElement, ctx: ViewContext): voi
         label: `Output - (${pin})`, data: res.measured_channels?.[pin] ?? res.output,
         clock: i ? res.time_channels[pin] : undefined, color: ["#005452","#214788","#562e85"][i % 3],
       })),
-      ...srState.outputs.map((pin, i) => ({
+      ...srState.outputs.map((pin, i): PlotSeries => ({
         label: `Input - (${pin.replace(/ \(PWM\)$/,"")})`, data: res.applied_channels?.[pin] ?? res.input,
-        color: ["#811c39","#973909","#36550e"][i % 3], dash: [4,3], stepMode: true,
+        color: ["#811c39","#973909","#36550e"][i % 3], dash: [4,3], stepMode: isArd ? "preceding" : true,
       })),
     ];
 

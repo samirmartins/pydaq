@@ -1,5 +1,38 @@
 const assert=require("node:assert/strict");
 const {chromium}=require("playwright");
+const selectSinglePin=require("./select_single_pin.cjs");
+
+async function checkStepAlignment(page, family, mode) {
+  await page.selectOption("[data-family-select]", family);
+  await page.click('[data-nav-op="step"]');
+  await page.check('[data-save-radio="no"]');
+  await page.click(`[data-plot-mode="${mode}"]`);
+  await page.fill("#bench-noise", "0");
+  if (family === "arduino") await selectSinglePin(page.locator("[data-sr-out]"), "D3 (PWM)");
+  await page.fill("[data-sr-ts]", ".05");
+  await page.fill("[data-sr-dur]", "1");
+  await page.fill("[data-sr-steptime]", ".5");
+  await page.click("[data-footer-cta]");
+  await page.waitForSelector("[data-step-settling]");
+  const dialog = page.locator(".release-standard-plot");
+  await dialog.locator("[data-plot-reset]").click();
+  await dialog.locator("[data-plot-crosshair-btn]").click();
+  // With a 0..1 s viewport the exact middle is the write boundary. The
+  // crosshair uses the same time and voltage vectors as the drawn curves.
+  const box = await dialog.locator(".u-over").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await dialog.locator("[data-plot-crosshair]:not(:empty)").waitFor({state:"attached"});
+  const text = await dialog.locator("[data-plot-crosshair]").innerText();
+  assert.match(text, /x 0\.5000.*Input - .* 5\.000000/, family+" "+mode+": "+text);
+  const raw = await page.evaluate(() => window.__PYDAQ_VIRTUAL_LAB__.getState().lastStep);
+  assert.equal(raw.step_time_s, .5);
+  const edge = raw.input.findIndex(v => v > 0);
+  assert.equal(raw.time[edge], family === "arduino" ? .55 : .5);
+  assert(raw.output[raw.time.indexOf(.5)] < .01);
+  assert(raw.output[raw.time.indexOf(.55)] > 1);
+  assert.match(await dialog.locator("[data-plot-statusbar]").innerText(), new RegExp("Samples "+raw.time.length+" "));
+  await page.keyboard.press("Escape");
+}
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
  try {
@@ -42,6 +75,9 @@ const {chromium}=require("playwright");
    assert.equal(meta.samples,count);assert.equal(meta.complete,false);
    assert.equal(rows,count);assert(count>=4&&count<39);
    if(mode==="realtime")await page.keyboard.press("Escape");
+  }
+  for (const family of ["arduino","nidaq"]) for (const mode of ["end","realtime"]) {
+    await checkStepAlignment(page, family, mode);
   }
  }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -24,7 +24,8 @@ export interface PlotSeries {
   scale?: "y" | "pwm";
   points?: boolean;
   pointShape?: "circle" | "square";
-  stepMode?: boolean;
+  /** "preceding" pairs each ADC sample with the command held since the previous scan. */
+  stepMode?: boolean | "preceding";
   /** Each channel may be converted at a different time within the same scan. */
   clock?: number[];
   preciseGaps?: boolean;
@@ -355,6 +356,10 @@ export class PydaqPlotCanvas {
     downloadDataUrl("plot.png", canvas.toDataURL("image/png"));
   }
 
+  private get firstTime(): number {
+    return this.opts.series.some(s => s.stepMode === "preceding") ? 0 : this.opts.x[0];
+  }
+
   private buildDataArray(range?: [number,number], width = this.plot?.width ?? 560): uPlot.AlignedData {
     const xArr = this.opts.x.length ? this.opts.x : [0, 1];
     if (this.opts.acquisitionEnvelope && this.opts.x.length > width * 3) {
@@ -366,6 +371,17 @@ export class PydaqPlotCanvas {
       return aligned;
     }
     if (this.opts.acquisitionEnvelope) this.hostEl.dataset.renderedPoints = String(this.opts.x.length);
+    if (this.opts.x.length && this.opts.series.some(s => s.stepMode === "preceding")) {
+      // Only the display gains a point at zero. No ADC value exists there.
+      // Each command starts one scan earlier and lasts through its confirming read.
+      const axis = [0, ...xArr];
+      const columns = this.opts.series.map(s => s.stepMode === "preceding"
+        ? [...s.data, s.data[s.data.length - 1]] : [null, ...s.data]);
+      if (!this.opts.series.some(s => s.clock)) return [axis, ...columns];
+      return uPlot.join(this.opts.series.map((s, i) => [
+        s.clock ? [0, ...s.clock.slice(0, s.data.length)] : axis, columns[i],
+      ]));
+    }
     if (this.opts.x.length && this.opts.series.some(series => series.clock)) {
       return uPlot.join(this.opts.series.map(series => [
         (series.clock ?? xArr).slice(0, series.data.length), series.data,
@@ -403,7 +419,7 @@ export class PydaqPlotCanvas {
     const source=this.opts.xRangeSource;
     const linked=source?.activeXRange();
     if(source&&linked)return this.alignX(source,...linked);
-    const low=x[0], high=x[x.length-1];
+    const low=this.firstTime, high=x[x.length-1];
     if(this.windowSpanSec!=null&&high-low>this.windowSpanSec)return [high-this.windowSpanSec,high];
     return this.opts.desktopAxes
       ? desktopRange(low,high,this.opts.axisInsets ? this.plot.width-this.opts.axisInsets.left-this.opts.axisInsets.right : this.plot.width-90)
@@ -552,7 +568,7 @@ export class PydaqPlotCanvas {
     }
     const scales: uPlot.Scales = {
       x: { time: false, ...(this.opts.releaseGrid?{range:(u:uPlot,lo:number,hi:number)=>
-          lo===this.opts.x[0]&&hi===this.opts.x[this.opts.x.length-1]?desktopRange(lo,hi,insets?u.width-insets.left-insets.right:u.width-90):[lo,hi]}:{}) },
+          lo===this.firstTime&&hi===this.opts.x[this.opts.x.length-1]?desktopRange(lo,hi,insets?u.width-insets.left-insets.right:u.width-90):[lo,hi]}:{}) },
       y: this.opts.yRange ? { auto: false, range: this.opts.yRange } : {
         auto:true, ...(desktop ? {range:(u:uPlot,lo:number,hi:number)=>desktopRange(lo,hi,insets?u.height-insets.top-insets.bottom:u.height-45)}:{})},
     };
@@ -815,7 +831,7 @@ export class PydaqPlotCanvas {
     if (!this.plot) return;
     const xArr = this.opts.x;
     if (xArr.length >= 2) {
-      const [min,max] = this.opts.desktopAxes ? desktopRange(xArr[0],xArr[xArr.length-1],this.opts.axisInsets ? this.plot.width-this.opts.axisInsets.left-this.opts.axisInsets.right : this.plot.width-90)
+      const [min,max] = this.opts.desktopAxes ? desktopRange(this.firstTime,xArr[xArr.length-1],this.opts.axisInsets ? this.plot.width-this.opts.axisInsets.left-this.opts.axisInsets.right : this.plot.width-90)
         : [Math.min(...xArr),Math.max(...xArr)];
       this.plot.setScale("x", {min,max});
     }
