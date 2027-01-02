@@ -71,9 +71,10 @@ def _fopdt_tags(server: OpcUaSimServer, *, safe_val: float = 0.0):
 def test_e2e_opcua_data_acquisition_raw_and_filtered(fopdt_opcua, tmp_path):
     pv, _ = _fopdt_tags(fopdt_opcua)
     backend = OpcUaBackend(OpcUaConfig(endpoint=fopdt_opcua.endpoint, request_timeout_s=5.0))
-    b, a = sp_signal.butter(2, 2.0 / (0.5 * 20.0), btype="low")
+    ts = 0.1
+    b, a = sp_signal.butter(2, 2.0, btype="low", fs=1 / ts)
 
-    daq = DataAcquisition(ts=0.05, session_duration=0.4, plot_mode="no", save=True)
+    daq = DataAcquisition(ts=ts, session_duration=8 * ts, plot_mode="no", save=True)
     daq.path = str(tmp_path)
     daq.data_acquisition_opcua(backend, [pv], filter_coefs=(b, a))
 
