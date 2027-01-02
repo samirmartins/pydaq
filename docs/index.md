@@ -51,7 +51,7 @@ pip install pydaq
     <p class="vlab-band__desc">
       Explore virtual Arduino and NI-DAQ experiments across four simulated plants -
       <strong>RC Network</strong>, <strong>DC Motor</strong>, <strong>Thermal Rig</strong>, and <strong>Solenoid</strong> -
-      using the same PYDAQ v0.0.9 algorithms.
+      using the same PYDAQ algorithms.
     </p>
   </div>
   <div class="vlab-band__cta">

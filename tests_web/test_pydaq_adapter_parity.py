@@ -21,12 +21,12 @@ from virtual_lab.sim_web import pydaq_adapter as adapter
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_pydaq_package_remains_isolated_and_at_v009():
+def test_pydaq_package_remains_isolated_and_at_v0010():
     """The Virtual Lab lives strictly outside pydaq/ and never enters packaging or alters version."""
     assert not (REPO_ROOT / "pydaq" / "sim_web").exists()
 
     config = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert config["project"]["version"] == "0.0.9"
+    assert config["project"]["version"] == "0.0.10"
 
     pkg_cfg = config["tool"]["setuptools"]["packages"]["find"]
     assert pkg_cfg["include"] == ["pydaq*"]
