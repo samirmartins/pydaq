@@ -49,6 +49,9 @@ def test_simulation_notebook_executes_cleanly(nb_path: Path, monkeypatch):
             assert max(namespace["pv_hist"]) > min(namespace["pv_hist"])
             assert pid.industrial_timing.safe_stop_results
     finally:
+        server = namespace.get("server")
+        if server is not None:
+            server.stop()
         plt.close("all")
 
 

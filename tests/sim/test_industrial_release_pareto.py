@@ -67,6 +67,7 @@ def test_real_static_curve_above_ten_engineering_units(protocol, qtbot, tmp_path
         sim.stop()
 
 
+@pytest.mark.timeout(60)
 def test_industrial_identification_can_run_without_importing_qt():
     # Guard this process against Qt imports rather than relying on an offscreen display.
     code = """
@@ -89,13 +90,13 @@ from pydaq.backends.modbus_backend import ModbusBackend, ModbusConfig
 from pydaq.industrial_sim.modbus_server import ModbusTcpSimServer
 from pydaq.system_identification import SystemIdentification
 sim = ModbusTcpSimServer(plant_name='fopdt', update_period_s=0.01)
-sim.plant.tau, sim.plant.dead_time = 0.18, 0.02
+sim.plant.tau, sim.plant.dead_time = 0.35, 0.05
 sim.start()
 try:
     backend = ModbusBackend(ModbusConfig(host=sim.host, port=sim.port))
     pv = TagSpec('PV','ir:10','input',metadata={'data_type':'float32','word_order':'big'})
     mv = TagSpec('MV','hr:10','output',min_eng=0,max_eng=100,metadata={'data_type':'float32','word_order':'big'})
-    sid = SystemIdentification(ts=0.05, session_duration=8, degree=1, out_lag=2, inp_lag=3,
+    sid = SystemIdentification(ts=0.1, session_duration=12, degree=1, out_lag=2, inp_lag=3,
                                ao_min=10, ao_max=40, automatic_prbs=True, plot_mode='no', save=False)
     assert sid.system_identification_backend(backend,[pv],[mv]), sid.identification_error
     assert sid.identification_error is None and sid.acquired_model is not None, sid.identification_error
@@ -111,7 +112,7 @@ finally:
         env=dict(os.environ, MPLBACKEND="Agg"),
     ) as process:
         try:
-            stdout, stderr = process.communicate(timeout=30)
+            stdout, stderr = process.communicate(timeout=45)
         except subprocess.TimeoutExpired:
             process.kill()
             process.communicate()

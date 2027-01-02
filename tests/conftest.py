@@ -31,7 +31,13 @@ def pytest_configure(config):
 def industrial_timer_resolution(request):
     """Let the Windows scheduler service the simulators' 10 ms update interval."""
     if sys.platform != "win32" or not request.path.stem.startswith(
-        ("test_industrial_", "test_fieldbus_gates_sim", "test_modbus_e2e", "test_opcua_e2e")
+        (
+            "test_industrial_",
+            "test_fieldbus_gates_sim",
+            "test_modbus_e2e",
+            "test_opcua_e2e",
+            "test_simulation_notebooks",
+        )
     ):
         yield
         return
