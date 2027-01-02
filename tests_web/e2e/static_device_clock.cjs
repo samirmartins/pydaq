@@ -1,10 +1,33 @@
 const assert=require("node:assert/strict");
 const {chromium}=require("playwright");
+
+// Compare the actual canvas paths with noise off. On the first RC stage the
+// rising output segment must start at the vertical input edge, to the pixel.
+async function checkFirstEdge(page, selector, input = "#005452", output = "#973909") {
+  const canvas = page.locator(selector);
+  await page.waitForFunction(({selector, input, output}) => {
+    const edges = document.querySelector(selector)?.edges;
+    return edges?.[input] && edges?.[output];
+  }, {selector, input, output}, {timeout:10000});
+  const edges = await canvas.evaluate(node => node.edges);
+  assert.equal(edges[input], edges[output], selector+": "+JSON.stringify(edges));
+}
+
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]});
  try{
   const page=await browser.newPage();
   await page.addInitScript(()=>{
+   const line = Path2D.prototype.lineTo, stroke = CanvasRenderingContext2D.prototype.stroke;
+   Path2D.prototype.lineTo = function(x, y) {
+     if (this.lastY !== undefined && this.lastY !== y) this.edge ??= this.lastX;
+     this.lastX = x; this.lastY = y;
+     return line.call(this, x, y);
+   };
+   CanvasRenderingContext2D.prototype.stroke = function(...args) {
+     if (args[0]?.edge !== undefined) (this.canvas.edges ??= {})[this.strokeStyle] = args[0].edge;
+     return stroke.apply(this, args);
+   };
    const send=Worker.prototype.postMessage;window.sweep=[];window.calibration=[];
    Worker.prototype.postMessage=function(msg,...rest){
     const method=msg?.params?.method;
@@ -31,12 +54,32 @@ const {chromium}=require("playwright");
   await page.goto(process.argv[2]);await page.waitForSelector('[data-runtime-layer="2"]',{timeout:90000});
   for(const board of ["arduino","nidaq"]){
    await page.selectOption("[data-family-select]",board);
-   await page.click('[data-nav-op="model"]');await page.check("[data-gm-multiobj]");
+   await page.fill("#bench-noise","0");
+   await page.click('[data-nav-op="model"]');
+   if (board === "arduino") {
+    await page.click("[data-open-exc-preview]");
+    await page.check("[data-prbs-auto]");
+    await page.click("[data-sig-autodesign]");
+    await checkFirstEdge(page,".prbs-probe-body canvas");
+    await page.click("[data-probe-continue]");
+    await page.waitForSelector("[data-timing-keep], [data-prbs-fit] canvas");
+    if (await page.isVisible("[data-timing-keep]")) await page.click("[data-timing-keep]");
+    await checkFirstEdge(page,"[data-prbs-fit] canvas","#214788","#005452");
+    const fit = page.locator("[data-prbs-fit]");
+    await fit.locator("[data-plot-crosshair-btn]").click();
+    const box = await fit.locator(".u-over").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await fit.locator("[data-plot-crosshair]:not(:empty)").waitFor({state:"attached"});
+    assert.match(await fit.locator("[data-plot-crosshair]").innerText(), /Input .*Measured /);
+    await page.keyboard.press("Escape");
+   }
+   await page.check("[data-gm-multiobj]");
    await page.fill("[data-gm-ts]",".05");
    await page.click("[data-open-pareto]");await page.selectOption("[data-pareto-source]","sweep");
    await page.click("[data-setup-apply]");await page.evaluate(()=>{window.sweep=[];window.calibration=[];});
    await page.click("[data-open-static-sweep]");
    await page.waitForFunction(()=>window.sweep.length>2);
+   await checkFirstEdge(page,"[data-sweep-history] canvas");
    const {frames,calibration}=await page.evaluate(()=>({frames:window.sweep,calibration:window.calibration}));
    assert(calibration.length>=3,"The automatic sweep must measure settling, not precalculate it");
    assert.equal(calibration[0].args.calibration_only,true);

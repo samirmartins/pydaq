@@ -417,7 +417,7 @@ function openStaticSweepModal(ctx: ViewContext, integrated?: (accepted:boolean) 
   const t:number[]=[], u:number[]=[], y:number[]=[];
   plot=new PydaqPlotCanvas({hideToolbar:true,desktopAxes:true,showPwmAxis:arduino,height:264,
     x:[], xLabel:"Time (s)", yLabel:"Voltage (V)",series:[
-      {label:"Applied input", data:[], stepMode:true}, {label:"Measured output", data:[]},
+      {label:"Applied input", data:[], stepMode:"preceding"}, {label:"Measured output", data:[]},
     ]});
   chart.append(plot.element);
   void measureSweep(ctx,{
@@ -430,9 +430,11 @@ function openStaticSweepModal(ctx: ViewContext, integrated?: (accepted:boolean) 
     out.dataset.sweepDirection=step.direction;
     out.textContent=`Waiting at ${Number(step.level.toPrecision(4))} V · ${step.points.length} of ${step.total} stable points.`;
     t.push(...step.trace.time);u.push(...step.trace.input);y.push(...step.trace.output);
-    // Display no more than 1500 points, as Qt does; keep original samples for the next redraw.
-    const stride=Math.max(1,Math.ceil(t.length/1500));
-    const display=(arr:number[])=>stride===1?arr:arr.filter((_,i)=>i%stride===0);
+    // Reserve both scans bordering each write so decimation cannot move a step.
+    const budget = 1500 - 2 * (step.total - 1) - 1;
+    const stride = t.length <= 1500 ? 1 : Math.ceil(t.length / budget);
+    const display = (arr:number[]) => stride === 1 ? arr : arr.filter((_,i) =>
+      i % stride === 0 || i === u.length - 1 || u[i] !== u[i-1] || u[i] !== u[i+1]);
     plot!.setSeriesData(display(t),[display(u),display(y)]);
   },seconds=>{out.textContent=`Measuring settling time · ${seconds.toFixed(3)} s…`;}).then(async completed=>{
     if(!completed || controller.signal.aborted)return;

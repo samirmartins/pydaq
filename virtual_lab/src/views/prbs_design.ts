@@ -1,12 +1,12 @@
 import { openPydaqDialog } from "../components/modal";
-import { PydaqPlotCanvas } from "../components/plot_canvas";
+import { PydaqPlotCanvas, type PlotSeries } from "../components/plot_canvas";
 import { sampleClock } from "../utils/stream_plot";
 import type { ViewContext } from "./context";
 
 interface Timing { ts: number; duration: number; bits: number; hold: number }
 
 export async function clockStepProbe(ctx:ViewContext,args:Record<string,unknown>,signal:AbortSignal,
-    update:(frame:any)=>void=()=>{}){
+    update:(frame:any, first:number)=>void=()=>{}){
   let frame=await ctx.runtime.engineCall("prbs_probe_start",{...args,clocked:true});
   const {session}=frame;
   let period=frame.period,first=frame.first,origin=performance.now(),finished=false;
@@ -16,9 +16,9 @@ export async function clockStepProbe(ctx:ViewContext,args:Record<string,unknown>
         period=frame.period;first=frame.first;origin=performance.now();
       }else if(frame.plan){
         finished=true;
-        update(frame);
+        update(frame,first);
         return frame.plan;
-      }else update(frame);
+      }else update(frame,first);
       let count=1;
       if(frame.stage==="confirm"){
         if(!await sampleClock([frame.deadline],origin,signal,()=>{}))return;
@@ -42,9 +42,9 @@ async function measure(ctx: ViewContext, args: Record<string, unknown>) {
   body.className = "prbs-probe-body";
   body.innerHTML = '<strong>Auto-designing PRBS — please wait</strong><p role="status" data-probe-stage>Step 1 of 3 · Measuring step response…</p><progress aria-label="PRBS design progress"></progress>';
   const progress = body.querySelector("progress")!;
+  const command: PlotSeries = {label:"Applied step",data:[],color:"#005452",stepMode:true};
   const plot = new PydaqPlotCanvas({xLabel:"Time (s)",yLabel:"Voltage (V)",x:[],
-    series:[{label:"Applied step",data:[],color:"#005452",stepMode:true},
-            {label:"Measured output",data:[],color:"#973909"}],
+    series:[command, {label:"Measured output",data:[],color:"#973909"}],
     showPwmAxis:ctx.state.boardFamily==="arduino" && args.mode!=="simulation",
     height:232,hideToolbar:true,desktopAxes:true,releaseGrid:true});
   body.append(plot.element);
@@ -70,11 +70,13 @@ async function measure(ctx: ViewContext, args: Record<string, unknown>) {
   const status = body.querySelector("p")!;
   let previous = 0;
   try {
-    const plan=await clockStepProbe(ctx,args,controller.signal,result=>{
+    const plan=await clockStepProbe(ctx,args,controller.signal,(result,first)=>{
       const {time,input,output}=result.plan?.step_probe??result;
       if(time.length){
         previous=time.at(-1);
         status.dataset.probeElapsed=String(previous);
+        // Only paired probes start one tick after the first command.
+        command.stepMode = first > 0 ? "preceding" : true;
         plot.setSeriesData(time,[input,output]);
       }
       if(result.stage==="estimate"||result.stage==="design"){

@@ -3270,10 +3270,14 @@ class WebSessionEngine:
             raise ValueError("Run a Step Response on this bench before reusing it.")
         if source == "last_step":
             t_col = np.asarray(self.last_step["time"], dtype=float)
-            if self.last_step["stimulus_kind"] != "step" or not np.isclose(t_col[1]-t_col[0], ts):
+            if self.last_step["stimulus_kind"] != "step" or len(t_col) < 2 or not np.isclose(t_col[1]-t_col[0], ts):
                 raise ValueError("Use a Step Response with the same sampling period.")
             u_col = np.asarray(self.last_step["input"], dtype=float)
             y_col = np.asarray(self.last_step["output"], dtype=float)
+            if self.last_step.get("step_route", {}).get("family") == "arduino":
+                # The Arduino record pairs u[k] with the next ADC read y[k+1].
+                # NCbT, like identification, needs y[k] and the hold starting at k.
+                t_col, u_col, y_col = t_col[:-1], u_col[1:], y_col[:-1]
         elif source == "recorded":
             if cfg.get("u") is None or cfg.get("y") is None:
                 raise ValueError("Upload both input and output vectors.")
